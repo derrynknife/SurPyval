@@ -190,7 +190,12 @@ class MCFDiffResult:
         before 0.36.
     df : numpy.ndarray or None
         Satterthwaite's degrees of freedom of ``var_jackknife``, each
-        group's variance on its items less one: the default bounds' t.
+        group's variance on its own count at that age (its MCF's
+        ``df_jackknife``): the default bounds' t.
+    lone_from : float or None
+        The first age at which one item alone of either group was at risk
+        at an event, from which the default bounds are NaN; ``None``
+        where both groups had two or more at every event.
 
     Examples
     --------
@@ -225,6 +230,7 @@ class MCFDiffResult:
     method: str = "chi2"
     var_jackknife: npt.NDArray | None = None
     df: npt.NDArray | None = None
+    lone_from: float | None = None
 
     @property
     def se(self) -> npt.NDArray:
@@ -292,6 +298,14 @@ class MCFDiffResult:
         0.906) was at an age where about a tenth of group a's items were
         still watched; with 3 and 5 items the bounds held too often
         elsewhere (to 0.99).
+
+        From the first age at which either group has one item alone at
+        risk at an event (``lone_from``) the bounds are NaN, with a
+        warning: that item's events tell nothing of how its group's items
+        differ, which the standard error is told from, and an interval
+        would keep its width while the difference moves. The robust
+        bounds keep their numbers there, with a warning that they are too
+        narrow.
 
         The bounds are pointwise: at each time on its own. Scanning them
         over the follow-up for a time where 0 is outside finds one by
@@ -362,10 +376,16 @@ class MCFDiffResult:
         var_jk, df_jk = self.var_jackknife, self.df
         have = var_jk is not None and df_jk is not None
         if variance == "jackknife" and not have:
+            why = (
+                "a comparison of two TerminalMCF has none: their variance "
+                "is the one of the units' influence functions"
+                if self.n_terminal is not None
+                else "it was saved before 0.36"
+            )
             raise ValueError(
-                "variance='jackknife' needs the jackknife variances, which "
-                "this result does not hold (it was saved before 0.36). Use "
-                "variance='robust'."
+                "variance='jackknife' needs the groups' jackknife variances, "
+                f"which this result does not hold ({why}). Leave variance "
+                "out, or use variance='robust'."
             )
         centre = self._lookup(x, self.difference)
         level = alpha_ci / 2 if bound == "two-sided" else alpha_ci
@@ -383,9 +403,48 @@ class MCFDiffResult:
         self._warn_of_the_bounds(
             int(np.sum(np.isnan(width) & ~np.isnan(centre))), few=not jackknife
         )
+        # (the robust numbers stay only where asked for by name: a pair of
+        # TerminalMCF falls to them by default, with no jackknife)
+        width = self._alone(x, width, keep=variance == "robust")
         if bound == "two-sided":
             return np.column_stack([centre - width, centre + width])
         return centre + width if bound == "upper" else centre - width
+
+    def _alone(
+        self, x: npt.ArrayLike, width: npt.NDArray, keep: bool
+    ) -> npt.NDArray:
+        """The bounds' half widths, NaN, with a warning, from the first
+        age at which either group was down to one item at an event
+        (``lone_from``): nothing is known there of how its items differ.
+        ``keep``: the robust bounds, whose numbers stay, with a warning
+        of their own."""
+        lone = self.lone_from
+        if lone is None:
+            return width
+        q = np.atleast_1d(np.asarray(x, dtype=float))
+        past = q >= lone
+        if not past.any():
+            return width
+        if keep:
+            warnings.warn(
+                f"From {lone:g} on one group has one item alone still "
+                "watched: the robust bounds there are told from that item's "
+                "own steps and are too narrow, for nothing is known of how "
+                f"its items differ ({int(past.sum())} of the {past.size} "
+                "time(s)). Leave variance out for NaN there, or stop before "
+                f"{lone:g}.",
+                stacklevel=caller_stacklevel(),
+            )
+            return width
+        warnings.warn(
+            f"The bounds are nan from {lone:g} on ({int(past.sum())} of "
+            f"the {past.size} time(s)): from that event one group has one "
+            "item alone still watched, so nothing is known of how its "
+            "items differ. Stop before it, or compare there with "
+            "mcf_diff's test, which weighs the whole follow-up.",
+            stacklevel=caller_stacklevel(),
+        )
+        return np.where(past, np.nan, width)
 
     def _warn_of_the_bounds(self, missing: int, few: bool = True) -> None:
         """Warn where the bounds' variance is missing (at that many of the
@@ -541,6 +600,7 @@ class MCFDiffResult:
         # (and before the jackknife bounds, whose bounds are the robust)
         values.setdefault("var_jackknife", None)
         values.setdefault("df", None)
+        values.setdefault("lone_from", None)
         names = {f.name for f in fields(cls)}
         missing = sorted(names - set(values))
         if missing:
@@ -1483,9 +1543,15 @@ def mcf_diff(
     and pass both. The difference :math:`\hat M_a(t) - \hat M_b(t)` says
     how many more events per item group a has had by :math:`t`; its
     variance is the sum of the groups' Lawless-Nadeau robust variances,
-    which do not assume the items share one Poisson process, and its
-    pointwise interval is the difference plus or minus :math:`z` standard
-    errors. ``intervention_test`` compares the same systems before and
+    which do not assume the items share one Poisson process. Its pointwise
+    interval (:meth:`MCFDiffResult.diff_cb`) is by default the difference
+    plus or minus Student's t, on Satterthwaite's degrees of freedom,
+    times the jackknife standard error (each group's items left out in
+    turn), which holds its level with few items; ``variance='robust'``
+    gives R's ``reda::mcfDiff`` interval, the robust standard error with
+    :math:`z`, too narrow with few items. From the first age at which
+    either group has one item alone at risk at an event, the interval is
+    NaN. ``intervention_test`` compares the same systems before and
     after a change; this compares two separate groups.
 
     The tests (Cook, Lawless and Nadeau 1996, the pseudo-score tests of
@@ -1516,7 +1582,12 @@ def mcf_diff(
     it to Student's t with Satterthwaite's degrees of freedom,
     :math:`(V_a + V_b)^2 / (V_a^2/(n_a - 1) + V_b^2/(n_b - 1))` (with
     every item watched over the same time and the constant weight, it is
-    Welch's t test on the items' numbers of events). ``method="chi2"`` is
+    Welch's t test on the items' numbers of events). That count, each
+    group's items less one, as the pointwise bounds had before they took
+    the count of the items still watched, can reject too often where few
+    items are left over long stretches (the bounds' study,
+    ``test_coverage_mcf_few_items``, says where), so the permutation test
+    is the default. ``method="chi2"`` is
     the test of Cook, Lawless and Nadeau as published: :math:`U^2 /
     \widehat{Var}(U)` against chi-squared with one degree of freedom,
     with the Lawless-Nadeau robust variance (each item's weighted
@@ -1787,7 +1858,7 @@ def mcf_diff(
     flat = without_spread(var, height)
     var[flat] = np.nan
     # The jackknife variances, with Satterthwaite's degrees of freedom on
-    # each group's items less one: diff_cb's default bounds.
+    # each group's own count at each age: diff_cb's default bounds.
     var_jk, df = _jackknife_of_the_difference(model_a, model_b, x, flat)
 
     n_items, n_events = [a.n_items, b.n_items], [a.n_events, b.n_events]
@@ -1806,6 +1877,7 @@ def mcf_diff(
         method=method,
         var_jackknife=var_jk,
         df=df,
+        lone_from=_lone_from(models),
         n_terminal=(
             [int(model._histories.delta.sum()) for model in models]
             if terminal
@@ -1881,21 +1953,45 @@ def mcf_diff(
     return result(tests)
 
 
+def _lone_from(models: Any) -> float | None:
+    """The earliest age at which either group was down to one item at an
+    event (its MCF's ``lone_from``), or ``None``."""
+    found = [
+        float(m.lone_from)
+        for m in models
+        if getattr(m, "lone_from", None) is not None
+    ]
+    return min(found) if found else None
+
+
 def _jackknife_of_the_difference(
     model_a: Any, model_b: Any, x: npt.NDArray, flat: npt.NDArray
 ) -> tuple[npt.NDArray | None, npt.NDArray | None]:
     """The jackknife variance of the difference at ``x`` (NaN where
     ``flat``: the items of each group had all had the same number of
     events) and Satterthwaite's degrees of freedom, each group's variance
-    on its items less one; ``None`` where a model has no jackknife."""
+    on its own count at that age (``df_jackknife``); ``None`` where a
+    model has no jackknife."""
     models = (model_a, model_b)
-    if any(getattr(m, "var_jackknife", None) is None for m in models):
+    if any(
+        getattr(m, name, None) is None
+        for m in models
+        for name in ("var_jackknife", "df_jackknife")
+    ):
         return None, None
     parts = [_step(m.x, np.asarray(m.var_jackknife), x) for m in models]
-    n = [max(int(m.n_items) - 1, 1) for m in models]
+    # each group's count at each age (Satterthwaite's, from the items at
+    # risk: its own df_jackknife)
+    n = [
+        np.where(np.isfinite(k) & (k >= 1), k, 1.0)
+        for k in (
+            _step(m.x, np.asarray(m.df_jackknife, dtype=float), x)
+            for m in models
+        )
+    ]
     var = parts[0] + parts[1]
-    terms = sum(np.where(v > 0, v**2 / k, 0.0) for v, k in zip(parts, n))
     with np.errstate(divide="ignore", invalid="ignore"):
+        terms = sum(np.where(v > 0, v**2 / k, 0.0) for v, k in zip(parts, n))
         df = np.where(
             terms > 0, var**2 / np.where(terms > 0, terms, 1), np.nan
         )
