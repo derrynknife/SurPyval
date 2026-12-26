@@ -83,6 +83,10 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rise from the Poisson on complete data (Aragon, Eberly and Eberly
   1992). Otherwise the fit runs, and has to beat both laws: there can be
   a maximum without a rise.
+- NegativeBinomial with windows (``tl``, ``tr``): none where every row
+  allows the first value of its window, or every row the last. Otherwise the
+  fit has to beat the best law at each edge of the family
+  (``_negative_binomial_windows``, with the proof).
 - GeneralizedGamma, failures at known ages only
   (``_generalized_gamma_maximum``, with the proof): it tends to a power law
   cut off at the last failure, or a Pareto law from the first, and to
@@ -278,7 +282,7 @@ class Ranges(NamedTuple):
 
 
 def failure_ranges(
-    dist: Any, surv_data: SurpyvalData, zi: bool = False
+    dist: Any, surv_data: SurpyvalData, zi: bool = False, every: bool = False
 ) -> Ranges:
     """The rows of ``surv_data`` as ranges of failure times of ``dist``.
 
@@ -288,7 +292,7 @@ def failure_ranges(
     probability is 1 under every law, and it is left out. So are, with
     ``zi``, the rows that may be zeros, whose range reaches down to 0: an
     exact zero, a left censored row and an interval from 0 (the likelihood
-    counts the zeros in it)."""
+    counts the zeros in it). ``every`` keeps them all."""
     from ._fit_inputs import _row_sets
 
     start, end, c = _row_sets(surv_data)
@@ -297,7 +301,7 @@ def failure_ranges(
     low, high = getattr(dist, "dist", dist).support
     start = np.where(start <= low, -np.inf, start)
     end = np.where(end >= high, np.inf, end)
-    says = ~(np.isneginf(start) & np.isposinf(end))
+    says = every | ~(np.isneginf(start) & np.isposinf(end))
     if zi:
         says &= np.isfinite(start)
     weight = np.asarray(surv_data.n, dtype=float)
@@ -848,6 +852,59 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
         )
     limits = [limit, *([flat_law(rows)] if rows.one_sided else [])]
     return Answer(limit=max(limits, key=lambda law: law.log_likelihood))
+
+
+def _windowed_counts(surv_data: SurpyvalData, dist: Any, _: Ranges) -> Answer:
+    """The NegativeBinomial of counts seen through windows, by the laws at
+    its edges (``_negative_binomial_windows``, with the proof)."""
+    from . import _negative_binomial_windows as windows
+
+    side = windows.gathers(surv_data)
+    if side:
+        value = "first" if side < 0 else "last"
+        return Answer(
+            refusal=edge_law_refusal(
+                dist.name,
+                f"one under which every unit fails at the {value} value that "
+                "its window (`tl`, `tr`) lets it be seen at",
+                f"every observation allows that {value} value",
+                (
+                    "Provide units that outlived the first trial after "
+                    "their entry"
+                    if side < 0
+                    else "Provide units that failed before the last trial "
+                    "of their window"
+                ),
+            )
+        )
+    rows = windows.windowed(surv_data)
+    if rows is None:
+        return Answer()
+    best = max(windows.edges(rows), key=lambda edge: edge.log_likelihood)
+    what, advice = {
+        "poisson": (
+            f"a Poisson of x - 1 with mean {best.value:.4g} (r growing "
+            "without bound)",
+            "use Poisson on x - 1 (with 1 taken off `tl` and `tr` too)",
+        ),
+        "log-series": (
+            "a log-series law of x - 1, with chances in proportion to "
+            f"{best.value:.4g}**(x - 1) / (x - 1) (r falling to 0)",
+            "fix r with `fixed={'r': ...}`, or watch some units from their "
+            "first trial",
+        ),
+        "p = 0": (
+            f"one with p = 0 (r = {best.value:.4g}), which only the ends of "
+            "the windows (`tr`) hold together",
+            "watch some units for longer, or fix p with `fixed={'p': ...}`",
+        ),
+        "first or never": (
+            f"one under which a share {best.value:.4g} never fails and the "
+            "others fail at 1 (r and p falling to 0)",
+            "provide units that failed after the first trial",
+        ),
+    }[best.kind]
+    return Answer(limit=LimitLaw(best.log_likelihood, what, advice))
 
 
 _Reader = Callable[[Any, Ranges], Answer]
@@ -1455,7 +1512,8 @@ def covered(
     hr: float = 1.0,
 ) -> _Reader | None:
     """How ``dist``'s data are read, or ``None`` for a fit they do not
-    cover: another family, one with truncated rows, with two options at
+    cover: another family, one with truncated rows (but for the
+    NegativeBinomial), with two options at
     once (an offset, a limited failure population, zero inflation, a fixed
     parameter; but a limited share with zeros is where the zeros split off),
     or with one that no rule is proven for."""
@@ -1465,6 +1523,13 @@ def covered(
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
     options = int(offset) + int(lfp or zi) + len(fixed or {})
+    if (
+        name == "NegativeBinomial_"
+        and not options
+        and hr == 1
+        and (np.any(tl > low) or np.any(np.isfinite(tr)))
+    ):
+        return partial(_windowed_counts, surv_data)
     if options > 1 or np.any(tr < high):
         return None
     if np.any(tl > (-np.inf if offset else low)):

@@ -200,10 +200,15 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
     ) -> float | None:
         """How far below the highest likelihood the fit ``params`` is, where
         that is proven to be within ``PROVEN_WITHIN``, for any censoring
-        without windows (``_negative_binomial_maximum``)."""
-        from .._negative_binomial_maximum import shortfall
+        (``_negative_binomial_maximum``) and any windows
+        (``_negative_binomial_windows``)."""
+        from .. import _negative_binomial_maximum as plain
+        from .. import _negative_binomial_windows as windows
 
-        return shortfall(surv_data, params)
+        seen_whole = np.all(surv_data.tl <= 0) and np.all(
+            np.isinf(surv_data.tr)
+        )
+        return (plain if seen_whole else windows).shortfall(surv_data, params)
 
     def _lr_limit_fits(self, model: Any) -> list:
         """The likelihood-ratio searches' limit of the family

@@ -445,7 +445,6 @@ def test_no_hypoexponential_is_refused_for_a_count_of_its_failures():
         "Poisson",
         "Geometric",
         "Hypoexponential",
-        "NegativeBinomial",
         "BetaGeometric",
     ],
 )

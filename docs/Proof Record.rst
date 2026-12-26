@@ -157,6 +157,13 @@ One sample, by maximum likelihood
      - Yes: with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed
      -
      - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
+   * - NegativeBinomial
+     - With left or right truncation or both, any censoring
+     - Likelihood
+     - Tested before the fit: the fit has to beat the best law at each edge of the family, and says so where it does not
+     - Yes: with weights too; not for counts above 3,000, nor so near an edge that the search gives up
+     -
+     - ``univariate/parametric/_negative_binomial_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - BetaGeometric
      - Any censoring, with or without left truncation
      - Likelihood
@@ -312,6 +319,13 @@ One sample, by maximum likelihood
   - *There is none where:* Failures alone, with a variance not above the mean of x - 1; or no exact failure and no interval, and a share found failed that is never below its value over all ages.
   - *Just enough:* ``sp.NegativeBinomial.fit([1, 1, 2, 9])``, ``sp.NegativeBinomial.fit([1, 1, 3, 4])``
   - *Just short:* ``sp.NegativeBinomial.fit([3, 4, 4, 5])``, ``sp.NegativeBinomial.fit([1, 1, 2, 2])``
+
+- **NegativeBinomial** (With left or right truncation or both, any censoring)
+
+  - *Exactly when:* Some NegativeBinomial is more likely, seen through the same windows, than the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
+  - *There is none where:* Every observation allows the first value of its window, or every one the last.
+  - *Just enough:* ``sp.NegativeBinomial.fit([2, 3, 3, 6, 10, 15], tl=[1, 1, 2, 2, 1, 4])``
+  - *Just short:* ``sp.NegativeBinomial.fit([2, 3, 3], tl=[1, 2, 2])``, ``sp.NegativeBinomial.fit([5, 5, 9], tr=[5, 5, 9])``
 
 - **BetaGeometric** (Any censoring, with or without left truncation)
 
