@@ -2141,7 +2141,7 @@ where = [
     "multistate/_two_way_proof.py",
 ]
 cases = []
-needs = "After the shortest gap more units are found in the state they were in than if a visit said nothing of the next."
+needs = "After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved."
 needs_is = "enough"
 none_where = "Every visit after a unit's first saw the same state, and a unit moved"
 just_enough = [

@@ -318,6 +318,9 @@ in law to a :math:`U^*` that has no single value but 0 and infinity with a chanc
 second is therefore in the limit at most :math:`P(t - \epsilon \le U^* \le t)`, and this goes to
 0 with :math:`\epsilon`. :math:`\blacksquare`
 
+A visit that says only that the unit was in one of several states does no harm: the chance of what was seen is then
+a sum over the states that it can have been in, and in each term the part up to the visit that saw :math:`r` goes to 0.
+
 **Where times are known, or the rates change at given times,** ask more: for every such state,
 and in every period, a unit was seen in it at both ends of a gap that reaches into the period.
 Then there is a best answer. *Proof.* That unit stayed, and its chance is at most
@@ -333,7 +336,7 @@ stayed in can have the rate 0, for one. The next theorem has a part of the other
 
 **Theorem 8.** (A state seen only at first visits, or not at all.) *Let the state* :math:`r`
 *be left only for final states, let no visit but a unit's first have seen it, and let no move
-into the states it is left for have a known time. Let* :math:`p` *be the last period at the end
+into the states it is left for have a known time, but for one made for certain from another state. Let* :math:`p` *be the last period at the end
 of whose gaps a unit can have been in one of those states after being in* :math:`r`. *(Without
 periods this is all the time there is.) If over some gap that ends in* :math:`p` *a unit went
 from a state to another with no way between them but through* :math:`r` *(from* :math:`r` *itself
@@ -347,7 +350,8 @@ the move to :math:`k`, one of :math:`m`. First let :math:`\Lambda > 0`. Change o
 
 A gap that ends in none of the states that :math:`r` is left for keeps its chance: a unit that was in :math:`r` during
 it would have ended there or in one of those, and nobody was seen in :math:`r` at the end of a gap. One that ends in one
-of them before the period :math:`p` keeps it too. In one that ends so in :math:`p`, at :math:`x`, the histories that
+of them before the period :math:`p` keeps it too. A move at a known time from another state keeps its chance, as that unit was not in :math:`r`
+then or before (a unit in it goes on to final states only). In one that ends so in :math:`p`, at :math:`x`, the histories that
 leave :math:`r` before :math:`p`, or never are there, keep their chance. Given the time :math:`v` from which a unit is in
 :math:`r` and in :math:`p`, the chance of having left it for :math:`k` by :math:`x` was
 :math:`\sigma_k (1 - e^{-\Lambda (x - v)})` and is
@@ -423,8 +427,8 @@ that end in the first and in the second state, :math:`\hat\pi = N_2 / (N_1 + N_2
 **Theorem 10.** *(a) There is a best answer if and only if some rates have* :math:`\ell \ge B`.
 
 *(b) If* :math:`c_{t_0}(\hat\pi) > 0` *for the shortest gap* :math:`t_0`, *there is one: that is, if
-after the shortest gap more units are found where they were than would be if a visit said nothing of
-the next. For gaps of one length this is the condition of Theorem 9.*
+after the shortest gap the units found where they were, each counted with the odds of being found in the
+other state, outnumber those that moved. For gaps of one length this is the condition of Theorem 9.*
 
 *(c) If every gap ends in the same state and some unit moved, there is none.*
 
@@ -550,7 +554,9 @@ concave, and :math:`U(\hat\pi) \ge G(\hat\pi) = B`, as :math:`F_t \le 1`. A conc
 :math:`\hat\pi \pm \delta` and not at :math:`\hat\pi` is below it beyond them. :math:`\blacksquare`
 
 Data that meet neither 10 (b), (c) nor 13, and for which no rates above :math:`B` were found, are left open. In 1 to 3 the
-code asks for a margin of 100 units in the last place.
+code asks for a margin of 100 units in the last place. Gaps whose lengths differ only by the last places of the
+times of their visits (0.1 to 0.2 and 0.2 to 0.3) are taken as of one length, and where those places are not tiny
+beside a gap nothing is said.
 
 Healthy, ill and dead without recovery
 --------------------------------------
@@ -669,7 +675,9 @@ For the last let :math:`\lambda \ge \mu`; the density is :math:`\lambda \mu (e^{
 
 The code covers all rates from 0 to infinity and all shares by boxes, takes the lower of the two ceilings for each, and halves those that are more than
 :math:`10^{-6}` above the fit. If none is left, the fit is that near to the best; the boxes without end are asked to be below the fit, and the others
-are closed, so that there is a best answer. Rounding is allowed for as in Theorem 12: an estimate.
+are closed, so that there is a best answer. Rounding is allowed for as in Theorem 12: an estimate. :math:`F - G`, :math:`G`
+and :math:`A` are differences, which can be far smaller than the last place of 1: 16 such places are added to each before
+its log is taken, and for the chance of the last state at the fit, as a share of it, to the allowance.
 
 Constant hazards, some moves known only to lie between two times
 ----------------------------------------------------------------
@@ -919,7 +927,8 @@ What is not proven
 ------------------
 
 - *Covariates with a window or a gap whose way out is not known*, and rates that change within a gap in which a unit moved: anything.
-- *Any states seen at visits, with a way back*, other than two: whether there is a best answer, and the fit, unless the shares seen are reached (Theorem 6). *No way back*, where a state was seen at no later visit and Theorem 8
+- *Any states seen at visits, with a way back*, other than two: whether there is a best answer, and the fit, unless the shares seen are reached (Theorem 6). Three states that lead round in a circle can have peaks without end on
+  three units: Theorem 4 of the page on the number of peaks. *No way back*, where a state was seen at no later visit and Theorem 8
   does not apply; and more than one state on the way to the last: a ceiling, unless Theorem 6 gives it. *With covariates*, unless every move ends in a final state: a ceiling, or that there is a best answer.
 - *Moves between two times*: whether there is a best answer where the units can have spent no time in some state; with covariates or shapes, where such a move leads into a state that is left: anything.
 - *Units seen only because they reached a state*, by several ways, with covariates, shapes, or moves at times not known: anything.

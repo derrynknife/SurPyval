@@ -271,6 +271,18 @@ def gap_lengths(data: Any) -> "npt.NDArray | None":
     return out
 
 
+def lengths_of(data: Any) -> "tuple[npt.NDArray, npt.NDArray] | None":
+    """The lengths of the gaps between visits, and which each gap is of, by
+    :func:`gap_lengths`."""
+    number = gap_lengths(data)
+    if number is None:
+        return None
+    ends = data.intervals()
+    gap = data.x[ends] - data.x[ends - 1]
+    _, first = np.unique(number, return_index=True)
+    return gap[first], number
+
+
 def _two_way_shares(data: Any) -> "Fraction | None":
     """Where there are two states, each left for the other, seen at equal
     gaps: the sum of the shares of the gaps, from each, at the end of which

@@ -130,7 +130,7 @@ def test_the_chance_of_being_found_ill_to_the_last_places(a):
 
 
 def test_what_the_two_likelihoods_differ_by_is_in_the_gap():
-    x = [0.0, 1, 0, 1, 0, 2, 0, 2]
+    x = [0.0, 1, 0, 1, 0, 2, 0, 3]
     s = ["a", "b", "a", "a", "b", "b", "b", "a"]
     model = PanelMultiState.fit(x, s, np.repeat(range(4), 2), transitions=BACK)
     rates = np.ravel(model.params)

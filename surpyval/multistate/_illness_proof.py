@@ -77,6 +77,9 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 #: The most boxes looked at before the proof is given up, and how many at
 #: once.
 _MOST, _AT_ONCE = 400_000, 4096
+#: What a difference of chances can be off by: next to nothing beside 1, and
+#: not beside a small difference.
+_OFF = 16.0 * float(np.finfo(float).eps)
 
 
 class Seen(NamedTuple):
@@ -104,9 +107,15 @@ def _moments(
     small = a < 1e-3
     a_ = np.where(small, 1.0, a)
     # int_0^1 e^(-a v) dv, and the mean of v
-    whole = np.where(small, 1 - a / 2 + a**2 / 6, -np.expm1(-a_) / a_)
+    whole = np.where(
+        small,
+        1 - a / 2 + a**2 / 6 - a**3 / 24 + a**4 / 120,
+        -np.expm1(-a_) / a_,
+    )
     mean = np.where(
-        small, 0.5 - a / 12.0, 1.0 / a_ - np.exp(-a_) / -np.expm1(-a_)
+        small,
+        0.5 - a / 12.0 + a**3 / 720,
+        1.0 / a_ - np.exp(-a_) / -np.expm1(-a_),
     )
     # (from the end at which the exponential is highest)
     g = t * np.exp(-np.minimum(lam, mu) * t) * whole
@@ -132,7 +141,9 @@ def _at_middle(
     g_l, g_m = -g * m, -g * (t - m)
     E, E_l, E_m = lam * g, g + lam * g_l, lam * g_m
     stay = np.exp(-lam * t)
-    A = -np.expm1(-lam * t) - p * E
+    # (the log of a chance is below its tangent at any number, so at this one
+    # too, which rounding does not take to 0)
+    A = np.maximum(-np.expm1(-lam * t) - p * E, _OFF)
     value = -(d.aa * lam * t) - (d.bb + d.bd_at) * mu * t
     value += _log(d.ab, p * E) + _log(d.ad, A)
     value += _log(d.bd, -np.expm1(-mu * t)) + _log(d.bd_at, mu)
@@ -153,7 +164,7 @@ def _at_middle(
         off = np.maximum((lam + r1) * low - E, E - l0 * high)
         bend = np.abs(g_l) * r1**2 + np.abs(g_m) * r1 * r2
         more = d.ab * t**2 * (r1 + r2) ** 2 / 24.0
-        more += each * (p * bend + r3 * off)
+        more += each * (p * bend + r3 * off + 2.0 * _OFF)
         if np.any(d.ad_at > 0):
             f2 = lam * mu * g
             f = (1 - p) * lam * stay + p * f2
@@ -207,9 +218,9 @@ def _at_corners(d: Seen, lo: npt.NDArray, hi: npt.NDArray) -> npt.NDArray:
 
     with np.errstate(all="ignore"):
         g, _ = _moments(l0, m0, t)
-        E = np.minimum(left(l1) - both(l0, m0), 1.0)
+        E = np.minimum(left(l1) - both(l0, m0) + _OFF, 1.0)
         E = np.where(np.isfinite(l1), np.minimum(E, l1 * g), E)
-        A = (1 - p0) * left(l1) + p0 * both(l1, m1)
+        A = (1 - p0) * left(l1) + p0 * (both(l1, m1) + _OFF)
         value = -(d.aa * l0 * t) + _log(d.ab, p1 * E) + _log(d.ad, A)
         value += -(d.bb * m0 * t) + _log(d.bd, left(m1))
 
@@ -281,6 +292,13 @@ def shortfall(
         return None
     count = float(sum(np.sum(n) for n in d[1:]))
     rounding = 1e2 * np.finfo(float).eps * (1.0 + count + abs(level))
+    # (the chance of being found in the last state is a difference)
+    each = np.exp(-lam * d.t)
+    dead = 1.0 - each - p * lam * _moments(lam + 0 * d.t, mu + 0 * d.t, d.t)[0]
+    if np.any((d.ad > 0) & (dead <= _OFF)):
+        return None
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rounding += float(np.sum(np.where(d.ad > 0, d.ad * _OFF / dead, 0.0)))
     room = PROVEN_WITHIN - rounding
     far = np.exp(np.linspace(-6.0, 6.0, 7))
     ends = [
@@ -346,7 +364,7 @@ def seen_in(data: Any) -> "tuple[Seen, bool, tuple] | None":
     and a dead state without recovery, whether there is a way past the
     second, and the three states' positions; ``None`` where they are of
     another kind."""
-    from surpyval.multistate._constant_rates import _single
+    from surpyval.multistate._constant_rates import _single, lengths_of
 
     tm = data.tm
     moves = {(int(a), int(b)) for a, b in zip(tm.from_index(), tm.to_index())}
@@ -371,7 +389,10 @@ def seen_in(data: Any) -> "tuple[Seen, bool, tuple] | None":
     # (a gap whose end was exact otherwise than by an entry to the last)
     if np.any(kind == 1) or np.any((kind == 2) & (to != last)):
         return None
-    t, which = np.unique(data.x[ends] - data.x[ends - 1], return_inverse=True)
+    found = lengths_of(data)
+    if found is None:
+        return None
+    t, which = found
 
     def count(one: int, other: int, at: int) -> npt.NDArray:
         rows = (frm == one) & (to == other) & (kind == at)
@@ -411,6 +432,8 @@ def gap_of(data: Any, rates: npt.ArrayLike, log_lik: float) -> "float | None":
     }
     leave = of[a, b] + of.get((a, last), 0.0)
     share = of[a, b] / leave if past and leave > 0 else 1.0
-    if not agree(log_likelihood(seen, leave, of[b, last], share), log_lik):
+    own = log_likelihood(seen, leave, of[b, last], share)
+    if not agree(own, log_lik):
         return None
-    return shortfall(seen, leave, of[b, last], share, past)
+    gap = shortfall(seen, leave, of[b, last], share, past)
+    return None if gap is None else gap + abs(own - log_lik)

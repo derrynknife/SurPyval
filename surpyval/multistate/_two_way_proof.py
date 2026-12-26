@@ -40,9 +40,9 @@ on them.
 every visit says nothing of the next, and the log-likelihood is :math:`B +
 e^{-s t_0} c(\hat\pi)` and what is less than that by any factor, :math:`B` its
 limit (below), :math:`t_0` the shortest gap and :math:`c` the sum below for
-it. Where :math:`c(\hat\pi) > 0`, that is where after the
-shortest gap the units are found in the state they were in more often than
-visits that say nothing of each other would be, some intensities do better than
+it. Where :math:`c(\hat\pi) > 0`, that is where after the shortest gap the
+units found where they were, each counted with the odds of being found in the
+other state, outnumber those that had moved, some intensities do better than
 :math:`B`, and there is a maximum. With gaps of one length that is all there is
 to it. And where every gap ends in the same state, a move among them,
 :math:`B = 0`, a chance of 1, which no finite intensities give: there is none.
@@ -233,7 +233,7 @@ def gaps_of(data: Any) -> "TwoWay | None":
     """The gaps between visits (``panel._PanelData``) of two states, each
     left for the other, by length; ``None`` where they are of another
     kind."""
-    from surpyval.multistate._constant_rates import _single
+    from surpyval.multistate._constant_rates import _single, lengths_of
 
     ends = data.intervals()
     if (
@@ -244,7 +244,10 @@ def gaps_of(data: Any) -> "TwoWay | None":
     ):
         return None
     state = np.argmax(data.obs, axis=1)
-    t, which = np.unique(data.x[ends] - data.x[ends - 1], return_inverse=True)
+    found = lengths_of(data)
+    if found is None:
+        return None
+    t, which = found
     seen = np.zeros((t.size, 4))
     cell = 2 * state[ends - 1] + state[ends]
     np.add.at(seen, (np.ravel(which), cell), 1.0)
@@ -280,7 +283,10 @@ def has_maximum(data: TwoWay) -> "bool | None":
         c = c.max(axis=1)
         for S in np.array([2.0, 4.0, 8.0, 16.0]) / t[0]:
             late = np.exp(-S * (t[1:] - t[0])) @ np.maximum(c[1:], 0.0)
-            if not c[0] + late < 0:
+            off = 1e2 * np.finfo(float).eps
+            sizes = np.outer(n11, odds) + np.outer(n22, 1 / odds)
+            off *= float(sizes.max() + moves.sum()) + late
+            if not c[0] + late < -off:
                 continue
             F = F_at(S)
             beyond = [
@@ -298,8 +304,9 @@ def has_maximum(data: TwoWay) -> "bool | None":
 
 
 def _agreement(data: TwoWay) -> bool:
-    """Whether the visits after the shortest gap agree with those before it
-    more than visits that say nothing of each other would: with ``N1`` and
+    """Whether after the shortest gap the units found where they were, each
+    counted with the odds of being found in the other state, outnumber those
+    that had moved: with ``N1`` and
     ``N2`` the gaps of any length that end in each state, ``n11 N2 / N1 + n22
     N1 / N2 > n12 + n21``, in whole numbers. Or, with gaps of one length that
     all start in one state, as much: an intensity of 0 back is then one of
@@ -364,6 +371,8 @@ def gap_of(data: Any, rates: npt.ArrayLike, log_lik: float) -> "float | None":
     by_state = np.empty(2)
     by_state[data.tm.from_index()] = np.ravel(rates)
     lam, mu = float(by_state[0]), float(by_state[1])
-    if not agree(gaps.log_likelihood(lam, mu), log_lik):
+    own = gaps.log_likelihood(lam, mu)
+    if not agree(own, log_lik):
         return None
-    return shortfall(gaps, lam, mu)
+    gap = shortfall(gaps, lam, mu)
+    return None if gap is None else gap + abs(own - log_lik)

@@ -68,11 +68,17 @@ def _cut_off(kappa: npt.NDArray, w: npt.NDArray) -> tuple:
     """``K`` and minus its derivative, the mean of ``v``."""
     y = kappa * w
     a = np.abs(y)
-    small = a < 1e-4
+    small = a < 1e-3
     a_ = np.where(small, 1.0, a)
-    whole = np.where(small, 1.0 - a / 2 + a**2 / 6, -np.expm1(-a_) / a_)
+    whole = np.where(
+        small,
+        1.0 - a / 2 + a**2 / 6 - a**3 / 24 + a**4 / 120,
+        -np.expm1(-a_) / a_,
+    )
     mean = np.where(
-        small, 0.5 - a / 12, 1.0 / a_ - np.exp(-a_) / -np.expm1(-a_)
+        small,
+        0.5 - a / 12 + a**3 / 720,
+        1.0 / a_ - np.exp(-a_) / -np.expm1(-a_),
     )
     # (from the end at which the exponential is highest)
     value = np.log(w * whole) + np.maximum(-y, 0.0)
