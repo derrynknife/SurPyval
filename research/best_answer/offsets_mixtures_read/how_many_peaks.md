@@ -12,7 +12,7 @@ example below also exists with whole counts.
 | Two Weibulls, LogNormals, LogLogistics, Normals, Logistics, Gumbels of either kind | exact failures | none (theorem 2) |
 | Weibull, LogLogistic with an offset | failures and running units | none (theorem 4) |
 | LogNormal with an offset | exact failures | none (theorem 5) |
-| Weibull, LogLogistic with an offset | exact failures | **not known** |
+| Weibull, LogLogistic with an offset | exact failures | none (theorem 6) |
 
 For given data the number is finite, in the sense of theorem 3.
 
@@ -174,18 +174,53 @@ With `y = log(age - offset)` the profile is, for a unit and less a constant, `P 
 
 So the LogNormal needs no running units for this.
 
-## Not known: a Weibull or LogLogistic with an offset, exact failures only
+## Theorem 6. A Weibull or LogLogistic with an offset, exact failures only
 
-I have no bound, and no data with two peaks. What can be said:
+*For every K there are exact failures with at least K peaks.*
 
-- The construction of theorem 5 gives nothing here. With the same early ages the
-  limit is `max over (a, b) of L_o(a, b) - (b - 1) T(Q)`, by step 2 of theorem 4.
-  That is convex in `T`, and `T` rises with `Q`: it falls and then rises, once at
-  most, whatever the shares and the distances are. The LogNormal differs because a
-  far failure costs it the square of its distance.
-- That is a statement about one kind of limit, not a bound. The sign changes of the
-  profile's slope do not follow from those of its terms, as the best `(a, b)` moves.
-- At every such point `1 < b` (step 1 of theorem 4).
+A *dip* is a strict local minimum of the profile. The profile `P(g)` is that of a
+unit: counts are shares that add to 1.
+
+1. *A start.* Step 2 of theorem 4 gives exact failures whose profile has a dip. (It
+   is strict, as the profile is analytic and not constant.) At any dip the shape is
+   above 1, by step 1 there.
+2. *One more failure.* Take data with a dip at the offset `g*`. The best shape
+   `b(g)` is continuous and `b(g*) > 1`. So there is an age `x` just after `g*`, and
+   before the first failure, with `P(x) > P(g*)` and `b(x) > 1`. Add failures at the
+   age `x`, as a share `r` of all. The offset now has to be below `x`.
+3. *What it does.* As `r` tends to 0:
+   - at a fixed offset `g < x` the new profile tends to `P(g)`, uniformly on closed
+     ranges below `x`. So all strict peaks below `g*` are still there for a small `r`;
+   - at the offset `x - exp(-T / r)`, with `T > 0` fixed, it tends to `p(T)`, the
+     highest value over `(a, b)` of `L(a, b) - (b - 1) T`, where `L` is the old
+     log-likelihood at the offset `x`: step 2 of theorem 4.
+4. *A new peak.* `p(0) = P(x)` and `p'(0) = -(b(x) - 1) < 0`, so `p(T) < P(x)` for a
+   small `T > 0`. Fix it. `P` is continuous at `x`, so there is an offset `m` between
+   `g*` and `x` with `P(m)` above both `p(T)` and `P(g*)`. For a small `r` the new
+   profile is then higher at `m` than at `g*` and than at `x - exp(-T / r)`. Between
+   these two it has a local maximum, which was not there before.
+5. *A new dip.* As the offset closes on `x` the likelihood has no upper limit (a shape
+   below 1). So after `x - exp(-T / r)`, or at the latest there, the profile turns up
+   again: beyond the new peak there is a local minimum. It is strict, and its shape is
+   above 1, by step 1 of theorem 4. The new data are such as step 2 asks for.
+
+Each round leaves the peaks that there were and adds one. After `K` rounds there are
+at least `K`. QED
+
+**An example**, with whole counts: Weibull, failures at the ages 10, 11, 17.6 and
+21.6, of which 1, 66, 93 and 45. It has a peak at the offset 0.0022, a dip near 8.8
+and a second peak near 9.92. LogLogistic: ages 10, 11, 33.3 and 64.3, of which 1, 66,
+138 and 21: peaks near -80.9 and 9.988, a dip near 8.6. Four signs of the profile's
+slope show it, +, -, +, -, at the offsets -306, 6.37, 9.69, 9.993 for the first
+(`exact_failures_two_peaks.py`, in 60 digits: the smallest is 2.6e-6 in size).
+
+So "at most one peak", or at most two solutions of the likelihood equations, is not
+true for a Weibull with an offset: that example has three. (A conjecture of that kind
+is said to be in Rockette, Antle and Klimko 1974. We have not seen the paper: what it
+says, and on which data, is to be read before it is cited.)
+
+What it takes is a first failure that is far out of line with the rest, and few of
+them. How large the shares and gaps must be for a second peak is not worked out here.
 
 ## What follows
 
@@ -197,5 +232,6 @@ I have no bound, and no data with two peaks. What can be said:
 - Over mixtures of any number of parts the likelihood is concave in the mixing law.
   The many peaks of theorem 1 come from holding the number of parts at two.
 
-`mixture_many_peaks.py` and `offset_many_peaks.py` work out one example of each of
-theorems 1, 2, 4 and 5. They are arithmetic checks, not evidence for the theorems.
+`mixture_many_peaks.py`, `offset_many_peaks.py` and `exact_failures_two_peaks.py`
+work out an example of each of theorems 1, 2 and 4 to 6. They are arithmetic
+checks, not evidence for the theorems.

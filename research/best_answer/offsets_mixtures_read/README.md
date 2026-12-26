@@ -16,4 +16,5 @@ seed and a number of seconds, unless it says otherwise.
 - `no_maximum_called_verified.py`, `no_maximum_how_often.py`: mixtures with a
   part that runs to a rate of 0 or infinity, which have no maximum.
 - `how_many_peaks.md`: theorems on the number of peaks, with
-  `mixture_many_peaks.py` and `offset_many_peaks.py`.
+  `mixture_many_peaks.py`, `offset_many_peaks.py` and
+  `exact_failures_two_peaks.py`.
