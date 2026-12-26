@@ -259,3 +259,66 @@ def test_a_gompertz_over_every_shape(growth):
         assert a == s and np.all(h > 0) and np.all(H > 0)
         there = np.sum(np.log(h[c == 0])) - np.sum(H)
         assert there + worse._neg_ll == pytest.approx(better.by, abs=1e-6)
+
+
+def _late(kind, seed, some):
+    rng = np.random.default_rng([48, seed])
+    Z = np.tile([0.0, 1.0], 25)[:, None]
+    x = 4 * rng.weibull(1.5, 50) if kind == "W" else rng.exponential(size=50)
+    x = np.minimum(x, rng.exponential(size=50) / (1e-9 + 0.1 * Z[:, 0])) + 0.1
+    cut = np.quantile(x, 0.8)
+    c = (x > cut).astype(int)
+    x = np.minimum(x, cut)
+    entry = x * rng.uniform(0.05, 0.6, 50)
+    if some:
+        entry[::3] = 0
+    return x, Z, c, entry
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("some", [True, False])
+@pytest.mark.parametrize("kind", ["W", "G"])
+def test_late_entry_over_every_shape(kind, some):
+    x, Z, c, entry = _late(kind, 1, some)
+    fitter = sp.AH(sp.Weibull if kind == "W" else sp.Gompertz)
+    model = fitter.fit(x, Z, c=c, tl=entry)
+    found = model.maximum_check()
+    assert found.status == "proven" and found.gap <= 1e-6
+    # (a Weibull for which nobody was watched from 0 can have no best)
+    known = some or kind == "G"
+    assert found.maximum_exists is (True if known else None)
+    named = "Theorems 15 and 17" if known else "Theorem 17"
+    assert found.theorem == f"proofs/additive_weibull: {named}"
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("shape", [-0.7, -0.1, 0.0, 0.4])
+def test_the_better_gompertz_of_a_shape_with_late_entry(shape):
+    x, Z, c, entry = _late("G", 2, False)
+    model = sp.AH(sp.Gompertz).fit(x, Z, c=c, tl=entry)
+    rows = _peak.rows_from_0(model)
+    worse = SimpleNamespace(
+        data=model.data, _neg_ll=model._neg_ll + 1e3, params=model.params
+    )
+    better = _peak._better(worse, rows, shape)
+    # the package's own likelihood at those parameters
+    there = -float(model.model.neg_ll(model.data, *better.params))
+    assert there + worse._neg_ll == pytest.approx(better.by, abs=1e-5)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("shape", [0.0, 1e-9, 0.5, 2.0])
+def test_the_better_weibull_of_a_shape_with_late_entry(shape):
+    x, Z, c, entry = _late("W", 2, False)
+    model = sp.WeibullAH.fit(x, Z, c=c, tl=entry)
+    rows = _peak.rows_from_0(model)
+    worse = SimpleNamespace(
+        data=model.data, _neg_ll=model._neg_ll + 1e3, params=model.params
+    )
+    better = _peak._better(worse, rows, shape)
+    if shape < 1e-3:
+        # no scale is a number
+        assert better is None
+        return
+    there = -float(model.model.neg_ll(model.data, *better.params))
+    assert there + worse._neg_ll == pytest.approx(better.by, abs=1e-5)
