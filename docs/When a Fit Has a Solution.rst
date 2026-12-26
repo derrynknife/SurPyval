@@ -21,7 +21,8 @@ what is open. It is not finished.
 A claim here is **proven** only where it names a written theorem, on
 :doc:`Proofs That a Fit Has a Solution` or a page like it. It is **argued** where
 the reasoning is in the code's documentation and has not been written out as a
-proof. :doc:`Proof Record` has every row in detail.
+proof, and **written, not read** where it has, and nobody but its author has
+checked it yet. :doc:`Proof Record` has every row in detail.
 
 What counts as a solution
 -------------------------
@@ -66,7 +67,7 @@ There can be more than one solution:
   conditions on this page are for a solution that is not one of a curve.
 
 *A lower peak* is not a solution, though a search can stop there. A fit whose
-``maximum`` is ``"verified"`` is proven to be a solution: no parameters are more
+``maximum`` is ``"verified"`` was found to be a solution: no parameters are more
 likely (by more than :math:`10^{-6}` in the log-likelihood).
 
 One description for all data
@@ -227,10 +228,9 @@ to 4. Ranges that only touch at a time share it.
        the last.
 
 *Exact*: there is a solution exactly when the data are so. *Enough*: when they
-are so there is a solution, and otherwise there may still be one. The condition
-of the first line is proven: Theorems 2 and 3 of
-:doc:`Proofs That a Fit Has a Solution`. The others in this table and the next
-are argued.
+are so there is a solution, and otherwise there may still be one. The grounds
+of each are in the tables under "What is in the package" and in
+:doc:`Proof Record`.
 
 .. list-table:: With truncation, on any mix of failures and censoring
    :header-rows: 1
@@ -329,17 +329,17 @@ In the tables below:
   that are fitted.
 - **Condition mostly checked**: the rows settle it for most data. For the rest,
   the fit has to beat the best limit, or it reports ``"no finite maximum"``.
-- **Fit proven** or **fit argued**: the numbers returned are shown to be a
+- **Fit shown to be the best**: the numbers returned are shown to be a
   solution, each time, by a ceiling over every parameter value or by a formula,
-  and ``model.maximum`` is ``"verified"``. *Proven* where a written theorem says
-  that the ceiling is one, and *argued* where that is still to be written out. On
-  a few samples the ceiling can fall short, and the fit then says
-  ``"not proven"``.
+  and ``model.maximum`` is ``"verified"``. On a few samples the ceiling can fall
+  short, and the fit then says ``"not proven"``. "Fit argued" is short for the
+  same, with an argument for the ceiling and no written theorem.
 - **Open**: neither. The fit is checked to be at a peak, and ``model.maximum`` is
   ``"not proven"``. Some data that have no solution may still be refused.
 
-A condition or a fit is followed by the theorems that it rests on. A condition
-with none is argued.
+Each is followed by its grounds: *proven* or *written, not read*, with the
+theorems that it rests on, or *argued*. Where a table names no theorem for what
+the data need, that is argued.
 
 "Fit argued" with no word of a condition means that there is a solution wherever
 the fit says ``"verified"``, but that nothing says so before the fit.
@@ -420,7 +420,8 @@ not pass the check will not be.
 What is asked of a proof
 ------------------------
 
-A claim is called proven only when all of this is there:
+A claim is called proven only when all of this is there (with all but the
+reading it is called *written, not read*):
 
 1. the condition or the ceiling as a theorem, with its proof written out, every
    way to the edge of the parameters' range named, and what it does not cover

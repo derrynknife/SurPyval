@@ -17,6 +17,7 @@ the fits say, and the page to the rows. Steps::
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import tomllib
 from collections import Counter
@@ -48,9 +49,46 @@ STATEMENTS = {
 }
 
 
+#: How a claim can be known. The words come from :func:`_grounds` alone.
+GROUNDS = ("proven", "written, not read", "argued")
+
+
+def _record() -> dict[str, Any]:
+    return tomllib.loads(RECORD_PATH.read_text(encoding="utf-8"))
+
+
 def record() -> list[dict[str, Any]]:
     """The rows of the record, in order."""
-    return tomllib.loads(RECORD_PATH.read_text(encoding="utf-8"))["row"]
+    return _record()["row"]
+
+
+def _grounds(places: "list[str] | None") -> str:
+    """How a claim is known that rests on the theorems ``places``:
+    ``"proven"`` where somebody has read the proof of each."""
+    if not places:
+        return "argued"
+    read = _record().get("read", [])
+    return "proven" if set(places) <= set(read) else "written, not read"
+
+
+def _linked(places: list[str]) -> str:
+    """Theorems by name, each a link to its page."""
+    split = [place.partition(": ") for place in places]
+    return ", ".join(f":doc:`{name} </{page}>`" for page, _, name in split)
+
+
+def _said(places: "list[str] | None", mark: str = "") -> str:
+    """The grounds in words, with the theorems."""
+    word = f"{mark}{_grounds(places)}{mark}"
+    return f"{word}: {_linked(places)}" if places else word
+
+
+def _filled(text: str) -> str:
+    """A text of the record with its theorems, ``[[page: Theorem 1]]``, in
+    words."""
+    return re.sub(
+        r"\[\[(.+?)\]\]", lambda found: _said(found[1].split("; ")), text
+    )
 
 
 def _where(places: list[str]) -> str:
@@ -98,10 +136,16 @@ def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
     for row in known:
         add(f"- **{row['models'].replace('`', '')}** ({row['data']})")
         add("")
+        proofs = row.get("proofs", {})
+        of_none = proofs.get("none")
+        if of_none is None and "needs" not in row:
+            of_none = proofs.get("existence")
         if "needs" in row:
-            add(f"  - *{NEEDS[row['needs_is']]}:* {row['needs']}")
+            said = _said(proofs.get("existence"), "*")
+            add(f"  - *{NEEDS[row['needs_is']]}:* ({said}) {row['needs']}")
         if "none_where" in row:
-            add(f"  - *There is none where:* {row['none_where']}")
+            said = _said(of_none, "*")
+            add(f"  - *There is none where:* ({said}) {row['none_where']}")
         if "counted" in row:
             add(f"  - *Still refused by a count:* {row['counted']}")
         for key, words in (
@@ -142,21 +186,20 @@ def _claim(row: dict[str, Any], statement: str) -> str:
 
 
 def _status(row: dict[str, Any], statement: str) -> str:
-    """``"proven"`` where a written theorem is named, ``"argued"`` for a
-    claim without one, and ``"open"``."""
+    """How the claim of a statement is known, or ``"open"``."""
     if not _claim(row, statement):
         return "open"
-    named = row.get("proofs", {}).get(statement)
-    return "proven" if named else "argued"
+    return _grounds(row.get("proofs", {}).get(statement))
 
 
 def _cell(row: dict[str, Any], statement: str) -> str:
     if row["measure"] == "none":
         return "--"
-    status = _status(row, statement)
-    if status == "open":
+    claim = _claim(row, statement)
+    if not claim:
         return "Open"
-    text = f"{_claim(row, statement)}, *{status}*"
+    places = row.get("proofs", {}).get(statement)
+    text = f"{claim}, {_said(places, '*')}"
     if statement == "fit":
         notes = [row.get("on", "")]
         if "peak" in row and row["peak"] != "no":
@@ -166,32 +209,16 @@ def _cell(row: dict[str, Any], statement: str) -> str:
     return text
 
 
-def _named(places: dict[str, list[str]]) -> str:
-    """The theorems of a row, each once, by page."""
-    pages: dict[str, list[str]] = {}
-    for place in dict.fromkeys(p for named in places.values() for p in named):
-        page, _, theorem = place.partition(": ")
-        pages.setdefault(page, []).append(theorem)
-    return "; ".join(
-        f":doc:`{page}` ({', '.join(theorems)})"
-        for page, theorems in pages.items()
-    )
-
-
-def _argument(row: dict[str, Any]) -> str:
-    named = _named(row.get("proofs", {}))
-    return "; ".join(text for text in (named, _where(row["where"])) if text)
-
-
 def _totals(add: Any, rows: list[dict[str, Any]]) -> None:
     body = []
     for statement, title in STATEMENTS.items():
         counts: Counter = Counter()
         for row in rows:
             counts[_status(row, statement)] += len(row.get("cases", []))
-        kinds = ("proven", "argued", "open")
+        kinds = (*GROUNDS, "open")
         body.append([title, *(str(counts[kind]) for kind in kinds)])
-    _table(add, ["", "Proven", "Argued", "Open"], body, [55, 15, 15, 15])
+    header = ["", *(kind.capitalize() for kind in kinds)]
+    _table(add, header, body, [48, 13, 13, 13, 13])
 
 
 def render() -> str:
@@ -214,11 +241,13 @@ def render() -> str:
     add("")
     add(
         "A model says the same of its own fit. ``model.maximum`` is "
-        "``'verified'`` where the fit is proven to be the best, and "
-        "``model.maximum_exists`` is ``True`` where some values are proven "
-        "to be, ``False`` where none are, and ``None`` where neither is "
-        "known. ``model.maximum_check()`` tries a proof that is too slow for "
-        "every fit, where the model has one, and says what it found."
+        "``'verified'`` where the most that any other values can be better by "
+        "was worked out for that fit, and ``model.maximum_exists`` is "
+        "``True`` where some values are known to be the best, ``False`` "
+        "where none are, and ``None`` where neither is known. "
+        "``model.maximum_check()`` names the theorem, if there is "
+        "one, and tries a proof that is too slow for every fit where the "
+        "model has one."
     )
     add("")
     add(
@@ -240,20 +269,22 @@ def render() -> str:
         "reach it*, from any start? (A climb goes uphill, and halves a step "
         "until it gains enough. SurPyval's own searches are not shown to be "
         "of that kind, and nothing rests on it: the last answer is about the "
-        "fit, however it was found.) And *is the fit in hand it*: a proof "
-        "made of the numbers that were returned, *at the fit* or *on request*, by "
-        "``maximum_check()``. A fit so proven shows that there is a best "
-        "answer too, whatever is known of the condition."
+        "fit, however it was found.) And *is the fit in hand it*: an "
+        "argument from the numbers that were returned, *at the fit* or *on "
+        "request*, by ``maximum_check()``. A fit so shown shows that "
+        "there is a best answer too, whatever is known of the condition."
     )
     add("")
     add(
-        "Each answer is *proven*, *argued* or *open*. It is **proven** only "
-        "where a written theorem is named, whose proof can be read with "
-        "pencil and paper. It is **argued** where the reasoning is in the "
+        "Each answer is *proven*; *written, not read*; *argued*; or *open*. "
+        "It is **proven** only by the written theorems that it names, whose "
+        "proofs can be read with pencil and paper, and have been, by somebody "
+        "who did not write them. Until then it is **written, not read**. It "
+        "is **argued** where the reasoning is in the "
         "code's documentation or a chapter of the guide and has not been "
-        "written out so. No number of samples makes either. *Open* is no sign "
-        "of a fault in the fit. A known hazard ratio (``hr=``) is left out of "
-        "every row."
+        "written out so. No number of samples makes any of them. *Open* is no "
+        "sign of a fault in the fit. A known hazard ratio (``hr=``) is left "
+        "out of every row."
     )
     add("")
     _heading(add, "Totals", "-")
@@ -267,14 +298,20 @@ def render() -> str:
         _heading(add, section, "-")
         _table(
             add,
-            ["Models", "Data", "Measure", *STATEMENTS.values(), "Where"],
+            [
+                "Models",
+                "Data",
+                "Measure",
+                *STATEMENTS.values(),
+                "In the code and the guide",
+            ],
             [
                 [
                     row["models"],
                     row["data"],
                     MEASURES[row["measure"]],
                     *(_cell(row, statement) for statement in STATEMENTS),
-                    _argument(row),
+                    _where(row["where"]),
                 ]
                 for row in rows
                 if row["section"] == section
@@ -339,9 +376,8 @@ TABLES: dict[str, tuple[str, list[str], list[int]]] = {
 }
 
 
-def _words(state: str, on: str = "") -> str:
-    """A state in the words of the page; what is claimed of the fit is
-    ``FIT`` until it is known whether a theorem is named."""
+def _words(state: str, proofs: dict[str, list[str]], on: str = "") -> str:
+    """A state in the words of the page, with the grounds of each claim."""
     checked = {
         "tested": "Condition checked",
         "mostly tested": "Condition mostly checked",
@@ -349,69 +385,72 @@ def _words(state: str, on: str = "") -> str:
     if state in ("open", "not taken"):
         return state[0].upper() + state[1:]
     before, _, after = state.rpartition(", ")
-    if after != "proven":
-        return checked[state]
-    fit = f"fit FIT{on}"
-    return f"{checked[before]}; {fit}" if before else fit
+    said = []
+    if after != "proven" or before:
+        condition = checked[before or after]
+        said.append(f"{condition} ({_said(proofs.get('existence'))})")
+    if after == "proven":
+        said.append(
+            f"fit shown to be the best{on} ({_said(proofs.get('fit'))})"
+        )
+    text = "; ".join(said)
+    return text[0].upper() + text[1:]
 
 
-def _state(state: str, note: str = "") -> str:
-    return f"{_words(state)} ({note})" if note else _words(state)
-
-
-def _over_kinds(states: dict[str, str]) -> str:
+def _over_kinds(
+    states: dict[str, str], proofs: dict[str, dict[str, list[str]]]
+) -> str:
     """One cell for the four kinds of rows: what holds of all that the
-    family takes, and the kinds on which the fit is proven besides."""
+    family takes, and the kinds on which the fit is settled besides."""
     taken = {k: v for k, v in states.items() if v != "not taken"}
+    each = [proofs.get(kind, {}) for kind in taken]
+    if any(of != each[0] for of in each):
+        # (not all by the same theorems: a kind at a time)
+        return ". ".join(
+            f"*{KINDS[k]}:* {_words(v, proofs.get(k, {}))}"
+            for k, v in taken.items()
+        )
+    of = each[0]
     if len(set(taken.values())) == 1:
-        return _state(next(iter(taken.values())))
-    proven = [k for k, v in taken.items() if v.endswith("proven")]
+        return _words(next(iter(taken.values())), of)
+    fit = [k for k, v in taken.items() if v.endswith("proven")]
     rest = {v.removesuffix(", proven") for v in taken.values()} - {"proven"}
-    if proven not in (["failures"], ["failures", "running"]) or len(rest) != 1:
+    if fit not in (["failures"], ["failures", "running"]) or len(rest) != 1:
         raise ValueError(f"no words for the cells {states}")
-    on = "failures" if proven == ["failures"] else "failures and running units"
-    only = " only" if proven == ["failures"] else ""
+    on = (
+        " on failures"
+        if fit == ["failures"]
+        else " on failures and running units"
+    )
+    only = " only" if fit == ["failures"] else ""
     if rest == {"open"}:
-        return f"{_words('proven', f' on {on}{only}')}, else open"
-    return _words(f"{rest.pop()}, proven", f" on {on}{only}")
-
-
-def _linked(places: list[str]) -> str:
-    """Theorems by name, each a link to its page."""
-    split = [place.partition(": ") for place in places]
-    return ", ".join(f":doc:`{name} </{page}>`" for page, _, name in split)
-
-
-def _grounded(cell: str, proofs: dict[str, list[str]]) -> str:
-    """``cell`` with the theorems it rests on, or ``argued``."""
-    condition, fit = proofs.get("existence"), proofs.get("fit")
-    if condition:
-        cell = cell.replace("checked", f"checked ({_linked(condition)})")
-    word = f"proven ({_linked(fit)})" if fit else "argued"
-    cell = cell.replace("FIT", word)
-    return cell[0].upper() + cell[1:]
+        return f"{_words('proven', of, on + only)}, else open"
+    return _words(f"{rest.pop()}, proven", of, on + only)
 
 
 def solution_table(name: str) -> str:
     """One table of the page, as reStructuredText."""
-    record = tomllib.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    record = _record()
     caption, header, widths = TABLES[name]
     body = []
     for line in (e for e in record["line"] if e["table"] == name):
-        notes = line.get("notes", {})
+        notes, proofs = line.get("notes", {}), line.get("proofs", {})
         if name == "without":
+            of = proofs.get("none", {})
             cells = [
-                _state(line["cells"]["none"][kind], notes.get(kind, ""))
+                _words(line["cells"]["none"][kind], of.get(kind, {}))
+                + (f" ({notes[kind]})" if kind in notes else "")
                 for kind in KINDS
             ]
         elif name == "with":
-            cells = [_over_kinds(line["cells"][w]) for w in WINDOWS]
+            cells = [
+                _over_kinds(line["cells"][w], proofs.get(w, {}))
+                for w in WINDOWS
+            ]
         elif name == "checking":
             cells = [line["covers"]]
         else:
-            cells = [line["needs"], line["state"]]
-        if "cells" in line:
-            cells = [_grounded(cell, line.get("proofs", {})) for cell in cells]
+            cells = [_filled(line["needs"]), _filled(line["state"])]
         body.append([line["models"], *cells])
     lines = [
         ".. This table is written by scripts/proof_record.py from",

@@ -382,12 +382,12 @@ the Gaussian of two, and the end of perfect dependence* (:math:`\theta \to \inft
 *series;* :math:`-1` *if it is seen in none and its ranges share one point only; 0 if it is seen in none
 and has room. Let* :math:`S` *be the sum of the powers, each times its* :math:`n_i`.
 
-(a) *If some row is ruled out,* :math:`\ell \to -\infty`.
+*(a)* *If some row is ruled out,* :math:`\ell \to -\infty`.
 
-(b) *If none is,* :math:`\ell \to \infty` *for* :math:`S > 0`, :math:`\ell \to -\infty` *for*
+*(b)* *If none is,* :math:`\ell \to \infty` *for* :math:`S > 0`, :math:`\ell \to -\infty` *for*
 :math:`S < 0`, *and* :math:`\ell` *tends to a finite limit for* :math:`S = 0`.
 
-(c) *If every row has room and power 0, and each is seen in one series, or has only ranges of the form*
+*(c)* *If every row has room and power 0, and each is seen in one series, or has only ranges of the form*
 :math:`[0, w_j]`, *or only of the form* :math:`[w_j, 1]`, *then* :math:`\ell` *is everywhere below its
 limit.*
 
@@ -520,11 +520,11 @@ have a ceiling that can be used:
 
 **Theorem 4.** *Let every row be seen in both series.*
 
-(a) *The Gaussian has at most two peaks.*
+*(a)* *The Gaussian has at most two peaks.*
 
-(b) *The AMH has at most* :math:`(3 K + 2) / 2`, *for* :math:`K` *different rows, unless* :math:`\ell` *is the same at every parameter.*
+*(b)* *The AMH has at most* :math:`(3 K + 2) / 2`, *for* :math:`K` *different rows, unless* :math:`\ell` *is the same at every parameter.*
 
-(c) *For each of the six families there are data with two peaks, and data with two
+*(c)* *For each of the six families there are data with two peaks, and data with two
 that are equally good and the best.*
 
 *Proof.* (a) With :math:`N = \sum n_i`, :math:`A = \sum n_i (a_i^2 + b_i^2)` and
@@ -924,10 +924,10 @@ This is the density of :math:`y` given :math:`x` over that of :math:`y`. The two
 **Theorem 9.** *Let there be no truncation in (b). Let* :math:`T`, :math:`O` *and* :math:`L` *be the weights of the tied, the opposite and the plain
 rows, and let* :math:`F` *be the weight of the rows that are ruled out (by* :math:`u = v` *) and* :math:`H` *that of the rows seen in no series whose ranges share one point only.*
 
-(a) *If* :math:`T > F + H`, *then* :math:`\ell` *has no bound, and there is no best answer. The same holds for the opposite rows, one series
+*(a)* *If* :math:`T > F + H`, *then* :math:`\ell` *has no bound, and there is no best answer. The same holds for the opposite rows, one series
 turned.*
 
-(b) *If* :math:`L > T` *and* :math:`L > O`, *then* :math:`\ell` *has a highest point over the Student-t copulas and the Gaussian ones* (:math:`\nu = \infty`).
+*(b)* *If* :math:`L > T` *and* :math:`L > O`, *then* :math:`\ell` *has a highest point over the Student-t copulas and the Gaussian ones* (:math:`\nu = \infty`).
 *It is at a finite* :math:`\nu` *if some Student-t copula is better than every Gaussian one.*
 
 *Proof.* (a) Fix :math:`\nu` with :math:`F (\nu + 1) + H < T`, and let :math:`\rho \to 1`. A tied row has :math:`b \to 1` and :math:`c \ge \gamma \, e^{-1/2}`, with
@@ -1060,10 +1060,10 @@ page. Rows are seen in both series, or censored in any way in one or both. There
 **Theorem 14.** *Let* :math:`N` *be the weight of the rows seen in both series, and* :math:`m` *the most weight of these on one line of the* :math:`(y_1,
 y_2)` *plane. If* :math:`N > 2 m`, *there is a best answer over the four parameters of the margins and that of the copula, for*
 
-- *the Clayton, Gumbel, Joe and AMH, also with both series turned, with any of the four laws;*
-- *the Frank and the Gaussian, and any of the others with one series turned, with the normal or the logistic law.*
+1. *the Clayton, Gumbel, Joe and AMH, also with both series turned, with any of the four laws;*
+2. *the Frank and the Gaussian, and any of the others with one series turned, with the normal or the logistic law.*
 
-The proof takes five steps. :math:`C` and :math:`\kappa` are numbers above 0 that do not depend on the parameters, not the same
+*Proof.* It takes five steps. :math:`C` and :math:`\kappa` are numbers above 0 that do not depend on the parameters, not the same
 at each place. For a score :math:`z` let :math:`p = \min(\Phi(z), 1 - \Phi(z))`.
 
 *Step 1: the laws.* For each of the four,
