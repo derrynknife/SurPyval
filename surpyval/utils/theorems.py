@@ -22,7 +22,7 @@ _READ = {
     ),
     "proofs/additive_weibull": "1-10; Lemma 1",
     "proofs/copulas": "1-15; Lemma 1-9",
-    "proofs/counting_peaks": "1-15, 10a, 10b; Lemma 1",
+    "proofs/counting_peaks": "1-15, 10a; Lemma 1",
     "proofs/counts": "1-15, 5a, 15a, 15b, 15c; Lemma 1-5",
     "proofs/degradation_joint": "1-21; Lemma 1-7",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
