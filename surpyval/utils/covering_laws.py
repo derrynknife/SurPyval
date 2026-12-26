@@ -776,12 +776,13 @@ class Hazard(Law):
     ) -> list[Array]:
         planes = _HazardPlanes(self, mu, b, fin, weight)
         rows = [planes.touching()]
+        size = planes.size()
         if not fin.all():
             rows.append(planes.level())
             best = planes.at_the_best(rows[-1])
             if best is not None:
                 rows.append(best)
-        size = planes.size()
+            size = np.maximum(size, planes.size())
         return [self._summed(row, mu, b, fin, size) for row in rows]
 
     def curve(self, mu: Array, b: Array, mu0: Array, b0: Array) -> Array:
@@ -1015,11 +1016,19 @@ class _HazardPlanes:
     def level(self) -> Array:
         """Ceilings that do not rise along a direction where the row does
         not: a hazard that falls to 0 is at least 0, the chance of a range is
-        at most 1 and, as its hazard falls, at most that."""
+        at most 1 and, as its hazard falls, at most that. Where the hazard up
+        to a failure grows along one direction and falls along another, only
+        the tangent where it is 1 rises along neither."""
         law, B = self.law, self.B
         start = self.mu + B * np.where(law.late, law.L, law.S)
-        falls = self._along(start < 0) & ~self._along(self.z > 0)
-        a = np.where(falls, 0.0, self.ran)
+        falls, grows = self._along(start < 0), self._along(self.z > 0)
+        turns = law.exact & law.lived & grows & self._along(self.z < 0)
+        falls &= ~grows | ~law.exact
+        if turns.any():
+            one = -_stretch(law.l, law.S, self.B0)[0]
+            self.mu0 = np.where(turns, one, self.mu0)
+            self.ran = np.where(turns, 1.0, self.ran)
+        a = np.where(falls & ~turns, 0.0, self.ran)
         f, v = self.f, self.v
         if law.range.any():
             low = self.mu + B * np.where(law.seen, law.S, law.E)

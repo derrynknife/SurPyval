@@ -113,7 +113,7 @@ _STEPS, _MORE = 20, 3
 _BOX = 4.0
 #: One cut in so many goes to a cell's longest edge, so that none stays long
 #: and thin.
-_EVERY = 10
+_EVERY = 5
 #: The least weight a corner counts with in choosing the edge to cut.
 _LEAST = 0.05
 #: How many cells are looked at together: no more than these, and no more
