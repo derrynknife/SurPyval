@@ -592,7 +592,7 @@ Lemma 6.) For a Beta with rows that are not exact failures, and an InverseGaussi
 units found failed or intervals: that there is one, or what is the most.
 
 **Lemma 8.** (More running units than failures.) *Let the rows of a Gamma be exact failures, one
-at least, and units still running, with any weights. For a shape* :math:`k` *let* :math:`X` *have
+at least, and units still running at ages above 0, with any weights. For a shape* :math:`k` *let* :math:`X` *have
 the Gamma law with that shape and the rate 1,* :math:`Y = \log X`, *and let* :math:`\psi, \psi'` *be
 the first two derivatives of* :math:`\log \Gamma` *at* :math:`k`. *For numbers* :math:`s, \alpha,
 \lambda` *put*
@@ -625,7 +625,7 @@ is the best answer.*
 and minus its second derivative along :math:`(1, s)` is :math:`\psi' - 2 s + s^2 x`. A unit still
 running at :math:`q` adds the log of the integral of :math:`e^g / x` over :math:`x > q`. So its
 slopes are the means of those of :math:`g` under the law cut to :math:`X > q`, and its second derivative
-is the mean of that of :math:`g` and the variance of the slope of :math:`g` along :math:`(1, s)`, which is
+is the mean of that of :math:`g`, plus the variance of the slope of :math:`g` along :math:`(1, s)`, which is
 :math:`W` and a constant. So minus its second derivative along :math:`(1, s)` is
 
 .. math:: E[\psi' - 2 s + s^2 X \,|\, X > q] - \text{Var}(W \,|\, X > q) .
