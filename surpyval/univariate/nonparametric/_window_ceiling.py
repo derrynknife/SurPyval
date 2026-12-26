@@ -318,7 +318,8 @@ class Windows:
             unit = 1.0 / np.sqrt(size)
             Q = across @ (H - G) @ across.T * unit[:, None] * unit
             lost = _EPS * float(np.abs(H).max() + np.abs(G).max())
-            lost *= 8.0 * self.K**2 * float(unit.max()) ** 2
+            many = self.K + len(self.S) + len(self.V)
+            lost *= 8.0 * self.K**2 * many * float(unit.max()) ** 2
             if not np.linalg.eigvalsh(Q)[-1] < -1e-10 * self.K - lost:
                 return None
         return max(float(D[~off].max()), 0.0)
@@ -403,7 +404,8 @@ def _about(problem: Windows, p: npt.NDArray, floor: float) -> _About:
     """The largest box about the masses ``p`` that the second order settles,
     of some tried from large to small."""
     w = problem.V @ p
-    rounding = 1e3 * _EPS * problem.units * (1.0 + abs(floor))
+    # (an estimate: of the likelihood, and of the slopes)
+    rounding = 1e3 * _EPS * problem.units * (1.0 + abs(floor) + 1.0 / w.min())
     for k in range(8):
         half = 0.5 * 0.4**k
         l, u = w * np.exp(-half), np.minimum(w * np.exp(half), 1.0)

@@ -900,7 +900,16 @@ p)`, and the :math:`m_i` and :math:`e_k` are bounds as in Theorem 29, with one
 multiplier more for that condition. The other boxes are cut in two till Theorem 29
 puts them below the fit. The numbers :math:`s_i`, :math:`y_j` and :math:`z_j` come
 from linear programs, whose errors only make the ceiling less close: it is worked
-out from them in the closed form, with a bound on its rounding. If better masses
+out from them in the closed form. The rounding of that has a bound for Theorem 29's
+ceilings; for Theorem 30 it is an estimate, which no "there is a best answer" rests
+on. Its condition is asked only of the :math:`v` that change some support, window or
+piece of :math:`O`, as both sides are 0 for the others. Those directions are told
+apart by their singular values, and none is close to 0: with :math:`t_k` the sum of
+the first :math:`k` of the :math:`v`, a run of pieces has the sum of :math:`t` at one
+end less :math:`t` at the other. So the matrix is that of the edges of a graph with
+:math:`K` nodes, and the least eigenvalue above 0 of a graph's Laplacian is at least
+:math:`4 / K^2`. As :math:`|v| \le 2 |t|`, the least singular value above 0 is at
+least :math:`1 / K`. If better masses
 are met on the way the answer is that the fit is beaten, as it is on the data of
 Theorem 16. With :math:`v = 30` the data of Theorem 13 are shown to have a best
 answer, which no condition here on the windows alone can show.
