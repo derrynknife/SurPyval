@@ -49,6 +49,7 @@ from surpyval.utils.frailty_proof import (
     LogNormal,
     Verdict,
     Windows,
+    best_points,
     prove,
     proves_none,
 )
@@ -395,6 +396,10 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
         off = None if some is None else family.runs_off(some.phi[0])
     if some is None:
         return None, "without a frailty there may be no maximum"
+    if len(dists) == 1 and not hasattr(lik, "h"):
+        tied = tied_at_the_end(lik.dist, lik.layout, model.family)
+        if tied is not None:
+            return False, tied
     if off is None:
         return None, (
             "the shape may run off with a variance that does, as where every "
@@ -506,6 +511,51 @@ def no_best_shape(
         "can fall faster, or give each item's record from time 0 if there "
         "is one."
     )
+
+
+#: The variances at which :func:`ordinary_peak` looks
+_LOOKED = np.r_[0.0, np.geomspace(1e-3, 1e3, 70)]
+
+
+def ordinary_peak(
+    dist: Any, layout: Any, Z: NDArray, family: str
+) -> "tuple[NDArray, float] | None":
+    """The highest peak of a likelihood that has no maximum
+    (:func:`no_best_shape`), as the parameters of :func:`prove_shared` and the
+    variance: a variance at which the best likelihood is higher than at those
+    beside it, 0 among them. ``None`` where it only rises."""
+    law, found = _LAWS.get(family), shared_histories(dist, layout, Z)
+    if law is None or found is None:
+        return None
+    h, line = found
+    whole, edges = law(h), _edge_of(dist, h, 1)
+    phi = np.zeros((1, h.S.size))
+    phi[0, 1] = 1.0
+    at, values = [], []
+    with np.errstate(all="ignore"):
+        phi[0, 0] = np.log(h.S[0] / h.at(phi).A.sum())
+        for theta in _LOOKED:
+            best = best_points(
+                h, whole.value, whole.slopes, phi, np.array([[theta]])
+            )
+            if best is None:
+                break
+            phi = best[0]
+            at.append(phi[0])
+            values.append(float(best[1][0]))
+    room = 1e-8 * max(1.0, abs(values[0])) if values else 0.0
+    peaks = [
+        k
+        for k in range(len(values) - 1)
+        if values[k] > values[k + 1] + room
+        and (k == 0 or values[k] > values[k - 1] + room)
+        and not (edges and at[k][1] <= 0)
+    ]
+    if not peaks:
+        return None
+    k = max(peaks, key=lambda j: values[j])
+    theta = float(_LOOKED[k])
+    return np.r_[line.back(at[k][:2]), theta, at[k][2:]], theta
 
 
 def _edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":

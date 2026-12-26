@@ -501,6 +501,66 @@ def test_a_proof_moves_a_fit_only_where_there_is_a_maximum(
     assert model.maximum != "verified"
 
 
+def test_without_a_maximum_an_ordinary_peak_is_kept():
+    """Every event at the end of its system's watch, two or more in some: the
+    likelihood has no bound. Where it has a peak on the way there that is the
+    fit, with the reason in a warning; it is refused only where it has none."""
+    end = [84.4, 79.4, 63.9, 48.1, 99.1, 93.2, 68.8, 88.4, 71.6]
+    counts = [2, 1, 1, 1, 2, 1, 1, 2, 1]
+    x = np.repeat(end, np.array(counts) + 1)
+    i = np.repeat(np.arange(9), np.array(counts) + 1)
+    c = np.concatenate([[0] * n + [1] for n in counts])
+    plain = fitted(lambda: CrowAMSAA.fit(x, i, c))
+    for family in ("gamma", "lognormal"):
+        with pytest.warns(UserWarning, match="A local maximum: .*very end"):
+            model = CrowAMSAA.fit(x, i, c, frailty=family)
+        assert model.maximum == "local maximum" and model.maximum_gap is None
+        assert model.theta < 5 and np.all(model.params[:2] < 200)
+        assert model.log_likelihood >= plain.log_likelihood - 1e-6
+        assert has_maximum(model)[0] is False
+    with pytest.warns(UserWarning, match="A local maximum: The nested"):
+        nested = CrowAMSAA.fit(
+            x,
+            i,
+            c,
+            frailty="gamma",
+            cluster={k: k // 3 for k in range(9)},
+            nested=True,
+        )
+    assert nested.maximum == "local maximum"
+    assert nested.log_likelihood >= plain.log_likelihood - 1e-6
+    again = SharedFrailtyModel.from_dict(model.to_dict())
+    assert again.maximum == "local maximum"
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+def test_a_kept_peak_is_one_of_the_models_own_likelihood(family):
+    """Over seeded data with every event at an end: what is kept is higher
+    than all about it; what is refused rises along the variance."""
+    rng, said = np.random.default_rng(20270122), []
+    for _ in range(12):
+        G = int(rng.integers(4, 12))
+        end, counts = np.round(rng.uniform(40, 100, G), 1), rng.poisson(1.2, G)
+        counts[0] = 2
+        x = np.repeat(end, counts + 1)
+        i = np.repeat(np.arange(G), counts + 1)
+        c = np.concatenate([[0] * n + [1] for n in counts])
+        try:
+            model = fitted(lambda: CrowAMSAA.fit(x, i, c, frailty=family))
+        except NoFiniteMaximumError as refusal:
+            assert "very end" in str(refusal)
+            said.append(False)
+            continue
+        said.append(True)
+        assert model.maximum == "local maximum"
+        at = np.asarray(model.params, dtype=float)
+        for step in rng.normal(size=(40, 3)) * 0.02:
+            near = at * np.exp(step)
+            near[2] = at[2] * np.exp(step[2]) if at[2] else abs(step[2])
+            assert -model._neg_ll(near) <= model.log_likelihood + 1e-9
+    assert set(said) == {True, False}
+
+
 # What the data need for a maximum: for each, a sample with just enough and
 # one just short of it
 
