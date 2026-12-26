@@ -1,0 +1,316 @@
+r"""The causes' failures at ages too small for a floating-point number.
+
+A Weibull of shape 0.001 and scale 1 has half of its failures below an age of
+:math:`10^{-159}` and 38% below :math:`10^{-323}`, the smallest number there
+is. A cumulative incidence is an integral over the cause's own probability
+``p``, of the chance that no other cause has failed by its quantile at ``p``
+(:func:`~._assembly.incidence_on_probability_scale`). Where that quantile
+rounds to 0 every other cause was taken not to have started, so that the causes
+added up to more than all failures.
+
+What is needed there is not the age but its log. On the right scale the
+probability of failure of a law is a straight line in the log of the age: the
+log of the cumulative hazard of a Weibull, the log odds of a LogLogistic, the
+normal score of a LogNormal; and next to 0 the log of the probability of any
+law that starts as a power of the age (a Gamma). An accelerated life moves the
+line, a hazard ratio multiplies the hazard, and a cure share and a mass at 0
+scale the probability and move it. So each cause's line is read off at three
+small ages, and is used below the first of them. The scale is the one on which
+the three are in a line, to rounding; a cause that is on none (a mixture) is
+left as it was.
+
+The other end is the same: a tenth of that Weibull's units outlive
+:math:`10^{308}`, the largest number, so that the chances of the causes by an
+infinite time added up to too little. The line is used there too, where it also
+goes through the probabilities at the largest ages.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+from scipy.special import ndtr, ndtri
+
+Array = npt.NDArray
+
+#: The ages, from the start of a cause's life, its line is read off at, the
+#: same number of decades apart. Below the first the line is used.
+AGES = 10.0 ** np.array([-270.0, -240.0, -210.0])
+_LOG_AGES = np.log(AGES)
+#: Those that the line has to pass through too, to be used past the last of
+#: them, for the ages too large for a number
+_FAR_AGES = 10.0 ** np.array([240.0, 290.0])
+#: How far the middle one may be from the line of the other two: rounding.
+_OFF = 1e-12
+#: The line is used for a time where what it can change is more than this
+#: share of the cause's probability by then. Less is well within the
+#: integral's own accuracy, and the value stays as it was to the last digit.
+_COUNTS_FROM = 1e-13
+
+
+class Early(NamedTuple):
+    """A cause as this module needs it. Ages are from ``start``."""
+
+    start: float
+    #: The probability of failure and of survival by an age
+    failure: Callable[[Array], Any]
+    survival: Callable[[Array], Any]
+    #: The age by which a probability of failure is reached
+    quantile: Callable[[Array], Any]
+    #: The probability of ever failing
+    limit: float = 1.0
+    #: What the hazard is multiplied by (a hazard ratio)
+    ratio: float = 1.0
+    #: The power a Weibull's probability is raised to (an ExpoWeibull's mu)
+    power: float = 1.0
+
+
+class _Line(NamedTuple):
+    to_scale: Callable[[Array], Array]
+    from_scale: Callable[[Array], Array]
+    at: float
+    slope: float
+    mass: float
+    share: float
+    ratio: float
+
+    def failure(self, log_age: Array) -> Array:
+        """The probability of failure by the age with this log."""
+        F = self.from_scale(self.at + self.slope * (log_age - _LOG_AGES[0]))
+        return _with_ratio(self.mass + self.share * F, self.ratio)
+
+    def survival(self, log_age: Array) -> Array:
+        return 1.0 - self.failure(log_age)
+
+    def log_age(self, p: Array) -> Array:
+        """The log of the age by which ``p`` have failed: minus infinity
+        where they fail at once."""
+        F = (_with_ratio(p, 1.0 / self.ratio) - self.mass) / self.share
+        y = self.to_scale(np.clip(F, 0.0, 1.0))
+        return _LOG_AGES[0] + (y - self.at) / self.slope
+
+
+def _with_ratio(F: Array, ratio: float) -> Array:
+    """The probability of failure with the hazard multiplied by ``ratio``."""
+    return F if ratio == 1 else -np.expm1(ratio * np.log1p(-F))
+
+
+def _scales(power: float) -> list[tuple[Callable, Callable]]:
+    """Each scale of a probability, and the way back."""
+    out: list[tuple[Callable, Callable]] = [
+        # the log of the cumulative hazard
+        (lambda F: np.log(-np.log1p(-F)), lambda y: -np.expm1(-np.exp(y))),
+        # the log odds
+        (
+            lambda F: np.log(F) - np.log1p(-F),
+            lambda y: 1.0 / (1.0 + np.exp(-y)),
+        ),
+        (ndtri, ndtr),
+        (np.log, lambda y: np.exp(np.minimum(y, 0.0))),
+    ]
+    if power != 1:
+        out.insert(
+            0,
+            (
+                lambda F: np.log(-np.log1p(-(F ** (1.0 / power)))),
+                lambda y: (-np.expm1(-np.exp(y))) ** power,
+            ),
+        )
+    return out
+
+
+def _line(cause: Early) -> _Line | None:
+    """The cause's line; ``None`` where it is on none."""
+    F = np.asarray(cause.failure(np.r_[0.0, AGES]), dtype=float).ravel()
+    F = _with_ratio(np.r_[F, cause.limit], 1.0 / cause.ratio)
+    mass = float(F[0]) if np.isfinite(F[0]) else 0.0
+    share = float(F[-1]) - mass
+    if not share > 0:
+        return None
+    F = (F[1:-1] - mass) / share
+    if not (np.all(np.isfinite(F)) and 0 < F[0] < F[1] < F[2] < 1):
+        return None
+    best: _Line | None = None
+    least = np.inf
+    for there, back in _scales(cause.power):
+        y = there(F)
+        if not np.all(np.isfinite(y)):
+            continue
+        off = abs(y[0] - 2.0 * y[1] + y[2])
+        if off <= _OFF * (1.0 + float(np.max(np.abs(y)))) and off < least:
+            slope = (y[2] - y[0]) / (_LOG_AGES[2] - _LOG_AGES[0])
+            least = off
+            best = _Line(
+                there, back, float(y[0]), slope, mass, share, cause.ratio
+            )
+    return best
+
+
+def _reaches(line: _Line, cause: Early) -> bool:
+    """Whether the cause is on its line at the largest ages too: a law that
+    is a power of the age next to 0 alone is not."""
+    seen = np.asarray(cause.failure(_FAR_AGES), dtype=float).ravel()
+    off = np.abs(line.failure(np.log(_FAR_AGES)) - seen)
+    return bool(np.all(off <= 1e-11))
+
+
+def _steady(S: float) -> Callable[[Array], Array]:
+    return lambda log_age: np.full(log_age.shape, S)
+
+
+class EarlyAges:
+    """The integrand of one cause's incidence where some of its failures are
+    at ages that are no number, and which times need it. ``None`` from
+    :meth:`of` where none can."""
+
+    def __init__(
+        self,
+        ends: tuple[float, float],
+        weights: tuple[float, float],
+        log_age: Callable[[Array], Array],
+        by_log: Callable[[Array], Array],
+        plain: Callable[[Array], Array],
+    ) -> None:
+        #: The cause's probabilities below and above which the lines are used
+        self.ends = ends
+        #: The most that either end can change of an incidence
+        self.weights = weights
+        self._log_age, self._by_log, self._plain = log_age, by_log, plain
+
+    def matters(self, upper: Array) -> Array:
+        """For which of the integrals up to the probabilities ``upper`` it
+        can matter."""
+        least = _COUNTS_FROM * upper
+        late = (upper > self.ends[1]) & (self.weights[1] > least)
+        return (self.weights[0] > least) | late
+
+    def __call__(self, p: Array) -> Array:
+        """The chance that no other cause has failed by the time that ``p``
+        of this one have."""
+        p = np.asarray(p, dtype=float).ravel()
+        lined = (p < self.ends[0]) | (p > self.ends[1])
+        out = np.empty(p.shape)
+        if lined.any():
+            out[lined] = self._by_log(self._log_age(p[lined]))
+        if not lined.all():
+            out[~lined] = self._plain(p[~lined])
+        return np.where(np.isfinite(out), out, 1.0)
+
+    @classmethod
+    def of(
+        cls,
+        own: Early,
+        others: Callable[[], Sequence[Early]],
+        upper: Array,
+        frailty: Any = None,
+        plain: Callable[[Array], Array] | None = None,
+    ) -> EarlyAges | None:
+        """For the cause ``own`` beside those that ``others`` gives, and
+        integrals up to the probabilities ``upper``; ``None`` where the plain
+        integrand is right to the integral's accuracy for all of them, or a
+        cause that matters is on no line.
+
+        With a ``frailty`` shared by the causes (``_shared_frailty_engine``)
+        their failures are those of a unit with a frailty of 1, the integral
+        is over the probabilities of all units, and ``plain`` is its
+        integrand at the ages that are numbers."""
+        least = _COUNTS_FROM * float(np.min(upper))
+        with np.errstate(all="ignore"):
+            # Before the first of these ages the plain integrand can be off:
+            # the least age for the numbers, or what rounding an age past the
+            # start loses. After the second they can be infinite.
+            lost = max(float(AGES[0]), abs(own.start) * 2.0**-50)
+            seen = np.array([0.0, lost, _FAR_AGES[-1]])
+
+            def at_ends(cause: Early) -> tuple[float, float]:
+                """The failures by the first, and those past the last."""
+                F = np.asarray(cause.failure(seen), dtype=float).ravel()
+                F = np.where(np.isfinite(F), F, 0.0)
+                return float(F[1] - F[0]), max(cause.limit - float(F[2]), 0.0)
+
+            early, late = at_ends(own)
+            if frailty is None and float(np.max(upper)) < own.limit:
+                late = 0.0
+            if not max(early, late) > least:
+                return None
+            rest = [(m, *at_ends(m)) for m in others()]
+            early *= max([e for m, e, _ in rest if m.start == own.start] + [0])
+            late *= min(1.0, sum(left for _, _, left in rest))
+            if not max(early, late) > least:
+                return None
+            mine = _line(own)
+            if mine is None:
+                return None
+            early_S: list[Callable[[Array], Array]] = []
+            late_S: list[Callable[[Array], Array]] = []
+            far = late > 0 and _reaches(mine, own)
+            for m, some, left in rest:
+                line = _line(m)
+                if m.start == own.start and line is not None:
+                    early_S.append(line.survival)
+                elif m.start == own.start and some > _COUNTS_FROM:
+                    return None
+                else:
+                    # (one that started before moves too little to see so
+                    # early, and one that starts later has not)
+                    t = np.array([max(own.start - m.start, 0.0)])
+                    before = m.start > own.start
+                    S = 1.0 if before else float(np.ravel(m.survival(t))[0])
+                    early_S.append(_steady(S))
+                if left <= _COUNTS_FROM:
+                    # (all that will ever fail of it have by then)
+                    late_S.append(_steady(1.0 - m.limit))
+                elif line is not None and _reaches(line, m):
+                    late_S.append(line.survival)
+                else:
+                    far = False
+            ends = [
+                float(np.ravel(own.failure(AGES[:1]))[0]),
+                float(np.ravel(own.failure(_FAR_AGES[-1:]))[0]),
+            ]
+            if frailty is not None:
+                ends = [
+                    float(-np.expm1(-frailty.cumulative(-np.log1p(-p))))
+                    for p in ends
+                ]
+            if not far:
+                ends[1], late, late_S = np.inf, 0.0, early_S
+
+        def log_age(p: Array) -> Array:
+            if frailty is not None:
+                H = np.exp(frailty.log_target(-np.log1p(-p)))
+                p = -np.expm1(-H)
+            return mine.log_age(p)
+
+        def by_log(at: Array) -> Array:
+            S = [
+                np.where(at > 0, after(at), before(at))
+                for before, after in zip(early_S, late_S)
+            ]
+            if frailty is not None:
+                H = [-np.log(np.maximum(v, 1e-300)) for v in S]
+                own_H = -np.log(np.maximum(mine.survival(at), 1e-300))
+                return np.asarray(frailty.others_held(own_H, sum(H)))
+            return np.asarray(np.prod(S, axis=0))
+
+        def by_age(p: Array) -> Array:
+            age = np.asarray(own.quantile(p), dtype=float).ravel()
+            out = np.ones(age.shape)
+            far = np.isposinf(age)
+            for m, _, _ in rest:
+                t = np.where(far, 1.0, age + (own.start - m.start))
+                S = np.asarray(m.survival(t), dtype=float).ravel()
+                S = np.where((t >= 0) & np.isfinite(S), S, 1.0)
+                out = out * np.where(far, 1.0 - m.limit, S)
+            return out
+
+        return cls(
+            (ends[0], ends[1]),
+            (early, late),
+            log_age,
+            by_log,
+            by_age if plain is None else plain,
+        )

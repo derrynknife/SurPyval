@@ -40,6 +40,8 @@ from scipy.special import ndtri
 from surpyval.utils.linalg import bound_signs, warn_wald_undefined
 from surpyval.utils.warnings import caller_stacklevel
 
+from ._early_ages import EarlyAges
+
 
 def incidence_on_probability_scale(
     upper: npt.NDArray,
@@ -48,6 +50,7 @@ def incidence_on_probability_scale(
     ends: Sequence[float] | None = None,
     kinks: Any = None,
     times: Any = None,
+    early: EarlyAges | None = None,
 ) -> npt.NDArray:
     r"""
     The cumulative incidence of one cause at several points at once,
@@ -113,6 +116,9 @@ def incidence_on_probability_scale(
     times : array, optional
         The time of each point, which a warning names (else its
         :math:`F_k`).
+    early : EarlyAges, optional
+        The integrand where the cause's first failures come at ages too small
+        for a number (``_early_ages``), for the points it matters for.
 
     Returns
     -------
@@ -143,7 +149,9 @@ def incidence_on_probability_scale(
     >>> np.allclose(cif, -np.expm1(-3 * t) / 3, rtol=1e-12)
     True
     """
-    out, failed = incidence_with_failures(upper, quantile, others, ends, kinks)
+    out, failed = incidence_with_failures(
+        upper, quantile, others, ends, kinks, early
+    )
     warn_unsettled_incidence(failed, upper if times is None else times)
     return out
 
@@ -252,6 +260,7 @@ def incidence_with_failures(
     others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
     ends: Sequence[float] | None = None,
     kinks: Any = None,
+    early: EarlyAges | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """:func:`incidence_on_probability_scale` without its warning: the
     incidence at each point, and whether each point's integral stopped
@@ -285,11 +294,20 @@ def incidence_with_failures(
     # The points a chunk at a time: each is integrated on its own, so the
     # chunks change no value, and they bound the memory of one integrand
     # call (every node of every point's step at once).
-    for start in range(0, n, _CHUNK):
-        part = slice(start, start + _CHUNK)
-        out[part], failed[part] = _incidence_points(
-            upper[part], survivals, known[part]
-        )
+    if early is None:
+        groups = [(np.arange(n), survivals)]
+    else:
+        needed = early.matters(upper)
+        groups = [
+            (np.flatnonzero(~needed), survivals),
+            (np.flatnonzero(needed), early),
+        ]
+    for points, integrand in groups:
+        for start in range(0, points.size, _CHUNK):
+            part = points[start : start + _CHUNK]
+            out[part], failed[part] = _incidence_points(
+                upper[part], integrand, known[part]
+            )
     return out, failed
 
 

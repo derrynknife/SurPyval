@@ -32,6 +32,7 @@ parameters at once, so with such rows the causes are fitted together (see
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from typing import Any
 
@@ -80,6 +81,7 @@ from surpyval.univariate.competing_risks._constant_rates import (
 from surpyval.univariate.competing_risks._constant_rates import (
     rows_of as constant_rate_rows,
 )
+from surpyval.univariate.competing_risks._early_ages import Early, EarlyAges
 from surpyval.univariate.competing_risks._few_events import (
     event_counts,
     warn_few_events,
@@ -114,6 +116,7 @@ from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.nonparametric.nonparametric import NonParametric
 from surpyval.univariate.parametric import (
+    ExpoWeibull,
     Uniform,
     Weibull,
 )
@@ -1235,6 +1238,11 @@ class ParametricCompetingRisks(
                     ends,
                     known[left],
                     times=flat[todo][left],
+                    early=EarlyAges.of(
+                        _from_start(model),
+                        lambda: [_from_start(m) for m in others],
+                        upper[left],
+                    ),
                 )
             out[todo] = value
         return out
@@ -3136,6 +3144,29 @@ def _ff_limit(model: Any) -> float:
         vals = np.asarray(model.ff(grid), dtype=float).ravel()
     finite = vals[np.isfinite(vals)]
     return float(min(max(finite[-1], 0.0), 1.0)) if finite.size else 1.0
+
+
+def _from_start(model: Any) -> Early:
+    """The cause ``model`` by the age from the start of its life, its offset
+    ``gamma``, for the failures next to it (:class:`~.._early_ages.EarlyAges`).
+    A small age added to an offset is lost; here it is not."""
+    start, bare, ratio, power = 0.0, model, 1.0, 1.0
+    if type(model) is Parametric:
+        if model.gamma != 0:
+            start, bare = float(model.gamma), copy.copy(model)
+            bare.gamma = 0.0
+        ratio = float(model.hr)
+        if type(model.dist) is type(ExpoWeibull):
+            power = float(model.params[2])
+    return Early(
+        start,
+        bare.ff,
+        integrand_function(bare, _formula(bare, "sf")),
+        integrand_function(bare, _formula(bare, "qf")),
+        _ff_limit(model),
+        ratio,
+        power,
+    )
 
 
 def _cause_covariance_names(model: Any) -> list[str]:
