@@ -86,9 +86,11 @@ from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._far_start import (
+    STARTS_INSIDE,
     FarStart,
     can_begin_below,
     far_start,
+    inside_starts,
     is_far,
     law_of,
     without_windows,
@@ -1221,6 +1223,15 @@ def prepare_regression_fit(
             )
             if found is not None:
                 return found
+        if (
+            kind is not None
+            and not fixed
+            and canonical_name(fitter.dist) in STARTS_INSIDE
+        ):
+            inside = inside_starts(kind, fitter.dist, data)
+            if inside:
+                data._inside = inside
+                return inside[0][0]
 
         # The regression warns of few effective units itself, once, and
         # says what its own search reached: the start's fit does not
@@ -3292,6 +3303,36 @@ def _by_newton(
     return best
 
 
+#: How far a fit may be below one of a family that it contains, as a limit.
+_NO_WORSE = 1e-6
+
+
+def _from_inside(
+    fun: Callable,
+    searched: Callable,
+    transform: Callable,
+    starts: "list[tuple[npt.NDArray, npt.NDArray]]",
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """The answer of a family that contains others, from their fits
+    (:func:`~._far_start.inside_starts`), and its start: searched from the
+    likeliest, and from any that the answer so far is below, so that it is no
+    worse than one of them."""
+    best: "tuple[SearchVerdict, npt.NDArray] | None" = None
+    for pair in starts:
+        there = float(fun(np.asarray(transform(pair[1]), dtype=float)))
+        for point in pair:
+            if best is not None and not (
+                there < float(best[0].res.fun) - _NO_WORSE
+            ):
+                break
+            start = np.asarray(transform(point), dtype=float)
+            verdict = searched(start)
+            if best is None or verdict.res.fun < best[0].res.fun:
+                best = verdict, start
+    assert best is not None
+    return best
+
+
 def _searched_again(
     fun: Callable,
     searched: Callable,
@@ -3535,7 +3576,11 @@ def fit_log_linear(
         def law() -> "FarStart | None":
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
-        verdict = searched(init_t)
+        inside = getattr(data, "_inside", None)
+        if inside is None:
+            verdict = searched(init_t)
+        else:
+            verdict, init_t = _from_inside(fun, searched, transform, inside)
         better = None
         odds = kind == PROPORTIONAL_ODDS
         below = log_linear and not fixed and can_begin_below(fitter.dist, data)
@@ -3561,7 +3606,7 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
-        if ridge and init is None:
+        if ridge and init is None and inside is None:
             far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(

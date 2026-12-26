@@ -30,7 +30,8 @@ found the 3 higher peaks missed in 90 random fits.
 
 A family of one parameter has a slope of its own there, so the law is fitted
 with that held. One of three or four starts at the regression of the family
-that it contains (``_CONTAINED``), which it can be no worse than.
+that it contains (``_CONTAINED``), which it can be no worse than. That of a
+GeneralizedF starts there wherever the covariates are (``STARTS_INSIDE``).
 
 **Rows seen in a window.** A baseline on the whole line fitted on its own to
 truncated rows can lie far below them: a Normal of mean -318 for lives of 1 to
@@ -60,7 +61,11 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
-from .kinds import PROPORTIONAL_HAZARD, PROPORTIONAL_ODDS
+from .kinds import (
+    ACCELERATED_FAILURE_TIME,
+    PROPORTIONAL_HAZARD,
+    PROPORTIONAL_ODDS,
+)
 
 #: How many standard deviations from 0 a covariate's mean must be. A second
 #: start took random fits of nine families to a higher peak in none of 675 at
@@ -86,25 +91,50 @@ def _gamma_of(alpha: float, beta: float) -> tuple[float, float, float]:
     return float(np.log(alpha)), 1.0 / beta, 1.0
 
 
-#: The families of more than two parameters, each with one of two that it
-#: contains, for a regression of each kind, and that one's parameters as those
-#: of the family.
-_CONTAINED: dict[str, dict[str, tuple[str, Callable]]] = {
+def _f_of_loglogistic(alpha: float, beta: float) -> tuple:
+    """The GeneralizedF that is a LogLogistic."""
+    return float(np.log(alpha)), np.sqrt(2.0) / beta, 0.0, 1.0
+
+
+def _f_of_gamma(mu: float, sigma: float, Q: float) -> tuple:
+    """The GeneralizedF that is a GeneralizedGamma, but for rounding: they are
+    its limit as ``P`` falls to 0."""
+    return mu, sigma, Q, 1e-12
+
+
+#: The families of more than two parameters, each with those that it contains,
+#: for a regression of each kind, and their parameters as those of the family.
+_CONTAINED: dict[str, dict[str, tuple[tuple[str, Callable], ...]]] = {
     "ExpoWeibull": {
-        PROPORTIONAL_ODDS: ("Weibull", lambda a, b: (a, b, 1.0)),
-        PROPORTIONAL_HAZARD: ("Weibull", lambda a, b: (a, b, 1.0)),
+        PROPORTIONAL_ODDS: (("Weibull", lambda a, b: (a, b, 1.0)),),
+        PROPORTIONAL_HAZARD: (("Weibull", lambda a, b: (a, b, 1.0)),),
     },
     "GeneralizedGamma": {
-        PROPORTIONAL_ODDS: ("Weibull", _gamma_of),
-        PROPORTIONAL_HAZARD: ("Weibull", _gamma_of),
+        PROPORTIONAL_ODDS: (("Weibull", _gamma_of),),
+        PROPORTIONAL_HAZARD: (("Weibull", _gamma_of),),
     },
     "GeneralizedF": {
-        PROPORTIONAL_ODDS: (
-            "LogLogistic",
-            lambda a, b: (np.log(a), np.sqrt(2.0) / b, 0.0, 1.0),
-        ),
+        kind: (
+            ("GeneralizedGamma", _f_of_gamma),
+            ("LogLogistic", _f_of_loglogistic),
+        )
+        for kind in (
+            PROPORTIONAL_ODDS,
+            PROPORTIONAL_HAZARD,
+            ACCELERATED_FAILURE_TIME,
+        )
     },
 }
+#: The families whose own search starts from those they contain, wherever the
+#: covariates are: from the family's fit without covariates it took 15 to 120
+#: seconds, and could end far below them.
+STARTS_INSIDE = ("GeneralizedF",)
+#: Where the search from a limit of ``P`` at 0 starts: next to the limit the
+#: likelihood is level in ``P``, and a higher peak away from it is missed.
+_OFF_THE_LIMIT = 0.1
+#: Where it starts from a ``Q`` of 0, at which the automatic gradient in ``Q``
+#: is 0 (that of ``|Q|``): the search never left it.
+_OFF_ZERO = 1e-3
 
 
 def law_of(kind: str, dist: Any) -> tuple[Any, str]:
@@ -269,32 +299,81 @@ def far_start(
 
 
 def _contained(kind: str, dist: Any, data: SurpyvalData) -> FarStart | None:
-    """The start of a family of more than two parameters: the fit of the
-    regression whose baseline is the family of two that it contains."""
+    """The start of a family of more than two parameters: the likeliest fit of
+    the regressions whose baselines are the families that it contains."""
+    # (those that its search started from: far from 0 they take a minute)
+    found = getattr(data, "_contained_fits", None)
+    if found is None:
+        found = contained_fits(kind, dist, data)
+    if found is None:
+        return None
+    return found[0] if found else FarStart(None, np.inf, False, False, np.inf)
+
+
+def contained_fits(
+    kind: str, dist: Any, data: SurpyvalData
+) -> list[FarStart] | None:
+    """The fits of the regressions of ``kind`` whose baselines are the
+    families that ``dist`` contains (``_CONTAINED``), as those of ``dist``, the
+    likeliest first; ``None`` where it is not known to contain one or none can
+    be fitted."""
     import surpyval as sp
 
     known = _CONTAINED.get(getattr(dist, "name", ""), {}).get(kind)
     if known is None:
         return None
-    name, own = known
-    family = sp.PO if kind == PROPORTIONAL_ODDS else sp.PH
-    with ignoring_warnings(), np.errstate(all="ignore"):
-        try:
-            found = family(getattr(sp, name)).fit(
-                data.x, data.Z, c=data.c, n=data.n, t=data.t, w=data.w
+    family = {
+        PROPORTIONAL_ODDS: sp.PO,
+        PROPORTIONAL_HAZARD: sp.PH,
+        ACCELERATED_FAILURE_TIME: sp.AFT,
+    }[kind]
+    out, fitted = [], False
+    for name, own in known:
+        inner = getattr(sp, name)
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            try:
+                found = family(inner).fit(
+                    data.x, data.Z, c=data.c, n=data.n, t=data.t, w=data.w
+                )
+            except NoFiniteMaximumError:
+                fitted = True
+                continue
+            except ValueError:
+                continue
+            fitted, k = True, len(inner.parameter_names)
+            coefs = np.nan_to_num(found.params[k:], nan=0.0)
+            params = np.array([*own(*found.params[:k]), *coefs])
+        out.append(
+            FarStart(
+                params if np.all(np.isfinite(params)) else None,
+                float(found.neg_ll()) / as_weighted(1.0, data.n, data.w),
+                found.maximum in PASSED_CHECKS,
+                True,
+                0.0,
             )
-        except NoFiniteMaximumError:
-            return FarStart(None, np.inf, False, False, np.inf)
-        except ValueError:
-            return None
-        params = np.array([*own(*found.params[:2]), *found.params[2:]])
-    return FarStart(
-        params if np.all(np.isfinite(params)) else None,
-        float(found.neg_ll()) / as_weighted(1.0, data.n, data.w),
-        found.maximum in PASSED_CHECKS,
-        True,
-        0.0,
-    )
+        )
+    if not fitted:
+        return None
+    return sorted(out, key=lambda one: one.neg_ll)
+
+
+def inside_starts(
+    kind: str, dist: Any, data: SurpyvalData
+) -> list[tuple[npt.NDArray, npt.NDArray]]:
+    """The starts of the search of a family of ``STARTS_INSIDE``: each of the
+    fits of :func:`contained_fits`, the likeliest first, as a point to search
+    from (a little away from a limit of the family) and as it is. ``data``
+    keeps the fits."""
+    out = []
+    data._contained_fits = contained_fits(kind, dist, data)
+    for one in data._contained_fits or []:
+        if one.params is not None:
+            near = one.params.copy()
+            near[3] = max(near[3], _OFF_THE_LIMIT)
+            if near[2] == 0.0:
+                near[2] = _OFF_ZERO
+            out.append((near, one.params))
+    return out
 
 
 def _bend(

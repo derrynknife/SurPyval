@@ -150,6 +150,14 @@ Covariates
 ``AFT(GeneralizedF)`` puts covariates on ``mu`` (flexsurv's covariates on
 ``genf``), and ``Distributional(GeneralizedF)`` on any parameter.
 
+``PH``, ``PO`` and ``AFT`` of a ``GeneralizedF`` search from the same
+regressions of ``GeneralizedGamma`` and ``LogLogistic``, which it contains,
+and are never less likely than either by more than 1e-6 in log-likelihood.
+They are slow all the same: seconds on 20 to 80 units, a minute or more
+where the likelihood rises to an edge of the family, or with
+``center=False`` and covariates far from 0, against less than a second for
+the generalised gamma. Fit that one first, and compare the two.
+
 What it does not do
 -------------------
 
