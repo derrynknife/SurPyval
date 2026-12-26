@@ -70,7 +70,7 @@ def test_nothing_is_claimed_of_another_likelihood(family, option):
         data = model.surv_data
         dist = getattr(sp, family)
         assert shown(dist, data, model.params) is None
-        assert not has_one(dist, data)
+        assert has_one(dist, data) is None
         assert better_start(dist, data, -1e9) is None
 
 

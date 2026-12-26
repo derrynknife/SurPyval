@@ -129,8 +129,10 @@ def test_584_a_runaway_ends_the_search_with_one_warning():
     # power law ending at the largest observation (-248.4433). The search
     # ran every rung of the ladder and ended "unverified" (4.0 s); it now
     # stops at the first, at a point where Newton's method cannot
-    # converge along the profile of beta.
-    model, rec = _caught(sp.ExpoWeibull.fit, WEIBULL_50)
+    # converge along the profile of beta. (The sample is proven to have no
+    # maximum, and refused: this is the fit made all the same.)
+    with fit_anyway():
+        model, rec = _caught(sp.ExpoWeibull.fit, WEIBULL_50)
     assert model.maximum == "no finite maximum"
     assert len(rec) == 1 and rec[0].filename == __file__
     message = str(rec[0].message)
@@ -573,7 +575,8 @@ def test_models_not_fitted_by_maximum_likelihood():
     ],
 )
 def test_the_flag_round_trips(fit):
-    model, _ = _fit(fit)
+    with fit_anyway():
+        model, _ = _fit(fit)
     stored = json.loads(json.dumps(model.to_dict()))
     assert stored["maximum"] == model.maximum
     assert stored["schema"] == 1  # an older reader ignores it

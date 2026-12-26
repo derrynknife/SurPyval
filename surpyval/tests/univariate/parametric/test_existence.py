@@ -73,7 +73,7 @@ def test_there_is_none(dist, data):
     "dist, data",
     [
         # a family with no such test
-        (sp.ExpoWeibull, dict(x=X)),
+        (sp.GeneralizedF, dict(x=X)),
         # two options at once
         (sp.Weibull, dict(x=X, offset=True, fixed={"beta": 2.0})),
         # windows with an option that the rows do not settle

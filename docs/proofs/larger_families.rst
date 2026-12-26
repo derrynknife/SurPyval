@@ -150,9 +150,12 @@ Write a member as :math:`w = \rho y - a`, :math:`\rho > 0`, with a density of
 
 **Lemma 1.** *At fixed shapes the log-likelihood is concave in*
 :math:`(\rho, a)`, *and strictly where the rows have two different finite ends or a
-failure at a known age.* *Proof.* Fact 1, as Theorem 1 of the first page. :math:`\blacksquare`
+failure at a known age.*
 
-**Lemma 2** (one shape). *Let* :math:`\ell` *be concave in the plane. Let*
+*Proof.* Fact 1, as Theorem 1 of the first page.
+:math:`\blacksquare`
+
+**Lemma 2.** (One shape.) *Let* :math:`\ell` *be concave in the plane. Let*
 :math:`p_j = r v_j`, *with* :math:`v_1, v_2, v_3` *of length 1 and 120 degrees
 apart, and let the slope of* :math:`\ell` *at* :math:`p_j` *be*
 :math:`-r v_j + e_j` *with* :math:`|e_j| \le \eta r`, :math:`\eta \le 1/2`. *Then
@@ -171,7 +174,7 @@ It is used in coordinates in which the curvature at the best point found is abou
 :math:`-1`. It holds in any that are linear in :math:`(\rho, a)`, however the point
 was found.
 
-**Lemma 3** (between shapes). *Let the best log-likelihood over* :math:`\rho` *and*
+**Lemma 3.** (Between shapes.) *Let the best log-likelihood over* :math:`\rho` *and*
 :math:`a` *at the shape* :math:`k` *be* :math:`\Lambda(k) = C(k) + \Phi(k)`, *with*
 :math:`\Phi` *concave and* :math:`C` *convex. Between two shapes* :math:`k_1 < k_2`
 :math:`\Phi` *is below the line through its values at two shapes up to*
@@ -186,7 +189,7 @@ side of the crossing :math:`C` plus one line is convex, and highest at an end.
 The values of :math:`\Phi` are known from below (a member) and from above (Lemma
 2), and each line is taken with the ends that make it highest.
 
-**Lemma 4** (a range whose law changes). *Let* :math:`h(x, t)` *be twice continuously
+**Lemma 4.** (A range whose law changes.) *Let* :math:`h(x, t)` *be twice continuously
 differentiable, with* :math:`h_{tt} < 0`, *and let* :math:`t_1(x) < t_2(x)` *be
 linear in the number* :math:`x`. *Then*
 
@@ -425,7 +428,7 @@ If :math:`D_j'' \le K` on the cell, then for :math:`e > 0` and :math:`0 \le \tau
 as :math:`D_j - K Q^2 / 2` is concave, and there :math:`D_j(Q_m - e)` may be replaced
 by :math:`\ell(Q_m - e, x_j)`, which is no higher. The other side is the same.
 
-**Lemma 7** (the number :math:`K`). *For a row with the slopes* :math:`m` *held, the
+**Lemma 7.** (The number :math:`K`.) *For a row with the slopes* :math:`m` *held, the
 mean of* :math:`\lambda^4 \max(1, (1 - \lambda Q)^{-2})` *over its range is, at every
 shape from 0 to* :math:`Q \le 1/4`, *at most the following.*
 
