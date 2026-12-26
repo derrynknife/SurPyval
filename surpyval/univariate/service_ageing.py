@@ -1499,6 +1499,7 @@ class ServicedLife:
         self.model._warn_beyond(self._plan, tau)
         return _bounds.rmst(self.model, self._plan, tau, alpha_ci)
 
+    @wald_needs_a_maximum
     def cb(self, x: npt.ArrayLike, **kwargs: Any) -> Any:
         """
         Confidence bounds on ``sf``, ``ff`` or ``Hf`` at ages ``x``, with
@@ -1521,12 +1522,14 @@ class ServicedLife:
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model._cb(x, self._plan, "cb", **kwargs)
 
+    @wald_needs_a_maximum
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
         """Confidence bounds on the life ``qf(p)``, with the options of
         ``model.quantile_cb_at_interval``."""
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model._quantile_cb(p, self._plan, **kwargs)
 
+    @wald_needs_a_maximum
     def mean_cb(self, **kwargs: Any) -> Any:
         """Confidence bounds on the mean life :meth:`mean`, with the
         options of ``model.mean_cb_at_interval``; :meth:`rmst` gives those
@@ -2648,6 +2651,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         )
         return _shaped(out, shape, two)
 
+    @wald_needs_a_maximum
     def mean_cb_at_interval(
         self,
         interval: npt.ArrayLike,

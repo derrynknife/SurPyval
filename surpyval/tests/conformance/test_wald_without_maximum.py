@@ -80,7 +80,13 @@ def _wald_methods():
             if not inspect.isfunction(method):
                 continue
             asks = inspect.signature(method).parameters
-            if "alpha_ci" not in asks:  # (another's bound, by its name)
+            if "alpha_ci" not in asks:
+                # (another's bound, by its name: one of its private methods
+                # does not have the rule)
+                handed = any(p.kind is p.VAR_KEYWORD for p in asks.values())
+                calls = inspect.getsource(method)
+                if handed and re.search(r"\._\w*cb\(", calls):
+                    found[f"{cls.__name__}.{name}"] = (cls, method)
                 continue
             kind = asks.get("method")
             told = "wald" in (method.__doc__ or "").lower()

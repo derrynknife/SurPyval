@@ -1284,6 +1284,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             random_state,
         )
 
+    @wald_needs_a_maximum
     def spearman_rho_cb(
         self,
         Z_dependence: Any = None,

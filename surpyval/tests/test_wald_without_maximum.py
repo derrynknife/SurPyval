@@ -156,6 +156,31 @@ def test_adjusted_curves_ask_the_fit_they_are_made_from(fitter):
     assert len(ax.get_lines()) == 2 and not ax.collections
 
 
+def test_a_serviced_life_asks_the_fit_it_is_made_from():
+    """Its bounds take their options by ``**kwargs``."""
+    true = sp.WeibullServiceAgeing.from_params([20, 4, 0.3])
+    every = np.repeat([1, 2, 3, 5], 25)
+    days = true.random(100, every, random_state=1)
+    model = sp.WeibullServiceAgeing.fit(
+        days, [np.arange(e, d, e) for e, d in zip(every, days)]
+    )
+    life = model.at_interval(3)
+    lr = life.cb(10.0, method="lr")
+    _said_to_have_none(model)
+    for name, given in (
+        ("cb", (10.0,)),
+        ("quantile_cb", (0.5,)),
+        ("mean_cb", ()),
+    ):
+        for asked in ({}, {"method": "wald", "alpha_ci": 0.1}):
+            with pytest.warns(UserWarning, match="no finite maximum") as said:
+                assert np.isnan(getattr(life, name)(*given, **asked)).all()
+            assert len(said) == 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        np.testing.assert_array_equal(life.cb(10.0, method="lr"), lr)
+
+
 def test_a_difference_of_restricted_means_takes_no_error_from_such_a_fit():
     a = _said_to_have_none(sp.Weibull.fit([2, 3, 4, 5, 6, 7]))
     b = sp.Weibull.fit([1, 2, 2, 3, 4, 5])

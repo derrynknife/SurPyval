@@ -153,7 +153,13 @@ def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
     """
     signature = inspect.signature(method)
     name = method.__name__
-    one_kind = "method" not in signature.parameters
+    # (the options that a method hands on to another by ``**kwargs``)
+    handed = [
+        p.name
+        for p in signature.parameters.values()
+        if p.kind is p.VAR_KEYWORD
+    ]
+    one_kind = "method" not in signature.parameters and not handed
 
     @functools.wraps(method)
     def bound(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -165,6 +171,8 @@ def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
             return method(self, *args, **kwargs)  # (which says what is wrong)
         given.apply_defaults()
         asked = dict(given.arguments)
+        for options in handed:
+            asked.update(asked.pop(options, {}))
         if not _is_wald(asked.get("method", "wald"), default):
             with wald_as_computed():
                 stays = _stays(self, name, asked)

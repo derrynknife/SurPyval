@@ -868,6 +868,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             )
         )
 
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: Any,
