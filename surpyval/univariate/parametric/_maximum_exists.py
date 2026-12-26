@@ -92,10 +92,12 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   it proves that there is none are refused, and the refusal names the best
   of the Weibull, LogNormal and Gamma to fit in its place. With censored
   rows, or where it can't tell, the fit is made as before.
-- Hypoexponential with two stages, exact failures and running units: one
-  failure is enough. The density is at most the smaller rate, so that
+- Hypoexponential with two stages: with exact failures and running units
+  one failure is enough. The density is at most the smaller rate, so that
   rate cannot run off, and every unit gains as the larger one comes back
-  from infinity.
+  from infinity. With other rows there is a maximum where two rates are
+  above the best Exponential, the one law it runs to
+  (``_hypoexponential_maximum``), and else the fit has to beat that.
 
 A ``Discretize`` of a family is that family on interval data
 (``fitters.count_rows``), and is read as it: each count is a range.
@@ -383,6 +385,12 @@ def chance_rises(scale: str, rows: Ranges) -> bool:
     return failed - working > rounding
 
 
+def _ages_of(rows: Ranges) -> int:
+    """How many different ages left and right censored rows have."""
+    failed = np.isneginf(rows.start)
+    return np.unique(np.where(failed, rows.end, rows.start)).size
+
+
 def fewest_first(rows: Ranges) -> bool:
     """Whether the share found failed at the youngest age is below the
     share over all ages, on left and right censored rows."""
@@ -637,6 +645,30 @@ def _moves_only(dist: Any, rows: Ranges) -> Answer:
     """The families whose one parameter moves the mass later or earlier,
     and the Hypoexponential with two stages, which cannot gather."""
     return _bounded_on_one_side(dist, rows) or Answer()
+
+
+def _two_stages(dist: Any, rows: Ranges) -> Answer:
+    """The Hypoexponential with two stages."""
+    from ._hypoexponential_maximum import beats_an_exponential
+
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None:
+        return beyond
+    watched = np.all((rows.start == rows.end) | np.isposinf(rows.end))
+    if watched or dist.k != 2:
+        # (of more stages, with zeros, no more is read)
+        return Answer()
+    found, best, rate = beats_an_exponential(*rows)
+    if found:
+        return Answer()
+    return Answer(
+        limit=LimitLaw(
+            best,
+            f"an Exponential with failure_rate = {rate:.4g} (one rate "
+            "growing without bound: a stage that takes no time)",
+            "fit with fewer stages (stages=1) and compare the AIC",
+        )
+    )
 
 
 def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
@@ -1073,7 +1105,7 @@ _READERS: dict[str, _Reader] = {
     "Geometric_": partial(_count, "p"),
     "BirnbaumSaunders_": _birnbaum_saunders,
     "InverseGaussian_": _inverse_gaussian,
-    "Hypoexponential_": _moves_only,
+    "Hypoexponential_": _two_stages,
     "NegativeBinomial_": partial(_dispersed_counts, True),
     "BetaGeometric_": partial(_dispersed_counts, False),
 }
@@ -1334,13 +1366,14 @@ def covered(
         return _option_reader(dist, surv_data, offset, lfp, zi, fixed)
     if hr != 1 and name in _NO_HAZARD_RATIO:
         return None
-    if name == "Hypoexponential_" and not (
-        base is dist
-        and dist.k == 2
-        and np.all(np.isin(np.asarray(surv_data.c), (0, 1)))
-    ):
-        # (the rule was not tried on more stages or other rows)
-        return None
+    if name == "Hypoexponential_":
+        if base is not dist or dist.k != 2:
+            # (the rule is for two stages)
+            return None
+        rows = failure_ranges(dist, surv_data)
+        if rows.one_sided and _ages_of(rows) == 1:
+            # (a whole curve of rates is as good as any)
+            return None
     if base is not dist and not np.isposinf(high):
         # (a Discretize of a Beta has the one value 1)
         return None

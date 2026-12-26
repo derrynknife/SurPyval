@@ -394,7 +394,7 @@ def test_fit_recovers_the_rates():
     model = Hypoexponential.fit(x, stages=2)
     assert isinstance(model, Parametric)
     assert model.k == 2
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     se = model.standard_errors()
     assert np.all(np.abs(model.params - [0.5, 2.0]) < 3 * se)
     assert model.params[0] < model.params[1]

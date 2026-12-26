@@ -900,6 +900,16 @@ turnbull_estimator, hr, stages
             _slowest_first(model)
         return model
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` of two
+        stages is, where that is proven to be within ``PROVEN_WITHIN``, for
+        any censoring without windows (``_hypoexponential_maximum``)."""
+        from .._hypoexponential_maximum import shortfall
+
+        return shortfall(surv_data, params)
+
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:

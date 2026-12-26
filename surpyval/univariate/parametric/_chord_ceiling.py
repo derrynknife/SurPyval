@@ -135,9 +135,9 @@ def points_about(near: float, low: float, high: float) -> _Array:
     (0.0, 1.0, True)
     """
     ways = near * np.geomspace(2e-4, 1.0, 40)
-    points = [[low, high, near], near - ways, near + ways]
-    points.append(near * 2.0 ** np.arange(12))
+    parts: "list[_Array]" = [np.array([low, high, near])]
+    parts += [near - ways, near + ways, near * 2.0 ** np.arange(12)]
     if low > 0:
-        points.append(np.geomspace(low, high, 12))
-    points = np.unique(np.concatenate(points))
+        parts.append(np.geomspace(low, high, 12))
+    points = np.unique(np.concatenate(parts))
     return points[(points >= low) & (points <= high)]
