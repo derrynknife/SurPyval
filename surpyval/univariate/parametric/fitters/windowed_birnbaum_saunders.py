@@ -8,8 +8,8 @@ The setting
 -----------
 ``z = u sqrt(x) - v / sqrt(x)`` is a standard normal's, with ``u = 1 / (alpha
 sqrt(beta))`` and ``v = sqrt(beta) / alpha``, both above 0. It is linear in
-``(u, v)`` and rises with ``x``, and so does ``c = v / u``, which is ``beta``.
-The ages are in units of the largest. A row's share is the log of the chance
+``(u, v)``, rises with ``x`` and is 0 at ``c = v / u``, which is ``beta``. The
+ages are in units of the largest. A row's share is the log of the chance
 of its range over that of its window, or of its density over it, that being
 the normal's times ``z' = u (1 + c / x) / (2 sqrt(x))``. The mirror image ``x
 -> 1 / x`` swaps ``u`` with ``v`` and ``z`` with ``-z``.
