@@ -444,7 +444,7 @@ def repair_problem(
     if groups is None:
         return None
     group, names = groups
-    problem = RepairProblem(data, dist, *ages, group)
+    problem = RepairProblem(data, dist, ages[0], ages[1], group)
     # (one without a failure has no best scale: refused before)
     if len(problem.h.groups) < len(names):
         return None

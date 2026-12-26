@@ -477,9 +477,9 @@ def check_fit(model: Any) -> tuple[Answer, float | None, Array | None]:
     if not plain:
         free = ~np.isnan(model.coeffs)
         Z = np.asarray(data.Z, dtype=float)[:, free]
-        found = groups_of(Z) if Z.shape[1] else None
-        if found is not None:
-            group = found[0]
+        groups = groups_of(Z) if Z.shape[1] else None
+        if groups is not None:
+            group = groups[0]
         elif Z.shape[1] == 1:
             z = Z[:, 0] - Z[:, 0].mean()
             z = z / np.abs(z).max()

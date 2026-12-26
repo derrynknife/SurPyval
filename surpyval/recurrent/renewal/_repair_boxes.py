@@ -255,7 +255,7 @@ def _large_q(h: History, own: Profile, q: float, level: float) -> float | None:
     grid = np.linspace(np.log(max(q, 0.05)), top, 200)
     value = own.best_at(grid)[0]
     over = np.flatnonzero(value > level - 1e-3 * (1 + abs(level)))
-    start = grid[min(over.max(initial=-1) + 1, grid.size - 1)]
+    start = grid[min(int(over.max(initial=-1)) + 1, grid.size - 1)]
     if start < top:
         found = ceiling(own, top, level - 1e-6, 1e-6, low=float(start))
         if not found.top <= level:
