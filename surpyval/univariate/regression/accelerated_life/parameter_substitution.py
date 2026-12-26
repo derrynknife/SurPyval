@@ -787,6 +787,10 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         if found is None:
             return ()
         terms, names, intercept = found
+        form = self.life_model._linear_form()
+        if form is not None and form.constant in fixed:
+            # (a constant factor that is held takes nothing in)
+            intercept = False
         terms = np.asarray(terms, dtype=float)
         free = np.array([k for k, nm in enumerate(names) if nm not in fixed])
         if free.size == 0 or not np.all(np.isfinite(terms)):
@@ -808,7 +812,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         # A life model linear in the stresses themselves (GeneralLinear)
         # says so in its own words
         how = getattr(self.life_model, "aliasing_reason", None)
-        if how is not None:
+        if how is not None and intercept:
             pass
         elif intercept:
             how = (
@@ -820,9 +824,9 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             )
         else:
             how = (
-                "the {} life model's log-life is linear in the stresses, "
-                "and these are all zero or a linear combination of the "
-                "other columns"
+                "the {} life model is linear in a term of each stress, and "
+                "with its constant held their terms are all zero or a linear "
+                "combination of the other columns' terms"
             )
         warn_aliased(aliased, how.format(self.life_model.name))
         return tuple(names[k] for k in aliased.tolist())

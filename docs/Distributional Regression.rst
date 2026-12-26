@@ -350,10 +350,12 @@ falls to 0 at one end of the covariate, where the line of the locations
 passes through one or two of the failures. That is no sensible model, and the
 fit reports the usual estimates, at the peak away from it. For the
 ``Weibull``, ``LogNormal``, ``LogLogistic``, ``Normal``, ``Logistic``,
-``Gumbel`` and ``GumbelLEV`` with one covariate, of failures at known ages and
-units still running, SurPyval knows when this is so: ``model.maximum`` is then
-``"local maximum"``, and the printout says why. It is not checked with more
-covariates or other data, where such a fit says ``"not proven"``.
+``Gumbel`` and ``GumbelLEV``, SurPyval says when this is so: ``model.maximum``
+is then ``"local maximum"``, and the printout says why (or ``"no finite
+maximum"``, with a warning, where the search itself ran off that way). With one
+covariate that is known for failures at known ages and units still running.
+With more it is asked of failures at known ages alone, and most such cases are
+found. Other fits of this kind say ``"not proven"``.
 
 Smooth terms
 ------------

@@ -622,6 +622,11 @@ SLOW = (30.0, 10.0)
 GRID_LOST = 0.1
 
 
+#: How many times below its limit each of those has to be, for a likelihood
+#: close by to be taken without it (:func:`near_nodes`).
+ROOM = 10.0
+
+
 #: The log weight, less its own, of an age that counts for nothing.
 _NOTHING = -1000.0
 #: The shape of a Weibull hazard above which its mass over each piece is
@@ -2694,10 +2699,12 @@ def _far_modes(
     centre: float,
     readings: bool,
     upper: npt.NDArray | None,
+    near: bool = False,
 ) -> npt.NDArray:
     """The modes of :func:`modes` at parameters that may be far from those
     ``start`` was found at: each item's search is from ``start`` or the
-    prior's ``mean``, whichever is better for it.
+    prior's ``mean``, whichever is better for it; from ``start`` alone where
+    that is ``near`` (:func:`near_nodes`).
 
     The steps are taken in the prior's own coordinates ``z``, ``b = mean +
     L z``, where its part of the objective is ``|z|^2 / 2`` however near
@@ -2720,15 +2727,16 @@ def _far_modes(
             for n, o in zip(new, old)
         )
 
-    now = at(np.zeros_like(mean))
     with np.errstate(all="ignore"):
         try:
             z = np.linalg.solve(L, (start - mean).T).T
         except np.linalg.LinAlgError:
             z = np.full_like(mean, np.nan)
-    other = at(np.where(np.isfinite(z), z, 0.0))
-    finite = np.isfinite(other[1]) & ~np.isfinite(now[1])
-    now = taken((other[1] < now[1]) | finite, other, now)
+    now = at(np.where(np.isfinite(z), z, 0.0))
+    if not near:
+        mid = at(np.zeros_like(mean))
+        finite = np.isfinite(now[1]) & ~np.isfinite(mid[1])
+        now = taken((now[1] < mid[1]) | finite, now, mid)
     # The items a pass left where they were, to the last bit: every later
     # pass would be the same for them, so they are done, and the others'
     # steps are not halved with theirs. (At the limit of its rounding an
@@ -2776,6 +2784,7 @@ def modes(
     start: npt.NDArray | None = None,
     upper: npt.NDArray | None = None,
     far: bool = False,
+    near: bool = False,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """Each item's mode of the integrand over its varying parameters and
     the Cholesky factor of the inverse of its (Gauss-Newton) curvature
@@ -2783,7 +2792,8 @@ def modes(
     :func:`_mode_objective`), from the prior's mean or from ``start``.
 
     ``far``: the parameters may be far from those ``start`` was found at.
-    The search is then :func:`_far_modes`'."""
+    The search is then :func:`_far_modes`', and so it is with ``near``, for
+    parameters close to those: a few steps from ``start``."""
     theta = numeric_theta(theta)
     V = list(layout.varying)
     N = len(arrays.w)
@@ -2795,7 +2805,7 @@ def modes(
         arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
     )
     b = prior_mean if start is None else np.array(start, dtype=float)
-    if far:
+    if far or near:
         b = _far_modes(
             theta,
             layout,
@@ -2808,11 +2818,12 @@ def modes(
             centre,
             readings,
             upper,
+            near,
         )
     f, g, H = _mode_objective(
         theta, layout, path, arrays, b, d, t, centre, readings, upper
     )
-    for _ in range(0 if far else 200):
+    for _ in range(0 if far or near else 200):
         step = _newton_steps(H, g)
         step = np.where(np.isfinite(step), step, 0.0)
         size = np.ones(N)
@@ -3136,11 +3147,12 @@ def find_modes(
     arrays: JointArrays,
     starts: tuple,
     far: bool = False,
+    near: bool = False,
 ) -> tuple:
     """Every item's ``(mode, root)`` (:func:`modes`) at ``theta``, for its
     likelihood, and the truncated items' for their probability of being in
-    the data (``None`` without any). ``starts`` and ``far``: where each
-    mode is searched from."""
+    the data (``None`` without any). ``starts``, ``far`` and ``near``: where
+    each mode is searched from (:func:`modes`)."""
     lik_start, entry_start = starts
     d, T = arrays.d, arrays.T
     U: npt.NDArray | None = arrays.U
@@ -3158,6 +3170,7 @@ def find_modes(
         start=lik_start,
         upper=U,
         far=far,
+        near=near,
     )
     if not arrays.truncated.any():
         return found, None
@@ -3179,6 +3192,7 @@ def find_modes(
         start=entry_start,
         upper=None if model.steep else sub.Rt,
         far=far,
+        near=near,
     )
 
 
@@ -3271,11 +3285,24 @@ class Placed(tuple):
     grid: float = 0.0
     #: The negative log-likelihood by these nodes.
     value: float = np.inf
+    #: The error with the next coarser split.
+    coarser: float = np.inf
 
     @property
     def lost(self) -> bool:
         """Whether the likelihood by these nodes is not known."""
         return not (self.worst <= AGE_LOST and self.grid <= GRID_LOST)
+
+    @property
+    def sure(self) -> bool:
+        """Whether the same would be found all around (:func:`near_nodes`):
+        nothing it was decided by is within :data:`ROOM` times its limit."""
+        return (
+            np.isfinite(self.value)
+            and self.error * ROOM <= AGE_TOL
+            and self.coarser >= ROOM * AGE_TOL
+            and self.grid * ROOM <= GRID_LOST
+        )
 
 
 def _changes(arrays: JointArrays, first: tuple, second: tuple) -> npt.NDArray:
@@ -3374,8 +3401,10 @@ def settled_nodes(
                 theta, at, arrays, placed, each, hazards
             )
         placed.error, placed.worst = error, worst
+        placed.coarser = errors[-1] if errors else np.inf
         if min(placed.value, value) > beyond:
             placed.error = placed.worst = placed.grid = 0.0
+            placed.coarser = 0.0
             return at, found, placed
         errors.append(error)
         if error <= AGE_TOL or (worst <= AGE_LOST and _gains_little(errors)):
@@ -3385,6 +3414,69 @@ def settled_nodes(
     if far and placed.lost:
         _UNSETTLED.count = before + 1
     return at, found, placed
+
+
+def _varying_means(
+    theta: dict, layout: Layout, arrays: JointArrays
+) -> npt.NDArray:
+    """Each item's mean of its varying parameters, ``(N, q)``."""
+    V = list(layout.varying)
+    mean = np.asarray(theta["mu"], dtype=float)[V][None, :]
+    return mean + arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
+
+
+def whitened_modes(
+    theta: dict, model: Model, arrays: JointArrays, found: tuple
+) -> tuple:
+    """The modes ``found`` at ``theta`` (:func:`find_modes`) in the prior's own
+    coordinates, ``b = mean + L z``: the items', and the truncated items' or
+    ``None``. A spread close to 0 leaves them as they are."""
+    layout = model.layout
+    own, entry = found
+    if not layout.q:
+        return own[0], None if entry is None else entry[0]
+    L = np.asarray(theta["L"], dtype=float)
+    mean = _varying_means(theta, layout, arrays)
+
+    def of(b: npt.NDArray, mean: npt.NDArray) -> npt.NDArray:
+        return np.linalg.solve(L, (b - mean).T).T
+
+    return (
+        of(own[0], mean),
+        None if entry is None else of(entry[0], mean[arrays.truncated]),
+    )
+
+
+def near_nodes(
+    theta: dict, model: Model, arrays: JointArrays, modes_at: tuple, finer: int
+) -> tuple[Model, tuple, Placed] | None:
+    """:func:`settled_nodes`' ``(model, found, placed)`` at a ``theta`` close
+    to one where it found the modes ``modes_at`` (:func:`whitened_modes`) and
+    the split ``finer``, and was :attr:`Placed.sure` of them: each mode by a
+    few steps from there, the same split, and nothing held against a smaller
+    grid or a finer split again. ``None`` where a mode is not found so."""
+    before = unsettled_searches()
+    at = model.split(finer)
+    layout = model.layout
+    starts = modes_at
+    if layout.q:
+        L = np.asarray(theta["L"], dtype=float)
+        mean = _varying_means(theta, layout, arrays)
+        own, entry = modes_at
+        starts = (
+            mean + own @ L.T,
+            None if entry is None else mean[arrays.truncated] + entry @ L.T,
+        )
+    found = find_modes(theta, at, arrays, starts, near=True)
+    if unsettled_searches() != before:
+        _UNSETTLED.count = before
+        return None
+    placed = Placed(nodes_at(theta, at, arrays, found))
+    placed.finer = finer
+    with np.errstate(all="ignore"):
+        each = _log_likelihoods(theta, at, arrays, placed)
+    placed.value = _total(arrays, each)
+    return (at, found, placed) if np.isfinite(placed.value) else None
 
 
 #: The error of the integrals over age is taken by the smaller grid over the
