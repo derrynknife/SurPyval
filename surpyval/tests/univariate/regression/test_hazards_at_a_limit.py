@@ -219,3 +219,48 @@ def test_a_limit_that_is_not_reached_says_nothing():
     np.testing.assert_allclose(
         inside.standard_errors(), free.standard_errors(), rtol=1e-3
     )
+
+
+def test_a_baseline_a_long_way_off():
+    """The first search ends with a scale of 594, and the best allowed has
+    one of about 60: too far for steps of a fixed length, and the fit said
+    that it had no finite maximum."""
+    x = [0.129, 4.718, 1.381, 1.35, 1701.705, 16.697, 95.483, 0.635]
+    c = [1, 1, 1, 0, 0, 0, 0, 1]
+    z0 = [-3530, -83431, 147499, -9975, -99096, -100089, -126509, 49519]
+    z1 = [
+        -0.0543,
+        -0.0451,
+        -0.0317,
+        -0.0049,
+        -0.1194,
+        0.0733,
+        -0.0445,
+        -0.0051,
+    ]
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        sp.Rayleigh,
+        LogLinearPhi.phi,
+        "mine",
+        phi_bounds=((-7.35e-5, 7.35e-5), (None, 0.337)),
+        phi_param_map={"beta_0": 0, "beta_1": 1},
+        phi_init=lambda Z: np.zeros(2),
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fitter.fit(x, Z=np.c_[z0, z1], c=c)
+
+    def neg_ll(v):
+        return fitter.neg_ll(model.data, np.exp(v[0]), v[1] * 1e-5, v[2])
+
+    best = minimize(
+        neg_ll,
+        [4.0, 0.0, 0.0],
+        method="L-BFGS-B",
+        bounds=[(None, None), (-7.35, 7.35), (None, 0.337)],
+    )
+    assert model.neg_ll() <= best.fun + 1e-6
+    assert model.params[2] == 0.337
+    assert model.maximum != "no finite maximum"
+    assert any("beta_1 <= 0.337" in str(w.message) for w in caught)

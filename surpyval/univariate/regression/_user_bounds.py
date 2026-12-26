@@ -179,7 +179,10 @@ def best_within(
             sides = {int(free[j]): int(on[j]) for j in np.flatnonzero(on)}
             return Within(full, value_of(neg_ll, full), sides)
         base = ~coefficient[free]
-        far = float(np.max(np.abs(step[base]), initial=0.0))
+        # (as a share of a value that is large: a positive parameter's scale
+        # is its own there, and it can have orders of magnitude to go)
+        shares = np.abs(step) / np.maximum(1.0, np.abs(u))
+        far = float(np.max(shares[base], initial=0.0))
         step = step * min(1.0, _FARTHEST / far if far > 0 else 1.0)
         with np.errstate(divide="ignore", invalid="ignore"):
             room = np.where(

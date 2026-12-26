@@ -1306,7 +1306,8 @@ def prepare_regression_fit(
 
     # (a start on a limit, as a bootstrap's refits have, is where the search
     # cannot move)
-    init = off_the_limits(init, bounds, fitter.k_dist, Z_data)
+    start = np.asarray(init, dtype=float)
+    init = off_the_limits(start, bounds, fitter.k_dist, Z_data)
     transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
         data.x, bounds, fixed, param_map
     )
