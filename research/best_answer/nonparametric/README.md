@@ -58,3 +58,15 @@ at (1/4, 0, 1/4, 1/2), log-likelihood -9.364. (0, 2/9, 1/36, 3/4) has -9.266.
   which can depend on the counts.
 - Panel regressions with so many events (from some 10^5) that rounding hides
   the slopes. Nothing checks the arguments but the writer and the tests yet.
+
+`many_events.py`: from how many events on a panel regression is "not proven".
+40 fits each (20 units and 1 covariate, 200 and 3, both likelihoods): proven
+40 at 10^3 and 10^4 events, 16 at 10^5, none at 10^6 and more. What fails is the
+allowance for rounding (some 450 units of it for each event), of which the error
+of the slopes is the square root. Sums with an error of a few units would move
+the limit by some 30 times; not done.
+
+`one_answer.py`: Theorem 26 (is there one best answer with late entry?) against
+linear programs over all best answers. Seeds 0, 1 and 2, 1,000 samples each: 292
+without a best answer, 2 not settled, the other 2,706 agree (263 have many best
+answers, 22 of them without a gap).
