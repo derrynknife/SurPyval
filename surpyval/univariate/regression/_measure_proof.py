@@ -240,6 +240,9 @@ def level_gaps(model: Any) -> "list[Level]":
     from 2 to 3. The levels above then start from the one that was chosen, and
     another choice would lead to another process.
 
+    A level of a model whose coefficients are not those of its data has no
+    gap here.
+
     It is a proof level by level: of the process as a whole there is no one
     measure."""
     from .quantile._process import ON_LINE, fit_process
@@ -248,10 +251,24 @@ def level_gaps(model: Any) -> "list[Level]":
     Y, delta, Z, n = model._need_data()
     kept = np.setdiff1d(np.arange(Z.shape[1]), model.aliased)
     seen: list = []
-    fit_process(Y, delta, Z[:, kept], n, _grid(model.step), model.method, seen)
+    taus, start, slopes = fit_process(
+        Y, delta, Z[:, kept], n, _grid(model.step), model.method, seen
+    )
+    # What is proven is of these levels: the model's own must be the same, in
+    # the log times that they give the units
+    same = np.array_equal(taus, model.taus) and bool(
+        np.max(
+            np.abs(
+                (model.intercepts - start)[:, None]
+                + (model.coefs[:, kept] - slopes) @ Z[:, kept].T
+            ),
+            initial=0.0,
+        )
+        <= 1e-9 * (np.ptp(Y) or 1.0)
+    )
     out = []
     for tau, X, y, a, c, g, b in seen:
-        dual = _dual(X, y, a, c, g)
+        dual = _dual(X, y, a, c, g) if same else None
         if dual is None:
             out.append(Level(float(tau), None, False))
             continue
@@ -411,11 +428,17 @@ def cox_aalen_gap(model: Any) -> "float | None":
     return grouped_gap(groups, pieces["U"], pieces["I"], Zm, events)
 
 
-def _root(gap: "float | None", why: str) -> MaximumCheck:
+#: A fit is at the root where the loss that the equations are the slope of is
+#: no lower anywhere by more than this share of its size
+_CLOSE = 1e-9
+
+
+def _root(gap: "float | None", size: float, why: str) -> MaximumCheck:
     """A root where the fit is within ``gap`` of the least of the loss that
-    the equations are the slope of; else only that there is one."""
-    if gap is None:
-        return MaximumCheck.exists(why)
+    the equations are the slope of, and that is next to nothing beside the
+    ``size`` of the loss; else only that there is one."""
+    if gap is None or not gap <= _CLOSE * size:
+        return MaximumCheck.exists(f"{why}; that the fit is it is not shown")
     return MaximumCheck.root(f"{why}; the fit is within {max(gap, 0.0):.2g}")
 
 
@@ -442,7 +465,11 @@ def check_additive_hazards(model: Any) -> MaximumCheck:
     known = additive_hazards_exists(model)
     if not known.exists:
         return MaximumCheck.not_known(known.why)
-    return _root(additive_hazards_gap(model), known.why)
+    kept = np.flatnonzero(~np.isnan(model.beta))
+    A, b = model._A[np.ix_(kept, kept)], model._b[kept]
+    # (the loss at its lowest is -b' A^-1 b / 2)
+    size = quadratic_gap(A, b, np.zeros(kept.size)) if kept.size else 1.0
+    return _root(additive_hazards_gap(model), size or 1e-300, known.why)
 
 
 def aalen_exists(model: Any) -> Existence:
@@ -477,7 +504,12 @@ def check_rank_aft(model: Any) -> MaximumCheck:
     if not known.exists or model._data is None:
         return MaximumCheck.not_known(known.why)
     found = rank_aft_gap(model)
-    return _root(None if found is None else found.above, known.why)
+    if found is None:
+        return _root(None, 0.0, known.why)
+    if found.above == 0.0:
+        # (no covariate left to estimate, or nothing above it)
+        return MaximumCheck.root(known.why)
+    return _root(found.above, found.loss, known.why)
 
 
 def check_cox_aalen(model: Any) -> MaximumCheck:
@@ -486,8 +518,10 @@ def check_cox_aalen(model: Any) -> MaximumCheck:
     if model._fit_data is not None and not np.size(model._ran_off):
         gap = cox_aalen_gap(model)
     if gap is not None:
+        # (a log partial likelihood: 1e-6, as a Cox fit is held to)
         return _root(
             gap,
+            1e-6 / _CLOSE,
             "the equations are the slope of a Cox model's partial likelihood, "
             "stratified by the additive groups",
         )
@@ -521,7 +555,8 @@ def check_quantiles(model: Any) -> MaximumCheck:
     others = sum(not v.only for v in levels)
     if others:
         why += f"; at {others} of {len(levels)} levels others can be as good"
-    return _root(max(gaps) if len(gaps) == len(levels) else None, why)
+    size = float(np.sum(model._data[3]))
+    return _root(max(gaps) if len(gaps) == len(levels) else None, size, why)
 
 
 #: How far a fit can be from a root, in the largest change of a linear

@@ -332,3 +332,17 @@ def test_what_a_buckley_james_fit_says():
         model = sp.BuckleyJames.fit(x, np.array(z, dtype=float)[:, None], c=c)
         assert model.maximum_check().status == status
         assert model.maximum_exists is exists
+
+
+@pytest.mark.parametrize("name", ["additive", "groups", "gehan", "quantiles"])
+def test_a_model_moved_off_its_root_is_not_said_to_be_there(name):
+    # (any finite distance was called a root)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _models()[name]
+    assert model.maximum_check().status == "root"
+    which = "coefs" if name == "quantiles" else "beta"
+    best = np.array(getattr(model, which))
+    for off in (0.01, 1.0):
+        setattr(model, which, best + off)
+        assert model.maximum_check().status in ("exists", "not known")
