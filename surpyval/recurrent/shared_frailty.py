@@ -1095,7 +1095,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     maximum : str
         ``"verified"`` where the fit is proven to be the maximum, over every
         intensity and every ``theta`` there is; ``"not proven"`` where it
-        passed the checks of one; otherwise ``"unverified"``.
+        passed the checks of one; ``"local maximum"`` where the data have no
+        maximum and the fit is an ordinary peak of the likelihood, with a
+        warning; otherwise ``"unverified"``.
     maximum_gap : float or None
         The most by which the log-likelihood can be higher anywhere, where
         that is proven (at most 1e-6).
