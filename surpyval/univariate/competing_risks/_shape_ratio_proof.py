@@ -92,9 +92,15 @@ _TURN = np.array([-20, -8, -4, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 4, 8.0])
 _QUADRATURE = 1e-10
 #: The most ranges of the ratio looked at before the proof is given up.
 _RANGES = 400
-#: The most points at which windows are read before it is given up: some half
-#: a minute.
-_READ = 250_000_000
+#: The most points at which windows are read before it is given up, some 20 to
+#: 30 seconds, and how many of them one look at the likelihood is counted as
+#: besides: with few rows nearly all of the time goes into the looks.
+_READ, _LOOK = 380_000_000, 20_000
+
+
+class RanOut(Exception):
+    """The proof was given up for the work that it takes. Nothing was found
+    against the fit."""
 
 
 class Law(NamedTuple):
@@ -220,7 +226,8 @@ class Likelihood:
             np.flatnonzero(window & (rows.cause == k)) for k in (0, 1)
         ]
         self.low, self.high, self.width = rows.low, rows.high, rows.width
-        #: The points at which windows were read, a measure of the work done
+        #: The points at which windows were read, with :data:`_LOOK` for each
+        #: look: a measure of the work done
         self.read = 0
         self.rounding = _QUADRATURE * float(n[window].sum())
 
@@ -252,6 +259,7 @@ class Likelihood:
         where ``r0 <= b_2 / b_1 <= r1``, or the log-likelihood itself
         (:data:`ITSELF` for the two), with its gradient and minus its second
         derivative."""
+        self.read += _LOOK
         b = self.slopes(theta)
         value = 0.0
         g, H = np.zeros(self.size), np.zeros((self.size, self.size))
@@ -432,7 +440,12 @@ class Likelihood:
         parts = np.stack([f1, f1 * y, s1, s1 * by], axis=0)
         base = np.stack([D_k, turn_k, D_j, turn_j], axis=0)
         mean = np.sum(p * parts, axis=2)
-        second = np.einsum("rn,arn,brn->abr", p, parts, parts, optimize=True)
+        # (products of matrices, a window at a time: ``einsum`` would plan its
+        # order anew at every look, which took half of the time)
+        each = parts.transpose(1, 0, 2)
+        second = ((p[:, None, :] * each) @ each.transpose(0, 2, 1)).transpose(
+            1, 2, 0
+        )
         second -= np.einsum("ar,br->abr", mean, mean)
         for i, curve, at in ((0, f2, y), (2, s2, by)):
             second[i, i] += np.sum(p * curve, axis=1)
@@ -440,7 +453,8 @@ class Likelihood:
             second[i + 1, i + 1] += np.sum(p * curve * at**2, axis=1)
             second[i + 1, i] = second[i, i + 1]
         g = np.einsum("ar,arp->rp", mean, base)
-        H = -np.einsum("abr,arp,brq->rpq", second, base, base, optimize=True)
+        by_row = base.transpose(1, 0, 2)
+        H = -(by_row.transpose(0, 2, 1) @ (second.transpose(2, 0, 1) @ by_row))
         if free:
             # The density in y has a factor b_k; the integral by z has not,
             # and is the same number
@@ -913,7 +927,7 @@ def _over_every_ratio(
         while True:
             used += 1
             if used > _RANGES or lik.read > _READ:
-                return None
+                raise RanOut
             if width < 1e-5 or edge > 30.0:
                 return None
             far = np.inf if rest else edge + width
@@ -1180,8 +1194,9 @@ def regression_gap(
 def of_fit(model: Any) -> "float | None":
     """The ``maximum_gap`` that a ``ParametricCompetingRisks``, or its
     regression, fitted to windows can be shown to have, by this proof (which
-    takes some seconds); ``None`` where it is not proven, or the model does
-    not hold its data."""
+    takes up to half a minute); ``None`` where it is not proven, or the model
+    does not hold its data. :class:`RanOut` where it is given up for the work
+    that it takes."""
     from surpyval.utils.maximum_proof import not_below_rounding
 
     if model._joint is None or getattr(model, "_fit_rows", None) is None:
