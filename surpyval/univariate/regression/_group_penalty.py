@@ -54,6 +54,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+from ._penalised import curves_at_a_peak
+
 _EPS = float(np.finfo(float).eps)
 
 #: The fits that take ``penalty_groups``, for a refusal's advice.
@@ -513,17 +515,18 @@ def solve_grouped(
         moving[problem.free] = True
         P = np.zeros((k, k))
         P[pen, pen] = l2
+        slope = np.array(smooth_grad(theta), dtype=float)
         for b, w in zip(blocks, problem.weights):
             if np.any(theta[b] != 0):
                 moving[b] = True
                 P[np.ix_(b, b)] += _norm_curvature(theta[b], w)
+                slope[b] += w * theta[b] / np.linalg.norm(theta[b])
         active = np.flatnonzero(moving)
         at = np.ix_(active, active)
         H = np.array(hess(theta), dtype=float)[at]
         A = H + P[at]
-        minimum = not active.size or bool(
-            np.all(np.isfinite(A))
-            and np.all(np.linalg.eigvalsh(0.5 * (A + A.T)) > 0)
+        minimum = not active.size or curves_at_a_peak(
+            A, slope[active], np.isin(active, pen)
         )
         try:
             df = float(np.trace(np.linalg.solve(A, H)))

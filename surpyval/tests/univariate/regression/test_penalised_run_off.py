@@ -1,0 +1,135 @@
+"""A likelihood that levels off as coefficients run away has no peak there,
+whatever sign the rounding gives its curvature.
+
+A fit with ``penalizer=0`` (or one that leaves the coefficients that run away
+all but unpenalised) ended where the gradient was 0 and the curvature was
+1e-15 and not -1e-15, and said that it had passed the checks of a maximum:
+on one kind of processor and not on another."""
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.regression._penalised import curves_at_a_peak
+from surpyval.univariate.regression.proportional_odds import (
+    proportional_odds as po,
+)
+
+# Five failures, three of them entered late: the likelihood rises along both
+# coefficients together, to -8.910236
+X, TL = np.array([3.0, 6.0, 2.0, 4.0, 6.0]), np.array([0.0, 0, 1, 0, 2])
+Z = np.array([[0, 0], [1, -1], [1, 1], [0, 0], [-1, 1]], dtype=float)
+BOTH = np.array([True, True])
+
+
+def _at(beta):
+    """The Hessian and the gradient, per row, of the profile likelihood of
+    these data at the coefficients ``beta`` of the centred covariates."""
+    n, c = np.ones(5), np.zeros(5)
+    lik = po._POLikelihood(X, c, n, TL, Z - Z.mean(axis=0))
+    with np.errstate(all="ignore"):
+        _, der = po._inner(lik, -beta, lik.start(X, n, TL), 1e-12)
+        return po._safe_schur(lik, der) / 5, der["grad_gamma"] / 5
+
+
+@pytest.mark.parametrize("far", [6, 10, 14, 18, 21.95562262, 25, 30, 33.5, 40])
+def test_the_stretch_that_a_likelihood_levels_off_on_is_no_peak(far):
+    H, g = _at(np.array([-far, -far]))
+    assert not curves_at_a_peak(H, g, BOTH)
+
+
+@pytest.mark.parametrize("far", [21.95562262, 25.0, 30.0, 40.0])
+@pytest.mark.parametrize("noise", [1e-16, 1e-15, 1e-14, 1e-12])
+def test_nor_is_it_with_a_curvature_above_0_by_rounding(far, noise):
+    # The matrix that decided it on one processor: 0.6 across the run, and
+    # along it what rounding leaves
+    along = np.array([1.0, 1.0]) / np.sqrt(2)
+    across = np.array([1.0, -1.0]) / np.sqrt(2)
+    left = max(noise, float(np.exp(-far)))
+    H = 0.6 * np.outer(across, across) + left * np.outer(along, along)
+    assert not curves_at_a_peak(H, np.array([noise, -noise]), BOTH)
+
+
+def test_peaks_are_still_peaks():
+    # A rare event, one in a million rows, and a gradient at the tolerance
+    assert curves_at_a_peak(
+        np.array([[1e-6]]), np.array([1e-9]), np.array([True])
+    )
+    # A baseline's parameter in units of its own (a scale of 1e8 hours) is
+    # not held to the coefficients' curvature
+    H = np.array([[1e-16, 1e-9], [1e-9, 0.2]])
+    assert curves_at_a_peak(H, np.zeros(2), np.array([False, True]))
+    # nor where the ridge with it leaves the coefficient nothing
+    H = np.array([[1e-16, 1e-9], [1e-9, 1e-2 + 1e-12]])
+    assert not curves_at_a_peak(H, np.zeros(2), np.array([False, True]))
+    assert not curves_at_a_peak(np.diag([np.nan, 1.0]), np.zeros(2), BOTH)
+
+
+@pytest.mark.parametrize("penalizer", [0.0, 1e-14])
+def test_the_fit_says_so(penalizer):
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = sp.ProportionalOdds.fit(X, Z, tl=TL, penalizer=penalizer)
+    assert model.maximum == "unverified"
+    held = sp.ProportionalOdds.fit(X, Z, tl=TL, penalizer=0.1)
+    assert held.maximum == "not proven"
+
+
+# Late entries on which the likelihood levels off, or is level along a line:
+# where the search stops is up to the rounding, and on some processor it was
+# said to have passed far out, at coefficients of 16 to 52
+RUN_OFFS = [
+    (
+        "ProportionalOdds",
+        [1, 1, 1, 6, 3],
+        [0, 0, 0, 5, 0],
+        [[0, 0], [-1, 1], [1, -1], [-1, -1], [1, -1]],
+    ),
+    (
+        "ProportionalOdds",
+        [5, 1, 7, 4],
+        [0, 0, 5, 0],
+        [[0, 1], [-1, -1], [1, -1], [1, -1]],
+    ),
+    (
+        "ProportionalOdds",
+        [2, 1, 3, 5, 4],
+        [1, 0, 0, 4, 0],
+        [[-1, 1], [1, 0], [-1, 1], [1, 1], [-1, 0]],
+    ),
+    (
+        "ProportionalOdds",
+        [3, 3, 1, 4, 4],
+        [0, 0, 0, 3, 0],
+        [[0, 0], [0, 0], [-1, -1], [-1, 1], [-1, 1]],
+    ),
+    ("CoxPH", [2, 2, 6, 1], [1, 0, 3, 0], [[0, 1], [-1, 1], [1, -1], [0, 1]]),
+]
+
+
+@pytest.mark.parametrize("name, x, tl, Z", RUN_OFFS)
+def test_other_level_stretches(name, x, tl, Z):
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = getattr(sp, name).fit(x, Z, tl=tl, penalizer=0.0)
+    assert model.maximum == "unverified"
+
+
+def test_a_peak_far_out_is_kept():
+    # Coefficients of 9 and 19, which the plain fit proves to be the best
+    x, tl = [7.0, 3.0, 3.0, 1.0], [6.0, 0.0, 0.0, 0.0]
+    Z = [[-1, -1], [1, -1], [-1, 0], [-1, 1]]
+    plain = sp.WeibullPH.fit(x, Z, tl=tl)
+    model = sp.WeibullPH.fit(x, Z, tl=tl, penalizer=0.0)
+    assert plain.maximum == "verified" and model.maximum == "not proven"
+    np.testing.assert_allclose(model.params, plain.params, rtol=1e-5)
+
+
+def test_grouped_penalties_ask_the_same():
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = sp.CoxPH.fit(
+            [2, 2, 6, 1],
+            [[0, 1], [-1, 1], [1, -1], [0, 1]],
+            tl=[1, 0, 3, 0],
+            penalizer=1e-14,
+            penalty_groups=[0, 0],
+        )
+    assert model.maximum == "unverified"

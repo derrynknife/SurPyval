@@ -399,6 +399,60 @@ def solve_penalised(
     return first
 
 
+#: The least curvature of a peak in the coefficients of the standardised
+#: covariates, per row: below it a coefficient's standard error is above
+#: 3e4 over the root of the number of rows, and a likelihood that has levelled
+#: off has a curvature of any sign, of the size of its rounding.
+_LEAST_CURVATURE = 1e-9
+
+#: The furthest a Newton step may go from a peak, in the same units: on a
+#: likelihood that levels off as ``exp(-b)`` it goes 1, however far out.
+_NEWTON_STEP = 0.1
+
+
+def curves_at_a_peak(
+    H: npt.NDArray, g: npt.NDArray, coefficients: npt.NDArray
+) -> bool:
+    """Whether a minimum of an objective per row, with the Hessian ``H`` and
+    the gradient ``g`` there, is one in its ``coefficients`` (a mask; those
+    of standardised covariates), and not a stretch on which the objective
+    has levelled off as they run away. There the gradient is 0 and the
+    curvature above 0 or below it as the rounding falls.
+
+    >>> import numpy as np
+    >>> one = np.array([True])
+    >>> curves_at_a_peak(np.array([[0.2]]), np.array([1e-12]), one)
+    True
+
+    ``exp(-b)`` at ``b = 15``, and at 40, where only rounding is left:
+
+    >>> f = float(np.exp(-15.0))
+    >>> curves_at_a_peak(np.array([[f]]), np.array([-f]), one)
+    False
+    >>> curves_at_a_peak(np.array([[1e-16]]), np.array([0.0]), one)
+    False
+    """
+    H = 0.5 * (H + H.T)
+    if not (np.all(np.isfinite(H)) and np.all(np.linalg.eigvalsh(H) > 0)):
+        return False
+    at = np.flatnonzero(coefficients)
+    if not at.size:
+        return True
+    # The others (a baseline's parameters, in units of their own) follow
+    # the coefficients along the ridge
+    rest = np.flatnonzero(~np.asarray(coefficients, dtype=bool))
+    curvature, slope = H[np.ix_(at, at)], g[at]
+    if rest.size:
+        follow = np.linalg.solve(H[np.ix_(rest, rest)], H[np.ix_(rest, at)])
+        curvature = curvature - H[np.ix_(at, rest)] @ follow
+        slope = slope - follow.T @ g[rest]
+    values, axes = np.linalg.eigh(0.5 * (curvature + curvature.T))
+    if not values[0] > _LEAST_CURVATURE:
+        return False
+    step = (axes.T @ slope) / values
+    return bool(np.max(np.abs(step)) <= _NEWTON_STEP)
+
+
 def _solve_once(
     fun: Callable[[npt.NDArray], float],
     grad: Callable[[npt.NDArray], npt.NDArray],
@@ -487,10 +541,8 @@ def _solve_once(
         g[split] += l1_split * np.sign(theta[split])
         active = _active(theta, split, k)
         H = smooth_hess(theta)[np.ix_(active, active)]
-        # A Hessian that is not finite cannot show a maximum (and
-        # eigvalsh raises on it)
         pd = (
-            bool(np.all(np.isfinite(H)) and np.all(np.linalg.eigvalsh(H) > 0))
+            curves_at_a_peak(H, g[active], np.isin(active, pen))
             if active.size
             else True
         )
