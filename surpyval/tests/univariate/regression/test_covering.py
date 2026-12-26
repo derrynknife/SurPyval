@@ -382,3 +382,12 @@ def test_better_parameters_that_cannot_be_named_are_not_far_out(monkeypatch):
     answer = _covering.check(model)
     assert answer.status == "exists"
     assert "by 0.1" in answer.why and "too far out" not in answer.why
+
+
+def test_a_life_that_is_not_finite_has_no_parameters():
+    # as next to the edge, where the spread is all but without end
+    model = fit(sp.AcceleratedLife(sp.Weibull, Power), *data(5, positive=True))
+    with np.errstate(all="ignore"):
+        named = _covering._life(model).back(5.0, 1e-309, np.array([1.0]))
+    assert np.isnan(named).all()
+    assert _covering._better(model, named) == 0

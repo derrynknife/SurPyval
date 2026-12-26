@@ -199,6 +199,9 @@ def _with_life(
     phi = np.asarray(model.phi_params, dtype=float)
     if form.power:
         life = life + form.power * np.log(stress[:, 0])
+    if not np.all(np.isfinite(life)):
+        # (next to a spread without end: too far out to be named)
+        return np.full(np.size(model.params), np.nan)
 
     def off(p: Array) -> Array:
         at = np.asarray(fitter.life_model.phi(stress, *(p * unit)), float)
