@@ -6,6 +6,7 @@ files of their own, by the same name.)"""
 import re
 import warnings
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -148,6 +149,11 @@ def test_adjusted_curves_ask_the_fit_they_are_made_from(fitter):
             continue
         assert np.isnan([out["se"], out["lower"], out["upper"]]).all()
         assert np.isfinite([out[k] for k in estimates]).all()
+    with pytest.warns(UserWarning, match="no finite maximum") as caught:
+        ax = adjusted.plot([2.0, 5.0, 8.0], ax=plt.figure().gca())
+    plt.close(ax.figure)
+    assert len(caught) == 1  # (once, not for each level)
+    assert len(ax.get_lines()) == 2 and not ax.collections
 
 
 def test_a_difference_of_restricted_means_takes_no_error_from_such_a_fit():

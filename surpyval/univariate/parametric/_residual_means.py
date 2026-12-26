@@ -26,6 +26,7 @@ from scipy.special import ndtri as z
 from surpyval._function_bounds import PLAIN, Scale, life_scale, past_a_mean
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 
 def horizons(tau: Any, what: str) -> npt.NDArray:
@@ -105,6 +106,7 @@ class ResidualMeansMixin:
             )
         return np.array([np.max(x)])
 
+    @wald_needs_a_maximum
     def rmst(self, tau: float | None = None, alpha_ci: float = 0.05) -> dict:
         r"""
         The restricted mean survival time to ``tau`` with its standard
@@ -181,6 +183,7 @@ class ResidualMeansMixin:
         out[t == 0] = 0.0
         return out
 
+    @wald_needs_a_maximum
     @keeps_query_shape
     def rmst_cb(
         self,
@@ -225,6 +228,7 @@ class ResidualMeansMixin:
             t, (method, alpha_ci, bound, n_boot, random_state)
         )
 
+    @wald_needs_a_maximum
     @keeps_query_shape
     def mrl_cb(
         self,

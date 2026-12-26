@@ -36,7 +36,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.validation import check_alpha_ci, check_option
-from surpyval.utils.wald_maximum import wald_needs_a_maximum
+from surpyval.utils.wald_maximum import has_no_maximum, wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
@@ -1289,6 +1289,10 @@ class AdjustedCurves:
         band = alpha_ci is not None and self._engine.refusal is None
         step = self._engine.step
         undefined = self._undefined(t, *range(len(self.levels)))
+        if band and alpha_ci is not None and has_no_maximum(self):
+            # (its bounds are nan: said once, by the first level's)
+            self.cb(t[:1], self.levels[0], "sf", alpha_ci)
+            band = False
         for g, level in enumerate(self.levels):
             S = self._sf(t, g, undefined)
             color = plotting.next_color(ax)
@@ -1304,7 +1308,8 @@ class AdjustedCurves:
             else:
                 (line,) = ax.plot(t, S, color=color, label=label)
             if band and alpha_ci is not None:
-                cb = self.cb(t, level, "sf", alpha_ci)
+                cb = self._cb(t, g, "sf", alpha_ci, "two-sided")
+                cb[undefined[g]] = np.nan
                 ax.fill_between(
                     t,
                     cb[:, 0],

@@ -747,9 +747,13 @@ def test_a_support_warning_names_a_ph_model_that_serves(dist):
     got, said = _said(lambda: ph.sf([0.5, 5.0, 12.0], row))
     assert np.all((got >= 0) & (got <= 1))
     assert not [s for s in said if "support" in s]
-    # and a restricted mean at every row and horizon of the data
+    # and a restricted mean at every row and horizon of the data, with its
+    # Wald bound, which is nan of a fit with no finite maximum
+    ran_off = ph.maximum == "no finite maximum"
     for z in ([0.0, 1.0], [0.0, -0.5]):
-        assert np.all(np.isfinite(quietly(ph.rmst_cb, [5.0, 12.0], z)))
+        assert np.all(np.isfinite(quietly(ph.rmst, 12.0, z)["rmst"]))
+        wald = quietly(ph.rmst_cb, [5.0, 12.0], z)
+        assert np.all(np.isnan(wald) if ran_off else np.isfinite(wald))
 
 
 @pytest.mark.parametrize("dist", sorted(PH_NAMES))
