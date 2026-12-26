@@ -132,3 +132,23 @@ Far out a range is dropped: its log chance is at most 0.
 `PH(LogLogistic)`, covariate 30 and 31, 12 failures (`test_baseline_cover.FAR`): `L` = -34.2991 at (9.49, 4.54, -0.0064) and
 -33.1935 at (5.89, 3145, -0.245). `scan.py`, `study.py`: how often the fit stopped at the lower one.
 `two_peaks.py`: none with two in 100 ordinary samples of a Normal's and a Logistic's hazards.
+
+## 7. What the data need
+
+`_baseline_exists.py`; its docstring has the argument. A *way out*: `m` never falling with the age and `gamma`, `m` not 0
+throughout, with `m + x'gamma` 0 at failures, `<= 0` running, `>= 0` found failed.
+
+- **Odds.** No way out, two ages, and a failure at a known age: a maximum. *Proof.* `J(u, gamma)`, the rows' concave part, has no
+  direction in the closed cone (`u` never falling) along which it does not fall, but those with `u = 0` and `x'gamma = 0`. So
+  `sup over gamma of J <= C - c |u|` on it. With `V` the largest `|v|` and `D` the distance of the two ages, `b <= 2 V / D` and
+  `log(b psi') <= log(2V/D) + log psi'`, at most a constant and `2 log V`, or `|v|` where `|psi| ~ e^|v|`: of lower order than `|u|`.
+  If `V` stays bounded, `b` goes to 0 and the failures' `log b` to minus infinity. QED. Only half: with a way out there can be a maximum.
+- **Hazards.** `psi ~ kappa log v` above 0. Failures at an age whose `v` is above 0 and not the first have `b psi'(v) <= kappa / (y - y1)`
+  and a constant. If ages below one with `v` bounded are left, their `u` is of the order `-b` or lower, against `log b`. So only
+  the first age can gain. *If `kappa Lambda < n1` there is no upper limit:* the path in `check_no_limit.py`. *If more, and no way
+  out:* the two certificates of `_bounded`, a part of the `c |u|` of the first added to the second.
+
+*Checks.* `check_no_limit.py`, seeds 1 to 3: every verdict of "no upper limit" (some 580) followed along its path to `log b = 160`: all rise.
+`check_exists.py`, random samples of 3 to 8 units: no "there is one" where a look far out rises.
+
+`LogisticPH.fit([1, 5, 6, 7, 8], Z=[0, 1, 1.1, 1, 1.1])` returns a peak in the middle: it is not refused, and says `maximum_exists` is `False`.
