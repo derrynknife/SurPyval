@@ -383,11 +383,11 @@ def test_a_group_without_a_failure_where_the_scale_is_held(cure):
         Z = u + offset
         m = fitter.fit(x, Z[:, None], **kw)
         assert m.maximum == "not proven"
-        # (from near a mixture's share of 1 too: at the offset 10 a second
-        # peak, there, is the higher)
+        # (from a larger share and longer lives too: at the offset 10 a second
+        # peak, at a share of 1, is the higher)
         starts = [[0.3, 0.0, 0.0]]
         if cure == "mixture":
-            starts.append([0.3, 5.0, 0.0])
+            starts.append([0.0, 2.0, 1.0])
         mine = min(
             (
                 optimize.minimize(
