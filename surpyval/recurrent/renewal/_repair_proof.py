@@ -277,18 +277,19 @@ class RepairProblem:
         )
         shift = alone.h.shift
         with np.errstate(all="ignore"):
-            value, _, b = alone.best_at([-np.inf])
+            value, highest, b = alone.best_at([-np.inf])
             # The value for b <= 1, which is not reached
             if b[0] < 1:
-                bound = float(value[0]) - shift
+                # (a ceiling of it: what is found is a floor)
+                bound = float(highest[0]) - shift
             else:
                 at = alone.ends([-np.inf])[1]
                 bound = float(alone.at(at, np.ones(1)).value[0]) - shift
-            here, _, shape = self.p.best_at([-np.inf])
+            here, most, shape = self.p.best_at([-np.inf])
         margin = 1e-9 * (1 + abs(bound) + h.N)
         if shape[0] > 1 and here[0] > bound + margin:
             return Answer(True)
-        if shape[0] <= 1 or here[0] < bound - margin:
+        if shape[0] <= 1 or most[0] < bound - margin:
             return Answer(
                 False,
                 "it keeps rising as q runs off (no item failed again after "

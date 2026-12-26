@@ -130,9 +130,10 @@ def _phi(z: Array) -> Array:
 
 def _depth(z: Array) -> Array:
     """``z`` times the mean of ``s`` under the density ``exp(-z s)``."""
+    y = z * z
     out = np.where(
-        np.abs(z) < 1e-2,
-        z / 2 - z * z / 12 + z**4 / 720,
+        np.abs(z) < 0.1,
+        z / 2 - y * (1 / 12 - y * (1 / 720 - y * (1 / 30240 - y / 1209600))),
         1.0 - z / np.expm1(z),
     )
     return np.where(z == np.inf, 1.0, out)
@@ -164,20 +165,20 @@ class Ages(NamedTuple):
     log_q: Array
 
 
-def _share(ends: tuple[Ends, ...], shape: Array) -> Array:
+def _share(ends: tuple[Ends, ...], shape: Array, repairs: float) -> Array:
     """What sums over the rows of a cell are widened by for rounding, of their
-    size: the logs of the ages are right to a few units in the last place of
-    their size, a row's integral to that times ``b`` and them again, and a sum
-    to its number of terms."""
+    size. ``repairs`` is one more than the most repairs before a row, squared
+    for a slope in ``q``. The count behind the 1024 is Theorem 14 of
+    ``docs/proofs/repair.rst``."""
     size = np.zeros(shape.size)
     for at in ends:
         began = np.where(np.isinf(at.delta), 0.0, at.top - at.delta)
-        for logs in (at.top, began):
-            size = np.maximum(
-                size, np.max(np.abs(np.nan_to_num(logs, neginf=0.0)), axis=1)
-            )
+        for logs in (at.top, began, at.log_delta):
+            known = np.where(np.isfinite(logs), np.abs(logs), 0.0)
+            size = np.maximum(size, np.max(known, axis=1))
     rows = ends[0].top.shape[1]
-    return _EPS * (512.0 * (1.0 + shape) * (1.0 + size) + 4.0 * rows)
+    much = 1.0 + shape + np.abs(np.log(shape))
+    return _EPS * (1024.0 * repairs * much * (1.0 + size) + 8.0 * rows)
 
 
 def _part(t: Any, k: int, i: int) -> Any:
@@ -190,7 +191,7 @@ def _ends(log_x: Array, log_v: Array) -> Ends:
     delta = np.where(new & np.isfinite(log_x), np.inf, delta)
     # (a gap next to nothing beside its age keeps its size in the log)
     ratio = log_x - log_v
-    log_delta = np.where(ratio < -30.0, ratio, np.log(delta))
+    log_delta = np.where(ratio < -37.0, ratio, np.log(delta))
     return Ends(np.where(new, log_x, log_v + delta), delta, log_delta)
 
 
@@ -292,15 +293,18 @@ class History:
         #: What the log-likelihood in these units is above the one asked for
         self.shift = self.N * float(np.log(unit))
         self.unit = unit
-        total = np.cumsum(self.gap)
-        ends = total - np.where(first > 0, total[first - 1], 0.0)
-        later = self.position > 0
-        self.before = np.where(later, np.r_[0.0, ends[:-1]], 0.0)
+        longest = int(self.position.max(initial=0))
+        self.steps = [
+            np.flatnonzero(self.position == k) for k in range(1, longest + 1)
+        ]
+        # (item by item: a difference of running totals loses digits)
+        self.before = np.zeros(n)
+        for later in self.steps:
+            self.before[later] = self.before[later - 1] + self.gap[later - 1]
         with np.errstate(divide="ignore"):
             self.log_gap = np.log(self.gap)
             self.log_before = np.log(self.before)
         self.log_x = self.log_gap[self.kept]
-        longest = int(self.position.max(initial=0))
         self.kind = kind
         self.memory = 1.0 if kind == "i" else float(m)
         if kind == "ii":
@@ -308,9 +312,6 @@ class History:
         #: The last power of q in each row's age
         self.degree = np.minimum(self.position, self.memory).astype(int)
         self.top_place = longest
-        self.steps = [
-            np.flatnonzero(self.position == k) for k in range(1, longest + 1)
-        ]
         self.full = self.memory >= longest
 
     def ages(self, log_q: npt.ArrayLike) -> Ages:
@@ -432,7 +433,7 @@ class Profile:
         ``q`` from one end of the cell to the other."""
         b = shape[:, None]
         low_s = high_s = np.zeros(shape.size)
-        share = _share((one, two), shape)
+        share = _share((one, two), shape, self.h.top_place + 1.0)
         for rows, f, N in self.h.groups:
             x = Ends(*(t[:, rows] for t in one))
             y = Ends(*(t[:, rows] for t in two))
@@ -516,7 +517,12 @@ class Profile:
         g2 = np.where(counts, r2 * i2, 0.0)
         ends_low, ends_high = pick(b2 >= 1, one, two), pick(b1 >= 1, two, one)
         least_g = most_g = np.zeros(log_unit.size)
-        share = _share((one, two), shapes[1])
+        share = np.maximum(
+            *(
+                _share((one, two), b, (self.h.top_place + 1.0) ** 2)
+                for b in shapes
+            )
+        )
         for rows, f, N in self.h.groups:
             log_T = two.top[:, rows].max(axis=1, keepdims=True)
             low = _log_mass(Ends(*(x[:, rows] for x in ends_low)), b2, log_T)
@@ -531,7 +537,7 @@ class Profile:
             f1 = r1[:, rows][:, f].sum(axis=1)
             f2 = r2[:, rows][:, f].sum(axis=1)
             least_g = least_g + (f1 - N * most) - share * (f1 + N * most)
-            most_g = most_g + (f2 - N * least) + share * (f2 + N * least)
+            most_g = most_g + (f2 - N * least) + share * (f2 + N * about)
         e1, e2 = shapes[0] - 1, shapes[1] - 1
         four = np.array([e1 * least_g, e1 * most_g, e2 * least_g, e2 * most_g])
         s1, s2 = four.min(axis=0), four.max(axis=0)
@@ -542,7 +548,18 @@ class Profile:
         """What rounding can have made of a value."""
         log_T = np.abs(at.top).max(axis=1)
         own = 16.0 * _EPS * (np.abs(value) + self.N * log_T * (2 + shape))
-        return own + _share((at,), shape) * self.N * (2 + np.log(self.N))
+        own = own + 16.0 * _EPS * abs(self.h.shift)
+        share = _share((at,), shape, self.h.top_place + 1.0)
+        return own + share * self.N * (2 + np.log(self.N))
+
+    def steepest(self, at: Ends, shape: Array, slope: Array) -> Array:
+        """The most that the size of the slope in ``b`` can be, where ``slope``
+        was worked out."""
+        log_T = at.top.max(axis=1, keepdims=True)
+        fails = (log_T - at.top)[:, self.f].sum(axis=1)
+        size = np.abs(slope)
+        share = _share((at,), shape, self.h.top_place + 1.0)
+        return size + share * (size + 2.0 * fails + self.N)
 
     def best_at(self, log_q: npt.ArrayLike) -> tuple[Array, Array, Array]:
         """``p`` at each log of ``q``: its value, the most it can be, and
@@ -557,7 +574,9 @@ class Profile:
                 holds = (self.shape_slope(at, at, b - room)[0] > 0) & (
                     self.shape_slope(at, at, b + room)[1] < 0
                 )
-                most = np.where(holds, most + np.abs(slope) * room, np.inf)
+                most = np.where(
+                    holds, most + self.steepest(at, b, slope) * room, np.inf
+                )
         # (a failure at age 0 where the hazard is 0 there)
         return value, np.where(np.isneginf(value), -np.inf, most), b
 
@@ -642,7 +661,8 @@ def ceiling(
             # half the width, in units of exp(log_unit)
             half = np.where(new, 0.5, np.exp(B - A) - np.exp(0.5 * (B - A)))
             most = value + p.error(at, b, value)
-            most = most + (np.abs(slope) * (b2 - b1) if p.fixed is None else 0)
+            if p.fixed is None:
+                most = most + p.steepest(at, b, slope) * (b2 - b1)
             most = most + half * np.maximum(np.abs(s1), np.abs(s2))
         level = max(target, best[0]) + within
         done = held & ~up_ & ~down_ & (most <= level)
@@ -748,7 +768,12 @@ def limit_law(h: History) -> Limit | None:
         return value, slope, info, weight
 
     c = _highest(F, 0.0)
-    value, _, _, w = F(c)
+    value, g, _, w = F(c)
+    # B is to be a ceiling of F: by concavity, no more than |g| near above it
+    near = 1e-6 * (1.0 + abs(c))
+    if not F(c - near)[1] > 0 > F(c + near)[1]:
+        return None
+    value += abs(g) * near
     log_x = np.where(some, h.log_x, 0.0)
     inner = np.where(d > 0, log_a, log_x - 1.0)
     drift = float(np.where(d > 0, log_a, log_x)[h.f].sum())
@@ -852,12 +877,18 @@ def tail_way(h: History, lim: Limit, top: float) -> str | None:
     D2 = float(t.end_high[f].sum()) - least
     if D1 * D2 <= 0:
         return None
+    # (room for rounding, in what the signs below are read from)
+    far = max(float(np.abs(x).max()) for x in (t.low, t.high, d))
+    room = 1e-10 * h.N * (1.0 + far)
+    if min(abs(D1), abs(D2)) < room:
+        return None
     failures = float(d[f].sum())
     H1 = failures - total(c1, 0.0, d, d)[1]
     H2 = failures - total(c2, 0.0, d, d)[0]
     # the slope in b is above 0 at c1 and below 0 at c2, from top on
     # (and so for every larger q, as H1 is above 0 and H2 below)
-    if not (H1 > 0 > H2 and top * H1 + D1 > 0 and top * H2 + D2 < 0):
+    H1, H2 = H1 - room, H2 + room
+    if not (H1 > 0 > H2 and top * H1 + D1 > room > -room > top * H2 + D2):
         return None
     # what of the slope in q is not the slope in b's falls faster than 1/ln q
     rest = h.N * float((d * np.expm1(t.over)).max())

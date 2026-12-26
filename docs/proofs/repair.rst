@@ -105,7 +105,7 @@ one-to-one and smooth both ways. A Rayleigh has :math:`b = 2`, an Exponential
 
 :math:`L(q, b, a, \gamma)` is the log-likelihood. It is continuous, with values in
 :math:`[-\infty, \infty)`, wherever no failure has :math:`u_r = 0` and
-:math:`b < 1`.
+:math:`b \le 1`.
 
 **Lemma 2** (a scale of its own). *Let item* :math:`i` *have* :math:`N_i`
 *failures,* :math:`J_i` *the sum of its* :math:`J_r`. *What its rows add to*
@@ -228,8 +228,9 @@ proven here.
 **Other lives.** Nothing above shows concavity. The "none" half of Theorem 1
 holds where it uses no concavity: for any life, if the trend runs off
 (:math:`e_b = 0`, no constant: a larger or a smaller :math:`q` raises the chance
-of every running row and leaves the failures alone, which must then all be first
-gaps); and for a life that can gather around any one time with a share of the
+of every running row, or leaves it at 1 for a life with a threshold, and leaves the
+failures alone, which must then all be first gaps: no point is then the only
+highest one, and none is the highest where some chance rises); and for a life that can gather around any one time with a share of the
 units on each side that does not go to 0, if the second case holds. The converse
 is not proven.
 
@@ -320,7 +321,8 @@ and :math:`X_r = (1, z_r)`.
   By 3 there is a failure with :math:`w_r^* \ne 0` or a row with :math:`w_r^* >
   0`. That row's term is at most :math:`-c b` for some :math:`c > 0`, in the end,
   and beats :math:`N \log b`. If :math:`|e_k| \to \infty`, go to a part with
-  :math:`e_k / |e_k| \to e`. As under the case before, 2 gives a failure with
+  :math:`e_k / |e_k| \to e`. As under the case before, 2, used for the direction
+  :math:`-e` in :math:`(a, \gamma)`, gives a failure with
   :math:`e \cdot X_r \ne 0` or a row with :math:`e \cdot X_r < 0`, whose term is
   at most :math:`-c b |e_k|`.
 
@@ -391,7 +393,8 @@ first row :math:`J_r = x_r^b / b \to x_r`. So :math:`L \to F(a, \gamma, c) = B`.
   :math:`L \le C + F(a_k + \log \kappa, \gamma_k, c_k)`. As :math:`|c_k| \to
   \infty`, this goes to :math:`-\infty`.
 - :math:`\varepsilon^* = -1`. By Lemma 2, with :math:`J_i \ge x^b / b` and
-  :math:`\log u_r` bounded below, an item with a failure adds at most
+  :math:`\log u_r` bounded below (so that :math:`(b - 1) \log u_r` is bounded above,
+  as :math:`b < 1`), an item with a failure adds at most
   :math:`C + N_i \log b_k`.
 - :math:`\varepsilon^* = \infty`. Let :math:`U_i` be the highest age that ends a
   row of item :math:`i`, :math:`\xi` the smallest gap. That row alone gives
@@ -462,7 +465,8 @@ is perfect,* :math:`q = 0`.
 *Proof.* The rows after a failure add only :math:`-e^{\eta_r} J_r < 0`. In
 :math:`q`, :math:`J_r` rises for :math:`b > 1`, stays for :math:`b = 1` and falls
 to 0 for :math:`b < 1`, as :math:`0 \le J_r \le x_r v_r^{b-1}`. So for
-:math:`b \le 1` :math:`L < G \le B'`, and :math:`L \to G` as :math:`q \to \infty`
+:math:`b \le 1` :math:`L < G \le B'` (strictly, as some row is not its item's
+first and has :math:`J_r > 0`), and :math:`L \to G` as :math:`q \to \infty`
 for :math:`b < 1`: :math:`B'` is the least upper bound over :math:`b \le 1`, and
 is not reached there. (It is finite, by Lemma 2.) For :math:`b \ge 1`
 :math:`L` is highest at :math:`q = 0`, where the proof of Theorem 3, for one
@@ -505,7 +509,9 @@ How many peaks
 :math:`b = 1`. *If* :math:`S(0)` *and* :math:`S(1)` *have opposite signs, and one
 age explains the data at no* :math:`q` *from 0 to 1, the Weibull ARA likelihood has
 at least two peaks. The Kijima likelihood has one peak with* :math:`q < 1`, *and
-beyond it another, or it rises toward* :math:`B`.
+beyond it another, or its least upper bound there is that of the edge*
+:math:`q \to \infty`: :math:`B` *if some item failed twice, and* :math:`B'` *of
+Theorem 5 if none did.*
 
 *Proof.* At :math:`b = 1`, :math:`P(q, 1) = H = N \log(N / \sum x_r) - N` for
 every :math:`q`: a constant hazard does not see the age. Let :math:`\hat b(q)` be
@@ -517,8 +523,20 @@ concavity :math:`p(q) \ge H`, with equality only where :math:`\hat b(q) = 1`, an
 between 0 and 1 with :math:`p(q^*) = H`, and :math:`p(0), p(1) > H`. On
 :math:`[0, q^*]` and on :math:`[q^*, 1]` :math:`p` has a highest point, neither of
 them :math:`q^*`: these are two peaks of :math:`p`, and so of :math:`L`. For
-Kijima the same holds on :math:`[0, q^*]`, and on :math:`[q^*, \infty)` :math:`p`
-has a highest point or its least upper bound is :math:`B`. :math:`\blacksquare`
+Kijima the same holds on :math:`[0, q^*]`. No :math:`q > 1` lets one age explain
+the data either: if an item failed twice, its second failure is then at
+:math:`v + x > x_1`, with :math:`x_1` its first gap, so at another age than its
+first; and if none did the failures all end first gaps, and :math:`q = 0` would do
+as well. So on every closed and bounded part of :math:`[q^*, \infty)` :math:`p` is
+continuous, and it has a highest point there or its least upper bound is its upper
+limit as :math:`q \to \infty`. That is :math:`B` by Lemma 4 if some item failed
+twice. If none did it is :math:`B'`. For :math:`b < 1` :math:`L`
+tends to :math:`G` from below. Where :math:`b_k \ge 1` along a sequence with
+:math:`q_k \to \infty`, either :math:`b_k \to 1` along a part of it, and
+:math:`L \le G(b_k)`, whose highest value tends to that at :math:`b = 1`, at most
+:math:`B'`; or :math:`b_k \ge 1 + \kappa`, and a row :math:`r` after a failure
+has :math:`J_r \ge x_r v_r^{b-1}`, so that :math:`P \le (b_k - 1) \sum_{s \in F}
+\log(x_s / v_r) + C \to -\infty`. :math:`\blacksquare`
 
 *Data that have them.* One item with the gaps 1, 1, 5, 5, and running for 4 more.
 At perfect repair :math:`\sum_F \log u_r = 2 \log 5 = 3.22`, and the second term
@@ -747,18 +765,100 @@ every data set: the code gives up after a fixed number, and the fit is then "not
 proven". (They do where every peak that is as high as the best is one at which
 :math:`p` bends, as the bounds of Theorem 8 close in with the width.)
 
-**Rounding.** The code widens every slope and value by a share :math:`\pi` of the
-sums of the sizes of the terms that it is made of. Suppose that every sum, product,
-exponential and logarithm is right to 4 units in the last place,
-:math:`\epsilon = 2^{-53}`. Let :math:`\Lambda` be the largest :math:`|\log t|` in
-the cell. The logs of the ages are then right to a few :math:`\epsilon (1 +
-\Lambda)`, and so is the log of :math:`u_r / v_r`, as a share of itself where it
-is small. A row's integral is :math:`e^{b (\log u_r - \log T)}` times a function
-of :math:`b \log(u_r / v_r)` whose log has a slope of at most 1: it is right to a
-share of a few :math:`\epsilon (1 + b)(1 + \Lambda)`. A sum of :math:`n` terms adds
-:math:`n \epsilon`. The code takes :math:`\pi = \epsilon [512 (1 + b)(1 + \Lambda)
-+ 4 n]`. That 512 covers the "few" is a count of the operations made by
-hand and not written out here: *not proven*.
+**Theorem 14.** (rounding). *Let* :math:`\epsilon = 2^{-53}`. *Suppose that a sum,
+difference, product or quotient of two numbers is right to a share*
+:math:`\epsilon` *of itself, and* :math:`\exp`, :math:`\log`, ``expm1`` *and*
+``log1p`` *to a share* :math:`4 \epsilon`, *with no number too small or too large to
+hold. Let* :math:`J` *be the most repairs before a row,* :math:`n` *the number of
+rows,* :math:`\Lambda` *the largest of* :math:`|\log u_r|`, :math:`|\log v_r|` *and*
+:math:`|\log \delta_r|`, :math:`\delta_r = \log(u_r / v_r)`, *in the cell (those that
+are finite), and* :math:`A = 1 + b + |\log b|`. *Then the bounds that Theorem 8
+takes from the numbers as worked out hold for the exact ones, once widened by the
+share*
+
+.. math::
+
+    \pi = \epsilon \, [1024 (J + 1) A (1 + \Lambda) + 8 n]
+
+*of the sums they are made of, with* :math:`(J + 1)^2` *for* :math:`J + 1` *in the
+slope in* :math:`q`; *as long as* :math:`\pi < 10^{-3}`.
+
+*Proof.* The gaps are taken as the numbers given. Count in :math:`E = 8 \epsilon (J
++ 1)(1 + \Lambda) \ge 16 \epsilon`, for :math:`J \ge 1`, and leave out products of
+two errors: with :math:`\pi < 10^{-3}` they add less than a hundredth. "Right to"
+is of a log absolute, and of other numbers a share.
+
+- *Logs of the gaps.* :math:`x \le u`, and :math:`x \ge v \delta`, so :math:`|\log
+  x| \le 2 \Lambda`: right to :math:`8 \epsilon \Lambda + \epsilon \le E`. (Units
+  of time add the :math:`\epsilon`.)
+- *Logs of* :math:`v`. All terms are above 0, so errors as shares do not grow in a
+  sum. *Memory 1 and Kijima I:* a sum of at most :math:`J` gaps, whose log is at most
+  :math:`\Lambda + \log J` in size, plus :math:`\log q`: :math:`\epsilon [J + 4
+  (\Lambda + \log J) + \Lambda] \le E`. *Kijima II, ARA without end:* one step,
+  :math:`\log(v + x)` and then :math:`+ \log q`, keeps the larger of the two errors
+  and adds at most :math:`8 \epsilon + 2 \epsilon \Lambda`: after :math:`J` steps at
+  most :math:`E`. *Other memories:* Horner's rule adds at most :math:`6 \epsilon` a
+  step to a share, and :math:`4 \epsilon \Lambda` in the log: at most :math:`E`.
+- :math:`\delta = \log(1 + x / v)`. Its slope in :math:`\log x - \log v` is
+  :math:`1 - e^{-\delta} \le \min(1, \delta)`. With an error of :math:`2 E + 3
+  \epsilon \Lambda` there and :math:`9 \epsilon` of its own it is right to a share
+  :math:`4.2 E`, and to :math:`3 E`; its log to :math:`4.5 E` (below :math:`x / v =
+  e^{-37}` that ratio's log is taken, which is right to :math:`\epsilon`). And
+  :math:`\log u = \log v + \delta`, an average of the errors of both and the
+  rounding, to :math:`2 E`.
+- *The log of a row's integral* is, over :math:`T^b`, :math:`b (\log u - \log T) +
+  \log \delta + \log \varphi(b \delta)`, :math:`\varphi(z) = (1 - e^{-z}) / z`.
+  :math:`T` may be any number, so its own error does not count (where Lemma 6 asks
+  that no age passes :math:`T`, all rows are off by one factor of at most :math:`2 (1
+  + b) E`). The log of :math:`\varphi` moves by at most the share that :math:`z` does.
+  What is added up is at most :math:`5 (1 + b)(1 + \Lambda)` in size, with
+  :math:`|\log b|` for a first row. In all :math:`2 b E + 4.5 E + 4.2 E` and at most
+  :math:`2 A E` of rounding, so at most :math:`11 A E`, and with the last exponential
+  too.
+- *The mean of* :math:`\log(T / t)` *in a row* is :math:`\log(T / u) + D(b \delta) / b`.
+  The share of :math:`D(z) = 1 - z / (e^z - 1)` moves by at most that of :math:`z`,
+  :math:`4.3 E`. The difference is taken for :math:`z \ge 0.1`, where :math:`D \ge
+  0.048`: a share of :math:`125 \epsilon \le 8 E`. Below, a series is used whose first
+  term left out is less than :math:`\epsilon` of it. So: :math:`2.2 E`, and a share
+  :math:`13 E` of the second term.
+- *The mean over the rows.* The bound of Theorem 8 (1) is a number :math:`m` between
+  the bounds and a quotient of sums of terms at most 4 times the upper bound in size
+  (where the lower bound is above 0, or 0 is a bound as well). Weights right to
+  :math:`11 A E` give :math:`44 A E` of that, the values :math:`13 E`, the sums
+  :math:`6 (n + 6) \epsilon`. With the failures' own logs, :math:`2.2 E` each, the
+  slope in :math:`b` is right to :math:`(44 + 13 + 4.4 + 3) A E + 6 n \epsilon` of
+  :math:`N (E[\log (T / t)] + 1) + \sum_F \log(T / u_r)`, that is
+  :math:`520 \epsilon (J + 1) A (1 + \Lambda) + 6 n \epsilon`. That is within
+  :math:`\pi`.
+- *The value* has :math:`N` times the log of a sum right to :math:`11 A E + n
+  \epsilon`, and :math:`|b - 1|` times the failures' logs: at most :math:`14 N A E`
+  and the rounding of sums that the code adds, 16 :math:`\epsilon` of their sizes.
+  It allows :math:`2 N \pi` and that.
+- *The slope in* :math:`q`. The log of :math:`v'`. For Kijima II it is :math:`v' = (v +
+  x)_{\text{before}} \, o`, with :math:`o_k = 1 + o_{k-1} w_k` and :math:`w = v / (v +
+  x)`, right to :math:`2.7 E`. As :math:`o_{k-1} w_k / o_k < 1`, each step adds at most
+  that: :math:`o` is right to :math:`2.7 J E`, and :math:`v'` to :math:`(2.7 J + 2) E`.
+  The other kinds are within that. :math:`v' / u` adds :math:`2.5 E`. The mean of
+  :math:`u / t` is :math:`\varphi((b - 1) \delta) / \varphi(b \delta)`, whose log
+  moves with :math:`\delta` by at most the share (:math:`b \ge 1`) or the size
+  (:math:`b < 1`) of its error: with the rounding :math:`9.5 E`. The mean over the
+  rows is as before, with :math:`13 A E` for a weight. In all :math:`(2.7 J + 14 + 52 +
+  3) A E \le 72 (J + 1) A E`, or :math:`576 \epsilon (J + 1)^2 A (1 + \Lambda)`.
+  :math:`\blacksquare`
+
+The numbers of the tail (Theorems 9 and 10) are few sums over the rows. They are
+compared with a room of :math:`10^{-10}` of their size, more than :math:`10^5
+\epsilon`. What the supposition says of the functions is what the library states of
+itself, not proven here.
+
+**The height of the edges.** "There is a best answer" is said only where a member is
+above a proven ceiling of each edge. :math:`b \to 0` and :math:`b \to \infty`: the
+likelihood goes to :math:`-\infty` there, by the proofs of Theorems 3 to 5, or has no
+upper limit (one age). :math:`q \to \infty`: the height is :math:`B`, the highest value
+of a concave function of :math:`c`. The code takes the value at the :math:`c` that it
+found and adds the slope there times a distance at both ends of which the slope points
+back. :math:`B'` is the highest value of a concave function of :math:`b`, with the same
+addition, or its value at :math:`b = 1`.
 
 ARI
 ---
@@ -932,4 +1032,4 @@ What is open
 - Where there is no best answer the fit is kept at an ordinary peak, the highest that
   a grid of :math:`q` meets. That it is the highest of them, and that there always
   is one, is not proven.
-- That the cells always end; the count behind the rounding share.
+- That the cells always end.
