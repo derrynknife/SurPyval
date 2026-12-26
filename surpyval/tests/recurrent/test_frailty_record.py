@@ -165,3 +165,18 @@ def test_an_end_of_the_nested_model_does_not_refuse_it():
                 nested=True,
             )
         )
+
+
+def test_one_event_to_a_system_at_its_end_names_its_theorem():
+    """With a gamma frailty some such data have a best fit and some do not:
+    Theorem 20 says which, both ways."""
+    early, spread = [40, 48, 49, 50, 51], [40, 50, 60, 70]
+    model = CrowAMSAA.fit(early, i=np.arange(5), frailty="gamma")
+    check = model.maximum_check()
+    assert model.maximum == "verified" and check.maximum_exists is True
+    assert check.exists_theorem.endswith("Theorem 20")
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = CrowAMSAA.fit(spread, i=np.arange(4), frailty="gamma")
+    check = model.maximum_check()
+    assert model.maximum == "local maximum" and check.maximum_exists is False
+    assert check.theorem.endswith("Theorem 20")

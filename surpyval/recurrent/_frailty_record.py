@@ -37,6 +37,15 @@ def shared_exists(model: Any) -> "tuple[bool | None, str, str]":
     """Of a ``SharedFrailtyModel`` or a ``NestedFrailtyModel``."""
     exists, why = has_maximum(model, by_the_fit=False)
     if exists is None and getattr(model, "maximum_gap", None) is not None:
+        gamma = model.family == "gamma" and not _nested(model)
+        if gamma and "shape may run off" in why:
+            # (a gap is only given to a fit above the limit)
+            return (
+                True,
+                "the fit is above the limit that the likelihood has as the "
+                "shape and the variance run off",
+                f"{_PAGE} 20",
+            )
         return True, "the fit is within a known gap of the best", ""
     if exists is None:
         return exists, why, ""
