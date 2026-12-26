@@ -16,3 +16,6 @@ Paired fits of two checkouts (`PYTHONPATH`), seeds fixed.
 - `centred.py`: the parameters of `maximum_check()` for a fit with `center=True`, by the
   model's own functions.
 - `why.py`: the rise that the warning gives beside the one of `maximum_check()`.
+- `slow.py`: how long `maximum_check()` takes on them.
+- `claims.py`: the sentences of a changelog draft, tried one by one.
+- `ratio.py PART`: the range of the second parameter at the fit and at the higher point.
