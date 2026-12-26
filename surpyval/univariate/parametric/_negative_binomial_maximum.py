@@ -157,6 +157,12 @@ class _Rows:
         self.least = float(np.sum(n * a)) / self.n
         self.greatest = float(np.sum(n * ended))
         self.greatest /= self.known if self.known else np.nan
+        #: Minus the log of the share that may have failed at the first
+        #: trial, kept off its ends
+        first_trial = np.clip(
+            np.sum(n[a == 0]) / self.n, 0.5 / self.n, 1.0 - 0.5 / self.n
+        )
+        self.log_first = -float(np.log(first_trial))
         #: The best mean found at each theta
         self.found: "dict[float, float]" = {}
 
@@ -273,7 +279,7 @@ class _Rows:
             s = np.full(theta.size, np.log(self.least))
             value, _, _, off = self.at(table, theta, s)
             return value + off
-        s = self._start(theta)
+        s = self._start(theta, table)
         live = np.ones(theta.size, dtype=bool)
         slope, second = np.zeros((2, theta.size))
         for _ in range(_STEPS):
@@ -301,12 +307,25 @@ class _Rows:
         top = value + off + np.abs(slope) * aside
         return np.where(proven & np.isfinite(top), top, np.inf)
 
-    def _start(self, theta: _Array) -> _Array:
-        """Where to look for the best log means: between those found."""
-        if not self.found:
-            return np.full(theta.size, np.log(max(self.least, 1e-3)) + 0.1)
-        at = np.array(sorted(self.found))
-        return np.interp(theta, at, [self.found[t] for t in at.tolist()])
+    def _start(self, theta: _Array, table: _Array) -> _Array:
+        """Where to look for the best log means: between those found, or, if
+        it is better there, where the units fail at the first trial in the
+        share that did, as they do or never where ``r`` is small."""
+        if self.found:
+            at = np.array(sorted(self.found))
+            near = np.interp(theta, at, [self.found[t] for t in at.tolist()])
+        else:
+            near = np.full(theta.size, np.log(max(self.least, 1e-3)) + 0.1)
+        with np.errstate(all="ignore"):
+            # (r log(1 + m / r) is minus the log of that share)
+            log_odds = theta * self.log_first
+            log_odds = log_odds + np.log(-np.expm1(-log_odds))
+            split = log_odds - np.log(theta)
+        split = np.where(np.isfinite(split), split, near)
+        better = (
+            self.at(table, theta, split)[0] > self.at(table, theta, near)[0]
+        )
+        return np.where(better, split, near)
 
     # -- how fast it can bend -----------------------------------------------
 

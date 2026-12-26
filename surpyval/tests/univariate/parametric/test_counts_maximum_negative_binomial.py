@@ -311,3 +311,16 @@ def test_what_is_not_proven_is_said_to_be_so():
     late = sp.NegativeBinomial.fit(k, tl=[0, 0, 1, 2, 3, 4, 8])
     held = sp.NegativeBinomial.fit(k, fixed={"p": 0.2})
     assert late.maximum == held.maximum == "not proven"
+
+
+@pytest.mark.parametrize("last", [8, 30, 62, 2900])
+def test_a_late_failure_among_units_that_ran_past_the_first_trial(last):
+    """The best mean at a small ``r`` is far beyond every count: the search
+    for it stopped on the way, and the proof was lost."""
+    data = sp.SurpyvalData([1, 1, last], c=[1, 0, 0], n=[3, 3, 1])
+    model = sp.NegativeBinomial.fit(data)
+    assert model.maximum == "verified"
+    rows = nbm._rows(data)
+    r = np.geomspace(1e-5, 1.0, 30)
+    with np.errstate(all="ignore"):
+        assert np.all(np.isfinite(rows.profile(1.0 / r)))
