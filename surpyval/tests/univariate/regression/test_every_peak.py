@@ -210,6 +210,60 @@ def test_the_life_models(name):
         assert there == pytest.approx(wanted, abs=1e-5)
 
 
+def _many_rows(times):
+    """The rows of ``THREE`` in two groups, ``times`` for each unit, each at
+    ages of its own."""
+    data = _two_groups(THREE)
+    n = np.repeat(np.arange(16), data["n"].astype(int) * times)
+    rng = np.random.default_rng(2390)
+    off = np.exp(1e-4 * rng.normal(size=(len(n), 1)))
+    return {
+        "x": data["x"][n] * off,
+        "Z": data["Z"][n],
+        "c": data["c"][n],
+        "t": data["t"][n] * off,
+    }
+
+
+def test_many_rows_are_first_looked_at_with_some(monkeypatch):
+    data = _many_rows(6)
+    assert len(data["x"]) > ep._MANY
+    narrowed, looked = ep._Climb.narrowed, []
+
+    def counted(self, grid):
+        climb, some = narrowed(self, grid)
+        looked.append((len(some), len(grid)))
+        return climb, some
+
+    monkeypatch.setattr(ep._Climb, "narrowed", counted)
+    for name in ("WeibullPH", "LogNormalAFT"):
+        few = _quietly(getattr(sp, name).fit, **_two_groups(THREE))
+        model = _quietly(getattr(sp, name).fit, **data)
+        for a, b in zip(few.other_peaks, model.other_peaks, strict=True):
+            assert b.below == pytest.approx(6 * a.below, rel=0.01)
+            np.testing.assert_allclose(b.params, a.params, rtol=0.02)
+    assert len(looked) == 4 and all(a < b for a, b in looked[1::2])
+
+
+@pytest.mark.parametrize("fitter", ["WeibullPH", "LogNormalAFT"])
+def test_the_climb_from_some_rows_is_the_climb_from_none(fitter):
+    data = _late(3000, 3, 4, normal=fitter == "LogNormalAFT")
+    model = _quietly(getattr(sp, fitter).fit, **data)
+    seen = []
+
+    def look(curve, climb, params, grid):
+        assert climb.near is not None
+        whole = ep._Climb(curve, climb.X)
+        seen.append((climb(curve, grid).value, whole(curve, grid).value))
+        return []
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ep.one, "every_peak", look)
+        _peaks(getattr(sp, fitter), model)
+    ((near, whole),) = seen
+    np.testing.assert_allclose(near, whole, rtol=1e-8)
+
+
 def test_what_is_said():
     data = _two_groups(THREE)
     with pytest.warns(UserWarning, match="nearly as well") as said:
@@ -232,6 +286,19 @@ def test_what_is_said():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.param_cb("beta", method="wald")
+
+
+def test_nothing_is_said_of_a_baseline_that_was_not_asked_for():
+    # (the start of these is a Weibull fit to all the rows, with two peaks)
+    data = _two_groups(THREE)
+    for fitter in (
+        sp.Distributional(sp.Weibull),
+        sp.PO(sp.Weibull),
+        sp.AcceleratedLife(sp.Weibull, Power),
+    ):
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", message=".*nearly as well.*")
+            fitter.fit(**{**data, "Z": data["Z"] + 1.0})
 
 
 def test_a_saved_model_and_another_centre():

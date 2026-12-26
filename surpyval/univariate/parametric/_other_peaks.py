@@ -7,7 +7,9 @@ They are found for the families whose likelihood has one best second parameter
 at each value of the first (:mod:`.fitters._one_curve`)."""
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -22,6 +24,21 @@ from .fitters._one_curve import Top, others
 
 #: The level of the region that a peak is told of within, at the fit.
 _LEVEL = 0.95
+
+
+#: Whether the fits now made are only starts of another (:func:`as_a_start`).
+_A_START: ContextVar[bool] = ContextVar("a_start_of_a_fit", default=False)
+
+
+@contextmanager
+def as_a_start() -> Iterator[None]:
+    """For the fits that only give another fit its start: nothing is said of
+    their own likelihood's other peaks, as it is not the user's model."""
+    token = _A_START.set(True)
+    try:
+        yield
+    finally:
+        _A_START.reset(token)
 
 
 class OtherPeak(NamedTuple):
@@ -92,7 +109,7 @@ def warn_of_a_near_one(
     from the fit's: within the likelihood-ratio region of all the parameters
     at 95 %. A regression gives its ``names``, its ``params`` and those ``at``
     a peak, in their order."""
-    if not model.other_peaks or maximum_warnings_quiet():
+    if not model.other_peaks or maximum_warnings_quiet() or _A_START.get():
         return
     names = model.dist.parameter_names if names is None else names
     params = model.params if params is None else params
