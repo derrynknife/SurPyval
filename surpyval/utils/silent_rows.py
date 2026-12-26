@@ -1,4 +1,16 @@
-"""Rows of data that say nothing about a life, left out of a likelihood.
+r"""Rows of data that say nothing about a life, left out of a likelihood.
+
+**Theorem.** *Let a law have* ``F(start) = 0`` *at every value of its
+parameters. Then the likelihood of a unit still running at* ``start`` *is 1 at
+every value, and so is that of a unit known to fail after* ``start``.
+
+*Proof.* The first is ``1 - F(start)``, the second ``F(infinity) - F(start)``.
+
+So a fit without the row has the same likelihood, to the last digit, and the
+same best parameters. The law has to be one of which that is known:
+the package's own whose support starts at a number, and which are not
+discrete. A law of the user's own can have a mass at its start (``H(x) = a + b
+x``), of which such a row tells, so its rows are all left in.
 
 A unit that is still running at age 0 has a chance of 1 under every law of
 lives that start at 0, and so has one that is only known to fail at some time
@@ -36,6 +48,24 @@ def _start_of(dist: Any) -> float:
     return -np.inf if np.isnan(start) else start
 
 
+def of_the_package(dist: Any) -> bool:
+    """Whether a law is one of the package's own, of which it is known what
+    it is at the start of its support, and not one that the user wrote (a
+    ``CustomDistribution``, or a class outside the package).
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.utils.silent_rows import of_the_package
+    >>> of_the_package(sp.Weibull)
+    True
+    """
+    kinds = type(dist).__mro__
+    return kinds[0].__module__.startswith("surpyval.") and not any(
+        kind.__name__ == "CustomDistribution" for kind in kinds
+    )
+
+
 def silent_rows(
     data: Any, dist: Any, offset: bool = False, zi: bool = False
 ) -> npt.NDArray:
@@ -44,7 +74,8 @@ def silent_rows(
 
     The support decides, not the number 0: a unit still running at 0 does
     tell of a Normal life. With an ``offset`` the support starts where the
-    fit puts it, so only a row that fills its own window says nothing. With
+    fit puts it, and a law of the user's own may have a mass there, so then
+    only a row that fills its own window says nothing. With
     zeros (``zi``) a unit running at 0 did not fail at 0, which tells of
     their share. A discrete law can have a chance of its first value, and a
     unit running at that is one that did not take it.
@@ -65,9 +96,10 @@ def silent_rows(
     trail = x if x.ndim == 1 else x[:, -1]
     low = np.where(c == -1, -np.inf, lead)
     high = np.where(c == 1, np.inf, np.where(c == -1, lead, trail))
-    start = -np.inf if offset else _start_of(dist)
     # (a regression's is its baseline's)
     law = getattr(dist, "dist", dist)
+    known = of_the_package(law) and not offset
+    start = _start_of(dist) if known else -np.inf
     if getattr(law, "discrete", False):
         from_start = (low < start) | (low == -np.inf)
         # (what an interval says of its own lower end is not relied on)

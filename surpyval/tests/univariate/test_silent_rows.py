@@ -293,3 +293,101 @@ def test_the_data_for_the_likelihood():
     )
     only = sp.SurpyvalData([0.0, 0.0], c=[1, 1])
     assert telling(only, sp.Weibull) is only
+
+
+def _with_a_mass_at_0():
+    return sp.CustomDistribution(
+        "Jump",
+        lambda x, a, b: a + b * x,
+        ["a", "b"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+
+
+def test_a_law_of_ones_own_can_have_a_mass_at_its_start():
+    """Of which a unit running at 0 tells: 20 of 120 failed there."""
+    law = _with_a_mass_at_0()
+    x = np.random.default_rng(1).exponential(2, 40) + 0.01
+    x = np.r_[x, np.full(20, 0.01), np.zeros(60)]
+    c = np.r_[np.zeros(40, int), -np.ones(20, int), np.ones(60, int)]
+    data = sp.SurpyvalData(x, c=c)
+    assert not silent_rows(data, law).any()
+    model, _ = _fit(law.fit, x=x, c=c)
+    # (seen by 0.01, of which the slope has a small part)
+    assert model.params[0] == pytest.approx(-np.log(5 / 6), abs=0.01)
+    assert model.neg_ll() == pytest.approx(-_own_value(model, x, c), rel=1e-9)
+
+
+def _own_value(model, x, c):
+    a, b = model.params
+    H = a + b * x
+    rows = [np.log(b) - H, -H, np.log(-np.expm1(-H))]
+    return np.sum(np.where(c == 0, rows[0], np.where(c == 1, *rows[1:])))
+
+
+@pytest.mark.parametrize("kind", ["PH", "AH"])
+def test_a_regression_on_a_law_of_ones_own(kind):
+    kinds = {"PH": "ProportionalHazardsFitter", "AH": "AdditiveHazardsFitter"}
+    from surpyval.univariate import regression
+
+    fitter = getattr(regression, kinds[kind]).create(_with_a_mass_at_0())
+    data = sp.SurpyvalData([1.0, 2.0, 0.0], c=[0, 0, 1])
+    assert not silent_rows(data, fitter).any()
+
+
+def test_every_law_that_is_taken_to_start_with_nothing_does():
+    """The hypothesis of the theorem in ``utils.silent_rows``."""
+    from surpyval.univariate.parametric.parametric_fitter import (
+        ParametricFitter,
+    )
+    from surpyval.utils.silent_rows import _start_of, of_the_package
+
+    rng = np.random.default_rng([2346, 11])
+    seen = []
+    for name in dir(sp):
+        law = getattr(sp, name)
+        if (
+            not isinstance(law, ParametricFitter)
+            or getattr(law, "discrete", False)
+            or not of_the_package(law)
+            or not np.isfinite(_start_of(law))
+        ):
+            continue
+        for _ in range(20):
+            params = [
+                rng.uniform(
+                    *(
+                        (
+                            lo + 0.05,
+                            min(lo + 3.0, np.inf if hi is None else hi),
+                        )
+                        if lo is not None
+                        else (-1.5, 1.5)
+                    )
+                )
+                for lo, hi in law.bounds
+            ]
+            if name == "Hypoexponential":
+                params = list(rng.uniform(0.1, 3, 2))
+            with np.errstate(all="ignore"):
+                assert law.ff(_start_of(law), *params) == 0, (name, params)
+        seen.append(name)
+    assert {*FROM_0} <= set(seen)
+
+
+def test_a_row_that_rules_a_path_out():
+    """It says nothing of the life, but its hazard at 0 may not be below 0,
+    which the path to no highest point would need: that there is such a path
+    was said of these data."""
+    rng = np.random.default_rng(5)
+    x = np.r_[np.sort(rng.weibull(1.7, 20) * 5 + 0.2), 0.0]
+    Z = np.r_[rng.uniform(0.5, 1.5, 19), 0.0, -1.0][:, None]
+    c = np.r_[np.zeros(20, int), 1]
+    for name in ("LogNormalAH", "WeibullAH", "GammaAH"):
+        model, said = _fit(getattr(sp, name).fit, x=x, Z=Z, c=c)
+        assert model.maximum != "local maximum"
+        assert not any("no highest point" in w for w in said)
+        assert model.params[-1] <= 1e-9
+        without, _ = _fit(getattr(sp, name).fit, x=x[:-1], Z=Z[:-1], c=c[:-1])
+        assert without.maximum == "local maximum"

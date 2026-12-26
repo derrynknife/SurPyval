@@ -19,6 +19,7 @@ from surpyval.utils.share_window import (
     log_alive,
     log_share_of_window,
 )
+from surpyval.utils.silent_rows import of_the_package
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -223,7 +224,7 @@ def _held_at_start(name: str, dist: Any, params: tuple) -> bool:
         name in _KNOWN_AT_START
         and any(isinstance(p, ArrayBox) for p in params)
         and bool(onp.isfinite(dist.support[0]))
-        and type(dist).__module__.startswith("surpyval.")
+        and of_the_package(dist)
     )
 
 

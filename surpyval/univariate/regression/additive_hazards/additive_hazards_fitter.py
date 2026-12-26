@@ -345,6 +345,13 @@ class AdditiveHazardsFitter(
         """The likelihood without the limit to the support."""
         return super().neg_ll(data, *params)
 
+    def _without_limits(self, data: SurpyvalData) -> Callable[[Any], Any]:
+        """The likelihood of ``data`` without the limits of the support, as
+        a function of the parameters. The rows that say nothing are left out
+        of it (``utils.silent_rows``), and of nothing else: their hazard is
+        still not below 0."""
+        return functools.partial(self._neg_ll_anywhere, telling(data, self))
+
     def neg_ll(self, data: SurpyvalData, *params: Boxable) -> Boxable:
         value = super().neg_ll(data, *params)
         # Every observed point must lie inside the model's support, where
@@ -806,7 +813,7 @@ class AdditiveHazardsFitter(
         steps before it stopped. ``params`` is the parameters as a function
         of the search's coordinates, which of them move, and their bounds."""
         params_of, free, bounds = params
-        free_ll = functools.partial(self._neg_ll_anywhere, data)
+        free_ll = self._without_limits(data)
 
         def climbed(res: Any) -> tuple[Any, bool, float | None]:
             found = along_the_limit(
@@ -896,7 +903,7 @@ class AdditiveHazardsFitter(
             arrived = level - now <= _LOST
         if not held:
             return res, arrived, gap, None
-        free_ll = functools.partial(self._neg_ll_anywhere, data)
+        free_ll = self._without_limits(data)
         at = held_at(self, data, free_ll, there, free, bounds, floor, n_obs)
         if at is None:
             _, at = least_share(self, data, there)
@@ -1066,8 +1073,7 @@ class AdditiveHazardsFitter(
         start[0] = 0.0
         known = rate_coordinates(rows, params, held, no_rate=True)
 
-        def negative(p: Any) -> Any:
-            return self._neg_ll_anywhere(data, p)
+        negative = self._without_limits(data)
 
         found = prove_in(
             negative,
@@ -1263,8 +1269,6 @@ class AdditiveHazardsFitter(
         # baseline plus a constant leaves the baseline's family (#463).
         init, bounds, pmap, transform, inv_trans, const, fixed = prep[:7]
         centring = prep[7]
-        # (the rows that say nothing left out of the search and its proof)
-        given, data = data, telling(data, self)
         bounded = False
         if family_of(self.dist) == "Exponential_" and refusal_wanted():
             Z_raw = np.asarray((centring.raw if centring else data).Z)
@@ -1433,7 +1437,7 @@ class AdditiveHazardsFitter(
             self,
             ADDITIVE_HAZARD,
             reg_model,
-            given,
+            data,
             res,
             params,
             bounds,
