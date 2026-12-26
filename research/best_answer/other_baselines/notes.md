@@ -166,3 +166,7 @@ throughout, with `m + x'gamma` 0 at failures, `<= 0` running, `>= 0` found faile
 
 **How common** (`how_common.py 100`, seed 11): no upper limit in 0 of 2400 samples of 25 to 80 rows with one or two covariates, half of them with the
 first failure at the largest covariate, and a maximum proven in all; in 7 of 800 samples of 8 rows, with 70 open.
+
+**Two best answers under the odds** (`odds_two_best.py`; Theorem 16). Ages 10, 38, 39, 41, 42, 70 in both groups, covariate 30 and 31, `NormalPO`: the two
+mirror images are at -51.25398 and the point between them at -51.28320. With ages of -30, -1, 1, 30 the middle is higher and the other two are lower peaks.
+Other baselines have no such mirror; `odds_peaks.py` looks for two peaks there, and has not been run for long enough to say anything.
