@@ -517,6 +517,39 @@ def test_an_end_of_the_nested_model_does_not_stop_it():
     np.testing.assert_allclose(model.log_likelihood, -15.6437242, atol=1e-6)
 
 
+@pytest.mark.parametrize(
+    "dist, end, c, height",
+    [
+        (CrowAMSAA, [50, 60], [0, 0], -6.0388),
+        (CrowAMSAA, [14.8, 27.5], [0, 0], -6.4878),
+        (CrowAMSAA, [12.8, 50.6], [0, 0], -8.5460),
+        (
+            CrowAMSAA,
+            [36.4, 29.5, 14.1, 27, 38, 21.6],
+            [0, 0, 1, 0, 0, 1],
+            None,
+        ),
+        (CoxLewis, [29.6, 5.5, 23], [0, 1, 0], -5.2107),
+    ],
+)
+def test_a_fit_is_not_led_along_a_likelihood_that_only_rises(
+    dist, end, c, height
+):
+    """Each system watched to its one event, or to none. With a gamma frailty
+    the likelihood rises to a limit as the shape and the variance run off. A
+    fit without a frailty was the search's answer; the proof looked for a
+    better one at large variances, and the search went on from there to a
+    shape of thousands without a word. It is that answer, or a refusal."""
+    try:
+        with pytest.warns(UserWarning, match="boundary 0"):
+            model = dist.fit(end, np.arange(len(end)), c, frailty="gamma")
+    except NoFiniteMaximumError:
+        return
+    assert model.theta == 0 and model.maximum == "not proven"
+    if height is not None:
+        assert model.log_likelihood == pytest.approx(height, abs=1e-4)
+
+
 # What the data need for a maximum: for each, a sample with just enough and
 # one just short of it
 

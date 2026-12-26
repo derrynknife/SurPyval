@@ -631,6 +631,13 @@ class Family:
             return None
         return _falls_to(self, start - off, max(float(here.theta[0]), 1e-3))
 
+    def runs_to(self) -> float:
+        """What the log-likelihood can rise to as the coordinates and the
+        variance run off together, where :meth:`furthest` knows no end: a
+        point no higher than that may be on the way there. Infinite where it
+        is not known."""
+        return np.inf
+
     def scale(self, value: float) -> float:
         """The size of what is added up in a ceiling, the log-likelihood
         being ``value``."""
@@ -1368,6 +1375,10 @@ class InverseGaussian(_Concave):
     def far(self, theta: NDArray) -> NDArray:
         return self.h.G / theta
 
+    def runs_to(self) -> float:
+        # (there is a maximum wherever no direction has none)
+        return -np.inf
+
 
 # ---------------------------------------------------------------------------
 # The proof
@@ -1454,9 +1465,15 @@ def _prove(family: Family, phi: NDArray, theta: float) -> Verdict:
     end = family.furthest(here, start)
     if end is None:
         # (is there a better one at some variance, even so?)
+        # (not where a search that goes on from it may run off with it)
+        beyond = family.runs_to()
+        if beyond == np.inf:
+            return Verdict(
+                None, None, "no ceiling for a variance that runs off"
+            )
         few = np.geomspace(0.1, 100.0, 7)
         seen = family.ceilings(np.tile(here.phi, (few.size, 1)), few)
-        better = None if seen is None else _higher(seen, target)
+        better = None if seen is None else _higher(seen, max(target, beyond))
         if better is not None:
             return better
         return Verdict(None, None, "no ceiling for a variance that runs off")
