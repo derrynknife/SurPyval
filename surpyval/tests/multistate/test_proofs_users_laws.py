@@ -168,3 +168,27 @@ def test_a_class_with_hazards_of_its_own():
     assert theirs.maximum == "not proven"
     assert theirs.maximum_gap is None and theirs.maximum_exists is None
     assert theirs._joint.maximum == "not proven"
+
+
+def test_a_panel_class_with_hazards_of_its_own():
+    """Visits that our Exponential is proven best for."""
+    ours = sp.ParametricPanelMultiState
+
+    def slower(m, t, z=None, rate=False):
+        root = np.sqrt(np.maximum(np.asarray(t, dtype=float), 0.0))
+        if not rate:
+            return m.Hf(root)
+        with np.errstate(divide="ignore"):
+            return m.hf(root) * 0.5 / root
+
+    body = {"__module__": "users", "_Hf": staticmethod(slower)}
+    x, s = [0.0, 1, 0, 2, 0, 1, 0, 2], list("aaadawaa")
+    args = dict(transitions=OUT, dist=sp.Exponential)
+    args["i"] = np.repeat(range(4), 2)
+    model = ours.fit(x, s, **args)
+    assert model.maximum == "verified"
+    theirs = type("Mine", (ours,), body).fit(x, s, **args)
+    assert theirs.neg_ll() != pytest.approx(model.neg_ll(), abs=1e-3)
+    assert theirs.maximum != "verified"
+    assert theirs.maximum_gap is None and theirs.maximum_exists is None
+    assert theirs._joint.maximum != "verified"
