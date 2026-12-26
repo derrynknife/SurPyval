@@ -487,9 +487,9 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     own, is of another likelihood than the one that is looked at: not known.
 
     ``work`` is the most cells times rows to look at: about a minute for the
-    default, and up to four for a LogNormal or a Normal. Where it runs out,
-    or where the model is none of those above, nothing is said, and ``why``
-    has the reason.
+    default, and two to four for a LogNormal or a Normal, which can run out of
+    it all the same. Where it does, or where the model is none of those above,
+    nothing is said, and ``why`` has the reason.
 
     Examples
     --------
