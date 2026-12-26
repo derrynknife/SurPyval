@@ -1,0 +1,115 @@
+"""The slopes of a Weibull's log-likelihood at a scale whose square no double
+holds, as the baseline at Z = 0 of a regression on a date has."""
+
+import autograd.numpy as anp
+import numpy as np
+import pytest
+from autograd import grad
+
+import surpyval as sp
+
+mpmath = pytest.importorskip("mpmath")
+
+X = np.array([31.0, 48.0, 66.0, 91.0, 140.0])
+
+
+def _exact(name, x, log_alpha, beta):
+    """The log density or log probability, with ``t = (x / alpha)^beta``."""
+    log_t = beta * (mpmath.log(mpmath.mpf(x)) - log_alpha)
+    t = mpmath.exp(log_t)
+    if name == "log_df":
+        return mpmath.log(beta) - mpmath.log(mpmath.mpf(x)) + log_t - t
+    if name == "log_sf":
+        return -t
+    return mpmath.log(-mpmath.expm1(-t))
+
+
+@pytest.mark.parametrize("name", ["log_df", "log_sf", "log_ff", "Hf"])
+@pytest.mark.parametrize("log_alpha", [-400.0, -370.0, -340.0, 3.0, 400.0])
+def test_the_slope_in_the_scale_has_its_digits(name, log_alpha):
+    # At -370 (a scale of 1e-161) that of ``log_sf`` was a fifth out
+    beta = 0.0137 if log_alpha < 0 else 0.05
+    f = getattr(sp.Weibull, name)
+
+    def total(u):
+        return anp.sum(f(X, anp.exp(u[0]), anp.exp(u[1])))
+
+    got = grad(total)(np.array([log_alpha, np.log(beta)]))
+    with mpmath.workdps(400):
+        sign = -1 if name == "Hf" else 1
+        inner = "log_sf" if name == "Hf" else name
+
+        def exact(u, v):
+            return sign * mpmath.fsum(
+                _exact(inner, float(x), u, mpmath.exp(v)) for x in X
+            )
+
+        at = (mpmath.mpf(log_alpha), mpmath.log(mpmath.mpf(beta)))
+        slopes = [mpmath.diff(exact, at, n) for n in ((1, 0), (0, 1))]
+    np.testing.assert_allclose(got, [float(v) for v in slopes], rtol=1e-9)
+
+
+def test_ordinary_scales_are_as_they_were():
+    for alpha, beta in ((10.0, 2.0), (1e-3, 0.7), (1e9, 3.0)):
+        assert (
+            sp.Weibull.log_sf(X, alpha, beta).tolist()
+            == (-((X / alpha) ** beta)).tolist()
+        )
+
+
+#: A scale that the search met on 131 late entries with a hazard ratio of 0.3,
+#: where ``43.4 / alpha`` is more than the largest double
+FAR = (1.494452102565073e-307, 0.007742032470626186)
+
+
+@pytest.mark.parametrize("ages", [[5.0, 43.4], [0.0, 5.0, 43.4]])
+def test_an_age_over_the_scale_that_no_double_holds(ages):
+    """The survival at 43.4 was 0 and its log -inf; with an age of 0 beside
+    it, every function was still so."""
+    x = np.array(ages)
+    alpha, beta = (mpmath.mpf(v) for v in FAR)
+    with mpmath.workdps(50):
+        t = [(mpmath.mpf(v) / alpha) ** beta for v in ages if v]
+        t = [mpmath.mpf(0)] * (len(ages) - len(t)) + t
+        expected = {
+            "sf": [mpmath.exp(-v) for v in t],
+            "ff": [-mpmath.expm1(-v) for v in t],
+            "Hf": t,
+            "log_sf": [-v for v in t],
+            "hf": [beta / v * w if v else mpmath.inf for v, w in zip(ages, t)],
+        }
+        expected["df"] = [
+            h * s for h, s in zip(expected["hf"], expected["sf"])
+        ]
+    for name, values in expected.items():
+        np.testing.assert_allclose(
+            getattr(sp.Weibull, name)(x, *FAR),
+            [float(v) for v in values],
+            rtol=1e-12,
+            err_msg=name,
+        )
+
+
+def test_the_slope_beside_an_age_of_0():
+    """An age of 0 has a survival of 1 whatever the parameters are."""
+
+    def total(u, x):
+        return anp.sum(sp.Weibull.log_sf(x, u[0], u[1]))
+
+    at = np.array([1e-200, 0.05])
+    alone = grad(total)(at, X)
+    assert np.isfinite(alone).all() and (alone != 0).all()
+    assert grad(total)(at, np.r_[0.0, X]).tolist() == alone.tolist()
+
+
+def test_the_other_functions_at_ordinary_scales_are_as_they_were():
+    for alpha, beta in ((10.0, 2.0), (1e-3, 0.7), (1e9, 3.0)):
+        t = (X / alpha) ** beta
+        power = (X / alpha) ** (beta - 1)
+        assert sp.Weibull.sf(X, alpha, beta).tolist() == np.exp(-t).tolist()
+        assert sp.Weibull.ff(X, alpha, beta).tolist() == (
+            (-np.expm1(-t)).tolist()
+        )
+        assert sp.Weibull.hf(X, alpha, beta).tolist() == (
+            (beta / alpha * power).tolist()
+        )

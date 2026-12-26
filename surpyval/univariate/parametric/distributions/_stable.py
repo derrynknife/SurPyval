@@ -19,6 +19,7 @@ from typing import Any
 
 import autograd.numpy as np
 from autograd.extend import defvjp, primitive
+from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable, Numeric
@@ -36,13 +37,51 @@ _TINY = float(np.finfo(float).tiny)
 _HUGE = float(np.finfo(float).max)
 
 
+def _value(x: Any) -> Any:
+    """``x`` as an array of doubles, out of every trace of autograd."""
+    while isbox(x):
+        x = getval(x)
+    return np.asarray(x, dtype=float)
+
+
+def _squares(scale: Boxable) -> bool:
+    """Whether the square of ``scale`` is a normal double. The derivative of
+    ``x / scale`` that autograd takes divides by it: at a scale of 1e-161 it
+    has two digits, and the slope of a likelihood was -0.62 for 0.07."""
+    size = np.abs(_value(scale))
+    return bool(np.all((size > 1e-150) & (size < 1e150)))
+
+
+def ratio_power(x: Numeric, scale: Boxable, power: Boxable) -> Boxable:
+    r"""
+    :math:`(x / s)^p`, through the logs where the square of :math:`s` cannot
+    be held (:func:`_squares`), so that its derivatives have their digits, and
+    so that it is not inf where only :math:`x / s` overflows.
+    """
+    if _squares(scale):
+        return (x / scale) ** power
+    age = _value(x)
+    after = age > 0.0
+    if np.all(after):
+        return np.exp(power * (np.log(x) - np.log(scale)))
+    # 0 to the power whatever the scale is, and nan for an age below 0
+    x_in = np.where(after, x, 1.0)
+    return np.where(
+        after,
+        np.exp(power * (np.log(x_in) - np.log(scale))),
+        np.where(age == 0.0, np.power(0.0, _value(power)), np.nan),
+    )
+
+
 def log_ratio(x: Numeric, scale: Boxable) -> Boxable:
     r"""
     :math:`\ln(x / s)` for :math:`x, s > 0`: the log of the rounded ratio
     where that is a normal double (one rounding, however close
     :math:`x` is to :math:`s`), and :math:`\ln x - \ln s` where the ratio
-    under- or overflows.
+    under- or overflows, or the square of :math:`s` does (:func:`_squares`).
     """
+    if not _squares(scale):
+        return np.log(x) - np.log(scale)
     with np.errstate(over="ignore", under="ignore"):
         ratio = x / scale
     normal = (ratio > _TINY) & (ratio < _HUGE)

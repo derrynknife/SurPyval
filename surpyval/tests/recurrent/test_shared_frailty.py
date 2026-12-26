@@ -285,9 +285,9 @@ def test_theta_on_its_boundary_is_the_plain_fit(fitter, family):
     assert np.isfinite(model.param_cb("beta")).all()
     # theta is not counted as a parameter of the fit
     assert model.aic() == pytest.approx(plain.aic(), abs=1e-7)
-    # ... and the forecast is the Poisson one
-    ahead = model.forecast(20.0)
-    poisson = surpyval.forecast(plain, horizon=20.0)
+    # ... and the forecast is the Poisson one (at the fitted parameters)
+    ahead = model.forecast(20.0, uncertainty=None)
+    poisson = surpyval.forecast(plain, horizon=20.0, uncertainty=None)
     np.testing.assert_allclose(ahead.expected, poisson.expected, rtol=1e-4)
     np.testing.assert_array_equal(ahead.lower, poisson.lower)
     np.testing.assert_array_equal(ahead.upper, poisson.upper)
@@ -410,7 +410,10 @@ def test_lognormal_frailties_against_quadrature(fleet):
 def test_forecast_of_a_new_unit_is_negative_binomial(fleet):
     rows, _ = fleet
     model = CrowAMSAA.fit(**rows, frailty="gamma")
-    ahead = model.forecast([20.0, 50.0], age=[100.0], alpha_ci=0.1)
+    # (at the fitted parameters: negative binomial)
+    ahead = model.forecast(
+        [20.0, 50.0], age=[100.0], alpha_ci=0.1, uncertainty=None
+    )
     mu = np.array(
         [float(model.cif(100.0 + h) - model.cif(100.0)) for h in (20.0, 50.0)]
     )
@@ -431,7 +434,9 @@ def test_forecast_of_a_new_unit_is_negative_binomial(fleet):
     # wider than the Poisson interval of the same mean
     assert ahead.upper[1] > stats.poisson.ppf(0.95, mu[1])
     # Two new units that share a frailty: one cluster, twice the mean
-    pair = model.forecast(50.0, age=[100.0, 100.0], cluster=["a", "a"])
+    pair = model.forecast(
+        50.0, age=[100.0, 100.0], cluster=["a", "a"], uncertainty=None
+    )
     np.testing.assert_allclose(
         pair.variance, 2 * mu[1] + model.theta * (2 * mu[1]) ** 2
     )
@@ -439,7 +444,7 @@ def test_forecast_of_a_new_unit_is_negative_binomial(fleet):
         pair.upper, stats.nbinom.ppf(0.975, k, k / (k + 2 * mu[1]))
     )
     # ... and two that do not: the sum of two independent counts
-    apart = model.forecast(50.0, age=[100.0, 100.0])
+    apart = model.forecast(50.0, age=[100.0, 100.0], uncertainty=None)
     np.testing.assert_allclose(
         apart.variance, 2 * (mu[1] + model.theta * mu[1] ** 2)
     )
@@ -452,7 +457,8 @@ def test_forecast_of_a_new_unit_is_negative_binomial(fleet):
 def test_forecast_of_the_fitted_units_uses_their_histories(fleet):
     rows, _ = fleet
     model = CrowAMSAA.fit(**rows, frailty="gamma")
-    ahead = model.forecast(30.0)
+    # (at the fitted parameters)
+    ahead = model.forecast(30.0, uncertainty=None)
     table = model.frailties()
     ends = np.array([rows["x"][rows["i"] == u].max() for u in table.index])
     mu = np.asarray(
@@ -468,7 +474,9 @@ def test_forecast_of_the_fitted_units_uses_their_histories(fleet):
     variance = np.sum(mu * shape / rate + mu**2 * shape / rate**2)
     assert ahead.variance[0] == pytest.approx(variance, rel=1e-10)
     # One fitted cluster alone, by its label: its own negative binomial
-    one = model.forecast(30.0, age=[ends[3]], cluster=[table.index[3]])
+    one = model.forecast(
+        30.0, age=[ends[3]], cluster=[table.index[3]], uncertainty=None
+    )
     np.testing.assert_array_equal(
         one.upper,
         stats.nbinom.ppf(0.975, shape[3], rate[3] / (rate[3] + mu[3])),
@@ -486,7 +494,9 @@ def test_forecast_of_the_fitted_units_uses_their_histories(fleet):
 def test_lognormal_forecast_against_simulation(fleet):
     rows, _ = fleet
     model = CrowAMSAA.fit(**rows, frailty="lognormal")
-    ahead = model.forecast(40.0, age=[90.0, 60.0], cluster=["new", "new"])
+    ahead = model.forecast(
+        40.0, age=[90.0, 60.0], cluster=["new", "new"], uncertainty=None
+    )
     mu = float(
         np.sum(
             model.cif([130.0, 100.0], frailty=1.0)
@@ -564,15 +574,16 @@ def test_round_trips(fleet, family):
         np.testing.assert_allclose(
             again.param_cb("theta"), model.param_cb("theta"), rtol=1e-9
         )
-        ahead = again.forecast(10.0, age=[50.0])
+        ahead = again.forecast(10.0, age=[50.0], uncertainty=None)
         np.testing.assert_array_equal(
-            ahead.upper, model.forecast(10.0, age=[50.0]).upper
+            ahead.upper,
+            model.forecast(10.0, age=[50.0], uncertainty=None).upper,
         )
     restored = SharedFrailtyModel.from_dict(model.to_dict())
     with pytest.raises(ValueError, match="Use method='wald'"):
         restored.param_cb("theta", method="lr")
     with pytest.raises(ValueError, match="age is required"):
-        restored.forecast(10.0)
+        restored.forecast(10.0, uncertainty=None)
 
 
 def test_profile_likelihood_interval_holds_the_estimate(fleet):

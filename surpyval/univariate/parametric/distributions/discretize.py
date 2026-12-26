@@ -6,13 +6,22 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.discrete_fitter import (
     DiscreteParametricFitter,
 )
+from surpyval.univariate.parametric.distributions._stable import (
+    _value,
+    log1mexp,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import SurpyvalData
+
+#: Below this a survival is close enough to the least double (2.2e-308 with
+#: all its digits) that a count's mass, a small share of it, has lost some
+_FEW_DIGITS = 1e-290
 
 
 class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
@@ -172,7 +181,26 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
         )
 
     def log_df(self, x: Numeric, *params: Boxable) -> Boxable:
-        return np.log(self.df(x, *params))
+        before = self._sf_before(x, *params)
+        mass = before - self.dist.sf(x, *params)
+        k, start = _value(x), self.dist.support[0]
+        # Of two survivals next to the least double the difference has no
+        # digits left, or is the first of them (a log mass 8.5 too high). It
+        # is then log R(k - 1) plus the log of 1 - R(k) / R(k - 1), from the
+        # logs.
+        low = (_value(before) < _FEW_DIGITS) & (k - 1.0 > start) & (k < np.inf)
+        if not np.any(low):
+            return np.log(mass)
+        inside = np.where(low, k, start + 2.0)
+        log_before = self.dist.log_sf(inside - 1.0, *params)
+        with np.errstate(invalid="ignore"):
+            fall = log_before - self.dist.log_sf(inside, *params)
+        # (no mass where both logs are minus infinity, or the same double)
+        told = low & (_value(fall) > 0.0)
+        fall = np.where(told, fall, 1.0)
+        far = np.where(told, log_before, -np.inf)
+        far = far + log1mexp(fall, np.log(fall))[0]
+        return np.where(low, far, np.log(np.where(low, 1.0, mass)))
 
     def log_sf(self, x: Numeric, *params: Boxable) -> Boxable:
         return self.dist.log_sf(x, *params)
@@ -203,6 +231,9 @@ def Discretize(distribution: ParametricFitter) -> DiscretizedFitter:
     --------
     >>> from surpyval import Weibull, Discretize
     >>> DiscreteWeibull = Discretize(Weibull)
-    >>> model = DiscreteWeibull.fit([1, 2, 2, 3, 4, 5, 3, 2])  # doctest: +SKIP
+    >>> model = DiscreteWeibull.fit([1, 2, 2, 3, 4, 5, 3, 2])
+    >>> model.params.round(2)
+    array([2.54, 2.03])
     """
+    require_distribution(distribution, "Discretize", "Discretize({})")
     return DiscretizedFitter(distribution)

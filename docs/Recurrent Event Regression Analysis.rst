@@ -342,9 +342,10 @@ estimated jointly and a wrong baseline can bias the coefficients.
   too small, and the goodness-of-fit test and martingale residuals are the
   place to look for it.
 - **Scope.** Covariates are available for the HPP and NHPP intensity models,
-  and for the models with an unspecified baseline in the next section.
-  The imperfect-repair (renewal) models and gapped (multi-window)
-  observation of the parametric models do not take covariates.
+  for the models with an unspecified baseline in the next section, and for the
+  imperfect-repair models (:doc:`counting/renewal_regression`), whose
+  covariates must be fixed for each item. Gapped (multi-window) observation of
+  the parametric models does not take covariates.
 
 Without a baseline shape: four ways to treat a repeat event
 -----------------------------------------------------------
@@ -494,7 +495,45 @@ frailties (150 items, 400 replicates) the robust 95% bounds covered the
 mean function 92% to 96% of the time, the model-based ones
 (``model.cox.cb(x, Z, on="Hf")``) 76% to 88%. For the models with a
 baseline per event number the sum runs over that event number's rows,
-and ``stratum`` selects it.
+and ``stratum`` selects it. ``param_cb`` bounds a coefficient, by its robust
+standard error or by resampling the items.
+
+.. rubric:: How much the items differ: a frailty
+
+The robust standard errors allow for items that differ without saying how
+much they do. ``RecurrentCoxFrailty`` puts the difference in the model: an
+unobserved factor :math:`u_i` on each item's intensity,
+
+.. math::
+    \lambda_i(t \mid Z_i, u_i) = u_i\, \lambda_0(t)\, e^{\beta' Z_i(t)},
+
+gamma with mean 1 and variance :math:`\theta`, or log-normal
+(:math:`\log u \sim N(0, \theta)`), the baseline unspecified as before.
+With :math:`D_i` events and the cumulative intensity
+:math:`A_i = \sum e^{\beta' Z}[H_0(stop) - H_0(start)]` over the item's
+rows, its frailty integrates out of the likelihood as
+:math:`E[u^{D_i} e^{-u A_i}]`, and the fit maximises the product over the
+items in :math:`\beta`, :math:`\theta` and every jump of :math:`H_0`. This
+is the likelihood of ``CoxFrailty`` with an item's rows as its group. For
+the gamma, an item's predicted frailty is
+:math:`(D_i + 1/\theta) / (A_i + 1/\theta)`: its observed over its expected
+count, shrunk towards 1.
+
+An item that enters late adds only the baseline over the time it was
+watched. A *single-event* time that enters late needs a correction, because
+it is in the data only if it survived to its entry, and frail items do so
+less often. A repairable item is there whatever happened before, so there
+is nothing to correct, provided its entry had nothing to do with its
+events. If items were let in, or kept, because they had few failures, the
+model is wrong for them and no correction is made.
+
+The coefficients are rate ratios for items of the same frailty. For the
+gamma they are the ratios of the population's means too, so
+``AndersenGill`` and ``RecurrentCoxFrailty`` estimate the same quantity:
+the first needs no distribution for the frailty, the second uses it to
+weight the items and to predict each one. The two can part where the end of an
+item's observation depends on the events it has had: the frailty model's
+likelihood allows for that, and the mean the first estimates does not.
 
 .. rubric:: Simulating from the fitted model
 
@@ -668,9 +707,73 @@ R's ``frailtypack`` (``frailtyPenal`` with ``terminal()``) fits the same
 model; SurPyval's agrees with its log-normal fits to three or four figures.
 With the gamma frailty the two integrate the frailty differently (a fixed
 Gauss-Laguerre rule there; here a rule checked against scipy's adaptive
-quadrature to 1e-10), so their estimates agree to a few per cent. Not built: spline (penalised) baselines, covariates that
+quadrature to 1e-10), so their estimates agree to a few per cent. Not built: a spline baseline of the terminal event
+(the recurrences take ``baseline=SplineNHPP(knots)``), covariates that
 change over time, several terminal events, and frailties shared by
 groups of items (a fleet, a hospital).
+
+The mean number of events with a terminal event: proportional means
+-------------------------------------------------------------------
+
+The coefficients of the models above act on the rate of events while an item
+lives. Ghosh and Lin's model [GhoshLin2002]_ acts on the number of events items have
+in the end,
+
+.. math::
+    \mu(t \mid Z) = E[N(\min(t, D)) \mid Z] = \mu_0(t)\, e^{\beta' Z},
+
+:math:`D` the terminal event, after which there are none, and
+:math:`\mu_0` left unspecified (``GhoshLin``). :math:`e^{\beta}` is the
+ratio of the mean numbers of events at every time. A covariate that brings
+the terminal event forward lowers the mean though the rate while alive is
+unchanged, so :math:`\beta` answers "how many", not "how fast"; a model of
+the terminal event beside it says how much of the effect is that.
+
+**The equation.** With no censoring every item's count would be known
+throughout, the items after their terminal event included, with nothing
+more to come, and the mean would be regressed on :math:`Z` by
+
+.. math::
+    \sum_i \int \big(Z_i - \bar Z(t; \beta)\big)\, dN_i(t) = 0,
+    \qquad
+    \bar Z(t; \beta) = \frac{\sum_j w_j(t)\, Z_j\, e^{\beta' Z_j}}
+                          {\sum_j w_j(t)\, e^{\beta' Z_j}},
+
+all :math:`w_j = 1`. With censoring, an item under observation has
+:math:`w_j(t) = 1`, one whose observation has ended without the terminal
+event 0, and one that had the terminal event at :math:`x_j < t` the chance
+that it would still have been followed at :math:`t`,
+
+.. math::
+    w_j(t) = \hat G(t-) / \hat G(x_j-),
+
+:math:`\hat G` the Kaplan-Meier estimate of the time observation ends. These
+are Fine and Gray's weights. The baseline is
+:math:`\hat\mu_0(t) = \sum_{u \le t} dN(u) / \sum_j w_j(u)
+e^{\hat\beta' Z_j}`, which with no covariates is ``TerminalMCF``'s estimate
+exactly; with no terminal events the whole fit is Andersen and Gill's with
+Breslow's ties.
+
+**What it assumes.** The proportional means, and that observation ends
+independently of the events, the terminal event *and the covariates*, since
+one :math:`\hat G` serves all the items. It assumes nothing of how an item's
+events depend on each other or on its terminal event. The means of two
+groups cannot be proportional for ever unless both keep having events in
+proportion: check it by fitting ``TerminalMCF`` to each group.
+
+**Its variance.** The sum over the items of the squares of their influence
+on :math:`\hat\beta`: the item's part in the equation, its events less
+those expected of it, and its part in :math:`\hat G`. Leaving the second
+out would treat the weights as known. The bounds on the mean use the
+influence on :math:`\log \hat\mu(t \mid Z)`, of the same three parts and
+the coefficients'. There is no likelihood, so no likelihood-ratio bound; the
+bootstrap resamples whole items.
+
+**Against Fine and Gray's model.** With at most one event an item,
+:math:`\mu` is the event's cumulative incidence. ``FineGray`` makes
+:math:`-\log(1 - \mu)` proportional and takes an item out of the risk set
+after its event; here :math:`\mu` itself is, and the item stays. The two
+agree where the incidence is small.
 
 References
 ----------
@@ -688,6 +791,9 @@ References
 
 .. [Rigdon2000r] Rigdon, S.E. and Basu, A.P., 2000. *Statistical Methods for the
    Reliability of Repairable Systems*. John Wiley & Sons.
+
+.. [GhoshLin2002] Ghosh, D. and Lin, D.Y., 2002. Marginal regression models
+   for recurrent and terminal events. *Statistica Sinica*, 12, pp.663-688.
 
 .. [LinWei1989] Lin, D.Y. and Wei, L.J., 1989. The robust inference for the
    Cox proportional hazards model. *Journal of the American Statistical

@@ -183,7 +183,10 @@ def test_additive_hazards_no_event_level_stops_at_the_support(name):
         "The additive hazards fit ended on the boundary"
     )
     assert w[0].filename == __file__
-    assert model.maximum == "unverified"
+    # (proven for the one whose likelihood is known to be concave)
+    proven = name == "ExponentialAH"
+    assert model.maximum == ("verified" if proven else "not proven")
+    assert model.held_at is not None
     assert np.isfinite(model.phi_params).all()
     # H, or the hazard, is 0 (to the fit's precision) at one of the rows.
     params, k = model.params, model.k_dist
@@ -215,8 +218,10 @@ def test_frailty_warns_once(name):
     assert str(w[0].message).startswith(NO_MAXIMUM)
     assert w[0].filename == __file__
     assert model.beta[0] < -9
+    # (the groups of these data differ no more than chance: theta is 0)
     _, w = _fit(lambda: getattr(sp, name).fit(**grouped_reg_data()))
-    assert not w, [str(x.message) for x in w]
+    assert len(w) == 1, [str(x.message) for x in w]
+    assert "theta is estimated at its boundary 0" in str(w[0].message)
 
 
 def _competing(d):
@@ -224,10 +229,14 @@ def _competing(d):
     return {"x": d["x"], "Z": d["Z"], "e": e, "n": d["n"]}
 
 
-def test_fine_gray_warns_as_cox_does():
+def test_fine_gray_is_refused_as_cox_is():
     # BFGS reported success at -12.2, and the fit returned silently.
     d = _competing(_no_events(reg_data()))
-    model, w = _fit(lambda: FineGray.fit(**d, event="a"))
+    message = "every failure from cause 'a' has the lowest value of column 0"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        FineGray.fit(**d, event="a")
+    with fit_anyway():
+        model, w = _fit(lambda: FineGray.fit(**d, event="a"))
     assert len(w) == 1, [str(x.message) for x in w]
     assert str(w[0].message).startswith(MONOTONE)
     assert "coefficient(s) [0] grow" in str(w[0].message)
@@ -237,11 +246,17 @@ def test_fine_gray_warns_as_cox_does():
     assert not w, [str(x.message) for x in w]
 
 
-def test_competing_risks_fine_gray_warns_once_for_both_causes():
+def test_competing_risks_fine_gray_names_the_cause():
     d = _competing(_no_events(reg_data()))
-    _, w = _fit(
-        lambda: CompetingRisksProportionalHazards.fit(**d, model="Fine-Gray")
-    )
+    with pytest.raises(NoFiniteMaximumError, match="failure from cause 'a'"):
+        CompetingRisksProportionalHazards.fit(**d, model="Fine-Gray")
+    # Fitted all the same, it warns once for both causes
+    with fit_anyway():
+        _, w = _fit(
+            lambda: CompetingRisksProportionalHazards.fit(
+                **d, model="Fine-Gray"
+            )
+        )
     assert len(w) == 1, [str(x.message) for x in w]
     message = str(w[0].message)
     assert message.startswith(MONOTONE)
@@ -389,14 +404,16 @@ def test_an_ordinary_fit_reads_no_profile(monkeypatch, fit):
     assert calls == [] and not w, [str(x.message) for x in w]
 
 
-def test_an_ordinary_frailty_fit_is_quiet():
+def test_a_frailty_fit_at_its_limit_says_only_that():
     # The frailty variance of these data sits at its limit of 0. Whether
     # the Newton step then reaches the optimiser's tolerance in every
     # coefficient depends on where scipy's BFGS stops (1.17 yes; 1.18 stops
     # at a gradient of 1.6e-5 and reads two profiles): either way the
-    # verdict is an ordinary maximum, without a warning.
-    _, w = _fit(lambda: sp.WeibullFrailty.fit(**grouped_reg_data()))
-    assert not w, [str(x.message) for x in w]
+    # verdict is an ordinary maximum, and the one warning is of the limit.
+    model, w = _fit(lambda: sp.WeibullFrailty.fit(**grouped_reg_data()))
+    assert model.maximum in ("verified", "not proven")
+    (said,) = w
+    assert "theta is estimated at its boundary 0" in str(said.message)
 
 
 @pytest.mark.parametrize(
@@ -826,7 +843,7 @@ def test_634_an_accelerated_life_c_far_above_1_is_found():
     # WeibullAFT of the same model does.
     model, w = _power_exponential(0)
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     x, c, Z = _alt(0)
     aft = sp.WeibullAFT.fit(x, _alt_terms(Z), c=c)
     assert model.neg_ll() == pytest.approx(aft.neg_ll(), abs=1e-4)
@@ -1196,16 +1213,18 @@ def test_760_the_newton_finish_can_go_to_the_rounding():
 # ---------------------------------------------------------------------------
 
 
-def test_cox_warns_on_monotone_likelihood():
+def test_cox_refuses_a_monotone_likelihood():
     rng = np.random.default_rng(2)
     x = np.r_[np.full(10, 1.0), np.full(10, 5.0)] + rng.uniform(0, 0.1, 20)
     Z = np.r_[np.ones(10), np.zeros(10)]
     c = np.r_[np.zeros(10), np.ones(10)]
-    with pytest.warns(UserWarning, match=MONOTONE):
-        CoxPH.fit(x=x, Z=Z, c=c)
-    with warnings.catch_warnings(record=True) as caught:
+    late = np.r_[np.full(10, 0.5), np.zeros(10)]
+    for tl in (None, late):
+        with pytest.raises(NoFiniteMaximumError, match=MONOTONE):
+            CoxPH.fit(x=x, Z=Z, c=c, tl=tl)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
-        CoxPH.fit(x=x, Z=Z, c=c, tl=np.r_[np.full(10, 0.5), np.zeros(10)])
+        CoxPH.fit(x=x, Z=Z, c=c, tl=late)
     kinds = {type(w.message) for w in caught}
     assert kinds == {UserWarning}  # no RuntimeWarnings alongside it
 
@@ -1218,7 +1237,7 @@ def test_648_cox_runaway_coefficient_has_nan_standard_error():
     x = np.r_[np.arange(1.0, 16.0), np.arange(20.0, 35.0)]
     Z = np.c_[np.r_[np.ones(15), np.zeros(15)], rng.normal(size=30)]
     c = np.r_[np.zeros(15), np.ones(15)]
-    with pytest.warns(UserWarning, match=MONOTONE):
+    with pytest.warns(UserWarning, match=MONOTONE), fit_anyway():
         model = CoxPH.fit(x=x, Z=Z, c=c)
     se = model.standard_errors()
     assert np.isnan(se[0]) and np.isnan(model.p_values[0])

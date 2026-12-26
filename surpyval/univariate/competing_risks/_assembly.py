@@ -1493,7 +1493,6 @@ def checked_sd(
             "its delta-method variance is negative or not finite (the "
             "parameter covariance is not positive definite, or the "
             "function's derivatives overflow there)",
-            stacklevel=caller_stacklevel(),
         )
     return np.sqrt(np.where(bad | ~(var >= 0), np.nan, var))
 

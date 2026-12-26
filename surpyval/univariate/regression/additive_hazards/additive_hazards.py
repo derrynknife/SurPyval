@@ -62,8 +62,10 @@ from surpyval.univariate.regression._penalised import PENALTY
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
@@ -77,7 +79,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_alpha_ci, no_covariance_error
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
 from .._concordance import ConcordanceMixin
@@ -101,6 +103,7 @@ from ..regression_data import (
     prepare_Z,
     semi_parametric_inputs,
 )
+from ._lin_ying_bounds import LinYingBoundsMixin
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -119,7 +122,8 @@ def _validate(
         n,
         censoring=(
             "The additive hazards model supports only observed (c=0) and "
-            "right-censored (c=1) data."
+            "right-censored (c=1) data. "
+            + who_takes("inspected", "regression")
         ),
     )
     if np.any(x_arr < 0):
@@ -160,7 +164,7 @@ def _aliased(
         return np.arange(Z.shape[1])
     Zc = Z - (exposure @ Z) / total
     spread = exposure @ Zc**2
-    return aliased_columns(A, Z.shape[0], constant_columns(Z), spread)
+    return aliased_columns(A, Z, constant_columns(Z), spread)
 
 
 class _Sums(NamedTuple):
@@ -181,7 +185,7 @@ class _Sums(NamedTuple):
     d_at: npt.NDArray
 
 
-def _estimating_equations(
+def estimating_equations(
     x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, Z: npt.NDArray
 ) -> _Sums:
     """The sums of Lin and Ying's estimating equations on the checked
@@ -251,6 +255,7 @@ def _baseline(
 
 @names_its_missing_bounds
 class AdditiveHazardsModel(
+    LinYingBoundsMixin,
     ParameterBoundsMixin,
     PenalisedModelMixin,
     AtCovariatesMixin,
@@ -703,6 +708,7 @@ class AdditiveHazardsModel(
             p=getattr(self, "p_values", None),
         )
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """Standard errors of the coefficients (Lin-Ying sandwich), the
         square roots of the diagonal of :meth:`covariance`. They were the
@@ -710,6 +716,7 @@ class AdditiveHazardsModel(
         self._require_covariance()
         return self._se
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """Covariance matrix of the coefficients (Lin-Ying sandwich)."""
         return self._require_covariance()
@@ -961,7 +968,7 @@ class AdditiveHazards_(FitterRepr):
         """
         x, c, n, Z = _validate(x, Z, c, n)
         p = Z.shape[1]
-        sums = _estimating_equations(x, c, n, Z)
+        sums = estimating_equations(x, c, n, Z)
         unique_x, bucket, Zbar = sums.unique_x, sums.bucket, sums.Zbar
         A, b, w_event = sums.A, sums.b, sums.w_event
 
@@ -1123,7 +1130,7 @@ class AdditiveHazards_(FitterRepr):
         refuse_weights(w)
         x, c, n, Z = _validate(x, Z, c, n)
         p = Z.shape[1]
-        sums = _estimating_equations(x, c, n, Z)
+        sums = estimating_equations(x, c, n, Z)
         # The coefficients are rates: penalised in the unit of the mean
         # follow-up, the fit does not depend on the unit of time.
         tau = float(n @ x / n.sum())
@@ -1178,6 +1185,7 @@ class AdditiveHazards_(FitterRepr):
         model.maximum = reached(res.verified)
         return model
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -1191,6 +1199,25 @@ class AdditiveHazards_(FitterRepr):
         """
         Fit the additive hazards model from a pandas DataFrame, retaining the
         covariate names for prediction (see :meth:`fit` for the model).
+
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            The data.
+        x_col : str
+            The column of the observed times.
+        Z_cols : str or list of str, optional
+            The covariate column(s). Give this or ``formula``.
+        c_col, n_col : str, optional
+            The columns of the censoring flags and counts.
+        formula : str, optional
+            A ``formulaic`` formula for the covariates (``"age + C(site)"``)
+            instead of ``Z_cols``.
+
+        Returns
+        -------
+        AdditiveHazardsModel
+            The fitted model.
         """
         return fit_from_columns(self, locals(), design=True)
 

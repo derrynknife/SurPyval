@@ -39,7 +39,8 @@ W = sp.Weibull
 def fitted(family, u, c=None, margins=None, **kwargs):
     """The fit to rows of probabilities ``u``, and what it warned of."""
     margins = [UNIT] * u.shape[1] if margins is None else margins
-    with warnings.catch_warnings(record=True) as caught:
+    # (data proven to have no maximum are refused otherwise)
+    with fit_anyway(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = family.fit(-np.log1p(-u), c=c, margins=margins, **kwargs)
     return model, [str(w.message) for w in caught]
@@ -172,7 +173,10 @@ def test_four_rows_in_one_order(family, param):
 def test_ranks_in_one_order_have_no_maximum(family):
     x = np.array([1.0, 2.0, 4.0, 5.0, 9.0, 11.0])
     data = np.column_stack([x, x**2 + 1])
-    with pytest.warns(UserWarning, match="No finite maximum.*concordant"):
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="No finite maximum.*concordant"),
+    ):
         model = family.fit(data, margins=[sp.KaplanMeier, sp.KaplanMeier])
     assert model.maximum == "no finite maximum"
 
@@ -183,7 +187,10 @@ def test_ranks_in_one_order_have_no_maximum(family):
 def test_ranks_in_opposite_orders_have_no_maximum(family):
     x = np.array([1.0, 2.0, 4.0, 5.0, 9.0, 11.0])
     data = np.column_stack([x, 20 - x])
-    with pytest.warns(UserWarning, match="No finite maximum.*discordant"):
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="No finite maximum.*discordant"),
+    ):
         model = family.fit(data, margins=[sp.KaplanMeier, sp.KaplanMeier])
     assert model.maximum == "no finite maximum"
 

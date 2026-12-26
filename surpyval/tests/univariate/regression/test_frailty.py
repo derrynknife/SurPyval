@@ -195,8 +195,10 @@ def test_guard_single_group():
 
 
 def test_guard_unsupported_censoring():
+    # (the families with a density take these rows:
+    # test_frailty_entry_interval.py)
     with pytest.raises(ValueError, match="right-censored"):
-        WeibullFrailty.fit(
+        Frailty(Weibull, family="positive_stable").fit(
             x=np.array([1.0, 2.0, 3.0, 4.0]),
             c=np.array([-1, 0, 0, 1]),
             groups=np.array([0, 0, 1, 1]),
@@ -392,16 +394,19 @@ def _frailty_free():
     return x, z.reshape(-1, 1), g
 
 
-def test_frailty_param_cb_theta_at_boundary_is_warning_free():
+def test_theta_at_its_boundary_has_no_wald_bound():
+    # (it was [0, inf], in silence: the inverse of a curvature that is a
+    # function of the step it was taken with)
     x, Z, g = _frailty_free()
     model = WeibullFrailty.fit(x=x, Z=Z, groups=g)
-    assert model.theta < 1e-8
+    assert model.theta == 0.0
+    with pytest.warns(RuntimeWarning, match="method='lr'") as said:
+        assert np.isnan(model.param_cb("theta")).all()
+    assert len(said) == 1
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        lower, upper = model.param_cb("theta")
-        model.standard_errors()
-    assert lower == 0.0
-    assert upper == np.inf
+        errors = model.standard_errors()
+    assert np.isnan(errors[-1]) and np.isfinite(errors[:-1]).all()
 
 
 def test_frailty_information_criteria_compare_with_ph():
@@ -668,3 +673,19 @@ def test_issue_1602_frailty_text_query_names_x():
     for name in ("sf", "Hf", "hf"):
         with pytest.raises(ValueError, match="'x' must be numbers"):
             getattr(model, name)(bad, Z[:2])
+
+
+@pytest.mark.parametrize("with_Z", (False, True))
+def test_groups_beside_a_surpyval_data_are_in_the_rows_given_order(with_Z):
+    # A SurpyvalData sorts its rows. With no covariates, groups= was read in
+    # the sorted order, so each life took another row's group (theta 24.2
+    # for 1.18 on these data).
+    rng = np.random.default_rng(3)
+    groups = np.repeat(np.arange(30), 5)
+    frailty = rng.gamma(1.0, 1.0, 30)[groups]
+    x = 10 * (rng.exponential(size=150) / frailty) ** 0.5
+    Z = rng.normal(size=(150, 1)) if with_Z else None
+    arrays = sp.WeibullFrailty.fit(x, Z, groups=groups)
+    held = sp.WeibullFrailty.fit(sp.SurpyvalData(x, Z=Z), groups=groups)
+    np.testing.assert_allclose(held.theta, arrays.theta, rtol=1e-6)
+    np.testing.assert_allclose(held.params, arrays.params, rtol=1e-6)

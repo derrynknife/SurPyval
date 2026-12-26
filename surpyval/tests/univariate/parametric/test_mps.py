@@ -107,7 +107,8 @@ def test_mps_truncation_messages_have_no_space_run():
         surv.Weibull.fit(x, how="MPS", tl=[0, 0, 0.5, 0, 0])
     assert "  " not in str(err.value)
     assert str(err.value) == (
-        "Left truncated value can only be single number when using MPS"
+        "Left truncated value can only be single number when using MPS: one "
+        "tl for every row. Use how='MLE', which takes one per row."
     )
     with pytest.raises(ValueError) as err:
         surv.Weibull.fit(x, how="MPS", tr=[10, 10, 10, 10, 9])

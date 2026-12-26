@@ -42,6 +42,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     coefficient_names,
@@ -80,8 +81,9 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import aliased_bound, expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -96,6 +98,7 @@ from ..proportional_hazards.cox_likelihood import (
     strata_labels,
 )
 from ..proportional_hazards.cox_ph import CoxPH
+from ..proportional_hazards.cox_separation import LEAVE_OUT, refused_as
 from ..regression_data import (
     FrameDesign,
     check_covariate_width,
@@ -107,6 +110,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._cox_curve_bounds import MixedEffectsCurvesMixin
 from ._mixed_cox import SD_MAX, MixedCoxEngine, Solution, TermDesign
 from .families import lognormal_log_integral
 
@@ -117,9 +121,11 @@ _ORIGIN_HINT = (
 _NO_RANDOM = (
     "random() is not available for a mixed-effects Cox model: its baseline "
     "is a step function that stops at the last event time. Draw from a "
-    "parametric frailty model of the same data instead, "
-    "Frailty(Weibull, family='lognormal').fit(...).random(...), or from "
-    "CoxPH."
+    "regression without the random effects, fitted to the same data: "
+    "WeibullPH.fit(x, Z, c).random(size, Z), or CoxPH.fit(x, Z, "
+    "c).random(size, Z), whose draws past the last event time are inf. A "
+    "group's own lives are its predicted quantiles at random "
+    "probabilities, qf(p, Z, group=group), nan past that time."
 )
 
 
@@ -648,9 +654,7 @@ def _prepare(
     if not np.all(np.isin(c, (0, 1))):
         raise ValueError(
             "The mixed-effects Cox model supports only observed (c=0) and "
-            "right-censored (c=1) rows; fit interval or left-censored "
-            "data with a parametric frailty model, "
-            "Frailty(Weibull, family='lognormal')."
+            "right-censored (c=1) rows. " + who_takes("inspected", "frailty")
         )
     x = np.asarray(x_h, dtype=float)
     if x.ndim == 2:
@@ -871,7 +875,17 @@ def _fit(
     maximum = reached(True)
     cox = None
     if p_all:
-        with collecting_warnings() as caught:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(..., firth=True) or "
+            "CoxPH.fit(..., penalizer=0.1), which have no random effects."
+        )
+        with (
+            collecting_warnings() as caught,
+            refused_as(
+                ways,
+                what="the partial likelihood, whatever the random effects,",
+            ),
+        ):
             cox = CoxPH.fit(
                 x,
                 Zfull,
@@ -1070,6 +1084,7 @@ def _term_record(
 
 @names_its_missing_bounds
 class CoxMixedEffectsModel(
+    MixedEffectsCurvesMixin,
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
     DiagnoseMixin,
@@ -1203,6 +1218,7 @@ class CoxMixedEffectsModel(
         coefficients)."""
         return np.flatnonzero(np.isnan(np.asarray(self.beta, dtype=float)))
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The fixed coefficients' covariance, in the order of
         ``parameter_names``: the fixed block of the inverse of the
@@ -1212,6 +1228,7 @@ class CoxMixedEffectsModel(
             raise no_covariance_error()
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """The fixed coefficients' Wald standard errors."""
         return standard_errors_of(self.covariance())
@@ -1226,6 +1243,7 @@ class CoxMixedEffectsModel(
             se = np.sqrt(np.diag(self._covariance))
             return 2 * norm.sf(np.abs(self.beta / se))
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

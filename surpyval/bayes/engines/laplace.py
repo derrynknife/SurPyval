@@ -34,6 +34,26 @@ therefore checks itself:
    ``SHIFT`` the plain normal is off, even where ``k`` is moderate (a
    skewed posterior whose ratios still have a light tail).
 
+4. A target that refuses rather than warns (``Target.strict``) is drawn
+   a second time (:func:`second_draws`), from a Student t with
+   ``SECOND_DF`` degrees of freedom at the mean and covariance the first
+   weights give (importance sampling adapted once; Oh and Berger 1992).
+   Its tails reach where the normal's do not, so a tail the normal's
+   draws never saw, which no check made on those draws alone can show,
+   moves the answer. How far the two put each parameter's 2.5%, 50% and
+   97.5% points apart is the third check, held to the same ``SHIFT``;
+   past it, or with a Pareto k above ``K_BAD`` in either, there is no
+   answer. The result is the second set's, the closer of the two.
+
+   Evidence (201 Littlewood-Verrall campaigns of 8, 20 and 60 failures
+   against the exact grid): of the 189 fits with a first Pareto k below
+   0.7, 20 had a limit more than half a posterior standard deviation
+   off. The Pareto k flags none of those, by construction, and the third
+   check 18, with no fit flagged that was within a quarter. The size of
+   the shift (step 3) flags all 20, and 52 good fits with them. As built,
+   on two fresh sets of 180 campaigns: 138 and 127 were answered, their
+   worst limits 0.34 and 0.20 of a posterior standard deviation off.
+
 The log evidence is Laplace's ``log p(mode) + d/2 log(2 pi) + 1/2 log
 |cov|``, or, reweighted, the importance-sampling estimate.
 """
@@ -41,12 +61,12 @@ The log evidence is Laplace's ``log p(mode) + d/2 log(2 pi) + 1/2 log
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import logsumexp, ndtri
-from scipy.stats import qmc
+from scipy.special import gammaln, logsumexp, ndtr, ndtri
+from scipy.stats import chi2, qmc
 
 from surpyval.bayes.engines.grid import GridError, hessian
 
@@ -66,6 +86,10 @@ K_GOOD = 0.5
 #: 97.5% point (as a share of its 95% interval's width) before the plain
 #: approximation is called poor.
 SHIFT = 0.1
+#: The second set of draws: a Student t's degrees of freedom, and the
+#: scrambling seed.
+SECOND_DF = 5
+SECOND_SEED = 20261226
 
 
 @dataclass
@@ -88,6 +112,11 @@ class LaplaceResult:
     ess: float
     importance: bool
     draws: int
+    #: The second set's check (nan without one): its own Pareto k, the
+    #: most the two sets differ (as ``shift``), and where.
+    second_k: float = float("nan")
+    apart: float = float("nan")
+    apart_at: str = ""
 
 
 def normal_draws(
@@ -222,8 +251,6 @@ def run_laplace(
     :func:`surpyval.bayes.engines.grid.find_mode`, whose ``cov`` sets the
     finite-difference steps), with its Pareto-k check and, where
     ``importance``, the draws reweighted towards the exact posterior."""
-    from surpyval.bayes.criteria import psis
-
     mode = np.asarray(mode, dtype=float)
     cov = curvature(log_post, mode, cov)
     d = mode.size
@@ -238,14 +265,7 @@ def run_laplace(
     log_r = lp - normal_logpdf(phi, mode, cov)
     finite = np.isfinite(log_r)
     S = len(log_r)
-    if finite.sum() < 0.5 * S:
-        k = np.inf
-        smoothed = np.full(S, -np.log(S))
-    else:
-        safe = np.where(finite, log_r, np.min(log_r[finite]) - 745.0)
-        smoothed, k = psis(safe)
-        smoothed = np.where(finite, smoothed, -np.inf)
-        smoothed = smoothed - logsumexp(smoothed)
+    smoothed, k = _weights(log_r)
     w = np.exp(smoothed)
     ess = float(1.0 / np.sum(w**2))
     log_z_is = float(logsumexp(np.where(finite, log_r, -np.inf)) - np.log(S))
@@ -265,6 +285,77 @@ def run_laplace(
         ess=ess,
         importance=use,
         draws=S,
+    )
+
+
+def _weights(log_r: npt.NDArray) -> tuple[npt.NDArray, float]:
+    """The normalised log weights of importance log ratios, their largest
+    values smoothed, and the Pareto k; where half the draws or more have
+    no weight, equal weights and a k of infinity."""
+    from surpyval.bayes.criteria import psis
+
+    finite = np.isfinite(log_r)
+    S = len(log_r)
+    if finite.sum() < 0.5 * S:
+        return np.full(S, -np.log(S)), np.inf
+    safe = np.where(finite, log_r, np.min(log_r[finite]) - 745.0)
+    smoothed, k = psis(safe)
+    smoothed = np.where(finite, smoothed, -np.inf)
+    out: npt.NDArray = smoothed - logsumexp(smoothed)
+    return out, float(k)
+
+
+def second_draws(log_post: LogPost, first: LaplaceResult) -> LaplaceResult:
+    """A reweighted ``first`` result drawn again from a Student t at the
+    mean and covariance its weights give, with how far the two are apart
+    (the module's step 4). ``first`` as it is, its ``second_k`` infinite,
+    where its weights give no covariance."""
+    from surpyval.bayes.engines.grid import weighted_quantile
+
+    d, S = first.mode.size, first.draws
+    w1 = np.exp(first.log_w)
+    mean = w1 @ first.phi
+    gap = first.phi - mean
+    cov = gap.T @ (gap * w1[:, None])
+    try:
+        L = np.linalg.cholesky(0.5 * (cov + cov.T))
+    except np.linalg.LinAlgError:
+        return replace(first, second_k=np.inf)
+    z = normal_draws(np.zeros(d + 1), np.eye(d + 1), S, SECOND_SEED)
+    mix = chi2.ppf(ndtr(z[:, d]), SECOND_DF) / SECOND_DF
+    z = z[:, :d] / np.sqrt(mix)[:, None]
+    phi = mean + z @ L.T
+    with np.errstate(all="ignore"):
+        lp = np.asarray(log_post(phi), dtype=float)
+    lp = np.where(np.isfinite(lp), lp, -np.inf)
+    log_t = (
+        gammaln(0.5 * (SECOND_DF + d))
+        - gammaln(0.5 * SECOND_DF)
+        - 0.5 * d * np.log(SECOND_DF * np.pi)
+        - float(np.sum(np.log(np.diag(L))))
+        - 0.5 * (SECOND_DF + d) * np.log1p(np.sum(z**2, axis=1) / SECOND_DF)
+    )
+    log_r = lp - log_t
+    log_w, k = _weights(log_r)
+    w = np.exp(log_w)
+    apart, at = 0.0, ""
+    q = np.array([0.025, 0.5, 0.975])
+    for j in range(d):
+        a = weighted_quantile(first.phi[:, j], w1, q)
+        b = weighted_quantile(phi[:, j], w, q)
+        rel = np.abs(a - b) / max(float(b[2] - b[0]), 1e-300)
+        i = int(np.argmax(rel))
+        if rel[i] > apart or not at:
+            apart, at = float(rel[i]), f"{j}:{100 * q[i]:g}"
+    return replace(
+        first,
+        phi=phi,
+        log_w=log_w,
+        log_z=float(logsumexp(log_r) - np.log(S)),
+        ess=float(1.0 / np.sum(w**2)),
+        second_k=k,
+        apart=apart,
+        apart_at=at,
     )
 
 

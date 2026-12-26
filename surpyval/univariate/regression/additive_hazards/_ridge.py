@@ -75,6 +75,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_lstsq, finite_svd
+
 from .._prediction import baseline_kind
 from ._window_ends import interval_ends
 
@@ -535,7 +537,7 @@ def _lifts(
     unit[unit == 0] = 1.0
     Z, Z_dead = Z / unit, Z_dead / unit
     # (rows of 0 below: every direction is in ``V``, with few units too)
-    U, size, V = np.linalg.svd(
+    U, size, V = finite_svd(
         np.vstack([Z, np.zeros((len(free), len(free)))]), full_matrices=False
     )
     rank = int(np.sum(size > _ROUNDING * size[0]))
@@ -617,7 +619,7 @@ def _maximise(
         best, g, h = terms(coef)
         for _ in range(max_iter if free else 0):
             slope = Z.T @ g
-            step = np.linalg.lstsq(-(Z.T * h) @ Z, slope, rcond=None)[0]
+            step = finite_lstsq(-(Z.T * h) @ Z, slope, rcond=None)[0]
             if not slope @ step > 0:
                 step = slope
             t, moved = 1.0, False

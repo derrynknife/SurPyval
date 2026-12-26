@@ -2040,6 +2040,42 @@ class VineCopula(Copula):
                 break
         return theta, verified
 
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """For rows observed in every series and a vine whose trees after
+        the first are all independence copulas. Its log-likelihood is then
+        the sum of its first tree's pairs', each with a parameter of its
+        own, so the vine is at its maximum where each pair is.
+
+        In any other vine a later pair's arguments depend on the earlier
+        pairs' parameters, and the maximum of each pair in turn (where the
+        search starts) is not that of the vine's likelihood (which it ends
+        at): that is not proven."""
+        from . import _proof
+
+        pairs = [edge for edge in self.edges if not edge.independent]
+        if (data.c != 0).any() or not pairs:
+            return theta, None
+        if any(e.tree != 1 or not _proof.covers(e.family) for e in pairs):
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        out, total = onp.array(theta, dtype=float), 0.0
+        for edge in pairs:
+            two = [dims[d] for d in edge.pair]
+            found = _proof.prove(
+                edge.family,
+                two,
+                data.n,
+                float(theta[edge.slice][0]),
+                _proof.PROVEN_WITHIN / len(pairs),
+            )
+            if found is None or found.short_by is None:
+                return theta, None
+            out[edge.slice] = found.theta
+            total += found.short_by
+        return out, total
+
     def _off_its_ends(
         self, theta: npt.NDArray, dims: list, weights: npt.NDArray
     ) -> npt.NDArray | None:
@@ -2317,8 +2353,8 @@ def _check_data(
         raise ValueError(
             "A vine copula does not take truncated data (t): its "
             "likelihood divides by the vine's mass over the window, which "
-            "is not computed. A copula of two series takes truncation: "
-            "fit the series in pairs."
+            "is not computed. A copula of two series, such as Clayton or "
+            "Frank, takes truncation: fit the series in pairs."
         )
     if order is None:
         return
@@ -2726,7 +2762,7 @@ class VineFitter:
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,

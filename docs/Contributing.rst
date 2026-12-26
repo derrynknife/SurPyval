@@ -187,9 +187,11 @@ through each property that applies to it:
   gives the warning of one of the last two exactly when it is that one, and
   one of the first three has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
-  parameters. **A new likelihood fitter must set** ``maximum``
-  (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a check of its
-  answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
+  parameters, or, for an additive hazards fit held on the boundary of its
+  support (it warns so, and its model's ``held_at`` is not ``None``),
+  nothing higher along that boundary. **A new likelihood fitter must
+  set** ``maximum`` (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a
+  check of its answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
   whose answer may need polishing -- with ``warn_unverified`` or
   ``warn_no_maximum`` where it does not pass, and
   ``surpyval.utils.no_maximum.reached`` for the word (``"not proven"``
@@ -205,6 +207,19 @@ through each property that applies to it:
   nothing but its registration; an input that is valid for it goes in
   that module's ``EXEMPT`` with the reason, and a refusal it does not
   make yet in ``KNOWN``;
+- that it does not take its search's word for it
+  (``test_stopped_searches.py``): every scipy search of the fit is stopped
+  after one step and says that it succeeded, and what the fit then says of
+  itself has to pass the same check;
+- that every form of data is used or refused with the way out
+  (``test_data_forms.py``, principle 1): the fixture given each letter of
+  the data model and each censoring code it does not hold. A fit that has
+  no argument for a letter refuses it by itself, naming the models in the
+  table ``surpyval/utils/ways_out.py`` for its kind of model; a refusal
+  you write (a censoring code your likelihood has no term for) takes its
+  way out from the same table, ``who_takes("inspected", "regression")``.
+  Where the same model is the right answer the case goes in ``SAME``, and
+  where no model takes the data in ``NO_MODEL``, with the reason;
 - that no raw numpy, scipy or autograd warning escapes the package, and
   each deliberate warning appears once (``test_warnings.py``);
 - that every model spells the model-comparison values alike
@@ -846,6 +861,11 @@ job's limit. Locally:
     python -m pytest -n auto --dist loadgroup --shard=2/12 \
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
+
+The parts balanced by the recorded times depend on the interpreter and on
+the packages installed, so run every part in one environment, as CI does. To
+spread a run over machines that differ, leave ``--shard-durations`` out: a
+test's part then depends on its id alone, and no test falls between two parts.
 
 Every change is tested locally by the tests for what it changed, before it is
 pushed:

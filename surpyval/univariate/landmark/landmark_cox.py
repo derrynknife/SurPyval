@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
@@ -36,8 +37,13 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    MEANING,
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 from ._data import Lives, check_landmarks, stack
 
@@ -80,9 +86,17 @@ def _refuse_unknown(unknown: dict, qualname: str, weights: str = "w") -> None:
     if weights in unknown:
         raise refuse_unsupported_weights(LandmarkCox, qualname, weights)
     if unknown:
+        letters = [k for k in unknown if k in MEANING]
         raise TypeError(
-            "{}() got unexpected keyword argument(s) {}.".format(
-                qualname, sorted(unknown)
+            "{}() got unexpected keyword argument(s) {}.{}".format(
+                qualname,
+                sorted(unknown),
+                (
+                    " The data's letters go in life: SurpyvalData(x, c, "
+                    f"{letters[0]}=...)."
+                    if letters
+                    else ""
+                ),
             )
         )
 
@@ -346,6 +360,7 @@ class LandmarkCox(SerialisableMixin):
         )
 
     @classmethod
+    @refuses_other_letters()
     def fit_from_df(
         cls,
         df: Any,
@@ -415,6 +430,7 @@ class LandmarkCox(SerialisableMixin):
         from surpyval import CoxPH
         from surpyval.univariate.regression.proportional_hazards import (
             cox_ph,
+            cox_separation,
         )
 
         strata_set_internally = cox_ph.strata_set_internally
@@ -522,9 +538,18 @@ class LandmarkCox(SerialisableMixin):
             tie_method=tie_method,
             strata=strata,
         )
+        refused_as = cox_separation.refused_as(
+            f"{cox_separation.LEAVE_OUT}. To compare groups without a "
+            "coefficient, use landmark_kaplan_meier on each.",
+            model.parameter_names,
+            event="every failure within the window",
+            among="the units at risk"
+            + ("" if strata is None else " from the same landmark"),
+        )
         with (
             ignoring_warnings(message=".*cannot be estimated"),
             strata_set_internally(),
+            refused_as,
         ):
             # Aliased columns are said in the covariates' terms below; a
             # landmark without events was said above, in its terms
@@ -642,6 +667,15 @@ class LandmarkCox(SerialisableMixin):
                 out.append(j)
         return np.array(out, dtype=int)
 
+    @property
+    def maximum(self) -> str:
+        """What the fit reached: ``"verified"`` for a maximum of the partial
+        likelihood of the stacked data, ``"no finite maximum"`` where a
+        coefficient runs off to infinity (``nan`` for its standard error),
+        ``"unverified"`` where the search did not settle it; that of
+        ``model.cox``, the Cox fit of the stacked data."""
+        return str(self.cox.maximum)
+
     def _columns_of(self, j: int) -> list[int]:
         """The design columns of covariate ``j``'s change with ``s``."""
         if j not in self.varying:
@@ -681,8 +715,14 @@ class LandmarkCox(SerialisableMixin):
         p = self.params.size
         out = np.full((p, p), np.nan)
         out[np.ix_(k, k)] = D.T @ D
+        # A coefficient that runs off to infinity has no standard error, as
+        # in the Cox fit of the stacked data: its influences are those of
+        # where the search stopped
+        off = k[np.isnan(np.asarray(self.cox.standard_errors(), dtype=float))]
+        out[off], out[:, off] = np.nan, np.nan
         return out
 
+    @says_its_state
     def covariance(self, robust: bool = True) -> npt.NDArray:
         """
         The coefficients' covariance: the robust one, clustered on the
@@ -698,6 +738,7 @@ class LandmarkCox(SerialisableMixin):
         out[np.ix_(k, k)] = np.asarray(self.cox.covariance(), dtype=float)
         return out
 
+    @says_its_state
     def standard_errors(self, robust: bool = True) -> npt.NDArray:
         """The coefficients' standard errors (robust by default; see
         :meth:`covariance`)."""
@@ -747,6 +788,7 @@ class LandmarkCox(SerialisableMixin):
         out[:, self.aliased] = np.nan
         return out.reshape(s_arr.shape + (len(self.feature_names),))
 
+    @wald_needs_a_maximum
     def beta_cb(
         self,
         s: npt.ArrayLike,
@@ -1231,6 +1273,7 @@ class LandmarkCox(SerialisableMixin):
         se = np.sqrt(np.sum(U**2, axis=0))
         return np.where(A > 0, se, 0.0)
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1521,8 +1564,11 @@ class LandmarkCox(SerialisableMixin):
 
     @classmethod
     def _from_fields(cls, values: dict[str, Any]) -> LandmarkCox:
+        from surpyval.utils.no_maximum import fit_anyway
+
         life = values.pop("_life")
-        with ignoring_warnings():
+        # (one fitted anyway, with no finite maximum, is read back as it was)
+        with ignoring_warnings(), fit_anyway():
             return cls._fit(
                 Lives(life),
                 life,

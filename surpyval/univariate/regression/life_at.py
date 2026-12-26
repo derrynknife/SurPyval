@@ -18,9 +18,10 @@ import numpy.typing as npt
 
 from surpyval.utils.shapes import covariate_rows
 from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.ways_out import MissingBound
 
 
-def _covariate_width(regression: Any) -> int:
+def covariate_width(regression: Any) -> int:
     """The number of covariate columns a row of ``regression`` has."""
     for name in ("_n_covariates", "_covariate_width"):
         width = getattr(regression, name, None)
@@ -48,7 +49,7 @@ def life_at_one_row(
             raise ValueError(
                 f"{takes}; got an array with {arr.ndim} dimensions."
             )
-        rows = covariate_rows(arr, _covariate_width(regression))
+        rows = covariate_rows(arr, covariate_width(regression))
         n_rows = rows.shape[0]
         row = rows[:1]
     if n_rows != 1:
@@ -117,12 +118,15 @@ class LifeAtCovariates:
         return {} if self.stratum is None else {"stratum": self.stratum}
 
     def _call(self, name: str, value: Any, **kwargs: Any) -> Any:
-        method = getattr(self.regression, name, None)
-        if method is None:
+        try:
+            method = getattr(self.regression, name)
+        except MissingBound:
+            raise  # (which says what to use)
+        except AttributeError:
             raise AttributeError(
                 "{} has no {}(), so its life at fixed covariates has none "
                 "either.".format(type(self.regression).__name__, name)
-            )
+            ) from None
         return method(value, self.Z, **self._kwargs(), **kwargs)
 
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -203,19 +207,22 @@ class LifeAtCovariates:
         observed time has no mean; use :meth:`rmst` or :meth:`qf`."""
         method = getattr(self.regression, "mean", None)
         if method is None:
+            restricted = hasattr(self.regression, "rmst")
             raise ValueError(
                 "{} has no mean life: its baseline is a step function that "
                 "stops at the last observed time, so the area under the "
                 "survival curve is not known beyond it. Use the median, "
-                "qf(0.5), or the restricted mean, rmst(tau).".format(
-                    type(self.regression).__name__
+                "qf(0.5){}.".format(
+                    type(self.regression).__name__,
+                    ", or the restricted mean, rmst(tau)" * restricted,
                 )
             )
         return float(method(self.Z))
 
     def rmst(self, tau: float | None, **kwargs: Any) -> Any:
-        """The restricted mean survival time up to ``tau``, with its
-        interval: ``regression.rmst(tau, Z, **kwargs)``."""
+        """The restricted mean survival time up to ``tau``:
+        ``regression.rmst(tau, Z, **kwargs)`` (with its interval, for a
+        parametric regression)."""
         return self._call("rmst", tau, **kwargs)
 
     def cb(self, x: npt.ArrayLike, **kwargs: Any) -> npt.NDArray:

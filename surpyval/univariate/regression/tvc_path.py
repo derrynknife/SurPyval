@@ -1124,10 +1124,11 @@ def warn_missed_target(
     worst: float,
     limit: str,
     rtol: float,
-    stacklevel: int,
 ) -> None:
     """One warning for the query times whose quadrature missed ``rtol``."""
     import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
 
     advice = (
         "If the path has kinks or jumps, pass their times as "
@@ -1157,7 +1158,7 @@ def warn_missed_target(
             rtol, missed, total, worst, stopped, advice
         ),
         RuntimeWarning,
-        stacklevel=stacklevel,
+        stacklevel=caller_stacklevel(),
     )
 
 
@@ -1609,6 +1610,36 @@ def integrate_life(
             settled=0.0,
         )
     return value if tail is None or np.isnan(value) else np.inf
+
+
+def integrate_to(
+    func: Callable[[npt.NDArray], npt.NDArray], end: float
+) -> float:
+    r"""
+    :math:`\int_0^{\text{end}} f(t)\,dt` for a vectorised survival function
+    ``func``, on panels that halve towards 0 and are cut where it is not yet
+    within 1e-11 of itself (``nan`` for a missing ``end``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> area = integrate_to(lambda t: np.exp(-t / 1e7), 1e7)
+    >>> bool(np.isclose(area, 1e7 * (1 - np.exp(-1)), rtol=1e-10))
+    True
+    """
+    if np.isnan(end) or end == 0:
+        return float(end)
+
+    def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+        with np.errstate(all="ignore"):
+            values = np.asarray(func(u), dtype=float).reshape(a.size, -1)
+        flag = np.zeros(a.size, dtype=bool)
+        return np.zeros(a.size), values, np.abs(values), flag
+
+    edges = np.append(0.0, end * 2.0 ** np.arange(-40, 1))
+    return float(np.sum(integrate_panels(terms, edges, 1e-11)["value"]))
 
 
 def integrate_on(

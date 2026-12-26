@@ -84,7 +84,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import (
     aliased_columns,
@@ -152,7 +152,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     the others (the centred Gram matrix is singular in its direction)."""
     Zc = Z - (n[:, None] * Z).sum(axis=0) / n.sum()
     gram = (n[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 def _merged_rows(
@@ -481,6 +481,10 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
     def sf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """The survival ``1 - ff(x, Z)``; ``Z`` as for :meth:`ff`."""
         return 1.0 - self.ff(x, Z)
+
+    def _covariate_width(self) -> int:
+        """The number of covariate columns the predictions take."""
+        return int(self.coefs.shape[1])
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
@@ -1208,7 +1212,8 @@ class QuantileRegression_(FitterRepr):
             n,
             censoring=(
                 "QuantileRegression supports only observed (c=0) and "
-                "right-censored (c=1) data."
+                "right-censored (c=1) data. "
+                + who_takes("inspected", "regression")
             ),
         )
         if np.any(~np.isfinite(x_a)) or np.any(x_a <= 0):

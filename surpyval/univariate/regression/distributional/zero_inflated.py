@@ -59,6 +59,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
@@ -75,12 +76,13 @@ from .._aliasing import (
 from .._fit_skeleton import covariate_center
 from .._no_maximum import (
     COVARIATES,
+    UNPENALISED,
     Words,
     baseline_start,
     refusal_wanted,
 )
 from ..regression_data import truncation_window
-from . import _links
+from . import _concave, _links, _ways_out
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
 
@@ -528,13 +530,37 @@ class ZeroInflatedFitter(DistributionalFitter):
             covariates = {INCIDENCE: list(range(p)), life: list(range(p))}
         return super()._resolve_covariates(covariates, p, names)
 
-    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
-        # The share that fails at 0: a unit that did, or had by some age
+    def _likelier(
+        self, name: str, data: SurpyvalData
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        # The share that fails at 0: a unit that did, or had by some age. (It
+        # cancels for a unit that entered after 0.)
         if name != INCIDENCE:
             return None
         more = onp.asarray(data.mask_l, dtype=bool).copy()
         more[data.mask_o] = data.x_o == 0
-        return more
+        return more, ~(onp.asarray(data.t, dtype=float)[:, 0] > 0)
+
+    def _refuse_no_maximum(
+        self,
+        data: SurpyvalData,
+        held: Any,
+        names: list[str],
+        words: Words = COVARIATES,
+    ) -> None:
+        super()._refuse_no_maximum(data, held, names, words)
+        if words is UNPENALISED:
+            # (with a penalty, only of the covariates that it leaves alone)
+            return
+        kinds = row_kinds(data.x, data.c, data.t)
+        counted = onp.asarray(data._likelihood_counts(), dtype=float) > 0
+        if not onp.any(kinds.coupled & counted):
+            _ways_out.refuse_latency(self, data, held, kinds.doa)
+        _ways_out.refuse_tightening(self, data, held, "failed")
+
+    def _concave(self, data: SurpyvalData, held: dict) -> Any:
+        kinds = row_kinds(data.x, data.c, data.t)
+        return _concave.zero_inflated(self, data, held, kinds)
 
     def _call(self, fn: str, x: Numeric, Z: Numeric, params: tuple) -> Any:
         """As the family's, with the jump at 0: at ``x = 0`` the
@@ -862,7 +888,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     Zc = Z - covariate_center(Z, n)
     gram = Zc.T @ (onp.asarray(n, dtype=float)[:, None] * Zc)
     out = onp.zeros(Z.shape[1], dtype=bool)
-    out[aliased_columns(gram, Z.shape[0], constant)] = True
+    out[aliased_columns(gram, Z, constant)] = True
     return out
 
 
@@ -1273,7 +1299,7 @@ class ZeroInflatedModel(DistributionalRegressionModel):
             return False
         start = root @ along * need / size
         # (the directions at right angles to ``along`` leave f0 as it is)
-        others = root @ onp.linalg.svd(along.reshape(1, -1))[2][1:].T
+        others = root @ finite_svd(along.reshape(1, -1))[2][1:].T
         least = search.neg_ll(params)
 
         def drop(v: npt.NDArray) -> float:

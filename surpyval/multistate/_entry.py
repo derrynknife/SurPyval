@@ -74,6 +74,14 @@ def other_name(alias: str, name: str) -> Callable[[F], F]:
     return decorate
 
 
+#: The fits that take what the other multi-state fits, and their own
+#: ``fit_bayes``, do not.
+_BY_FIT = (
+    "By maximum likelihood, ParametricMultiState.fit and "
+    "ParametricMultiStateRegression.fit"
+)
+
+
 def _rows(mask: np.ndarray) -> str:
     """The first few row numbers of ``mask``, as text."""
     rows = np.flatnonzero(mask)
@@ -139,9 +147,8 @@ def _checked(
         raise ValueError(
             f"Rows {_rows(left)} are left censored (c = -1, a move into e "
             "at some time before x), which this model does not take. "
-            "ParametricMultiState.fit and ParametricMultiStateRegression.fit "
-            "take them (as a move between the start of the spell and x); "
-            "here, leave those rows out "
+            f"{_BY_FIT} take them (as a move between the "
+            "start of the spell and x); here, leave those rows out "
             "(data[(data.c == 0) | (data.c == 1)])."
         )
     interval = (data.c == 2) | left
@@ -149,9 +156,8 @@ def _checked(
         raise ValueError(
             f"Rows {_rows(interval)} are interval censored (c = 2): a "
             "change of state seen only between two times is not supported "
-            "by this model. ParametricMultiState and "
-            "ParametricMultiStateRegression take such moves; here, give "
-            "each move at the time it was seen, or leave those rows out "
+            f"by this model. {_BY_FIT} take such moves; here, "
+            "give each move at the time it was seen, or leave those rows out "
             "(data[(data.c == 0) | (data.c == 1)])."
         )
     odd = ~np.isin(data.c, (-1, 0, 1, 2))
@@ -183,16 +189,16 @@ def _checked(
     if bool(np.isfinite(data.tr).any()) and not truncated:
         raise ValueError(
             "The SurpyvalData has right truncation (tr), which this model "
-            "does not take (it takes each row's entry, tl): "
-            "ParametricMultiState and ParametricMultiStateRegression take "
-            "it, with the state that had to be reached by then "
-            "(reached=). Leave it out of the data here."
+            "does not take (it takes each row's entry, tl). "
+            f"{_BY_FIT} take it, with the state that had to "
+            "be reached by then (reached=). Leave it out of the data here."
         )
     if data.time_varying_covariates is not None and not varying:
         raise ValueError(
             "The SurpyvalData has time-varying covariates, which this "
-            "multi-state model does not take: ParametricMultiStateRegression "
-            "takes them (each unit's path keyed by its i); here, split "
+            "multi-state model does not take: "
+            "ParametricMultiStateRegression.fit takes them, by maximum "
+            "likelihood (each unit's path keyed by its i); here, split "
             "each stay at the changes into rows with the covariates fixed, "
             "or use data.without('time_varying_covariates')."
         )
@@ -318,7 +324,12 @@ def refuses_surpyval_data(method: F) -> F:
 
 
 #: The arguments of the hidden Markov (misclassification) panel model.
-MISCLASSIFICATION_ARGUMENTS = ("misclassification", "initial_probabilities")
+MISCLASSIFICATION_ARGUMENTS = (
+    "misclassification",
+    "initial_probabilities",
+    "misclassification_covariates",
+    "initial_covariates",
+)
 
 
 def refuses_misclassification(method: F) -> F:

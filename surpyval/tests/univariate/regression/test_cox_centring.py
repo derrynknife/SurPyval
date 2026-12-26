@@ -31,6 +31,7 @@ from surpyval.univariate.regression import StepSchedule
 from surpyval.univariate.regression.proportional_hazards.diagnostics import (  # noqa: E501
     zph_table,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 OFFSETS = [0.0, 300.0, 2000.0, 1e5]
 # Offsets at which the baseline at Z = 0 is representable (beta'center of
@@ -362,7 +363,9 @@ def test_refusal_says_the_rows_overflow_not_the_move():
     x = np.arange(1.0, 62.0)
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
-        model = CoxPH.fit(x, z)
+        # (the user is refused; a bootstrap's refit comes here)
+        with fit_anyway():
+            model = CoxPH.fit(x, z)
     assert model.maximum == "no finite maximum"
     kept = [
         str(w.message)

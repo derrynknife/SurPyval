@@ -50,11 +50,13 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from .._no_maximum import (
     COVARIATES,
+    UNPENALISED,
     Words,
     baseline_start,
     refusal_wanted,
 )
-from . import _links
+from . import _concave, _links, _one_shape, _ways_out
+from ._cure_bounds import CuredShareBounds
 from .fitter import DistributionalFitter, uniform_draws
 from .mixture_cure import _follow_up
 from .model import DistributionalRegressionModel
@@ -226,13 +228,14 @@ class PromotionTimeDistribution:
         return fitter.fit(x, onp.zeros((n, 0)), covariates={}, **kwargs)
 
     def from_params(self, params: Any) -> Any:
-        """Refused: SurPyval has no univariate promotion-time model."""
-        raise ValueError(
-            "A promotion-time cure model has no univariate distribution "
-            "object in SurPyval, so distribution_at is not available. Use "
-            "the model's own functions at the row: sf(x, Z), ff, hf, Hf, "
-            "df and qf, and cure_probability(Z)."
-        )
+        """The univariate promotion-time distribution with these
+        parameters; with an Exponential F0, the Gompertz that it is."""
+        import surpyval
+
+        *lat, theta = (float(v) for v in params)
+        if canonical_name(self.latency) == "Exponential":
+            return surpyval.Gompertz.from_params([-lat[0], lat[0] * theta])
+        return surpyval.PromotionTime(self.latency).from_params([*lat, theta])
 
 
 _PROMOTION: dict[str, PromotionTimeDistribution] = {}
@@ -296,6 +299,31 @@ class PromotionTimeCureFitter(DistributionalFitter):
 
     _shortens = (THETA,)
 
+    def _concave(self, data: Any, held: dict) -> Any:
+        return _concave.cure(self, data, held, mixture=False)
+
+    def _shapes(self, data: Any, held: dict) -> Any:
+        return _one_shape.shapes_of(self, data, held, mixture=False)
+
+    def _refuse_no_maximum(
+        self,
+        data: Any,
+        held: Any,
+        names: list[str],
+        words: Words = COVARIATES,
+    ) -> None:
+        super()._refuse_no_maximum(data, held, names, words)
+        if words is UNPENALISED:
+            # (with a penalty, only of the covariates that it leaves alone)
+            return
+        _ways_out.refuse_tightening(self, data, held, "running")
+        _ways_out.refuse_steep(self, data, held)
+
+    def _refuse_after_search(
+        self, data: Any, held: dict, params: npt.NDArray, Z: npt.NDArray
+    ) -> bool:
+        return _ways_out.refuse_short_follow_up(self, data, held, params, None)
+
     @staticmethod
     def _check_distribution(distribution: Any) -> None:
         if not isinstance(distribution, PromotionTimeDistribution):
@@ -348,6 +376,11 @@ class PromotionTimeCureFitter(DistributionalFitter):
         return self.dist.latency
 
     @property
+    def _failures_from(self) -> Any:
+        """The distribution whose support the failures lie in."""
+        return self.dist.latency
+
+    @property
     def signs(self) -> tuple[float, ...]:
         latency = self.dist.latency.name
         return tuple(
@@ -394,7 +427,7 @@ class PromotionTimeCureFitter(DistributionalFitter):
         return onp.concatenate(x), onp.vstack(Z_out)
 
 
-class PromotionTimeCureModel(DistributionalRegressionModel):
+class PromotionTimeCureModel(CuredShareBounds, DistributionalRegressionModel):
     r"""
     A fitted promotion-time cure regression (:func:`PromotionTimeCure`).
 
@@ -464,6 +497,32 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
     # -- the two parts ------------------------------------------------------
 
     _share_kind = "limit"
+    _cure_parameter = THETA
+    _cure_words = "exp(-theta)"
+
+    def _cured_from_value(self, value: npt.NDArray) -> npt.NDArray:
+        return onp.exp(-value)
+
+    def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
+        return onp.exp(-_links.inverse(self.links[-1], eta))
+
+    def _wald_cure_problem(self) -> str | None:
+        """Why the Wald bound on the cured share means nothing, or None:
+        with no maximum, where the search stopped has no spread to read (60
+        units that all failed gave theta = 6e20 and the bound [0, 0])."""
+        theta = float(self.params[list(self.parameter_names).index(THETA)])
+        state = getattr(self, "maximum", None)
+        if state == "unverified" and onp.exp(-theta) < 1e-6:
+            return (
+                "the search did not reach a maximum (as its fit warned): it "
+                f"stopped at theta = {theta:.4g}, a cured share of 0"
+            )
+        if state != "no finite maximum":
+            return None
+        return (
+            "the fit's likelihood has no finite maximum (as its fit warned; "
+            f"theta is {theta:.4g} where its search stopped)"
+        )
 
     def _share_hazard(self, Z: Any, params: Any) -> Any:
         return self.model._dist_params_at(Z, params)[-1]
@@ -699,9 +758,14 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         return float(out[0]) if out.size == 1 else out
 
     def distribution_at(self, Z: Any) -> Any:
-        """Refused: SurPyval has no univariate promotion-time model; use
-        the model's functions at the row (``sf(x, Z)``, ...)."""
-        return self.distribution.from_params([])  # raises, saying so
+        """
+        The distribution of a unit with the covariate row ``Z``, as a
+        univariate model with every univariate function:
+        ``PromotionTime(F0).from_params(...)``, or with an Exponential F0
+        the ``Gompertz`` with a negative shape, which is the same
+        distribution.
+        """
+        return super().distribution_at(Z)
 
     def _times_at_hazard(
         self, params: Any, center: Any, H_target: Any, Z: Any

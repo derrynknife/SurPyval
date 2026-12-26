@@ -47,6 +47,14 @@ the profile likelihood (``"lr"``) or the case bootstrap
 (``"bootstrap"``, or ``"bca"`` for its bias-corrected and accelerated
 interval); ``param_cb`` bounds each parameter the same ways.
 
+**A fit that is the best one, or none.** The likelihood of these models has
+one peak at most. ``model.maximum`` is ``"verified"`` where the fit is proven
+to be at it, and ``model.maximum_gap`` is the most that it can be short by.
+Where a covariate separates the units, such as a level at which nothing
+failed, there is no peak: the coefficient would run to infinity. The fit
+then refuses the data with a ``NoFiniteMaximumError`` that names the
+covariate.
+
 The model
 ---------
 
@@ -76,6 +84,18 @@ for each link and baseline. The bounds on ``sf``, ``ff`` and ``Hf`` are
 bounds on :math:`\log H(k \mid z)` carried through each; the
 likelihood-ratio one maximises the likelihood with :math:`\log H` held, by
 sequential quadratic programming.
+
+Under each of the three links the log-likelihood is a concave function of the
+coefficients. So its slope and its curvature at the fit, with a limit on how
+fast the curvature can change nearby, say how high it can be anywhere: that is
+the proof behind ``"verified"``, and it takes no longer with a free baseline
+of hundreds of counts. (A count on which nothing failed is at the end of its
+range already, a hazard of exactly 0.) Data are refused only where a direction
+of the coefficients that never lowers the likelihood is found and checked on
+every row in exact arithmetic.
+
+The lives can also be given as one ``SurpyvalData``,
+``DiscreteTimeRegression.fit(data)``.
 
 An example
 ----------
@@ -187,18 +207,207 @@ baseline and the log one fit about equally well, and a constant hazard
     ]
     assert np.allclose(aics, [256.72, 264.39, 257.84], atol=0.01), aics
 
+Covariates that change from count to count
+------------------------------------------
+
+A covariate need not stay the same over a unit's life: a landing is wet or
+dry, a tool is reground, a customer moves to another tariff. The unit then
+has one row for each stretch with the same covariates, ``(xl, xr]``, as in
+the other ``fit_tvc`` methods of the package (see the time-varying
+covariates of :doc:`Regression Modelling with SurPyval`), and
+``DiscreteTimeRegression.fit_tvc`` gives each count the covariates in
+force on it.
+
+The row that applies on count :math:`k` is the one with
+:math:`xl < k \le xr`. A covariate that changes at count 4 keeps its old
+value on count 4 and has the new one from count 5; a change recorded
+between two counts, at 4.5, acts from count 5 too. If the new value was
+already in force on count 4, the change is at 3.
+
+Here landing gear seals fail in landings, and some aircraft move to a base
+with a rough runway part of the way through:
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(12)
+    rows = []
+    for seal in range(150):
+        moves = rng.integers(3, 25)       # landings made before the move
+        watched = rng.integers(15, 40)
+        for k in range(1, watched + 1):
+            rough = int(k > moves)
+            h = 1 - np.exp(-np.exp(-4.0 + 1.0 * rough))
+            failed = rng.uniform() < h
+            if failed or k == watched:
+                break
+        c = 0 if failed else 1
+        if k > moves:
+            rows += [(seal, 0, moves, 1, 0), (seal, moves, k, c, 1)]
+        else:
+            rows += [(seal, 0, k, c, 0)]
+    seals = pd.DataFrame(rows, columns=["seal", "from", "to", "c", "rough"])
+    print(seals.head(4))
+
+    moved = surv.DiscreteTimeRegression.fit_tvc_from_df(
+        seals, i_col="seal", xl_col="from", xr_col="to", c_col="c",
+        Z_cols="rough", baseline="constant",
+    )
+    print(moved.summary().round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    lo, hi = moved.param_cb("rough")
+    assert lo < 1.0 < hi, (lo, hi)
+
+``sf_tvc``, ``Hf_tvc`` and ``cb_tvc`` predict along a path of covariates: a
+``StepSchedule`` or ``CovariatePath``, or rows with ``xl``. Survival to a count is the product of :math:`1 - h` over the
+counts, each at its own covariates, and ``given`` conditions on the counts
+survived so far:
+
+.. jupyter-execute::
+
+    path = surv.StepSchedule.from_changepoints([0, 10], [0, 1])
+    print(moved.sf_tvc([5, 10, 15, 20], path).round(3))
+    print(moved.sf_tvc([15, 20], path, given=10).round(3))
+    print(moved.cb_tvc(20, path, method="lr").round(3))
+
+The path has to be known in advance and not driven by the unit's own state
+(an *external* covariate) for this to be a probability; the fit itself does
+not need that. The bootstrap draws units with all their rows, not rows, so
+``n`` is the number of units with the same history and must be the same on
+each of a unit's rows.
+
+Several causes of failure
+-------------------------
+
+A landing can end a tyre's life by wear or by a cut, and the two need not
+answer to the covariates alike. ``DiscreteTimeCompetingRisks`` gives each
+cause :math:`j` a hazard on each count, :math:`h_j(k \mid z)`, the
+probability of failing from it on count :math:`k` having survived every
+cause until then. With :math:`\eta_j = \alpha_{jk} + \beta_j' z`:
+
+- ``link="logit"`` is the baseline-category (multinomial) logit,
+
+  .. math::
+
+      h_j = \frac{e^{\eta_j}}{1 + \sum_l e^{\eta_l}},
+
+  whose coefficients are logs of the factors on the odds of failing from
+  :math:`j` against surviving the count;
+- ``link="cloglog"`` (the default) is grouped proportional hazards,
+
+  .. math::
+
+      h_j = \frac{e^{\eta_j}}{\Lambda} \left(1 - e^{-\Lambda}\right),
+      \qquad \Lambda = \sum_l e^{\eta_l},
+
+  which a continuous life with proportional cause-specific hazards gives
+  when it is seen in whole counts and the causes' hazards keep one ratio
+  to each other within a count. Its coefficients are log cause-specific
+  hazard ratios.
+
+Each cause has its own baseline, free, constant or log. The likelihood is
+a product of multinomial trials, one per count at risk, and all the
+causes' parameters are in each: they are estimated together, with one
+covariance. A binomial regression per cause, the other causes' failures
+taken as survivals, is a different and wrong likelihood, whose hazards can
+add up to more than 1. (The probit is refused for that reason.)
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(31)
+    rows = []
+    for tyre in range(200):
+        wet = int(rng.integers(0, 2))     # flies from a wet base
+        for k in range(1, 13):
+            rate = np.exp([-3.2 - 0.5 * wet, -3.6 + 1.0 * wet])
+            if rng.uniform() < 1 - np.exp(-rate.sum()):
+                wear = rng.uniform() < rate[0] / rate.sum()
+                cause = "wear" if wear else "cut"
+                break
+        else:
+            cause = None                  # still on after 12 landings
+        rows.append((k, cause, wet))
+    tyres = pd.DataFrame(rows, columns=["landings", "cause", "wet"])
+    print(tyres.groupby(["wet", "cause"], dropna=False).size())
+
+    causes = surv.DiscreteTimeCompetingRisks.fit_from_df(
+        tyres, x_col="landings", e_col="cause", Z_cols="wet",
+        baseline="constant",
+    )
+    print(causes.summary().round(3))
+
+``cif(x, Z, event)`` is the probability of having failed from a cause by
+count ``x``, with the other cause at work,
+:math:`\sum_{k \le x} S(k - 1 \mid z) h_j(k \mid z)`, and the causes'
+incidences and the survival add up to 1:
+
+.. jupyter-execute::
+
+    print(causes.cif(10, [[0], [1]], "cut").round(3))
+    print(causes.cb(10, [[0], [1]], "cut", method="lr").round(3))
+    print(causes.probability_of_cause([[0], [1]], "cut").round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    z = [[0], [1]]
+    total = causes.sf(10, z) + sum(causes.cif(10, z, e) for e in causes.causes)
+    assert np.allclose(total, 1.0), total
+    lo, hi = causes.param_cb("cut: wet")
+    assert lo < 1.0 < hi, (lo, hi)
+
+An incidence is not monotone in the parameters: whatever raises the hazard
+of wear leaves fewer tyres to be cut. A coefficient of a cause therefore
+says how its hazard moves, and ``cif`` what comes of it. The bounds
+(``cb``, ``param_cb``) are of the same four kinds as the single-cause
+model's, on the incidence and the hazard of a cause and on the survival of
+all, and ``iif_cb`` has them on the chance of failing from a cause on one
+count, ``iif``. ``fit_tvc`` takes covariates that change from count to count, with the
+cause on the row that ends at the failure, and ``cif_tvc``, ``sf_tvc`` and
+``cb_tvc`` predict along a path.
+
+With one cause the model is ``DiscreteTimeRegression``; without covariates
+and with the free baseline it is the Aalen-Johansen estimate of
+``CompetingRisks``. A cause with no failure at some level of a covariate
+has no finite estimate, and the fit refuses, naming the covariate and the
+cause. On a count
+where every tyre at risk failed, and from more than one cause, the total
+hazard is 1 whatever the covariates, and the free baseline keeps only the
+difference between the causes there (``"wear - cut: alpha_12"``).
+
 What it does not do
 -------------------
 
 - Left- and interval-censored counts, and right truncation, are refused:
   their likelihood is not a product of Bernoulli trials.
-- Covariates that change from count to count (natural on person-period
-  rows) are not taken yet: each unit has one row of covariates.
+- ``DiscreteTimeRegression`` takes one cause of failure. Several are
+  fitted by ``DiscreteTimeCompetingRisks`` (above), which has the cloglog
+  and logit links and not the probit, has no joint model of the causes'
+  *net* lives (a cause's survival with the others removed, which such data
+  do not identify), and takes the cause of every failure as known.
+- Units that go from state to state, and back, are fitted by
+  ``DiscreteTimeMultiState``, one such model for each state left
+  (:ref:`multistate-counts`).
+- Along a path of covariates there is no quantile, mean or draw, and no
+  bound on the hazard of a count, which is that of its own covariates
+  (``cb(k, z, on="hf")``).
 - The discrete Weibull with covariates (a hazard ratio on its
-  :math:`q^{k^\beta}`) is not a binomial regression and is not built; the
-  log baseline is the smooth alternative here.
-- With separation (a covariate level with no failure) the fit refuses; a
-  penalised (Firth) fit is not built.
+  :math:`q^{k^\beta}`) is not a binomial regression: it is
+  ``PH(DiscreteWeibull)``, which also takes left- and interval-censored
+  and truncated counts (:doc:`Regression Modelling with SurPyval`).
+- Data with separation (a covariate level with no failure) are refused; a
+  penalised (Firth) fit, which would give them a finite answer, is not built
+  here, as it is for failures on demand (:ref:`firth-on-demand`).
+- A covariate that is one number among all the units at risk on each count
+  cannot be told from a free baseline. Its coefficient is ``nan``, with a
+  warning; a constant or log baseline can estimate it.
+- ``DiscreteTimeCompetingRisks.fit`` takes a ``SurpyvalData`` of lives with
+  their causes, and not one whose covariates change over time: give those to
+  ``fit_tvc`` as rows.
 
 References
 ----------

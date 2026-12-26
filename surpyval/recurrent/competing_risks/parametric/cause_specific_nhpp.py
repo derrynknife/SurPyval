@@ -29,6 +29,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from surpyval import plotting
+from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent.inference import check_alpha_ci, require_data
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
@@ -37,6 +38,7 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     ParametricRecurrenceModel,
     refuse_crow,
 )
+from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
 from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -82,8 +84,12 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 # The parameter of each intensity model that carries its trend, and the
 # value at which the intensity is constant. Above that value the intensity
@@ -261,6 +267,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
     >>> round(model.bic(), 4)
     84.7722
     """
+
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
 
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty
@@ -482,7 +491,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             The intensity model fitted per cause (``CrowAMSAA`` by default;
             ``HPP``, ``Duane``, ``CoxLewis`` are also valid).
         how : str, optional
-            ``"MLE"`` or ``"MSE"``; passed through to the per-cause fit.
+            ``"MLE"`` or ``"MSE"``; passed through to the per-cause fit,
+            which says what each takes (``"MSE"`` refuses right
+            truncation).
         init : array_like, optional
             Initial parameters for each per-cause optimisation.
 
@@ -498,7 +509,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         if data.x.ndim != 1:
             raise ValueError(
                 "Cause-specific intensity models require exact (1D) event "
-                "times."
+                "times, not counts in an interval (c=2). "
+                + who_takes("inspected", "recurrent-causes")
             )
         from surpyval.utils.recurrent_utils import refuse_right_truncation
 
@@ -510,7 +522,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             raise ValueError(
                 "Cause-specific intensity models support only exact (c=0) "
                 "and right-censored (c=1) rows; got censoring code(s) "
-                "{}.".format(unsupported)
+                "{}. {}".format(
+                    unsupported, who_takes("inspected", "recurrent-causes")
+                )
             )
 
         out = cls()
@@ -530,6 +544,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         """Each cause's own recurrent data: its events, over the whole of
         every item's observation window (``cause_rows``). Data with no
         event of any cause are refused, as ``dist`` refuses them."""
+        refuse_spline(dist, "CauseSpecificNHPP")
         refuse_no_cause(data, dist)
         # Each item's shared observation window [entry, end].
         windows = {item: cls._item_window(data, item) for item in data.ids}
@@ -690,7 +705,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         dist : counting-process fitter, optional
             The intensity model fitted per cause (``CrowAMSAA`` by default).
         how : str, optional
-            ``"MLE"`` or ``"MSE"``.
+            ``"MLE"`` or ``"MSE"``, as for :meth:`fit`.
         init : array_like, optional
             Initial parameters for each per-cause optimisation.
 
@@ -934,6 +949,17 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
     def _has_likelihood(self, cause: Any) -> bool:
         return hasattr(self.models[cause], "_neg_ll")
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): those of one cause whose
+        own fit has one, as each cause is fitted alone."""
+        event = given.get("event")
+        parts = self.event_types if event is None else [event]
+        return stays_in_every_part(
+            [self.models[k] for k in parts if k in self.models], name, given
+        )
+
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -1034,6 +1060,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             fname, np.asarray(x, dtype=float), (event,), alpha_ci, bound
         )
 
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -1360,6 +1387,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         self._check_cause(event)
         return self.models[event].mtbf(x)
 
+    @wald_needs_a_maximum
     def mtbf_cb(
         self,
         x: ArrayLike,
@@ -1428,6 +1456,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: ArrayLike,
@@ -1509,6 +1538,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_iif_cb(
         self,
         x: ArrayLike,
@@ -1579,6 +1609,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_mtbf_cb(
         self,
         x: ArrayLike,
@@ -1936,6 +1967,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         limit: ArrayLike | None = None,
         alpha_ci: float = 0.05,
         event: Any = None,
+        *,
+        uncertainty: str | None = FIT_BY_DEFAULT,
     ) -> Any:
         """
         Forecast the events of units in service over a time ahead:
@@ -1973,6 +2006,11 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         event : hashable, optional
             The event type to forecast; one of ``event_types``. By default
             events of every type are counted.
+        uncertainty : {'fit', None}, optional
+            ``'fit'`` (the default): the intervals carry the fitted
+            intensities' uncertainty as well as the count's; ``None``:
+            the intensities are taken as known (see
+            :func:`surpyval.forecast`). Keyword only.
 
         Returns
         -------
@@ -1991,16 +2029,20 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
 
         Notes
         -----
-        The interval is that of the count given the fitted intensities: it
-        does not carry the uncertainty of the fit, which
-        :meth:`total_cif_cb` and :meth:`cif_cb` show, so with little data
-        it is somewhat too narrow. The causes' expected counts add up to
-        the forecast of every type; their interval ends do not.
+        By default the interval carries the uncertainty of the fit (each
+        cause's, the causes being fitted apart), which
+        :meth:`total_cif_cb` and :meth:`cif_cb` show; with
+        ``uncertainty=None`` it is that of the count given the fitted
+        intensities, too narrow with little data. The causes' expected
+        counts add up to the forecast of every type; their interval ends
+        do not.
 
         Examples
         --------
         The next 20 time units of the two fitted systems, each from the
-        end of its observation at 60:
+        end of its observation at 60. Nine failures carry little
+        information, so the interval with the fit's uncertainty (the
+        default) is wider than that of the intensities taken as known:
 
         >>> from surpyval.recurrent import CauseSpecificNHPP
         >>> x = [3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60]
@@ -2010,7 +2052,10 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model = CauseSpecificNHPP.fit(x, i=i, c=c, e=e)
         >>> every = model.forecast(horizon=20)
         >>> every.expected.round(3), every.lower, every.upper
-        (array([2.155]), array([0.]), array([5.]))
+        (array([2.155]), array([0.]), array([7.]))
+        >>> known = model.forecast(horizon=20, uncertainty=None)
+        >>> known.lower, known.upper
+        (array([0.]), array([5.]))
         >>> a = model.forecast(horizon=20, event="a")
         >>> b = model.forecast(horizon=20, event="b")
         >>> (a.expected + b.expected).round(3)
@@ -2026,7 +2071,13 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
 
         if event is None:
             return forecast(
-                self, age, horizon, n=n, limit=limit, alpha_ci=alpha_ci
+                self,
+                age,
+                horizon,
+                n=n,
+                limit=limit,
+                alpha_ci=alpha_ci,
+                uncertainty=uncertainty,
             )
         self._check_cause(event)
         return forecast(
@@ -2036,6 +2087,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             n=n,
             limit=limit,
             alpha_ci=alpha_ci,
+            uncertainty=uncertainty,
         )
 
     def plot(self, ax: Any = None) -> Any:

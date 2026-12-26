@@ -36,9 +36,13 @@ cutoff above :math:`\\min(\\frac12 + \\theta^2, \\frac12 + \\frac{1}{2B} +
 \\frac34 \\theta^2)` or above 3/4 (their Theorem 2; past :math:`1/\\sqrt3`
 the unimodal bound is refused and ``"none"`` named). These are R
 ``stabs``' defaults (``sampling.type =
-"SS"``, ``assumption = "unimodal"``, 50 pairs); its r-concave bound is not
-offered. Of ``q``, ``cutoff`` and ``pfer`` two are given and the third
-follows, as ``stabs::stabsel_parameters``.
+"SS"``, ``assumption = "unimodal"``, 50 pairs). Their r-concave bound
+(``assumption="r-concave"``) assumes more about the shape of those
+distributions, between unimodal and log-concave, and is tighter still,
+often several times. It has no closed form: it is found by a search, and
+holds for any ``q`` and any cutoff above 1/2. Of ``q``, ``cutoff`` and
+``pfer`` two are given and the third follows, as
+``stabs::stabsel_parameters``.
 
 The frequencies are statistics of the data, not estimates of a model: no
 standard errors or intervals. The bound is on the expected count of false
@@ -56,6 +60,7 @@ import numpy.typing as npt
 
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._r_concave import r_concave_pfer
 from .penalty_path import _largest_penalty
 
 if TYPE_CHECKING:
@@ -65,7 +70,7 @@ if TYPE_CHECKING:
 #: or independent halves (Meinshausen and Bühlmann).
 SAMPLINGS = ("pairs", "halves")
 #: The assumptions the error bound is offered under.
-ASSUMPTIONS = ("unimodal", "none")
+ASSUMPTIONS = ("unimodal", "r-concave", "none")
 
 
 def unimodal_constant(cutoff: float, B: int) -> float:
@@ -100,7 +105,9 @@ def pfer_bound(
     of ``p`` covariates: ``q**2 / ((2 cutoff - 1) p)`` (Meinshausen and
     Bühlmann; ``assumption="none"``), or Shah and Samworth's
     ``q**2 / (p C(cutoff, B))`` for ``B`` complementary pairs
-    (``"unimodal"``)."""
+    (``"unimodal"``), or their bound by search (``"r-concave"``)."""
+    if assumption == "r-concave":
+        return r_concave_pfer(q, p, cutoff, B)
     if assumption == "none":
         return q**2 / ((2.0 * cutoff - 1.0) * p)
     if not _unimodal_valid(cutoff, B, q / p):
@@ -127,6 +134,38 @@ def pfer_bound(
             )
         )
     return q**2 / (p * unimodal_constant(cutoff, B))
+
+
+def _searched_cutoff(q: int, p: int, pfer: float, B: int) -> float:
+    """The smallest multiple of ``1 / (2B)`` above 1/2 whose r-concave
+    bound is within ``pfer`` (the bound falls as the cutoff rises)."""
+    low, high = B + 1, 2 * B
+    if r_concave_pfer(q, p, 1.0, B) > pfer:
+        raise ValueError(
+            "No cutoff keeps the bound on the expected number of false "
+            "selections within pfer={!r} with q={}; lower q or raise "
+            "pfer.".format(pfer, q)
+        )
+    while low < high:
+        middle = (low + high) // 2
+        if r_concave_pfer(q, p, middle / (2 * B), B) <= pfer:
+            high = middle
+        else:
+            low = middle + 1
+    return low / (2 * B)
+
+
+def _searched_q(p: int, cutoff: float, pfer: float, B: int) -> int:
+    """The largest ``q`` whose r-concave bound is within ``pfer``, 0 if
+    none is (the bound rises with ``q``)."""
+    low, high = 0, p
+    while low < high:
+        middle = (low + high + 1) // 2
+        if r_concave_pfer(middle, p, cutoff, B) <= pfer:
+            low = middle
+        else:
+            high = middle - 1
+    return low
 
 
 def stabsel_parameters(
@@ -171,6 +210,8 @@ def stabsel_parameters(
         assert q is not None
         if assumption == "none":
             c = min(1.0, (q**2 / (pfer * p) + 1.0) / 2.0)
+        elif assumption == "r-concave":
+            c = _searched_cutoff(int(q), p, pfer, B)
         else:
             if (q / p) ** 2 > 1.0 / 3.0:
                 # Refused at every cutoff, saying why
@@ -193,6 +234,8 @@ def stabsel_parameters(
     assert cutoff is not None
     if assumption == "none":
         q_new = int(np.floor(np.sqrt(pfer * (2.0 * cutoff - 1.0) * p)))
+    elif assumption == "r-concave":
+        q_new = _searched_q(p, cutoff, pfer, B)
     else:
         q_new = int(np.floor(np.sqrt(pfer * p * unimodal_constant(cutoff, B))))
         while q_new >= 1 and not _unimodal_valid(cutoff, B, q_new / p):
@@ -314,7 +357,7 @@ class StabilitySelection:
                 ),
                 self.q,
                 self.pfer,
-                "unimodal" if self.assumption == "unimodal" else "MB",
+                "MB" if self.assumption == "none" else self.assumption,
             )
         )
 
@@ -424,8 +467,10 @@ def stability_selection(
     assumption : str, optional
         The bound's assumption: ``"unimodal"`` (Shah and Samworth's
         tighter bound, the default for pairs, as ``stabs``; it needs ``q``
-        at most ``p / sqrt(3)``) or ``"none"``
-        (Meinshausen and Bühlmann's, the only one for halves).
+        at most ``p / sqrt(3)``), ``"r-concave"`` (theirs under a
+        stronger assumption, tighter still, for any ``q``; ``stabs``'
+        option of that name) or ``"none"`` (Meinshausen and Bühlmann's,
+        the only one for halves).
     l1_ratio : float, optional
         The fits' ``l1_ratio``, above 0 (a ridge fit selects every
         covariate): 1, the lasso, by default.
@@ -464,14 +509,22 @@ def stability_selection(
             "penalties itself; do not give `penalizer` (or "
             "`penalty_factor`)."
         )
+    if kwargs.get("penalty_groups") is not None:
+        raise ValueError(
+            "stability_selection does not take penalty_groups: its bound "
+            "(q, cutoff, pfer) counts the columns selected one by one, and "
+            "a group's columns enter together. Leave penalty_groups out to "
+            "select columns, or follow the groups with "
+            "penalty_path(fit, ..., penalty_groups=...)."
+        )
     check_option("sampling", sampling, SAMPLINGS)
     if assumption is None:
         assumption = "unimodal" if sampling == "pairs" else "none"
     check_option("assumption", assumption, ASSUMPTIONS)
-    if assumption == "unimodal" and sampling != "pairs":
+    if assumption != "none" and sampling != "pairs":
         raise ValueError(
-            "The unimodal bound holds for complementary pairs only; use "
-            "sampling='pairs', or assumption='none' with halves."
+            f"The {assumption} bound holds for complementary pairs only; "
+            "use sampling='pairs', or assumption='none' with halves."
         )
     if not 0 < l1_ratio <= 1:
         raise ValueError(

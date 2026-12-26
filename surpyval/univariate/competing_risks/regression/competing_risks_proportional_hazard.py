@@ -48,11 +48,16 @@ from surpyval.univariate.regression._penalised import PenalisedModelMixin
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.univariate.regression._summary import (
     coefficient_names,
     coefficient_repr,
     coefficient_table,
+)
+from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+    LEAVE_OUT,
+    refused_as,
 )
 from surpyval.univariate.regression.regression_data import (
     LinearPredictorMixin,
@@ -64,6 +69,7 @@ from surpyval.univariate.regression.semi_parametric_regression_model import (
     hazard_steps,
 )
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
@@ -99,6 +105,7 @@ from surpyval.utils.weights import (
     few_effective_said_later,
 )
 
+from ._cause_specific_bounds import CauseSpecificBoundsMixin
 from .fine_gray import (
     FineGrayModel,
     _fit_cause,
@@ -109,6 +116,21 @@ from .fine_gray import (
 
 if TYPE_CHECKING:
     import pandas as pd
+
+
+#: The ways out of data on which a covariate separates the failures from one
+#: cause, of a fit without weights and of one with them.
+CAUSE_WAYS = (
+    f"{LEAVE_OUT}; or keep it with CompetingRisksProportionalHazards.fit("
+    "..., penalizer=0.1), or fit that cause alone with CoxPH.fit(..., "
+    "firth=True), the other causes as right censored (c=1), whose estimates "
+    "are finite, with profile-likelihood intervals and a likelihood-ratio "
+    "test of each covariate (p_values)."
+)
+CAUSE_WAYS_WEIGHTED = (
+    f"{LEAVE_OUT}; or fit that cause alone with CoxPH.fit(..., w=w, "
+    "penalizer=0.1), the other causes as right censored (c=1)."
+)
 
 
 def _entry_or_none(tl: Any) -> Any:
@@ -136,6 +158,7 @@ def _check_interp(interp: str) -> None:
 )
 @names_its_missing_bounds
 class CompetingRisksProportionalHazards(
+    CauseSpecificBoundsMixin,
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,
     InformationCriteriaMixin,
@@ -443,6 +466,7 @@ class CompetingRisksProportionalHazards(
         ]
 
     @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params``: block-diagonal across the causes,
@@ -475,6 +499,7 @@ class CompetingRisksProportionalHazards(
         return block_diag(*[np.atleast_2d(c) for c in self._covariances])
 
     @value_method
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of ``params``, the square roots of the
         diagonal of :meth:`covariance` (``nan`` for an aliased
@@ -647,14 +672,14 @@ class CompetingRisksProportionalHazards(
 
         .. versionchanged:: 0.24
            It takes the cause's label; the row index of ``betas`` it took
-           before is deprecated (where it is not also a label).
+           before is refused since v0.25.
         """
         return np.exp(self._log_phi_e(Z, self._cause_index(event)))
 
     @value_method
     def phi(self, Z: Any) -> npt.NDArray:
-        """The multiplier of the summed coefficients (the deprecated
-        ``beta``) at ``Z`` (kept for backward compatibility; no prediction
+        """The multiplier of the summed coefficients (``beta``, removed in
+        v0.25) at ``Z`` (kept for backward compatibility; no prediction
         uses it)."""
         # An aliased coefficient (nan, #476) is predicted with as 0.
         beta = self._beta_sum()
@@ -946,6 +971,7 @@ class CompetingRisksProportionalHazards(
         return aalen_johansen_steps(increments)
 
     @classmethod
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         cls,
@@ -1302,8 +1328,8 @@ class CompetingRisksProportionalHazards(
             each cause's own fitted model (its ``CoxPH`` model, or its
             ``FineGrayModel``), which :meth:`diagnose` checks. ``phi`` (the
             multiplier of the sum of the per-cause coefficients) is kept
-            for backward compatibility, and ``beta`` (that sum) is
-            deprecated: neither is a model quantity.
+            for backward compatibility, and ``beta`` (that sum) was
+            removed in v0.25: neither is a model quantity.
 
         Examples
         --------
@@ -1384,7 +1410,14 @@ class CompetingRisksProportionalHazards(
             cox_models = {}
             for i, event in enumerate(causes):
                 c_e = np.where(label_mask(e, event), 0, 1)
-                with collect_aliased() as aliased, few_effective_said_later():
+                with (
+                    collect_aliased() as aliased,
+                    few_effective_said_later(),
+                    refused_as(
+                        CAUSE_WAYS if w_kept is None else CAUSE_WAYS_WEIGHTED,
+                        event=f"every failure from cause {to_native(event)!r}",
+                    ),
+                ):
                     cox_model = CoxPH.fit(
                         x,
                         Z,
@@ -1416,6 +1449,17 @@ class CompetingRisksProportionalHazards(
                 H_grid = _step(cox_model.x, cox_model.H0, unique_x, before=0.0)
                 baselines[i, :] = np.diff(H_grid, prepend=0.0)
             out.models = cox_models
+            # The rows fitted and the options, for cb's refits
+            out._fit_data = {
+                "x": x,
+                "Z": Z,
+                "e": e,
+                "c": c,
+                "n": n,
+                "tl": tl,
+                "tie_method": tie_method,
+                "center": center,
+            }
 
         else:
             # Delegate to the IPCW Fine-Gray fitter, one subdistribution model

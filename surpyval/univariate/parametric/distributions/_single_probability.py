@@ -26,7 +26,9 @@ from surpyval.univariate.parametric.parametric_fitter import (
     reject_structural_params,
 )
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
+from surpyval.utils.ways_out import refuses_arguments
 
 from ..parametric import Parametric
 
@@ -104,7 +106,16 @@ class SingleProbabilityMixin:
         U = uniform_draws(size, random_state)
         return (U <= p).astype(int)
 
+    @refuses_arguments(
+        how="The estimate is the proportion of events, which is the maximum "
+        "likelihood estimate and the only one there is."
+    )
     @takes_unit
+    @refuses_surpyval_data_with(
+        "The fit of an event's probability takes arrays, not a SurpyvalData, "
+        "whose x is a time: give x the outcomes (0 or 1) and n how many "
+        "times each was seen."
+    )
     def fit(
         self, x: npt.ArrayLike, n: npt.NDArray | None = None
     ) -> Parametric:
@@ -486,7 +497,7 @@ def probability_bounds(
         reason = wald_undefined(p_hat, var, 0, 1)
         if reason is not None:
             # -> probability_bounds -> _probability_cb -> param_cb -> caller
-            warn_wald_undefined(param_name(name), reason, stacklevel=4)
+            warn_wald_undefined(param_name(name), reason)
             return np.full(signs.shape, np.nan)
         return wald_bound_on_support(p_hat, var, 0, 1, alpha_ci, bound, name)
 

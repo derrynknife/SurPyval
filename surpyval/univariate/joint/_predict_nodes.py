@@ -17,7 +17,10 @@ slope at the mode (:func:`_steep`):
 - on each line the cut, where the cumulative hazard to that age is 1, is
   found (:func:`_lines`), either side of the line's least hazard: a high
   level ends one item and a steep path another, so there may be two, and
-  they are not at one distance from line to line. The rule is Gauss and
+  they are not at one distance from line to line. With several failure
+  modes it is where that hazard is 1 more than at the integrand's peak on
+  the line: one that the marker hardly moves may be 1 anywhere on it, far
+  from where another cuts the normal off. The rule is Gauss and
   Legendre's in ``v``, at the distances ``c + w sinh(v)`` from the mode:
   ``c`` is the cut, and ``w`` a few times its width, one over the slope
   there. The points are close together at the cut and spread out away from
@@ -34,7 +37,9 @@ last rule is more than :data:`ROUGH` from a rougher one, or, for three
 parameters, has moved by more than :data:`STILL_MOVES` from the rule before.
 
 An item's slope is taken in the parameters' scale given its readings, which
-tell it more closely than the prior does. Below :data:`STEEP`, at the mode
+tell it more closely than the prior does. With several modes the largest of
+their own slopes counts too, and for the chance of failing by each of them
+the difference between two (:data:`APART`). Below :data:`STEEP`, at the mode
 and (with half as much again) :data:`AWAY` from it, the grid is kept, to
 the last bit.
 
@@ -48,7 +53,7 @@ more than :data:`SPLIT_FROM` the interval is split, as it is split at a lag
 (``PathFunction.cuts``): evenly where it rises, into pieces of at most
 :data:`RISE`, and by halves towards the first age where it falls. For a
 large shape, whose hazard is all at the end of an item's life, it is split
-towards both ends (:data:`SHAPES`).
+towards both ends (:data:`~._likelihood.SHAPES`).
 
 The ages of one call share these decisions (the pieces of the age integral
 are those of the steepest of them, and the lines' points those that the
@@ -79,6 +84,7 @@ from surpyval.utils.warnings import caller_stacklevel
 
 from ._likelihood import (
     GH_PREDICT,
+    SHAPES,
     JointArrays,
     Model,
     _path_params,
@@ -96,12 +102,18 @@ from ._likelihood import (
     modes,
     numeric_theta,
     predictor,
+    split_for,
 )
 
 #: The slope from which the steep rule is used, by the number of varying
 #: parameters: where the grid's error in a chance of failure is about 1e-6
 #: (15 points a parameter for one and two, 9 for three, 7 beyond).
 STEEP = {1: 1.1, 2: 1.1, 3: 0.8, 4: 0.65, 5: 0.65}
+#: ... and the difference between the slopes of two failure modes from which
+#: it is used for the chance of failing by each: their shares of the hazard
+#: change over a distance of one over that, though the hazard does not where
+#: the marker brings one on and holds the other off.
+APART = 1.5
 #: The Gauss-Hermite points across the slope, a parameter, in turn.
 ACROSS = {3: (7, 11, 15), 4: (5, 7, 9), 5: (5,)}
 #: For two parameters, the lines' distance apart at first, and the furthest
@@ -161,23 +173,23 @@ SPLIT_FROM = 12.0
 RISE = 8.0
 #: The most pieces.
 PIECES = 32
-#: The shape of a Weibull hazard up to which 15 points are within 1e-7, and
-#: how finely the integral is split up to each larger one
-#: (``PathFunction.finer``), within as much.
-SHAPES = ((12.0, 0), (34.0, 1), (200.0, 2), (2000.0, 3), (np.inf, 4))
 #: The cumulative hazard up to which the chance of failing by a mode is
 #: integrated over age by one rule of 15 points (within 5e-6), and the most
 #: times an interval is halved for it.
 EARLY = 10.0
 MOST_HALVES = 80
 #: The shape of a hazard up to which that rule does for the hazard's own rise
-#: with age (within 3e-6); the most that the log of one with a larger shape
-#: rises by it over a piece (within 1e-6); and the cumulative hazard past
-#: which nothing is left of an item, or, below 0, the log of one that has done
-#: nothing to it yet.
-LARGE_SHAPE = 4.0
+#: with age (within 1e-5); the most that the log of one with a larger shape
+#: rises by it over a piece (within 1e-6); the cumulative hazard past which
+#: nothing is left of an item; and how far below 0 the log of one is that has
+#: done nothing to it yet (1e-7 of what follows), and that has done so little
+#: that the rule for the hazard alone does, where that needs no split
+#: (:data:`~._likelihood.SHAPES`).
+LARGE_SHAPE = 5.0
 SHAPE_RISE = 4.0
 NO_MORE = 45.0
+NOTHING_YET = 16.0
+LITTLE_YET = 4.0
 #: The log of a cumulative hazard past which the survival is nothing: how
 #: steeply it came there is of no matter.
 GONE = 4.0
@@ -216,14 +228,16 @@ def placed(
     bounded memory; so do the nodes, where each part is let go before the
     next is asked for. ``steep_at``: the ages whose cumulative hazard the
     integrand is multiplied by a function of, where not ``t`` (the chance of
-    failing by each age, on the density at ``t``). ``warn``: say so, once the
-    last part is out, where the integrals may still be more than 0.1%
-    out; or a function, which is given what would say it instead."""
+    failing by each age, by each mode, on the density at ``t``); from the age
+    on by which the likeliest path has as good as half failed the nodes are
+    those for it (:func:`_half_failed`), where the hazard is steep then.
+    ``warn``: say so, once the last part is out, where the integrals may
+    still be more than 0.1% out; or a function, which is given what would say
+    it instead."""
     theta = numeric_theta(theta)
     later = t if steep_at is None else steep_at
     if model.layout.survival == "PH":
-        shape = float(np.max(theta["beta"]))
-        model = model.split(next(k for most, k in SHAPES if shape <= most))
+        model = model.split(split_for(theta))
 
     mode, root = continued_modes(
         theta, model.layout, model.path, arrays, t, model.centre
@@ -245,9 +259,54 @@ def placed(
             start=mode,
         )
         mode, root = _alive(theta, model, arrays, t, mode, root)
+    if steep_at is not None:
+        half = _half_failed(theta, model, arrays, t, mode, later)
+        if model.layout.q in STEEP:
+            # (where the hazard is not steep then, it may be at the age)
+            then = _slopes(theta, model, arrays, half, mode)
+            lines = _too_steep(then) | _far_apart(then)
+            half = np.where(lines, half, later)
+        later = half
     q = model.layout.q
     turns = _laplace_parts if q and q not in GH_PREDICT else _grid_parts
     return model, turns(theta, model, arrays, t, later, mode, root, warn)
+
+
+def _half_failed(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    mode: npt.NDArray,
+    later: npt.NDArray,
+) -> npt.NDArray:
+    """The age by which an item running at ``t`` on its path ``mode`` fails
+    with a chance of a half, for each row, or ``later`` where it does not by
+    then.
+
+    That is where the failure modes compete, and where a path decides which
+    of them it fails by. At an age by which nearly all have failed the
+    hazard of one with a large shape is all there is to see, however little
+    it depends on the path: the nodes for it saw no slope, and the split
+    between the modes was up to 0.04 out, and fell with age."""
+
+    def hazard(age: npt.NDArray) -> npt.NDArray:
+        log_H = _log_hazard_at(theta, model, arrays, mode[:, None], age)
+        return np.nan_to_num(np.exp(log_H[:, 0]), nan=np.inf)
+
+    with np.errstate(all="ignore"):
+        so_far = np.where(t > 0, hazard(np.where(t > 0, t, 1.0)), 0.0)
+        half = so_far + np.log(2.0)
+        low, high = np.maximum(t, 1e-26 * later), later
+        fails = hazard(later) > half
+        if not fails.any():
+            return later
+        for _ in range(30):
+            middle = np.sqrt(low * high)
+            past = hazard(middle) > half
+            low = np.where(past, low, middle)
+            high = np.where(past, middle, high)
+    return np.where(fails, high, later)
 
 
 def _few(rows: npt.NDArray, model: Model, each: int) -> Iterator[Any]:
@@ -316,15 +375,18 @@ def _grid_parts(
 
     steep = np.zeros(len(t), dtype=bool)
     if q:
-        C, slope, steepness, steepest = _slopes(
-            theta, model, arrays, later, mode
-        )
-        steep = np.isfinite(steepness)
-        steep &= (steepness > STEEP[q]) | (steepest > 1.5 * STEEP[q])
+        found = _slopes(theta, model, arrays, later, mode)
+        C, slope, steepness, _, apart = found
+        steep = _too_steep(found)
         if steep.any():
             steep &= ~_enough(
                 theta, model, arrays, t, later, mode, root, grid, steep
             )
+        if later is not t:
+            # the modes' shares, which a grid good for the survival may miss
+            steep |= _far_apart(found)
+            larger = np.linalg.norm(apart, axis=1) > steepness
+            slope = np.where(larger[:, None], apart, slope)
     each = grid(np.zeros(1, dtype=int))[1].shape[1]
     for rows in _few(np.flatnonzero(~steep), model, each):
         yield rows, functools.partial(grid, rows)
@@ -434,6 +496,29 @@ def fails_in_pieces(
     return np.stack([np.pad(r, (0, most - len(r)), "edge") for r in rows])
 
 
+def all_in_pieces(
+    theta: dict,
+    whole: Model,
+    model: Model,
+    arrays: JointArrays,
+    nodes: tuple,
+    u: float,
+    x: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`fails_in_pieces` for ages ``x`` that share their ``nodes``: one
+    row of ages for them all, those of the last of ``x`` with every ``x``
+    among them, and how many of its pieces come before each."""
+    last = np.array([np.argmax(x)])
+    own = tuple(each[last] for each in nodes)
+    row = fails_in_pieces(
+        theta, whole, model, arrays.take(last), own, u, x[last]
+    )[0]
+    # (past its last age every path has failed)
+    x = np.minimum(x, row[-1])
+    row = np.union1d(row, x)
+    return row, np.searchsorted(row, x)
+
+
 def _by_shape(
     shape: float,
     p: npt.NDArray,
@@ -448,7 +533,7 @@ def _by_shape(
     (or ``u``). They all come in the last ``1 / shape`` or so of that,
     wherever in ``(u, x]`` it is. ``p``: the paths' shares; ``hazard(t)``:
     their cumulative hazards from ``u`` to the ages ``t``."""
-    counts = p > 1e-12
+    counts = p > 1e-9
 
     def least(t: npt.NDArray) -> npt.NDArray:
         H = np.nan_to_num(hazard(t), nan=np.inf)
@@ -469,7 +554,8 @@ def _by_shape(
     H = np.where(counts, np.nan_to_num(hazard(none), nan=np.inf), 1.0)
     # (a double's largest is e^710)
     most = np.log(np.clip(np.max(H), 1.0, 1e300))
-    count = int(np.ceil((NO_MORE + most) / SHAPE_RISE))
+    yet = LITTLE_YET if shape <= SHAPES[0][0] else NOTHING_YET
+    count = int(np.ceil((yet + most) / SHAPE_RISE))
     down = np.exp(-SHAPE_RISE / shape * np.arange(count + 1))
     return np.maximum(none[:, None] * down, u)
 
@@ -496,7 +582,7 @@ def _alive(
         return mode, root
     sub, at = arrays.take(rows), t[rows]
     none = np.zeros(rows.size)
-    C, slope, steepness, _ = _slopes(theta, model, sub, at, mode[rows])
+    C, slope, steepness = _slopes(theta, model, sub, at, mode[rows])[:3]
     with np.errstate(all="ignore"):
         way = np.nan_to_num(slope / steepness[:, None])
     along = np.einsum("nij,nj->ni", C, way)
@@ -636,30 +722,46 @@ def _log_hazard_at(
 ) -> npt.NDArray:
     """The log of the cumulative hazard to ``t``, of every cause, at the
     nodes ``b`` ``(N, K, q)``."""
+    each = _log_hazards_at(theta, model, arrays, b, t)
+    return np.logaddexp.reduce(each, axis=0)
+
+
+def _log_hazards_at(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    b: npt.NDArray,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    """:func:`_log_hazard_at` by each cause, ``(causes, N, K)``."""
     n, K = b.shape[:2]
     most = max(1, PART // age_pieces(model.path))
     if n * K > most and n > 1:
-
-        def of(i: Any) -> tuple:
-            return (_log_hazard_at(theta, model, arrays.take(i), b[i], t[i]),)
-
-        return _by_rows(of, model, n, K)[0]
+        rows = _few(np.arange(n), model, K)
+        return np.concatenate(
+            [
+                _log_hazards_at(theta, model, arrays.take(i), b[i], t[i])
+                for i in rows
+            ],
+            axis=1,
+        )
     if K > most:
         # one item's many points (three parameters or more), some at a time
         return np.concatenate(
             [
-                _log_hazard_at(theta, model, arrays, b[:, lo : lo + most], t)
+                _log_hazards_at(theta, model, arrays, b[:, lo : lo + most], t)
                 for lo in range(0, K, most)
             ],
-            axis=1,
+            axis=2,
         )
     cumhaz = lifetime_functions(model.layout)[0]
     params = _path_params(theta, model.layout, arrays.Z, b)
-    each = [
-        np.asarray(cumhaz(th, model.path, params, arrays, t, model.centre))
-        for th in cause_thetas(theta, model.layout)
-    ]
-    return np.logaddexp.reduce(each, axis=0)
+    return np.array(
+        [
+            cumhaz(th, model.path, params, arrays, t, model.centre)
+            for th in cause_thetas(theta, model.layout)
+        ]
+    )
 
 
 def _slopes(
@@ -668,12 +770,13 @@ def _slopes(
     arrays: JointArrays,
     t: npt.NDArray,
     mode: npt.NDArray,
-) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
-    """``(C, slope, steepness, steepest)`` of each item: the scale ``C``
+) -> tuple[npt.NDArray, ...]:
+    """``(C, slope, steepness, steepest, apart)`` of each item: the scale ``C``
     ``(N, q, q)`` of its varying parameters given its readings (the hazard
     left out); the slope ``(N, q)`` of the log of its cumulative hazard to
-    ``t`` at the mode, in that scale, and its size; and the largest size
-    of it :data:`AWAY` from the mode."""
+    ``t`` at the mode, in that scale, and its size; the largest size of it
+    :data:`AWAY` from the mode; and the largest difference ``(N, q)`` between
+    two causes' own slopes at the mode."""
 
     def of(i: Any) -> tuple:
         return _slopes_of(theta, model, arrays.take(i), t[i], mode[i])
@@ -688,7 +791,7 @@ def _slopes_of(
     arrays: JointArrays,
     t: npt.NDArray,
     mode: npt.NDArray,
-) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+) -> tuple[npt.NDArray, ...]:
     """:func:`_slopes` of a few items."""
     layout = model.layout
     N, q = mode.shape
@@ -716,17 +819,42 @@ def _slopes_of(
         h = 1e-3
         around = np.concatenate([np.eye(q), -np.eye(q)]) * h
         points = (away[:, None, :] + around).reshape(-1, q)
-        log_H = _log_hazard_at(
+        each = _log_hazards_at(
             theta,
             model,
             arrays,
             mode[:, None, :] + np.einsum("nij,kj->nki", C, points),
             t,
-        ).reshape(N, len(away), 2, q)
-        slopes = (log_H[:, :, 0] - log_H[:, :, 1]) / (2 * h)
-        steepness = np.linalg.norm(slopes, axis=2)
-        steepest = np.max(np.nan_to_num(steepness[:, 1:]), axis=1)
-        return C, slopes[:, 0], steepness[:, 0], steepest
+        )
+        both = np.logaddexp.reduce(each, axis=0)[None]
+        # of all the causes together, and of each
+        log_H = np.concatenate([both, each])
+        log_H = log_H.reshape(-1, N, len(away), 2, q)
+        slopes = (log_H[:, :, :, 0] - log_H[:, :, :, 1]) / (2 * h)
+        steepness = np.linalg.norm(slopes, axis=3)
+        # (where nothing survives, one cause's own is of no matter)
+        steepness[1:, both[0, :, 0] > GONE] = 0.0
+        steepest = np.max(np.nan_to_num(steepness), axis=(0, 2))
+        own = slopes[1:, :, 0]
+        between = np.nan_to_num(own[:, None] - own).reshape(-1, N, q)
+        most = np.argmax(np.linalg.norm(between, axis=2), axis=0)
+        apart = between[most, np.arange(N)]
+        slope, steepness = slopes[0, :, 0], steepness[0, :, 0]
+        return C, slope, steepness, steepest, apart
+
+
+def _too_steep(found: tuple) -> npt.NDArray:
+    """The mask of the rows whose hazard is too steep for the grid, by what
+    :func:`_slopes` ``found``."""
+    q = found[1].shape[1]
+    steepness, steepest = found[2:4]
+    steep = (steepness > STEEP[q]) | (steepest > 1.5 * STEEP[q])
+    return np.isfinite(steepness) & steep
+
+
+def _far_apart(found: tuple) -> npt.NDArray:
+    """... and of those whose modes' own slopes are :data:`APART`."""
+    return np.linalg.norm(found[4], axis=1) > APART
 
 
 def _enough(
@@ -1170,7 +1298,10 @@ def _lines(
     along the first of their ``axes`` at the distances ``y`` ``(n, J, q -
     1)`` along the others, ``(n, K, q)``; their log weights along the
     lines; and each point's line. A line is in two pieces, from the least
-    hazard on it either way, each by Gauss-Legendre in ``v``."""
+    hazard on it either way, each by Gauss-Legendre in ``v``. With several
+    causes the cut is where the cumulative hazard is 1 more than at the peak
+    of the integrand on the line, and its width one over the slope of the
+    hazard itself there, not of its log."""
     n, J = y.shape[:2]
     base = mode[:, None, :] + np.einsum("nij,nkj->nki", axes[:, :, 1:], y)
     along = axes[:, :, 0]
@@ -1202,10 +1333,21 @@ def _lines(
             split = np.take_along_axis(near, at, axis=2)
             lowest = np.take_along_axis(height, at, axis=2)
             apart = apart / 4.0
+    several = len(cause_thetas(theta, model.layout)) > 1
     level = np.where(lowest > 0.0, lowest + 1.0, 0.0)
+    if several:
+        peak = _peaks(theta, model, arrays, t, points, grid)
+        at_peak = hazard(peak)
     b, log_w, on_line = [], [], []
     for side in (-1.0, 1.0):
         end = side * far
+        if several:
+            # what is lost past the peak: a cause that is much the same all
+            # along the line may have a cumulative hazard of 1 anywhere on it
+            here = np.where(side * (peak - split) > 0.0, at_peak, lowest)
+            level = np.maximum(
+                np.logaddexp(here, 0.0), here + np.log1p(np.exp(-GONE))
+            )
         length = np.abs(end - split)
         if not np.any(length > 0.0):
             continue
@@ -1228,6 +1370,9 @@ def _lines(
             )
             if np.all(np.abs(move * steep)[cut] < 0.1):
                 break
+        if several:
+            # (points closer still than by e times gain nothing)
+            steep = steep * np.exp(np.clip(level, 0.0, 1.0))
         width = np.where(
             cut, np.minimum(WIDTH / np.maximum(steep, 1e-9), far), far
         )
@@ -1252,6 +1397,35 @@ def _lines(
         np.concatenate(log_w, axis=1),
         np.concatenate(on_line),
     )
+
+
+def _peaks(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    points: Callable[[npt.NDArray], npt.NDArray],
+    grid: npt.NDArray,
+) -> npt.NDArray:
+    """The distance ``(n, J, 1)`` along each line to the peak of the
+    integrand of the survival to ``t``, to a hundredth or so of the reach of
+    its ``grid`` ``(n, J, 17)``; ``points``: the parameters at distances."""
+    far = grid[:, :1, -1:]
+    zero = np.zeros(len(t))
+    near, apart = grid, far / 8.0
+    peak = grid[..., :1]
+    for _ in range(3):
+        b = points(near)
+        with np.errstate(all="ignore"):
+            height = log_integrand(
+                theta, model, arrays, (b, np.zeros(b.shape[:2])), t, zero, True
+            )
+        height = np.nan_to_num(np.asarray(height), nan=-np.inf)
+        at = np.argmax(height.reshape(near.shape), axis=2)[..., None]
+        peak = np.take_along_axis(near, at, axis=2)
+        near = (peak + apart * np.linspace(-1, 1, 9)).clip(-far, far)
+        apart = apart / 4.0
+    return peak
 
 
 @functools.lru_cache(maxsize=64)

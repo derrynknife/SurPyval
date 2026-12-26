@@ -688,6 +688,15 @@ positive ``measurement_var``: if every training unit's path fitted its
 measurements exactly there is no noise model to blend with, and
 ``predict_rul`` says so.
 
+.. note::
+
+    The population is taken as known here: its mean, its spread and the
+    measurement noise are the fit's estimates. With fewer than about twenty
+    units they are not known well, and the interval is too short. Use
+    ``DegradationAnalysis.fit_bayes``, which averages over them too, for the
+    linear, logarithmic and Lloyd-Lipow paths (see "Degradation paths: a small
+    fleet" in :doc:`Bayesian Fitting with SurPyval`).
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -819,8 +828,12 @@ agree to every printed digit:
           round(float(np.sqrt(reml12.measurement_var)), 4))
 
 They differ on unbalanced data and when the unit count is small, where REML is
-preferable. The method used is recorded as ``population_method`` on the fitted
-model. REML requires a positive measurement variance.
+preferable. ``model.maximum`` says whether the REML fit reached a maximum:
+``"not proven"`` where it passes the checks, ``"unverified"``, with a warning,
+where it does not (the life distribution's own fit has its own,
+``model.life_model.maximum``). The method used is recorded as
+``population_method`` on the fitted model. REML requires a positive measurement
+variance.
 
 REML does not always rescue the estimate: where the data hold no evidence of
 some direction of between-unit variation, its maximum is on the boundary of
@@ -1060,13 +1073,21 @@ resamples whole units and reruns the whole pipeline:
     model.cb(np.array([500.0, 600.0]), on='sf', method='bootstrap',
              n_boot=100, random_state=0)
 
-Both methods take ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
+``quantile_cb`` gives the bounds of the life's quantiles, such as the B10
+life, by the same methods: the times at which the survival's two-stage
+bound is ``1 - p``.
+
+.. jupyter-execute::
+
+    print("B10 life:", model.qf(0.1).round(0), model.quantile_cb(0.1).round(0))
+
+``method="bca"`` gives Efron's BCa interval of the same refits. Every method
+takes ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
 total tail probability: a two-sided band has ``alpha_ci / 2`` in each tail, so
 the default is a 95 % band) and ``bound`` (``"two-sided"``, ``"lower"`` or ``"upper"``). The bounds describe
 the *life model*; the stochastic-process and destructive models further down
-have their own uncertainty story (the destructive model offers bootstrap bounds;
-the process models have ``covariance()``, ``cb`` and ``with_params``, under
-"Parameter uncertainty" further down).
+have bounds of their own (the process models' are under "Parameter uncertainty"
+further down).
 
 
 Accelerated degradation testing (covariates)
@@ -1223,7 +1244,7 @@ stress coefficient. ``path_param_link_cov`` holds the unit-to-unit scatter left
 once the stress effect is removed, estimated by the same two-stage or REML
 route as the plain population. The life model is still the covariate
 regression on the pseudo failure times, so ``sf``, ``qf``, ``mean`` and the
-bootstrap bounds all work exactly as above.
+bounds all work exactly as above.
 
 .. jupyter-execute::
     :hide-code:
@@ -1610,9 +1631,9 @@ on the :doc:`Degradation Analysis` page):
      - either
      - ``moments`` needs stepped units; ``reml`` works for any test
    * - ``cb``
-     - bootstrap
-     - bootstrap
-     - bootstrap
+     - Wald or bootstrap
+     - Wald or bootstrap
+     - Wald (``moments`` only) or bootstrap
 
 Stochastic-process degradation models
 -------------------------------------
@@ -2224,13 +2245,25 @@ bound of the increments' likelihood (a bound on ``sf`` is the extreme of
 ``Hf`` over the likelihood-ratio region, Meeker and Escobar 1998, section
 8.3); ``method="bootstrap"`` and ``"bca"`` resample whole paths, a path drawn
 twice being two units, and refit each resample as the model was fitted. A
-model built with ``with_params`` or restored from a dict keeps no data, and
-offers the Wald bound alone.
+model restored from a dict keeps no data, and offers the Wald bound alone; one
+built with ``with_params`` has no covariance either, and no bounds.
 
 .. jupyter-execute::
 
     print(fitted.param_cb("alpha", method="lr").round(3))
     print(fitted.cb([10.0], on="sf", method="lr").round(3))
+
+``quantile_cb`` and ``mean_cb`` bound the life itself, the quantiles ``qf`` and
+the ``mean``, by the same four kinds. A Wiener process whose drift may be 0, at
+the level asked for, has an upper likelihood-ratio bound of ``inf``: the data
+do not rule out a unit that never comes to the threshold.
+
+.. jupyter-execute::
+
+    print("B10 life :", fitted.qf(0.1).round(2),
+          fitted.quantile_cb(0.1, method="lr").round(2))
+    print("mean life:", round(fitted.mean(), 2),
+          fitted.mean_cb(method="lr").round(2))
 
 Accelerated and step-stress tests
 ---------------------------------
@@ -2463,6 +2496,20 @@ probability depends alone, and map it through the distribution (Meeker
 and Escobar, 1998, sections 21.3 and 21.5): the Wald bound by the delta
 method from the inverse observed information, the likelihood-ratio bound
 as the extreme of :math:`z(t)` over the likelihood-ratio region.
+
+The same four kinds bound the life's quantiles (``quantile_cb``) and mean
+(``mean_cb``), and the location's intercept and slope
+(``param_cb("beta0")`` and ``"beta1"``). The scale (``param_cb("sigma")``)
+has the Wald and likelihood-ratio bounds alone: a resample repeats
+specimens, so its estimate of a spread is too low, and a 90% bootstrap
+interval would hold it 69% of the time with 20 specimens:
+
+.. jupyter-execute::
+
+    print("B10 life:", best.qf(0.1).round(1),
+          best.quantile_cb(0.1, method="lr").round(1))
+    print("slope   :", best.beta[1].round(4),
+          best.param_cb("beta1", method="lr").round(4))
 
 .. jupyter-execute::
     :hide-code:

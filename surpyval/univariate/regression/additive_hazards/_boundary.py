@@ -28,6 +28,7 @@ from scipy.optimize import OptimizeResult, minimize, nnls
 
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.warnings import caller_stacklevel
 
 #: The share of the baseline's cumulative hazard (or hazard) that is left at
@@ -55,14 +56,18 @@ _FLAT = OPTIMUM_GTOL**-0.5
 #: 20,000 units, on four baselines, it was at most 2e-6, and the least of a
 #: baseline above 0 was 1e-4 (0.19 failures).
 _NO_FAILURES = 1e-5
+#: Shares of a hazard that differ by less are the same, to rounding.
+_ROUNDING = 1e-12
 
 
 def least_share(fitter: Any, data: Any, params: Any) -> tuple[float, float]:
     """The least share of the baseline's ``H`` (or ``h``, at an observed
     time) that the covariates leave at an observed point of ``data``, and
-    the time of that point; ``(inf, nan)`` with none."""
+    the time of that point; ``(inf, nan)`` with none. Of points that are left
+    the same share, as all of a group's are under a constant hazard, it is
+    the earliest, and not the one that rounding picks."""
     k = fitter.k_dist
-    worst = (onp.inf, onp.nan)
+    shares, times = [onp.empty(0)], [onp.empty(0)]
     with onp.errstate(all="ignore"):
         for x, Z, observed in fitter._observed_points(data):
             pairs = [(fitter.Hf, fitter.Hf_dist)]
@@ -74,28 +79,15 @@ def least_share(fitter: Any, data: Any, params: Any) -> tuple[float, float]:
                     onp.asarray(f0(x, *params[:k]), dtype=float).ravel(),
                     v.shape,
                 )
-                share = onp.where(v0 > 0, v / v0, onp.inf)
-                i = int(onp.argmin(share))
-                if share[i] < worst[0]:
-                    worst = (float(share[i]), float(onp.ravel(x)[i]))
-    return worst
-
-
-def held_point(model: Any) -> float | None:
-    """The time of the observation at which the fitted regression ``model``
-    is held on the boundary of its support, or ``None``: an additive hazards
-    fit inside it, and any other family's."""
-    from .._fit_skeleton import centred_copy
-
-    additive = getattr(model, "_is_additive", None)
-    data = getattr(model, "data", None)
-    if data is None or not (callable(additive) and additive()):
-        return None
-    if model.center is not None and onp.any(model.center):
-        data = centred_copy(data, model.center)
-    share, at = least_share(model.model, data, model._eval_params())
-    held = share < model.model.SUPPORT_BOUNDARY_FRACTION
-    return at if held else None
+                shares.append(onp.where(v0 > 0, v / v0, onp.inf))
+                times.append(onp.ravel(x))
+    share, at = onp.concatenate(shares), onp.concatenate(times)
+    known = onp.isfinite(share)
+    if not known.any():
+        return onp.inf, onp.nan
+    least = float(share[known].min())
+    same = known & (share <= least + _ROUNDING)
+    return least, float(at[same].min())
 
 
 def _no_baseline(model: Any) -> bool:
@@ -121,20 +113,18 @@ def on_the_boundary(models: Iterable[tuple[str, Any]]) -> str:
     """What puts one of the fitted regressions ``models``, each with its name
     (``""`` or ``"of cause 2"``), on the boundary of its support, in words:
     an observation that holds it, or a baseline estimated at 0. ``""`` where
-    none is on it."""
+    none is on it, and for a restored one, which has no likelihood to search.
+    """
     why = []
     for name, model in models:
         of = name + " " if name else ""
         additive = getattr(model, "_is_additive", None)
-        at = held_point(model)
+        if getattr(model, "data", None) is None or not callable(additive):
+            continue
+        at = getattr(model, "held_at", None)
         if at is not None:
             why.append(f"held by the observation {of}at x = {at:.4g}")
-        elif (
-            getattr(model, "data", None) is not None
-            and callable(additive)
-            and additive()
-            and _no_baseline(model)
-        ):
+        elif additive() and _no_baseline(model):
             why.append(f"the baseline hazard {of}is estimated at 0")
     return " and ".join(why)
 
@@ -455,7 +445,7 @@ def held_at(
     bent = (H - limits.bend(params, by)[onp.ix_(free, free)]) * onp.outer(
         unit, unit
     )
-    _, sizes, across = onp.linalg.svd(walls[holds])
+    _, sizes, across = finite_svd(walls[holds])
     along = across[int(onp.sum(sizes > 1e-8)) :].T
     if along.shape[1]:
         try:
@@ -466,8 +456,16 @@ def held_at(
         moves = onp.linalg.norm(along, axis=1) > 1e-8
         if not onp.all(error[moves] < _FLAT * size[moves]):
             return None
-    push = onp.where(of_data, push, 0.0)
-    return float(limits.times[on[int(onp.argmax(push))]])
+    # (its hazard is 0 by its covariates, where one of them is: the baseline
+    # alone is 0 at no other observation than those with none)
+    coefs = onp.asarray(free) >= limits.k
+    by_them = of_data & onp.any(walls[:, coefs] != 0, axis=1)
+    may = by_them if onp.any(holds & by_them) else of_data
+    top = int(onp.argmax(onp.where(may, push, 0)))
+    # (the earliest of those that are one and the same limit, as all of a
+    # group's are under a constant hazard, where rounding shares out the push)
+    same = may & (onp.max(onp.abs(walls - walls[top]), axis=1) <= _ROUNDING)
+    return float(onp.min(limits.times[on[same]]))
 
 
 def _or(value: float | None, other: float) -> float:

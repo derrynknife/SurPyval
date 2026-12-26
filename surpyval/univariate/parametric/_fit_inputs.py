@@ -25,6 +25,7 @@ from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     quiet_maximum_warnings,
     warn_no_maximum,
+    zeros_alone_refusal,
 )
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -45,6 +46,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -249,12 +251,15 @@ def _check_mps_data(surv_data: SurpyvalData) -> None:
 
     if (surv_data.tl[0] != surv_data.tl).any():
         raise ValueError(
-            "Left truncated value can only be single number when using MPS"
+            "Left truncated value can only be single number when using MPS: "
+            "one tl for every row. Use how='MLE', which takes one per row."
         )
 
     if (surv_data.tr[0] != surv_data.tr).any():
         raise ValueError(
-            "Right truncated value can only be single number when using " "MPS"
+            "Right truncated value can only be single number when using "
+            "MPS: one tr for every row. Use how='MLE', which takes one per "
+            "row."
         )
 
 
@@ -369,6 +374,19 @@ class FitInputsMixin:
         though a search can stop next to it, or at a lower peak, and
         verify that. A Beta fitted to a unit found failed by 0.2 and
         others working at 0.1 and 0.4 came back so."""
+        held = results.get("offset") or {"f0", "lfp_p"} & set(
+            results.get("fixed") or {}
+        )
+        if zi and not held and zeros_alone(surv_data):
+            # (a refit whose caller reads its ``maximum``: the user's own
+            # fit was refused)
+            warn_no_maximum(
+                "every unit but the zeros entered late, so nothing in the "
+                "data speaks against a share f0 of 1",
+                "The reported f0 is where the search stopped",
+                "give the share with `fixed={'f0': ...}`",
+            )
+            return True
         limit = limit_to_beat(
             self,
             surv_data,
@@ -751,6 +769,12 @@ class FitInputsMixin:
             refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
             if refusal is not None:
                 raise NoFiniteMaximumError(refusal)
+        # (with an offset the fit is made: its likelihood-ratio bounds hold
+        # though the best share is 1)
+        given = offset or {"f0", "lfp_p"} & set(fixed or {})
+        if how == "MLE" and zi and not given:
+            if zeros_alone(surv_data) and not maximum_warnings_quiet():
+                raise NoFiniteMaximumError(zeros_alone_refusal(self.name))
 
         return heuristic
 
@@ -767,8 +791,11 @@ class FitInputsMixin:
         # Beta on an arbitrary ``[a, b]`` interval.
         offsettable = (self.support[0] == 0) and np.isinf(self.support[1])
         if offset and not offsettable:
-            detail = f"{self.name} distribution cannot be offset"
-            raise ValueError(detail)
+            raise ValueError(
+                f"{self.name} distribution cannot be offset: an offset moves "
+                "the start of a distribution on [0, inf). Leave offset out, "
+                "or subtract a known start from the data."
+            )
 
         # A discrete distribution's mass sits on the integers, and its
         # likelihood reads the data as integer counts: shifting it by a
@@ -805,10 +832,12 @@ class FitInputsMixin:
         """Refuse probability plotting for a distribution with no
         straight-line probability plot."""
         if not self.supports_mpp:
+            # (spacings are of continuous times)
+            spacings = "" if self.discrete else " 'MPS',"
             detail = (
                 f"{self.name} distribution does not work"
-                " with probability plot fitting; use how='MLE', 'MSE' or"
-                " 'MOM' instead"
+                f" with probability plot fitting; use how='MLE',{spacings}"
+                " 'MSE' or 'MOM' instead"
             )
             raise ValueError(detail)
 
@@ -845,13 +874,16 @@ class FitInputsMixin:
 
         if np.isfinite(surv_data.t).any() and how == "MSE":
             detail = (
-                "Mean square error (MSE) doesn't yet support truncation. Use"
-                " how='MLE', which takes it."
+                "Mean square error doesn't yet support truncation (t, tl, "
+                "tr). Use how='MLE', which does."
             )
             raise NotAvailable(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MOM":
-            detail = "Method of moments doesn't support truncation"
+            detail = (
+                "Method of moments doesn't support truncation (t, tl, tr). "
+                "Use how='MLE', which does."
+            )
             raise ValueError(detail)
 
         if (lfp or zi) and (how != "MLE"):
@@ -913,7 +945,10 @@ class FitInputsMixin:
             )
 
         if surpyval.utils.check_no_censoring(surv_data.c) and (how == "MOM"):
-            raise ValueError("Method of moments doesn't support censoring")
+            raise ValueError(
+                "Method of moments doesn't support censoring (c). Use "
+                "how='MLE', which does."
+            )
 
         if (
             (surpyval.utils.no_left_or_int(surv_data.c))
@@ -922,7 +957,8 @@ class FitInputsMixin:
         ):
             detail = (
                 "Probability plotting estimation with left or "
-                "interval censoring only works with Turnbull heuristic"
+                "interval censoring (c = -1 or 2) only works with Turnbull "
+                "heuristic: heuristic='Turnbull', or use how='MLE'"
             )
             raise ValueError(detail)
 
@@ -1142,6 +1178,19 @@ class FitInputsMixin:
                         imputed_data(x_init, c_init, n_init)
                     )
                 )
+            failed = np.unique(x_init[c_init == 0])
+            wide = np.ptp(x_init)
+            if (
+                np.all(np.isinf(self.support))
+                and failed.size == 1
+                and wide > 0
+            ):
+                # A line through one point has any slope, and the scale was 1
+                # whatever the unit of the ages: a Gumbel in units of 1e6
+                # was not fitted at all
+                at = (failed[0] - init[0]) / init[1]
+                init[1] = wide / 2.0
+                init[0] = failed[0] - at * init[1]
         else:
             with np.errstate(all="ignore"):
                 # Remove x where x is out of support
@@ -1321,7 +1370,9 @@ class FitInputsMixin:
         Complete alternative starting vectors for a maximum-likelihood fit:
         the distribution's own alternatives, with the default's ``p`` /
         ``f0`` seeds appended, and for a limited failure population a start
-        from the failures alone and one from the fit without it.
+        from the failures alone and one from the fit without it. With zeros
+        too, where they split off the likelihood, the start from the
+        failures is that of the other units, and ``f0`` the zeros' share.
         """
         bases = self._alternative_base_starts(surv_data, offset)
         starts: list = []
@@ -1339,6 +1390,14 @@ class FitInputsMixin:
             whole = None if offset else self._lfp_whole_start(surv_data)
             if whole is not None:
                 starts.append(whole)
+        split = split_zeros(surv_data) if lfp and zi and not offset else None
+        if split is not None:
+            failures = self._lfp_failures_start(split.rest, False)
+            if failures is not None:
+                f0 = zero_share(split, 0.0)[0]
+                f0 = float(np.clip(f0, 1e-3, 0.999))
+                p = f0 + (1.0 - f0) * failures[-1]
+                starts.append(np.array([*failures[:-1], p, f0]))
         return starts
 
     def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:

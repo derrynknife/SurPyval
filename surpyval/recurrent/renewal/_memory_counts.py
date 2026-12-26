@@ -30,13 +30,15 @@ moments kept are those of the terms that can still move the count by
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 import numpy as np
 from scipy.interpolate import BPoly
 from scipy.optimize import nnls
+from scipy.signal import lfilter
 
-from surpyval.recurrent.renewal._g1_counts import _apart
+from surpyval.recurrent.renewal._aged import AgedHazard
+from surpyval.recurrent.renewal._g1_counts import Numbers, _apart
 from surpyval.recurrent.renewal._settling import NotResolved
 
 #: The refinements: the smallest term whose moment is kept, and the points at
@@ -53,6 +55,8 @@ LEVELS = (
 )
 #: The change of the last refinement at which a count has settled.
 TOL = 2e-5
+#: The same for the chances of the numbers where units can run away.
+AWAY_TOL = 1e-4
 #: The most moments kept at once, and the most where an ARI baseline falls
 #: (which takes more of them, for fewer failures): past it a refinement is
 #: not made. The time it takes grows with their cube.
@@ -61,6 +65,19 @@ _MOST_MOMENTS = (250, 500)
 _MOST_FAILURES = 10_000
 #: The failures expected in a cell, at most.
 _MOST = 1.0
+#: A unit has run away when its next gap is this share, times the smallest
+#: term kept, of its age.
+_AWAY = 0.1
+#: How much shorter than the last each gap of a G1 process has to be for the
+#: gaps still to come to be added up.
+_LEAST_SHRINK = 1e-4
+#: Over a time below this share of a unit's age its hazard is as good as
+#: constant.
+_SMALL = 1e-5
+#: The oldest age a hazard is asked for.
+_FARTHEST = 1e250
+#: In place of a gap of 0.
+_NO_GAP = 1e-200
 #: Counts at more times than this are read off a smooth curve through fewer.
 _MANY = 32
 
@@ -187,6 +204,8 @@ class MemoryCount:
         ari: bool = False,
         falls: bool = False,
         ends: tuple[float, float] = (0.0, np.inf),
+        away: bool = False,
+        aged: "AgedHazard | None" = None,
     ) -> None:
         self.total, self.rate = total, rate
         self.rho, self.ari, self.falls = rho, ari, bool(falls)
@@ -194,6 +213,15 @@ class MemoryCount:
         #: The failures the points carry apart.
         self.m = 1 if self.whole else int(m)
         self.ends = ends
+        self._runaway: "_Runaway | None" = None
+        self._whole: "tuple[np.ndarray, np.ndarray] | None" = None
+        self.ran: list[tuple[np.ndarray, np.ndarray, np.ndarray, int]] = []
+        self.by_number = False
+        #: The last of the times marched to.
+        self.last = np.inf
+        #: The time for which, after the last one marched to, a unit that is
+        #: certain to have run away need not be followed.
+        self.after = 0.0
         #: The weights in the reduction of the failures before the last.
         self.weights = rho * (1.0 - rho) ** np.arange(1, self.m)
         if self.whole:
@@ -212,6 +240,91 @@ class MemoryCount:
         # And one that starts again at 0 has a chance to fail in what is left
         # of a cell that moves as sharply with the time it started.
         self.restarts = self.sharp and rho > 0.9
+        #: Whether the failures can run away to infinitely many in a finite
+        #: time: each repair makes the unit older (Kijima II with ``q > 1``),
+        #: and the hazard rises with its age.
+        self.away = away
+        #: Whether each repair makes the unit older, and none can run away:
+        #: its age can then be any number of powers of ten past the time.
+        #: (``aged`` is the lifetime's hazard at such ages)
+        self.older = bool(self.whole and rho < 0.0 and not ari and not away)
+        self.aged = aged if self.older else None
+
+    # -- running away -------------------------------------------------------
+    def _pace(self, age: np.ndarray) -> np.ndarray:
+        """The mean gap ahead of a unit far older than that, ``1 / h``."""
+        with np.errstate(all="ignore"):
+            gap = 1.0 / self.rate(age)
+        gap = np.where(age >= self.ends[1], 0.0, gap)
+        return np.clip(np.where(np.isfinite(gap), gap, 1e200), _NO_GAP, 1e200)
+
+    def _together(self, age: np.ndarray) -> np.ndarray:
+        """At most how many of a unit's mean gap ahead all its gaps to come
+        take together, in the mean: with a rising hazard, the ``k``-th from
+        here takes at most the pace at ``q**k`` times the age."""
+        if self._whole is None:
+            y = np.linspace(-100.0, 400.0, 20_001)
+            pace = self._pace(np.exp(y))
+            step = 0.5 * (pace[1:] + pace[:-1]) * np.diff(y)
+            self._whole = y, np.r_[np.cumsum(step[::-1])[::-1], 0.0]
+        q = 1.0 - self.rho
+        # (those after the next: at most their integral over the log age)
+        after = np.interp(np.log(q * age), *self._whole) / np.log(q)
+        return 1.0 + (self._pace(q * age) + after) / self._pace(age)
+
+    def _hurry(
+        self, u: np.ndarray, G: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Of units after a failure at ``u``, what sets how fast they run
+        away, in its logarithm (the age), and the mean gap ahead."""
+        age = np.maximum(u - self._after(u, G), 1e-300)
+        return np.log(age), self._pace(age)
+
+    def _hand_over(
+        self,
+        u: np.ndarray,
+        G: np.ndarray,
+        w: np.ndarray,
+        j: int,
+        end: float,
+        least: float,
+    ) -> np.ndarray:
+        """Take the failures at ``u``, the ``j``-th of their units, off the
+        march where the unit is by now so old that it hardly ages over the
+        gaps to come (see :class:`_Runaway`), or certain to have run away by
+        the ``end`` of the cell. Which of them stay."""
+        y, pace = self._hurry(u, G)
+        age = np.exp(y)
+        out = pace <= _AWAY * least * age
+        # (the chance of longer is at most (z / n)**n exp(n - z), for z gaps
+        # where all take n: Markov's inequality for exponential gaps)
+        sure = (2.0 * self._together(age) + 40.0) * pace
+        out |= np.maximum(end - u, self.after) >= sure
+        if out.any():
+            self.ran.append((u[out], y[out], w[out], j))
+        return ~out
+
+    def _reached_away(
+        self, ahead: np.ndarray, y: np.ndarray, w: np.ndarray
+    ) -> np.ndarray:
+        """The chance of 1, 2, ... more failures within ``ahead`` of units
+        handed over at the log-ages ``y``; the last, of infinitely many."""
+        if self._runaway is None:
+            self._runaway = _Runaway(self._pace, 1.0 - self.rho)
+        return self._runaway.reached(ahead, y, w)
+
+    def _of_those_away(self, t: float) -> np.ndarray:
+        """By number, the chance of that many failures by ``t`` in all that
+        the units handed over add; the last, of infinitely many."""
+        parts = [
+            (j, self._reached_away(t - u, y, w)) for u, y, w, j in self.ran
+        ]
+        size = max((j + len(more) for j, more in parts), default=1)
+        found = np.zeros(size)
+        for j, more in parts:
+            found[j : j + len(more)] += more
+            found[j + len(more) :] += more[-1]
+        return found
 
     # -- the next failure ---------------------------------------------------
     def _mark(self, t: np.ndarray) -> np.ndarray:
@@ -220,6 +333,11 @@ class MemoryCount:
 
     def _after(self, t: np.ndarray, G: np.ndarray) -> np.ndarray:
         """The reduction a failure at ``t`` leaves in force."""
+        if self.older:
+            # (an age past the largest double stays one a hazard can take)
+            with np.errstate(over="ignore"):
+                reduction = self.rho * self._mark(t) + G @ self.weights
+            return np.maximum(reduction, -1e10 * _FARTHEST)
         return self.rho * self._mark(t) + G @ self.weights
 
     def _clock(
@@ -243,8 +361,20 @@ class MemoryCount:
         if self.ari:
             gained = self.total(t) - self.total(s) - reduction * (t - s)
         else:
-            gained = self.total(t - reduction) - self.total(s - reduction)
+            gained = self._spent(s - reduction, t - s, t - reduction)
         return np.exp(-np.maximum(gained, 0.0))
+
+    def _spent(
+        self,
+        age: np.ndarray,
+        t: np.ndarray,
+        end: "np.ndarray | None" = None,
+    ) -> np.ndarray:
+        """The cumulative hazard from ``age`` over the time ``t``, to the age
+        ``end``."""
+        if self.aged is not None:
+            return self.aged.gained(age, t)
+        return self.total(age + t if end is None else end) - self.total(age)
 
     def _ahead(
         self, source: Sources, a: float, b: float, nodes: int
@@ -256,6 +386,14 @@ class MemoryCount:
         lo, hi = np.maximum(s, a), np.full(len(s), b)
         if self.falls:
             hi = self._until(lo, hi, reduction)
+        if self.away and self.rho < 0.0 and np.isfinite(self.ends[1]):
+            # (a failure past this age leaves the unit past its longest life)
+            edge = reduction + self.ends[1] / (1.0 - self.rho)
+            both = np.flatnonzero((lo < edge) & (edge < hi))
+            lo, hi = np.r_[lo, edge[both]], np.r_[hi, hi[both]]
+            hi[both] = edge[both]
+            source = tuple(np.r_[z, z[both]] for z in source)
+            s, reduction, G, w = source
         chance = w * (self._alive(source, lo) - self._alive(source, hi))
         some = chance > 1e-17 * w.sum()
         s, reduction, G, chance = (
@@ -265,17 +403,29 @@ class MemoryCount:
             chance[some],
         )
         start, stretch = self._clock((s, reduction, G, chance))
-        lo, hi = (lo[some] - start) / stretch, (hi[some] - start) / stretch
+        lo, hi = lo[some], hi[some]
+        first, last = lo, hi
+        lo, hi = (lo - start) / stretch, (hi - start) / stretch
         if not self.ari:
             # (no failure is possible at an age outside the support)
             lo = np.maximum(lo, self.ends[0])
             hi = np.minimum(hi, self.ends[1])
+        if self.away:
+            hi = self._soon(lo, hi, nodes + 2.0)
         x, weight = _gauss(nodes)
         low = lo**0.25
         root = low[:, None] + (hi**0.25 - low)[:, None] * x
         age = root**4
+        times = age * np.reshape(stretch, (-1, 1)) + start[:, None]
         gained = self.total(age) - self.total(lo)[:, None]
         rate = self.rate(age)
+        old = np.flatnonzero(last - first < _SMALL * lo)
+        if self.older and old.size:
+            # (to the digits held the age stays as it is, not the time)
+            ahead = (last - first)[old, None] * x
+            times[old] = first[old, None] + ahead
+            gained[old] = self._spent(lo[old, None], ahead)
+            root[old] = 1.0
         if self.ari:
             rate = np.maximum(rate - reduction[:, None], 0.0)
             gained = gained - reduction[:, None] * (age - lo[:, None])
@@ -284,10 +434,29 @@ class MemoryCount:
         whole = f.sum(axis=1, keepdims=True)
         f = np.where(whole > 0, f / np.where(whole > 0, whole, 1.0), weight)
         return (
-            (age * np.reshape(stretch, (-1, 1)) + start[:, None]).ravel(),
+            times.ravel(),
             np.repeat(G, nodes, axis=0),
             (f * chance[:, None]).ravel(),
         )
+
+    def _soon(self, lo: np.ndarray, hi: np.ndarray, most: float) -> np.ndarray:
+        """``hi``, or the age by which the cumulative hazard since ``lo``
+        reaches ``most`` if that is before it: the next failure of a unit
+        that has run away is due in much less than a cell."""
+        start = self.total(lo)
+        far = np.flatnonzero(~(self.total(hi) - start <= most))
+        a, b, start = lo[far], hi[far], start[far]
+        # (halved in the logarithm of the time ahead, which can be tiny)
+        wide = b - a
+        less, more = np.full(len(far), 0.0), np.full(len(far), 200.0)
+        for _ in range(13):
+            middle = 0.5 * (less + more)
+            past = ~(self.total(a + wide * 0.5**middle) - start <= most)
+            less = np.where(past, middle, less)
+            more = np.where(past, more, middle)
+        hi = hi.copy()
+        hi[far] = a + wide * 0.5**less
+        return hi
 
     def _until(
         self, lo: np.ndarray, hi: np.ndarray, reduction: np.ndarray
@@ -319,6 +488,37 @@ class MemoryCount:
         failures expected per unit of time in the cell, ``groups`` how many
         the points are split into if the baseline falls, and ``end`` the
         cell's."""
+        if self.away:
+            # What is to come depends on the age about as its logarithm does,
+            # and on the time left in the cell in gaps of that age.
+            y, pace = self._hurry(u, G)
+            part = np.floor(y / np.log(2.0))
+            part = np.maximum(part, part.max() - 60.0)
+            left = np.floor(0.5 * _gaps_left(end - u, pace))
+            part = 1000.0 * part + np.minimum(left, 100.0)
+            parts = [np.flatnonzero(part == j) for j in np.unique(part)]
+            if len(parts) > 1:
+                kept = [
+                    self._thin_some(
+                        u[k], G[k], w[k], density, least, groups, end
+                    )
+                    for k in parts
+                    if w[k].sum() > 0
+                ]
+                u, G, w = (np.concatenate(z) for z in zip(*kept))
+                return u, G, w
+        return self._thin_some(u, G, w, density, least, groups, end)
+
+    def _thin_some(
+        self,
+        u: np.ndarray,
+        G: np.ndarray,
+        w: np.ndarray,
+        density: float,
+        least: float,
+        groups: int,
+        end: float,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         # (first without those that make no difference together)
         some = w > 1e-3 * least / len(w) * w.sum()
         u, G, w = u[some], G[some], w[some] * (w.sum() / w[some].sum())
@@ -368,9 +568,20 @@ class MemoryCount:
         # What the count still to come depends on, each with how far a unit of
         # it moves that count: the time, the reduction, and the older
         # failures.
+        if self.older:
+            return self._thin_older(u, w, reduction, density, least, end)
         mean = p @ reduction
         gap = self._gap(float(p @ u), float(mean), 1.0 / density)
         parts: list[tuple[np.ndarray, float]] = [(u, 2.0 / gap)]
+        if self.away:
+            y, pace = self._hurry(u, G)
+            if pace.max() < 0.25 / density:
+                # (one that has run away: the gaps it has left in the cell)
+                left = _gaps_left(end - u, pace)
+                parts = [(left, 1.0), (y, 1.0)]
+                if self.restarts:
+                    parts.append((self._to_fail(u, reduction, end), 1.0))
+                return self._least(parts, w, least)
         sd = np.sqrt(p @ (reduction - mean) ** 2)
         sway = 0.5 / (max(sd, wide) or abs(mean) or 1.0)
         size = sd or 1e-3 * abs(mean)
@@ -386,9 +597,7 @@ class MemoryCount:
                     parts.append((y, 0.5 / spread))
             parts.append((reduction, sway))
         if self.restarts:
-            source = (u, reduction, G, w)
-            y = 1.0 - self._alive(source, np.full(len(u), end))
-            parts.append((y, 1.0))
+            parts.append((self._to_fail(u, reduction, end), 1.0))
         scale = self.forgotten * sway
         for j in range(self.m - 1, 1, -1):  # (z_1 follows from the rest)
             z = G[:, j - 1]
@@ -397,6 +606,70 @@ class MemoryCount:
                 parts.append((np.log1p(z / size), scale * (size + p @ z)))
             else:
                 parts.append((z, scale))
+        return self._least(parts, w, least)
+
+    def _thin_older(
+        self,
+        u: np.ndarray,
+        w: np.ndarray,
+        reduction: np.ndarray,
+        density: float,
+        least: float,
+        end: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """:meth:`_thin_group` where each repair makes the unit older: what
+        is to come depends on its age as the logarithm of it does."""
+        p = w / w.sum()
+        at = float(p @ u)
+        age = u - reduction
+        far = ~(age < _FARTHEST)
+        if np.any(far) and w[far].sum() > 1e-3 * least:
+            read = self.rate if self.aged is None else self.aged.any_rate
+            if not read(np.array([_FARTHEST]))[0] * self.last <= 1e-9:
+                # (they would still fail, at ages no hazard can be read at)
+                raise NotResolved
+        y = np.log(np.clip(age, 1e-300, _FARTHEST))
+        mean = float(p @ y)
+        sd = max(float(np.sqrt(p @ (y - mean) ** 2)), 1e-3)
+        ages = np.exp(mean + sd * np.arange(-1.0, 2.0))
+        gap = self._gap(at, at - float(ages[1]), 1.0 / density)
+        parts = [(u, 2.0 / gap)]
+        # (how much sooner or later it fails, over the gaps to come)
+        ahead = gap * np.array([[0.25], [1.0], [4.0]])
+        with np.errstate(all="ignore"):
+            spent = self._spent(ages, ahead)
+            moved = 0.5 * (spent[:, 2] - spent[:, 0]) / spent[:, 1]
+        moved = float(moved[np.argmax(np.abs(moved))]) / sd
+        sway = self.lasts * abs(moved) if np.isfinite(moved) else 1.0
+        if moved < 0.0:
+            # Under a falling hazard an older unit fails later, and is then
+            # behind one that was younger: being log(q) older costs it one
+            # failure in all. (But never next to nothing: a repair can move the
+            # age by many powers of ten.)
+            sway = min(sway, max(1.0 / np.log(1.0 - self.rho), 0.5))
+        parts.append((y, sway))
+        if self.restarts:
+            parts.append((self._to_fail(u, reduction, end), 1.0))
+        return self._least(parts, w, least)
+
+    def _to_fail(
+        self, u: np.ndarray, reduction: np.ndarray, end: float
+    ) -> np.ndarray:
+        """The chance of a next failure by the ``end`` of the cell."""
+        none = np.zeros((len(u), 0))
+        source = (u, reduction, none, u)
+        return 1.0 - self._alive(source, np.full(len(u), end))
+
+    def _least(
+        self,
+        parts: list[tuple[np.ndarray, float]],
+        w: np.ndarray,
+        least: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The fewest of the points for the moments of the ``parts``, each
+        with how far a unit of it moves the count: which, and their
+        weights."""
+        p = w / w.sum()
         # The coordinates of the moments: the directions the points spread
         # in, uncorrelated, and how far one standard deviation along each
         # moves the count, by all that changes along it. The furthest first.
@@ -415,9 +688,28 @@ class MemoryCount:
             moves.append(float(np.linalg.norm((Y * c) @ p)))
             left = left - np.outer(left @ (p * c), c)
         if not columns:
-            middle = int(np.argmin(np.abs(u - p @ u)))
+            first = parts[0][0]
+            middle = int(np.argmin(np.abs(first - p @ first)))
             return np.array([middle]), np.array([w.sum()])
-        powers = _powers(moves, least, _MOST_MOMENTS[self.falls])
+        most = _MOST_MOMENTS[self.falls]
+        try:
+            powers = _powers(moves, least, most)
+        except NotResolved:
+            if not (self.away or self.older):
+                raise
+            # Units that repairs make older are far apart in what is to come:
+            # these too far for the moments of one group.
+            if len(w) <= most:
+                return np.arange(len(w)), w
+            order = np.argsort(columns[0], kind="stable")
+            kept = []
+            for half in np.array_split(order, 2):
+                if w[half].sum() > 0:
+                    some = [(y[half], scale) for y, scale in parts]
+                    chosen, more = self._least(some, w[half], least)
+                    kept.append((half[chosen], more))
+            chosen, w = (np.concatenate(z) for z in zip(*kept))
+            return chosen, w
         if len(w) <= len(powers):
             return np.arange(len(w)), w
         F = np.ones((len(powers), len(w)))
@@ -496,6 +788,10 @@ class MemoryCount:
         held = [first]  # (by the number of failures, if so asked)
         found = np.zeros((len(times), 1))
         done = np.zeros(1)
+        self.ran = []
+        self.last = float(times[-1])
+        self.by_number = by_number
+        self.lost = np.zeros(len(times))
         k = 0
         while k < len(times):
             end = float(times[k])
@@ -507,7 +803,11 @@ class MemoryCount:
             if cell is None:
                 b = a + 0.4 * (b - a)
                 continue
-            gained = np.array([w.sum() for _, _, w in cell] or [0.0])
+            gained = np.array(
+                self._reached
+                if self.away
+                else [w.sum() for _, _, w in cell] or [0.0]
+            )
             if by_number:
                 for j, points in enumerate(cell):
                     more = self._sources(*points)
@@ -518,7 +818,8 @@ class MemoryCount:
             elif cell:
                 gained = np.array([gained.sum()])
                 held[0] = _joined(
-                    held[0], *(self._sources(*points) for points in cell)
+                    held[0],
+                    *(self._sources(*z) for z in cell if len(z[2])),
                 )
             size = max(len(done), len(gained))
             done = np.r_[done, np.zeros(size - len(done))]
@@ -527,10 +828,18 @@ class MemoryCount:
                 raise NotResolved
             width, a = b - a, b
             if b == end:
-                found = np.column_stack(
-                    [found, np.zeros((len(times), size - found.shape[1]))]
+                away = self._of_those_away(b) if self.ran else np.zeros(1)
+                size = max(len(done), len(away), found.shape[1])
+                # (every number has the chance of infinitely many: those past
+                # the last of the times before, theirs)
+                wider = np.repeat(
+                    self.lost[:, None], size - found.shape[1], axis=1
                 )
-                found[k] = done
+                found = np.column_stack([found, wider])
+                found[k] = away[-1]
+                found[k, : len(away)] = away
+                found[k, : len(done)] += done
+                self.lost[k] = away[-1]
                 k += 1
                 if states is not None:
                     states.append(self._living(held[0], b))
@@ -548,18 +857,28 @@ class MemoryCount:
         failures: np.ndarray,
     ) -> tuple[list[np.ndarray], list[np.ndarray]]:
         """The chance of at least 1, 2, ... failures from ``now`` to each of
-        the increasing ``ends``, and in each period between them."""
+        the increasing ``ends``, and in each period between them; the last of
+        each, of infinitely many (in a period too, if they came before it).
+        """
         total = self.march(ends, level, now, failures, by_number=True)
+        each = [np.r_[total[0], self.lost[0]]]
+        found = [np.r_[t, away] for t, away in zip(total, self.lost)]
         states: list[Sources] = []
         if len(ends) > 1:
+            self.after = float(np.diff(ends).min()) if self.away else 0.0
             self.march(ends[:-1], level, now, failures, states=states)
-        each = [total[0]] + [
-            self.march(
-                ends[k + 1 : k + 2], level, float(ends[k]), None, True, s
-            )[0]
-            for k, s in enumerate(states)
-        ]
-        return list(total), each
+            self.after = 0.0
+        for k, source in enumerate(states):
+            start, end = float(ends[k]), ends[k + 1 : k + 2]
+            some = self.march(end, level, start, None, True, source)[0]
+            each.append(np.r_[some, self.lost[0]])
+            if self.away:
+                # (those not followed have run away by the period's end)
+                there = source[3] @ self._alive(
+                    source, np.full(len(source[3]), start)
+                )
+                each[-1] += max(1.0 - float(there), 0.0)
+        return found, each
 
     def _new(self) -> Sources:
         """A new unit."""
@@ -715,6 +1034,8 @@ class MemoryCount:
         # (what the corner of a falling baseline costs falls with the cube)
         groups = round(0.8 / least ** (1 / 3))
         found: list = []
+        before = len(self.ran)
+        reached: list[float] = []
         total = 0.0
         while expected <= 1.5 * _MOST:
             j = len(found)
@@ -724,20 +1045,131 @@ class MemoryCount:
                     self._ahead(self._sources(*found[-1]), a, b, nodes)
                 )
             if not parts:
-                return found
+                break
             u, G, w = (np.concatenate(z) for z in zip(*parts))
             mass = float(w.sum())
             total += mass
             expected = max(expected, total)
             if j >= len(held) - 1 and mass <= 1e-3 * least * expected:
-                return found
+                break
             if mass > 0:
                 # (less of the cell's failures can be off by more)
-                share = min(least * expected / mass, 0.3)
+                # (but a unit that runs away has many failures in a cell, and
+                # what each is off by adds up)
+                most = min(5.0 * least, 0.3) if self.away else 0.3
+                share = min(least * expected / mass, most)
                 density = expected / (b - a)
-                u, G, w = self._thin(u, G, w, density, share, groups, b)
+                if self.away:
+                    stay = self._hand_over(u, G, w, j + 1, b, least)
+                    u, G, w = u[stay], G[stay], w[stay]
+                if len(w):
+                    u, G, w = self._thin(u, G, w, density, share, groups, b)
             found.append((u, G, w))
-        return None
+            reached.append(mass)
+        else:
+            del self.ran[before:]
+            return None
+        self._reached = reached
+        return found
+
+
+class _Runaway:
+    """
+    What is still to come of a Kijima II unit with ``q > 1`` that is far older
+    than its gaps are long. It hardly ages over one, so its gaps are
+    exponential, and each repair makes it ``q`` times as old: from an age ``v``
+    they have the means ``g_k = 1 / h(q**k v)``. The chance of ``k`` more
+    failures within ``z g_0`` is then that of a sum of ``k`` exponentials, and
+    of infinitely many that of all of them, where the means have a finite sum.
+
+    ``pace(age)`` is the mean gap at an age. The chances are tabulated in
+    ``z``, at ages a few percent apart, and read off in between.
+    """
+
+    #: Between the ages (in their logarithm) and the times tabulated.
+    AGES, TIMES = 0.05, 0.01
+    #: The share of the time still to come at which the rest is left out.
+    REST = 1e-7
+
+    def __init__(
+        self, pace: Callable[[np.ndarray], np.ndarray], q: float
+    ) -> None:
+        self.pace, self.q = pace, q
+        self.tables: dict[int, np.ndarray] = {}
+
+    def _table(self, k: int) -> np.ndarray:
+        """At the age ``exp(k AGES)``: the chance of at least 1, 2, ... more
+        failures (rows) by each multiple of ``TIMES`` (columns), the last row
+        that of infinitely many."""
+        found = self.tables.get(k)
+        if found is not None:
+            return found
+        number = 64
+        while True:
+            y = k * self.AGES + np.arange(number) * np.log(self.q)
+            gap = self.pace(np.exp(np.minimum(y, 600.0)))
+            if gap[0] <= _NO_GAP:
+                # (past the end of the lifetime: all of them at once)
+                self.tables[k] = np.ones((1, 2))
+                return self.tables[k]
+            gap = gap / gap[0]
+            rest = np.cumsum(gap[::-1])[::-1]
+            done = np.flatnonzero(rest <= self.REST * rest[0] + gap[-1])
+            if gap[-1] <= 1e-3 * self.REST * rest[0]:
+                break
+            if number > 20_000:
+                raise NotResolved
+            number *= 2
+        gap = gap[: int(done[0]) + 1]
+        spread = np.sqrt(np.sum(gap**2))
+        most = float(gap.sum() + 10.0 * spread + 25.0 * gap.max())
+        z = np.arange(int(most / self.TIMES) + 2) * self.TIMES
+        if len(z) * len(gap) > 5e7:
+            raise NotResolved
+        rows = np.empty((len(gap), len(z)))
+        last = np.ones(len(z))
+        for i, g in enumerate(gap):
+            # The chance after one more exponential gap, exactly for one that
+            # is straight between the times.
+            x = self.TIMES / g if g > 0 else np.inf
+            if x < 1e6:
+                fall = np.exp(-x)
+                old = -np.expm1(-x) / x - fall
+                new = 1.0 + np.expm1(-x) / x
+                into = new * last
+                into[1:] += old * last[:-1]
+                into[0] = 0.0
+                last = lfilter([1.0], [1.0, -fall], into)
+            rows[i] = last
+        self.tables[k] = rows
+        return rows
+
+    def reached(
+        self, ahead: np.ndarray, y: np.ndarray, w: np.ndarray
+    ) -> np.ndarray:
+        """The chance of at least 1, 2, ... more failures within ``ahead``, of
+        units with log-ages ``y``, in all by their weights ``w``."""
+        z = ahead / self.pace(np.exp(y)) / self.TIMES
+        at = np.floor(y / self.AGES).astype(int)
+        up = y / self.AGES - at
+        found: list[np.ndarray] = []
+        for k, share in ((at, 1.0 - up), (at + 1, up)):
+            for j in np.unique(k):
+                these = k == j
+                table = self._table(int(j))
+                x = np.minimum(z[these], table.shape[1] - 1.000001)
+                low = x.astype(int)
+                part, mass = x - low, w[these] * share[these]
+                found.append(
+                    table[:, low] @ (mass * (1.0 - part))
+                    + table[:, low + 1] @ (mass * part)
+                )
+        size = max(len(row) for row in found)
+        total = np.zeros(size)
+        for row in found:
+            total[: len(row)] += row
+            total[len(row) :] += row[-1]
+        return total
 
 
 class StretchCount(MemoryCount):
@@ -753,11 +1185,19 @@ class StretchCount(MemoryCount):
         rate: Callable[[np.ndarray], np.ndarray],
         ratio: float,
         ends: tuple[float, float] = (0.0, np.inf),
+        numbers: "Numbers | None" = None,
     ) -> None:
-        super().__init__(total, rate, 1.0, np.inf, ends=ends)
+        # (gaps that each shrink have a finite sum, if they all end)
+        away = ratio < 1.0 and not np.isfinite(total(np.array([np.inf]))[0])
+        super().__init__(total, rate, 1.0, np.inf, ends=ends, away=away)
         self.ratio = ratio
+        #: The chances of a new unit, which are those of one that has just
+        #: failed at another scale of time.
+        self.numbers = numbers if away else None
+        self._ended: dict[float, float] = {}
         # (a gap starts at age 0 whatever the stretch)
         self.sharp = False
+        self.restarts = self.restarts or away
 
     def _new(self) -> Sources:
         one = np.ones(1)
@@ -765,6 +1205,72 @@ class StretchCount(MemoryCount):
 
     def _after(self, t: np.ndarray, G: np.ndarray) -> np.ndarray:
         return self.ratio * G[:, 0]
+
+    def _hurry(
+        self, u: np.ndarray, G: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        stretch = self._after(u, G)
+        return np.log(stretch), stretch * self._typical
+
+    @cached_property
+    def _typical(self) -> float:
+        """The time by which an unstretched gap has ended with the chance it
+        would have after its mean, if exponential."""
+        return float(self._by(np.ones(1))[0])
+
+    def _by(self, spent: np.ndarray) -> np.ndarray:
+        """The ages at which the cumulative hazard reaches ``spent``."""
+        less, more = np.full(len(spent), -700.0), np.full(len(spent), 700.0)
+        for _ in range(80):
+            middle = 0.5 * (less + more)
+            past = ~(self.total(np.exp(middle)) < spent)
+            less = np.where(past, less, middle)
+            more = np.where(past, middle, more)
+        return np.exp(more)
+
+    def _all_by(self, least: float) -> float:
+        """A time by which all the gaps to come of an unstretched unit have
+        ended, but for a chance of ``least``: that of one at least of them
+        taking longer than its share is no more than the sum of theirs."""
+        found = self._ended.get(least)
+        if found is None:
+            b = np.sqrt(self.ratio)
+            if self.ratio > 1.0 - _LEAST_SHRINK:
+                raise NotResolved  # (it takes too many gaps to add up)
+            k = np.arange(int(np.log(1e-17) / np.log(self.ratio)) + 2)
+            spent = -np.log(least * (1.0 - b)) - k * np.log(b)
+            found = float(self.ratio**k @ self._by(spent))
+            self._ended[least] = found
+        return found
+
+    def _hand_over(
+        self,
+        u: np.ndarray,
+        G: np.ndarray,
+        w: np.ndarray,
+        j: int,
+        end: float,
+        least: float,
+    ) -> np.ndarray:
+        y, _ = self._hurry(u, G)
+        if self.numbers is not None and self.by_number:
+            out = np.ones(len(u), dtype=bool)
+        else:
+            sure = self._all_by(0.1 * least) * np.exp(y)
+            out = np.maximum(end - u, self.after) >= sure
+        if out.any():
+            self.ran.append((u[out], y[out], w[out], j))
+        return ~out
+
+    def _reached_away(
+        self, ahead: np.ndarray, y: np.ndarray, w: np.ndarray
+    ) -> np.ndarray:
+        if self.numbers is None or not self.by_number:
+            return np.array([w.sum()])  # (certain to have run away)
+        try:
+            return self.numbers.average(ahead / np.exp(y), w)
+        except ValueError:
+            raise NotResolved from None
 
     def _clock(
         self, source: Sources
@@ -774,6 +1280,13 @@ class StretchCount(MemoryCount):
     def _alive(self, source: Sources, t: np.ndarray) -> np.ndarray:
         s, stretch = source[:2]
         return np.exp(-self.total(np.maximum(t - s, 0.0) / stretch))
+
+
+def _gaps_left(ahead: np.ndarray, pace: np.ndarray) -> np.ndarray:
+    """The time ``ahead`` in gaps of the mean ``pace``, on a scale on which
+    the number of them that fit has the same spread everywhere: that of a
+    count of ``n`` is about ``sqrt(n)``."""
+    return 2.0 * np.sqrt(1.0 + ahead / pace)
 
 
 def settled(

@@ -11,7 +11,10 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.recurrent.simulation import (
     SIMULATED_HISTORIES,
     RecurrenceSimulationMixin,
@@ -24,6 +27,7 @@ from surpyval.serialisation import (
     SerialisableMixin,
 )
 from surpyval.univariate.regression._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     not_estimated_bound,
@@ -37,6 +41,7 @@ from surpyval.univariate.regression.regression_data import (
     check_covariate_width,
     named_covariates,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
@@ -55,6 +60,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
@@ -83,7 +89,9 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     else:
         Zc = Z
         constant = np.all(Z == 0, axis=0)
-    aliased = aliased_columns(Zc.T @ Zc, Z.shape[0], constant)
+    aliased = aliased_columns(
+        Zc.T @ Zc, Rows(Z, intercept=bool(intercept)), constant
+    )
     if aliased.size:
         warn_aliased(
             aliased,
@@ -184,11 +192,19 @@ class ProportionalIntensityModel(
     is_tvc: bool = False
     _tvc_fit_rows: dict
     n_items: int
+    #: The covariates at which the baseline is held, where the model was
+    #: fitted to covariates less them (a Bayesian fit's at their means,
+    #: where the baseline at 0 has no number): its predictions take the
+    #: covariates as they are, less ``center``. ``None``: at 0.
+    center: "np.ndarray | None" = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
     #: (``surpyval.utils.no_maximum``), as its warnings say; ``"not
     #: applicable"`` for a model built from its parameters, ``"unknown"``
     #: for one restored from a dict saved without it.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven; otherwise ``None``.
+    maximum_gap: "float | None" = None
     #: The covariates' column names (``fit_from_df`` or a DataFrame
     #: ``Z``), which name the coefficients (#614); ``None`` for an array
     #: ``Z``, whose coefficients are ``coef_0``, ``coef_1``, ...
@@ -203,7 +219,8 @@ class ProportionalIntensityModel(
             + "\nParameterization    : {parameterization}"
         ).format(kind=self.kind, parameterization=self.parameterization)
 
-        out += f"\nHazard Rate Model   : {self.dist.name}\n"
+        out += f"\nHazard Rate Model   : {self.dist.name}"
+        out += getattr(self.dist, "_printed_note", "") + "\n"
 
         out = out + "Base Rate Parameters:\n"
         for i, p in zip(self._rate_names, self.params):
@@ -235,7 +252,7 @@ class ProportionalIntensityModel(
     _fields = (
         Field("kind"),
         Field("parameterization"),
-        Field("dist", get=lambda model: model.dist.name),
+        Field("dist", get=lambda model: saved_dist(model.dist)),
         Field("param_names", LIST, attr="_rate_names"),
         Field("params", ARRAY),
         Field("coeffs", ARRAY),
@@ -289,6 +306,7 @@ class ProportionalIntensityModel(
             return penalised_k
         return super()._ic_k()
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The parameters' covariance (see the likelihood-inference
         mixin); a penalised fit (``fit_penalised``) has none, and raises
@@ -342,7 +360,12 @@ class ProportionalIntensityModel(
         check_covariate_width(rows, [str(name) for name in names])
         n_rows = covariate_rows(rows, p).shape[0]
         check_paired_rows(np.size(x), n_rows, grid=False)
-        return one_value_per_row(Z, p)
+        out = one_value_per_row(Z, p)
+        # (read by models that borrow these methods without the attribute)
+        center = getattr(self, "center", None)
+        if center is None:
+            return out
+        return np.asarray(out, dtype=float) - center
 
     @keeps_query_shape
     def cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -599,6 +622,7 @@ class ProportionalIntensityModel(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -672,6 +696,7 @@ class ProportionalIntensityModel(
         return self._delta_cb("cif", x, Z, alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -861,6 +886,12 @@ class ProportionalIntensityModel(
             method == "bca",
         )
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it."""
+        return "method='lr'" if hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1134,6 +1165,9 @@ class ProportionalIntensityModel(
                 "Z has a missing (NaN) value; it is one unit's covariate "
                 "vector, so every value is needed to simulate its events."
             )
+        center = getattr(self, "center", None)
+        if center is not None:
+            return Z_arr - center
         return Z_arr
 
     def _cif_args(self) -> tuple:

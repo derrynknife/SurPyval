@@ -106,6 +106,29 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+# The package beside the script, not an installed one: an editable install
+# of another checkout would otherwise answer every call (its cache then
+# records this checkout's commit for that other code).
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def _check_package() -> None:
+    """Refuse to run on a ``surpyval`` that is not the one beside the
+    script."""
+    import surpyval
+
+    found = Path(surpyval.__file__).resolve().parent
+    if found != (ROOT / "surpyval").resolve():
+        raise SystemExit(
+            f"scripts/bounds_matrix.py imported surpyval from {found}, not "
+            f"from the checkout it belongs to ({ROOT / 'surpyval'}): its "
+            "calls would be of other code, recorded as this checkout's "
+            f"commit. Run it with PYTHONPATH={ROOT}, or from a checkout "
+            "whose own package is the one installed."
+        )
+
+
 JSON_PATH = ROOT / "docs" / "_data" / "bounds_matrix.json"
 PAGE_PATH = ROOT / "docs" / "Bounds Matrix.rst"
 TESTS = ROOT / "surpyval" / "tests"
@@ -227,8 +250,10 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         x = T._query(case, spec)
         if spec.on:
             kw["on"] = fname
-        if "stratum" in case.call_kwargs:
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        kw = {**T._given(case, model, spec.method), **kw}
+        # (a copula regression's covariates are one set a series)
+        if "Z_dependence" in case.call_kwargs:
+            kw.setdefault("Z_dependence", case.call_kwargs["Z_dependence"])
         x = np.asarray(x)
         k = len(x) // 2
         args = [x if whole else x[k]]
@@ -252,6 +277,7 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         if hasattr(out, "select_dtypes"):  # a table of bounds
             return out.select_dtypes("number").to_numpy(dtype=float)
         return out
+    kw = {**T._given(case, model, spec.method), **kw}
     out = method(*spec.query[0], **kw)
     if spec.kind == "rul":
         return out.rul_interval
@@ -1284,10 +1310,14 @@ FAMILIES = (
 )
 FAMILY = {
     "EquivalenceModel": "parametric univariate",
+    "ServiceAgeingModel": "parametric univariate",
     "InstantlyOccurs": "parametric univariate",
     "MixtureModel": "parametric univariate",
     "NeverOccurs": "parametric univariate",
     "Parametric": "parametric univariate",
+    "CompetingRisksFrailty": "multistate / competing risks",
+    "DiscreteTimeCompetingRisksModel": "multistate / competing risks",
+    "DiscreteTimeMultiState": "multistate / competing risks",
     "DiscreteTimeRegressionModel": "regression",
     "DistributionalRegressionModel": "regression",
     "ExcessHazard": "regression",
@@ -1309,21 +1339,31 @@ FAMILY = {
     "QuantileRegressionModel": "semi-parametric",
     "RankAFTModel": "semi-parametric",
     "SemiParametricRegressionModel": "semi-parametric",
+    "CaseCohortModel": "semi-parametric",
+    "NestedCaseControlModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
+    "CauseSpecificFrailty": "recurrent",
     "CauseSpecificMCF": "recurrent",
+    "CauseSpecificPanelCountMCF": "recurrent",
+    "CauseSpecificPanelCountRegression": "recurrent",
     "CauseSpecificNHPP": "recurrent",
     "CauseSpecificProportionalIntensity": "recurrent",
     "JelinskiMorandaModel": "recurrent",
+    "GhoshLinModel": "recurrent",
     "JointFrailtyModel": "recurrent",
     "LittlewoodVerrallModel": "recurrent",
+    "NestedFrailtyModel": "recurrent",
     "NonParametricCounting": "recurrent",
     "PanelCountMCF": "recurrent",
     "PanelCountRegression": "recurrent",
     "ParametricRecurrenceModel": "recurrent",
     "ProportionalIntensityModel": "recurrent",
+    "RecurrentCoxFrailtyModel": "recurrent",
     "RecurrentCoxModel": "recurrent",
     "RenewalModel": "recurrent",
+    "RenewalRegressionModel": "recurrent",
     "SharedFrailtyModel": "recurrent",
+    "TerminalMCF": "recurrent",
     "CompetingRisks": "multistate / competing risks",
     "CompetingRisksProportionalHazards": "multistate / competing risks",
     "FineGrayModel": "multistate / competing risks",
@@ -1338,7 +1378,9 @@ FAMILY = {
     "ParametricPanelMultiState": "multistate / competing risks",
     "ParametricPanelMultiStateRegression": "multistate / competing risks",
     "BivariateNonParametric": "copulas / multivariate",
+    "BivariateTurnbullModel": "copulas / multivariate",
     "CopulaModel": "copulas / multivariate",
+    "CopulaRegressionModel": "copulas / multivariate",
     "DegradationModel": "degradation",
     "DestructiveDegradationModel": "degradation",
     "GammaProcessModel": "degradation",
@@ -1349,9 +1391,13 @@ FAMILY = {
     "BayesianCompetingRisksRegression": "Bayesian",
     "BayesianCox": "Bayesian",
     "BayesianFrailty": "Bayesian",
+    "BayesianJelinskiMoranda": "Bayesian",
+    "BayesianLittlewoodVerrall": "Bayesian",
     "BayesianMixtureCure": "Bayesian",
     "BayesianMultiState": "Bayesian",
     "BayesianMultiStateRegression": "Bayesian",
+    "BayesianPanelMultiState": "Bayesian",
+    "BayesianPanelMultiStateRegression": "Bayesian",
     "BayesianParametric": "Bayesian",
     "BayesianProportionalIntensity": "Bayesian",
     "BayesianRecurrence": "Bayesian",
@@ -1384,12 +1430,18 @@ NOT_PARAMETRIC = {
     "CompetingRisks": "non-parametric",
     "MultiState": "non-parametric",
     "CauseSpecificMCF": "non-parametric",
+    "CauseSpecificPanelCountMCF": "non-parametric",
     "NonParametricCounting": "non-parametric",
+    "TerminalMCF": "non-parametric",
     "PanelCountMCF": "non-parametric",
     "BivariateNonParametric": "non-parametric",
+    "BivariateTurnbullModel": "non-parametric",
     "RelativeSurvival": "non-parametric",
     "CauseSpecificAndersenGill": "semi-parametric",
+    "RecurrentCoxFrailtyModel": "semi-parametric",
+    "CauseSpecificPanelCountRegression": "semi-parametric",
     "RecurrentCoxModel": "semi-parametric",
+    "GhoshLinModel": "semi-parametric",
     "PanelCountRegression": "semi-parametric",
     "FineGrayModel": "semi-parametric",
     "MultiStateProportionalHazards": "semi-parametric",
@@ -1609,6 +1661,17 @@ _OFFSET_LR = (
 #: the case before it was added. A nan with no warning, or with other
 #: words, stays unexplained.
 DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
+    # a mean infinite at the estimate (a falling Cox-Lewis intensity) but
+    # finite at other parameters: no value for the delta method to work
+    # from, so the Wald bounds are nan, as a likelihood-ratio bound is
+    # where its function is not finite at the estimate
+    ("CoxLewis", "next_failure_mean_cb", "wald"): (
+        "ParametricRecurrenceModel.next_failure_mean_cb's docstring (where "
+        "the mean is infinite at the estimate but finite elsewhere, the "
+        "Wald bounds are nan: use method='lr')",
+        r"The mean time to the next failure is infinite at the estimate "
+        r"for \d+ of the \d+ units, but finite at other parameters",
+    ),
     # the AMH copula's theta on the edge of its support (-1, 1)
     **{
         ("AMHCopula", fn, "wald"): (
@@ -1633,6 +1696,18 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         )
         for case in ("StudentTCopula", "StudentTCopula[D=3]")
     },
+    # a free baseline at counts where no unit was at risk of a move
+    **{
+        ("DiscreteTimeMultiState[free]", fn, "lr"): (
+            "DiscreteTimeMultiState.cb's docstring (with a free baseline, a "
+            "probability that relies on a count on which no unit was at risk "
+            "of a move has no bound of any kind: nan, with a warning)",
+            r"\d+ of the \d+ predictions \(from count \d+\) give a chance of "
+            r"up to \S+ to a state on a count where no unit was at risk of "
+            r"leaving it",
+        )
+        for fn in ("cb", "length_of_stay_cb", "probability_of_reaching_cb")
+    },
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
     ("ARA", "param_cb", "wald"): (
@@ -1651,6 +1726,38 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
+    **{
+        (name, "param_cb", "wald"): (_RESTORATION_DOC, _WALD_PD.format(name=q))
+        for name, q in (
+            ("ProportionalIntensityRenewal", "q"),
+            ("ProportionalIntensityRenewal[kijima ii]", "q"),
+            ("ProportionalIntensityARA", "rho"),
+            ("ProportionalIntensityARI", "rho"),
+        )
+    },
+    # and so has the next failure of a unit that has failed: its state
+    # depends on that parameter
+    **{
+        (case, function, "wald"): (
+            "docs/Recurrent Event Modelling with SurPyval.rst (where the "
+            "restoration parameter is on the edge of its range the Wald "
+            "bound is nan, with a warning: use method='lr')",
+            r"The Wald bound of \d+ of \d+ values .*is undefined, and nan: "
+            r"the variance of the estimate, from the inverse of the "
+            r"information, is not positive there",
+        )
+        for case in (
+            "ARA",
+            "ARI",
+            "GeneralizedRenewal",
+            "GeneralizedRenewal[kijima ii]",
+            "ProportionalIntensityRenewal",
+            "ProportionalIntensityRenewal[kijima ii]",
+            "ProportionalIntensityARA",
+            "ProportionalIntensityARI",
+        )
+        for function in ("next_failure_sf_cb", "next_failure_qf_cb")
+    },
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
     ("Gamma[offset]", "*", "lr"): _OFFSET_LR,
 }
@@ -1918,6 +2025,31 @@ for _fn in ("expected_events_cb", "next_failure_sf_cb"):
         _T + "recurrent/test_growth_answers.py::"
         "test_lr_bounds_on_an_hpp_are_the_rate_intervals_ends",
     )
+# the time to the next failure: an HPP's at the ends of Garwood's
+# interval, and Crow-AMSAA's delta method written out
+_NEXT = _T + "recurrent/test_next_failure_bounds.py::"
+for _fn in ("next_failure_qf_cb", "next_failure_mean_cb"):
+    _ref(
+        "HPP",
+        _fn,
+        None,
+        "exact",
+        _NEXT + "test_an_hpp_s_exact_bounds_are_garwood_s",
+    )
+_ref(
+    "CrowAMSAA",
+    "next_failure_qf_cb",
+    None,
+    "wald",
+    _NEXT + "test_the_wald_quantile_bounds_invert_the_delta_method",
+)
+_ref(
+    "CrowAMSAA",
+    "next_failure_mean_cb",
+    None,
+    "wald",
+    _NEXT + "test_the_wald_mean_bounds_are_the_delta_method_on_its_log",
+)
 # the degradation processes' profiles in closed form
 _ref(
     "WienerProcess",
@@ -4643,6 +4775,7 @@ def check():
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    _check_package()
     workers = {
         "_worker": lambda a: probe_case(a[0], a[1], float(a[2])),
         "_extras": lambda a: extras_case(a[0], a[1], float(a[2])),

@@ -35,6 +35,7 @@ from surpyval.tests.conformance.registry import (
     fitted,
     predictions,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 RTOL = 1e-6
 
@@ -110,6 +111,10 @@ PARAM_CB_NOT_COVERED = {
         "saying the column was aliased"
     ),
     "PanelMultiStateRegression[misclassification]": (
+        "an aliased coefficient is not a parameter; its bound is refused, "
+        "saying the column was aliased"
+    ),
+    "PanelMultiStateRegression[misclassification_covariates]": (
         "an aliased coefficient is not a parameter; its bound is refused, "
         "saying the column was aliased"
     ),
@@ -201,7 +206,10 @@ def test_bound_on_an_aliased_coefficient_says_so(case):
     _says_aliased(nan[-1], _aliased_bounds(model, nan[-1]))
     # The other coefficients' bounds are the method's own (no warning of
     # aliasing): the helper answers for the aliased one only.
-    other = estimated[-1]
+    # (nor is it that of a parameter at an end of its range, a frailty's
+    # theta of 0, which has no Wald bound)
+    ends = getattr(model, "_at_edge", None) or {}
+    other = [name for name in estimated if name not in ends][-1]
     with deliberate() as caught:
         got = model.param_cb(other)
     assert not any("was not estimated" in t for _, t in caught)
@@ -215,11 +223,17 @@ def test_bound_on_an_aliased_coefficient_says_so(case):
 
 def _slow_lr(case):
     """The joint models' likelihood-ratio bound (and the joint frailty
-    model's) takes one to three minutes a side: their cases of the check
-    below run with the slow tests."""
+    model's) takes one to three minutes a side, and a parametric
+    multi-state regression's bounds of every kind one to two: their cases
+    of the check below run with the slow tests."""
     marks = list(case.marks)
     if case.values[0].model_class.endswith(
-        ("JointModel", "JointFrailtyModel")
+        (
+            "JointModel",
+            "JointFrailtyModel",
+            "ParametricMultiStateRegression",
+            "ParametricPanelMultiStateRegression",
+        )
     ):
         marks.append(pytest.mark.slow)
     return pytest.param(*case.values, id=case.id, marks=marks)
@@ -378,7 +392,10 @@ def test_bound_on_a_middle_aliased_column_lands_on_its_coefficient(case):
     other parameter is bounded as usual."""
     data = case.data()
     p = np.atleast_2d(np.asarray(data[case.covariates]).T).shape[0]
-    model, nan, estimated = _refit(case, _middle_repeated(data))
+    # (three items are separated by any two covariates within an event
+    # number: which coefficient a bound is of does not depend on that)
+    with fit_anyway():
+        model, nan, estimated = _refit(case, _middle_repeated(data))
     np.testing.assert_array_equal(model.aliased, [p])
     assert not np.isnan(np.ravel(model.params)[-1])
     for name in nan:

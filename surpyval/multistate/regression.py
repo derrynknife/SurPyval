@@ -24,6 +24,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -33,7 +34,8 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
@@ -162,6 +164,11 @@ class MultiStateProportionalHazards(SerialisableMixin):
     # -- fitting ------------------------------------------------------------
 
     @classmethod
+    @refuses_arguments(
+        carry_on="A unit that carries on in a state is two rows here, a stay "
+        "each. ParametricMultiState, ParametricMultiStateRegression and "
+        "DiscreteTimeMultiState take carry_on."
+    )
     @takes_unit
     @other_name("s", "state")
     @multistate_data
@@ -359,8 +366,26 @@ class MultiStateProportionalHazards(SerialisableMixin):
             covariate_columns,
             warn_aliased,
         )
+        from surpyval.univariate.regression.proportional_hazards import (
+            cox_separation,
+        )
 
-        with covariate_columns(None), collect_aliased() as found:
+        ways = (
+            f"{cox_separation.LEAVE_OUT}; or give it one effect on several "
+            "transitions (shared=), where it does not separate the moves of "
+            "them all; or fit that transition alone with CoxPH.fit(..., "
+            "firth=True), the other moves as right censored."
+        )
+        with (
+            covariate_columns(None),
+            collect_aliased() as found,
+            cox_separation.refused_as(
+                ways,
+                out.parameter_names,
+                event="every move",
+                among="the units at risk of it",
+            ),
+        ):
             out.cox = CoxPH.fit(
                 stacked["x"],
                 stacked["U"],
@@ -579,11 +604,13 @@ class MultiStateProportionalHazards(SerialisableMixin):
         an aliased one)."""
         return np.asarray(self.cox.beta, dtype=float)
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The coefficients' covariance (the inverse of the observed
         information of the partial likelihood)."""
         return np.asarray(self.cox.covariance(), dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The coefficients' standard errors."""
         return np.sqrt(np.diag(self.covariance()))
@@ -1214,6 +1241,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         return self._by_row(x, Z, s, value)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

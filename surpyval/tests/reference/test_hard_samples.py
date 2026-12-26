@@ -1,4 +1,4 @@
-"""Ten samples that are hard to fit, each with the best answer known.
+"""Eleven samples that are hard to fit, each with the best answer known.
 
 A fit that stops at a lower peak passes every check made at that peak: its
 gradient is 0 and its Hessian positive definite. Only a sample whose best
@@ -13,7 +13,8 @@ What is called the best answer rests on nothing of SurPyval's:
   evaluated at 30 digits, and each answer is a peak of its own;
 - for each sample, 40 searches from random starts on a second copy of
   those likelihoods, in double precision, found nothing higher (25 December
-  2026).
+  2026), and for ``ah_lognormal`` a fine grid of ``mu`` and ``sigma``, each
+  with its best coefficients, did not either.
 
 ``data/hard_samples.json`` holds the samples, the answers (in the order of
 the model's parameters, an offset first) and their negative
@@ -41,12 +42,12 @@ SAMPLES = json.loads(_FILE.read_text())
 
 #: The fits that fall short today, and why.
 SHORT = {
-    "two_peaks": "5.03 short: stops at the lower of two peaks. A covariate "
-    "near 200 puts the scale at Z = 0 at 3.5e34",
     "po_lognormal": "0.93 short: a lower peak, of several, on ten rows "
     "truncated on both sides",
     "bs_lower_peak": "0.10 short: a finite peak, lower than the limit as "
     "alpha grows without end",
+    "ah_lognormal": "0.40 short: a lower peak, of three, with a covariate "
+    "near 200",
 }
 
 
@@ -152,10 +153,15 @@ FAMILIES = {
 }
 
 
-def _with_covariates(kind, base, k):
-    """``base``'s ``(F, S, f)`` where ``k = exp(beta'Z)`` multiplies the
-    hazard (``"PH"``) or the odds of survival (``"PO"``)."""
+def _with_covariates(kind, base, eta, time):
+    """``base``'s ``(F, S, f)`` at ``time`` where ``k = exp(eta)``, ``eta =
+    beta'Z``, multiplies the hazard (``"PH"``) or the odds of survival
+    (``"PO"``), or ``eta`` is added to the hazard (``"AH"``)."""
     F, S, f = base
+    k = mp.exp(eta)
+    if kind == "AH":
+        shared = mp.exp(-eta * time)
+        return 1 - S * shared, S * shared, (f + eta * S) * shared
     if kind == "PH":
         return 1 - S**k, S**k, k * f * S ** (k - 1)
     if kind == "PO":
@@ -181,18 +187,19 @@ def _neg_ll(sample, params, family=None):
         value = data.get(key, default)
         return value if isinstance(value, list) else [value] * len(x)
 
-    def at(time, k):
-        base = law(mp.mpf(repr(time)) - gamma, *theta)
-        return _with_covariates(kind, base, k)
+    def at(time, eta):
+        time = mp.mpf(repr(time))
+        base = law(time - gamma, *theta)
+        return _with_covariates(kind, base, eta, time)
 
     total = mp.mpf(0)
     for xi, zi, c, n, tl, tr in zip(
         x, Z, rows("c", 0), rows("n", 1), rows("tl", None), rows("tr", None)
     ):
-        k = mp.exp(mp.fsum(b * mp.mpf(repr(z)) for b, z in zip(beta, zi)))
-        F, S, f = at(xi, k)
-        F_low = at(tl, k)[0] if tl is not None else mp.mpf(0)
-        F_high = at(tr, k)[0] if tr is not None else mp.mpf(1)
+        eta = mp.fsum(b * mp.mpf(repr(z)) for b, z in zip(beta, zi))
+        F, S, f = at(xi, eta)
+        F_low = at(tl, eta)[0] if tl is not None else mp.mpf(0)
+        F_high = at(tr, eta)[0] if tr is not None else mp.mpf(1)
         row = {0: f, 1: S, -1: F}[c]
         total -= n * (mp.log(row) - mp.log(F_high - F_low))
     return total

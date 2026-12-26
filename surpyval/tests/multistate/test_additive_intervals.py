@@ -304,6 +304,26 @@ def test_a_covariate_that_raises_the_hazards_mirrors_it(name):
         assert_allclose(one.neg_ll(), two.neg_ll(), rtol=1e-10)
 
 
+def test_an_additive_hazard_does_not_depend_on_the_unit_of_time():
+    """A coefficient is a rate, searched as if of size 1 whatever the unit
+    of time: in thousandths of it the fit was "unverified", after 16 s and
+    without standard errors."""
+    rng = np.random.default_rng(3)
+    z = rng.uniform(0.2, 1.5, 80)
+    t = rng.exponential(1 / (0.1 + 0.08 * z))
+    to = np.where(rng.random(80) < 0.5, "f", "g").astype(object)
+    x = np.column_stack([np.where(z < 0.5, 0.85 * t, t), t])
+    fits = [_fit(u * x, z[:, None], to, sp.ExponentialAH) for u in (1, 1e3)]
+    (one, said), (two, said_two) = fits
+    assert said == said_two == []
+    assert one.maximum == two.maximum == "not proven"
+    for key, m in one.models.items():
+        assert_allclose(two.models[key].params, m.params / 1e3, rtol=1e-5)
+    assert_allclose(
+        two.standard_errors(), one.standard_errors() / 1e3, rtol=1e-4
+    )
+
+
 def test_a_fit_on_the_edge_of_its_support_says_so():
     """Without the units that had moved by 6 every unit was seen at 6, where
     the chance of having stayed is 1 at most: the fit ends there. The start
@@ -477,4 +497,6 @@ def test_a_state_of_its_own_is_counted_whole():
     assert_allclose(whole.neg_ll(), one.neg_ll() + two.neg_ll(), rtol=1e-8)
     own = whole._interval_likelihood().neg_ll(whole._models())
     assert_allclose(whole.neg_ll(), own, rtol=1e-12)
-    assert whole.maximum == "unverified"
+    # (a -> f, fitted on its own, is held on the boundary of its support)
+    assert whole.maximum == "not proven"
+    assert whole.held_at == one.held_at and list(one.held_at) == [("a", "f")]

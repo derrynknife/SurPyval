@@ -104,6 +104,10 @@ whose replicates take minutes run that few (`smoke=` in the file):
 | `test_change_point_size` | 8 |
 | `test_coverage_multistate_cox_reset`, `..._panel_parametric`, `..._panel_regression` | 8 |
 | `test_coverage_plain_families`, `test_coverage_gamma_lognormal` (bootstrap and BCa) | 8 |
+| `test_coverage_cox_coefficients`, `..._curve_quantiles`, `..._degradation_life`, `..._first_failure`, `..._frailty_curves`, `..._next_failure_bounds` (the bootstraps, and the joint model's and the regression's likelihood-ratio bounds) | 8 |
+| `test_coverage_multistate_parameters` (visits and the bootstrap) | 8 |
+| `test_coverage_resampled_curves` (the case bootstrap 8, the cluster bootstrap 4) | 4 and 8 |
+| `test_coverage_life_summaries` (the bootstrap) | 4 |
 | `test_sbc_renewal_bayes` | 8 |
 | `test_sbc_process_bayes_gauge` | 12 |
 

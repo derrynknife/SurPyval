@@ -54,7 +54,11 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
-from surpyval.univariate.regression._no_maximum import refusal_wanted
+from surpyval.univariate.regression._no_maximum import (
+    PENALISE_IT,
+    refusal_wanted,
+)
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 
@@ -200,10 +204,10 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     )
     span, square = y - w, 0.5 * (y - w) * (y + w)
     # (a full set of columns: a combination of the others changes nothing)
-    _, held, V = np.linalg.svd(X, full_matrices=False)
+    _, held, V = finite_svd(X, full_matrices=False)
     basis = V[held > 1e-10 * held[0]].T
     X, at = X @ basis, at @ basis
-    theta = np.linalg.lstsq(
+    theta = finite_lstsq(
         X, np.full(len(X), np.log(v.size / span.sum())), rcond=None
     )[0]
     seen = at.sum(axis=0)
@@ -223,7 +227,7 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     slope = float(v.sum() - rate @ square)
     # How far off the best rate can still be, and what it is worth
     score = seen - X.T @ (rate * span)
-    off = np.linalg.lstsq((X.T * (rate * span)) @ X, score, rcond=None)[0]
+    off = finite_lstsq((X.T * (rate * span)) @ X, score, rcond=None)[0]
     error = 10.0 * abs(float((X.T @ (rate * square)) @ off))
     return slope + error > _TIE * v.size * -float(w.min())
 
@@ -235,13 +239,15 @@ def no_maximum(
     names: list[str],
     varying: bool = False,
     frailty: bool = False,
+    penalised: bool = False,
 ) -> str | None:
     """Why a proportional intensity model of the baseline ``dist`` (``None``
     for a constant rate) has no maximum on ``watched``, and what to do;
     ``None`` where that is not proven. ``names`` are the covariates', and
     ``free`` the columns whose coefficients are estimated; ``varying``
     covariates (``fit_tvc``) have no penalised or Bayesian fit, nor has one
-    with a ``frailty``."""
+    with a ``frailty``. A fit with a penalty (``penalised``) that leaves the
+    ``free`` columns alone needs one on them."""
     varying = varying or frailty
     if watched is None or not (watched.events.size and watched.end.size):
         return None
@@ -286,6 +292,8 @@ def no_maximum(
             "fit ProportionalIntensityHPP with a penalty (penalizer=0.1, "
             "say)"
         )
+        if penalised:
+            return _said(why, PENALISE_IT.rstrip("."), True)
         return _said(why, fix, varying, [names[free[j]] for j in moved])
     also = f", and {coefficients} with it" if len(moved) else ""
     end = "the very end" if way == "end" else "one end"

@@ -132,6 +132,36 @@ Every distribution is an object in the ``surpyval`` namespace
      - no / no
      - no
      -
+   * - ``BirnbaumSaunders``
+     - ``alpha``, ``beta``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``GeneralizedF``
+     - ``mu``, ``sigma``, ``Q``, ``P``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``GeneralizedGamma``
+     - ``mu``, ``sigma``, ``Q``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``Gompertz``
+     - ``shape``, ``rate``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``InverseGaussian``
+     - ``mu``, ``lam``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     - MLE (complete data)
    * - ``Hypoexponential``
      - ``lambda_1``, ..., ``lambda_m`` (``stages=m``)
      - :math:`(0, \infty)`
@@ -514,9 +544,9 @@ The dictionary holds the parameters, their covariance, the fitted
 negative log-likelihood and the sample size of the information criteria but,
 by default, not the data. So a restored model can still give Wald confidence
 bounds and every information criterion (``neg_ll()``, ``aic()``, ``aic_c()``,
-``bic()``), but not ``plot()`` or likelihood-ratio bounds -- each says so if
-asked. Pass ``with_data=True`` to ``to_dict`` (or ``to_json``) to keep the
-data, which restores ``plot()`` and the likelihood-ratio bounds. A model of a ``Discretize``
+``bic()``), but not likelihood-ratio bounds, which it refuses, and its
+``plot()`` draws the line without the data's points. Pass ``with_data=True`` to ``to_dict`` (or ``to_json``) to keep the
+data, which restores the points and the likelihood-ratio bounds. A model of a ``Discretize``
 distribution is saved and restored the same way; one of a
 ``CustomDistribution`` is restored once the same distribution has been
 constructed again (see :doc:`CustomDistribution <univariate/custom>`).
@@ -902,7 +932,7 @@ The above plot does not look to be a good fit. However, if we use an offset we c
 
     model.plot()
 
-This is evidently a much better fit! The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: the Weibull, Gamma, LogNormal, LogLogistic, Exponential, Rayleigh and exponentiated Weibull, and a custom distribution declared on that support. For example:
+This is evidently a much better fit! The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: those marked in the table at the top of this page, and a custom distribution declared on that support. For example:
 
 .. jupyter-execute::
 
@@ -1021,7 +1051,7 @@ What makes this work is the starting point. Every optimised offset fit (all but 
 The underlying caution still stands, though, and it is worth keeping in mind for your own data:
 
 - **Judge an offset fit by what it predicts, not only by the printed parameters.** Plot it against the non-parametric estimate, or compare the survival function, quantiles, mean and variance. Two parameter tuples that look very different can imply nearly the same distribution.
-- **If you need ``gamma`` itself to be meaningful** - you are interpreting it as a guaranteed minimum life, say - prefer ``MLE``, which remains the most accurate on the parameters, and treat a single point estimate of a threshold with care regardless of method. Note that ``gamma`` has no standard error, so ``param_cb`` cannot give an interval for it (see :doc:`Parametric Estimation`).
+- **If you need ``gamma`` itself to be meaningful** - you are interpreting it as a guaranteed minimum life, say - prefer ``MLE``, which remains the most accurate on the parameters, and treat a single point estimate of a threshold with care regardless of method. ``param_cb('gamma', method='lr')`` gives an interval for it.
 - **If the MLE struggles** - a small sample, or a shape that puts an infinite density at the threshold - try ``how='MPS'``, which was designed for exactly this case (see the section on alternate estimation methods below). The likelihood of an offset fit has no finite maximum when ``gamma`` can run onto the first failure: with a Weibull, Gamma or LogLogistic shape below 1 the density there is infinite (for the LogNormal, the scale grows without bound on the way). Such a fit warns "No finite maximum", returns where its search stopped, with ``gamma`` on the smallest observation, and recommends ``how='MPS'``, whose spacings have no such limit. On the seven failures ``[55, 60, 70, 80, 95, 120, 140]`` the three-parameter Weibull does this (with its shape at 0.82, below 1), while its MPS fit puts ``gamma`` at 49.8, with a shape of 0.95. The two-parameter Exponential is the exception: its density is finite at the threshold, so its maximum at ``gamma`` equal to the first failure is a genuine one.
 
 .. jupyter-execute::
@@ -1038,7 +1068,7 @@ The underlying caution still stands, though, and it is worth keeping in mind for
     _m = surv.Weibull.fit(_x, offset=True, how="MPS")
     assert round(_m.gamma, 1) == 49.8 and round(_m.params[1], 2) == 0.95
 
-- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, the law of the log of a GeneralizedGamma for the GeneralizedGamma itself -- and the likelihood rises towards the limit's without reaching it. Such a fit warns "No finite maximum" and recommends the limit itself. The fit returned is where the search stopped, not a maximum, so its standard errors and Wald bounds mean nothing; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), the offset LogNormal's ``gamma`` runs down past -100 before the search stops, and the Normal (log-likelihood -42.27) fits better than any LogNormal it reached. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
+- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, the law of the log of a GeneralizedGamma for the GeneralizedGamma itself -- and the likelihood rises towards the limit's without reaching it. Such a fit warns "No finite maximum" and recommends the limit itself. The fit returned is where the search stopped, not a maximum, so its standard errors mean nothing and its Wald bounds are ``nan``, with a warning; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), the offset LogNormal's ``gamma`` runs down past -100 before the search stops, and the Normal (log-likelihood -42.27) fits better than any LogNormal it reached. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
 
 .. jupyter-execute::
     :hide-code:
@@ -1167,9 +1197,8 @@ offset and ``lfp_p`` then ``f0`` last for a limited failure population or zero
 inflation. With ``fixed``, ``init`` may list just the free parameters. You
 rarely need it, but if a fit fails, a starting point near the answer -- a
 shape of 1 and a scale near the mean of the data, say -- is the first thing
-to try. An explicit ``init`` is used as the only start: the extra starting
-points SurPyval otherwise tries for limited-failure and custom-distribution
-fits (see :doc:`Parametric Estimation`) are skipped.
+to try. A poor ``init`` does no harm: the fit is also started from SurPyval's
+own starting points, and the best answer is kept.
 
 .. jupyter-execute::
 
@@ -1312,10 +1341,10 @@ The other important use case is when, for some reason, an alternate estimation m
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = surv.LogLogistic.fit(x, how='MLE', offset=True)
+        model.plot(plot_bounds=False)
     print(str(caught[0].message).splitlines()[0])
-    model.plot()
 
-This shows that the Maximum Likelihood Estimation has failed for this data, and why: the fitted shape is below one, where the LogLogistic density is infinite at its origin, so the likelihood grows without bound as the offset approaches the first failure. There is no maximum to find, and SurPyval warns rather than presenting the point where the search stopped as an estimate. The warning is captured and printed above; in your own code it simply appears as a ``UserWarning``. However, because we have access to other methods, we can use an alternate estimation method:
+This shows that the Maximum Likelihood Estimation has failed for this data, and why: the fitted shape is below one, where the LogLogistic density is infinite at its origin, so the likelihood grows without bound as the offset approaches the first failure. There is no maximum to find, and SurPyval warns rather than presenting the point where the search stopped as an estimate. The warning is captured and printed above; in your own code it simply appears as a ``UserWarning``. Such a fit has no Wald bounds either (they are ``nan``, with a warning), so the plot is drawn without them. However, because we have access to other methods, we can use an alternate estimation method:
 
 .. jupyter-execute::
     :hide-code:
@@ -1568,7 +1597,7 @@ On occasion, it can appear as though there are one, or two different distributio
 
     F(x) = \sum_{j=1}^{m} w_{j} F_{j}(x), \qquad f(x) = \sum_{j=1}^{m} w_{j} f_{j}(x).
 
-SurPyval uses the Expectation-Maximisation (EM) algorithm to fit a mixture. We do not know which component each unit came from, and EM alternates between two easy problems: given the current fit, compute each unit's probability of belonging to each component (the E step), then refit every component, and the weights, with the units weighted by those probabilities (the M step). Each round cannot decrease the likelihood, but near the maximum EM moves slowly, and on a censored mixture it can crawl along a flat direction of the likelihood for hundreds of rounds. So after a few rounds SurPyval finishes by maximising the likelihood directly (a gradient search on the weights, through a softmax, and the parameters together) and accepts the answer when it is a verified maximum: a zero gradient and the likelihood curving down in every direction. Only if it is not do the rounds go on, and the fit warns if they too end without one. Those further rounds, up to a thousand of them, can be accelerated with ``fit(..., em="squarem")`` (SQUAREM: it extrapolates along the path two rounds take, and keeps the result only where the likelihood is no lower than after those two rounds); a fit verified after the first few rounds is the same either way, so the default stays plain EM. The model records what it reached in ``maximum``, as a parametric model does (``'verified'``, ``'unverified'``, or ``'no finite maximum'`` where a component has collapsed onto a point mass). A mixture is fitted with ``MixtureModel.fit(x, dist=..., m=...)`` -- the distribution to use for every component, and the number of components -- which returns the fitted model like any other ``fit``. (You can also build the model first, ``MixtureModel(dist, m)``, and call its ``fit``, which fits it in place and returns it.)
+SurPyval uses the Expectation-Maximisation (EM) algorithm to fit a mixture. We do not know which component each unit came from, and EM alternates between two easy problems: given the current fit, compute each unit's probability of belonging to each component (the E step), then refit every component, and the weights, with the units weighted by those probabilities (the M step). Each round cannot decrease the likelihood, but near the maximum EM moves slowly, and on a censored mixture it can crawl along a flat direction of the likelihood for hundreds of rounds. So after a few rounds SurPyval finishes by maximising the likelihood directly (a gradient search on the weights, through a softmax, and the parameters together) and accepts the answer when it is a verified maximum: a zero gradient and the likelihood curving down in every direction. Only if it is not do the rounds go on, and the fit warns if they too end without one. Those further rounds, up to a thousand of them, can be accelerated with ``fit(..., em="squarem")`` (SQUAREM: it extrapolates along the path two rounds take, and keeps the result only where the likelihood is no lower than after those two rounds); a fit verified after the first few rounds is the same either way, so the default stays plain EM. The model records what it reached in ``maximum``, as a parametric model does (``'local maximum'`` or ``'not proven'`` for a verified answer, as said below, ``'unverified'``, or ``'no finite maximum'`` where a component has collapsed onto a point mass). A mixture is fitted with ``MixtureModel.fit(x, dist=..., m=...)`` -- the distribution to use for every component, and the number of components -- which returns the fitted model like any other ``fit``. (You can also build the model first, ``MixtureModel(dist, m)``, and call its ``fit``, which fits it in place and returns it.)
 
 .. jupyter-execute::
 
@@ -1631,9 +1660,9 @@ The weights recover the 40/60/80 split of the simulated data (2/9, 3/9 and 4/9),
     assert np.allclose(gmm.w[_order], [2 / 9, 3 / 9, 4 / 9], atol=0.02)
     assert np.allclose(gmm.params[_order, 0], [-10, 10, 30], atol=0.5)
 
-Mixture models take counts, censoring flags and truncation as input (``x``, ``c``, ``n``, ``t``, ``tl``, ``tr``, ``xl``, ``xr``, as for any ``fit``). Truncation needs care: the truncation window is a property of the whole mixture, not of any one component, so a truncated mixture cannot be split up the way EM needs. For truncated data SurPyval instead maximises the truncation-corrected likelihood directly, starting from the same initial fit, and polishes and checks the answer as it does EM's.
+Mixture models take counts, censoring flags and truncation as input (``x``, ``c``, ``n``, ``t``, ``tl``, ``tr``, ``xl``, ``xr``, as for any ``fit``). Truncation needs care: the truncation window is a property of the whole mixture, not of any one component, so a truncated mixture cannot be split up the way EM needs. For truncated data SurPyval instead maximises the truncation-corrected likelihood directly, starting from the same initial fit, and polishes and checks the answer as it does EM's. Where two components would end unverified, or barely determined by the data, it also climbs from the best pairs of a grid of components laid over the lives, and keeps a higher maximum if one is there.
 
-A fitted mixture is a smaller object than a fitted distribution. It has ``sf``, ``ff``, ``df``, ``hf``, ``Hf``, ``qf``, ``cs``, ``mean``, ``random`` and ``plot``, the weights ``w`` and component parameters ``params`` (one row per component), and, for comparing fits, the same ``log_likelihood``, ``neg_ll()``, ``aic()``, ``aic_c()`` and ``bic()`` as a fitted distribution. A mixture of :math:`m` components with :math:`k` parameters each has :math:`mk + m - 1` free parameters (the weights sum to one), which is the :math:`k` of its criteria. (Before v0.23 a mixture had none of these, and its ``loglike`` was, despite its name, the *negative* log-likelihood; it was removed in v0.24.) Its bounds, ``cb``, ``param_cb`` and ``quantile_cb``, are Wald by default (the delta method), the profile likelihood ratio with ``method="lr"``, and the percentile or BCa interval of the case bootstrap with ``method="bootstrap"`` or ``"bca"``; before a refit's parameters or weights are read, its components are put in the fit's order (the permutation closest to the fit's, as the components' labels are arbitrary: McLachlan and Peel, 2000, §2.16). Its ``Hf`` and ``hf`` stay precise far into the upper tail, where the mixture's survival is too small to hold in a double (below about 1e-308): they are worked out from each component's own cumulative hazard and hazard rate, so that the hazard is the components' hazards averaged over the items still running, :math:`h(x) = \sum_i \pi_i(x) h_i(x)` with :math:`\pi_i(x) = w_i R_i(x) / R(x)`, and :math:`H(x) = -\ln \sum_i w_i e^{-H_i(x)}` is summed in logs. Here a two-Weibull mixture is compared with a single Weibull on right-censored data, and then saved and restored with ``to_dict`` / ``surpyval.from_dict`` like any other model:
+A fitted mixture is a smaller object than a fitted distribution. It has ``sf``, ``ff``, ``df``, ``hf``, ``Hf``, ``qf``, ``cs``, ``mean``, ``var``, ``moment``, ``mrl``, ``rmst``, ``random`` and ``plot``, the weights ``w`` and component parameters ``params`` (one row per component), and, for comparing fits, the same ``log_likelihood``, ``neg_ll()``, ``aic()``, ``aic_c()`` and ``bic()`` as a fitted distribution. A mixture of :math:`m` components with :math:`k` parameters each has :math:`mk + m - 1` free parameters (the weights sum to one), which is the :math:`k` of its criteria. (Before v0.23 a mixture had none of these, and its ``loglike`` was, despite its name, the *negative* log-likelihood; it was removed in v0.24.) Its bounds, ``cb``, ``param_cb``, ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and ``cs_cb`` (on ``cs``, the survival beyond an age reached), are Wald by default (the delta method), the profile likelihood ratio with ``method="lr"``, and the percentile or BCa interval of the case bootstrap with ``method="bootstrap"`` or ``"bca"``; before a refit's parameters or weights are read, its components are put in the fit's order (the permutation closest to the fit's, as the components' labels are arbitrary: McLachlan and Peel, 2000, §2.16). Its ``Hf`` and ``hf`` stay precise far into the upper tail, where the mixture's survival is too small to hold in a double (below about 1e-308): they are worked out from each component's own cumulative hazard and hazard rate, so that the hazard is the components' hazards averaged over the items still running, :math:`h(x) = \sum_i \pi_i(x) h_i(x)` with :math:`\pi_i(x) = w_i R_i(x) / R(x)`, and :math:`H(x) = -\ln \sum_i w_i e^{-H_i(x)}` is summed in logs. Here a two-Weibull mixture is compared with a single Weibull on right-censored data, and then saved and restored with ``to_dict`` / ``surpyval.from_dict`` like any other model:
 
 .. jupyter-execute::
 
@@ -1663,7 +1692,9 @@ The mixture's AIC is lower by about 42, decisive evidence for two populations, a
     assert np.allclose(np.sort(wmm.w), [0.4, 0.6], atol=0.02), wmm.w
     assert np.allclose(restored.sf([5, 10]), wmm.sf([5, 10]))
 
-This makes SurPyval a truly powerful package for your survival analysis. Two cautions. A mixture has many parameters, so it needs a good amount of data: SurPyval refuses a fit with fewer than :math:`m(k + 1)` units. And a fit finds *a* maximum, which depends on where it starts: its answer is the best of the peaks its search found, not one proven to be the highest. SurPyval starts twice and keeps the better answer (a verified maximum before one that is not). The first start sorts the data, cuts its distinct values into :math:`m` consecutive blocks and fits one component to each, with equal weights. The second cuts only the failures, by count, into :math:`m` blocks, gives every survivor to the last component and weights each component by its share of the units: the usual reliability shape of a few early (infant-mortality) failures plus wear-out, which on field data with many survivors the first start can miss. A higher peak, where there is one, is not always nearer the truth, because a component can settle on a cluster that is there by chance: on 360 truncated samples of 80 to 300 lives from known mixtures of two, more starts found a higher peak on 41, and on 33 of those the fit there was further from the mixture that the lives came from. With poorly separated components, still check that the answer makes sense.
+This makes SurPyval a truly powerful package for your survival analysis. Two cautions. A mixture has many parameters, so it needs a good amount of data: SurPyval refuses a fit with fewer than :math:`m(k + 1)` units. And a fit finds *a* maximum, which depends on where it starts: its answer is the best of the peaks its search found, not one proven to be the highest. SurPyval starts twice and keeps the better answer (a verified maximum before one that is not). The first start sorts the data, cuts its distinct values into :math:`m` consecutive blocks and fits one component to each, with equal weights. The second cuts only the failures, by count, into :math:`m` blocks, gives every survivor to the last component and weights each component by its share of the units: the usual reliability shape of a few early (infant-mortality) failures plus wear-out, which on field data with many survivors the first start can miss. A higher peak, where there is one, is not always nearer the truth, because a component can settle on a cluster that is there by chance: on 360 truncated samples of 80 to 300 lives from known mixtures of two, more starts found a higher peak on 41, and on 33 of those the fit there was further from the mixture that the lives came from. On 560 samples that were not truncated they found one better by more than 1 in log-likelihood on 44 (30 of 300 with 16 to 39 lives, 11 of 200 with 60 to 119 and 3 of 60 with 200 to 299), and on 29 of those the fit there was no nearer. With poorly separated components, still check that the answer makes sense.
+
+The bounds of a mixture belong to the peak that the fit is at. Where another one fits the lives much better, they say nothing of it, and nothing warns: on 95 lives from Weibulls of shapes 3 and 4, the fit stopped at shapes 1.2 and 5.4, and its likelihood-ratio bounds on the mean, 11.4 to 21.5, are more than twice as wide as those about the better peak, 14.4 to 18.4. Such a fit shows in a plot (``model.plot()``): where the line runs past a whole bend or step of the points, do not use its bounds.
 
 With any failure recorded at an exact age, a mixture's likelihood has no highest point: one component can shrink onto a single failure, where its density grows without end. The fit is the peak away from those spikes, which is the usual estimate, and ``model.maximum`` is ``'local maximum'``. The printout says so, nothing warns, and nothing is wrong with your data. (A mixture of Exponentials or Rayleighs cannot do this, and on grouped or inspection data no mixture can: those say ``'not proven'``.)
 
@@ -2350,7 +2381,8 @@ usual one for demand-failure probabilities and reliability demonstration (as
 R's ``binom.test`` and scipy's ``binomtest``): it holds its level at any
 sample size, and with no failures it still gives the upper bound, which is
 then the whole answer. ``method="wald"`` (on the logit scale; undefined at
-:math:`\hat p = 0` or 1) and ``method="lr"`` (likelihood ratio) are options.
+:math:`\hat p = 0` or 1), ``method="lr"`` (likelihood ratio) and
+``method="bootstrap"`` are options.
 These models have no other bounds: ``cb``, ``quantile_cb`` and ``mean_cb``
 raise, pointing to ``param_cb``. A ``Binomial`` fitted to batches of different
 sizes is bounded from its total events in its total trials, which are
@@ -2428,13 +2460,16 @@ bound on reliability is the usual form of a reliability demonstration:
 This will work with models that you create as well, so even a user defined Distribution will be able to have the
 confidence intervals computed. Creating these models is discussed in the section below.
 
-Confidence bounds come from the curvature of the likelihood, so they are
+These bounds come from the curvature of the likelihood, so they are
 available for models fitted by maximum likelihood (the default), including
 limited-failure-population and zero-inflated models, whose extra parameters
 widen the bounds. A model fitted with ``how='MPS'``, ``'MSE'``, ``'MPP'`` or
-``'MOM'`` raises instead; so does a Uniform, whose MLE sits on the edge of its
-support. A probability-plotting (``how='MPP'``) fit has its own bounds,
-``method='pivotal'`` (see `Bounds for a probability-plotting fit`_ below).
+``'MOM'`` refuses them, and has the case bootstrap instead
+(``method='bootstrap'`` or ``'bca'``), which refits by the same method. A
+Uniform, whose MLE sits on the edge of its support, refuses them too: use
+``method='lr'`` or, on complete data, ``method='exact'``. A probability-plotting
+(``how='MPP'``) fit also has bounds of its own, ``method='pivotal'`` (see
+`Bounds for a probability-plotting fit`_ below).
 
 The band above is a *Wald* band: it propagates the parameter covariance through
 the function by the delta method. ``cb`` also offers a **likelihood-ratio**
@@ -2878,7 +2913,7 @@ interval on ``lfp_p`` closes up to 1.
    the case bootstrap's intervals, on plain fits and on limited-failure and
    zero-inflated ones, is measured by the calibration studies
    (``calibration/test_coverage_bootstrap.py`` and
-   ``calibration/test_coverage_extra_parameters.py``), with the default
+   ``calibration/test_coverage_extra_parameters.py``), with
    ``n_boot=200`` (10 December 2026, #1630; each figure the average of a
    design's ``param_cb``, ``cb`` and ``quantile_cb`` cells, 200 data sets,
    at 90% and 95%):
@@ -2935,7 +2970,7 @@ interval on ``lfp_p`` closes up to 1.
    not explain the gap at 30 units.
 
    The likelihood-ratio bounds (``method="lr"``) cost no refits and are the
-   default choice where they are available. The bootstrap is the choice
+   first choice where they are available. The bootstrap is the choice
    where the likelihood-ratio bound is not available or not regular (an
    offset with a shape below 2, above).
 
@@ -3019,7 +3054,7 @@ have failed and the mean would rest on the tail the model extrapolates.
 ``rmst(tau)`` returns it with its standard error and a 95% interval, in the
 same form as the non-parametric models' ``rmst``; ``rmst_cb(tau)`` bounds it
 at one horizon or several with the same ``alpha_ci``, ``bound`` and ``method``
-(``"wald"``, ``"lr"`` or ``"bootstrap"``), and ``mean(tau=tau)`` is the point
+(``"wald"``, ``"lr"``, ``"bootstrap"`` or ``"bca"``), and ``mean(tau=tau)`` is the point
 alone. A ``tau`` left out is the largest observed time.
 
 .. math::
@@ -3053,6 +3088,11 @@ better than one part in a million, and with flexsurv's
     _res = model.rmst(8)
     assert _res["lower"] < _res["rmst"] < _res["upper"] <= 8
     assert _res["rmst"] == model.mean(tau=8)
+
+A ``MixtureModel`` and a ``RoystonParmar`` fit have ``mrl``, ``rmst``,
+``mrl_cb``, ``rmst_cb`` and ``mean(tau=tau)`` too, by the same scales and with
+the same kinds of bound. A mixture's are its components' own, weighted by the
+units still running; a spline's are integrals of its ``sf``.
 
 Two groups fitted separately are compared with :func:`surpyval.rmst_diff`,
 which takes parametric fits as well as non-parametric ones (or one of each):
@@ -4030,9 +4070,13 @@ generalised gamma's tail is too thin. With
 
 where :math:`I` is the regularised incomplete beta function. SurPyval's
 ``betainccln`` differentiates it in all three arguments, so the recipe
-is complete: fitting, standard errors and bounds all work.
+is complete: fitting, standard errors and bounds all work. Its second
+derivatives are not all exact, so the curvature behind the standard errors
+is taken by finite differences and the model says so; here they are right to
+five digits.
 
 .. jupyter-execute::
+    :stderr:
 
     import surpyval as surv
     from autograd import numpy as np
@@ -4050,7 +4094,8 @@ is complete: fitting, standard errors and bounds all work.
         ((None, None), (0, None), (None, None), (0, None)), (0, np.inf))
 
     gfp = GenFPrentice.fit(x_l, c=c_l)
-    print(gfp.params, gfp.standard_errors())
+    se_gfp = gfp.standard_errors()
+    print(gfp.params, se_gfp)
     lr_gf = 2 * (ggp.neg_ll() - gfp.neg_ll())
     print(f"LR against the generalised gamma = {lr_gf:.2f}, "
           f"p = {0.5 * stats.chi2(1).sf(lr_gf):.2f}")
@@ -4060,7 +4105,10 @@ is complete: fitting, standard errors and bounds all work.
     :hide-output:
 
     assert round(-gfp.neg_ll(), 2) == -1153.58, gfp.neg_ll()
-    assert gfp.standard_errors()[3] > gfp.params[3], gfp.standard_errors()
+    # (the reference: central differences of the log-likelihood in 50 digits)
+    assert np.allclose(se_gfp, [0.1162745, 0.1212814, 0.3159581, 1.193109],
+                       rtol=1e-5), se_gfp
+    assert se_gfp[3] > gfp.params[3], se_gfp
     assert 0.5 * stats.chi2(1).sf(lr_gf) > 0.2, lr_gf
     assert np.allclose(GenFPrentice.sf(t, 0.0, 0.7, 0.0, 1.0),
                        surv.LogLogistic.sf(t, 1.0, np.sqrt(2) / 0.7),

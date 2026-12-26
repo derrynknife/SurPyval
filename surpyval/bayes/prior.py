@@ -29,7 +29,7 @@ from scipy import stats
 
 from surpyval.bayes.transforms import Transform
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.no_maximum import AT_A_MAXIMUM, ordinary_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 __all__ = [
@@ -470,6 +470,64 @@ class FlatAtMeans(Flat):
 
     def to_dict(self) -> dict:
         return {"prior": "FlatAtMeans", "said": self.said}
+
+
+class FlatMeanGap(Flat):
+    """The default prior on ``beta0`` and ``beta1`` of a
+    Littlewood-Verrall model: flat on ``beta0 / alpha`` and ``beta1 /
+    alpha``, the coefficients of the times between failures' typical
+    size, ``psi(i) / alpha``, at any given ``alpha``. A prior flat on
+    ``beta0`` and ``beta1`` themselves would be this one times
+    ``alpha**2``, which drags ``alpha`` upwards, whatever its own prior
+    says. Its density, ``1 / alpha`` a coefficient, is the model's target's
+    (``LittlewoodVerrallTarget.extra_prior``); here it is 0, as a flat
+    prior's.
+
+    Examples
+    --------
+    >>> from surpyval.bayes.prior import FlatMeanGap
+    >>> FlatMeanGap().proper
+    False
+    """
+
+    def __init__(self, said: str = "") -> None:
+        super().__init__(said or "flat on the size of the gaps")
+
+    def describe(self, t: Transform) -> str:
+        return (
+            "flat on its ratio to alpha, the typical time between failures "
+            "(the data alone identify it)"
+        )
+
+    def to_dict(self) -> dict:
+        return {"prior": "FlatMeanGap", "said": self.said}
+
+
+class FlatSpread(Flat):
+    """The default prior on the spread between a fleet's units
+    (``sd_a``, ``sd_b`` of ``DegradationAnalysis.fit_bayes``): flat on the
+    standard deviation itself, from 0. Flat on its log, as other positive
+    parameters are, would put infinite mass next to 0, where the units are
+    alike, which no readings rule out (Gelman, 2006).
+
+    Examples
+    --------
+    >>> from surpyval.bayes.prior import FlatSpread
+    >>> FlatSpread().proper
+    False
+    """
+
+    def __init__(self, said: str = "") -> None:
+        super().__init__(said or "flat on the standard deviation itself")
+
+    def log_density_phi(self, phi: npt.NDArray, t: Transform) -> Any:
+        return np.asarray(t.log_jacobian(phi), dtype=float)
+
+    def describe(self, t: Transform) -> str:
+        return "flat on the standard deviation itself, from 0"
+
+    def to_dict(self) -> dict:
+        return {"prior": "FlatSpread", "said": self.said}
 
 
 class Fixed(Prior):
@@ -1560,6 +1618,14 @@ def from_model(
             f"or a Bayesian fit; got {type(model).__name__}."
         )
     maximum = getattr(model, "maximum", None)
+    if maximum in AT_A_MAXIMUM and not ordinary_maximum(model):
+        raise ValueError(
+            "The earlier fit is on the boundary of its support (an "
+            "observation holds it there: model.held_at), where its "
+            "covariance is approximate and cannot be trusted as a summary "
+            "of its data. Pass the old data instead: "
+            "prior.from_data(x_old, c_old, ...)."
+        )
     if maximum not in AT_A_MAXIMUM:
         raise ValueError(
             f"The earlier fit's maximum is {maximum!r}, not 'verified', so "
@@ -1995,6 +2061,10 @@ def prior_from_dict(d: dict) -> Any:
         return Flat(d.get("said", ""))
     if kind == "FlatAtMeans":
         return FlatAtMeans(d.get("said", ""))
+    if kind == "FlatMeanGap":
+        return FlatMeanGap(d.get("said", ""))
+    if kind == "FlatSpread":
+        return FlatSpread(d.get("said", ""))
     if kind == "Fixed":
         return Fixed(d["value"])
     if kind == "MultivariateNormal":

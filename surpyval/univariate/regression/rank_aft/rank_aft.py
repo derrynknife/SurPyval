@@ -155,6 +155,8 @@ import numpy.typing as npt
 from scipy.special import ndtr
 from scipy.stats import norm
 
+from surpyval.utils.linalg import finite_lstsq
+
 if TYPE_CHECKING:
     import pandas as pd
 
@@ -191,7 +193,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import (
     aliased_bound,
@@ -485,7 +487,7 @@ def _newton(
         try:
             step = np.linalg.solve(hess, grad)
         except np.linalg.LinAlgError:
-            step = np.linalg.lstsq(hess, grad, rcond=None)[0]
+            step = finite_lstsq(hess, grad, rcond=None)[0]
         t = 1.0
         while True:
             trial = gamma - t * step
@@ -1274,7 +1276,7 @@ class RankAFT_(FitterRepr):
             n,
             censoring=(
                 "RankAFT supports only observed (c=0) and right-censored "
-                "(c=1) data."
+                "(c=1) data. " + who_takes("inspected", "regression")
             ),
         )
         order = canonical_rows(x_a, c_a, n_a, tl_a, Z_a)

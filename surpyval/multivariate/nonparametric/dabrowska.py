@@ -65,13 +65,17 @@ from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.dataframe import fit_from_columns, float_columns
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import (
     NO_LIKELIHOOD,
     check_alpha_ci,
     check_bound_method,
 )
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 __all__ = ["Dabrowska", "BivariateNonParametric"]
 
@@ -1039,30 +1043,11 @@ class BivariateNonParametric(SerialisableMixin):
         -------
         matplotlib Axes
         """
-        import matplotlib.pyplot as plt
-
-        if ax is None:
-            _, ax = plt.subplots()
         if t1 is None:
             t1 = np.linspace(0, float(np.max(self.x[:, 0])), 101)
         if t2 is None:
             t2 = np.linspace(0, float(np.max(self.x[:, 1])), 101)
-        a, b = np.asarray(t1, float), np.asarray(t2, float)
-        Z = self.sf_grid(a, b)
-        if filled:
-            # (values outside the levels are shaded, not left blank)
-            cs = ax.contourf(a, b, Z.T, levels=levels, extend="both")
-        else:
-            cs = ax.contour(a, b, Z.T, levels=levels)
-        if filled:
-            ax.figure.colorbar(cs, ax=ax, label="joint survival")
-        else:
-            ax.clabel(cs, inline=True, fontsize=8)
-        names = self.names or ("series 0", "series 1")
-        ax.set_xlabel(str(names[0]))
-        ax.set_ylabel(str(names[1]))
-        ax.set_title(f"Joint survival ({self.estimator})")
-        return ax
+        return plot_surface(self, ax, t1, t2, levels, filled)
 
     def to_dict(self) -> dict:
         """
@@ -1111,6 +1096,36 @@ class BivariateNonParametric(SerialisableMixin):
             f"{cens[1]} in {names[1]}\n"
             f"Failure times      : {len(self.t1)} and {len(self.t2)}"
         )
+
+
+def plot_surface(
+    model: Any,
+    ax: Any,
+    t1: npt.ArrayLike,
+    t2: npt.ArrayLike,
+    levels: Any,
+    filled: bool,
+) -> Any:
+    """The contour plot of ``model.sf_grid`` over the times ``t1`` and
+    ``t2``, for each non-parametric joint survival's ``plot``."""
+    import matplotlib.pyplot as plt
+
+    if ax is None:
+        _, ax = plt.subplots()
+    a, b = np.asarray(t1, float), np.asarray(t2, float)
+    Z = model.sf_grid(a, b)
+    if filled:
+        # (values outside the levels are shaded, not left blank)
+        cs = ax.contourf(a, b, Z.T, levels=levels, extend="both")
+        ax.figure.colorbar(cs, ax=ax, label="joint survival")
+    else:
+        cs = ax.contour(a, b, Z.T, levels=levels)
+        ax.clabel(cs, inline=True, fontsize=8)
+    names = model.names or ("series 0", "series 1")
+    ax.set_xlabel(str(names[0]))
+    ax.set_ylabel(str(names[1]))
+    ax.set_title(f"Joint survival ({model.estimator})")
+    return ax
 
 
 def _points(x: npt.ArrayLike) -> npt.NDArray:
@@ -1202,7 +1217,8 @@ class Dabrowska:
     non-parametric margins handles none of the others either, but a
     copula with parametric margins (``surpyval.multivariate.Clayton.fit``
     and the other families) takes left and interval censoring and
-    truncation.
+    truncation, and :class:`~surpyval.multivariate.BivariateTurnbull`
+    takes left and interval censoring with no family chosen.
 
     References
     ----------
@@ -1237,6 +1253,7 @@ class Dabrowska:
     """
 
     @classmethod
+    @refuses_other_letters()
     def fit_from_df(
         cls,
         df: Any,
@@ -1268,6 +1285,11 @@ class Dabrowska:
         return fit_from_columns(cls, locals(), read={"x_cols": float_columns})
 
     @classmethod
+    @refuses_other_letters()
+    @refuses_surpyval_data_with(
+        "Dabrowska.fit takes one time for each row and series: give arrays "
+        "x and c of shape (rows, 2), not a SurpyvalData."
+    )
     def fit(
         cls,
         x: Any,
@@ -1377,7 +1399,9 @@ class Dabrowska:
                 "copula with parametric margins takes left and interval "
                 "censoring: surpyval.multivariate.Clayton.fit(x, c=c, "
                 "xl=xl, xr=xr, margins=[surpyval.Weibull, "
-                "surpyval.Weibull]), or another family."
+                "surpyval.Weibull]), or another family; with no family "
+                "chosen, surpyval.multivariate.BivariateTurnbull.fit(x, "
+                "c=c, xl=xl, xr=xr)."
             )
         if ((data.c == 0) & ~np.isfinite(data.x)).any():
             # (an infinite exact time was fitted as an event at infinity)

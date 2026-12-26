@@ -82,7 +82,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 # The functions ``cb`` can bound ('R' and 'F' are aliases of 'sf' and 'ff',
 # as for the single-event estimates).
@@ -583,7 +583,7 @@ class CompetingRisks(SerialisableMixin):
         return self._within_support(x, lambda q: self._f("IIF", q, event), 0.0)
 
     @keeps_query_shape
-    def cif(self, x: npt.ArrayLike, event: Any) -> npt.NDArray:
+    def cif(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
         Cumulative incidence of cause ``event`` at ``x``: the probability of
         having failed from that cause by ``x``, with the other causes still
@@ -694,8 +694,8 @@ class CompetingRisks(SerialisableMixin):
             :math:`\hat{F} \pm z\,\hat{\sigma}`, which can leave it. For
             ``sf``, ``ff`` and ``Hf`` it is the single-event ``cb``'s
             ``bound_type``, which also takes 'log', 'logit', 'arcsine',
-            'peto' and 'rothman' (see ``KaplanMeier.cb``). ('exp' and
-            'normal' until v0.30, still accepted with a warning.)
+            'peto' and 'rothman' (see ``KaplanMeier.cb``). (The names
+            'exp' and 'normal' were removed in v0.31.)
         n_boot, random_state : optional
             The number of bootstrap resamples (default 1000) and their seed
             (``None``, the default, seeds from numpy's global RNG), with
@@ -1010,6 +1010,21 @@ class CompetingRisks(SerialisableMixin):
         """The default horizon of the time lost: the largest time."""
         return float(self.x[-1])
 
+    def _refuse_weighted_rmtl(self) -> None:
+        """The refusal of the time lost for a weighted fit, by any
+        method."""
+        if self.weighted:
+            from surpyval.utils.weights import WeightedRefusal
+
+            raise WeightedRefusal(
+                "The restricted mean time lost of a model fitted with "
+                "weights w has no standard error here: its variance would "
+                "be the robust (infinitesimal jackknife) one, which needs "
+                "each unit's influence and is not built. Nor is a weighted "
+                "bootstrap. Fit without weights, or use pseudo-observations "
+                "(surpyval's pseudo_cif) for weighted inference."
+            )
+
     def _rmtl_estimate(
         self, event: Any, tau: float, who: str = "the model"
     ) -> tuple[float, float]:
@@ -1022,15 +1037,7 @@ class CompetingRisks(SerialisableMixin):
             raise ValueError(
                 f"tau must be a finite number at least 0; got {tau!r}."
             )
-        if self.weighted:
-            raise ValueError(
-                "The restricted mean time lost of a model fitted with "
-                "weights w has no standard error here: its variance would "
-                "be the robust (infinitesimal jackknife) one, which needs "
-                "each unit's influence and is not built. Fit without "
-                "weights, or use pseudo-observations (surpyval's "
-                "pseudo_cif) for weighted inference."
-            )
+        self._refuse_weighted_rmtl()
         last = float(self.x[-1])
         s_last = float(np.prod(1.0 - self.d / self.r))
         if tau > last and not _settled(self.r, self.d):
@@ -1153,6 +1160,7 @@ class CompetingRisks(SerialisableMixin):
         surpyval.rmtl_diff : compare the time lost to a cause between two
             groups.
         """
+        self._refuse_weighted_rmtl()
         method = self._check_aj_method("rmtl", method)
         if method != "bootstrap":
             refuse_unused_bootstrap_options(n_boot, random_state, method)
@@ -1625,6 +1633,10 @@ class CompetingRisks(SerialisableMixin):
         return model
 
     @classmethod
+    @refuses_arguments(
+        method="The estimate of the hazards is chosen by how "
+        "('Nelson-Aalen' or 'Kaplan-Meier')."
+    )
     @takes_unit
     @accepts_surpyval_data
     @needs_data("e")

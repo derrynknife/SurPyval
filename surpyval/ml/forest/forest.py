@@ -50,11 +50,14 @@ from surpyval.utils.dataframe import RegressionDataFrameMixin
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import flatten_query
-from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.surpyval_data import (
+    SurpyvalData,
+    refuses_surpyval_data_with,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 
 def _warn_zero_probability(
@@ -294,7 +297,16 @@ class RandomSurvivalForest(
         )
 
     @classmethod
+    @refuses_arguments(
+        penalizer="A forest has no coefficients to penalise: keep its trees "
+        "small by max_depth, min_leaf_samples and min_leaf_failures."
+    )
     @takes_unit
+    @refuses_surpyval_data_with(
+        "RandomSurvivalForest.fit takes arrays, not a SurpyvalData: pass "
+        "x=data.x, Z=data.Z, c=data.c, n=data.n and t=data.t (and "
+        "e=data.e where it holds causes)."
+    )
     def fit(
         cls,
         x: ArrayLike | None = None,

@@ -58,7 +58,7 @@ class InverseExponential_(LifeModel):
         return [a, np.exp(b)]
 
     def _linear_form(self) -> LinearForm:
-        return LinearForm("b", (("a", "inverse"),))
+        return LinearForm("b", (("a", "inverse"),), signs=(-1, -1))
 
 
 InverseExponential = InverseExponential_()

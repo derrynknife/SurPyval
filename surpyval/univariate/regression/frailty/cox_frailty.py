@@ -89,6 +89,7 @@ from ..proportional_hazards.cox_likelihood import (
     sums_directly,
 )
 from ..proportional_hazards.cox_ph import CoxPH
+from ..proportional_hazards.cox_separation import LEAVE_OUT, refused_as
 from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
@@ -97,6 +98,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._cox_curve_bounds import CoxFrailtyCurvesMixin
 from .families import LAPLACE_FAMILIES, check_family
 from .frailty_fitter import _log_rising_ratio, grouped_data
 from .frailty_model import _SharedFrailty
@@ -109,6 +111,14 @@ _ORIGIN_HINT = (
     "where a coefficient runs off, remove or coarsen the covariate that "
     "separates the events."
 )
+# The ways out of data on which a covariate separates the events, which no
+# frailty changes.
+COX_FRAILTY_WAYS = (
+    f"{LEAVE_OUT}; or keep it with CoxPH.fit(..., firth=True) or "
+    "CoxPH.fit(..., penalizer=0.1), which have no frailty, or with "
+    "WeibullFrailty.fit(..., penalizer=0.1), which has one."
+)
+AT_ANY_FRAILTY = "the partial likelihood, whatever the frailties,"
 # The search for theta, on its log: between 1e-6 (no detectable frailty;
 # the profile is then flat to rounding) and 100.
 _LOG_THETA_BOUNDS = (np.log(1e-6), np.log(100.0))
@@ -872,7 +882,10 @@ class CoxFrailtyFitter(FitterRepr):
         # fit's maximum is none of this model's.)
         maximum = reached(True)
         if p_all:
-            with collecting_warnings() as caught:
+            with (
+                collecting_warnings() as caught,
+                refused_as(COX_FRAILTY_WAYS, what=AT_ANY_FRAILTY),
+            ):
                 # (its baseline kept at the covariate means: only its
                 # coefficients are used, the same either way, and the
                 # baseline at Z = 0 is this fit's to refuse, below)
@@ -988,6 +1001,10 @@ class CoxFrailtyFitter(FitterRepr):
             log_u = np.zeros(n_groups)
             loglik = no_frailty
             cov_beta = em.beta_covariance(1e-12, beta, log_u)
+            if theta is None and maximum in PASSED_CHECKS:
+                from ._cox_laplace import warn_cox_boundary
+
+                warn_cox_boundary("gamma", n_groups)
         if em.not_converged and maximum in PASSED_CHECKS:
             maximum = "unverified"
             warn_unverified(
@@ -1139,7 +1156,7 @@ class CoxFrailtyFitter(FitterRepr):
 
 
 @names_its_missing_bounds
-class CoxFrailtyModel(_SharedFrailty):
+class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
     """
     A fitted shared gamma frailty model with a Cox baseline, returned by
     :meth:`CoxFrailtyFitter.fit`.
@@ -1446,7 +1463,7 @@ class CoxFrailtyModel(_SharedFrailty):
                     self.log_likelihood, self.log_likelihood_no_frailty
                 )
             )
-            return out
+            return out + self._edge_printout()
         out += (
             "\nFrailty variance    : profile-likelihood standard error; "
             "Wald 95% interval\n"
@@ -1457,7 +1474,7 @@ class CoxFrailtyModel(_SharedFrailty):
                 self.log_likelihood, self.log_likelihood_no_frailty
             )
         )
-        return out
+        return out + self._edge_printout()
 
     def to_dict(self) -> dict:
         """Serialise to a plain, JSON-serialisable ``dict``: the

@@ -954,7 +954,9 @@ def test_no_end_is_looked_for_where_the_likelihood_is_rounding(monkeypatch):
     tl = [4.73] * 13 + [-np.inf] * 2
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.LogNormal.fit(x, tl=tl, zi=True)
+        # (the share is given: without it these data are refused, as nothing
+        # speaks against a share of 1)
+        model = sp.LogNormal.fit(x, tl=tl, zi=True, fixed={"f0": 0.9})
     count = [0]
     neg_ll = ExtendedProblem.full_neg_ll
 
@@ -963,7 +965,7 @@ def test_no_end_is_looked_for_where_the_likelihood_is_rounding(monkeypatch):
         return neg_ll(self, theta)
 
     monkeypatch.setattr(ExtendedProblem, "full_neg_ll", counted)
-    with pytest.warns(RuntimeWarning, match="no upper end short of the edge"):
+    with pytest.warns(RuntimeWarning, match="has no upper end"):
         found = model.param_cb("sigma", method="lr", alpha_ci=0.05)
     assert found[0] == pytest.approx(0.447714, rel=1e-5)
     assert found[1] == np.inf

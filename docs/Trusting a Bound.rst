@@ -54,8 +54,8 @@ The kinds of bound
      - With few failures, skewed estimates, or a tail. It takes longer, and
        needs the data the model was fitted to.
    * - ``"bootstrap"``, ``"bca"``
-     - The model refitted to the units redrawn at random, a few hundred
-       times, and the spread of the answers.
+     - The model refitted to the units redrawn at random, 1,000 times
+       unless you ask for another number, and the spread of the answers.
      - Where there is no likelihood-ratio bound, or as a second opinion. With
        about 30 units it runs a few points under its level; ``"bca"`` is the
        better of the two there. Above 95%, ask for more refits (``n_boot=``):
@@ -85,17 +85,29 @@ this is a fault: please
 the method defines. How often such a range holds the truth is another matter,
 the method's coverage. All of this is said of a fit that reached its maximum
 (``model.maximum`` is ``"verified"`` or ``"not proven"``, or, for an offset, a
-mixture or a change point at an estimated time, ``"local maximum"``, whose
-printout says why). Where the fit itself
+mixture, a change point at an estimated time or a ``Distributional`` fit,
+``"local maximum"``, whose printout says why), and that is not held on the boundary of its support
+(``model.held_at``, for an additive hazards model). Where the fit itself
 warned, take that as a warning about its bounds too.
+
+Where the fit found no finite maximum (``model.maximum`` is
+``"no finite maximum"``), a Wald bound has nothing to come from: it is worked
+out from how the likelihood curves at its highest point, and there is none. It
+is ``nan``, with a warning that says what to use instead. For a regression in
+which one group had no failures, the bounds of the group's own coefficient and
+curves are ``nan``, and those of the rest are the bounds of the fit without
+that group. (A few models cannot tell the two apart, and give ``nan`` for all.)
 
 *Is it the maximum?* For the common models that is proven, not only checked,
 and ``model.maximum`` is ``"verified"``: ``model.maximum_gap`` is the most by
 which the log-likelihood of any other parameter values can be above the fit's,
-and it is at most 0.000001. Each estimate is then within 0.0014 standard errors
+and it is at most 0.000001 (times the mean weight, for a fit with weights
+``w``). Each estimate is then within 0.0014 standard errors
 of the best one. For the other models it is ``"not proven"``, and
 ``maximum_gap`` is ``None``. Their fits are checked where the search stopped (a
-zero gradient, and a log-likelihood that curves down in every direction), which
+zero gradient, and a log-likelihood that curves down in every direction; for a
+parametric regression also that no more than 0.000001 is left to gain there, or
+the rounding of the log-likelihood with tens of millions of rows), which
 cannot rule out a better fit far away. :doc:`Parametric Estimation` lists which
 are which, under "Proof of the maximum".
 
@@ -209,8 +221,11 @@ likelihood-ratio bound is the end of it.
        ``method="lr"`` where the model offers it.
    * - *No finite maximum* (when the model was fitted)
      - The fit ran off without settling: the data do not determine this model.
-       ``model.maximum`` says so. Some of its bounds are refused.
-     - Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
+       (Data proven to do so are refused with an error that begins the same
+       way, and there is no model.)
+       ``model.maximum`` says so. Its Wald bounds are ``nan``, but for those
+       that do not depend on what ran off, and some others are refused.
+     - Do not use a bootstrap bound here. A likelihood-ratio bound,
        where it is offered, can still say which values the data rule out. Or
        fit a simpler model: hold a parameter (``fixed=``), drop the offset or
        the covariate that ran off, or use the family the warning names.
@@ -391,6 +406,11 @@ These are the shortfalls known today, and the exceptions to what is said under
 **The number can be short, or meaningless.** Each of these gives a warning when
 it can matter, unless its entry says otherwise:
 
+- *A mixture at a lower peak* (``MixtureModel``). Its likelihood has several
+  peaks, and the bounds are those of the one that the fit is at, with no
+  warning where another fits the lives much better. They can be far too wide
+  then. ``model.plot()`` shows it: the line runs past a bend or a step of the
+  points. It is less common with more lives, and not unknown with 200.
 - *Truncated data* (``tl=``, ``tr=``). The data can also allow a simpler model
   that the family only tends to (a Pareto for a ``Weibull``, say), and the
   values it adds can lie far from the estimate, or in a second piece of the
@@ -403,30 +423,32 @@ it can matter, unless its entry says otherwise:
   taken with an offset, a limited-failure proportion or zero inflation: compare
   those bounds with ``method="bootstrap"`` (#2100).
   A regression's region can also run along a long, narrow ridge, where a
-  coefficient and the baseline run off together, or have a second one that the
-  search does not see from the first. A bound on a quantile, on the survival
-  (``cb`` on ``sf``, ``ff`` or ``Hf``), or on the baseline's shape (a
-  ``Weibull``'s ``beta``, a ``LogNormal``'s ``sigma``), of a proportional
-  hazards or proportional odds regression, or of an accelerated failure time one
-  on a log-time baseline, is therefore looked at again in coordinates in which
-  such a ridge is straight. On 143 random truncated fits, 1,707 of 1,714 such
-  ends of bounds on a quantile were right, 0 and infinity included; six of the
-  others had a warning, and one was 0.11% out (#2043). On 100 others, 796 of
-  800 ends of bounds on the survival were right, and the rest had a warning.
-  That covers the ``Exponential``, ``Rayleigh``, ``Weibull``,
-  ``Gumbel``, ``LogNormal``, ``Normal``, ``Logistic`` and ``LogLogistic``
-  baselines. A ``LogNormalPH``, ``NormalPH`` or ``LogisticPH`` can also tend to
-  a hazard that starts at a threshold, just before the first failure, and the
-  likelihood can then grow without limit. The region has no end that means
-  anything there: the bound is the one near the estimate, with a warning.
-  A bound on ``hf`` or ``df`` can still be short. These regressions compare it
-  with the region as it looks in those coordinates, and warn where the region is
-  seen to go on past it: on 149 random fits, 96 of the 99 calls with a short
-  bound had a warning. Another bound of a regression on truncated data
-  (``mean_cb``, ``rmst_cb``, a coefficient, along a covariate path, a ``Gamma``
-  baseline) can stop short along such a ridge, often with no warning. Compare
-  these with ``method="bootstrap"``, or use ``quantile_cb`` or the survival
-  instead, where it matters.
+  coefficient and the baseline run off together, or have further parts that the
+  search does not see from the first. A bound on a quantile, of ``cb`` on any
+  function, or on the baseline's shape (a ``Weibull``'s ``beta``, a
+  ``LogNormal``'s ``sigma``), of a proportional hazards or proportional odds
+  regression, or of an accelerated failure time one on a log-time baseline, is
+  therefore looked at again in coordinates in which such a ridge is straight.
+  With one or two covariates, a far more thorough look past 1,140 such ends, on
+  55 random truncated fits, found one that was short, and that one had a warning
+  (#2043).
+  With three covariates or more the region can have dozens of parts. On 26
+  random fits with three to five, none of 237 ends without a warning was short by
+  more than 0.1%, and five of the 86 with one were. A look can still miss a part,
+  though, and such a bound can take minutes. It warns where a look finds the
+  likelihood to be higher than at the estimates, which are then of a lower peak:
+  fit again from the ``init=`` that it names.
+  All this covers the ``Exponential``, ``Rayleigh``, ``Weibull``, ``Gumbel``,
+  ``LogNormal``, ``Normal``, ``Logistic`` and ``LogLogistic`` baselines. A
+  ``LogNormalPH``, ``NormalPH`` or ``LogisticPH`` can also tend to a hazard that
+  starts at a threshold, just before the first failure, and the likelihood can
+  then grow without limit. The region has no end that means anything there: the
+  bound is the one near the estimate, with a warning.
+  Another bound of a regression on truncated data (``mean_cb``, ``rmst_cb``, a
+  coefficient, along a covariate path, a ``Gamma`` baseline) can stop short along
+  such a ridge, often with no warning. Compare these with
+  ``method="bootstrap"``, or use ``quantile_cb`` or ``cb`` instead, where it
+  matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007

@@ -402,16 +402,23 @@ def test_issue_1946_a_shared_aliased_coefficient_is_refused_by_name(
         model.param_cb("healthy -> ill: z1")
 
 
-def test_a_move_the_data_do_not_support_has_no_finite_maximum():
+def test_a_move_the_data_do_not_support_has_an_intensity_of_0():
     """Every death is seen after an 'ill' visit, so the direct move from
-    'healthy' to 'dead' has its maximum at an intensity of 0."""
+    'healthy' to 'dead' has its maximum at an intensity of 0: the end of its
+    range, where the likelihood is that of the model without the move."""
     x = [0, 1, 2, 0, 1, 2, 3, 0, 2, 3, 0, 1]
     s = ["healthy", "ill", "dead", "healthy", "healthy", "ill", "dead"]
     s += ["healthy", "ill", "dead", "healthy", "healthy"]
     i = [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4]
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.warns(UserWarning, match="is 0, the end of its range"):
         model = PanelMultiState.fit(x, s, i, transitions=ILLNESS)
-    assert model.maximum == "no finite maximum"
+    assert model.maximum == "not proven"
+    left = [m for m in ILLNESS if m != ("healthy", "dead")]
+    without = PanelMultiState.fit(x, s, i, transitions=left)
+    at = model.parameter_names.index("healthy -> dead: intensity")
+    assert model.params[at] == 0.0
+    assert np.delete(model.params, at) == pytest.approx(without.params)
+    assert model.neg_ll() == pytest.approx(without.neg_ll(), abs=1e-9)
 
 
 # -- refusals -----------------------------------------------------------------

@@ -70,9 +70,68 @@ def test_mcf_normal_bounds_are_estimate_plus_minus_z_se():
     t = np.array([5.0])
     k = np.searchsorted(model.x, 5.0, side="right") - 1
     se = np.sqrt(model.var[k])
-    lower, upper = model.mcf_cb(t, bound_type="plain")[0]
+    lower, upper = model.mcf_cb(t, bound_type="plain", variance="robust")[0]
     assert lower == pytest.approx(model.mcf_hat[k] - 1.959964 * se)
     assert upper == pytest.approx(model.mcf_hat[k] + 1.959964 * se)
+
+
+def test_mcf_default_bounds_are_jackknife_with_t_on_its_count():
+    """Every item watched to the same end: the jackknife variance is
+    ``n / (n - 1)`` times the Lawless-Nadeau one, and Bell and
+    McCaffrey's count (``df_jackknife``), a number of the risk sets
+    alone, is ``n - 1`` exactly, whatever the events: the bounds take
+    Student's t on 5 degrees of freedom."""
+    from scipy.stats import t as student
+
+    rng = np.random.default_rng(1233)
+    x, i, c = [], [], []
+    for item in range(6):
+        times = np.sort(rng.uniform(0, 10, rng.poisson(4)))
+        x += [*times, 10.0]
+        i += [item] * (times.size + 1)
+        c += [0] * times.size + [1]
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    assert model.n_items == 6 and model.lone_from is None
+    np.testing.assert_allclose(model.var_jackknife, model.var * 6 / 5)
+    # (1, unread, before the first event, where the bounds are [0, 0])
+    counted = model.x >= model.x[np.flatnonzero(model.d > 0)[0]]
+    np.testing.assert_allclose(model.df_jackknife[counted], 5.0)
+    np.testing.assert_allclose(model.df_jackknife[~counted], 1.0)
+    k = np.searchsorted(model.x, 5.0, side="right") - 1
+    q = student.ppf(0.975, 5)
+    se = np.sqrt(model.var_jackknife[k])
+    lower, upper = model.mcf_cb([5.0], bound_type="plain")[0]
+    assert lower == pytest.approx(model.mcf_hat[k] - q * se)
+    assert upper == pytest.approx(model.mcf_hat[k] + q * se)
+    # z with the jackknife variance, asked for
+    lower, upper = model.mcf_cb([5.0], bound_type="plain", dist="z")[0]
+    assert upper == pytest.approx(model.mcf_hat[k] + 1.959964 * se)
+    # kept by to_dict, and a dict without it reads as robust
+    again = type(model).from_dict(model.to_dict())
+    np.testing.assert_allclose(again.mcf_cb([5.0]), model.mcf_cb([5.0]))
+    old = model.to_dict()
+    for key in ("var_jackknife", "df_jackknife", "n_items"):
+        old.pop(key, None)
+    older = type(model).from_dict(old)
+    np.testing.assert_allclose(
+        older.mcf_cb([5.0]), model.mcf_cb([5.0], variance="robust")
+    )
+    with pytest.raises(ValueError, match="variance='robust'"):
+        older.mcf_cb([5.0], variance="jackknife")
+
+
+def test_a_model_from_counts_keeps_its_own_variance_and_z():
+    model = NonParametricCounting.from_xrd([1.0, 2.0], [3, 3], [1, 2])
+    assert model.var_jackknife is None
+    np.testing.assert_allclose(
+        model.mcf_cb([1.5]), model.mcf_cb([1.5], variance="robust")
+    )
+    with pytest.raises(ValueError, match="per-item data"):
+        model.mcf_cb([1.5], variance="jackknife")
+    with pytest.raises(ValueError, match="method='bootstrap'"):
+        NonParametricCounting.fit(
+            [1, 3, 5, 2, 4, 5], i=[1, 1, 1, 2, 2, 2], c=[0, 0, 1, 0, 0, 1]
+        ).mcf_cb([3.0], method="bootstrap", variance="robust")
 
 
 def test_mcf_variance_is_robust_to_heterogeneous_items():
@@ -185,3 +244,136 @@ def test_666_fitted_mcf_repr_says_what_it_is():
     assert "object at" not in text
     assert "Mean cumulative function" in text
     assert "2 items: 3 events at 3 unique times" in text
+
+
+def _long_stretch(seed, n=10, k=2, rate=0.4):
+    """``n`` items watched to 10 and ``k`` of them on to 50."""
+    rng = np.random.default_rng(seed)
+    x, i, c = [], [], []
+    for item in range(n):
+        end = 50.0 if item < k else 10.0
+        events = np.sort(rng.uniform(0, end, rng.poisson(rate * end)))
+        x += [*events, end]
+        i += [item] * (events.size + 1)
+        c += [0] * events.size + [1]
+    return x, i, c
+
+
+def test_the_count_is_bell_and_mccaffrey_s_from_the_risk_sets():
+    """Two stretches, all ``n`` items to 10 and ``k`` of them on to 50:
+    with ``A`` and ``B`` the sums of the MCF's steps over ``(Y - 1)^2`` in
+    each, the count is ``(A (n - 1) + B (k - 1))^2 / (A^2 (n - 1) + 2 A B
+    (k - 1) + B^2 (k - 1))``, whatever the items' own counts."""
+    x, i, c = _long_stretch(1240, n=10, k=3)
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    step = np.diff(np.r_[0.0, model.mcf_hat])
+    for t in (5.0, 12.0, 30.0, 49.0):
+        A = np.sum(step[model.x <= min(t, 10)]) / 9**2
+        B = np.sum(step[(model.x > 10) & (model.x <= t)]) / 2**2
+        want = (9 * A + 2 * B) ** 2 / (9 * A**2 + 4 * A * B + 2 * B**2)
+        j = np.searchsorted(model.x, t, side="right") - 1
+        assert model.df_jackknife[j] == pytest.approx(want, rel=1e-12)
+
+
+def _dense_count(model, windows, n):
+    """``tr(Omega)^2 / tr(Omega^2)`` with ``Omega`` built item by item."""
+    out = np.full(model.x.size, np.nan)
+    omega = np.zeros((n, n))
+    for j, s in enumerate(model.x):
+        risk = np.array([any(a < s <= b for a, b in w) for w in windows])
+        Y = risk.sum()
+        if model.d[j] > 0:
+            if Y < 2:
+                break
+            P = np.diag(risk.astype(float)) - np.outer(risk, risk) / Y
+            omega += model.d[j] / model.r[j] / (Y - 1) ** 2 * P
+        if np.trace(omega) > 0:
+            out[j] = max(np.trace(omega) ** 2 / np.trace(omega @ omega), 1)
+    return out
+
+
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("seed", range(4))
+def test_the_count_carries_the_overlaps_with_late_entry_and_windows(
+    seed, late
+):
+    """Items entering late (one window each: a sweep over the entries and
+    exits), or watched in windows with gaps: the count takes the items at
+    risk at both of two events, as the dense ``tr(Omega)^2 /
+    tr(Omega^2)`` does, item by item; 1, unread, where there is none."""
+    rng = np.random.default_rng(1250 + seed)
+    n = 8 if not late else 30
+    x, i, windows = [], [], {}
+    for item in range(n):
+        # (half from 0 to past 20, half in one or two windows anywhere)
+        cuts = np.sort(rng.uniform(0, 50, 2 * int(rng.integers(1, 3))))
+        if item < n // 2:
+            cuts = np.array([0.0, rng.uniform(20, 50)])
+        elif late:
+            cuts = np.sort(rng.uniform(0, 50, 2))
+        windows[item] = [
+            (float(cuts[2 * j]), float(cuts[2 * j + 1]))
+            for j in range(cuts.size // 2)
+        ]
+        for a, b in windows[item]:
+            events = np.sort(rng.uniform(a, b, rng.poisson(0.4 * (b - a))))
+            if seed % 2:
+                events = np.ceil(events)
+                events = events[(events > a) & (events <= b)]
+            x += list(events)
+            i += [item] * events.size
+    model = NonParametricCounting.fit(x, i=i, windows=windows)
+    want = _dense_count(model, list(windows.values()), n)
+    known = np.isfinite(want)
+    assert known.any()
+    np.testing.assert_allclose(model.df_jackknife[known], want[known], 1e-12)
+    np.testing.assert_array_equal(model.df_jackknife[~known], 1.0)
+
+
+def test_the_bounds_end_where_one_item_alone_is_watched():
+    """From the first event at which one item alone is at risk its events
+    tell nothing of how the items differ: every bound is NaN from there
+    on, with one warning; variance='robust' keeps reda's numbers with a
+    warning of its own; the bootstrap's are NaN too."""
+    x, i, c = _long_stretch(1241, n=10, k=1)
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    assert 10 < model.lone_from < 50
+    late = model.lone_from + 1.0
+    with pytest.warns(UserWarning, match="one item alone") as said:
+        bounds = model.mcf_cb([5.0, late])
+    assert len([w for w in said if "one item alone" in str(w.message)]) == 1
+    assert np.all(np.isfinite(bounds[0])) and np.all(np.isnan(bounds[1]))
+    with pytest.warns(UserWarning, match="one item alone"):
+        assert np.isnan(model.mcf_cb([late], bound_type="plain")).all()
+    with pytest.warns(UserWarning, match="too narrow"):
+        robust = model.mcf_cb([late], variance="robust")
+    assert np.all(np.isfinite(robust))
+    with pytest.warns(UserWarning, match="one item alone"):
+        boot = model.mcf_cb(
+            [late], method="bootstrap", n_boot=50, random_state=1
+        )
+    assert np.isnan(boot).all()
+    # kept by to_dict
+    again = type(model).from_dict(model.to_dict())
+    assert again.lone_from == model.lone_from
+    np.testing.assert_allclose(again.df_jackknife, model.df_jackknife)
+    # two watched to the end: no cut
+    x, i, c = _long_stretch(1241, n=10, k=2)
+    assert NonParametricCounting.fit(x, i=i, c=c).lone_from is None
+
+
+def test_linear_bounds_end_where_the_line_to_the_lone_event_starts():
+    """Joined linearly, the bounds between the last time before the lone
+    event and the lone event would be drawn towards its bounds, which the
+    rule calls unknown: NaN from just after that time."""
+    x = [2, 4, 8, 10, 3, 6, 10, 1, 5, 7, 20, 30]
+    i = [1] * 4 + [2] * 3 + [3] * 5
+    c = [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    assert model.lone_from == 20
+    with pytest.warns(UserWarning, match="joined linearly, from just after"):
+        linear = model.mcf_cb([9.5, 10.0, 10.5, 19.99, 20.0], interp="linear")
+    assert np.isfinite(linear[:2]).all() and np.isnan(linear[2:]).all()
+    with pytest.warns(UserWarning, match="one item alone"):
+        step = model.mcf_cb([19.99, 20.0])
+    assert np.isfinite(step[0]).all() and np.isnan(step[1]).all()

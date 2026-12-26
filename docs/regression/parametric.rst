@@ -28,10 +28,11 @@ and column names or a formula) returns a
 whose ``params`` are the distribution parameters followed by the
 covariate coefficients.
 
-**A continuous baseline.** The families take a continuous distribution, and
-refuse a discrete one (``Geometric``, ``DiscreteWeibull``, ``Poisson``). For
-lives counted in whole periods, use :doc:`../Discrete-Time Hazard Regression`,
-or give each failure at count :math:`k` as the interval from :math:`k - 1` to
+**A continuous baseline.** AFT, AH and the accelerated life models take a
+continuous distribution, and refuse a discrete one (``Geometric``,
+``DiscreteWeibull``, ``Poisson``); PH and PO take either
+(``PH(DiscreteWeibull)``). For lives counted in whole periods you can also use
+:doc:`../Discrete-Time Hazard Regression`, or give each failure at count :math:`k` as the interval from :math:`k - 1` to
 :math:`k` (``c = 2``) with a continuous baseline.
 
 **Signs.** In PH, AFT and AH a positive coefficient shortens life; in PO
@@ -128,7 +129,10 @@ Logistic), so such data, negative times and all, are fitted from there; and
 it is after 0 for a protective row on a baseline whose hazard starts at 0. The
 fit keeps every observed point inside the support; a fit that ends against
 that limit (:math:`H = 0` at an observation) warns, as one held at a
-threshold would, and its standard errors are approximate. Predictions outside
+threshold would, and its standard errors are approximate. ``model.held_at`` is
+the time of the observation that holds it there (``None`` for a fit inside its
+support), and the printout says so; a competing-risks or multi-state model has
+them by cause or transition. Predictions outside
 the support are ``nan``, with a warning.
 
 A life is observed at its failure, at its last sighting and at an inspection.
@@ -148,9 +152,8 @@ Usually there is nothing to do about it. The estimates are at a peak of the
 likelihood, and the standard errors and the Wald bounds describe that peak.
 The line says only that the likelihood is higher somewhere else, at
 parameters that describe nothing real. ``model.maximum`` is then
-``"local maximum"``. (A fit on the boundary of its support is at no peak, and
-stays ``"unverified"``; where its likelihood has no highest point either, the
-warning of the fit says so.)
+``"local maximum"``. (A fit held on the boundary of its support can print the
+line too: it is then the highest point near it that the data allow.)
 
 With few units (30 or fewer, say), look at the baseline all the same. Now and
 then the peak itself puts almost all of the baseline's failures at the last
@@ -196,6 +199,13 @@ on a Weibull, ``{'sigma': value}`` on a LogNormal, Normal, Gumbel or
 Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
 Gompertz, ``{'beta': value}`` on a LogLogistic), or fit a proportional hazards model, whose covariates cannot
 account for a failure where the baseline's hazard is 0.
+
+A baseline on the whole line (a Normal, Gumbel, GumbelLEV or Logistic) can
+also run off below the data where every unit has an entry time: only the
+hazard from there on is in the likelihood, and it comes as near as one likes
+to a constant. A fit no higher than that of ``ExponentialAH``, whose baseline
+is a constant hazard, is on its way there. It says so in a warning, and its
+``maximum`` is ``"no finite maximum"``: use ``ExponentialAH``.
 
 Likelihood-ratio bounds are offered on an Exponential baseline
 (``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull (``WeibullAH``)
@@ -485,3 +495,9 @@ serialisation methods.
 
 .. autoclass:: surpyval.univariate.regression.parametric_regression_model.ParametricRegressionModel
     :members:
+
+``model.at(Z)`` binds one row of covariates and gives that unit's life as a plain
+life model:
+
+.. autoclass:: surpyval.LifeAtCovariates
+    :members: sf, ff, df, hf, qf, random, mean, rmst, cb, quantile_cb

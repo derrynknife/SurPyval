@@ -71,6 +71,9 @@ MAX_MOVES = 10_000
 _NEGLIGIBLE = 1e-14
 # The first cell is integrated on cells halving towards 0, this many.
 _LEVELS = 30
+# A cumulative hazard past the largest float, as a number: no one is left by
+# then, and (unlike inf) it is 0 times 0 in the survival of another state.
+_MOST = 1e300
 _GL_X, _GL_W = np.polynomial.legendre.leggauss(8)
 _X = 0.5 * (_GL_X + 1.0)
 _W = 0.5 * _GL_W
@@ -164,7 +167,7 @@ class Model:
         ``u``."""
         H = _checked(self.cumhaz, u, False)
         with np.errstate(over="ignore"):
-            return np.exp(-np.clip(H, self.least, None) @ self._from)
+            return np.exp(-np.clip(H, self.least, _MOST) @ self._from)
 
     def _parts(self, u: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         """The densities ``(len(u), T)`` and survivals ``(len(u), K)`` at
@@ -193,12 +196,38 @@ class Model:
         dIb = np.empty((n, t_count))
         dJ = np.empty((n, self.k))
         dKb = np.empty((n, self.k))
-        dF[1:] = np.einsum("q,cqt->ct", w, f)
-        dIb[1:] = np.einsum("q,cqt->ct", wb, f)
+        lost = self._lost(
+            h * np.arange(1, n + 1), np.einsum("q,cqt->ct", w, f)
+        )
+        dF[1:] = np.einsum("q,cqt->ct", w, f) + lost
+        dIb[1:] = np.einsum("q,cqt->ct", wb, f) + 0.5 * h * lost
         dJ[1:] = np.einsum("q,cqk->ck", w, S)
         dKb[1:] = np.einsum("q,cqk->ck", wb, S)
         dF[0], dIb[0], dJ[0], dKb[0] = self._first(h, h)
         return Weights(h=h, dF=dF, dIb=dIb, dJ=dJ, dKb=dKb)
+
+    def _lost(self, edges: npt.NDArray, found: npt.NDArray) -> npt.NDArray:
+        """The moves in each cell between ``edges`` that the quadrature did
+        not see, ``(cells, T)``: the moves out of a state are its survival's
+        drop over the cell, so what ``found`` (the quadrature's) is short of
+        it, shared as the cell's cumulative hazards. It is rounding where the
+        hazard is smooth, and every move of a hazard that leaps between two
+        nodes. (An additive hazard, of either sign, has no such share.)"""
+        if self.least < 0 or len(edges) < 2:
+            return np.zeros_like(found)
+        H = np.clip(_checked(self.cumhaz, edges, False), 0.0, _MOST)
+        with np.errstate(over="ignore"):
+            S = np.exp(-(H @ self._from))
+        step = np.diff(H, axis=0)
+        out = step @ self._from
+        with np.errstate(invalid="ignore", divide="ignore"):
+            share = np.where(
+                out[:, self.frm] > 0, step / out[:, self.frm], 0.0
+            )
+        short = -np.diff(S, axis=0) - found @ self._from
+        # (below this it is the rounding of the sums)
+        short = np.where(np.abs(short) > 1e-13, short, 0.0)
+        return np.asarray(share * short[:, self.frm])
 
     def _first(self, length: float, end: float) -> tuple:
         """The integrals over ``(0, length]`` (the distances measured to
@@ -211,14 +240,16 @@ class Model:
         f, S = self._parts(u)
         w = (span[:, None] * _W[None, :]).ravel()
         wb = w * (end - u)
-        dF = w @ f
-        dIb = wb @ f
+        cells = (w[:, None] * f).reshape(_LEVELS, _X.size, -1).sum(axis=1)
+        lost = self._lost(np.r_[lo[-1], hi[::-1]], cells[::-1])[::-1]
+        dF = w @ f + np.sum(lost, axis=0)
+        dIb = wb @ f + (end - 0.5 * (lo + hi)) @ lost
         dJ = w @ S
         dKb = wb @ S
         # (0, eps]: the share of each transition by its cumulative hazard
         eps = float(lo[-1])
         H = _checked(self.cumhaz, np.array([eps]), False)[0]
-        H = np.clip(H, self.least, None)
+        H = np.clip(H, self.least, _MOST)
         Hg = H @ self._from
         Hf = Hg[self.frm]
         with np.errstate(invalid="ignore", divide="ignore"):

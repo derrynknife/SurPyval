@@ -20,8 +20,10 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
+    held_entry,
     maximum_entry,
     restored_gap,
+    restored_held,
     restored_maximum,
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
@@ -36,10 +38,12 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     warn_outside_unit_interval,
 )
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.wald_maximum import taking_the_limit
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._accelerated_analysis import AcceleratedLifeAnalysisMixin
 from ._concordance import ConcordanceMixin
+from ._count_life import check_saved_on_counts, is_discrete
 from ._covariate_link import CovariateLink
 from ._inference import InferenceMixin
 from ._partial_effects import PartialEffectsMixin
@@ -52,6 +56,7 @@ from ._prediction import (
     ph_model_named,
     times_at_probability,
 )
+from ._ran_off import at_its_limit, failures_at, rows_that_stay
 from ._tvc_evaluation import TVCEvaluationMixin
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -358,10 +363,11 @@ class ParametricRegressionModel(
     formula: str | None = None
     _model_spec: Any = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
-    #: ``"not proven"`` (a zero gradient and a positive-definite Hessian),
-    #: ``"unverified"`` or ``"no finite maximum"``, the last two as the
-    #: fit's warnings say (principles 12 and 13);
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven, by
+    #: ``maximum_gap``), ``"not proven"`` (a zero gradient and a
+    #: positive-definite Hessian), ``"unverified"`` or ``"no finite
+    #: maximum"``, the last two as the fit's warnings say (principles 12 and
+    #: 13);
     #: ``"local maximum"`` for an additive hazards fit that is one, on a
     #: likelihood that is unbounded as the baseline concentrates at the
     #: last failure (``additive_hazards._ridge``), and for a fit to
@@ -369,10 +375,21 @@ class ParametricRegressionModel(
     #: (``_second_peak``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
+    #: Whether ``maximum`` is ``"local maximum"`` because the likelihood of
+    #: the data has no highest point (``no_maximum.state_of_checks``): some
+    #: ``Distributional`` fits.
+    _no_highest_point: bool = False
     #: The most the log-likelihood can be below its maximum, over every
-    #: parameter value, where that is proven (at most 1e-6); ``None``
-    #: where it is not.
+    #: parameter value, where that is proven (at most 1e-6, or 1e-6 times
+    #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
+    #: as given); ``None`` where it is not.
     maximum_gap: "float | None" = None
+    #: The time of the observation that holds an additive hazards fit on the
+    #: boundary of its support, where the hazard or its integral is 0 there;
+    #: ``None`` for a fit inside it, and for every other family's. The
+    #: answer is then no stationary point, whatever ``maximum`` says of it,
+    #: and the standard errors are approximate (the fit warns so).
+    held_at: "float | None" = None
     #: Whether the model was fitted to time-varying covariates
     #: (``fit_tvc``, ``fit_tvc_timeline``), one data row per interval.
     is_tvc: bool = False
@@ -432,6 +449,11 @@ class ParametricRegressionModel(
     #: every one ``nan`` (missing); which a bootstrap's ``param_cb``
     #: reads (#1684); empty otherwise.
     _runaway: dict = {}
+    #: The names of those parameters, for the Wald bounds that do not
+    #: depend on them (``_ran_off``); empty where the fit does not say.
+    _ran_off: frozenset = frozenset()
+    #: What the warning of a fit with no finite maximum advised.
+    _no_maximum_said: str | None = None
     #: Whether the model was fitted with weights ``w``: its covariance is
     #: the robust (sandwich) one, its bootstrap bounds resample the units
     #: with their weights, and the likelihood-ratio bounds and the
@@ -568,6 +590,9 @@ class ParametricRegressionModel(
             # would take it for the baseline at Z = 0.
             out["center"] = np.asarray(self.center, dtype=float).tolist()
         serialise_covariate_meta(self, out)
+        if is_discrete(self.distribution):
+            # Fitted by the probability of each count (#2236)
+            out["counts_likelihood"] = True
 
         # Store the parameter covariance so the restored model can produce
         # confidence bounds without the original data: from the fit when
@@ -591,6 +616,7 @@ class ParametricRegressionModel(
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
+        out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
         # having no data, could not otherwise compute.
@@ -652,6 +678,9 @@ class ParametricRegressionModel(
         to_dict, to_json, from_json
         """
         import surpyval
+        from surpyval.univariate.parametric.parametric import (
+            resolve_distribution,
+        )
         from surpyval.univariate.parametric.parametric_fitter import (
             OptimisedFitMixin,
             ParametricFitter,
@@ -663,7 +692,10 @@ class ParametricRegressionModel(
                 "model dict"
             )
         kind = model_dict["kind"]
-        dist = getattr(surpyval, model_dict["distribution"], None)
+        name = model_dict["distribution"]
+        dist = getattr(surpyval, name, None)
+        if str(name).startswith("Discretize("):
+            dist = resolve_distribution(name)
         spline = model_dict.get("spline_baseline")
         if spline is not None:
             from .royston_parmar_regression import SplineBaseline
@@ -675,6 +707,7 @@ class ParametricRegressionModel(
             raise ValueError(
                 "Unknown distribution {!r}".format(model_dict["distribution"])
             )
+        check_saved_on_counts(dist, kind, model_dict)
 
         params = np.array(model_dict["params"], dtype=float)
         k_dist = int(model_dict["k_dist"])
@@ -861,6 +894,7 @@ class ParametricRegressionModel(
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out.maximum_gap = restored_gap(model_dict)
+        out.held_at = restored_held(model_dict)
         out._restore_penalty(model_dict)
         # Dicts written before "ic_n" existed carry no sample size, and
         # bic() / aic_c() then say they need the data.
@@ -1360,7 +1394,18 @@ class ParametricRegressionModel(
                 else "MLE"
             ),
         )
-        if self.maximum == "local maximum" and not self._is_additive():
+        if self._no_highest_point:
+            out += (
+                "\nMaximum             : local. The likelihood has no "
+                "highest point for this data:"
+                "\n                      it rises without limit as the "
+                "spread falls to 0 at the"
+                "\n                      covariates of a few failures. These "
+                "are the usual"
+                "\n                      estimates, and nothing is wrong with "
+                "your data."
+            )
+        elif self.maximum == "local maximum" and not self._is_additive():
             out += (
                 "\nMaximum             : local. From another start the "
                 "likelihood is higher"
@@ -1374,6 +1419,14 @@ class ParametricRegressionModel(
                 "hazards. These are the"
                 "\n                      sensible estimates, and nothing is "
                 "wrong with your data."
+            )
+        if self.held_at is not None:
+            out += (
+                "\nBoundary            : on the boundary of the model's "
+                "support, held by the"
+                "\n                      observation at x = "
+                f"{self.held_at:.4g}. The standard errors are"
+                "\n                      approximate."
             )
         data_line = self._data_repr()
         if data_line:
@@ -1529,7 +1582,7 @@ class ParametricRegressionModel(
                 with np.errstate(divide="ignore"):
                     own = fn(x, centre, *self._eval_params())
                 out = np.where(rounded, own, out)
-            outside = self._outside_support(x, Z, ~below, stacklevel=5)
+            outside = self._outside_support(x, Z, ~below)
             if outside is not None:
                 out = np.where(outside, np.nan, out)
         if np.any(below):
@@ -1543,7 +1596,6 @@ class ParametricRegressionModel(
         x: npt.ArrayLike,
         Z: npt.NDArray,
         valid: Any = True,
-        stacklevel: int = 4,
     ) -> npt.NDArray | None:
         """The queried points outside an additive model's support, warned
         of once, or None where there are none (#376, #828).
@@ -1566,7 +1618,7 @@ class ParametricRegressionModel(
         outside &= ~self._rounded_below_0(x, Z)
         if not outside.any():
             return None
-        self._warn_negative_hazard(int(outside.sum()), h.size, stacklevel + 1)
+        self._warn_negative_hazard(int(outside.sum()), h.size)
         return outside
 
     def _rounded_below_0(
@@ -1618,9 +1670,7 @@ class ParametricRegressionModel(
 
         return read
 
-    def _warn_negative_hazard(
-        self, count: int, size: int, stacklevel: int
-    ) -> None:
+    def _warn_negative_hazard(self, count: int, size: int) -> None:
         warnings.warn(
             "The additive hazard h_0(x) + beta'Z or its integral H(x | Z) "
             "is negative at {} of the {} queried points: they are outside "
@@ -1634,7 +1684,7 @@ class ParametricRegressionModel(
                 count, size, ph_model_named(self.distribution)
             ),
             RuntimeWarning,
-            stacklevel=stacklevel,
+            stacklevel=caller_stacklevel(),
         )
 
     @keeps_query_shape
@@ -2008,7 +2058,7 @@ class ParametricRegressionModel(
         if self._is_additive():
             finite = np.isfinite(out)
             beyond = self._outside_support(
-                np.where(finite, out, 0.0), rows, finite, stacklevel=5
+                np.where(finite, out, 0.0), rows, finite
             )
             if beyond is not None:
                 out = np.where(beyond, np.nan, out)
@@ -2071,6 +2121,9 @@ class ParametricRegressionModel(
             for j in np.flatnonzero(known):
                 dist_params = self.model._dist_params_at(rows[j], params)
                 out[j] = float(dist.mean(*(float(v) for v in dist_params)))
+        elif is_discrete(self.distribution):
+            rows_c = np.asarray(self._centred(rows[known]), dtype=float)
+            out[known] = self._mean_at(rows_c, self._eval_params())
         else:
             from .tvc_schedule import StepSchedule
 
@@ -2153,6 +2206,78 @@ class ParametricRegressionModel(
         from ._global_test import parametric_likelihood_ratio_test
 
         return parametric_likelihood_ratio_test(self)
+
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``), from the fit's record of
+        it: ``_ran_off`` has the argument. None where the fit has no record,
+        or found a shape, an offset or a life model's parameter running off,
+        with which everything moves; nor for an additive hazard, whose
+        predictor is not a unit's place in its lifetime."""
+        names = list(self.parameter_names)
+        param = name == "param_cb" and given.get("Z") is None
+        if param and given["name"] in self._held():
+            return True
+        off = {names.index(k) for k in self._ran_off if k in names}
+        coefficients = [i for i in off if i >= self.k_dist]
+        if not coefficients or len(off) == len(names) or self._is_additive():
+            return False
+        if not param and given.get("Z") is None:
+            # (covariates given as a schedule)
+            return False
+        columns = self._columns_of(coefficients)
+        data = self._rows_fitted()
+        if not at_its_limit(self, columns, data):
+            return False
+        if len(coefficients) == len(off) and np.any(
+            failures_at(columns, data["Z"], data["c"]) != 0
+        ):
+            # The baseline is that of Z = 0, where nobody failed, so it ran
+            # off too, and the fit did not say which of its parameters
+            return False
+        with taking_the_limit():
+            limit = self._limit_state()
+        if limit is None or not np.all(np.isfinite(limit[2])):
+            return False
+        if param:
+            return (
+                given["name"] in names and given["name"] not in self._ran_off
+            )
+        rows = covariate_rows(
+            self._prepare_Z(given["Z"]), self._n_covariates()
+        )
+        return rows_that_stay(rows, columns, data["Z"], data["c"])
+
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound, where this fit has it."""
+        from ._bootstrap import bound_method
+
+        if self._restored or getattr(self, "data", None) is None:
+            return ""
+        try:
+            self._refuse_weighted_method("lr")
+            bound_method(self, name, "lr", bca=True)
+        except ValueError:
+            return ""
+        return "method='lr'"
+
+    def _rows_fitted(self) -> Any:
+        """The rows of the fit for :func:`_ran_off.at_its_limit`, or ``None``
+        where it cannot judge them: a model without its data, covariates that
+        change over a unit's life, or units only known of if they failed by
+        an age."""
+        data = getattr(self, "data", None)
+        if data is None or self.is_tvc or getattr(data, "Z", None) is None:
+            return None
+        t = np.asarray(data.t, dtype=float)
+        if np.any(np.isfinite(t[:, 1])):
+            return None
+        return {k: getattr(data, k) for k in "xZcn"} | {"tl": t[:, 0]}
+
+    def _columns_of(self, coefficients: list[int]) -> set[int]:
+        """The columns of ``Z`` that the coefficients at these places in
+        ``params`` multiply."""
+        return {i - self.k_dist for i in coefficients}
 
     def _wald_tested(self) -> list[int]:
         """The positions in ``params`` that :attr:`p_values` tests against
@@ -2543,6 +2668,14 @@ class ParametricRegressionModel(
         (array([ 4.6 , 11.26]), array([3.8415, 3.8415]))
         """
         check_alpha_ci(alpha_ci)
+        if on == "quantile" and is_discrete(self.distribution):
+            raise ValueError(
+                "bound_check does not take a quantile on a discrete "
+                f"baseline ({self.distribution.name}): it moves in steps, so "
+                "it cannot be held at a value. A bound k on it is read from "
+                "the bounds on ff: check those with bound_check(k, on='ff', "
+                "Z=...)."
+            )
         from surpyval.univariate.parametric._bound_check import bound_check
 
         return bound_check(
@@ -2746,6 +2879,9 @@ class ParametricRegressionModel(
         "penalty",
         "weighted",
         "effective_n",
+        "maximum_gap",
+        "_no_highest_point",
+        "held_at",
         "_restored",
     )
 

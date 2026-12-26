@@ -183,8 +183,11 @@ def test_bounds_mean_and_rmst_are_the_regressions(rossi):
     with pytest.raises(ValueError, match="rmst"):
         cox.at([1, 3]).mean()
     odds = sp.ProportionalOdds.fit(x, Z, c=rossi["censored"].values)
-    with pytest.raises(ValueError, match="param_cb"):
-        odds.at([1, 3]).cb(t)
+    # (bounds by resampling)
+    draws = {"n_boot": 100, "random_state": 1}
+    assert_allclose(
+        odds.at([1, 3]).cb(t, **draws), odds.cb(t, [1, 3], **draws)
+    )
 
 
 def test_stratified_cox_and_dataframe_rows(rossi):
@@ -220,3 +223,113 @@ def test_at_a_with_params_model(rossi):
     assert_allclose(life.sf(t), model.with_params(draw).sf(t, [1, 3]))
     with pytest.raises(ValueError, match="built from parameters.*fit"):
         life.cb(t)
+
+
+# -- the restricted mean of a step baseline --------------------------------
+
+
+def _inspected(rng, n=60):
+    """Lives with a covariate, seen exactly and at inspections 2 apart,
+    some still running at the last."""
+    Z = rng.binomial(1, 0.5, (n, 1)).astype(float)
+    x = 10 * rng.weibull(1.5, n) * np.exp(-0.5 * Z[:, 0])
+    left = 2 * np.floor(x / 2)
+    c = np.where(left >= 14, 1, 2)
+    return np.column_stack([left, np.where(c == 1, left, left + 2)]), Z, c
+
+
+def _step_models():
+    rng = np.random.default_rng(5)
+    pairs, Zi, ci = _inspected(rng)
+    Z = rng.normal(size=(40, 2)).round(1)
+    x = (8 * rng.weibull(1.5, 40)).round(1) + 0.1
+    c = np.r_[np.zeros(39), 1]
+    return {
+        "CoxPH": (sp.CoxPH.fit(x, Z, c=c), Z),
+        "ProportionalOdds": (sp.ProportionalOdds.fit(x, Z, c=c), Z),
+        "CoxPH NPMLE": (sp.CoxPH.fit(pairs, Zi, c=ci), Zi),
+        "IntervalCoxPH": (sp.IntervalCoxPH.fit(pairs, Zi, c=ci), Zi),
+    }
+
+
+@pytest.fixture(scope="module")
+def step_models():
+    return _step_models()
+
+
+@pytest.mark.parametrize(
+    "name", ["CoxPH", "ProportionalOdds", "CoxPH NPMLE", "IntervalCoxPH"]
+)
+def test_a_step_curves_restricted_mean_is_its_area(step_models, name):
+    # mean() said to use it, and these models did not have it
+    model, Z = step_models[name]
+    with pytest.raises(ValueError, match=r"no mean life.*rmst\(tau\)"):
+        model.at(Z[0]).mean()
+    # The area by the curve's value within each step, not at its edge
+    for tau in (0.0, 1.3, 7.0, None):
+        got = model.rmst(tau, Z[:3])
+        end = got["tau"]
+        inside = [t for t in np.unique(model.x) if 0 < t < end]
+        edges = np.r_[0.0, inside, end]
+        middle = (edges[1:] + edges[:-1]) / 2
+        area = model.sf(middle, Z[:3], grid=True) @ np.diff(edges)
+        assert_allclose(got["rmst"], area, rtol=1e-12)
+        one = model.at(Z[1]).rmst(tau)
+        assert one == {"rmst": pytest.approx(got["rmst"][1]), "tau": end}
+        assert type(one["rmst"]) is float
+    assert model.rmst(None, Z[0])["tau"] == end
+    # Past the last age the curve reaches, where it is above 0
+    with pytest.raises(ValueError, match=r"past the last age.*WeibullPH"):
+        model.rmst(end + 1, Z[:3])
+    for bad in (-1.0, np.nan, np.inf, [1.0, 2.0]):
+        with pytest.raises(ValueError, match="one non-negative finite"):
+            model.rmst(bad, Z[0])
+    assert np.isnan(model.rmst(5.0, np.nan * Z[0])["rmst"])
+    # (a model saved keeps the last age that its data reach)
+    again = type(model).from_dict(model.to_dict())
+    assert again.rmst(None, Z[0]) == model.rmst(None, Z[0])
+
+
+def test_the_restricted_mean_with_no_effect_is_the_nelson_aalens():
+    x, c = [2.0, 3, 3, 5, 8, 9, 9, 12], [0, 0, 1, 0, 0, 1, 0, 1]
+    model = sp.CoxPH.fit(x, np.zeros((8, 1)), c=c, tie_method="breslow")
+    curve = sp.NelsonAalen.fit(x, c=c)
+    for tau in (4.0, 9.0, 12.0):
+        want = curve.mean(tau)
+        assert_allclose(model.rmst(tau, [0.0])["rmst"], want, rtol=1e-12)
+
+
+def test_the_restricted_mean_in_a_stratum(rossi):
+    x, Z = rossi["week"].values, rossi[["prio"]].values
+    race = rossi["race"].values
+    model = sp.CoxPH.fit(x, Z, c=rossi["censored"].values, strata=race)
+    with pytest.raises(ValueError, match="pass stratum"):
+        model.rmst(20, [2.0])
+    for k in (0, 1):
+        weeks = np.arange(20)  # (a man is arrested at the end of a week)
+        want = np.sum(model.sf(weeks, [2.0], stratum=k))
+        got = model.at([2.0], stratum=k).rmst(20)["rmst"]
+        assert_allclose(got, want, rtol=1e-12)
+
+
+def test_the_restricted_mean_of_right_truncated_lives_ends_there():
+    # Every unit is in the data because it failed by 16
+    rng = np.random.default_rng(2)
+    x, Z = 10 * rng.weibull(1.5, 80), rng.normal(size=(80, 1))
+    seen = x < 16
+    tr = np.full(seen.sum(), 16.0)
+    with pytest.warns(UserWarning):
+        model = sp.CoxPH.fit(x[seen], Z[seen], tr=tr)
+    assert model.rmst(None, [0.0])["tau"] == 16
+    with pytest.raises(ValueError, match="past the last age.*16: the area"):
+        model.rmst(17, [0.0])
+
+
+def test_a_model_without_one_is_not_told_to_use_it(rossi):
+    x, Z = rossi["week"].values, rossi[["fin"]].values
+    life = sp.AdditiveHazards.fit(x, Z, c=rossi["censored"].values).at([1])
+    with pytest.raises(ValueError, match=r"no mean life.*qf\(0\.5\)\.$"):
+        life.mean()
+    # A bound the regression lacks is refused as the regression does
+    with pytest.raises(ValueError, match="mean_cb is not available.*Use"):
+        life._call("mean_cb", 1.0)

@@ -58,6 +58,7 @@ is the population mean ``mu`` as above. The random-effects design
 between-unit covariance of the path parameters *given* the stress.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -65,7 +66,12 @@ import numpy.typing as npt
 from scipy.linalg import cho_factor, cho_solve
 from scipy.optimize import minimize
 
-from surpyval.utils.linalg import psd_floor, psd_precision
+from surpyval.univariate.parametric.fitters import (
+    OPTIMUM_GTOL,
+    is_local_minimum,
+    numerical_derivatives,
+)
+from surpyval.utils.linalg import finite_lstsq, psd_floor, psd_precision
 
 _LARGE = 1e30
 
@@ -151,6 +157,7 @@ def reml_estimate(
     sigma2_init: float,
     a_mat_list: "list[npt.NDArray] | None" = None,
     diagnostics: "dict | None" = None,
+    check: bool = True,
 ) -> tuple[npt.NDArray, npt.NDArray, float, bool]:
     """
     REML fit of ``y_i ~ N(A_i gamma, X_i Sigma X_i' + sigma^2 I)``.
@@ -175,12 +182,17 @@ def reml_estimate(
         If given, ``diagnostics["on_boundary"]`` is set to whether the
         estimate of ``Sigma`` is on the boundary of the positive
         semi-definite cone (singular; see :func:`_on_boundary`).
+    check : bool, optional
+        Whether to check that the answer is a maximum, the default, and go
+        on with the search where it is not. A step of an iteration that
+        takes more of them can do without.
 
     Returns
     -------
     (gamma, Sigma, sigma2, converged)
         ``gamma`` is the population mean ``mu`` when ``a_mat_list`` is
-        not given.
+        not given; ``converged`` says whether the answer is a maximum of
+        the likelihood (:func:`_at_the_top`).
 
     Notes
     -----
@@ -197,6 +209,7 @@ def reml_estimate(
         sigma2_init,
         a_mat_list,
         diagnostics=diagnostics,
+        check=check,
     )
     return gamma, covariance, sigma2, converged
 
@@ -281,6 +294,7 @@ def reml_estimate_woodbury(
     a_mat_list: "list[npt.NDArray]",
     reml: bool = True,
     diagnostics: "dict | None" = None,
+    check: bool = True,
 ) -> tuple[npt.NDArray, npt.NDArray, float, bool, float]:
     """
     :func:`reml_estimate` evaluated through the Woodbury identity: the same
@@ -309,7 +323,7 @@ def reml_estimate_woodbury(
     # OLS fit of the fixed effects first. Otherwise y' V^-1 y and the GLS
     # terms are huge and nearly cancel, and the round-off swamps the
     # finite-difference gradient.
-    beta0, *_ = np.linalg.lstsq(
+    beta0, *_ = finite_lstsq(
         np.vstack(a_scaled), np.concatenate(y_list), rcond=None
     )
     summary = _unit_summaries(
@@ -332,34 +346,50 @@ def reml_estimate_woodbury(
 
     z0 = _z_from_init(cov_init, sigma2_init, p)
     # the objective is smooth in z, so a quasi-Newton search converges in a
-    # few hundred evaluations; Nelder-Mead polishes when it does not
-    # the log-likelihood (and its gradient) grows with the number of
-    # measurements, so the gradient tolerance does too
-    result = minimize(
-        objective,
-        z0,
-        method="BFGS",
-        jac="3-point",
-        options={"gtol": 1e-6 * summary["n"]},
-    )
-    # status 2 is BFGS's "precision loss": the finite-difference gradient
-    # is at its noise floor, i.e. the optimum to numerical accuracy
-    converged = bool(result.success or result.status == 2)
-    if not converged:
-        polish = minimize(
+    # few hundred evaluations; the log-likelihood (and its gradient) grows
+    # with the number of measurements, so the gradient tolerance does too
+    bfgs = {
+        "method": "BFGS",
+        "jac": "3-point",
+        "options": {"gtol": 1e-6 * summary["n"]},
+    }
+    result = minimize(objective, z0, **bfgs)
+
+    def at_the_top(z: npt.NDArray) -> bool:
+        return _at_the_top(
             objective,
-            result.x if result.fun < _LARGE else z0,
-            method="Nelder-Mead",
-            options={
+            z,
+            summary["n"],
+            lambda: _on_boundary(z, summary, p, reml),
+        )
+
+    # whatever the search says of itself: it can stop short and report
+    # success, or stop at the top on a "precision loss". Where the answer is
+    # not a maximum it goes on from there, and then by Nelder-Mead.
+    # (Without ``check`` the search's word is taken, and its "precision
+    # loss" for the top: status 2.)
+    if check:
+        converged = at_the_top(result.x)
+    else:
+        converged = bool(result.success or result.status == 2)
+    if not converged:
+        begin = result.x if result.fun < _LARGE else z0
+        simplex = {
+            "method": "Nelder-Mead",
+            "options": {
                 "maxiter": 20_000,
                 "maxfev": 20_000,
                 "xatol": 1e-9,
                 "fatol": 1e-12 * max(abs(float(result.fun)), 1.0),
             },
-        )
-        if polish.fun <= result.fun:
-            result = polish
-            converged = bool(polish.success)
+        }
+        for how in (bfgs, simplex):
+            polish = minimize(objective, begin, **how)
+            if polish.fun <= result.fun:
+                result, begin = polish, polish.x
+                converged = at_the_top(result.x) if check else polish.success
+            if converged:
+                break
     objective_value, gamma, covariance, sigma2 = _reml_pieces_woodbury(
         result.x, summary, p, reml
     )
@@ -373,6 +403,35 @@ def reml_estimate_woodbury(
         objective_value += float(np.sum(np.log(a_scale)))
     gamma = (gamma + beta0) / a_scale
     return gamma, covariance, sigma2, converged, objective_value
+
+
+def _at_the_top(
+    objective: "Callable[[npt.NDArray], float]",
+    z: npt.NDArray,
+    n: float,
+    on_boundary: "Callable[[], bool]",
+) -> bool:
+    """Whether the search's answer ``z`` is a maximum of the (RE)ML
+    likelihood of ``n`` measurements, by the fits' shared check
+    (``is_local_minimum``): a zero gradient, and a log-likelihood that
+    curves down. Where the between-unit covariance is on the boundary of its
+    space (:func:`_on_boundary`) it is level towards the boundary, which
+    ``z`` only approaches, and so need only not curve up."""
+    if not np.all(np.isfinite(z)):
+        return False
+    with np.errstate(all="ignore"):
+        jac, hess = numerical_derivatives(objective, z)
+        if is_local_minimum(objective, jac, hess, z, obj_scale=n):
+            return True
+        size = np.maximum(np.abs(z), 1.0)
+        if not np.max(np.abs(jac(z) * size)) < OPTIMUM_GTOL * n:
+            return False
+        H = np.asarray(hess(z)) * np.outer(size, size) / n
+        return bool(
+            np.all(np.isfinite(H))
+            and np.linalg.eigvalsh(0.5 * (H + H.T))[0] > -OPTIMUM_GTOL
+            and on_boundary()
+        )
 
 
 def _on_boundary(z: npt.NDArray, summary: dict, p: int, reml: bool) -> bool:
@@ -785,22 +844,26 @@ def reml_estimate_nonlinear(
 
         # Step 3: linear REML step on the pseudo-data, warm-started from
         # the current variance components.
-        gamma_new, cov_new, sigma2_new, inner_ok = reml_estimate(
-            w_list,
-            jac_list,
-            covariance,
-            sigma2,
-            a_mat_list=None if d_mat_list is None else a_list,
-            diagnostics=diagnostics,
-        )
-
+        # Where that no longer moves the estimates it is taken again and its
+        # answer checked, and the iteration ends if the two are the same.
         prev = np.concatenate([gamma, covariance.ravel(), [sigma2]])
-        curr = np.concatenate([gamma_new, cov_new.ravel(), [sigma2_new]])
-        scale = np.maximum(np.abs(prev), np.abs(curr)) + 1e-12
-        rel_change = float(np.max(np.abs(curr - prev) / scale))
-
+        for check in (False, True):
+            gamma_new, cov_new, sigma2_new, inner_ok = reml_estimate(
+                w_list,
+                jac_list,
+                covariance,
+                sigma2,
+                a_mat_list=None if d_mat_list is None else a_list,
+                diagnostics=diagnostics,
+                check=check,
+            )
+            curr = np.concatenate([gamma_new, cov_new.ravel(), [sigma2_new]])
+            scale = np.maximum(np.abs(prev), np.abs(curr)) + 1e-12
+            settled = float(np.max(np.abs(curr - prev) / scale)) < tol
+            if not settled:
+                break
         gamma, covariance, sigma2 = gamma_new, cov_new, sigma2_new
-        if rel_change < tol:
+        if settled:
             converged = bool(inner_ok)
             break
 

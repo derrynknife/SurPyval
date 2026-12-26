@@ -138,14 +138,26 @@ failure. Every one is looked at for the best, which the warning names
 and the deviances are measured from. The laws of both limits that the
 level allows, the generalised gammas and the asymmetric Laplaces, are
 searched on their own too, about each such peak, and a bound on ``mu``,
-on a function or on a quantile is taken out to them where they go
-further than the members do.
+on ``sigma``, on a function or on a quantile is taken out to them where
+they go further than the members do. With ``Q`` held, whatever it is, the family
+tends to the symmetric one of these laws (``a = b``) as ``P`` runs to
+infinity: where the level allows it, it allows every ``Q``, and both
+ends of ``Q``'s bound are infinite.
 
 Covariates
 ----------
 
 ``AFT(GeneralizedF)`` puts covariates on ``mu`` (flexsurv's covariates on
 ``genf``), and ``Distributional(GeneralizedF)`` on any parameter.
+
+Without ``init=`` and ``fixed=``, ``PH``, ``PO`` and ``AFT`` of a
+``GeneralizedF`` search from the same regressions of ``GeneralizedGamma``
+and ``LogLogistic``, which it contains, and are never less likely than
+either by more than 1e-6 in log-likelihood. They are slow all the same:
+seconds on 20 to 80 units, but minutes where the likelihood rises to an
+edge of the family, or with ``center=False`` and covariates far from 0,
+against about a second for the generalised gamma. Fit that one first, and
+compare the two.
 
 What it does not do
 -------------------

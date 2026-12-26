@@ -93,11 +93,13 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.linalg import finite_pinv, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
@@ -121,6 +123,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
@@ -130,12 +133,14 @@ from .._aliasing import (
     expand,
     warn_aliased,
 )
+from .._baseline_runoff import curve_rows
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import (
     LOG_MAX,
     baseline_at_origin_error,
     covariate_center,
 )
+from .._no_maximum import PENALISE_IT
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -143,6 +148,9 @@ from .._prediction import (
     step_quantiles,
     unique_rows,
 )
+from .._ran_off import at_its_limit
+from .._resampled_curves import ResampledCurvesMixin
+from .._step_mean import StepRestrictedMeanMixin
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
 from ..kinds import PROPORTIONAL_ODDS
 from ..life_at import (
@@ -150,6 +158,11 @@ from ..life_at import (
     checked_params,
     draws_by_quantile,
     rebuilt,
+)
+from ..proportional_hazards.cox_separation import (
+    LEAVE_OUT,
+    refuse_if_separated,
+    unpenalised,
 )
 from ..regression_data import (
     LinearPredictorMixin,
@@ -252,9 +265,11 @@ class _POLikelihood:
         w = np.bincount(self.K, -aq * q, m + 1)[1:]
         # -d2l/du dgamma = -g * (U B), B the per-K sums of a q (1-p) Z.
         w_b = aq * (1.0 - p)
-        B = np.column_stack(
-            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T]
-        )
+        # (no column at all where every covariate is aliased)
+        B = np.reshape(
+            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T],
+            (self.Zt.shape[1], m + 1),
+        ).T
         N_ug = -g[:, None] * _rev_cumsum(B)[1:]
         N_gg = -(self.Zt * (apq * (1.0 - p))[:, None]).T @ self.Zt
         return {
@@ -354,7 +369,8 @@ def _inner(
             with np.errstate(divide="ignore", invalid="ignore"):
                 em = np.log(lik.d / denom)
             step = np.where(denom > 0, em, grad / lik.d)
-            lam2 = float(np.max(np.abs(grad) / lik.d)) ** 2
+            # (no decrement: far out, the gradient is past squaring)
+            lam2 = np.inf
             newton = False
         else:
             newton = True
@@ -505,7 +521,7 @@ def _po_aliased(
     :func:`~..proportional_hazards.cox_ph._cox_aliased`."""
     Zc = Z - covariate_center(Z, n)
     gram = (Zc * n[:, None]).T @ Zc
-    aliased = aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    aliased = aliased_columns(gram, Z, constant_columns(Z))
     return aliased, n_events * np.diag(gram) / n.sum()
 
 
@@ -533,9 +549,11 @@ def _baseline_at_origin(
 
 @names_its_missing_bounds
 class ProportionalOddsModel(
+    ResampledCurvesMixin,
     ParameterBoundsMixin,
     PenalisedModelMixin,
     AtCovariatesMixin,
+    StepRestrictedMeanMixin,
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
     LinearPredictorMixin,
@@ -881,14 +899,69 @@ class ProportionalOddsModel(
         # which the baseline counts at each time.
         return float(np.sum(self.d))
 
+    def likelihood_ratio_test(self) -> dict:
+        """
+        The global likelihood-ratio test of the model: do the covariates,
+        taken together, explain anything? It compares the fit with the one
+        in which every coefficient is 0, the baseline odds alone,
+        re-estimated on the same rows: twice the gain in the log-likelihood
+        is chi-squared on as many degrees of freedom as there are estimated
+        coefficients when none has an effect (the baseline profiled out;
+        Murphy and van der Vaart 2000).
+
+        Returns
+        -------
+        dict
+            ``{"statistic", "df", "p_value", "log_likelihood",
+            "log_likelihood_null"}``.
+
+        Raises
+        ------
+        ValueError
+            For a model that does not keep its data (restored from a dict,
+            or built with :meth:`with_params`), a penalised fit, or one with
+            no estimated coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import ProportionalOdds
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static()
+        >>> x, c = df["week"].values, 1 - df["arrest"].values
+        >>> model = ProportionalOdds.fit(x, df[["fin", "age", "prio"]], c=c)
+        >>> res = model.likelihood_ratio_test()
+        >>> round(res["statistic"], 2), res["df"]
+        (27.23, 3)
+        """
+        from .._global_test import lr_test_result
+        from .._penalised import refuse_lr_test
+
+        refuse_lr_test(self)
+        data = self._fit_data
+        if data is None:
+            raise ValueError(
+                "likelihood_ratio_test fits the model without covariates to "
+                "the data, which a model restored from a dict, or built with "
+                "with_params, does not keep. Call it on the fitted model."
+            )
+        x, c, n, tl = (data[k] for k in ("x", "c", "n", "tl"))
+        lik = _POLikelihood(x, c, n, tl, np.zeros((x.size, 0)))
+        with np.errstate(all="ignore"):
+            _, null = _inner(lik, np.zeros(0), lik.start(x, n, tl), 1e-12)
+        return lr_test_result(
+            self.log_likelihood, float(null["value"]), int(self._ic_k())
+        )
+
     # -- inference -------------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of the coefficients: the inverse of the
         negative Hessian of the profile log-likelihood at the maximum
         (``nan`` rows and columns for an aliased coefficient)."""
         return self._require_covariance()
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The coefficients' standard errors, from :meth:`covariance`.
         They were the attribute ``se`` before v0.23."""
@@ -1072,6 +1145,29 @@ class ProportionalOddsModel(
         )
         return draws_by_quantile(self, size, rows, random_state)
 
+    #: The places in ``params`` of the coefficients found running off.
+    _ran_off: frozenset = frozenset()
+
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound, where the model has its data."""
+        kept = getattr(self, "_fit_data", None) is not None
+        return "method='lr'" if kept else ""
+
+    def _wald_that_stays(self, name: str, given: dict) -> bool:
+        """Of a fit with no finite maximum, the coefficients that did not
+        run off (``utils.wald_maximum``; ``regression._ran_off`` has the
+        argument)."""
+        names = list(self.parameter_names)
+        if name != "param_cb" or not self._ran_off:
+            return False
+        if given["name"] not in names:
+            return False
+        if names.index(given["name"]) in self._ran_off:
+            return False
+        data = getattr(self, "_fit_data", None)
+        return at_its_limit(self, self._ran_off, data)
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1243,6 +1339,40 @@ class ProportionalOddsModel(
             self.covariance()
         elif method != "lr":
             self._case_bootstrap().check(n_boot, random_state)
+
+    # The hooks of the curves' bounds (_resampled_curves.py)
+    _CURVE_ALTERNATIVE = "WeibullPO.fit(x, Z), whose bounds need no refits"
+    _CURVE_NO_WALD = (
+        "the covariance of the baseline, one parameter for each event time, "
+        "is not kept with the coefficients'",
+        "method='bootstrap'",
+    )
+    _CURVE_NO_LR = (
+        "a search over the baseline, one parameter for each event time, is "
+        "not built",
+        "method='bootstrap'",
+    )
+
+    def _curve_method(self, name: str, method: Any) -> str:
+        self._refuse_if_penalised()
+        return super()._curve_method(name, method)
+
+    def _curve_refits(self) -> Any:
+        return self._case_bootstrap()
+
+    def _curve_steps(self, row: npt.NDArray) -> npt.NDArray:
+        return np.asarray(self.x, dtype=float)
+
+    def _curve_known(self, x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
+        """:meth:`sf`, ``nan`` at a time with no unit of the data at
+        risk."""
+        data = self._fit_data
+        assert data is not None
+        out = np.array(self.sf(x, rows), dtype=float)
+        out[x > np.max(data["x"])] = np.nan
+        if data["tl"] is not None:
+            out[x < np.min(data["tl"])] = np.nan
+        return out
 
     def _case_bootstrap(self) -> Any:
         """The case bootstrap's refits, kept while the coefficients are as
@@ -1622,10 +1752,18 @@ class ProportionalOdds_(FitterRepr):
         Returns
         -------
         ProportionalOddsModel
-            The fitted model. If a covariate separates the events from the
-            survivors (a level with no events, say) the likelihood has no
-            finite maximum: the fit warns "No finite maximum" and that
-            coefficient is meaningless.
+            The fitted model.
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            If a covariate, or a combination of them, separates the events
+            from the survivors (a level with no events, say): the
+            likelihood then rises for ever, and no coefficient is the best
+            one. A ``ValueError``; the message names the covariates and what
+            to do. With late entry only some such data can be told
+            beforehand, and the fit warns "No finite maximum" where a
+            coefficient has run off.
 
         Examples
         --------
@@ -1658,6 +1796,7 @@ class ProportionalOdds_(FitterRepr):
                 "of the others)",
             )
             lik = _POLikelihood(x, c, n, tl, Zc[:, kept])
+        _refuse_runoff((x, Z, c, n, tl), kept, PO_WAYS)
         gamma = np.zeros(kept.size)
         converged, n_iter = True, 0
         S = np.zeros((0, 0))
@@ -1700,6 +1839,9 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.n_iter = int(n_iter)
         model.maximum = maximum
+        if maximum == "no finite maximum":
+            off = kept[_collapsed(S, scale[kept])]
+            model._ran_off = frozenset(int(j) for j in off)
         model._fit_data = {
             "x": x,
             "c": c,
@@ -1816,6 +1958,10 @@ class ProportionalOdds_(FitterRepr):
         refuse_weights(w)
         x, c, n, tl, Z = _validate(x, Z, c, n, tl)
         p = Z.shape[1]
+        free = unpenalised(penalizer, p)
+        if free.size:
+            # The penalty does not hold these back
+            _refuse_runoff((x, Z, c, n, tl), free, PENALISE_IT)
         mean = covariate_center(Z, n)
         Zc = Z - mean
         inner_tol = min(tol, 1e-10) * 1e-2
@@ -1893,6 +2039,7 @@ class ProportionalOdds_(FitterRepr):
         }
         return model
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -1972,6 +2119,45 @@ def _placed_baseline(
     return times, g0, d, model_center
 
 
+#: The ways out of data on which a covariate separates the failures.
+PO_WAYS = (
+    f"{LEAVE_OUT}; or keep it with ProportionalOdds.fit(..., penalizer=0.1), "
+    "whose penalty keeps the coefficient finite."
+)
+
+
+def _refuse_runoff(rows: tuple, kept: npt.NDArray, ways: str) -> None:
+    """Refuse the ``rows`` ``(x, Z, c, n, tl)`` where the coefficients of
+    the columns ``kept`` are proven to run off with the baseline
+    (:mod:`.._baseline_runoff`, with its proof), as units that failed at a
+    known time or were running at one. With late entry, only where the
+    failures are level and no unit that entered before a failure and was
+    running at it lies above them."""
+    x, Z, c, n, tl = rows
+    if not kept.size:
+        return
+    times = np.unique(x[c == 0])
+    step = np.searchsorted(times, x, side="right")
+    entered = np.searchsorted(times, tl, side="right")
+    said = (n > 0) & (step > entered)
+    if np.any(entered[said] > 0):
+        step = np.ones_like(step)
+    # (any unit apart from a failure raises the likelihood here)
+    refuse_if_separated(
+        curve_rows(
+            np.where((c == 0) & said, step, 0),
+            np.where(said, step, 0),
+            Z,
+        )[0],
+        ways,
+        "kp",
+        kept,
+        what="the likelihood",
+        among="the units at risk",
+        lengthens=True,
+    )
+
+
 def _inverse_information(S: npt.NDArray) -> npt.NDArray:
     """The covariance from the profile information ``S``; the
     pseudo-inverse where the inverse has a non-positive variance (a
@@ -1985,13 +2171,21 @@ def _inverse_information(S: npt.NDArray) -> npt.NDArray:
     try:
         cov = np.linalg.inv(S)
     except np.linalg.LinAlgError:
-        cov = np.linalg.pinv(S)
+        cov = finite_pinv(S)
     if np.any(np.diag(cov) <= 0):
-        cov = np.linalg.pinv(S)
+        cov = finite_pinv(S)
     bad = ~(np.diag(cov) > 0)
     cov[bad, :] = np.nan
     cov[:, bad] = np.nan
     return cov
+
+
+def _collapsed(S: npt.NDArray, scale: npt.NDArray) -> npt.NDArray:
+    """The positions of the coefficients that have run away
+    (:func:`_check_maximum`)."""
+    d = np.diag(np.atleast_2d(S)) if S.size else np.zeros(0)
+    d0 = np.asarray(scale, dtype=float)
+    return np.flatnonzero((d0 > 0) & ~(np.nan_to_num(d, nan=0.0) > 1e-8 * d0))
 
 
 def _check_maximum(
@@ -2017,11 +2211,7 @@ def _check_maximum(
     of ``scale``, the number of events times the covariate's variance (of
     the order of the information about it, which on an ordinary fit is a
     fraction of that), is taken to have run away."""
-    d = np.diag(np.atleast_2d(S)) if S.size else np.zeros(0)
-    d0 = np.asarray(scale, dtype=float)
-    collapsed = np.flatnonzero(
-        (d0 > 0) & ~(np.nan_to_num(d, nan=0.0) > 1e-8 * d0)
-    )
+    collapsed = _collapsed(S, scale)
     if collapsed.size:
         warn_no_maximum(
             "the profile likelihood keeps increasing as coefficient(s) {} "

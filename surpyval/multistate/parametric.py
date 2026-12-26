@@ -21,6 +21,8 @@ from surpyval.multistate._base import (
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._jumps import BEFORE_ZERO, Jumps
+from surpyval.multistate._parameter_cb import TransitionParameterBounds
 from surpyval.multistate._support import (
     defined_start,
     is_additive,
@@ -37,6 +39,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -52,6 +55,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -208,6 +212,9 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
+    from surpyval.univariate.regression._count_life import (
+        refuse_on_counts,
+    )
     from surpyval.univariate.regression.regression_data import (
         DataFrameRegressionMixin,
     )
@@ -246,6 +253,13 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
             raise ValueError(
                 f"'{arg}' must be {what} (for every transition, or one per "
                 f"transition in a dict); got {fitter!r} for {pair!r}."
+            )
+        if regression:
+            refuse_on_counts(
+                getattr(fitter, "dist", None),
+                f"Multi-state regression (transition {pair!r})",
+                "its state probabilities integrate a continuous hazard. "
+                "Use a continuous baseline, such as WeibullPH.",
             )
     return out
 
@@ -311,6 +325,24 @@ def _check_left_start(x: Any, tl: Any, fitters: list) -> None:
         )
 
 
+def _refuse_truncated_counts(fitters: list, tm: TransitionMatrix) -> None:
+    """Refuse right truncation (``tr``) with a transition whose
+    distribution has its mass at instants: the likelihood of a move takes
+    a density, the hazard times the survival, which on counts is the
+    survival just before, so each move would count a factor ``1 - h`` too
+    many and the fit would be far off."""
+    for fitter, pair in zip(fitters, tm.transitions):
+        if getattr(fitter, "discrete", False) or getattr(
+            fitter, "_on_counts", False
+        ):
+            raise ValueError(
+                f"Right truncation (tr) is not fitted where a transition's "
+                f"distribution is discrete ({fitter.name}, {pair!r}). For "
+                "one transition use the distribution's own fit(x, tr=...); "
+                "otherwise use a continuous distribution."
+            )
+
+
 def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
     """``data`` with its right truncation (each row's cut-off ``tr``, the
     state ``reached`` that had to be entered by then), checked."""
@@ -363,7 +395,7 @@ def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
     return replace(data, tr=tau, reached=tm.index(reached))
 
 
-class _ParametricMultiStateBase(SerialisableMixin):
+class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
     """What the parametric multi-state models share; the subclasses set
     how a transition is fitted and how its hazard is evaluated."""
 
@@ -404,6 +436,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             from surpyval.multistate import _truncation
 
             _truncation.check(data, np.asarray(Z, dtype=float), clock)
+            _refuse_truncated_counts(fitters, data.tm)
         if data.has_intervals or truncated:
             from surpyval.multistate import _interval, _joint
 
@@ -618,7 +651,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
         rest[together] = False
         within = lik.without(rest)
         starts = [starts[h] for h in together]
-        units = _joint.coefficient_units(starts, Z)
+        units = _joint.coefficient_units(starts, Z, data.x)
 
         # Where a single time explains a transition, its distribution may
         # gather there without end, and there is no use in going after it
@@ -633,6 +666,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             return within.neg_ll(every)
 
         neg_ll = of_these
+        slope = None
         edge = None
         if any(is_additive(m) for m in starts):
 
@@ -652,6 +686,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
             what = f"The fit of {cls.__name__} to right-truncated units"
             whole = cls._truncated(lik, data, Z, fitters)
             neg_ll = whole.neg_ll
+            # (an additive hazard below 0 is taken as it is, which the
+            # way back does not: by differences)
+            slope = None if any(map(is_additive, starts)) else whole.gradient
             # (the first-passage grids planned at the starting values, and
             # again at the estimate, the search going on from there where
             # they moved)
@@ -663,6 +700,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 covariance=False,
                 central=True,
                 units=units,
+                gradient=slope,
             ).models
             again = whole.plan(starts)
             if len(again) != len(nodes) or any(
@@ -675,23 +713,24 @@ class _ParametricMultiStateBase(SerialisableMixin):
                     covariance=False,
                     central=True,
                     units=units,
+                    gradient=slope,
                 ).models
         joint = _joint.fit(
             starts,
             neg_ll,
             what,
-            polish=True,
+            float(np.sum(data.n)),
             central=True,
             units=units,
-            warn=False,
             gtol=1e-3 if gathers else 1e-5,
             edge=edge,
+            gradient=slope,
         )
         if not joint.neg_ll < _joint._BAD:
             refuse_undefined_fit(starts, names, what)
         if truncated:
             joint = _truncation.flag_boundary(
-                joint, data, cls._row_hazard(Z), _lows(fitters), neg_ll
+                joint, data, cls._row_hazard(Z), _lows(fitters), neg_ll, Z
             )
         # (a right-truncated likelihood takes seconds to follow a parameter
         # over: only where a transition's own fit ran off)
@@ -716,7 +755,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
             elif joint.on_edge:
                 warn_on_edge(what, joint.models, names)
             elif joint.maximum == "unverified":
-                _joint.warn_not_definite(what, joint.step is not None)
+                _joint.warn_not_definite(
+                    what, joint.step is not None, edge is not None
+                )
         if edge is not None:
             for h, m in zip(together, joint.models):
                 every[h] = m
@@ -1105,6 +1146,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             ]
         )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of every transition's parameter estimates, in the
@@ -1126,10 +1168,12 @@ class _ParametricMultiStateBase(SerialisableMixin):
             block_diagonal,
         )
 
-        return block_diagonal(
-            [np.atleast_2d(m.covariance()) for m in self._models()]
-        )
+        covs = [np.atleast_2d(m.covariance()) for m in self._models()]
+        out = block_diagonal(covs)
+        self._add_shared(covs, out)
+        return out
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the parameter estimates, the square
         roots of the diagonal of :meth:`covariance`."""
@@ -1161,6 +1205,17 @@ class _ParametricMultiStateBase(SerialisableMixin):
         from surpyval.utils.no_maximum import combined_gap
 
         return combined_gap(self._models())
+
+    @property
+    def held_at(self) -> dict | None:
+        """The transitions whose fit an observation holds on the boundary of
+        its support, by ``(from, to)``, each with the time of that
+        observation (its own model's ``held_at``): additive hazards ones.
+        ``None`` where none is known to be; a transition fitted together
+        with others does not say."""
+        from surpyval.utils.no_maximum import combined_held
+
+        return combined_held(zip(self.transitions.transitions, self._models()))
 
     def neg_ll(self) -> float:
         """The negative log-likelihood: the sum of the transitions' (with
@@ -1228,6 +1283,56 @@ class _ParametricMultiStateBase(SerialisableMixin):
         from: its start, or 0 for a path with a value at every time."""
         return float(path.start) if np.isfinite(path.start) else 0.0
 
+    def _ties(self) -> list:
+        """``(columns, causes, ties)`` for each state whose ways out can be
+        taken at one instant (two on counts, say): the transitions'
+        positions, and as competing risks have them. Warns, once, where
+        their discrete hazards add to more than 1."""
+        from surpyval.univariate.competing_risks._ties import (
+            describe,
+            find_ties,
+        )
+
+        if "tied" not in self._cache:
+            out = []
+            models = self._models()
+            frm = self.transitions.from_index()
+            for a in range(self.transitions.n_states):
+                columns = np.flatnonzero(frm == a)
+                if columns.size < 2 or self.clock != "forward":
+                    continue
+                causes = [describe(models[h]) for h in columns]
+                ties = find_ties(causes)
+                if ties is not None:
+                    out.append((columns, causes, ties))
+            self._cache["tied"] = out
+        return self._cache["tied"]
+
+    def _add_shared(self, covs: list, out: npt.NDArray) -> None:
+        """Put in ``out``, the transitions' covariances on its diagonal,
+        those between the ways out of a state that share instants
+        (``cross_covariance``)."""
+        from surpyval.univariate.competing_risks._ties import cross_covariance
+
+        models = self._models()
+        ends = np.concatenate([[0], np.cumsum([c.shape[0] for c in covs])])
+        for columns, causes, ties in self._ties():
+            these = [models[h] for h in columns]
+            sizes = [covs[h].shape[0] for h in columns]
+            est = self._estimates()
+            for a, b, between in cross_covariance(
+                ties,
+                these,
+                causes,
+                [covs[h] for h in columns],
+                [est[ends[h] : ends[h] + n] for h, n in zip(columns, sizes)],
+                lambda j, v: these[j].with_params(v),
+            ):
+                rows = slice(ends[columns[a]], ends[columns[a] + 1])
+                cols = slice(ends[columns[b]], ends[columns[b] + 1])
+                out[rows, cols] = between
+                out[cols, rows] = between.T
+
     def _cumhaz(self, models: list, z: npt.NDArray) -> Any:
         """The transitions' cumulative hazards at ``t`` (their hazards
         with ``rate``), as :func:`_forward.plan` takes them; ``z`` a row
@@ -1236,11 +1341,20 @@ class _ParametricMultiStateBase(SerialisableMixin):
         is refused."""
         signed = not _tvc.is_path(z) and any(is_additive(m) for m in models)
 
+        jumps = None
+        if self.clock == "forward" and not _tvc.is_path(z):
+            tm = self.transitions
+            jumps = Jumps.of(
+                models, tm.from_index(), tm.to_index(), tm.n_states
+            )
+
         def at_row(t: npt.NDArray, rate: bool) -> npt.NDArray:
             out = np.empty((t.size, len(models)))
             with np.errstate(all="ignore"):
                 for h, m in enumerate(models):
-                    if is_additive(m):
+                    if jumps is not None and h in jumps.pure:
+                        out[:, h] = 0.0
+                    elif is_additive(m):
                         rows = np.repeat(z[None, :], t.size, axis=0)
                         out[:, h] = signed_hazard(m, t, rows, rate)
                     else:
@@ -1257,11 +1371,27 @@ class _ParametricMultiStateBase(SerialisableMixin):
             self.transitions.transition_names(),
             reset=self.clock == "reset",
             signed=signed,
+            jumps=jumps,
         )
+
+    def _before_zero(self) -> float:
+        """The default start where the earliest entry is 0: just before it,
+        where some unit has no entry time (it was there before any move)
+        and a transition has a mass at 0, else 0 (units entered at 0 are
+        seen only after the moves at it)."""
+        if self.clock != "forward" or np.all(np.isfinite(self._data.tl)):
+            return 0.0
+        tm = self.transitions
+        jumps = Jumps.of(
+            self._models(), tm.from_index(), tm.to_index(), tm.n_states
+        )
+        if jumps is None or not jumps.at_zero():
+            return 0.0
+        return BEFORE_ZERO
 
     def _start(self, s: float | None) -> float:
         if s is None:
-            return self.start
+            return self._before_zero() if self.start == 0 else self.start
         s = float(s)
         if not np.isfinite(s):
             raise ValueError(
@@ -1287,9 +1417,8 @@ class _ParametricMultiStateBase(SerialisableMixin):
             )
         key = ("p0", s)
         if key not in self._cache:
-            first = (
-                float(self._t[0]) if s == self.start and self._t.size else None
-            )
+            default = s in (self.start, self._start(None))
+            first = float(self._t[0]) if default and self._t.size else None
             self._cache[key] = _core.at_risk_distribution(
                 self._data, s, first
             )[0]
@@ -1301,6 +1430,11 @@ class _ParametricMultiStateBase(SerialisableMixin):
         span = self.last - self.start
         return float(span) if span > 0 else 1.0
 
+    #: The accuracy of the product integral's grid (``_forward.plan``); a
+    #: Bayesian fit's solver, which averages over draws, takes a coarser.
+    _grid_tol: float = _forward.DEFAULT_TOL
+    _grid_floor: float = 0.0
+
     def _grid(self, z: npt.NDArray, s: float, times: npt.NDArray) -> Any:
         """The plan of the product integral of :math:`P(s, t \\mid z)`
         at the unique ``times``."""
@@ -1308,6 +1442,8 @@ class _ParametricMultiStateBase(SerialisableMixin):
         if key not in self._cache:
             tm = self.transitions
             breaks = self._breaks()
+            if not _tvc.is_path(z):
+                self._ties()
             if _tvc.is_path(z) and times.size:
                 # (grid nodes where the path jumps or bends)
                 breaks += _tvc.path_breaks(z, s, float(np.max(times)))
@@ -1319,7 +1455,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 tm.from_index(),
                 tm.to_index(),
                 tm.n_states,
+                self._grid_tol,
                 breaks=breaks,
+                floor=self._grid_floor,
             )
         return self._cache[key]
 
@@ -1389,9 +1527,33 @@ class _ParametricMultiStateBase(SerialisableMixin):
             tm.n_states,
         )
 
+    def _refuse_counts_on_reset(self) -> None:
+        """Refuse a prediction on the reset clock with a transition on
+        counts: its solver integrates the hazard over the time in a state,
+        and a distribution on counts has none between two of them, so no
+        unit would arrive anywhere."""
+        counted = [
+            name
+            for name, m in zip(
+                self.transitions.transition_names(), self._models()
+            )
+            if getattr(getattr(m, "dist", None), "_on_counts", False)
+        ]
+        if counted:
+            raise ValueError(
+                "Predictions with clock='reset' are not available where a "
+                f"transition's distribution is on counts ({counted[0]}): the "
+                "solver integrates a continuous hazard over the time in a "
+                "state. Fit with clock='forward' (the same model where "
+                "every transition leaves the state units start in), use "
+                "DiscreteTimeMultiState for transitions on counts, or a "
+                "continuous distribution."
+            )
+
     def _reset_step(self, z: npt.NDArray) -> float:
         """The grid step of the semi-Markov solution for covariates ``z``,
         set by the fitted model (and kept for its bounds)."""
+        self._refuse_counts_on_reset()
         key = ("step", self._zkey(z))
         if key not in self._cache:
             self._cache[key] = _semimarkov.step(
@@ -1505,6 +1667,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
         added = [
             (m, n) for m, n in zip(self._models(), names) if is_additive(m)
         ]
+        if not added:
+            self._warn_no_value(count, size)
+            return
         named = " and ".join(repr(n) for _, n in added)
         later = (
             ""
@@ -1521,6 +1686,37 @@ class _ParametricMultiStateBase(SerialisableMixin):
             "fit a proportional hazards model"
             f"{ph_model_named(added[0][0].distribution)}, which has no such "
             "limit.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _warn_no_value(self, count: int, size: int) -> None:
+        """The warning that the prediction is ``nan`` at ``count`` of the
+        ``size`` times with no additive hazard to be outside the support
+        of: a hazard goes from almost 0 to past the largest float between
+        two instants, and no grid of times can follow it."""
+        from surpyval.utils.warnings import caller_stacklevel
+
+        names = [
+            repr(n)
+            for m, n in zip(
+                self._models(), self.transitions.transition_names()
+            )
+            if getattr(m, "maximum", None) == "no finite maximum"
+        ]
+        which = (
+            f" The fit of {' and '.join(names)} has no finite maximum: "
+            "its warning says what to do."
+            if names
+            else ""
+        )
+        warnings.warn(
+            f"The prediction could not be worked out at {count} of the "
+            f"{size} queried times, and is nan there: the hazard of a "
+            "transition goes from almost 0 to past the largest number a "
+            f"float holds within an instant.{which} Query earlier times, or "
+            "fit that transition with a distribution of fewer parameters, "
+            "such as the Exponential.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -1728,6 +1924,22 @@ class ParametricMultiState(_ParametricMultiStateBase):
     its elements) over the span of the data, and in proportion beyond
     it. The bounds on the state occupation probabilities come
     from the delta method over every transition's parameters.
+
+    A transition whose distribution has masses (on counts, such as
+    ``Geometric`` or ``Poisson``, a mass at 0 or an exact time) moves at
+    those instants with its discrete hazard :math:`h`. At one instant a
+    unit makes at most one move: :math:`P` is multiplied there by
+    :math:`I + dA`, :math:`dA` the matrix of the discrete hazards, so the
+    hazards out of one state add, as in competing risks and in
+    :class:`~surpyval.multistate.DiscreteTimeMultiState` (where they add to
+    more than 1, every unit in the state leaves, in proportion to them).
+    The continuous hazards act between the instants. A prediction is over
+    :math:`(s, t]`: from a given ``s``, 0 included, the moves at ``s`` are
+    done. Without ``s``, a move at time 0 (a Poisson count of 0, a mass at
+    0) is in it where some unit of the data has no entry time, as in
+    competing risks, and not where every unit entered at 0 or later, whose
+    fit is of what comes after. Predictions with ``clock="reset"`` are not
+    available for a transition on counts.
 
     A move found only at an inspection (``x`` as ``[xl, xr]``) is
     interval censored: the likelihood integrates over its unknown time
@@ -2136,6 +2348,13 @@ class ParametricMultiState(_ParametricMultiStateBase):
         default the earliest entry); with ``clock="reset"``, for a unit
         that entered ``a`` at ``s``. NaN before ``s``.
 
+        A given ``s``, 0 included, is a unit in its state at ``s``, the
+        moves of that instant done: :math:`P(s, t)` is over :math:`(s, t]`.
+        Without ``s`` a unit is as the data's units are: just before 0
+        where some unit has no entry time (``tl``), so that a mass at 0
+        (a Poisson, a zero-inflated distribution) is in it, as in competing
+        risks, and at the earliest entry where every unit has one.
+
         Examples
         --------
         >>> from surpyval import Exponential
@@ -2240,6 +2459,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2269,8 +2489,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         bound_type : ('log-log', 'plain'), str, optional
             ``'log-log'`` (the default) works on the log(-log) scale and
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
-            and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
-            until v0.30, still accepted with a warning.)
+            and minus ``z`` standard errors. (The names ``'exp'`` and
+            ``'normal'`` were removed in v0.31.)
         method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
@@ -2310,7 +2530,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         dozen observed moves. With fewer (a rare state in about 100
         units, some 10 to 35 moves out of it) they are two to four
         points short of 90% and 95%, the band more often below the
-        truth than above it; ``'normal'`` is further short there. The
+        truth than above it; ``'plain'`` is further short there. The
         study is ``scripts/studies/multistate_occupancy`` in the
         repository.
 
@@ -2413,6 +2633,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,
@@ -2524,9 +2745,19 @@ class ParametricMultiState(_ParametricMultiStateBase):
         covariance). The reloaded model predicts, and bounds, exactly as
         the original.
         """
-        return stamp_schema(
-            {"model": "ParametricMultiState", **self._data_dict()}
-        )
+        out = {"model": "ParametricMultiState", **self._data_dict()}
+        if self._joint is None and self._ties():
+            from surpyval.univariate.competing_risks._ties import (
+                at_risk_table,
+            )
+
+            models = self._models()
+            out["at_risk"] = [
+                [int(h), at_risk_table(models[h])]
+                for columns, _, _ in self._ties()
+                for h in columns
+            ]
+        return stamp_schema(out)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> ParametricMultiState:
@@ -2538,7 +2769,10 @@ class ParametricMultiState(_ParametricMultiStateBase):
             "ParametricMultiState",
             "a parametric multi-state model",
         )
-        return cls._from_data_dict(model_dict, Parametric)
+        out = cls._from_data_dict(model_dict, Parametric)
+        for h, table in model_dict.get("at_risk", []):
+            out._models()[h]._at_risk_table = table
+        return out
 
     def __repr__(self) -> str:
         return "\n".join(
@@ -2736,6 +2970,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
     @classmethod
     @takes_unit
     @other_name("s", "state")
+    @multistate_data
+    @accepts_surpyval_data
     def fit_bayes(
         cls,
         x: npt.ArrayLike,
@@ -3375,6 +3611,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3494,6 +3731,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,

@@ -81,6 +81,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import (
     caller_stacklevel,
     collecting_warnings,
@@ -89,7 +90,9 @@ from surpyval.utils.warnings import (
 
 from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
+from ._lr_constant_chance import infinite_ends
 from ._moments import shifted_moment
+from ._residual_means import horizons, refuse_discrete
 from .probability_plotting import (
     adjust_heuristic,
     check_heuristic,
@@ -205,7 +208,8 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
       package's exports, and only there, so an untrusted dictionary cannot
       resolve arbitrary attributes.
     - ``"Discretize(<name>)"`` is rebuilt as ``Discretize`` of the
-      distribution ``<name>`` resolves to.
+      distribution ``<name>`` resolves to, and ``"PromotionTime(<name>)"``
+      likewise.
     - A ``CustomDistribution`` holds user functions, which a dictionary
       cannot carry. Constructing one registers it under its name, so a
       model of it is read back in any session that has constructed the
@@ -215,10 +219,13 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
     """
     from .distributions.custom_distribution import registered_custom
     from .distributions.discretize import Discretize
+    from .distributions.promotion_time import PromotionTime
     from .parametric_fitter import ParametricFitter
 
     if name.startswith("Discretize(") and name.endswith(")"):
         return Discretize(resolve_distribution(name[11:-1], custom))
+    if name.startswith("PromotionTime(") and name.endswith(")"):
+        return PromotionTime(resolve_distribution(name[14:-1], custom))
     if custom:
         dist = registered_custom(name)
         if dist is not None:
@@ -881,11 +888,14 @@ class Parametric(
         The most that the log-likelihood of any other parameter values can
         be above the fit's, where that is proven: at most 1e-6, which puts
         each estimate within 0.0014 standard errors of the best one, and 0
-        for an exact answer. ``None`` where there is no proof: for a family
-        or data whose log-likelihood is not known to be concave, for data
-        with no maximum, and for a fit by another method. "Proof of the
-        maximum" in the user guide's chapter on parametric estimation says
-        which fits are proven, and how.
+        for an exact answer. For a fit with weights ``w`` it is of the
+        log-likelihood with the weights as given, as ``neg_ll()`` is, and
+        at most 1e-6 times their mean: the proof takes them scaled to a
+        mean of 1. ``None`` where there is no proof: for a family or
+        data whose log-likelihood is not known to be concave or to have one
+        peak at most, for data with no maximum, and for a fit by another
+        method. "Proof of the maximum" in the user guide's chapter on
+        parametric estimation says which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -954,6 +964,9 @@ class Parametric(
     hess_inv: npt.NDArray | None
     #: The covariance of every estimated parameter, ``covariance()``.
     _covariance: npt.NDArray | None = None
+    #: Whether that came of a Hessian by finite differences, the exact one
+    #: being ``nan`` or not symmetric (not kept in a dict).
+    _covariance_by_steps: bool = False
     #: Whether the model was fitted with weights ``w``: its covariance is
     #: then the robust (sandwich) one, its bootstrap bounds the case
     #: bootstrap, and the likelihood-ratio bounds and the information
@@ -1576,6 +1589,9 @@ class Parametric(
     #: defined for a run-off along a distribution's parameters), which a
     #: bootstrap's ``param_cb`` reads as missing (#1684); empty otherwise.
     _runaway: dict = {}
+    #: What the warning of a fit with no finite maximum advised, for the
+    #: warnings of its bounds (``utils.wald_maximum``).
+    _no_maximum_said: str | None = None
 
     #: The simulated fits drawn for ``method="pivotal"``
     #: (``_pivotal.pivots``), by ``(n_sim, random_state)``; not pickled.
@@ -2507,7 +2523,7 @@ class Parametric(
             data["c"], data.get("n"), t[:, 0], t[:, 1], lower, upper, x=x
         )
 
-    def covariance(self) -> npt.NDArray:
+    def covariance(self, offset: bool = False) -> npt.NDArray:
         """
         The covariance of the fitted parameters: the distribution's, in
         the order of ``parameter_names``, then the limited-failure
@@ -2522,9 +2538,41 @@ class Parametric(
         covariance, while ``hess_inv`` stays the inverse Hessian. Use
         this, not ``hess_inv``, wherever a variance is wanted.
 
-        Raises a ``ValueError`` where the model has none: one built with
-        ``from_params``, one whose information was singular, or a
-        closed-form fit with no Wald covariance (``Uniform``).
+        Parameters
+        ----------
+        offset : bool, optional
+            For a model with an offset, whether to estimate it with the
+            others instead of holding it: the covariance over every fitted
+            parameter, with ``gamma``'s row and column last, from the
+            information the Wald bound on ``gamma`` uses. The others'
+            variances are then larger, as they allow for its uncertainty.
+            Refused where the offset is not a regular parameter (a
+            Weibull, Gamma or LogLogistic of shape 2 or less, an
+            Exponential; Smith, 1985). Default ``False``.
+
+        Returns
+        -------
+        numpy.ndarray
+            The covariance matrix. The variance of a ``Bernoulli``,
+            ``FixedEventProbability`` or ``Binomial`` probability is
+            ``nan`` where every outcome is the same: ``param_cb("p")``
+            has its exact bounds.
+
+        Raises
+        ------
+        ValueError
+            Where the model has none: one built with ``from_params``, one
+            whose information was singular or whose inverse is not finite
+            and positive definite, or a closed-form fit with no Wald
+            covariance (``Uniform``).
+
+        Warns
+        -----
+        UserWarning
+            Where the fit is not at a maximum of its likelihood
+            (``maximum`` is ``"no finite maximum"`` or ``"unverified"``):
+            the curvature there is not the estimates' spread. And where
+            the curvature had to be taken by finite differences.
 
         Examples
         --------
@@ -2535,9 +2583,81 @@ class Parametric(
         >>> np.sqrt(np.diag(model.covariance())).round(4)
         array([0.3589, 0.2286])
         """
-        if self._covariance is None:
+        from . import _covariance as checks
+
+        if offset:
+            cov = checks.with_offset(self)
+        elif self._covariance is None:
             raise self._no_covariance_error()
-        return self._covariance
+        else:
+            cov = self._covariance
+        # (a probability's comes from its counts, and is nan on purpose
+        # where every outcome is the same)
+        if self._event_counts is None:
+            checks.refuse_unusable(cov)
+            checks.warn_of_the_fit(self)
+        return cov
+
+    def log_likelihood_at(
+        self,
+        params: npt.ArrayLike,
+        gamma: npt.ArrayLike | None = None,
+        relative: bool = False,
+    ) -> float | npt.NDArray:
+        """
+        The log-likelihood of the model's data at any parameter values.
+
+        It is the one the fit maximised, so at the estimates it is
+        :attr:`log_likelihood`: a density for each exact failure, a
+        probability for each censored one, each times its count ``n``;
+        less, for truncated data, the log of the probability of being
+        seen at all (its window's); with weights ``w``, each row times
+        its weight, the weights scaled to average 1 over the units,
+        which makes it a pseudo-likelihood (its differences are not
+        likelihood ratios). An offset, limited-failure
+        proportion, zero-inflation fraction and hazard ratio of the model
+        are in it. No constant is left out or added.
+
+        Parameters
+        ----------
+        params : array like
+            The distribution's parameters (in the order of
+            ``parameter_names``), the model's own ``lfp_p`` and ``f0``
+            kept, or every parameter in the order of
+            :attr:`covariance_names`; or an array with one such set a
+            row, a grid for a contour, say.
+        gamma : float or array like, optional
+            The offset, for a model with one: one for all, or one a row.
+            Without it the model's own is kept.
+        relative : bool, optional
+            Whether to take the fit's own log-likelihood from it, so that
+            the estimates are at 0. Default ``False``.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            One value, or one a row; ``-inf`` where the data are
+            impossible.
+
+        Raises
+        ------
+        ValueError
+            For a model without its data, or a value outside its range.
+
+        Examples
+        --------
+        >>> from surpyval import Weibull
+        >>> model = Weibull.fit([10, 12, 15, 17, 20, 25, 31, 40, 52, 60])
+        >>> model.log_likelihood_at(model.params) == model.log_likelihood
+        True
+        >>> model.log_likelihood_at([30, 1], relative=True).__round__(3)
+        -2.406
+        >>> model.log_likelihood_at([[30, 1], [30, 2]]).round(3)
+        array([-43.412, -41.212])
+        """
+        from ._likelihood_at import log_likelihood_at
+
+        return log_likelihood_at(self, params, gamma, relative)
 
     def _core_covariance(self) -> npt.NDArray:
         """The covariance of the distribution's parameters, the block of
@@ -2581,6 +2701,7 @@ class Parametric(
         """
         return standard_errors_of(self.covariance())
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2744,6 +2865,12 @@ class Parametric(
         definite, typically because the estimate is at or near a boundary
         of the parameter space -- or where the estimate is on the edge of
         its support: it is ``nan`` there, with a warning saying why.
+        Nor does it where the fit has no finite maximum
+        (``model.maximum``): the curvature where the search stopped says
+        nothing of the data, so the Wald bounds of :meth:`param_cb`,
+        :meth:`cb` and the others are ``nan``, with a warning that names
+        what to use instead. A parameter fixed at the fit keeps its bound,
+        and so does ``f0`` where the zeros say nothing of the rest.
 
         Parameters
         ----------
@@ -2880,7 +3007,9 @@ class Parametric(
         if is_core:
             self._warn_offset_wald("param_cb")
         if not is_core:
-            cov = self.covariance()
+            with ignoring_warnings(message="This .* fit is not at a max"):
+                # (its bound says so, where that matters to it)
+                cov = self.covariance()
             p_hat = self.f0 if name == "f0" else self.lfp_p
             var = cov[idx, idx]
             param_bounds: tuple[float | None, float | None] = (0, 1)
@@ -2905,7 +3034,7 @@ class Parametric(
         reason = wald_undefined(p_hat, var, *edges)
         if reason is not None:
             # Was nan with numpy's raw sqrt warning alone (#411).
-            warn_wald_undefined(param_name(name), reason, stacklevel=2)
+            warn_wald_undefined(param_name(name), reason)
             return np.full(bounds.shape, np.nan)
 
         if param_bounds == (0, None):
@@ -3085,6 +3214,60 @@ class Parametric(
         }
         with np.errstate(all="ignore"):
             return family(self.surv_data, self.params[: len(names)], fixed)
+
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum are right all
+        the same (``utils.wald_maximum``). The distribution runs to a
+        simpler law, or on without end, and every function of it depends on
+        where the search stopped. What stays is a parameter fixed at the
+        fit, and the share ``f0`` that failed at 0 where the likelihood is
+        a product of one factor in ``f0`` alone, the binomial of the zeros,
+        and one in the distribution's parameters."""
+        if name != "param_cb":
+            return False
+        return self._is_fixed_param(given["name"]) or (
+            given["name"] == "f0" and self._zeros_apart()
+        )
+
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound, where this fit has it: it is measured
+        from the highest likelihood, not from its curvature. (Not the
+        bootstrap, which warns on such a fit that it is no confidence
+        bound.)"""
+        if self.data is None:
+            return ""
+        try:
+            with ignoring_warnings():
+                self._refuse_weighted_method("lr", bootstrap=True)
+                self._bound_kind(name, "lr", bootstrap=True)
+                self._lr_extended()
+        except ValueError:
+            return ""
+        return "method='lr'"
+
+    def _zeros_apart(self) -> bool:
+        """Whether the likelihood of a zero-inflated fit is
+        ``f0 ** zeros * (1 - f0) ** others`` times a factor without ``f0``:
+        a distribution above 0 only, with no offset or limited share, and
+        every other row seen at, or known only to end past, an age above 0
+        by a unit watched from the start."""
+        plain = self.zi and not (self.offset or self.lfp or self.hr != 1)
+        if not plain or self.data is None:
+            return False
+        if self.dist.discrete or not self.dist.support[0] == 0:
+            return False
+        self._ensure_surv_data()
+        data = self.surv_data
+        c = np.asarray(data.c)
+        lower = np.asarray(data.x, dtype=float)
+        lower = lower[:, 0] if lower.ndim == 2 else lower
+        t = np.asarray(data.t, dtype=float)
+        return bool(
+            not np.any(c == -1)
+            and not np.any((c == 2) & ~(lower > 0))
+            and np.all(t[:, 0] <= 0)
+            and np.all(np.isposinf(t[:, 1]))
+        )
 
     def _refuse_no_maximum(self, name: str) -> None:
         """Refuse the bound method ``name`` of a fit with no maximum
@@ -3853,6 +4036,7 @@ class Parametric(
         cs = np.where(cs > 1.0, 1.0, cs)
         return cs[()]
 
+    @wald_needs_a_maximum
     def cs_cb(
         self,
         x: npt.ArrayLike,
@@ -4595,6 +4779,7 @@ class Parametric(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -4847,6 +5032,7 @@ class Parametric(
         return cb
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,
@@ -5050,6 +5236,7 @@ class Parametric(
         "model's mean_cb(tau, alpha_ci)",
         "alpha_ci=...",
     )
+    @wald_needs_a_maximum
     def mean_cb(
         self,
         alpha_ci: float = 0.05,
@@ -5270,6 +5457,7 @@ class Parametric(
         return (1.0 - f0) * (1.0 - F) * (own + t) / alive - t
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def mrl_cb(
         self,
         x: npt.ArrayLike,
@@ -5449,26 +5637,9 @@ class Parametric(
     def _rmst_taus(self, tau: Any, what: str = "rmst") -> npt.NDArray:
         """The horizons ``tau`` as a flat array, refused where one is
         negative or infinite (a missing one gives ``nan``)."""
-        t = np.atleast_1d(onp.asarray(tau, dtype=float)).reshape(-1)
-        bad = ~onp.isnan(t) & ~((t >= 0) & onp.isfinite(t))
-        if onp.any(bad):
-            raise ValueError(
-                "{}: tau = {} is not a finite time at or above 0. The "
-                "restricted mean is the area under sf from 0 to tau; for "
-                "the area to infinity use mean().".format(
-                    what, t[bad].tolist()
-                )
-            )
+        t = horizons(tau, what)
         self._refuse_probability_model(what)
-        if self.dist.discrete:
-            raise ValueError(
-                "{} is not available for a discrete distribution ({}): "
-                "its restricted mean is a sum of sf over the counts below "
-                "tau, model.sf(numpy.arange(tau)).sum() for integer "
-                "tau. No bound on that sum is derived: use mean_cb() for "
-                "bounds on the whole mean, or cb(x) for bounds on each "
-                "sf.".format(what, self.dist.name)
-            )
+        refuse_discrete(self.dist, what)
         return t
 
     def _rmst_default_tau(self, what: str) -> float:
@@ -5564,6 +5735,7 @@ class Parametric(
             out[i] = onp.ravel(found)
         return value, sd, out
 
+    @wald_needs_a_maximum
     def rmst(self, tau: float | None = None, alpha_ci: float = 0.05) -> dict:
         r"""
         Restricted mean survival time up to ``tau`` with inference: the
@@ -5668,6 +5840,7 @@ class Parametric(
         }
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def rmst_cb(
         self,
         tau: npt.ArrayLike | None = None,
@@ -5822,6 +5995,20 @@ class Parametric(
             return own
         fns: list[Callable[..., Any]]
         if extended is None:
+            ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)
+            if ends is not None:
+                rows = ends.reshape(len(ends), -1)
+                rest = np.isnan(rows).any(axis=1)
+                if not rest.all():
+                    if rest.any():
+                        ends[rest] = self._lr_summary(
+                            kind,
+                            np.asarray(args)[rest],
+                            alpha_ci,
+                            bound,
+                            scale,
+                        )
+                    return ends
             fns = self._lr_plain_fns(kind, args)
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
@@ -5830,6 +6017,8 @@ class Parametric(
                 # The end of the log scale: the region holds infinite ones
                 out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
                 self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
+            if ends is not None:
+                out = np.where(np.isnan(ends), out, ends)
             return out
 
         def value_of(phi: npt.NDArray, a: Any) -> float:
@@ -5906,6 +6095,20 @@ class Parametric(
                 out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
+
+    def _lr_infinite_ends(
+        self, kind: str, args: Any, alpha_ci: float, bound: str
+    ) -> npt.NDArray | None:
+        """The ends of ``_lr_summary`` that are known to be infinite, and
+        ``nan`` for the others (:func:`~._lr_constant_chance.infinite_ends`);
+        ``None`` where none is known. A mean on the whole line is ``mu`` plus
+        ``sigma`` times a number, as the quantile is that is this fit's mean.
+        """
+        if kind == "mean" and self.dist.support[0] == -np.inf:
+            args = [self.ff(self.mean())]
+        elif kind != "qf":
+            return None
+        return infinite_ends(self, args, alpha_ci, bound)
 
     def _lr_past_the_mass(
         self, out: npt.NDArray, probs: Any, alpha_ci: float, bound: str
@@ -6954,7 +7157,6 @@ class Parametric(
                     "(the estimate is at or near a boundary of the "
                     "parameter space, or the likelihood is not regular "
                     "there)",
-                    stacklevel=caller_stacklevel(),
                 )
             if np.any(overflow):
                 warn_wald_undefined(
@@ -6964,7 +7166,6 @@ class Parametric(
                     "distribution's tail for double precision), so it has "
                     "no delta-method variance; the bounds at the other x "
                     "are computed on their own",
-                    stacklevel=caller_stacklevel(),
                 )
         return np.sqrt(np.where(bad, np.nan, var))
 

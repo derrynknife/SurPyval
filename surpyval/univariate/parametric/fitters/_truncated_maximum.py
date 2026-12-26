@@ -222,13 +222,16 @@ class Limit(NamedTuple):
     the share of the failures before the one age, or before the flat law's
     windows, and the power law's ``h``, on the scale of :func:`_scaled`.
     ``rounding`` is what the log-likelihoods can be off by: each unit's, in
-    its last digits, times the units."""
+    its last digits, times the units. ``passed`` says that the rows prove
+    some member more likely than the limit (:func:`failures_came`), if by
+    too little to see: there is a maximum then, whatever a fit makes of it."""
 
     log_likelihood: float
     kind: str = ""
     side: int = 0
     at: float = 0.0
     rounding: float = 0.0
+    passed: bool = False
 
     def beaten_by(self, value: float) -> bool:
         """Whether a member of log-likelihood ``value`` is more likely than
@@ -677,16 +680,103 @@ def _member_terms(
     return out - np.where(rows.exact, np.log(s), 0.0)
 
 
+def _log_hazard_over(
+    laws: tuple[_Law, _Law],
+    low: npt.NDArray,
+    high: npt.NDArray,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    """The log of the cumulative hazard from ``low`` to ``high``, ``t``
+    further on, under the first of ``laws``, the second being its mirror
+    image: to its own relative precision however far out either is, from the
+    survival's own change in the upper tail and from the probability that is
+    passed below it."""
+    law = laws[0]
+    out = np.where(t > 0, np.inf, -np.inf)
+    ends = (t > 0) & (high < np.inf)
+    upper, lower = ends & (low >= 0), ends & (low < 0)
+    out[upper] = np.log(-law.survival_change(low[upper], t[upper]))
+    alive = law.log_above(low[lower])
+    passed = _log_mass(laws, low[lower], high[lower], t[lower]) - alive
+    share = np.exp(passed)
+    hazard = np.where(
+        share < 0.5,
+        -np.log1p(-np.minimum(share, 0.5)),
+        alive - law.log_above(high[lower]),
+    )
+    out[lower] = np.where(share < 1e-16, passed, np.log(hazard))
+    return out
+
+
+#: The log of a chance that is nothing beside 1, in doubles.
+_NEXT_TO_NONE = -40.0
+
+
+def _terms_with_ratio(
+    name: str,
+    rows: Rows,
+    spans: Spans,
+    m: npt.NDArray,
+    s: npt.NDArray,
+    hr: float,
+) -> npt.NDArray:
+    """:func:`_member_terms` with a known hazard ratio ``hr``: the cumulative
+    hazard is ``hr`` times as large everywhere. So the mirror image of a law
+    is not the law of the mirrored ages, and each row is told by its hazards:
+    to the start of its range, across that, and across its window."""
+    laws = _LAWS[name], _LAWS[_MIRROR[name]]
+    shape = np.broadcast_shapes(m.shape, rows.start.shape)
+    size, at = (np.broadcast_to(v, shape).ravel() for v in (s, m))
+    start, end, tl, tr = (
+        (np.broadcast_to(v, shape).ravel() - at) / size for v in rows[:4]
+    )
+    late, across, _, window = (
+        np.broadcast_to(v, shape).ravel() / size for v in spans
+    )
+    exact = np.broadcast_to(rows.exact, shape).ravel()
+
+    def log_failed(*over: npt.NDArray) -> npt.NDArray:
+        """The log of the chance to fail over it, alive at its start."""
+        log_hazard = np.log(hr) + _log_hazard_over(laws, *over)
+        # (the two are one where the hazard is below the least double)
+        failed = _log1mexp(np.exp(log_hazard))
+        return np.where(log_hazard < -700.0, log_hazard, failed)
+
+    out = -hr * np.exp(_log_hazard_over(laws, tl, start, late))
+    out -= log_failed(tl, tr, window)
+    part = ~exact
+    out[part] += log_failed(start[part], end[part], across[part])
+    z = start[exact]
+    out[exact] += np.log(hr) + np.where(
+        z >= 0,
+        laws[0].log_hazard(z),
+        laws[0].log_density(z) - laws[0].log_above(z),
+    )
+    out = out.reshape(shape) - np.where(rows.exact, np.log(s), 0.0)
+    # Where next to none have failed by the end of the window the ratio
+    # cancels, and the logs of the chances, which can be of the size of 1e12
+    # there, are not to be subtracted from one another
+    few = (laws[1].log_above(-tr) < _NEXT_TO_NONE).reshape(shape)
+    if few.any():
+        out[few] = _member_terms(name, rows, spans, m, s)[few]
+    return out
+
+
 #: The most terms (members times rows) of a log-likelihood held at once.
 _AT_ONCE = 200_000
 
 
 def log_likelihood_of(
-    name: str, rows: Rows, places: npt.ArrayLike, spreads: npt.ArrayLike
+    name: str,
+    rows: Rows,
+    places: npt.ArrayLike,
+    spreads: npt.ArrayLike,
+    hr: float = 1.0,
 ) -> npt.NDArray:
     """The log-likelihood of ``rows`` at each location in ``places`` and
     scale in ``spreads`` of the family ``name`` (a key of ``_FAMILIES``; on
-    the logs of the ages for the families that are).
+    the logs of the ages for the families that are), with a known hazard
+    ratio ``hr``.
 
     A probability inside a window is worked out from the window's end nearer
     to the mode, and never as a difference of two that agree in most of their
@@ -706,7 +796,12 @@ def log_likelihood_of(
     with np.errstate(all="ignore"):
         for k in range(0, len(m), each):
             some = slice(k, k + each), None
-            terms = _member_terms(law, scaled, spans, m[some], s[some])
+            members = law, scaled, spans, m[some], s[some]
+            terms = (
+                _member_terms(*members)
+                if hr == 1
+                else _terms_with_ratio(*members, hr)
+            )
             out[k : k + each] = np.sum(scaled.n * terms, axis=1) + density
     return np.where(np.isnan(out), -np.inf, out)
 
@@ -753,13 +848,15 @@ def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
 
 
 def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
-    """The ``params`` of the member at ``place`` and ``spread``."""
+    """The ``params`` of the member at ``place`` and ``spread``; a scale too
+    small for a float is nan."""
     with np.errstate(all="ignore"):
         if type(dist).__name__ == "DiscreteWeibull_":
             shape = 1.0 / spread
             return np.array([np.exp(-np.exp(-place * shape)), shape])
         if _law_behind(dist) in ("Weibull_", "LogLogistic_"):
-            return np.array([np.exp(place), 1.0 / spread])
+            scale = np.exp(place)
+            return np.array([scale if scale > 0 else np.nan, 1.0 / spread])
     return np.array([place, spread])
 
 
@@ -984,19 +1081,22 @@ def own_end_proves_none(
 
 
 #: The families whose hazard, on their scale, rises, is strictly convex and
-#: has a concave log, which :func:`failures_came_early` is proven for.
+#: has a concave log, which :func:`failures_came` is proven for.
 _HAZARD_RISES = ("Normal_", "LogNormal_", "Gumbel_", "Weibull_")
 
-#: How much earlier than the middle of the time watched the failures' mean
-#: must be, as a share of the ages' spread, for the data to say so: more than
-#: the sums can be off by.
-_EARLIER = 1e-9
+#: How far from the middle of the time watched the failures' mean must be, as
+#: a share of the ages' spread, for the data to say on which side it is: more
+#: than the sums can be off by.
+_APART = 1e-9
 
 
-def failures_came_early(rows: Rows, logs: bool) -> bool:
-    r"""Whether exact failures and running units that all entered late leave
-    the likelihood of a family of ``_HAZARD_RISES``, on the logs of the ages
-    with ``logs``, with no maximum because the failures came early.
+def failures_came(rows: Rows, logs: bool) -> str:
+    r"""``"early"`` where exact failures and running units that all entered
+    late leave the likelihood of a family of ``_HAZARD_RISES``, on the logs
+    of the ages with ``logs``, with no maximum because the failures came
+    early; ``"late"`` where they came late, and it has one unless one age
+    explains every row (:func:`settled`); ``""`` for other rows, and for a
+    tie.
 
     With ``y`` the age (its log), ``n(v)`` units watched at ``v`` and ``a(v)``
     the hazard in ``y``, the log-likelihood is
@@ -1014,8 +1114,15 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
     is then below ``d log A - T A``, and that is at most ``d log(d / T) - d``:
     what the law with a constant hazard in ``y`` has, which none of the family
     is and all tend to as they spread out. (A known hazard ratio multiplies
-    ``a``, and changes nothing here.) Where the mean is later there is a
-    maximum.
+    ``a``, and changes nothing here.)
+
+    Where the mean is later there is a maximum. Of the limits of the family
+    these rows leave only that law, if one age does not explain them all. And
+    near it some members are more likely. Far out ``log a`` is ``log(d / T) +
+    e (y - m)`` for a small ``e > 0``, and terms that are smaller still, so
+    the log-likelihood is the law's plus ``e`` times ``d`` times what the
+    mean is above ``m`` by: more than the law's, if by less than a fit's
+    tolerance where the two means are close.
 
     A tie is left alone, within what the ages and the sums can be off by: the
     ages are taken from the first of them, and divided by their spread."""
@@ -1026,7 +1133,7 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
         and np.isfinite(rows.tl).all()
         and np.isinf(rows.tr).all()
     ):
-        return False
+        return ""
     y, entry, seen = rows.start, rows.tl, rows.start - rows.tl
     first, size = float(np.min(entry)), float(np.max(np.abs([y, entry])))
     y, entry = y - first, entry - first
@@ -1041,7 +1148,17 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
     mean = np.average(y[rows.exact], weights=rows.n[rows.exact])
     # what the last digits of the ages as given can move either mean by
     digits = 8.0 * np.finfo(float).eps * size
-    return bool(middle - mean > _EARLIER * wide + digits)
+    if abs(mean - middle) > _APART * wide + digits:
+        return "late" if mean > middle else "early"
+    return ""
+
+
+#: The other families that can gather their failures at any time, with a
+#: hazard past it, and one backwards in time before it, that grow without end
+#: as they do. So a time that explains every row (:func:`settled`) leaves them
+#: with no maximum as well. Nothing else is proven here of their truncated
+#: data, which are fitted, and the search says what it finds.
+_GATHER = ("BirnbaumSaunders_", "InverseGaussian_", "Gamma_", "Beta_")
 
 
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
@@ -1051,10 +1168,11 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     one (``_maximum_exists.Answer``). ``None`` where they do not, for any
     other distribution, and for data without windows. The data must lie
     inside the support. (Of any other distribution, only units all looked at
-    once, at one age, are read: :func:`_why_level`.)
+    once, at one age, are read (:func:`_why_level`), and of ``_GATHER`` one
+    time that explains every row.)
 
     Every reason but the last holds row by row, by comparisons of the ages
-    alone; that one, :func:`failures_came_early`, compares two means of them.
+    alone; that one, :func:`failures_came`, compares two means of them.
     All hold with a known hazard ratio ``hr`` too: it only raises the survival
     function of every law to a power."""
     rows = truncated_rows(dist, data)
@@ -1065,6 +1183,9 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
         return Answer(refusal=refusal)
     behind = _law_behind(dist)
     if not behind:
+        if type(dist).__name__ in _GATHER and settled(rows) is False:
+            spread = spread_of_any_share(dist)
+            return Answer(refusal=_one_time_explains(dist, rows, spread))
         return None
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
@@ -1090,14 +1211,8 @@ def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
             "inside their windows",
             wrong="has no single best answer",
         )
-    latest, earliest = _shared_age(rows)
     if settled(rows) is False:
-        when = range_in_words(
-            latest, earliest, "value" if dist.discrete else "time"
-        )
-        if latest == earliest or (dist.discrete and earliest == latest + 1):
-            when = f"{earliest:g}"
-        return one_time_refusal(name, when, spread)
+        return _one_time_explains(dist, rows, spread)
     if behind == "GumbelLEV_" and _outgrows(rows, hr):
         return no_maximum_refusal(
             name,
@@ -1109,11 +1224,22 @@ def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
     return None
 
 
+def _one_time_explains(dist: Any, rows: Rows, spread: str) -> str:
+    """The refusal of ``rows`` that one time explains (:func:`settled`)."""
+    latest, earliest = _shared_age(rows)
+    when = range_in_words(
+        latest, earliest, "value" if dist.discrete else "time"
+    )
+    if latest == earliest or (dist.discrete and earliest == latest + 1):
+        when = f"{earliest:g}"
+    return one_time_refusal(dist.name, when, spread)
+
+
 def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
     """What the refusal of ``rows`` says, where a law that no member reaches
     explains them as well as any could; ``None`` elsewhere."""
     spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
-    if behind in _HAZARD_RISES and failures_came_early(rows, logs):
+    if behind in _HAZARD_RISES and failures_came(rows, logs) == "early":
         rate = "a rate that falls as one over the age"
         return no_maximum_refusal(
             dist.name,
@@ -1165,10 +1291,10 @@ def windows_decide(
       inflation. (A dropped row adds at most 0 to the log-likelihood.)
     - units all looked at once, at one age, are for every family that they
       leave without a single best answer (:func:`_why_level`);
-    - those of a Gamma and a Beta are where they settle a maximum, and a
-      Gompertz's where no single age explains them all and some unit without
-      an upper window limit had failed by an age, and was running at an
-      earlier one after its entry.
+    - those of ``_GATHER`` are, and refused where one age explains them all;
+    - a Gompertz's are where no single age explains them all and some unit
+      without an upper window limit had failed by an age, and was running at
+      an earlier one after its entry.
 
     Everything else is left to the checks of data without windows: ``False``.
     """
@@ -1191,8 +1317,8 @@ def windows_decide(
         return False
     if _why_level(dist, rows) is not None:
         return True
-    if name in ("Gamma_", "Beta_"):
-        return settled(rows) is True
+    if name in _GATHER:
+        return True
     if name == "Gompertz_":
         latest, earliest = _shared_age(rows)
         after = np.isinf(rows.tr) & (rows.start > rows.tl)
@@ -1244,9 +1370,13 @@ def best_limit(dist: Any, data: Any) -> Limit | None:
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
         return None
-    if settled(rows):
+    known, logs = settled(rows), _FAMILIES[behind][1]
+    if known:
         return Limit(-np.inf)
-    return number_to_beat(rows, _FAMILIES[behind][1])
+    limit = number_to_beat(rows, logs)
+    if known is None and behind in _HAZARD_RISES:
+        limit = limit._replace(passed=failures_came(rows, logs) == "late")
+    return limit
 
 
 def limit_to_beat(
@@ -1259,7 +1389,7 @@ def limit_to_beat(
 ) -> LimitLaw | None:
     """:func:`best_limit` as ``_maximum_exists.limit_to_beat`` gives it for
     data without windows: the law that a fit of truncated data has to beat to
-    be a maximum. ``None`` where the rows settle that there is one, and for a
+    be a maximum. ``None`` where the rows prove that there is one, and for a
     fit with an option, a distribution of no location-scale family and data
     without windows, where this module knows no such law.
 
@@ -1268,7 +1398,7 @@ def limit_to_beat(
     if offset or lfp or zi or fixed:
         return None
     limit = best_limit(dist, surv_data)
-    if limit is None or limit.log_likelihood == -np.inf:
+    if limit is None or limit.passed or limit.log_likelihood == -np.inf:
         return None
     if _FAMILIES[_law_behind(dist)][1]:
         flat, power = "log age", "as a power of the age"
@@ -1290,6 +1420,33 @@ def limit_to_beat(
         "their windows: it needs more failures at known times, or units "
         "seen through wider windows",
     )
+
+
+def far_out(
+    dist: Any, data: Any, log_likelihood: float = -np.inf
+) -> dict[str, str]:
+    """What a fit of ``dist`` to truncated ``data`` is told of the maximum
+    (``known`` and ``advice`` of ``warn_unverified`` and
+    ``warn_nearly_level``), where the rows prove that there is one but a law
+    that no member reaches is all but as likely (``Limit.passed``); nothing
+    elsewhere, nor for a fit whose ``log_likelihood`` is above that law's."""
+    limit = best_limit(dist, data)
+    if limit is None or not limit.passed or limit.beaten_by(log_likelihood):
+        return {}
+    behind = _law_behind(dist)
+    spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
+    rate = "a rate that falls as one over the age"
+    advice = late_entry_advice(
+        "watched from the start (without a tl)",
+        f"fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+    return {
+        "known": "Every unit entered late, and the failures came later than "
+        f"at {rate if logs else 'a constant rate'}, so there is a maximum, "
+        "but it can be far from the data, where the likelihood is nearly "
+        "level",
+        "advice": advice[0].lower() + advice[1:],
+    }
 
 
 def limits_bound(dist: Any, data: Any) -> bool:
@@ -1317,10 +1474,12 @@ def runs_off(dist: Any, limit: Limit) -> tuple[int, ...]:
     return (0, 1) if (falls if limit.side > 0 else rises) else (0,)
 
 
-def likelihood_at(dist: Any, data: Any, params: npt.ArrayLike) -> float:
+def likelihood_at(
+    dist: Any, data: Any, params: npt.ArrayLike, hr: float = 1.0
+) -> float:
     """The log-likelihood of truncated ``data`` at the ``params`` of
-    ``dist``, by :func:`log_likelihood_of`; nan where :func:`best_limit` is
-    ``None``."""
+    ``dist``, with the known hazard ratio ``hr``, by
+    :func:`log_likelihood_of`; nan where :func:`best_limit` is ``None``."""
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
@@ -1328,7 +1487,7 @@ def likelihood_at(dist: Any, data: Any, params: npt.ArrayLike) -> float:
     place, spread = place_and_spread(dist, params)
     if not (np.isfinite(place) and 0 < spread < np.inf):
         return -np.inf
-    return float(log_likelihood_of(behind, rows, place, spread)[0])
+    return float(log_likelihood_of(behind, rows, place, spread, hr)[0])
 
 
 #: The rows that a coarse look by the data is taken on, the most evaluations
@@ -1337,23 +1496,71 @@ def likelihood_at(dist: Any, data: Any, params: npt.ArrayLike) -> float:
 _FEW_ROWS, _FEW_STEPS, _MANY_ROWS = 40, 60, 10_000
 
 
-def _on_the_way(law: str, limit: Limit, age: float, steps: int) -> tuple:
-    """``(slope, level)`` of members ``z = slope y + level`` of a family on
-    the way to ``limit``, ``steps`` of them from far out to next to the data,
-    for ages ``y`` scaled to lie within half a unit of 0. ``age`` is the one
-    age."""
+#: How the log density of each law of ``z`` changes with ``z``.
+_DENSITY_SLOPE: dict[str, Callable] = {
+    "normal": lambda z: -z,
+    "logistic": lambda z: 1.0 - 2.0 * np.exp(log_expit(z)),
+    "smallest": lambda z: 1.0 - np.exp(z),
+    "largest": lambda z: np.exp(-z) - 1.0,
+}
+
+
+def _level_with_ratio(
+    law: str, slope: npt.NDArray, falls: float, hr: float, near: npt.NDArray
+) -> npt.NDArray:
+    """The ``z`` at which the log density of a law whose hazard is ``hr``
+    times that of ``law`` falls by ``falls`` for each unit of ``y``, ``z``
+    changing by ``slope`` for each. It falls faster the larger ``z`` is, so it
+    is found by halving, from a range about ``near``, that of the law itself.
+    """
+
+    def too_slow(z: npt.NDArray) -> npt.NDArray:
+        own = _LAWS[law]
+        log_hazard = np.where(
+            z >= 0,
+            own.log_hazard(np.maximum(z, 0.0)),
+            own.log_density(z) - own.log_above(z),
+        )
+        change = _DENSITY_SLOPE[law](z) + (1.0 - hr) * np.exp(log_hazard)
+        return -slope * change < falls
+
+    reach = (np.abs(near) + 50.0) * max(hr, 1.0 / hr)
+    low, high = -reach, reach
+    for _ in range(100):
+        middle = (low + high) / 2.0
+        slow = too_slow(middle)
+        low, high = np.where(slow, middle, low), np.where(slow, high, middle)
+    return (low + high) / 2.0
+
+
+def _on_the_way(
+    law: str, limit: Limit, age: float, steps: int, hr: float = 1.0
+) -> tuple:
+    """``(slope, level)`` of members ``z = slope y + level`` of a family with
+    the known hazard ratio ``hr`` on the way to ``limit``, ``steps`` of them
+    from far out to next to the data, for ages ``y`` scaled to lie within half
+    a unit of 0. ``age`` is the one age."""
     step = np.geomspace(1e-5, 3.0, steps)
     if limit.kind != "power":
         slope = step if limit.kind == "flat" else 3.0 / step
         shares = np.clip(limit.at, [[1e-9], [1e-4], [0.02]], 1.0)
         shares = np.minimum(shares, [[1 - 1e-9], [1 - 1e-4], [0.98]])
+        if hr != 1:
+            # (the family's own survival is that to the power 1 / hr)
+            shares = -np.expm1(np.log1p(-shares) / hr)
         level = _LAWS[law].quantile(shares) - np.where(
             limit.kind == "flat", 0.0, slope * age
         )
         slope, level = np.broadcast_arrays(slope, level)
         return slope.ravel(), level.ravel()
-    # The level where the log density falls by h for each unit of y
     h, side = limit.at, limit.side
+    if hr != 1:
+        # (a density that falls as that of the ratio's law does far out, and
+        # one that rises, where next to none have failed, as the law's own)
+        own = limit._replace(at=h / hr if side > 0 else h)
+        slope, level = _on_the_way(law, own, age, steps)
+        return slope, _level_with_ratio(law, slope, side * h, hr, level)
+    # The level where the log density falls by h for each unit of y
     if law == "normal":
         return step, side * h / step
     if law == "logistic":
@@ -1370,6 +1577,7 @@ def member_above(
     value: float = -np.inf,
     limit: Limit | None = None,
     climb: bool = True,
+    hr: float = 1.0,
 ) -> npt.NDArray | None:
     """The ``params`` of a member of ``dist``, a location-scale family, more
     likely on truncated ``data`` than every law that the family tends to, and
@@ -1377,7 +1585,7 @@ def member_above(
     those laws and by the data finds one: the likelihood then has a maximum,
     at least as high. ``None`` where none was found, which proves nothing,
     and for any other distribution. ``limit`` is :func:`best_limit`, where it
-    is known.
+    is known, and ``hr`` the known hazard ratio of the units.
 
     With ``climb`` the best member seen is followed uphill where it is not
     above them itself. That is nearly all of the time that a look takes which
@@ -1403,7 +1611,7 @@ def member_above(
         slope, level = np.atleast_1d(slope), np.atleast_1d(level)
         with np.errstate(all="ignore"):
             places = middle - wide * level / slope
-            return log_likelihood_of(behind, at, places, wide / slope)
+            return log_likelihood_of(behind, at, places, wide / slope, hr)
 
     # By the data: the best few on some of the rows
     slopes, places = np.meshgrid(
@@ -1417,8 +1625,18 @@ def member_above(
     if limit.kind:
         with np.errstate(all="ignore"):
             steps = 12 if len(rows.n) <= _MANY_ROWS else 4
-            way = _on_the_way(law, limit, _shared_age(scaled)[0], steps)
+            way = _on_the_way(law, limit, _shared_age(scaled)[0], steps, hr)
         slope, level = np.append(slope, way[0]), np.append(level, way[1])
+        if hr != 1 and limit.kind == "power":
+            # (with a ratio the density bends more, so where most ages lie to
+            # one side of the middle, those that fit it at their mean are
+            # more likely)
+            seen = np.where(
+                np.isfinite(scaled.start), scaled.start, scaled.end
+            )
+            mean = float(np.average(seen, weights=rows.n))
+            slope = np.append(slope, way[0])
+            level = np.append(level, way[1] - way[0] * mean)
     found = likelihoods(rows, slope, level)
     k = int(np.argmax(found))
     first = (slope[k], level[k])

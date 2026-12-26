@@ -26,9 +26,11 @@ every digit where they are small (#619).
 from __future__ import annotations
 
 import functools
+import inspect
 import itertools
 import warnings
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as np
@@ -37,6 +39,7 @@ import numpy.typing as npt
 from autograd import elementwise_grad
 from scipy.optimize import minimize
 
+from surpyval.multivariate.parametric.data import series_columns
 from surpyval.univariate.parametric.fitters import (
     verified_maximum,
     verify_or_polish,
@@ -47,9 +50,17 @@ from surpyval.utils.dataframe import (
     frame_columns,
     require_frame,
 )
+from surpyval.utils.distribution_argument import (
+    distribution_of,
+    which_was_meant,
+)
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
     combined_maximum,
+    fitted_anyway,
+    no_maximum_refusal,
     reached,
     warn_no_maximum,
     warn_unverified,
@@ -106,17 +117,25 @@ def _log_density_of(margin: Any, x: Any) -> npt.NDArray:
     return out
 
 
+def _at_rows(params: Any, rows: npt.NDArray) -> Any:
+    """``params`` for some of the rows: itself, but for a parameter with a
+    value for each row (``RowTheta``), which is taken at ``rows``."""
+    if not any(onp.ndim(p) for p in params):
+        return params
+    return [p[rows] if onp.ndim(p) else p for p in params]
+
+
 def _describe(margin: Any) -> str:
     """A margin as the user wrote it: ``the string 'Weibull'``, ``the
     Weibull fitter``, ``a Parametric model``, ..."""
     if isinstance(margin, str):
         return f"the string {margin!r}"
+    if isinstance(margin, type):
+        return f"the class {margin.__name__}"
     if hasattr(margin, "fit"):
         name = getattr(margin, "name", None)
         if not isinstance(name, str):
-            name = (
-                margin if isinstance(margin, type) else type(margin)
-            ).__name__.rstrip("_")
+            name = type(margin).__name__.rstrip("_")
         return f"the {name} fitter"
     return f"a {type(margin).__name__}"
 
@@ -152,10 +171,11 @@ def _check_margins(margins: Any, D: int, fitted_only: bool) -> list:
         )
     for d, margin in enumerate(margins):
         if isinstance(margin, str):
+            named = f"surpyval.{distribution_of(margin) or margin}"
             instead = (
-                f"a fitted model, e.g. surpyval.{margin}.from_params(...)"
+                f"a fitted model, e.g. {named}.from_params(...)"
                 if fitted_only
-                else f"the fitter itself (surpyval.{margin})"
+                else f"the fitter itself ({named})"
             )
             raise ValueError(
                 f"Margin {d} is {_describe(margin)}: pass {instead}, not "
@@ -170,11 +190,19 @@ def _check_margins(margins: Any, D: int, fitted_only: bool) -> list:
                 f"and `df`), but {_describe(margin)}; build one with e.g. "
                 "`Weibull.from_params`."
             )
-        if not fitted_only and not (is_model or hasattr(margin, "fit")):
+        # (a regression's margin is CopulaRegression's: a copula alone has
+        # no covariates to give it)
+        used = getattr(margin, "fit", getattr(margin, "ff", None))
+        if (
+            isinstance(margin, type)
+            or not callable(used)
+            or "Z" in inspect.signature(used).parameters
+        ):
             raise ValueError(
                 f"Margin {d} is {_describe(margin)}: each margin is a "
                 "univariate fitter (e.g. surpyval.Weibull) or a fitted "
                 "univariate model (with `ff` and `df`)."
+                + which_was_meant(margin)
             )
     return margins
 
@@ -222,6 +250,9 @@ class Copula:
     #: How many axes of a ``MultivariateSurpyvalData`` the family takes:
     #: exactly two series. Data with any other number is refused.
     n_axes: int = 2
+    #: Why a family of two series does not take more, and what to use
+    #: instead, for the refusal of more (:meth:`_check_series`).
+    _two_series_only: str | None = None
     # Parameter bounds in the same ``(low, high)`` form the univariate
     # fitters use, so ``bounds_convert`` can map them to unbounded space.
     bounds: tuple = ((0, None),)
@@ -275,6 +306,15 @@ class Copula:
             raise ValueError(
                 f"{self.name} copula {what}: {name} = {v:g} is outside the "
                 f"family's range, {name} in {lo}, {hi}."
+            )
+
+    def _check_series(self, series: int) -> None:
+        """Refuse more than two series for a family that says why it takes
+        only two."""
+        if self._two_series_only is not None and series > 2:
+            raise ValueError(
+                f"{self!r} takes two series, got {series}: "
+                f"{self._two_series_only}."
             )
 
     def _at_independence(self, params: Any) -> npt.NDArray:
@@ -596,7 +636,29 @@ class Copula:
         (:meth:`_tail_is_known`)."""
         from surpyval.multivariate.parametric.copula._scores import log_factor
 
-        return log_factor(self, a, b, ends0, ends1, params)
+        if not any(onp.ndim(p) for p in params):
+            return log_factor(self, a, b, ends0, ends1, params)
+        # (a parameter for each row, ``RowTheta``: the forms in logs take one
+        # number, and the rows that need them are few)
+        out = onp.full(onp.shape(ends0[0]), onp.nan)
+        values = onp.column_stack(
+            [onp.broadcast_to(p, out.shape) for p in params]
+        )
+        each, of = onp.unique(values, axis=0, return_inverse=True)
+        for i, value in enumerate(each):
+            rows = onp.ravel(of) == i
+            logs = log_factor(
+                self,
+                a,
+                b,
+                tuple(e[rows] for e in ends0),
+                tuple(e[rows] for e in ends1),
+                value,
+            )
+            if logs is None:
+                return None
+            out[rows] = logs
+        return out
 
     def _operator_likelihood(
         self, a: int, b: int, d0: Any, d1: Any, mask: Any, params: Any
@@ -641,7 +703,10 @@ class Copula:
                         tuple(d[k][mask][lost] for k in ("u", "ulo", "uhi"))
                         for d in (d0, d1)
                     ]
-                    logs = self._log_factor(a, b, ends[0], ends[1], params)
+                    at = onp.flatnonzero(mask)[lost]
+                    logs = self._log_factor(
+                        a, b, ends[0], ends[1], _at_rows(params, at)
+                    )
                     found = onp.zeros(int(lost.sum()), dtype=bool)
                     if logs is not None:
                         found = onp.isfinite(logs)
@@ -656,7 +721,7 @@ class Copula:
                             )
                         L = onp.broadcast_to(L, mask[mask].shape)[lost]
                         gone = ~(found | (L > max(least, _LOG_FLOOR)))
-                        known[onp.flatnonzero(mask)[lost][gone]] = False
+                        known[at[gone]] = False
                 if a == 0:
                     logL = logL + d0["logf"][mask]
                 if b == 0:
@@ -981,18 +1046,10 @@ class Copula:
         array([2.293])
         """
         df = require_frame(df)
-        arrays: dict[str, Any] = {
-            "x": frame_columns(df, x_cols, "x_cols", time=True).astype(float)
-        }
-        for key, cols in (("c", c_cols), ("xl", xl_cols), ("xr", xr_cols)):
-            if cols is not None:
-                arrays[key] = frame_columns(
-                    df, cols, f"{key}_cols", time=key != "c"
-                )
+        arrays, shape = series_columns(df, x_cols, c_cols, xl_cols, xr_cols)
         if n_col is not None:
             arrays["n"] = frame_column(df, n_col, "n_col")
         if tl_cols is not None or tr_cols is not None:
-            shape = arrays["x"].shape
             lower = (
                 onp.full(shape, -onp.inf)
                 if tl_cols is None
@@ -1016,7 +1073,7 @@ class Copula:
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
@@ -1082,7 +1139,20 @@ class Copula:
             fitted ``margins``, with the joint ``sf``/``cdf``/``pdf``,
             sampling, dependence measures and the likelihood-based
             ``log_likelihood``/``neg_ll``/``aic``/``bic``. Its
-            ``maximum`` is ``"not proven"`` when the search's answer passes
+            ``maximum`` is ``"verified"`` where each stage of
+            ``how="IFM"`` is proven to be at its own maximum: each margin
+            fitted here, and the copula's parameter *with those margins*,
+            which no other value beats by more than 1e-6 in the
+            log-likelihood (``maximum_gap`` adds up the stages' own).
+            It is not a statement about margins and copula together,
+            which ``how="MLE"`` can fit better. The copula stage is proven
+            for the Clayton, Gumbel, Joe, Frank and AMH copulas, their
+            rotations and the Gaussian, on most data. A proof that would
+            take more work than about that of the fit is given up, which
+            leaves some fits, mostly with thousands of censored rows,
+            ``"not proven"``.
+            ``maximum`` is ``"not proven"`` when the search's answer only
+            passes
             the package's check of a maximum (principle 13): the
             gradient of the negative log-likelihood in the check's scale
             (each parameter as the log of its distance from a one-sided
@@ -1093,6 +1163,16 @@ class Copula:
             1e-8 / (2h)`` of the maximum, ``h`` the curvature per row in
             those scaled units, not every digit of the parameters on it
             (#1702).
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            With ``how="IFM"``, where the likelihood is proven to have no
+            maximum with these margins: every row observed in both series
+            has exactly the same probability in each (or, for negative
+            dependence, probabilities that add up to 1), or no row is
+            observed in both and each is likeliest under perfect
+            dependence.
 
         Warns
         -----
@@ -1106,7 +1186,7 @@ class Copula:
             the independence copula (a Clayton, Gumbel or Joe copula on
             negatively dependent data): the family cannot model the data's
             dependence. The estimate is the constrained maximum
-            (``maximum`` is "not proven", as for any answer that passes),
+            (``maximum`` is "verified" where that is proven),
             with no standard error or Wald bound.
 
         Examples
@@ -1164,6 +1244,7 @@ class Copula:
             data = x
         else:
             data = MultivariateSurpyvalData(x, c=c, n=n, t=t, xl=xl, xr=xr)
+        self._check_series(data.D)
         check_axes(
             f"A {self.name} copula",
             data,
@@ -1177,8 +1258,18 @@ class Copula:
             init = self._check_init(init)
 
         margin_models = self._fit_margins(margins, data)
+        gap: float | None = None
         if how == "IFM":
+            self._refuse_if_it_runs_off(margin_models, data)
             theta, verified = self._search_theta(margin_models, data, init)
+            searched = theta
+            theta, gap = self._proven(margin_models, data, theta)
+            if gap is not None:
+                verified = True
+            elif not onp.array_equal(searched, theta):
+                # A likelier answer than the search's, not proven: it has to
+                # pass the checks itself
+                verified = self._passes_checks(margin_models, data, theta)
             # A margin passed already fitted is used as it is, so only the
             # margins fitted here count as estimated parameters.
             # A non-parametric margin has no parameter vector: the
@@ -1222,7 +1313,7 @@ class Copula:
             maximum = "no finite maximum"
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
-            maximum = reached(True)
+            maximum = reached(True, proven=gap is not None)
             self._warn_if_at_independence(data, theta)
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         else:
@@ -1234,18 +1325,25 @@ class Copula:
         if how == "IFM":
             # The two-stage estimate is a maximum where each stage is: the
             # margins fitted here say what theirs reached (and warned).
-            maximum = combined_maximum(
-                [maximum]
-                + [
-                    getattr(m, "maximum", "not applicable")
-                    for m, given in zip(margin_models, margins)
-                    if hasattr(given, "fit")
-                ]
-            )
+            # With no parameter of its own the copula has no stage.
+            stages = [
+                SimpleNamespace(
+                    maximum=getattr(m, "maximum", "not applicable"),
+                    maximum_gap=getattr(m, "maximum_gap", None),
+                )
+                for m, given in zip(margin_models, margins)
+                if hasattr(given, "fit")
+            ]
+            if self.parameter_names:
+                stages.append(
+                    SimpleNamespace(maximum=maximum, maximum_gap=gap)
+                )
+            maximum = combined_maximum(m.maximum for m in stages)
+            gap = combined_gap(stages) if maximum == "verified" else None
         model = self._model_cls()(
             self, theta, margin_models, data=data, how=how, k=k
         )
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         # The margins this fit estimated (#540): under IFM a margin passed
         # already fitted is known, with no variance.
         model._margins_estimated = tuple(
@@ -1254,6 +1352,88 @@ class Copula:
         # The margins as given, which a bootstrap refits with.
         model._margin_specs = tuple(margins)
         return model
+
+    def _prepared(self, margin_models: list, data: Any) -> list:
+        """Each dimension's data in the unit square (``_prepare_dim``)."""
+        return [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """``(theta, gap)``: the copula's parameters and, where it is proven
+        that with these margins none are likelier by more than 1e-6, the
+        most that any can be; otherwise ``None`` (``_proof.prove``). The
+        parameters can move a little, to the top of their peak, or to a
+        higher peak than the one the search found."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if not _proof.covers(self) or theta.size != 1:
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        found = _proof.prove(self, dims, data.n, float(theta[0]))
+        if found is None:
+            return theta, None
+        return onp.array([found.theta]), found.short_by
+
+    def _passes_checks(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Whether ``theta`` is a verified maximum for these margins, by the
+        check of every fit (``verified_maximum``)."""
+        dims = self._prepared(margin_models, data)
+
+        def natural(params: npt.NDArray) -> float:
+            return float(self.neg_ll(params, dims, data.n))
+
+        n_obs = float(onp.sum(data.n))
+        return bool(verified_maximum(natural, theta, self.bounds, n_obs))
+
+    def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
+        """Refuse data on which, with these margins, the likelihood is
+        proven to have no maximum (``_proof.runs_off``)."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if fitted_anyway() or data.D != 2 or not _proof.may_run_off(self):
+            return
+        way = _proof.runs_off(
+            self, self._prepared(margin_models, data), data.n
+        )
+        if way is None:
+            return
+        up = way.endswith("+")
+        order = "the same order" if up else "opposite orders"
+        limit = self.dependence_limits[1 if up else -1]
+        if way.startswith("unbounded"):
+            why = (
+                f"in the rows observed in both, the two series are in exactly "
+                f"{order}, and the margins give the "
+                + (
+                    "two values the same probability"
+                    if up
+                    else "two values probabilities that add up to 1"
+                )
+                + " in each, so the "
+                f"likelihood grows without bound as {limit}"
+            )
+        else:
+            why = (
+                "no row is observed in both series, and every row is "
+                f"likeliest where the two are in exactly {order}, which no "
+                f"{self.name} copula has: the likelihood keeps rising as "
+                f"{limit}"
+            )
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                f"{self.name} copula",
+                why,
+                "Model one series as a function of the other if it is one; "
+                "otherwise provide rows, observed in both series, that are "
+                "not in that order",
+            )
+        )
 
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray
@@ -1431,6 +1611,8 @@ class Copula:
 
         if rotation:
             return self.rotated(rotation).from_params(params, margins)
+        if isinstance(margins, (list, tuple)):
+            self._check_series(len(margins))
         params = self._check_params(params)
         margins = _check_margins(margins, 2, fitted_only=True)
         return CopulaModel(self, params, margins, data=None, how="given")
@@ -1959,6 +2141,12 @@ class RotatedCopula(Copula):
     differences above (#619). The
     parameters, their names and bounds are the family's.
     """
+
+    _two_series_only = (
+        "a rotation is of two series only. Use the family as it is "
+        "(rotation=0) for up to ten series, choosing it by its tail, or "
+        "join rotated pairs in a Vine"
+    )
 
     def __init__(self, base: Copula, rotation: int) -> None:
         self.base = base

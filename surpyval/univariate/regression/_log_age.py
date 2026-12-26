@@ -82,7 +82,8 @@ def takes_logs(dist: Any, dist_params: Any) -> bool:
     if dist.name not in _SCALE:
         return True
     scale = _scale_of(dist.name, dist_params)
-    return bool(1.0 / _LARGEST < scale < _LARGEST)
+    # (a scale for each row, where the parameters are given so)
+    return bool(onp.all((1.0 / _LARGEST < scale) & (scale < _LARGEST)))
 
 
 def by_the_log_age(

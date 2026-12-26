@@ -225,6 +225,11 @@ def _set(k, v):
 # ---------------------------------------------------------------------------
 # Invalid fits
 # ---------------------------------------------------------------------------
+#: Fixture columns that reach the fit inside another argument (the
+#: covariates a copula regression's fixture holds one by one).
+_INSIDE = {"load": "Z", "group": "Z"}
+
+
 def _lengths(case, data):
     out = []
     rows = _rows(case, data)
@@ -235,7 +240,7 @@ def _lengths(case, data):
         bad[key] = data[key][:-1]
         # A shorter ``x`` leaves every other array too long: any of them
         # may be the one named.
-        names = tuple(rows) if key == "x" else (key,)
+        names = tuple(rows) if key == "x" else (_INSIDE.get(key, key),)
         out.append(Invalid(f"short[{key}]", names, _refit(case, bad)))
     return out
 
@@ -614,6 +619,10 @@ EXEMPT: dict[tuple[str, str], str] = {
         "which lies below every observation: no finite time is below it "
         "(an infinite one is refused, inf[x])"
     ),
+    ("CauseSpecificPanelCount*", "zero[n]"): (
+        "n = 0 is allowed, as for PanelCount*: none of that cause was "
+        "found at the inspection"
+    ),
     ("PanelCount*", "zero[n]"): (
         "n = 0 is allowed where a fitter documents it (Conventions, n): "
         "n is the number of events seen between two visits, and none is "
@@ -621,6 +630,10 @@ EXEMPT: dict[tuple[str, str], str] = {
     ),
     ("Bernoulli", "zero[n]"): _OUTCOME_COUNT,
     ("FixedEventProbability", "zero[n]"): _OUTCOME_COUNT,
+    ("DiscreteTimeCompetingRisks*", "zero[n]"): (
+        "n = 0 is allowed where a fitter documents it: as "
+        "DiscreteTimeRegression, a row seen no times"
+    ),
     ("DiscreteTimeRegression*", "zero[n]"): (
         "n = 0 is allowed where a fitter documents it, as the count of an "
         "outcome seen no times (Conventions, n; the maintainer's decision "

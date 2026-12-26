@@ -25,7 +25,6 @@ from surpyval import (
     JointPH,
     SurpyvalData,
     Weibull,
-    WeibullJointAFT,
     WeibullJointPH,
 )
 from surpyval.tests.univariate.joint._fleet import (
@@ -463,7 +462,7 @@ def test_an_interval_split_at_a_lag_is_the_interval():
                 "Delta": np.zeros((2, 0)),
                 "L": np.array([[0.6, 0.0], [0.0003, 0.0012]]),
                 "sigma": 0.7,
-                "alpha": [900.0, 1500.0],
+                "log_alpha": np.log([900.0, 1500.0]),
                 "beta": [2.0, 1.3],
                 "gamma": np.zeros((2, 0)),
                 "zeta": [[0.9], [-0.3]],
@@ -782,10 +781,6 @@ def test_covariates_enter_each_modes_hazard():
 def test_what_the_fit_of_modes_cannot_take_is_refused():
     data = _data(120, seed=5)
     arrays = _arrays(data)
-    with pytest.raises(ValueError, match="JointAFT.*JointPH"):
-        WeibullJointAFT.fit(**arrays)
-    with pytest.raises(ValueError, match="two-stage.*how='MLE'"):
-        WeibullJointPH.fit(**arrays, how="two-stage")
     failed = np.flatnonzero(arrays["c"] == 0)
     running = np.flatnonzero(arrays["c"] == 1)
     e = arrays["e"].copy()
