@@ -184,3 +184,32 @@ def test_what_is_refused(name):
     with pytest.raises(ValueError, match=r"is model.mean\(tau=10\)"):
         bare.rmst(10.0)
     assert bare.mean(tau=10) == pytest.approx(model.mean(tau=10))
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        *((name, (5.0,)) for name in ("sf", "ff", "df", "hf", "Hf")),
+        ("qf", (0.5,)),
+        ("cs", (5.0, 8.0)),
+        ("mean", ()),
+        ("random", (3,)),
+    ],
+)
+def test_a_mixture_does_not_ignore_what_it_does_not_take(name, args):
+    # random(3, seed=1) was a draw without a seed, and sf(5, 8) was sf(5)
+    call = getattr(_mixture(), name)
+    call(*args)
+    with pytest.raises(TypeError, match="unexpected keyword argument 'seed'"):
+        call(*args, seed=1)
+    with pytest.raises(TypeError, match="positional argument"):
+        call(*args, 8.0, 9.0)
+
+
+@pytest.mark.parametrize("name", ["mixture", "spline"])
+def test_a_likelihood_ratio_bound_past_the_level_tested_says_so(name):
+    model = FITS[name]()
+    for call in (model.mrl_cb, model.rmst_cb):
+        with pytest.warns(UserWarning, match="are tested up to 99%") as said:
+            call(5.0, alpha_ci=0.005, bound="lower", method="lr")
+        assert len(said) == 1 and said[0].filename == __file__

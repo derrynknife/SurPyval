@@ -1274,8 +1274,71 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             for several rows of ``Z_dependence``, one row (or value) each.
         """
         check_alpha_ci(alpha_ci)
+        return self._measure_cb(
+            "kendall_tau",
+            Z_dependence,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )
+
+    def spearman_rho_cb(
+        self,
+        Z_dependence: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bound(s) on :meth:`spearman_rho`, formed as
+        :meth:`kendall_tau_cb` forms Kendall's tau's, with the same
+        arguments and shape: rho too rises or falls with the family's
+        parameter, one way.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import WeibullPH
+        >>> from surpyval.multivariate import Clayton, CopulaRegression
+        >>> rng = np.random.default_rng(1)
+        >>> Z = rng.binomial(1, 0.5, (100, 1)).astype(float)
+        >>> shared = rng.gamma(0.5, 1.0, (100, 1))
+        >>> x = 10 * (rng.exponential(size=(100, 2)) / shared) ** 0.5
+        >>> model = CopulaRegression.fit(
+        ...     x, Z=[Z, Z], copula=Clayton, margins=[WeibullPH, WeibullPH]
+        ... )
+        >>> model.spearman_rho_cb().shape
+        (2,)
+        """
+        check_alpha_ci(alpha_ci)
+        return self._measure_cb(
+            "spearman_rho",
+            Z_dependence,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )
+
+    def _measure_cb(
+        self,
+        name: str,
+        Z_dependence: Any,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> Any:
+        """The bounds of the rank correlation ``name``, a monotone function
+        of the family's one parameter."""
         check_option("bound", bound, BOUNDS)
-        method = self._check_method("kendall_tau_cb", method)
+        method = self._check_method(name + "_cb", method)
         W = self._design(Z_dependence)
         size = 1 if W is None else len(W)
         one = size == 1 and onp.ndim(Z_dependence) < 2
@@ -1283,12 +1346,12 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         if not self._dependence.parameter_names:
             # (the independence copula: known)
             return onp.zeros(2) if bound == "two-sided" else 0.0
-        warn_past_tested(alpha_ci, method)
+        warn_past_tested(alpha_ci, method, depth=1)
         if method in ("bootstrap", "bca"):
             rows = None if W is None else W[:, 1:]
             out = self._boot(
                 method,
-                lambda m: onp.atleast_1d(m.kendall_tau(rows)),
+                lambda m: onp.atleast_1d(getattr(m, name)(rows)),
                 alpha_ci,
                 bound,
                 n_boot,
@@ -1296,13 +1359,16 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             ).reshape(size, width)
         else:
             ends = {"two-sided": bound, "upper": "lower", "lower": "upper"}
-            tau = self.copula.kendall_tau
+            measure = getattr(self.copula, name)
             falls = self.copula.rotation in (90, 270)
             side = ends[bound] if falls else bound
             theta = self._dependence_ends(W, alpha_ci, side, method)
             out = onp.array(
                 [
-                    [float(tau(float(t))) if t == t else onp.nan for t in row]
+                    [
+                        float(measure(float(t))) if t == t else onp.nan
+                        for t in row
+                    ]
                     for row in theta
                 ]
             )

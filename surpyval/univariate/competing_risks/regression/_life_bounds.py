@@ -358,31 +358,42 @@ def _mean(model: Any, row: npt.NDArray, start: float) -> float:
 def _quantile(model: Any, p: npt.NDArray, row: npt.NDArray) -> npt.NDArray:
     """``model.qf(p, row)`` for one probability and one covariate ``row``, as
     a likelihood-ratio search asks for by the thousand: between the same two
-    brackets from the causes' own quantiles, but with the hazard asked for at
-    many times at once, and the time read between them by a cubic in the log
-    of the hazard, twice."""
+    brackets from the causes' own quantiles, by :func:`time_between`."""
     models = model.models.values()
     target = -np.log1p(-p)
     share = -np.expm1(-target / len(models))
     low = min(float(np.ravel(m.qf(share, row))[0]) for m in models)
     high = min(float(np.ravel(m.qf(p, row))[0]) for m in models)
+    t = time_between(
+        lambda t: np.ravel(model.Hf(t, row)), low, high, float(target[0])
+    )
+    return np.ravel(model.qf(p, row)) if t is None else np.array([t])
+
+
+def time_between(
+    Hf: Any, low: float, high: float, target: float
+) -> float | None:
+    """The time between ``low`` and ``high`` at which the cumulative hazard
+    ``Hf`` is ``target``: with the hazard asked for at many times at once,
+    and the time read between them by a cubic in the log of the hazard,
+    twice. ``None`` where that is not right to the rounding."""
     if not 0 < low < high < np.inf:
-        return np.ravel(model.qf(p, row))
-    want = float(np.log(target[0]))
+        return None
+    want = float(np.log(target))
     steps = np.linspace(np.log(low), np.log(high), 32)
     for _ in range(2):
-        log_H = np.log(np.ravel(model.Hf(np.exp(steps), row)))
+        log_H = np.log(Hf(np.exp(steps)))
         k = int(np.clip(np.searchsorted(log_H, want) - 2, 0, steps.size - 4))
         y, H = steps[k : k + 4], log_H[k : k + 4]
         if not (np.isfinite(H).all() and np.all(np.diff(H) > 0)):
-            return np.ravel(model.qf(p, row))
+            return None
         # (Lagrange's polynomial for the log of the time)
         found = 0.0
         for i in range(4):
             others = np.delete(H, i)
             found += y[i] * np.prod((want - others) / (H[i] - others))
         steps = found + 1e-4 * np.linspace(-1.0, 1.0, 6)
-    t = np.exp(found)
-    if abs(float(np.ravel(model.Hf(t, row))[0]) / target[0] - 1) > 1e-12:
-        return np.ravel(model.qf(p, row))
-    return np.array([t])
+    t = float(np.exp(found))
+    if abs(float(Hf(np.array([t]))[0]) / target - 1) > 1e-12:
+        return None
+    return t

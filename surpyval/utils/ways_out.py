@@ -203,6 +203,15 @@ _TREES = "no bound on the prediction of a tree or a forest is built"
 _BY_CAUSE = "models[event]"
 
 
+def _eventual(call: str) -> dict[str, Entry]:
+    """The bound on the chance of ever failing from a cause, which ``call``
+    gives."""
+    why = (
+        "the chance of ever failing from a cause is its incidence at infinity"
+    )
+    return {"probability_of_cause_cb": (why, call)}
+
+
 #: The bounds a Cox model with random effects does not have.
 _COX_FRAILTY: dict[str, Entry] = {
     "mean_cb": (_NO_MEAN, "quantile_cb(0.5, Z) for the median life"),
@@ -282,9 +291,8 @@ MISSING: dict[str, dict[str, Entry]] = {
             "quantile_cb_at_interval(p, interval)",
         ),
         "mean_cb": (
-            _not_built("the mean life alone"),
-            "interval_effect_cb(interval, than) for the ratio of two mean "
-            "lives, or quantile_cb_at_interval(0.5, interval) for a median",
+            "the bound of a mean is given for an interval between services",
+            "mean_cb_at_interval(interval)",
         ),
     },
     "RelativeSurvival": {
@@ -345,9 +353,9 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z, on='sf') for the survival to each count",
         ),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, Z, event) for the incidence itself",
+        **_eventual(
+            "cb(numpy.inf, Z, event) with a constant baseline, or with "
+            "another cb(x, Z, event) at a late count, which has bounds"
         ),
     },
     "ExcessHazard": {
@@ -390,6 +398,7 @@ MISSING: dict[str, dict[str, Entry]] = {
             f"{_BY_CAUSE}.param_cb(name)",
         ),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, event)"),
+        **_eventual("cb(numpy.inf, event)"),
     },
     "ParametricCompetingRisksRegression": {
         "param_cb": (
@@ -397,15 +406,12 @@ MISSING: dict[str, dict[str, Entry]] = {
             f"{_BY_CAUSE}.param_cb(name)",
         ),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        **_eventual("cb(numpy.inf, Z, event)"),
     },
     "CompetingRisksFrailty": {
-        "quantile_cb": _quantile("x, Z"),
-        "mean_cb": (_PATH, "cb(x, Z, on='sf') for the survival function"),
+        "mean_cb": (_PATH, "quantile_cb(0.5, Z) for the median life"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, Z, event) for the incidence itself",
-        ),
+        **_eventual("cb(numpy.inf, Z, event)"),
     },
     "CompetingRisksProportionalHazards": {
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
@@ -586,11 +592,14 @@ MISSING: dict[str, dict[str, Entry]] = {
         },
     },
     "CopulaRegressionModel": {
-        "spearman_rho_cb": (
-            "its measure of the dependence with a bound is Kendall's tau, "
-            "which rises with Spearman's rho",
-            "kendall_tau_cb()",
-        ),
+        **{
+            name: (
+                "no bound on the survival of one life given the other's is "
+                "built",
+                "cb(x, Z) for the chance that both outlast their times",
+            )
+            for name in ("sf_given_failure_cb", "sf_given_survival_cb")
+        },
         **{
             name: (
                 "it is of the joint survival of two lives, not of one life",
@@ -649,6 +658,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     "BayesianCompetingRisks": _credible(
         cb="cri(x, on='sf')",
         cif_cb="cri(x, event)",
+        probability_of_cause_cb="cri(numpy.inf, event)",
         param_cb="param_cri(event, name)",
         quantile_cb="quantile_cri(p)",
         mean_cb=_MEDIAN,
@@ -656,6 +666,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     "BayesianCompetingRisksRegression": _credible(
         cb="cri(x, Z, on='sf')",
         cif_cb="cri(x, Z, event)",
+        probability_of_cause_cb="cri(numpy.inf, Z, event)",
         param_cb="param_cri(event, name)",
         quantile_cb="quantile_cri(p, Z)",
         mean_cb=_MEDIAN_AT_Z,
@@ -1919,7 +1930,10 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
                 from surpyval.utils.weights import refuse_unsupported_weights
 
                 raise refuse_unsupported_weights(
-                    args[0] if args else None, method.__qualname__, weights
+                    args[0] if args else None,
+                    method.__qualname__,
+                    weights,
+                    module=method.__module__,
                 )
             if bayesian:
                 with in_bayesian_words():

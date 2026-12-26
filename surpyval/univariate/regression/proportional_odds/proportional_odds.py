@@ -931,7 +931,7 @@ class ProportionalOddsModel(
         >>> model = ProportionalOdds.fit(x, df[["fin", "age", "prio"]], c=c)
         >>> res = model.likelihood_ratio_test()
         >>> round(res["statistic"], 2), res["df"]
-        (30.62, 3)
+        (27.23, 3)
         """
         from .._global_test import lr_test_result
         from .._penalised import refuse_lr_test

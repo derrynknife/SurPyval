@@ -1527,6 +1527,13 @@ class ServicedLife:
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model._quantile_cb(p, self._plan, **kwargs)
 
+    def mean_cb(self, **kwargs: Any) -> Any:
+        """Confidence bounds on the mean life :meth:`mean`, with the
+        options of ``model.mean_cb_at_interval``; :meth:`rmst` gives those
+        of the mean up to an age."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
+        return self.model._mean_cb([self._plan], (), **kwargs)
+
     def __repr__(self) -> str:
         if self.services is not None:
             plan = f"{self.services.size} services"
@@ -2640,6 +2647,72 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
             self, life, method, alpha_ci, bound, n_boot, random_state
         )
         return _shaped(out, shape, two)
+
+    def mean_cb_at_interval(
+        self,
+        interval: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str | None = None,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on :meth:`mean_at_interval`, the mean life of
+        items serviced every ``interval``, on its log and by the methods of
+        :meth:`cb`: ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
+        ``"bca"``.
+
+        A mean can be infinite: a log-logistic life of a shape of 1 or
+        less, or an item never serviced (``interval=numpy.inf``) whose
+        ageing slows with the time since a service. One that is so at the
+        estimates has no Wald bound (``nan``, with a warning), and the
+        upper bound by another method is ``inf`` where the data do not
+        rule it out.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import WeibullServiceAgeing
+        >>> true = WeibullServiceAgeing.from_params([20, 4, 0.3])
+        >>> every = np.repeat([1, 2, 3, 5], 25)
+        >>> days = true.random(100, every, random_state=1)
+        >>> model = WeibullServiceAgeing.fit(
+        ...     days, [np.arange(e, d, e) for e, d in zip(every, days)])
+        >>> lower, upper = model.mean_cb_at_interval(3)
+        >>> bool(lower < model.mean_at_interval(3) < upper)
+        True
+        """
+        check_alpha_ci(alpha_ci)
+        tau = _intervals(interval)
+        return self._mean_cb(
+            [Schedule(float(one)) for one in tau.ravel()],
+            tau.shape,
+            alpha_ci=alpha_ci,
+            bound=bound,
+            method=method,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
+
+    def _mean_cb(
+        self,
+        plans: list[Schedule],
+        shape: tuple,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str | None = None,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        method = self._checked("mean_cb_at_interval", method, bound)
+        warn_past_tested(alpha_ci, method, depth=1)
+        for plan in plans:
+            self._warn_beyond(plan)
+        out = _bounds.means(
+            self, plans, method, alpha_ci, bound, n_boot, random_state
+        )
+        return _shaped(out, shape, bound == "two-sided")
 
     # -- information criteria ----------
     def _ic_sample_size_from_data(self) -> float:

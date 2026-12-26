@@ -87,7 +87,15 @@ def _missing(model):
             continue
         if getattr(model, quantity, None) is not None:
             out.append(name)
-    return out
+    # (and what the package's list says of it, of a bound that no model has)
+    listed = {
+        name
+        for cls in type(model).__mro__
+        for name in MISSING.get(cls.__name__, ())
+    }
+    return out + sorted(
+        name for name in listed - set(out) if not _offers(type(model), name)
+    )
 
 
 class _Unregistered(NamedTuple):

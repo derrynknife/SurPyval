@@ -150,7 +150,8 @@ class _Target:
     """What ``cb`` bounds: a cause's incidence (``cause`` its number) or
     the cumulative hazard of all (``None``), the scale the bound is worked
     out on, and the function asked for from that scale, which falls as it
-    rises where ``falls``."""
+    rises where ``falls``. ``step`` is for an incidence's step on the last
+    count."""
 
     def __init__(
         self,
@@ -158,9 +159,10 @@ class _Target:
         scale: Callable[[Any], tuple[Any, Any, Any]],
         back: Callable[[Any], Any],
         falls: bool = False,
+        step: bool = False,
     ) -> None:
         self.cause, self.scale = cause, scale
-        self.back, self.falls = back, falls
+        self.back, self.falls, self.step = back, falls, step
 
     def psi(self, H: npt.NDArray, F: npt.NDArray) -> npt.NDArray:
         """The bounded quantity on its scale, from the cumulative hazards
@@ -174,8 +176,8 @@ class _Target:
 
 def _target(on: str, cause: int | None, link: str) -> _Target:
     logit = link == "logit"
-    if on == "cif":
-        return _Target(cause, _logit, _expit)
+    if on in ("cif", "iif"):
+        return _Target(cause, _logit, _expit, step=on == "iif")
     if on == "hf":
         back = _expit if logit else _uncloglog
         if cause is None:
@@ -866,6 +868,66 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             )
         )
 
+    def iif_cb(
+        self,
+        x: Any,
+        Z: Any = None,
+        event: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """Confidence bounds on :meth:`iif`, the probability of failing on
+        count ``x`` from cause ``event``: the step of the incidence that
+        :meth:`cb` bounds. They are on the logit scale, over every cause's
+        parameters at once; the methods and the other arguments are those
+        of :meth:`cb`. A probability of 0 fixed by the data, or off the
+        whole counts, has itself as both bounds.
+
+        Examples
+        --------
+        >>> from surpyval import DiscreteTimeCompetingRisks
+        >>> model = DiscreteTimeCompetingRisks.fit(
+        ...     [1, 2, 2, 3, 3, 4], None, ["a", "b", "a", "a", None, None])
+        >>> model.iif([1, 3], event="a").round(4)
+        array([0.1667, 0.1667])
+        >>> model.iif_cb([1, 3], event="a").round(4)
+        array([[0.0228, 0.6313],
+               [0.0228, 0.6313]])
+        """
+        check_alpha_ci(alpha_ci)
+        asked = self._asked("iif_cb", "iif", event, alpha_ci, bound, method)
+        k, rows, shaped = self._query_rows(x, Z)
+        zs = self._design.scaled(rows)
+        whole = np.isfinite(k) & (k >= 1) & (k == np.floor(k))
+
+        def path(i: int) -> Path:
+            if self.baseline != "constant" or k[i] == 1:
+                return self._curve.path(float(k[i]), zs[i])
+            # (its counts before the one asked for are one stretch)
+            both = np.broadcast_to(zs[i], (2, zs.shape[1]))
+            return Path(np.ones(2), both, np.array([k[i] - 1.0, 1.0]))
+
+        def steps(
+            fit: Fit, idx: npt.NDArray
+        ) -> tuple[npt.NDArray, npt.NDArray]:
+            at = np.where(whole[idx], k[idx], 1.0)
+            own = fit.d.scaled(rows[idx])
+            before, _ = fit.at_counts(at - 1.0, own)
+            _, each = fit.hazards(at, own)
+            with np.errstate(invalid="ignore"):
+                F = np.where(each == 0, 0.0, each * np.exp(-before)[:, None])
+            F[~whole[idx]] = 0.0
+            F[np.isnan(k[idx]) | ~np.all(np.isfinite(own), axis=1)] = np.nan
+            return before, F
+
+        return shaped(
+            self._bounded(k.size, path, steps, *asked, n_boot, random_state)
+        )
+
     def _asked(
         self,
         name: str,
@@ -878,12 +940,13 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         """What a bound is of, its level, side and method, checked (the
         level by the caller, whose own caller its warning is for)."""
         on = _ON_ALIASES.get(on, on)
-        if on in ("df", "iif"):
+        if on in ("df", "iif") and name != "iif_cb":
             raise ValueError(
-                f"on={on!r} is not bounded: bound the hazard on='hf' or the "
-                "incidence on='cif' instead."
+                f"on={on!r} is not bounded by {name}: iif_cb(x, Z, event) "
+                "bounds the chance of failing on a count from a cause, and "
+                "on='hf' and on='cif' its hazard and its incidence."
             )
-        if on not in _ON:
+        if on not in (*_ON, "iif"):
             raise ValueError(
                 f"on must be one of {_ON} (or 'R', 'F'), got {on!r}."
             )
@@ -893,7 +956,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             )
         method = check_bound_method(self, name, method, CB_METHODS)
         warn_past_tested(alpha_ci, method, depth=1)
-        if on == "cif":
+        if on in ("cif", "iif"):
             validate_cif_event(event)
         elif on != "hf":
             self._of_all(on, event)
@@ -982,7 +1045,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         def g(b: npt.NDArray) -> tuple[float, npt.NDArray, npt.NDArray]:
             with np.errstate(all="ignore"):
                 v, G, Hess = self._curve.functional(
-                    path, target.cause, b, D, hessian
+                    path, target.cause, b, D, hessian, target.step
                 )
                 psi, d1, d2 = target.scale(np.float64(v))
                 return (

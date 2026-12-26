@@ -859,3 +859,20 @@ def test_plot_draws_every_panel(meets_ph, shape_violation):
     fig = d.plot("common_shape")
     assert len(fig.axes[0].collections) == 2  # one level each
     plt.close(fig)
+
+
+def test_a_spline_baselines_advice_can_be_followed():
+    # It named PH(RoystonParmar).fit_tvc and AFT(RoystonParmar).fit, which
+    # there are not, and gave numpy's "setting an array element with a
+    # sequence" as why the second is not compared
+    z, t = _crossing(np.random.default_rng(11), 400)
+    c = (t > 3.0).astype(int)
+    model = sp.RoystonParmarPH.fit(np.minimum(t, 3.0), z[:, None], c=c)
+    d = model.diagnose()
+    (advice,) = (a for a in d.advice if a.check == "proportional_hazards")
+    assert "WeibullPH.fit_tvc" in advice and "LogNormalAFT.fit" in advice
+    assert "(RoystonParmar)" not in advice
+    (note,) = (n for n in d.notes if "left out" in n)
+    assert "there is no accelerated fit of a spline baseline" in note
+    ranked = ph_aft._aic_candidates(d._context, "PH")
+    assert ranked[0]["label"] == "RoystonParmarPH"

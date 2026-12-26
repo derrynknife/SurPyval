@@ -797,6 +797,87 @@ def on_log(
     return _boot(model, method, draw, alpha_ci, bound, n_boot, random_state)
 
 
+def _mean_at(q: Point, plan: Schedule) -> float:
+    base = q.dist.from_params([float(v) for v in q.theta])
+    return float(mean_life(base, q.shape, q.core, q.ref, plan))
+
+
+def _past_a_mean(q: Point, plan: Schedule) -> float:
+    """How far past infinity the mean life under ``plan`` is, where it is
+    infinite: 0 where it is just so."""
+    ever = plan.interval is not None and np.all(np.isfinite(plan.interval))
+    if not ever and q.shape == "exponential" and q.core[0] < 0:
+        # (the item stops ageing, short of some lives)
+        return -float(q.core[0])
+    if canonical_name(q.dist) != "LogLogistic":
+        return 0.0
+    faster = 0.0 if ever or q.shape != "power" or q.core[0] == 0 else q.core[1]
+    return 1.0 - (float(faster) + 1.0) * float(q.theta[1])
+
+
+def means(
+    model: ServiceAgeingModel,
+    plans: list[Schedule],
+    method: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """The bounds on the mean life under each of the ``plans``, on its log,
+    over every parameter of the fit at once."""
+    from surpyval._function_bounds import (
+        Source,
+        function_bounds,
+        over_refits,
+        time_scale,
+    )
+
+    def none() -> Any:
+        raise AssertionError("not asked for by this method")
+
+    # (each kind has its own coordinates; the bootstrap has none, but refits)
+    here = Point.of(model)
+    point: Any = lambda _: here
+    source = Source(
+        np.asarray(model.params, dtype=float),
+        none,
+        none,
+        over_refits(lambda: refit_bounds(model), lambda fit: fit),
+    )
+    if method == "wald":
+        at, point, cov = _coordinates(model)
+        source = Source(at, lambda: cov, none)
+    elif method == "lr":
+        r = region(model)
+        point = r.point
+        source = Source(r.search.params, none, lambda: r.search)
+    else:
+        refit_bounds(model)
+
+    def read(of: Any) -> Any:
+        def value(what: Any, k: npt.NDArray) -> npt.NDArray:
+            own = (
+                point(what) if isinstance(what, np.ndarray) else Point.of(what)
+            )
+            return np.array([of(own, plans[i]) for i in k], dtype=float)
+
+        return value
+
+    return function_bounds(
+        source,
+        read(_mean_at),
+        len(plans),
+        time_scale(method, np.array([_mean_at(here, p) for p in plans])),
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        past=read(_past_a_mean),
+    )
+
+
 def survival(
     model: ServiceAgeingModel,
     t: npt.NDArray,

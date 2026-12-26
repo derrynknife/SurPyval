@@ -715,3 +715,50 @@ def test_a_far_covariate_fits_as_a_centred_one_or_refuses_saying_so(
         a, b = centred.param_cri("coef_0"), far.param_cri("coef_0")
         share = 0.02 if far.method == "grid" else 0.2
         assert np.max(np.abs(b - a)) < share * (a[1] - a[0]), offset
+
+
+@pytest.mark.parametrize("shift", [1e3, -1e6])
+def test_a_covariate_very_far_from_0_gives_no_warning_of_numpys(shift):
+    # The rate at covariates of 0 is e^12000 and more: infinite, and the
+    # difference of two such is no number. That is said in words. The
+    # systems are half at 0 and half at 1, so the means are at 0.5
+    x, Z, i, c = fleet(7)
+    far = np.asarray(Z) + shift
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model = rc.ProportionalIntensityHPP.fit_bayes(x, far, i, c)
+        str(model)
+    assert [w.category for w in said] == [UserWarning]
+    assert "'lambda_at_means'" in str(said[0].message)
+    near = rc.ProportionalIntensityHPP.fit_bayes(x, np.asarray(Z) - 0.5, i, c)
+    for name, same in (("lambda", "lambda_at_means"), ("coef_0", "coef_0")):
+        a, b = near.param_cri(name), model.param_cri(same)
+        assert np.max(np.abs(b - a)) < 0.01 * (a[1] - a[0])
+
+
+@pytest.mark.parametrize("seed", [5, 13, 37])
+@pytest.mark.parametrize("name", ["HPP", "NHPP"])
+def test_a_covariate_10000_from_0_is_not_given_another_ones_interval(
+    name, seed
+):
+    """The NHPP gave the coefficient the interval -0.0435 to 0.1856 for each
+    of these fleets, whose own are 0.26 to 1.29, 0.23 to 0.78 and -0.23 to
+    0.79: the check grid had missed the posterior, which passed for no
+    difference. It is refined to theirs; without numpy's warnings."""
+    rng = np.random.default_rng([95, seed])
+    x, Z, i, c = [], [], [], []
+    for k in range(8):
+        z = float(rng.normal())
+        m = rng.poisson(4 * np.exp(0.5 * z))
+        x += [*np.sort(10 * rng.uniform(size=m)), 10.0]
+        Z += [[z]] * (m + 1)
+        i += [k] * (m + 1)
+        c += [0] * m + [1]
+    fitter = getattr(rc, f"ProportionalIntensity{name}")
+    near = fitter.fit_bayes(x, np.asarray(Z), i, c)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.warns(UserWarning, match="_at_means' is"):
+            far = fitter.fit_bayes(x, np.asarray(Z) - 1e4, i, c)
+    a, b = near.param_cri("coef_0"), far.param_cri("coef_0")
+    assert np.max(np.abs(b - a)) < 0.01 * (a[1] - a[0])

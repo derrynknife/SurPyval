@@ -11,8 +11,8 @@ Checked over 400 replicates, Wald and likelihood ratio: ``param_cb`` of
 every parameter; the survival at 1500 hours and the B10 life of a machine
 greased every 240 hours; how many times as long one greased every 120 hours
 lasts as one greased every 480 (the ratio of the means by Wald, of the B10
-lives by both); and the rate of ageing 240 hours after a grease. And the
-mean of ``b`` against its truth.
+lives by both); the rate of ageing 240 hours after a grease; and the mean life
+of a machine greased every 240 hours. And the mean of ``b`` against its truth.
 
 The size of ``rate_lr_test`` and ``rate_score_test`` at 5% is checked over
 400 more replicates of the same machines with ``b = 0``, and that of the
@@ -49,6 +49,7 @@ from surpyval.univariate._service_data import ServiceData, free_shape_score
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/_function_bounds.py",
     "surpyval/_likelihood_ratio/",
     "surpyval/univariate/service_ageing.py",
     "surpyval/univariate/_service_ageing_bounds.py",
@@ -65,6 +66,7 @@ COVERS = (
             "param_cb",
             "cb_at_interval",
             "quantile_cb_at_interval",
+            "mean_cb_at_interval",
             "interval_effect_cb",
             "ageing_rate_cb",
         ),
@@ -77,6 +79,7 @@ COVERS = (
             "param_cb",
             "cb_at_interval",
             "quantile_cb_at_interval",
+            "mean_cb_at_interval",
             "ageing_rate_cb",
         ),
         "lr",
@@ -142,6 +145,7 @@ def _one(r):
                 model.interval_effect_cb(120.0, 480.0, p=0.1, method=how)
             )
             rows.append(model.ageing_rate_cb(240.0, method=how))
+            rows.append(model.mean_cb_at_interval(240.0, method=how))
             if how == "wald":
                 rows.append(model.interval_effect_cb(120.0, 480.0))
             out[how] = np.array(rows)
@@ -160,6 +164,7 @@ def test_coverage_and_bias_of_the_rate():
         "B10, every 240",
         "B10 every 120 / every 480",
         "rate at 240",
+        "mean, every 240",
         "mean every 120 / every 480",
     ]
     values = np.array(
@@ -169,6 +174,7 @@ def test_coverage_and_bias_of_the_rate():
             true.qf_at_interval(0.1, 240.0),
             true.interval_effect(120.0, 480.0, p=0.1),
             true.ageing_rate(240.0),
+            true.mean_at_interval(240.0),
             true.interval_effect(120.0, 480.0),
         ]
     )

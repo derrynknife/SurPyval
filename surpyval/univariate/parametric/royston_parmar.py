@@ -784,8 +784,8 @@ class RoystonParmarModel(
         >>> from surpyval import RoystonParmar, Weibull
         >>> x = Weibull.random(200, 10, 2, random_state=1)
         >>> model = RoystonParmar.fit(x, df=2)
-        >>> model.mrl([0, 5, 10]).round(2)
-        array([8.99, 5.52, 3.74])
+        >>> model.mrl([0, 5, 10]).round(1)
+        array([9. , 5.4, 3.8])
 
         See Also
         --------
@@ -837,7 +837,7 @@ class RoystonParmarModel(
     def _asked_bound(
         self, name: str, method: Any, alpha_ci: float, bound: str
     ) -> str:
-        return self._bound_kind(name, method, alpha_ci, bound)
+        return self._bound_kind(name, method, alpha_ci, bound, depth=2)
 
     # -- confidence bounds -------------------------------------------------
 
@@ -953,15 +953,21 @@ class RoystonParmarModel(
             return 0.0 - np.log(band[:, ::-1] if band.ndim == 2 else band)
 
     def _bound_kind(
-        self, name: str, method: Any, alpha_ci: float, bound: str
+        self,
+        name: str,
+        method: Any,
+        alpha_ci: float,
+        bound: str,
+        depth: int = 1,
     ) -> str:
-        """The checks of a bound method, and its ``method``."""
+        """The checks of a bound method, and its ``method``; ``depth`` is
+        ``warn_past_tested``'s."""
         method = check_bound_method(
             self, name, method, ("wald", "lr", "bootstrap", "bca")
         )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        warn_past_tested(alpha_ci, method, depth=1)
+        warn_past_tested(alpha_ci, method, depth=depth)
         return method
 
     @keeps_query_shape

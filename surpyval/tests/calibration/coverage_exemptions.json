@@ -1969,13 +1969,15 @@
    "param_cb": "bca"
   },
   "CopulaRegression": {
-   "kendall_tau_cb": "wald lr bootstrap bca",
+   "kendall_tau_cb": "lr bootstrap bca",
+   "spearman_rho_cb": "lr bootstrap bca",
    "cb:ff": "wald",
    "cb:sf": "lr bootstrap bca",
    "param_cb": "lr bootstrap bca"
   },
   "CopulaRegression[dependence]": {
    "kendall_tau_cb": "wald lr bootstrap bca",
+   "spearman_rho_cb": "wald lr bootstrap bca",
    "cb:ff": "wald",
    "cb:sf": "lr bootstrap bca",
    "param_cb": "lr bootstrap bca"
@@ -2418,6 +2420,7 @@
    "cb:Hf": "wald bca lr bootstrap",
    "cb_at_interval": "bca bootstrap",
    "quantile_cb_at_interval": "bca bootstrap",
+   "mean_cb_at_interval": "bca bootstrap",
    "interval_effect_cb": "bca bootstrap",
    "ageing_rate_cb": "bca bootstrap"
   },
@@ -2428,6 +2431,7 @@
    "cb:Hf": "wald bca lr bootstrap",
    "cb_at_interval": "wald bca lr bootstrap",
    "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "mean_cb_at_interval": "wald bca lr bootstrap",
    "interval_effect_cb": "wald bca lr bootstrap",
    "ageing_rate_cb": "wald bca lr bootstrap"
   },
@@ -2438,6 +2442,7 @@
    "cb:Hf": "wald bca lr bootstrap",
    "cb_at_interval": "wald bca lr bootstrap",
    "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "mean_cb_at_interval": "wald bca lr bootstrap",
    "interval_effect_cb": "wald bca lr bootstrap",
    "ageing_rate_cb": "wald bca lr bootstrap"
   },
@@ -2448,6 +2453,7 @@
    "cb:Hf": "wald bca lr bootstrap",
    "cb_at_interval": "wald bca lr bootstrap",
    "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "mean_cb_at_interval": "wald bca lr bootstrap",
    "interval_effect_cb": "wald bca lr bootstrap",
    "ageing_rate_cb": "wald bca lr bootstrap"
   },
@@ -2458,6 +2464,7 @@
    "cb:Hf": "wald bca lr bootstrap",
    "cb_at_interval": "wald bca lr bootstrap",
    "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "mean_cb_at_interval": "wald bca lr bootstrap",
    "interval_effect_cb": "wald bca lr bootstrap",
    "ageing_rate_cb": "wald bca lr bootstrap"
   },
@@ -2468,6 +2475,7 @@
    "cb:Hf": "wald bca lr bootstrap",
    "cb_at_interval": "wald bca lr bootstrap",
    "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "mean_cb_at_interval": "wald bca lr bootstrap",
    "interval_effect_cb": "wald bca lr bootstrap",
    "ageing_rate_cb": "wald bca lr bootstrap"
   },
@@ -2677,6 +2685,7 @@
   },
   "DiscreteTimeCompetingRisks": {
    "cb:cif": "wald bca lr bootstrap",
+   "iif_cb:iif": "bca",
    "cb:sf": "wald bca lr bootstrap",
    "cb:ff": "wald bca lr bootstrap",
    "cb:Hf": "wald bca lr bootstrap",
@@ -2685,6 +2694,7 @@
   },
   "DiscreteTimeCompetingRisks[logit,constant]": {
    "cb:cif": "wald bca lr bootstrap",
+   "iif_cb:iif": "wald bca lr bootstrap",
    "cb:sf": "wald bca lr bootstrap",
    "cb:ff": "wald bca lr bootstrap",
    "cb:Hf": "wald bca lr bootstrap",
@@ -2696,14 +2706,18 @@
    "cb:sf": "wald bca lr bootstrap",
    "cb:ff": "wald bca lr bootstrap",
    "cb:Hf": "wald bca lr bootstrap",
-   "param_cb": "wald bca lr bootstrap"
+   "param_cb": "wald bca lr bootstrap",
+   "quantile_cb:qf": "bootstrap bca",
+   "iif_cb:iif": "bootstrap bca"
   },
   "CompetingRisksFrailty[entry]": {
    "cb:cif": "wald bca bootstrap",
    "cb:sf": "wald bca lr bootstrap",
    "cb:ff": "wald bca lr bootstrap",
    "cb:Hf": "wald bca lr bootstrap",
-   "param_cb": "wald bca lr bootstrap"
+   "param_cb": "wald bca lr bootstrap",
+   "quantile_cb:qf": "wald bootstrap bca lr",
+   "iif_cb:iif": "wald bootstrap bca lr"
   },
   "DiscreteTimeMultiState": {
    "cb:occupancy": "wald bca lr bootstrap",
