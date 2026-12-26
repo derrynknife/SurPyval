@@ -408,7 +408,8 @@ Destructive degradation
 -----------------------
 
 A unit is broken at the time :math:`x_i`. With :math:`\varphi_i = \varphi(x_i)` the time as transformed, and :math:`y_i` the
-reading (its log for a LogNormal), :math:`y_i = \beta_0 + \beta_1 \varphi_i + \sigma W`, with :math:`W` as on the page cited.
+reading (its log for a LogNormal), :math:`y_i = \beta_0 + \beta_1 \varphi_i + \sigma W`, with :math:`W` as on the page cited. The transform
+takes different values at different times.
 A row says that :math:`y_i` is an exact value, or at least, or at most one. Put :math:`b = 1 / \sigma`, :math:`a = -
 \beta_0 / \sigma`, :math:`c = - \beta_1 / \sigma`, so that :math:`W = a + c \varphi + b y`. For a direction :math:`d = (d_a,
 d_c, d_b)` write :math:`d(i) = d_a + d_c \varphi_i + d_b y_i`. It is **free** if :math:`d_b \ge 0`, :math:`d(i) = 0` for exact
@@ -496,7 +497,7 @@ For the others write :math:`v(c)` for the values at the times of the path with t
 :math:`|y|^2 \sin^2 \vartheta(c)`.
 
 **Theorem 14 (exponential and power paths).** *Let every reading be above 0, at* :math:`m \ge 2` *different times. There is a best path*
-:math:`a e^{c x}`, *and at most* :math:`m (m - 1) / 2` *peaks of the fit; with* :math:`m = 2` *one. There can be two, equally good. The same for* :math:`a
+:math:`a e^{c x}`, *and at most* :math:`m (m - 1) / 2` *peaks of the fit; with* :math:`m = 2` *one. There can be more than one, and two that are equally good. The same for* :math:`a
 x^c`, *with* :math:`\log x` *for* :math:`x`.
 
 *Proof.* Let the :math:`n_i` readings at the time :math:`x_i` have the sum :math:`Y_i > 0`. The sum of squares is a constant less
@@ -510,12 +511,12 @@ need :math:`2 k - 1`.
 Two: the readings 1, 0.05, 0.05, 0.05 and 1 at the times 1 to 5. Both limits of :math:`G` are 1, and by the above it is
 higher than 1 at some :math:`c > 0` and at some :math:`c < 0`. At :math:`c = 0` it is :math:`2.15^2 / 5 < 1`. So there is a
 peak on each side, and as the readings are the same in reverse, :math:`G(c) = G(-c)` with the last time as the first: the two
-are equally good. :math:`\blacksquare`
+are equally good, 1.0028 at :math:`c = \pm 2.87`. (At 0 is a third, lower one, of 0.9245: a computation.) :math:`\blacksquare`
 
 *In plain words.* Readings that fall and rise again are fitted as well by a path that falls as by one that rises. The
 fit gives one of the two.
 
-**Theorem 15.** *Take the Michaelis-Menten path* :math:`a x / (b + x)`, :math:`b > 0`, *or the offset exponential* :math:`a + b e^{c x}`,
+**Theorem 15.** *Let all times be above 0 for the first of these. Take the Michaelis-Menten path* :math:`a x / (b + x)`, :math:`b > 0`, *or the offset exponential* :math:`a + b e^{c x}`,
 :math:`c \ne 0`. *There is a best path if some path has a smaller sum of squares than each limit: for the first the constant and the line through
 0; for the second the straight line, and the two steps that are level but for the last or the first time. There can be no best path. The first has
 at most* :math:`2 m - 3` *peaks,* :math:`(3 m - 4) / 2` *if the readings are above 0; the second at most* :math:`(m^2 (m + 1) + 2 m - 2) / 4`.
@@ -594,7 +595,7 @@ Joint models
 ------------
 
 Item :math:`i` has :math:`n_i` readings of a marker, :math:`y_i = X_i \theta_i + V_i C + e_i`, with noise :math:`\sigma`, varying parameters
-:math:`\theta_i \sim \text{Normal}(M z_i, \mathcal D)` in :math:`\mathbb R^q` and common ones :math:`C` (:math:`z_i` holds 1 and the covariates; shifts of
+:math:`\theta_i \sim \text{Normal}(B z_i, \mathcal D)` in :math:`\mathbb R^q` and common ones :math:`C` (:math:`z_i` holds 1 and the covariates; shifts of
 the common ones are taken into :math:`C`). Given its path, its lifetime adds :math:`\lambda_i(\theta, C) = h(T_i)^{\text{failed}} e^{-H(T_i)}`, or the
 chance of an interval. The Weibull hazard is multiplied, or its clock run faster, by :math:`e^{\eta}`, :math:`\eta` linear in the path's
 value, slope or area (weighted, or with a lag) with the coefficients :math:`\zeta`. The likelihood is :math:`L = \prod L_i`,
@@ -613,21 +614,21 @@ and never 0. So :math:`L_i \ge c \, \sigma^{r_i - n_i}`, and :math:`\sum (n_i - 
 Another marker's density is bounded below there as well. :math:`\blacksquare`
 
 **Theorem 19 (none: separation, and one law).** *(a) Without late entry or truncation: if some* :math:`d` *has* :math:`d \cdot (1, z_i) = 0` *for every item that
-failed at a known age or in an interval, and* :math:`\le 0` *for all others,* :math:`< 0` *for one, there is no best answer. (b) If the hazard's covariates
-and one Weibull law put every failure at its own age, and no item outlived the age that they give it, there is none.*
+failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
+and one Weibull law put every failure at its own age (or in its interval), and no item outlived the age that they give it, there is none.*
 
 *Proof.* (a) Move :math:`(\log` of the hazard's level, its coefficients :math:`)` along :math:`d`. Given any path, the failed items' terms stay
 and the others' survival does not fall, and rises for one, on every path. So :math:`L` rises. (b) With :math:`\zeta = 0` the likelihood is that of
 the readings times that of a Weibull regression, which has no upper limit then (Theorem P2, the law that gathers). :math:`\blacksquare`
 
-**Lemma 7.** *Let the path be a polynomial or a spline of the age, and* :math:`\log \alpha, \log \beta, \gamma, \zeta` *in a bounded set. Then*
+**Lemma 7.** *Let the path be a polynomial of the age, or a spline whose slope is continuous (as the natural cubic one of the package), and* :math:`\log \alpha, \log \beta, \gamma, \zeta` *in a bounded set. Then*
 :math:`\lambda_i(\theta, C) \le c \, (1 + |\theta| + |C|)` *for an item that failed at a known age, and* :math:`\le 1` *for any other.*
 
 *Proof.* A chance is at most 1. On :math:`[T/2, T]` the log of the hazard, or of the clock's speed :math:`\psi`, changes with the age no faster
-than :math:`B = c_1 (1 + |\theta| + |C|)`. *Proportional hazards:* :math:`h(T - x) \ge h(T) e^{- B x}`, so :math:`H(T) \ge h(T) (1 - e^{-B T / 2}) / B
-\ge c_2 h(T) / (1 + B)`, and :math:`h e^{- c_2 h / (1 + B)} \le (1 + B) / (c_2 e)`. *Accelerated:* the age used up :math:`A \ge c_2 \psi(T) / (1 +
-B)` in the same way, and :math:`h_0(A) \psi(T) e^{- H_0(A)} \le \beta \alpha^{-\beta} A^{\beta - 1} \psi(T) e^{-(A / \alpha)^\beta} \le \frac{1 +
-B}{c_2} \beta u e^{-u}`, :math:`u = (A / \alpha)^\beta`. *Several modes:* the hazard of one, with a survival that is at most its own; of
+than :math:`\kappa = c_1 (1 + |\theta| + |C|)`. *Proportional hazards:* :math:`h(T - x) \ge h(T) e^{- \kappa x}`, so :math:`H(T) \ge h(T) (1 - e^{-\kappa T / 2}) / \kappa
+\ge c_2 h(T) / (1 + \kappa)`, and :math:`h e^{- c_2 h / (1 + \kappa)} \le (1 + \kappa) / (c_2 e)`. *Accelerated:* the age used up :math:`A \ge c_2 \psi(T) / (1 +
+\kappa)` in the same way, and :math:`h_0(A) \psi(T) e^{- H_0(A)} \le \beta \alpha^{-\beta} A^{\beta - 1} \psi(T) e^{-(A / \alpha)^\beta} \le \frac{1 +
+\kappa}{c_2} \beta u e^{-u}`, :math:`u = (A / \alpha)^\beta`. *Several modes:* the hazard of one, with a survival that is at most its own; of
 an unknown one, the sum. :math:`\blacksquare`
 
 **Theorem 20 (only the lifetime's parameters can run off).** *Let the paths of all markers* :math:`l = 1, \dots, m` *be as in Lemma 7, with no late entry
@@ -641,7 +642,7 @@ determine their varying parameters (independent columns),* :math:`M` *their numb
 3. *for every marker the readings, with each item's own* :math:`\theta_i` *at its best, determine* :math:`C_l`, *and their sum of squares then,*
    :math:`R_l`, *is above 0.*
 
-*Then, for the lifetime's parameters in a bounded set,* :math:`L \to 0` *as* :math:`(M, C, \mathcal D, \sigma)` *leaves every closed and bounded part of the
+*Then, for the lifetime's parameters in a bounded set,* :math:`L \to 0` *as* :math:`(B, C, \mathcal D, \sigma)` *leaves every closed and bounded part of the
 set of all* :math:`\sigma_l > 0` *and covariances* :math:`\mathcal D`, *singular ones included. So for them in a closed and bounded set there is a best answer.*
 
 (With one marker and two readings or more of each item of :math:`\mathcal M`, :math:`N \ge 2 M > M + k \ge F`: the second part of 1 follows from the first.)
@@ -649,7 +650,7 @@ set of all* :math:`\sigma_l > 0` *and covariances* :math:`\mathcal D`, *singular
 *Proof.* :math:`c` stands for numbers that do not depend on the parameters. Let :math:`X_{i l}` be the design of item :math:`i` in marker :math:`l`,
 :math:`n_{i l}` its readings and :math:`q_l` its varying parameters; :math:`R_{i l}(C)` its sum of squares with :math:`\theta_i` at its best,
 :math:`\hat \theta_i(C)`; :math:`\Gamma_i` the matrix with the blocks :math:`\sigma_l^2 (X_{i l}' X_{i l})^{-1}` on its diagonal; :math:`W_i = \mathcal D +
-\Gamma_i`; :math:`\omega_i = |W_i^{-1/2} (\hat \theta_i - M z_i)|` and :math:`\omega` the largest; :math:`\hat \sigma` the largest :math:`\sigma_l`;
+\Gamma_i`; :math:`\omega_i = |W_i^{-1/2} (\hat \theta_i - B z_i)|` and :math:`\omega` the largest; :math:`\hat \sigma` the largest :math:`\sigma_l`;
 :math:`\chi_l = |C_l - C_{0 l}| / \sigma_l`, with :math:`C_0` the best common parameters, and :math:`\chi` the largest; :math:`\nu_l` the largest eigenvalue of the block of
 :math:`\mathcal D` of marker :math:`l`, and :math:`\tau` the largest :math:`\nu_l / \sigma_l^2`.
 
@@ -658,14 +659,14 @@ set of all* :math:`\sigma_l > 0` *and covariances* :math:`\mathcal D`, *singular
 eigenvalue of :math:`\Gamma_i^{-1/2} \mathcal D \Gamma_i^{-1/2}`, which is at least that of each block, so at least :math:`c \tau`. So the powers :math:`\sigma_l^{q_l}`
 cancel, and the integral is at most :math:`c \, (1 + \tau)^{-1/2} e^{- \omega_i^2 / 2} \prod_l \sigma_l^{- n_{i l}} e^{- R_{i l} / 2 \sigma_l^2}`.
 
-*Its lifetime.* Given the readings, :math:`\theta` is normal with the mean :math:`\hat \theta_i + \Gamma_i W_i^{-1} (M z_i - \hat \theta_i)` and a covariance at most
+*Its lifetime.* Given the readings, :math:`\theta` is normal with the mean :math:`\hat \theta_i + \Gamma_i W_i^{-1} (B z_i - \hat \theta_i)` and a covariance at most
 :math:`\Gamma_i`. As :math:`W_i \ge \Gamma_i`, :math:`\Gamma_i^{1/2} W_i^{-1} \Gamma_i^{1/2} \le I`, so that mean is within :math:`c \, \hat \sigma \omega_i` of
 :math:`\hat \theta_i`, and the mean of :math:`|\theta|` is at most :math:`c (1 + |C| + \hat \sigma + \hat \sigma \omega_i)`. Now :math:`|C| \le c (1 + \hat \sigma \chi)`.
 So by Lemma 7 a failure at a known age multiplies the bound by at most :math:`c (1 + \hat \sigma) (1 + \chi) (1 + \omega)`, and any other item by at most 1.
 
 *Any other item.* :math:`p \le c \prod_l \sigma_l^{- n_{i l}} e^{- R_{i l} / 2 \sigma_l^2}`, whatever :math:`\theta`. If it failed at a known age, Lemma 7 multiplies by at
-most :math:`c (1 + |C| + |M z_i| + \sqrt \nu)`, :math:`\nu` the largest eigenvalue of :math:`\mathcal D`, at most :math:`\sum \nu_l \le m \tau \hat \sigma^2`. By 2
-:math:`|M|` is at most a multiple of the largest :math:`|M z_j|`, :math:`j \in \mathcal M`, which is at most :math:`|\hat \theta_j| + |W_j^{1/2}| \, \omega \le c (1 + |C| +
+most :math:`c (1 + |C| + |B z_i| + \sqrt \nu)`, :math:`\nu` the largest eigenvalue of :math:`\mathcal D`, at most :math:`\sum \nu_l \le m \tau \hat \sigma^2`. By 2
+:math:`|B|` is at most a multiple of the largest :math:`|B z_j|`, :math:`j \in \mathcal M`, which is at most :math:`|\hat \theta_j| + |W_j^{1/2}| \, \omega \le c (1 + |C| +
 \omega (\sqrt \nu + \hat \sigma))`. So the factor is at most :math:`c (1 + \hat \sigma) (1 + \tau)^{1/2} (1 + \chi) (1 + \omega)`.
 
 *Together.* By 3, :math:`\sum_i R_{i l}(C) \ge R_l + c_0 |C_l - C_{0 l}|^2` with :math:`c_0 > 0`, which gives :math:`e^{- R_l / 2 \sigma_l^2 - c_0 \chi_l^2 / 2}`. Powers of
@@ -680,7 +681,7 @@ Every factor of the product is bounded, and goes to 0 as its :math:`\sigma_l \to
 factor of that :math:`l` is bounded too, and goes to 0 as :math:`\hat \sigma \to \infty`, as :math:`N_l > F`. So everything after :math:`c` is bounded, and each of these alone
 takes :math:`L` to 0, whatever the others do: some :math:`\sigma_l \to 0` or :math:`\infty`; :math:`\tau \to \infty`; :math:`\chi \to \infty`; :math:`\omega \to
 \infty`. On a part of the sequence on which none happens, every :math:`\sigma_l` stays between two numbers above 0, so :math:`\nu \le m \tau \hat \sigma^2`, :math:`C` and, by the
-bound above, :math:`M` stay bounded: nothing has left.
+bound above, :math:`B` stay bounded: nothing has left.
 
 :math:`L` is continuous on that set, by dominated convergence (a singular :math:`\mathcal D` has its law on a flat). Lemma 1. :math:`\blacksquare`
 
