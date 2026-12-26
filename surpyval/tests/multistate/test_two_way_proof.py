@@ -122,7 +122,7 @@ def test_whether_there_is_a_maximum():
     rng = np.random.default_rng(5)
     said = {True: 0, False: 0, None: 0}
     s = np.exp(np.linspace(-6, 5, 150))
-    shares = np.linspace(0.002, 0.998, 250)
+    grid = np.linspace(0.002, 0.998, 250)
     for _ in range(80):
         data = proof.TwoWay(*_random(rng))
         exists = proof.has_maximum(data)
@@ -131,6 +131,8 @@ def test_whether_there_is_a_maximum():
         if exists is None or h in (0.0, 1.0):
             continue
         limit = n * (h * np.log(h) + (1 - h) * np.log(1 - h))
+        # (the limit's own share too: some do better than it by very little)
+        shares = np.append(grid, h)
         F = -np.expm1(-s[:, None] * data.t)
         value = np.log(F) @ data.moves
         value = value[:, None] + data.n12 * np.log(shares)

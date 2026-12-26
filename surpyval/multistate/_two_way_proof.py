@@ -36,6 +36,17 @@ fit is proven. There is a maximum if the ceilings of the ranges without end
 are below the fit: the others are closed, and the likelihood is continuous
 on them.
 
+**A quick answer** (:func:`_agreement`). As :math:`s` grows without end
+every visit says nothing of the next, and the log-likelihood is :math:`B +
+e^{-s t_0} c(\hat\pi)` and what is less than that by any factor, :math:`B` its
+limit (below), :math:`t_0` the shortest gap and :math:`c` the sum below for
+it. Where :math:`c(\hat\pi) > 0`, that is where after the
+shortest gap the units are found in the state they were in more often than
+visits that say nothing of each other would be, some intensities do better than
+:math:`B`, and there is a maximum. With gaps of one length that is all there is
+to it. And where every gap ends in the same state, a move among them,
+:math:`B = 0`, a chance of 1, which no finite intensities give: there is none.
+
 **No maximum.** As :math:`s` grows without end every visit says nothing of
 the next, and the log-likelihood tends to that of :math:`N` visits that are
 each in the second state with the chance :math:`\pi`, which is highest,
@@ -246,8 +257,11 @@ def has_maximum(data: TwoWay) -> "bool | None":
     n = data.seen.sum()
     share = float(data.seen[:, [1, 3]].sum() / n)
     if share in (0.0, 1.0):
-        # (all units always seen in one state at the end of a gap)
-        return True if data.moves.sum() == 0 else None
+        # (every gap ends in one state: a chance of 1 as the intensity into
+        # it runs off, and only then if a unit was seen to move)
+        return bool(data.moves.sum() == 0)
+    if _agreement(data):
+        return True
     limit = n * float(share * np.log(share) + (1 - share) * np.log1p(-share))
     margin = 1e2 * np.finfo(float).eps * (1.0 + n + abs(limit))
     level, *_ = highest_seen(data)
@@ -281,6 +295,22 @@ def has_maximum(data: TwoWay) -> "bool | None":
             if _all_below(data, S, limit - margin):
                 return False
     return None
+
+
+def _agreement(data: TwoWay) -> bool:
+    """Whether the visits after the shortest gap agree with those before it
+    more than visits that say nothing of each other would: with ``N1`` and
+    ``N2`` the gaps of any length that end in each state, ``n11 N2 / N1 + n22
+    N1 / N2 > n12 + n21``, in whole numbers. Or, with gaps of one length that
+    all start in one state, as much: an intensity of 0 back is then one of
+    many that reach the best."""
+    k = int(np.argmin(data.t))
+    n11, n12, n21, n22 = (int(v) for v in data.seen[k])
+    to_1 = int(data.seen[:, [0, 2]].sum())
+    to_2 = int(data.seen[:, [1, 3]].sum())
+    more = n11 * to_2**2 + n22 * to_1**2 - (n12 + n21) * to_1 * to_2
+    one_start = n11 + n12 == 0 or n21 + n22 == 0
+    return more > 0 or (more == 0 and data.t.size == 1 and one_start)
 
 
 def _all_below(data: TwoWay, S: float, level: float) -> bool:

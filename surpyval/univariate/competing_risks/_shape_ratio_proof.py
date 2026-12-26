@@ -89,9 +89,9 @@ _TURN = np.array([-20, -8, -4, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 4, 8.0])
 _QUADRATURE = 1e-10
 #: The most ranges of the ratio looked at before the proof is given up.
 _RANGES = 400
-#: The most points at which windows are read before it is given up: some ten
-#: seconds.
-_READ = 100_000_000
+#: The most points at which windows are read before it is given up: some half
+#: a minute.
+_READ = 250_000_000
 
 
 class Law(NamedTuple):
@@ -900,6 +900,7 @@ def _over_every_ratio(
         # On the log of the ratio. From some way off, the rest at once if it
         # can be; else the next range, and then the rest again.
         edge, start, width, rest = 0.0, theta, 0.02, False
+        halved = False
         while True:
             used += 1
             if used > _RANGES or lik.read > _READ:
@@ -917,11 +918,13 @@ def _over_every_ratio(
                 worst, start = max(worst, most), at
                 if rest:
                     break
-                edge, width, rest = far, width * 1.6, far > 1.5
+                # (wider by less where this one was at first too wide)
+                edge, width = far, width * (1.15 if halved else 1.6)
+                rest, halved = far > 1.5, False
             elif rest:
                 rest = False
             else:
-                width *= 0.5
+                width, halved = width * 0.5, True
     return worst
 
 

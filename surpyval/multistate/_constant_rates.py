@@ -37,9 +37,26 @@ those have a sum below 1. If not, any maximum inside :math:`p + q < 1`
 would be a peak of a concave function elsewhere than its only one: the
 likelihood keeps rising as both intensities run to infinity.
 
-**A state that no visit saw, that is only left for states that are never
-left, and that a unit must have gone through.** Nobody was seen in the state
-:math:`r`, so whoever was in it entered and left it within one gap. Let
+**No way back.** Where no state can be come back to, there is a maximum if
+every state that is left was seen at some visit that is not a unit's first
+(:func:`seen_later`). Let the intensities run off, :math:`\Lambda_r` without
+end for a state :math:`r` among them, and let a unit be seen in :math:`r` at
+the end of a gap :math:`t`. It entered :math:`r` at some time :math:`U` of the
+gap, or was in it all along, and stayed. For every :math:`\epsilon` the chance
+is at most :math:`e^{-\Lambda_r \epsilon}` and that of :math:`U` in the last
+:math:`\epsilon` of the gap. :math:`U` is a sum of Exponentials, whose law
+tends to one with no chance on any single time but 0 and infinity: so the
+second is small with :math:`\epsilon`, whatever the intensities. The chance of
+what was seen of the unit goes to 0, and nothing makes up for it, as no chance
+is above 1. So the search is on a closed and bounded set of intensities. Where
+a time is known exactly a density can grow with the intensities, and where
+they change with time each period has its own: it is asked then that a unit was
+seen in :math:`r` at both ends of a gap (that reaches into the period), whose
+chance falls as an exponential of :math:`\Lambda_r`.
+
+**A state seen at no visit but a unit's first, that is only left for states
+that are never left, and that a unit must have gone through.** Whoever was in
+the state :math:`r` had left it by the next visit. Let
 :math:`p` be the last period (all the time there is, without ``pci``) that any
 gap reaches at the end of which a unit was seen in, or may have been in, a
 state that :math:`r` is left for, having been where :math:`r` can be reached
@@ -199,7 +216,12 @@ def has_maximum(
         return None, "a visit saw one of several states"
     why = unseen_state(data)
     if why is not None:
-        return False, f"no visit saw state {why!r}, which is left at once"
+        return (
+            False,
+            f"no unit was seen in state {why!r} after its first visit",
+        )
+    if design is None and seen_later(data):
+        return True, "every state that is left was seen at a later visit"
     if not ends_there(data.tm):
         if design is None:
             sums = _two_way_shares(data)
@@ -275,12 +297,43 @@ def _reach(tm: Any, without: int = -1) -> npt.NDArray:
     return out
 
 
+def seen_later(data: Any) -> bool:
+    """Whether visits of states of which none can be come back to are enough
+    for a maximum under intensities that are the same for every unit: every
+    state that a unit can be in, and leave, was seen at a visit that is not
+    its unit's first (the module docstring)."""
+    tm = data.tm
+    frm, to = tm.from_index(), tm.to_index()
+    reach = _reach(tm)
+    if np.any(reach[to, frm]):
+        return False
+    ends = data.intervals()
+    one = data.obs.sum(axis=1) == 1
+    cuts = np.asarray(data.cuts, dtype=float)
+    exact = np.any(data.kind[ends] != _PANEL)
+    begin = data.obs[ends - 1].any(axis=0)
+    here = reach[begin].any(axis=0) & np.isin(np.arange(tm.n_states), frm)
+    for r in np.flatnonzero(here):
+        seen = one[ends] & (data.obs[ends][:, r] > 0)
+        if not (exact or cuts.size):
+            if not np.any(seen):
+                return False
+            continue
+        seen &= one[ends - 1] & (data.obs[ends - 1][:, r] > 0)
+        first = np.searchsorted(cuts, data.x[ends - 1][seen], side="right")
+        last = np.searchsorted(cuts, data.x[ends][seen], side="left")
+        for period in range(cuts.size + 1):
+            if not np.any((first <= period) & (period <= last)):
+                return False
+    return True
+
+
 def unseen_state(data: Any) -> Any:
-    """The label of a state that no visit can have seen, that is only left
-    for states never left, and that a unit must have gone through to one of
-    those at a time not known, in the last period in which any can have;
-    ``None`` where there is none. The data then have no maximum (the module
-    docstring)."""
+    """The label of a state that no visit but a unit's first can have seen,
+    that is only left for states never left, and that a unit must have gone
+    through to one of those at a time not known, in the last period in which
+    any can have; ``None`` where there is none. The data then have no maximum
+    (the module docstring)."""
     tm = data.tm
     frm, to = tm.from_index(), tm.to_index()
     left = np.isin(np.arange(tm.n_states), frm)
@@ -294,9 +347,12 @@ def unseen_state(data: Any) -> Any:
         np.asarray(data.cuts, dtype=float), data.x[ends], side="left"
     )
     timed = np.flatnonzero(data.kind == _ENTRY)
-    for r in np.flatnonzero(left & ~data.obs.any(axis=0)):
+    for r in np.flatnonzero(left & ~data.obs[ends].any(axis=0)):
         out = to[frm == r]
         if np.any(left[out]):
+            continue
+        # (one that left it at a known time)
+        if np.any(before[~panel][:, r]):
             continue
         # (an entry at a known time that may have been by way of the state)
         if np.any(data.obs[timed][:, out]):
@@ -309,17 +365,33 @@ def unseen_state(data: Any) -> Any:
     return None
 
 
+_LEFT_BY_NEXT = (
+    "No finite maximum: every unit seen in state {state!r} had left it by "
+    "its next visit, so the likelihood keeps rising with the intensities of "
+    "the moves out of it. Take visits closer together, or the exact times of "
+    "the moves (obstype)."
+)
+
+
 def _refuse_two_way(data: Any) -> None:
     """Refuse visits of two states at unequal gaps, each left for the other,
     that are proven to have no maximum (``_two_way_proof``)."""
     gaps = _two_way_proof.gaps_of(data)
-    if gaps is not None and _two_way_proof.has_maximum(gaps) is False:
+    if gaps is None or _two_way_proof.has_maximum(gaps) is not False:
+        return
+    if gaps.seen[:, [0, 2]].sum() == 0 or gaps.seen[:, [1, 3]].sum() == 0:
+        into = data.tm.states[int(gaps.seen[:, [1, 3]].sum() > 0)]
         raise NoFiniteMaximumError(
-            "No finite maximum: the likelihood keeps rising with the "
-            "intensities, as the state at a visit says nothing of that at "
-            "the next: units that had moved are not seen less often after a "
-            "shorter time. Take visits closer together."
+            f"No finite maximum: every unit was in state {into!r} at every "
+            "visit after its first, so the likelihood keeps rising with the "
+            "intensity of the move into it. Take visits closer together."
         )
+    raise NoFiniteMaximumError(
+        "No finite maximum: the likelihood keeps rising with the "
+        "intensities, as the state at a visit says nothing of that at "
+        "the next: units that had moved are not seen less often after a "
+        "shorter time. Take visits closer together."
+    )
 
 
 def refuse(data: Any, design: Any, names: list) -> None:
@@ -332,6 +404,8 @@ def refuse(data: Any, design: Any, names: list) -> None:
         return
     state = unseen_state(data)
     if state is not None:
+        if data.obs[:, list(data.tm.states).index(state)].any():
+            raise NoFiniteMaximumError(_LEFT_BY_NEXT.format(state=state))
         raise NoFiniteMaximumError(
             f"No finite maximum: no visit saw a unit in state {state!r}, and "
             "units were seen that must have passed through it, so the "
@@ -359,11 +433,7 @@ def refuse(data: Any, design: Any, names: list) -> None:
             if own.size and proof.has_maximum(rows)[0] is False:
                 first = int(data.tm.from_index()[own[0]])
                 raise NoFiniteMaximumError(
-                    "No finite maximum: every unit seen in state "
-                    f"{data.tm.states[first]!r} had left it by its next "
-                    "visit, so the likelihood keeps rising with the "
-                    "intensities of the moves out of it. Take visits closer "
-                    "together, or the exact times of the moves (obstype)."
+                    _LEFT_BY_NEXT.format(state=data.tm.states[first])
                 )
         return
     if not gaps.covered or not gaps.rows.n.size:
