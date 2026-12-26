@@ -176,7 +176,7 @@ def test_it_changes_nothing_on_the_model():
 
 
 def test_a_model_saved_with_its_data_can_still_be_asked():
-    model = _fit(sp.Hypoexponential, X, c=[0, 0, 1, 0, 1], stages=2)
+    model = _fit(sp.Hypoexponential, X, c=[0, 0, 1, 0, 1], stages=3)
     assert model.maximum == "not proven"
     saved = model.to_dict(with_data=True)
     assert saved.pop("maximum_exists") is True
