@@ -1,8 +1,8 @@
 Changelog
 =========
 
-v0.36 (unreleased)
-------------------
+v0.36 (26 December 2026)
+------------------------
 
 **Upgrading from 0.35.** SurPyval can now prove, for most common models, that a fit is the
 best there is, or that the data have no best fit. So some fits are refused, and some words
