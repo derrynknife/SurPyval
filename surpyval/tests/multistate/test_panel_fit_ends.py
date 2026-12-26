@@ -170,8 +170,8 @@ def test_the_likelihood_climbed_is_one(counted):
 
 
 def test_a_fit_whose_grid_is_held_says_so(monkeypatch):
-    # (from its first start alone, and with few nodes: the search from these
-    # data came to where many do not do, and now does not)
+    # (from its first start alone, and with few nodes: from better rates these
+    # data's fit ends higher, 29.00 for 29.44, and needs no large grid)
     from surpyval.multistate import _panel_likelihood
 
     monkeypatch.setattr(
