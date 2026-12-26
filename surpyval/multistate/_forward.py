@@ -61,11 +61,7 @@ MAX_NODES = 2**16
 # The largest cumulative hazard increment a step's generator takes (a
 # larger one, an infinite one included, is held at it). It only keeps
 # the increments' part of the matrix exponential's argument finite (the
-# Magnus term is not capped): scipy's scaling and squaring (Al-Mohy &
-# Higham 2009) is accurate to rounding in norm for increments to 1e38
-# against mpmath at 80 digits, and nan from 1e40 (numpy 2.5.3, scipy
-# 1.18.1), so
-# 1e30 leaves eight decades of margin. A cap must not be small: holding
+# Magnus term is not capped). A cap must not be small: holding
 # a rate's increment at it changes the chances of the paths through its
 # state (about rate / increment), not only of staying, and the old cap
 # of 700 gave a wrong likelihood wherever a step's increment passed it
@@ -89,7 +85,85 @@ def _generators(
     return with_diagonal(A)
 
 
+#: Below this (the maximum absolute row sum) a matrix is exponentiated by
+#: its series to the 8th power, whose remainder is under 0.05^9 / 9! = 6e-18
+_SERIES = 0.05
+
+
+def _exponentials(A: npt.NDArray) -> npt.NDArray:
+    """``expm`` of each of a stack of matrices: by the series, in stacked
+    multiplications, where a matrix is small (the steps of a fine grid are),
+    and by ``scipy`` elsewhere."""
+    if A.ndim != 3 or A.shape[0] == 0:
+        return expm(A)
+    with np.errstate(invalid="ignore"):
+        small = np.abs(A).sum(axis=2).max(axis=1) <= _SERIES
+    if not small.any():
+        return expm(A)
+    out = np.empty_like(A)
+    B = A[small]
+    identity = np.eye(A.shape[1])
+    # (in four multiplications, as Paterson and Stockmeyer group them)
+    B2 = B @ B
+    B4 = B2 @ B2
+    low = identity + B + B2 @ (identity / 2.0 + B / 6.0)
+    high = identity / 24.0 + B / 120.0 + B2 / 720.0 + B2 @ (B / 5040.0)
+    high = high + B4 / 40320.0
+    out[small] = low + B4 @ high
+    if not small.all():
+        out[~small] = expm(A[~small])
+    return out
+
+
+#: The largest norm of a step's generator that scipy's ``expm`` takes. Its
+#: error is about the rounding times the norm wherever units go back and
+#: forth between states (1e-9 at 1e7, 1e-5 at 1e11): past the accuracy of a
+#: step, which no halving of the step then cures, as the halves have the
+#: error between them.
+_EXPM_MAX_NORM = 1e3
+
+
+def exponential(omega: npt.NDArray) -> npt.NDArray:
+    """``(m, K, K)``: the exponentials of the matrices ``omega``, whose rows
+    sum to 0, right at any norm.
+
+    A large one is scaled down by a power of 2 and squared back, each row
+    divided by its sum, which is 1, at every squaring: that takes off the
+    rounding, which would otherwise double each time (as
+    :func:`~surpyval.multistate._generator.transition_matrix` does for
+    constant rates; a step's generator can also have elements below 0, of
+    the commutator, off the diagonal)."""
+    with np.errstate(invalid="ignore", over="ignore"):
+        norm = np.abs(omega).sum(axis=-1).max(axis=-1, initial=0.0)
+        far = np.flatnonzero((norm > _EXPM_MAX_NORM) & (norm < np.inf))
+    if far.size == 0:
+        return _exponentials(omega)
+    out = np.empty(omega.shape)
+    near = np.setdiff1d(np.arange(norm.size), far)
+    if near.size:
+        out[near] = _exponentials(omega[near])
+    squarings = np.frexp(norm[far])[1]
+    # (the most squarings first, so that those still to do are a slice)
+    order = np.argsort(-squarings, kind="stable")
+    far, squarings = far[order], squarings[order]
+    P = _exponentials(np.ldexp(omega[far], -squarings[:, None, None]))
+    for j in range(int(squarings[0])):
+        p = P[: int(np.count_nonzero(squarings > j))]
+        p[:] = p @ p
+        total = p.sum(axis=-1, keepdims=True)
+        # (a sum far from 1 is no rounding: elements below 0 that grow)
+        p /= np.where(np.abs(total - 1.0) < 0.5, total, 1.0)
+    out[far] = P
+    return out
+
+
 Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
+#: The most that the commutator of a step may take from the rates out of a
+#: state: what its "probabilities" can be above 1, relative. On a grid
+#: refined to an accuracy it is far below (under 1e-5 at 1e-9); on one
+#: planned for other hazards the step is of the second order in place of the
+#: fourth where this holds it.
+_MOST_BELOW = 0.05
 _GAUSS = np.sqrt(3.0) / 6.0
 _MAGNUS = np.sqrt(3.0) / 12.0
 
@@ -148,40 +222,20 @@ def _step_values(
     q2 = _generators(r2, frm, to, k, np.inf, signed)
     # (P' = P Q multiplies on the right, so the commutator is [Q(c1),
     # Q(c2)], the transpose of the usual Y' = A Y's [A(c2), A(c1)])
-    comm = q1 @ q2 - q2 @ q1
     omega = _generators(Hb - Ha, frm, to, k, signed=signed)
-    omega = omega + (_MAGNUS * d**2)[:, None, None] * comm
-    return _exponentials(omega)
-
-
-#: Below this (the maximum absolute row sum) a matrix is exponentiated by
-#: its series to the 8th power, whose remainder is under 0.05^9 / 9! = 6e-18
-_SERIES = 0.05
-
-
-def _exponentials(A: npt.NDArray) -> npt.NDArray:
-    """``expm`` of each of a stack of matrices: by the series, in stacked
-    multiplications, where a matrix is small (the steps of a fine grid are),
-    and by ``scipy`` elsewhere."""
-    if A.ndim != 3 or A.shape[0] == 0:
-        return expm(A)
-    with np.errstate(invalid="ignore"):
-        small = np.abs(A).sum(axis=2).max(axis=1) <= _SERIES
-    if not small.any():
-        return expm(A)
-    out = np.empty_like(A)
-    B = A[small]
-    identity = np.eye(A.shape[1])
-    # (in four multiplications, as Paterson and Stockmeyer group them)
-    B2 = B @ B
-    B4 = B2 @ B2
-    low = identity + B + B2 @ (identity / 2.0 + B / 6.0)
-    high = identity / 24.0 + B / 120.0 + B2 / 720.0 + B2 @ (B / 5040.0)
-    high = high + B4 / 40320.0
-    out[small] = low + B4 @ high
-    if not small.all():
-        out[~small] = expm(A[~small])
-    return out
+    with np.errstate(over="ignore", invalid="ignore"):
+        comm = (_MAGNUS * d**2)[:, None, None] * (q1 @ q2 - q2 @ q1)
+        # (a generator with elements below 0 off its diagonal has
+        # "probabilities" that grow: over a step far too long for its
+        # hazards, a likelihood without a limit)
+        below = np.minimum(comm, 0.0)
+        below[:, np.arange(k), np.arange(k)] = 0.0
+        most = -below.sum(axis=-1).min(axis=-1, initial=0.0)
+        held = np.flatnonzero(~(most <= _MOST_BELOW))
+        comm[held] *= (_MOST_BELOW / most[held])[:, None, None]
+    # (one past the largest number is left out)
+    comm[held[~np.isfinite(most[held])]] = 0.0
+    return exponential(omega + comm)
 
 
 def _two_steps(
@@ -261,32 +315,61 @@ def _refine(
     shape below 1 at 0, the difference falls little faster than the
     length, and the relative rule alone would halve it to the limit of
     the grid). Each interval's fate depends only on itself, so a node set
-    holds the same points however far it reaches."""
+    holds the same points however far it reaches, short of
+    :data:`MAX_NODES`: a warning says where they do not reach the
+    accuracy."""
+    nodes, left, worst = refine(
+        cumhaz, nodes, scale, tol, frm, to, k, floor, MAX_NODES
+    )
+    if left > 0:
+        from surpyval.utils.warnings import caller_stacklevel
+
+        warnings.warn(
+            "The transition probabilities did not reach their accuracy "
+            f"({tol:g} per row) within {MAX_NODES} grid points: the "
+            f"largest step error is {left:.3g}, between "
+            f"t = {nodes[worst]:g} and {nodes[worst + 1]:g}. A hazard "
+            "changes very fast there (a fitted shape far from 1, say); "
+            "the probabilities nearby are less accurate.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return nodes
+
+
+def refine(
+    cumhaz: Hazards,
+    nodes: npt.NDArray,
+    scale: float,
+    tol: float,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+    floor: float,
+    most: int,
+) -> tuple[npt.NDArray, float, int]:
+    """``(nodes, left, worst)``: :func:`_refine` within ``most`` nodes, the
+    largest error of a step it leaves above its tolerance (0 where it
+    leaves none) and that step's interval."""
     while True:
         H = _checked(cumhaz, nodes)
         _, diff = _halves(cumhaz, nodes, H, frm, to, k)
         bad = (diff > tol * np.diff(nodes) / scale) & (diff > floor)
         if not np.any(bad):
-            return nodes
+            return nodes, 0.0, 0
         a, b = nodes[:-1][bad], nodes[1:][bad]
         mid = 0.5 * (a + b)
         # (an interval can halve only so far in floating point)
         ok = (mid > a) & (mid < b)
-        if not np.any(ok) or nodes.size + int(ok.sum()) > MAX_NODES:
-            from surpyval.utils.warnings import caller_stacklevel
-
-            worst = int(np.argmax(diff))
-            warnings.warn(
-                "The transition probabilities did not reach their accuracy "
-                f"({tol:g} per row) within {MAX_NODES} grid points: the "
-                f"largest step error is {float(diff[worst]):.3g}, between "
-                f"t = {nodes[worst]:g} and {nodes[worst + 1]:g}. A hazard "
-                "changes very fast there (a fitted shape far from 1, say); "
-                "the probabilities nearby are less accurate.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
-            return nodes
+        room = most - nodes.size
+        if not np.any(ok) or room <= 0:
+            worst = int(np.argmax(np.where(bad, diff, 0.0)))
+            return nodes, float(diff[worst]), worst
+        if int(ok.sum()) > room:
+            # (the worst of them first)
+            by = np.where(ok, diff[bad], -1.0)
+            ok = np.zeros(ok.size, dtype=bool)
+            ok[np.argsort(-by, kind="stable")[:room]] = True
         nodes = np.sort(np.concatenate([nodes, mid[ok]]))
 
 

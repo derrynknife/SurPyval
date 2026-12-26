@@ -48,7 +48,6 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
-from autograd.extend import defjvp, defvjp, primitive
 from autograd.scipy.special import logsumexp
 from autograd.tracer import getval
 
@@ -64,33 +63,15 @@ from ._likelihood import (
 # -- the baseline (Weibull), as functions of the log effective age ------------
 
 
-@primitive
-def _inverse(x: Any) -> Any:
-    return 1.0 / x
-
-
-@primitive
-def _log(x: Any) -> Any:
-    """``log x``, with a second derivative for an ``x`` whose square is past
-    the largest double: ``alpha`` is, on the way to a shape of 0."""
-    return np.log(x)
-
-
-defvjp(_inverse, lambda ans, x: lambda g: -(g * _inverse(x)) * _inverse(x))
-defjvp(_inverse, lambda g, ans, x: -(g * _inverse(x)) * _inverse(x))
-defvjp(_log, lambda ans, x: lambda g: g * _inverse(x))
-defjvp(_log, lambda g, ans, x: g * _inverse(x))
-
-
 def _log_H0(log_a: Any, theta: dict) -> Any:
     """``log H0(a)``: the Weibull's ``beta (log a - log alpha)``."""
-    return theta["beta"] * (log_a - _log(theta["alpha"]))
+    return theta["beta"] * (log_a - theta["log_alpha"])
 
 
 def _log_h0(log_a: Any, theta: dict) -> Any:
     """``log h0(a)``: the Weibull's ``log(beta / alpha) + (beta - 1)
     (log a - log alpha)``."""
-    beta, log_alpha = theta["beta"], _log(theta["alpha"])
+    beta, log_alpha = theta["beta"], theta["log_alpha"]
     return anp.log(beta) - log_alpha + (beta - 1) * (log_a - log_alpha)
 
 
@@ -278,7 +259,7 @@ def mode_terms(
     gradient. ``A`` is only ever its logarithm: it is past the largest
     double where a marker with a large effect has a small shape, at a
     hazard that is quite ordinary."""
-    alpha = float(theta["alpha"])
+    log_alpha = float(theta["log_alpha"])
     beta = float(theta["beta"])
     lin = arrays.Z @ np.asarray(theta["gamma"], dtype=float)
 
@@ -299,7 +280,6 @@ def mode_terms(
     log_A = np.where(positive, log_A, 0.0)
     a = np.where(positive[:, None], a, 0.0)
     S = np.where(positive[:, None, None], S, 0.0)
-    log_alpha = np.log(alpha)
     H_t = np.where(positive, np.exp(beta * (log_A - log_alpha)), 0.0)
     outer = np.einsum("ni,nj->nij", a, a)
     f = H_t.copy()

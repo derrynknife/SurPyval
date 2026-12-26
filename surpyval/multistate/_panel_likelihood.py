@@ -37,6 +37,16 @@ from surpyval.multistate.transitions import TransitionMatrix
 
 _PANEL, _EXACT, _ENTRY = 0, 1, 2
 
+#: The most nodes of a fit's grids together, and what each covariate
+#: pattern's may have in any case (or twice its visits' times, where they
+#: are more). A fit to data that bound its hazards takes some hundreds;
+#: where the visits do not tell how fast units go back and forth between
+#: two states the rates grow without end, and with them the nodes of the
+#: accuracy asked for: an evaluation would take seconds, of a likelihood
+#: that has no maximum there.
+MOST_NODES = 2**12
+_OF_A_PATTERN = 2**10
+
 # The rule for a new state's entry time in a gap, and the coarser one for
 # the entry times of states passed through unseen (nested inside it).
 _F, _FR, _W = tanh_sinh()
@@ -253,11 +263,13 @@ class ForwardPanelLikelihood:
         self.n_patterns = int(self.pattern.max(initial=0)) + 1
         self.grids = [np.unique(x)]
         self.nodes = self.grids[0]
+        self.left = 0.0
 
     def plan(self, models: list) -> None:
         """Fix the grids: every visit time (of the gaps with the pattern,
         where there are several), and the nodes the refinement adds
-        between them at ``models``."""
+        between them at ``models``, within :data:`MOST_NODES`: ``left``
+        is the largest error of a step that this leaves above ``tol``."""
         from surpyval.multistate import _forward
 
         pdata = self.pdata
@@ -274,6 +286,7 @@ class ForwardPanelLikelihood:
         self.gap_a = np.zeros(ends.size, dtype=np.intp)
         self.gap_b = np.zeros(ends.size, dtype=np.intp)
         self.grids, self.levels = [], []
+        self.left = 0.0
         for p in range(self.n_patterns):
             sel = self.gap_pattern == p
             if self.n_patterns == 1:
@@ -289,7 +302,7 @@ class ForwardPanelLikelihood:
             ]
             start = np.unique(np.concatenate([times, breaks]))
             if start.size > 1:
-                start = _forward._refine(
+                start, left, _ = _forward.refine(
                     self.hazards(models, p),
                     start,
                     self.scale,
@@ -300,7 +313,13 @@ class ForwardPanelLikelihood:
                     # (a floor far below tol: next to a hazard infinite at
                     # 0 the intervals stop halving there)
                     floor=self.tol * 1e-4,
+                    most=max(
+                        MOST_NODES // self.n_patterns,
+                        _OF_A_PATTERN,
+                        2 * start.size,
+                    ),
                 )
+                self.left = max(self.left, left)
             self.grids.append(start)
             self.gap_a[sel] = np.searchsorted(start, x[ends[sel] - 1])
             self.gap_b[sel] = np.searchsorted(start, x[ends[sel]])

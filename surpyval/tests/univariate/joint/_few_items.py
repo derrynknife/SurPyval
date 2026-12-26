@@ -50,3 +50,27 @@ def late_items(k):
         for i in range(n)
     ]
     return {"x": x, "c": c, "markers": markers}
+
+
+def one_law_items(k, e):
+    """Ten items of two kinds, eight failed within about the share ``e`` of
+    one Weibull law's age of its kind, 3 or 5, and two running before that
+    (seed ``k``)."""
+    r = np.random.default_rng([31, k])
+    z = np.repeat([0.0, 1.0], 5)
+    x = np.where(z == 1, 5.0, 3.0) * (1 + e * r.normal(size=10))
+    c = np.zeros(10, dtype=int)
+    c[[4, 9]] = 1
+    x[[4, 9]] *= 0.7
+    markers = []
+    for v in x:
+        level, slope = r.normal(0, 0.3), r.normal(0.5, 0.2)
+        markers.append(
+            {
+                round(float(a), 3): float(
+                    1 + level + slope * a + r.normal(0, 0.1)
+                )
+                for a in np.linspace(0, v, 6, endpoint=False)
+            }
+        )
+    return {"x": x, "c": c, "Z": z[:, None], "markers": markers}
