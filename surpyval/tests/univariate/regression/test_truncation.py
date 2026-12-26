@@ -501,6 +501,20 @@ def test_no_higher_peak_is_named_where_the_slope_at_the_fit_is_lost():
     assert higher_peak(fun, np.zeros(2), np.eye(2), {1: 1.0}, (0,)) is None
 
 
+def test_the_search_for_a_higher_peak_says_nothing_of_its_steps():
+    # (its line search took steps so long that their sums overflowed: 322
+    # warnings of numpy's from a fit that is right)
+    x = [3, 8, 7, 10, [8, 9], 6, 6]
+    Z = np.array([0.0, 0, 1, 0, 1, 1, 0])[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = WeibullPH.fit(
+            x, Z, c=[0, 1, 1, 1, 2, 0, 1], tl=[0, 1, 1, 3, 2, 5, 2]
+        )
+    assert model.maximum == "not proven"
+    assert np.isclose(model.neg_ll(), 9.463276, atol=1e-6)
+
+
 def test_refits_whose_estimates_alone_are_used_are_not_searched_again(
     monkeypatch,
 ):

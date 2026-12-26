@@ -183,14 +183,17 @@ def higher_peak(
     for start in (out, -out, directions.T @ turned / errors):
         reached.clear()
         try:
-            minimize(
-                f,
-                start,
-                jac=True,
-                method="BFGS",
-                callback=follow,
-                options={"maxiter": 40, "gtol": 1e-2},
-            )
+            # (a trial step can be so long that the line search's own sums
+            # overflow; ``evaluate`` is quiet already)
+            with np.errstate(all="ignore"):
+                minimize(
+                    f,
+                    start,
+                    jac=True,
+                    method="BFGS",
+                    callback=follow,
+                    options={"maxiter": 40, "gtol": 1e-2},
+                )
         except (_Ended, ArithmeticError, ValueError):
             pass
         for z, gain in reached:
