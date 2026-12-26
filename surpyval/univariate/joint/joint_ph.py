@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import copy
 import warnings
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -2900,13 +2900,16 @@ def _on_the_boundary(
     reach = _spread_reach(model, arrays, theta_n)
     sds = np.where(reach > 0, _OFF_START / np.where(reach > 0, reach, 1.0), 0)
     off_start = _embed(theta_n, keep, q, sds)
-    # the first answer's spreads at 0 in effect, by the noise they move
-    theta_1 = _theta_of(layout, first[0])
-    sd_1 = np.sqrt(np.sum(np.asarray(theta_1["L"], dtype=float) ** 2, axis=1))
-    reach_1 = _spread_reach(model, arrays, theta_1)
-    tiny = any(
-        reach_1[k] > 0 and sd_1[k] * reach_1[k] < _AT_THE_EDGE for k in dropped
-    )
+
+    def edge_at(u: Any) -> str:
+        """Whether a spread is at 0 in effect at ``u``, by the noise it
+        moves."""
+        at = _theta_of(layout, u)
+        sd = np.sqrt(np.sum(np.asarray(at["L"], dtype=float) ** 2, axis=1))
+        moves = sd * _spread_reach(model, arrays, at)
+        tiny = any(0 < moves[k] < _AT_THE_EDGE for k in dropped)
+        return "a spread of 0" if tiny else ""
+
     return _held_or_off(
         model,
         arrays,
@@ -2914,7 +2917,7 @@ def _on_the_boundary(
         nested,
         got,
         layout.pack(off_start),
-        "a spread of 0" if tiny else "",
+        edge_at,
     )
 
 
@@ -2925,7 +2928,7 @@ def _held_or_off(
     nested: Model,
     got: tuple,
     off_u: npt.NDArray,
-    at_the_edge: str = "",
+    edge_at: Callable[[Any], str] = lambda u: "",
 ) -> tuple | None:
     """:func:`_on_the_boundary`'s and :func:`_on_the_edge`'s choice
     between the fit on the boundary ``got`` (:func:`_maximised`'s answer
@@ -2938,18 +2941,21 @@ def _held_or_off(
     boundary. So the fit returned is never worse than any answer reached
     by more than :data:`_RISE_TOL`.
 
-    ``at_the_edge`` names what of the first answer is in effect on the
-    boundary (a spread moving no item's marker by :data:`_AT_THE_EDGE`
-    of the noise; empty where nothing is). The likelihood is continuous
-    there, so such an answer cannot beat the fit on the boundary by
-    more than round-off: where it does, by more than
+    ``edge_at`` names what of the internal parameters it is given is in
+    effect on the boundary (a spread moving no item's marker by
+    :data:`_AT_THE_EDGE` of the noise; empty where nothing is). The
+    likelihood is continuous there, so such an answer cannot beat the fit
+    on the boundary by more than round-off: where it does, by more than
     :data:`_RISE_TOL`, it is an artefact of the arithmetic (as a spread
     below :func:`_resolved_spreads`), and the fit on the boundary is
-    kept, with a warning."""
+    kept: with a warning of the first answer's, and without one where the
+    search off the boundary went back to it, which only says that the
+    likelihood does not rise off it."""
     u1, v1 = first
     (u_n, v_n, cov_n, max_n), warned_n = got
     above = v1 < v_n - _RISE_TOL
-    if above and at_the_edge:
+    at_the_edge = edge_at(u1) if above else ""
+    if at_the_edge:
         warned = list(warned_n)
         with collecting_warnings() as caught:
             warnings.warn(
@@ -2972,7 +2978,7 @@ def _held_or_off(
     if off is not None:
         (u_o, v_o, cov_o, max_o), warned_o = off
         path_u = u_o
-        if np.isfinite(v_o):
+        if np.isfinite(v_o) and (v_o >= v_n - _RISE_TOL or not edge_at(u_o)):
             best = (v_o, (model, (u_o, v_o, cov_o, max_o), warned_o, None))
     if best is not None and best[0] < v_n - _RISE_TOL and best[0] <= v1:
         return best[1]
@@ -3195,7 +3201,7 @@ def _at_a_correlation_edge(
             return None
         if not (np.isfinite(lost) and lost < _NOT_TOLD):
             return None
-    return _on_the_edge(model, arrays, (u, value), k, j, moved < _AT_THE_EDGE)
+    return _on_the_edge(model, arrays, (u, value), k, j)
 
 
 def _on_the_edge(
@@ -3204,7 +3210,6 @@ def _on_the_edge(
     first: tuple,
     k: int,
     j: int,
-    on_it: bool = False,
 ) -> tuple | None:
     """The fit where the varying parameters at places ``k`` and ``j`` of
     ``model.layout.varying`` are perfectly correlated, at the first
@@ -3250,6 +3255,18 @@ def _on_the_edge(
         off["L"] = np.linalg.cholesky(0.5 * (D + D.T))
     except np.linalg.LinAlgError:
         return None
+
+    def edge_at(u: Any) -> str:
+        """Whether the pair is at a correlation of +-1 in effect at ``u``,
+        by the noise that ``k``'s own part moves."""
+        at = _theta_of(layout, u)
+        L = np.asarray(at["L"], dtype=float)
+        D = L @ L.T
+        r = np.clip(D[k, j] / np.sqrt(D[k, k] * D[j, j]), -1.0, 1.0)
+        own = np.sqrt(D[k, k] * (1.0 - r * r))
+        tiny = own * _spread_reach(model, arrays, at)[k] < _AT_THE_EDGE
+        return "a correlation of +-1" if tiny else ""
+
     return _held_or_off(
         model,
         arrays,
@@ -3257,7 +3274,7 @@ def _on_the_edge(
         nested,
         got,
         layout.pack(off),
-        "a correlation of +-1" if on_it else "",
+        edge_at,
     )
 
 

@@ -522,8 +522,11 @@ at most* :math:`2 m - 3` *peaks,* :math:`(3 m - 4) / 2` *if the readings are abo
 
 *Proof.* The sum of squares, with the linear parameters at their best, is continuous in :math:`\log b`, or in :math:`c \ne 0`, and tends
 at the ends, and at :math:`c = 0`, to those of the limits: divide :math:`v` by its size. So a value below all of them is reached at a
-least one. None: the readings 1, 3, 1 at the times 1, 2, 3 have a sum of squares above 2 for every offset exponential, which rises or
-falls strictly, as 2 is the least for all that do not turn, at (2, 2, 1) and (1, 2, 2) alone, and tend to those steps.
+least one. None: for the second, readings :math:`y_1, y_2, y_3` at three times whose middle one is the highest (the lowest is the same upside down). Such a path rises or
+falls strictly, or is level. Among all values that do not fall one is the nearest: :math:`(y_1, u, u)`, :math:`u` the mean of :math:`y_2` and :math:`y_3`, if
+:math:`y_1 < u`, and else the level one. Among those that do not rise it is :math:`(v, v, y_3)`, :math:`v` the mean of :math:`y_1` and :math:`y_2`, if :math:`y_3 < v`,
+and else the level one. Not both are level: :math:`y_1 \ge u` and :math:`y_3 \ge v` add up to :math:`(y_1 + y_3) / 2 \ge y_2`. So the nearest of all is a step, nearer than
+any level path. A path comes as near to it as one likes, and never is it.
 
 Peaks: what is to be highest is :math:`P^2 / R`, with :math:`P` the product of :math:`v` and :math:`y` and :math:`R` that of :math:`v` with
 itself. Its slope is 0 where :math:`P = 0` or :math:`2 P' R - P R' = 0`, so :math:`2 k - 1` is at most the number of zeros of both. For the first

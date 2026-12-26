@@ -14,6 +14,7 @@ import tomllib
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import surpyval as sp
@@ -27,9 +28,10 @@ PACKAGE = HERE.parent.parent
 ROOT = PACKAGE.parent
 SCRIPT = ROOT / "scripts" / "proof_record.py"
 
-ROWS = tomllib.loads((HERE / "proof_record.toml").read_text(encoding="utf-8"))[
-    "row"
-]
+RECORD = tomllib.loads(
+    (HERE / "proof_record.toml").read_text(encoding="utf-8")
+)
+ROWS, LINES = RECORD["row"], RECORD["line"]
 ROW_OF = {name: row for row in ROWS for name in row.get("cases", [])}
 EXAMPLES = [(text, row) for row in ROWS for text in row.get("examples", [])]
 
@@ -60,6 +62,7 @@ KEYS = {
     *("proven", "on", "peak", "peak_on", "where"),
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
+    *("on_request", "peaks", "peaks_on", "climb", "climb_on", "proofs"),
     *("counted", "counted_fits"),
 }
 
@@ -167,6 +170,67 @@ def test_a_proof_that_is_lost_fails():
         _held_to(model, ROW_OF["Weibull"])
 
 
+#: A theorem as a row names it: its page, and what it is called there
+THEOREM = re.compile(
+    r"(?P<page>.+): (?P<name>(Theorem|Lemma|Proposition|Corollary) \d+[a-z]?)"
+)
+#: The end of a proof
+QED = "\\blacksquare"
+
+
+def _written_out(place, docs):
+    """Whether the theorem ``place`` is on its page, with a proof before the
+    next one, or why not (``""`` where it is)."""
+    found = THEOREM.fullmatch(place)
+    if found is None:
+        return f"{place!r} is not 'page: Theorem 2'"
+    path = docs / f"{found['page']}.rst"
+    if not path.is_file():
+        return f"there is no page {path.name}"
+    after = path.read_text(encoding="utf-8").split(f"**{found['name']}.", 1)
+    if len(after) == 1:
+        return f"{path.name} has no {found['name']}"
+    proof = re.split(r"(?m)^\*\*(?:Theorem|Lemma|Prop|Cor)", after[1])[0]
+    if "Proof" not in proof or QED not in proof:
+        return f"{found['name']} on {path.name} has no proof written out"
+    return ""
+
+
+def test_a_claim_names_a_theorem_that_is_written_out():
+    """What a row calls proven is a theorem with its proof on the page that
+    it names (a claim that names none is only called argued)."""
+    docs = ROOT / "docs"
+    if not docs.is_dir():
+        pytest.skip("the installed package has no documentation")
+    named = [
+        place
+        for row in ROWS
+        for places in row.get("proofs", {}).values()
+        for place in places
+    ] + [
+        place
+        for line in LINES
+        for places in line.get("proofs", {}).values()
+        for place in places
+    ]
+    wrong = [why for place in named if (why := _written_out(place, docs))]
+    assert not wrong, wrong
+
+
+def test_what_counts_as_written_out(tmp_path):
+    (tmp_path / "area.rst").write_text(
+        "**Theorem 1.** *It is so.*\n\n*Proof.* See. "
+        ":math:`\\blacksquare`\n\n"
+        "**Theorem 2.** *It is believed to be so.*\n\nNot proven.\n\n"
+        "**Lemma 3** (*of old*). *So.*\n"
+    )
+    assert _written_out("area: Theorem 1", tmp_path) == ""
+    assert "no proof" in _written_out("area: Theorem 2", tmp_path)
+    assert "has no Theorem 4" in _written_out("area: Theorem 4", tmp_path)
+    assert "no page" in _written_out("other: Theorem 1", tmp_path)
+    assert "is not" in _written_out("area", tmp_path)
+
+
 def _fitted_to(text):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -257,6 +321,26 @@ def test_a_row_is_whole(row):
     assert row["exists"] in EXISTS and row["proven"] in PROVEN
     # "on some data" says which
     assert row["proven"] != "some" or row.get("on")
+    # the four statements: a theorem is of a claim that is made
+    proofs = row.get("proofs", {})
+    assert set(proofs) <= {"existence", "peaks", "climb", "fit"}
+    assert all(proofs.values()), "an empty list of theorems"
+    assert str(row.get("peaks", "one")) in (
+        "one",
+        "more than one",
+        "no limit",
+    ) or (re.fullmatch(r"at most \d+", row["peaks"]))
+    assert row.get("climb", "yes") in ("yes", "no")
+    assert "climb_on" not in row or row.get("climb") == "yes"
+    claims_of = {
+        "existence": {"needs", "none_where"} & row.keys()
+        or row["exists"] in ("always", "depends", "no"),
+        "peaks": "peaks" in row,
+        "climb": "climb" in row,
+        "fit": row["proven"] != "no" or "on_request" in row,
+    }
+    for statement in proofs:
+        assert claims_of[statement], f"a theorem on {statement}, and no claim"
     # what the data need, and which half of it is proven
     assert ("needs" in row) == ("needs_is" in row)
     assert row.get("needs_is", "exact") in ("exact", "enough")
@@ -285,11 +369,142 @@ def test_a_row_is_whole(row):
             assert (ROOT / "docs" / f"{place}.rst").is_file(), place
 
 
+# -- the cells of "When a Fit Has a Solution" -------------------------------
+
+#: The standard data of each kind of row (with the interval 2 to 5 among the
+#: mixed ones), and windows that hold them all.
+AGES = np.array([4, 7, 9, 12, 15, 21, 8, 10], dtype=float)
+CENSORED = {
+    "failures": [0] * 8,
+    "running": [0, 0, 1, 0, 1, 0, 0, 1],
+    "mixed": [2, 0, -1, 0, 1, 0, 0, 1],
+    "inspected": [1, 1, -1, 1, -1, -1, 1, -1],
+}
+WINDOW: dict = {
+    "none": {},
+    "left": {"tl": 1.0},
+    "right": {"tr": 30.0},
+    "both": {"tl": 1.0, "tr": 30.0},
+}
+#: Counts more dispersed than a geometric's, without which a BetaGeometric
+#: has no maximum
+DISPERSED = np.array([1, 1, 2, 30, 1, 3, 2, 60], dtype=float)
+STATES = {
+    *("tested, proven", "tested", "mostly tested, proven", "mostly tested"),
+    *("proven", "open", "not taken"),
+}
+#: Families of three parameters and more, whose searches take seconds each
+SLOW = ("GeneralizedGamma", "GeneralizedF", "ExpoWeibull", "Beta4")
+CELLS = [
+    pytest.param(
+        *(family, line, window, kind, state),
+        id=f"{family}-{window}-{kind}",
+        marks=[pytest.mark.slow] * (family in SLOW),
+    )
+    for line in LINES
+    if "cells" in line
+    for family in line["families"]
+    for window, states in line["cells"].items()
+    for kind, state in states.items()
+]
+
+
+def _standard(family, window, kind):
+    """The data of a cell for ``family``, inside its support."""
+    x, limits = AGES, dict(WINDOW[window])
+    if family == "BetaGeometric":
+        # (a count of 1 is no later than a window that opens at 1)
+        x = DISPERSED + ("tl" in limits)
+        limits = {k: 200.0 if k == "tr" else 1.0 for k in limits}
+    scale = 31.0 if family in ("Beta", "Beta4") else 1.0
+    if kind == "mixed":
+        x = np.column_stack([x, x])
+        x[0] = [2, 5]
+    limits = {k: v / scale for k, v in limits.items()}
+    return dict(x=x / scale, c=CENSORED[kind], **limits)
+
+
+@pytest.mark.parametrize("family, line, window, kind, state", CELLS)
+def test_a_cell_says_what_a_fit_to_standard_data_says(
+    family, line, window, kind, state
+):
+    """One data set can show that a cell is wrong, not that it is right."""
+    if family == "Discretize(Weibull)":
+        dist = sp.Discretize(sp.Weibull)
+    else:
+        dist = getattr(sp, family)
+    data = {**_standard(family, window, kind), **line.get("fit", {})}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if state == "not taken":
+            with pytest.raises(ValueError, match="does not support"):
+                dist.fit(**data)
+            return
+        model = dist.fit(**data)
+    said = (model.maximum, model.maximum_exists)
+    assert (model.maximum == "verified") == state.endswith("proven"), said
+    if "tested" in state:
+        assert model.maximum_exists is True, said
+    if state == "open":
+        assert model.maximum_exists is None, said
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location("proof_record", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
+def test_every_line_of_the_tables_is_whole():
+    for line in LINES:
+        assert line["models"]
+        if "cells" in line:
+            windows = ["none"]
+            if line["table"] == "with":
+                windows = ["left", "right", "both"]
+            assert list(line["cells"]) == windows
+            for states in line["cells"].values():
+                assert list(states) == list(CENSORED)
+                assert set(states.values()) <= STATES
+        elif line["table"] == "checking":
+            assert line["covers"]
+        else:
+            assert line["needs"] and line["state"]
+
+
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+def test_a_table_says_proven_only_with_its_theorem(tmp_path, monkeypatch):
+    script = _script()
+    line = next(e for e in LINES if e.get("families") == ["Gompertz"])
+    for proof, first in (
+        ("", "Condition checked; fit argued"),
+        (
+            'proofs.existence = ["area/one: Theorem 1"]\n'
+            'proofs.fit = ["area/one: Theorem 2"]',
+            "Condition checked (:doc:`Theorem 1 </area/one>`); "
+            "fit proven (:doc:`Theorem 2 </area/one>`)",
+        ),
+    ):
+        record = tmp_path / "record.toml"
+        states = line["cells"]["none"].items()
+        record.write_text(
+            '[[line]]\ntable = "without"\nmodels = "Gompertz"\n'
+            f"{proof}\n[line.cells]\nnone = {{"
+            + ", ".join(f'{k} = "{v}"' for k, v in states)
+            + "}\n"
+        )
+        monkeypatch.setattr(script, "RECORD_PATH", record)
+        cells = script.solution_table("without").splitlines()[-4:]
+        assert cells[0].endswith(f"- {first}")
+        assert "fit" not in cells[2]
+
+
 @pytest.mark.skipif(
     not SCRIPT.exists(), reason="the installed package has no scripts"
 )
 def test_the_page_is_made_from_the_record():
-    spec = importlib.util.spec_from_file_location("proof_record", SCRIPT)
-    script = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
+    script = _script()
     assert script.main(["--check"]) == 0, "run python scripts/proof_record.py"
