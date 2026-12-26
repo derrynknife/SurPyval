@@ -129,3 +129,42 @@ def test_constant_hazards_are_asked_for_too():
     )
     assert model.maximum != "verified"
     assert _answers.spells_exist(model).exists is None
+
+
+def _slower(cls):
+    """A class of the user's own: ``cls`` with hazards that rise with the
+    square root of the time, whatever law is given."""
+
+    def hazard(ours):
+        def of(kind, Z, signed=False):
+            under = ours.__func__(kind, Z, signed)
+
+            def own(model, t, rows, rate=False):
+                t = np.asarray(t, dtype=float)
+                H = under(model, np.sqrt(np.maximum(t, 0)), rows, False)
+                if not rate:
+                    return H
+                h = under(model, np.sqrt(np.maximum(t, 0)), rows, True)
+                with np.errstate(divide="ignore"):
+                    return h * 0.5 / np.sqrt(np.maximum(t, 0))
+
+            return own
+
+        return classmethod(of)
+
+    body = {"__module__": "users", "_row_hazard": hazard(cls._row_hazard)}
+    return type("Mine", (cls,), body)
+
+
+def test_a_class_with_hazards_of_its_own():
+    """Moves between two times, which our Exponential is proven best for."""
+    ours = sp.ParametricMultiState
+    x = [[1, 2], [2, 4], [3, 3], [5, 6], [2, 3], [4, 4], [7, 7], [3, 5.0]]
+    data = np.array(x), ["b", "d", "b", "d", "b", "d", None, "b"], ["a"] * 8
+    model = ours.fit(*data, dist=sp.Exponential)
+    assert model.maximum == "verified"
+    theirs = _slower(ours).fit(*data, dist=sp.Exponential)
+    assert theirs.neg_ll() != pytest.approx(model.neg_ll(), abs=1e-3)
+    assert theirs.maximum == "not proven"
+    assert theirs.maximum_gap is None and theirs.maximum_exists is None
+    assert theirs._joint.maximum == "not proven"

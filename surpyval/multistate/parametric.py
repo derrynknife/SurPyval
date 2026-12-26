@@ -499,7 +499,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 joint = _ridge.flag_ridge(
                     joint, _ridge.spell_moves(data, rows, clock), neg_lls
                 )
-            if together.size:
+            # (the proofs are of our hazards: ``_row_hazard``)
+            ours = f"{cls.__module__}.".startswith("surpyval.")
+            if together.size and ours:
                 joint = cls._prove(joint, data, Z, together, lik)
             models = dict(zip(data.tm.transitions, joint.models))
         else:

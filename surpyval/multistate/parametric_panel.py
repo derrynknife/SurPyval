@@ -646,7 +646,9 @@ class _PanelFit:
             joint = flag_ridge(
                 joint, visit_moves(pdata, clock), lambda h, last: [lik.neg_ll]
             )
-        if joint.maximum == reached(True):
+        # (the proofs are of our hazards: ``_Hf``)
+        ours = f"{cls.__module__}.".startswith("surpyval.")
+        if joint.maximum == reached(True) and ours:
             gap = _constant_rates.panel_gap(
                 pdata, joint.models, -joint.neg_ll, alone
             )
