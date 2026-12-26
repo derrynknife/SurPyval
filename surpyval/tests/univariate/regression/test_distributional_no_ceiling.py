@@ -48,11 +48,12 @@ def _claimed(name, y, z, c, n, on=(True, True), tl=None):
     return has_no_ceiling(getattr(sp, name), (first, "log"), on, data)
 
 
-def _way_up(y, z, c, w):
+def _way_up(y, z, c, w, slopes=True):
     """In exact arithmetic, a way up without end: ``(side, pivot, a, b)``,
     the scale falling to 0 where ``side * z`` is below ``pivot`` (everywhere
     where that is ``None``) and the locations ``a + b z``; ``None`` where
-    there is none, ``"edge"`` where the likelihood neither rises nor falls."""
+    there is none, ``"edge"`` where the likelihood neither rises nor falls.
+    ``b`` is 0 unless it ``slopes``."""
     y, z, w = ([Fraction(str(v)) for v in part] for part in (y, z, w))
     every, edge = range(len(y)), None
     for side in (1, -1):
@@ -72,7 +73,9 @@ def _way_up(y, z, c, w):
                 continue
             i = f[0]
             other = next((j for j in f if u[j] != u[i]), None)
-            if other is not None:
+            if not slopes:
+                b = Fraction(0)
+            elif other is not None:
                 b = (y[other] - y[i]) / (u[other] - u[i])
             else:
                 low = [(y[j] - y[i]) / (u[j] - u[i]) for j in q if u[j] > u[i]]
@@ -128,6 +131,24 @@ def test_it_is_claimed_where_the_likelihood_rises_without_end(name):
             claims += 1
             steps = [_along(name, way, k, y, z, c, n) for k in (30, 50, 70)]
             assert steps[2] > steps[1] + 1 > steps[0] + 2, seed
+    assert claims >= 50
+
+
+def test_with_the_covariate_on_the_scale_alone():
+    claims = 0
+    for seed in range(400):
+        rng = np.random.default_rng([73, seed])
+        y, z, c, n = _data(rng, "Normal", 0.4 * (seed % 2))
+        y = np.round(y / 3)  # (ages in common, that a level line can serve)
+        way = _way_up(y, z, c, n, slopes=False)
+        if way == "edge":
+            continue
+        claim = _claimed("Normal", y, z, c, n, on=(False, True))
+        assert claim == (way is not None), seed
+        if claim:
+            claims += 1
+            steps = [_along("Normal", way, k, y, z, c, n) for k in (30, 70)]
+            assert steps[1] > steps[0] + 1, seed
     assert claims >= 50
 
 
