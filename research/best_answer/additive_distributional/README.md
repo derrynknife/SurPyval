@@ -53,8 +53,8 @@ Far off, a bound of its own falls without end, or a limit is compared.
 
 ## Counterexamples
 
-- *Two peaks, ExcessHazard*: about 6% of random samples of 4 to 13 units with
-  large population rates have two, and one in 400 had three. Six units whose
+- *Two peaks, ExcessHazard*: 19 of 363 random samples of 4 to 13 units with
+  large population rates have two or more (one has three). Six units whose
   fit is an ordinary peak while the likelihood is higher as the coefficient
   runs off: `test_a_peak_with_a_higher_limit`.
 - *Two peaks, one mean and a spread to each group* (Behrens-Fisher): failures
@@ -72,8 +72,9 @@ written from scipy's laws. Seeds were fixed first. Nothing proven was beaten.
 
 | | Samples | Proven | Beaten |
 |---|---|---|---|
-| ExcessHazard, one covariate, dense search | 400 | 327 a maximum, 30 none, 7 undecided | 0 |
-| Distributional, Normal, Weibull, Logistic, 6 to 12 units | 306 | 158 | 0 |
+| ExcessHazard, one covariate, dense search | 363 | 327 a maximum, 30 none, 6 undecided | 0 |
+| Distributional, Normal, Weibull, Logistic, 6 to 12 units | 306 | 161 | 0 |
 | Additive hazards, Weibull, Gumbel, Normal, 8 to 24 units | 125 | 109 | 0 |
 
-(The rest of the 400 are samples with no event in an interval, left out.)
+(400 were drawn for the first; 37 had an interval with no event, which a fit
+refuses. The tests in the package repeat smaller versions of all three.)
