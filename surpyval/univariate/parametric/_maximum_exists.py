@@ -2110,11 +2110,17 @@ def covered(
     ):
         from . import _beta_geometric_windows, _negative_binomial_windows
         from ._fit_inputs import too_few_distinct
+        from .fitters._truncated_maximum import windows_prove_none
 
         windows: Any = _negative_binomial_windows
         reader: Any = _windowed_counts
         if name == "BetaGeometric_":
             windows, reader = _beta_geometric_windows, _windowed_trials
+        level = windows_prove_none(dist, surv_data)
+        if level is not None and level.level:
+            # (units all looked at once: many answers are equally good, a law
+            # at an edge among them, and they are refused with that)
+            return None
         if windows.gathers(surv_data):
             return partial(reader, surv_data)
         rows = windows.windowed(surv_data)

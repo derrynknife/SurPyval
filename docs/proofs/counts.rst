@@ -1283,6 +1283,17 @@ trials with a chance that goes to 1. In a shut window from 0 the mass at :math:`
 (c) Let :math:`\alpha \to 0` and :math:`\beta = \alpha^2`. Then :math:`\rho_0 \to 0` and :math:`\rho_j \to 1` for :math:`j \ge 1`. A unit seen from the start fails on its first trial with a chance that
 goes to 1, in a shut window as in (b), and one that entered later passes any given trials with a chance that goes to 1. So :math:`\ell \to 0`. :math:`\blacksquare`
 
+**Theorem 26a. Units all looked at once.** *Let every row have the same shut window* :math:`[e, d]` *and be one of the two sets* :math:`[e, m]` *and* :math:`[m + 1, d]`, *both of them among
+the rows, and let* :math:`\phi` *be the share of the weight in the first. Put* :math:`v = (m - e + 1) / (d - e + 1)`. *If* :math:`\phi > v` *the highest value of* :math:`\ell` *is reached on a whole
+curve of members. If* :math:`\phi \le v` *no member is best.*
+
+*Proof.* Let :math:`p` be the chance of :math:`[e, m]` in the window. With :math:`N` the sum of the weights :math:`\ell = N [\phi \log p + (1 - \phi) \log(1 - p)]`, which rises in
+:math:`p` up to :math:`\phi` and falls from there, strictly. The ratio of the masses at :math:`y + 1` and :math:`y` is :math:`(\beta + y) / (\alpha + \beta + y + 1)`. It is below 1, so the masses fall with
+:math:`y` and :math:`p > v` for every member. It rises with :math:`\beta`, so :math:`p` falls with :math:`\beta` at a given :math:`\alpha`, strictly and continuously, and as
+:math:`\beta \to \infty` it tends to 1 and :math:`p \to v`. As :math:`\beta \to 0`, :math:`p` tends to 1 if :math:`e = 0`; if :math:`e \ge 1`, to a limit that is as near to 1 as one likes for :math:`\alpha`
+large, as the ratios then go to 0. So if :math:`v < \phi < 1` there is, for every :math:`\alpha` from some number on, a :math:`\beta` with :math:`p = \phi`, and all of these are best. If :math:`\phi \le v`,
+:math:`p > v \ge \phi` for every member, one with a larger :math:`\beta` is more likely, and none is best. :math:`\blacksquare`
+
 **Theorem 27. Existence.** *In all other cases there is a best BetaGeometric if and only if some member is at least as likely, in the
 same windows, as every one of these edge laws under which the data have a chance above 0:*
 

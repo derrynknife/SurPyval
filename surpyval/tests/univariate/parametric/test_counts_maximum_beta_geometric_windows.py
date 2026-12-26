@@ -346,3 +346,22 @@ def test_a_fit_does_not_run_to_the_geometric_past_a_better_answer():
     geometric = bgw.edges(bgw.windowed(model.surv_data))[0]
     assert geometric.kind == "geometric"
     assert -model.neg_ll() > geometric.log_likelihood + 1.2
+
+
+@pytest.mark.parametrize("window", [{"tr": 9}, {"tl": 2, "tr": 9}])
+def test_units_looked_at_once_leave_a_curve_or_nothing(window):
+    """Four of five failed by 5: many members give just that share. Two of
+    five: none does, as fewer than evenly spread failures would."""
+    x = [5.0] * 5
+    with pytest.raises(NoFiniteMaximumError, match="no single best answer"):
+        sp.BetaGeometric.fit(x, [-1, -1, -1, -1, 1], **window)
+    best = 4 * log(0.8) + log(0.2)
+    for a in (3.0, 6.0):
+        model = sp.BetaGeometric.fit(
+            x, [-1, -1, -1, -1, 1], fixed={"a": a}, **window
+        )
+        assert -model.neg_ll() == pytest.approx(best, abs=1e-6)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.BetaGeometric.fit(x, [-1, -1, 1, 1, 1], **window)
+    assert model.maximum == "no finite maximum"
