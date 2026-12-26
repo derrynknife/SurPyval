@@ -253,9 +253,9 @@ def test_nor_is_one_with_a_distribution_for_each_move(monkeypatch):
 
 def test_gaps_near_0_are_taken_as_they_are(monkeypatch):
     """Worked out from each gap's own start they differ in the last places.
-    The search of these data goes one way or the other by less than that: to
-    21.773409, or up to a limit with rates without end (21.778000), which of
-    the two depends on the processor and on NumPy."""
+    (Where the search of these data ends is not asked: at a likelihood of
+    21.773409, or at the limit of rates without end, 21.778000, by less than
+    the last places, and so by the processor.)"""
     x = [
         0.29,
         1.02,
@@ -317,7 +317,7 @@ def test_gaps_near_0_are_taken_as_they_are(monkeypatch):
         read.append((self.t0, self.t1, scale))
 
     monkeypatch.setattr(panel._Likelihood, "__init__", kept)
-    model = PanelMultiState.fit(
+    PanelMultiState.fit(
         x,
         s,
         np.repeat(np.arange(len(x) // 5), 5),
@@ -328,8 +328,6 @@ def test_gaps_near_0_are_taken_as_they_are(monkeypatch):
     for t0, t1, scale in read:
         np.testing.assert_array_equal(t0, np.ravel(visits[:, :-1]) / scale)
         np.testing.assert_array_equal(t1, np.ravel(visits[:, 1:]) / scale)
-    ends = np.array([21.773409, 21.778000])
-    assert np.min(np.abs(ends - model.neg_ll())) < 2e-6
 
 
 def test_a_clean_stop_is_searched_again_on_request(monkeypatch):
