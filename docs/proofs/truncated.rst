@@ -33,8 +33,7 @@ LogLogistic, Normal, Logistic, Gumbel, GumbelLEV):
   LogNormal one for failures through any windows (Theorem 8).
 - What is left open is named after Theorem 9.
 - There is one peak at most for some kinds of data (Theorems 7, 8 and 8a), and there can
-  be two for every family but the Gompertz, where that is open (Theorem 9a). The Logistic can have
-  any number (Theorem 10).
+  be two for every family on others (Theorem 9a). The Logistic can have any number (Theorem 10).
 
 *For the others*: the four things are enough for the Gamma and the Beta
 (Theorem 13), two are for the Gompertz (Theorem 16), and none is known that the
@@ -770,16 +769,16 @@ How many peaks
    * - Gompertz
      - exact failures and running units, no upper limits
      - one (Theorem 16)
-   * - all but the Gompertz
-     - exact failures with late entry, running units and units found failed
+   * - all
+     - exact failures with late entry, running units and units found failed (Gompertz: exact
+       failures and running units, some windows with an end and some without)
      - there can be two (Theorem 9a)
    * - Logistic, LogLogistic
      - exact failures, any windows
      - no limit (Theorem 10)
 
 "One" means one at most, and no other point with a slope of zero. Between these lines the
-most that there can be is **not known**, and for the Gompertz it is **not proven** whether
-there can be two.
+most that there can be is **not known**.
 
 **Theorem 8a.** *Let every row be an exact failure, one at least, or a unit still running, and
 no window have an upper limit. For the Normal and the LogNormal* :math:`\ell` *then has at most
@@ -917,11 +916,11 @@ both above 0 but at :math:`v_0`, by step 2. So :math:`- \sum n_i q(z_i) \le \sum
 \alpha w \, d\nu < \int \alpha (t^2 - q) \, d\nu`, strictly as some time is watched. That is
 :math:`G'' < 0`. :math:`\blacksquare`
 
-**Theorem 9a.** *For every family on this page but the Gompertz there are data on which*
-:math:`\ell` *has at least two peaks: exact failures seen from a late start, units found failed, and
-units still running.*
+**Theorem 9a.** *For every family on this page there are data on which* :math:`\ell` *has at least
+two peaks. For all but the Gompertz they are exact failures seen from a late start, units found
+failed, and units still running.*
 
-*Proof.* Take :math:`n_1` failures at 10, seen from :math:`l_1`, :math:`n_2` units without a window
+*Proof, for all but the Gompertz.* Take :math:`n_1` failures at 10, seen from :math:`l_1`, :math:`n_2` units without a window
 found failed by 10, and :math:`n_3` still running at 10, seen from :math:`l_3`:
 
 .. list-table::
@@ -995,7 +994,14 @@ by :math:`10 - \epsilon`. On the rectangle :math:`\ell` changes by as little as 
 And a member with its mode at 10 and a spread of the size of :math:`\epsilon` has :math:`\ell \ge n_1
 \log (1 / \epsilon) - C`, as the other rows stay bounded there. So for a small :math:`\epsilon` there
 is a highest point, far above every value on the rectangle, and it is a second peak.
-:math:`\blacksquare`
+
+*For the Gompertz.* The data are failures at 5 (2 units) and 3 (3 units), seen from 2 to 9; at 4 (3),
+seen from 2 to 5; at 1 (1), seen from 0 to 5; one unit that entered at 2 and was found failed by 6;
+and 3 watched from 0 and still running at 5. There are two rectangles that do not meet, with the
+hazard at 4 for the second parameter. One holds the hazard :math:`0.109 \, e^{-0.251 y}`, with
+:math:`\ell > -16.05` there and :math:`\ell < -16.74` on its border; the other :math:`0.0348 \,
+e^{0.595 y}`, with :math:`\ell > -16.49` there and :math:`\ell < -16.85` on its border. Both by the
+same kind of computation. So there is a peak in each. :math:`\blacksquare`
 
 **Theorem 10.** *For every* :math:`K` *there are data, exact failures seen through
 windows, on which the likelihood of the Logistic has at least* :math:`K` *peaks.
@@ -1567,7 +1573,7 @@ So :math:`G' > 0` for :math:`a \to -\infty`, and :math:`G' < 0` for :math:`a \to
 every failure is at the last time watched, which is then a time that explains every row.
 :math:`\blacksquare`
 
-With other rows the number of peaks is **not proven**.
+With other rows there can be two peaks (Theorem 9a).
 
 The fit in hand: the other families
 -----------------------------------
