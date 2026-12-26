@@ -194,8 +194,8 @@ own, and the best is :math:`F_g / N_g`. So :math:`F_g \varphi(w_g) / \Phi(w_g) =
 
 (For the Weibull :math:`N_g \varphi(w_g) = R_g \log(N_g / R_g)`, and for the odds :math:`F_g R_g / N_g`.)
 
-**None of the three conditions of Theorem 3 can go, and no comparison of all units at once can stand for the last.** Two groups A
-and B show it, by Corollary 1, for each law on the log of the age. The numbers are ages, and "x 10" stands for ten units.
+**None of the three conditions of Corollary 1 can go, and no comparison of all units at once can stand for the last.** Two groups A
+and B show it, for each law on the log of the age. The numbers are ages, and "x 10" stands for ten units.
 
 .. list-table::
    :header-rows: 1
@@ -210,8 +210,7 @@ and B show it, by Corollary 1, for each law on the log of the age. The numbers a
        found failed was older.
    * - failed by 2 and 5; running at 3
      - running at 4
-     - No best answer: 1 fails, as nobody in B was found failed. In A 2 holds, and the two found failed have the
-       higher mean log age.
+     - No best answer: 1 fails, as nobody in B was found failed. In A alone 2 and 3 hold.
    * - failed by 2; running at 3
      - failed by 2; running at 3
      - No best answer. Only 3 fails: in each group the one found failed was younger.
@@ -223,9 +222,13 @@ and B show it, by Corollary 1, for each law on the log of the age. The numbers a
      - failed by 20 and 50; running at 30 (x 10)
      - One best answer: :math:`2 \cdot 5 > 3^2` and :math:`20 \cdot 50 > 30^2`, and 2 failed before 3. *But over all units those found failed
        have the lower mean log age,* 2.30 to 3.19.
+   * - failed by 2 and 5; running at 30 (x 10)
+     - failed by 20 and 50; running at 3
+     - No best answer: 1 and 2 hold, and :math:`S < 0`. *These are the units of the row above, in other groups.* So whatever is worked out from
+       all units at once, without their groups, is the same for both.
 
 *Units looked at at an age that the covariates give.* Where all units of each group are looked at at one age of the group's own, or
-the (log) age is any other mix of the covariates, that age explains every row. So there is never a single best answer, however many units there are: the age
+the (log) age is any other mix of a constant and the covariates, that age explains every row. So there is never a single best answer, however many units there are: the age
 and the covariates cannot be told apart.
 
 **Theorem 4.** (Convergence.) *Where Theorem 1 gives a highest point, a climb gets
