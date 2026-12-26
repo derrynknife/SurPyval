@@ -25,7 +25,7 @@ point then bound it everywhere (:func:`_shortfall`).
 lies below its chords. ``C`` is concave (:math:`\psi'` falls), and lies below
 its tangents. So between two solved values of :math:`\nu` no parameters have a
 higher log-likelihood than the highest point of a chord plus a tangent
-(:func:`_cell_tops`). The interval is halved where that is not low enough.
+(:func:`cell_tops`). The interval is halved where that is not low enough.
 
 **A variance without end** (:math:`\nu \to 0`) is the interval from 0, where
 :math:`P(0)` is the maximum over :math:`\phi` of :math:`J(\phi, 0)`, which is
@@ -55,6 +55,7 @@ it too, than any variance.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -379,28 +380,47 @@ def _rising_slope(D: npt.NDArray, nu: npt.NDArray) -> npt.NDArray:
     return out
 
 
-def _cell_tops(
-    D: npt.NDArray,
+class Known(NamedTuple):
+    """A concave function of ``nu`` that is known: its value, its slope,
+    and what rounding can take from its value."""
+
+    value: Callable[[npt.NDArray], npt.NDArray]
+    slope: Callable[[npt.NDArray], npt.NDArray]
+    lost: Callable[[npt.NDArray], npt.NDArray]
+
+
+def _rising_part(D: npt.NDArray) -> Known:
+    def lost(nu: npt.NDArray) -> npt.NDArray:
+        return _ROUNDING * np.abs(_rising(D, nu))
+
+    return Known(
+        lambda nu: _rising(D, nu), lambda nu: _rising_slope(D, nu), lost
+    )
+
+
+def cell_tops(
+    known: Known,
     low: npt.NDArray,
     high: npt.NDArray,
     P_low: npt.NDArray,
     P_high: npt.NDArray,
 ) -> npt.NDArray:
-    """The most the log-likelihood can be with ``nu`` between ``low`` and
-    ``high``: the chord of ``P`` plus a tangent of ``C``, which both lie
-    above them. Any tangent will do; the best touches where the two slopes
-    cancel."""
+    """The most that ``C + P`` can be with ``nu`` between ``low`` and
+    ``high``, for ``C`` concave and ``known`` and ``P`` convex and at most
+    ``P_low`` and ``P_high`` at the ends: the chord of ``P`` plus a tangent
+    of ``C``, which both lie above them. Any tangent will do; the best
+    touches where the two slopes cancel."""
     chord = (P_high - P_low) / (high - low)
     a, b = np.maximum(low, 1e-3 * high), high.copy()
     for _ in range(12):
         mid = np.sqrt(a * b)
-        rising = _rising_slope(D, mid) + chord > 0
+        rising = known.slope(mid) + chord > 0
         a, b = np.where(rising, mid, a), np.where(rising, b, mid)
     at = np.sqrt(a * b)
-    slope = _rising_slope(D, at)
-    C = _rising(D, at)
+    slope, C = known.slope(at), known.value(at)
     ends = np.maximum(P_low + slope * (low - at), P_high + slope * (high - at))
-    return C + ends + _ROUNDING * (np.abs(C) + np.abs(P_low) + np.abs(P_high))
+    size = np.abs(P_low) + np.abs(P_high) + np.abs(slope) * at
+    return C + ends + known.lost(at) + _ROUNDING * size
 
 
 class _Slope:
@@ -555,6 +575,7 @@ def ceiling(
     if not np.isfinite(endless):
         return Ceiling(None, reason="a variance without end")
     nu = _grid(A, phi, theta, 1.0 / first, abs(slope.at), total)
+    known = _rising_part(D)
     P, better = _solve_at(A, phi, theta, nu, best)
     nu, P = np.r_[0.0, nu], np.r_[endless, P]
     top = -np.inf
@@ -563,7 +584,7 @@ def ceiling(
     for _ in range(_ROUNDS):
         if better is not None:
             return Ceiling(None, better, "lower")
-        tops = _cell_tops(D, low, high, Pl, Ph)
+        tops = cell_tops(known, low, high, Pl, Ph)
         done = tops <= best + allowed
         top = max(top, float(np.max(tops[done], initial=-np.inf)))
         if done.all():

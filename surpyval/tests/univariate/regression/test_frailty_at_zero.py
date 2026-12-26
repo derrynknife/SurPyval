@@ -78,7 +78,8 @@ def test_a_parametric_one_is_the_model_without(family):
     "family", ["gamma", "inverse_gaussian", "positive_stable"]
 )
 def test_a_cox_one_is_the_model_without(family):
-    model = _fit(CoxFrailty, family=family)
+    proven = "verified" if family == "gamma" else "not proven"
+    model = _fit(CoxFrailty, proven, family=family)
     x, Z, _ = _data()
     without = CoxPH.fit(x, Z)
     assert model.standard_errors()[:-1] == pytest.approx(

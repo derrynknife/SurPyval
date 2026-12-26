@@ -177,7 +177,9 @@ def test_the_chords_lie_above_the_profile(seed):
 
     nu = np.array([0.05, 0.3, 1.0, 4.0, 30.0])
     P = solved(nu).top
-    tops = vp._cell_tops(atoms.D, nu[:-1], nu[1:], P[:-1], P[1:])
+    tops = vp.cell_tops(
+        vp._rising_part(atoms.D), nu[:-1], nu[1:], P[:-1], P[1:]
+    )
     for low, high, top in zip(nu[:-1], nu[1:], tops):
         inside = np.geomspace(low, high, 100)
         profile = solved(inside).value + vp._rising(atoms.D, inside)
