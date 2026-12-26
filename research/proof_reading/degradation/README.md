@@ -11,3 +11,11 @@ Likelihoods and searches written apart from the package. Seeds are arguments.
 - `best.py`: `transform="best"` where one transform is noise-free.
 - `mem.py G|W READINGS`: a stress that differs at every reading.
 - `small.py`, `joint.py`: small examples.
+
+Later scripts:
+
+- `two_stage_refusals.py`: which data each way of fitting a joint model
+  refuses (a marker without noise, covariates that separate the failures,
+  failure ages that one law reproduces). Seeds fixed.
+- `users_own.py`: what `maximum_exists` and `maximum_check` say of paths,
+  processes and laws derived from the package's.
