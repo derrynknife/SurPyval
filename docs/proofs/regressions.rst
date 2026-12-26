@@ -87,7 +87,7 @@ data:
   0 at every unit found failed. A group in which nobody failed does this, with
   :math:`-1` in that group and 0 elsewhere.
 
-**Theorem 1 (existence).** *Suppose that some row is an exact failure or a range
+**Theorem 1.** (Existence.) *Suppose that some row is an exact failure or a range
 with two finite ends, and (R). Then* :math:`\ell` *has a highest point if and
 only if there is no way out.*
 
@@ -126,7 +126,7 @@ failure adds at most :math:`n_i (\log b_k + \log M)`, any other row at most 0.
   :math:`N (\log b_k + |\log M|)`, and :math:`b_k \le \rho_k`. A line beats a
   logarithm: :math:`\ell \to -\infty`. :math:`\blacksquare`
 
-**Theorem 2 (one best answer).** :math:`\ell` *is concave. Under the condition of
+**Theorem 2.** (One best answer.) :math:`\ell` *is concave. Under the condition of
 Theorem 1 with no way out it is strictly concave: the highest point is the only
 one, and the only point whose slope is zero.*
 
@@ -138,7 +138,7 @@ with the sign that makes :math:`s \ge 0`. By the strictness in Lemma 1 and of
 difference is not 0 that is a way out. So the two points are the same. The rest is
 as in Theorem 1 of the first page. :math:`\blacksquare`
 
-**Theorem 3 (every unit looked at once).** *Suppose that every row is a unit found
+**Theorem 3.** (Every unit looked at once.) *Suppose that every row is a unit found
 failed or one still running, and (R). If there is a way out,* :math:`\ell` *has no
 single highest point. If there is none, the likelihood of the flat laws,*
 :math:`\ell(0, a, \gamma)`, *has one highest point* :math:`(a_0, \gamma_0)`, *and*
@@ -169,7 +169,7 @@ logarithms. So :math:`\ell` has a highest point on :math:`b \ge 0`, and one on
 :math:`b > 0`, and that value is approached and not reached.
 :math:`\blacksquare`
 
-**Theorem 4 (convergence).** *Where Theorem 1 gives a highest point, a climb gets
+**Theorem 4.** (Convergence.) *Where Theorem 1 gives a highest point, a climb gets
 to it from any start with* :math:`b > 0`; *where Theorem 3 does, from any start
 above* :math:`\ell(0, a_0, \gamma_0)`. *So does one in the model's own
 parameters.*
@@ -179,7 +179,7 @@ parameters.*
 zero. The proof of Theorem 4 of the first page uses nothing else, and not the
 number of parameters. :math:`\blacksquare`
 
-**Theorem 5 (the fit in hand).** *Let* :math:`\theta_0, \dots, \theta_{d}` *be*
+**Theorem 5.** (The fit in hand.) *Let* :math:`\theta_0, \dots, \theta_{d}` *be*
 :math:`d + 1` *points, d the number of parameters, whose slopes* :math:`g_j` *have*
 :math:`\sum_j c_j g_j = 0` *with* :math:`c_j \ge 0` *and* :math:`\sum_j c_j = 1`.
 *Then* :math:`\ell(\theta) \le \sum_j c_j [\ell(\theta_j) - g_j' \theta_j]` *for
@@ -361,7 +361,7 @@ left are assumed throughout this part.*
 least 0 at every one found failed. A unit failed between two ages is a running one
 at the first and a found failed one at the second.*
 
-**Lemma 3 (the shape of the curves).** *There is a constant* :math:`C` *with, for
+**Lemma 3.** (The shape of the curves.) *There is a constant* :math:`C` *with, for
 all* :math:`v`,
 
 - (a) :math:`|\psi(v)| \ge |v| - C` *for the odds, and for the hazards where*
@@ -405,7 +405,7 @@ with :math:`q = e^{-v} \le 1`, :math:`1 - \Phi = 1 - e^{-q}` is between :math:`q
 :math:`q`, so :math:`v \le H \le v + 1`, and :math:`\varphi / (1 - \Phi) = q / (e^q -
 1)` is between :math:`\tfrac12` and 1. :math:`\blacksquare`
 
-**Lemma 4 (what the rows lose).** *Let* :math:`J(u, \gamma)` *be the sum of the*
+**Lemma 4.** (What the rows lose.) *Let* :math:`J(u, \gamma)` *be the sum of the*
 :math:`n_i g(z_i)`. *If there is no way out there are* :math:`C` *and*
 :math:`c > 0` *with* :math:`J \le C - c \, (U + |\gamma|)` *for every*
 :math:`u_1 \le \dots \le u_K` *and* :math:`\gamma`.
@@ -425,7 +425,7 @@ constant :math:`C'`, :math:`g_0 \le C' - |z|`, :math:`g_1 \le C' - z^+` and
 \dots \le u_K` and :math:`U + |\gamma| = 1`, :math:`L` has a least value :math:`c`,
 which is above 0. :math:`\blacksquare`
 
-**Theorem 9 (the odds: enough).** *If there is no way out,* :math:`\ell` *has a
+**Theorem 9.** (The odds: enough.) *If there is no way out,* :math:`\ell` *has a
 highest point. With* :math:`b` *known the same holds, and one age is enough.*
 
 *Proof.* Let :math:`N` be the weight of the exact failures, :math:`V = \max_k
@@ -448,7 +448,7 @@ case arises. :math:`\blacksquare`
 The other half is *not proven*: with a way out there may be a highest point, as the
 :math:`u` that the family has are not every rising list. One case is:
 
-**Theorem 10 (separation).** *For the odds and the hazards, if some* :math:`\gamma`
+**Theorem 10.** (Separation.) *For the odds and the hazards, if some* :math:`\gamma`
 *makes* :math:`\gamma' x_i` *0 at every exact failure and range, at most 0 at every
 running unit and at least 0 at every one found failed, and not 0 at some row (of all
 the rows, none left out), there is no highest point.*
@@ -473,7 +473,7 @@ convex, and a linear programme gives it. Units still running before :math:`y_1` 
 out of it as above; units found failed after :math:`y_K` are not, also as the second age
 of a range: the coefficients can cost them.
 
-**Theorem 11 (the hazards: no upper limit).** *If* :math:`\kappa F(\theta) < n_1
+**Theorem 11.** (The hazards: no upper limit.) *If* :math:`\kappa F(\theta) < n_1
 \min(1, 1 - \theta)` *for some* :math:`\theta < 1`, *then* :math:`\ell` *has no upper
 limit.*
 
@@ -518,7 +518,7 @@ So data as plain as failures at 1, 5, 6, 7 and 8 with a covariate of 0, 1, 1.1, 
 1.1 have no best answer under ``LogisticPH``: with :math:`\theta = 0` and
 :math:`\gamma = -1` the two at 1.1 lose 0.1 each, and :math:`1 \times 0.2 < 1`.
 
-**Theorem 12 (the hazards: enough).** *If there is no way out and* :math:`\kappa
+**Theorem 12.** (The hazards: enough.) *If there is no way out and* :math:`\kappa
 F(\theta) > n_1 \min(1, 1 - \theta)` *for every* :math:`\theta < 1`, *then*
 :math:`\ell` *has a highest point.*
 
@@ -603,10 +603,52 @@ The most that there can be is *not known*.
   peaks, with log-likelihoods of -34.2991 and -33.1935. A climb started near the lower
   one stops there.
 
-For the odds the most is *not known* either, and no data with two peaks are known here. What the proof
-of Theorem 4 of the first page still gives, where Theorem 9 or 12 gives a highest point,
-is that the slope goes to zero along a climb. *Not proven:* any condition on the data
-under which there is one peak.
+For the odds there can be more than one too, and even more than one best answer:
+
+**Theorem 16.** *Under* ``NormalPO``, *failures at the ages 10, 38, 39, 41, 42 and 70 with a
+covariate of 30, and at the same six ages with one of 31, have at least two best answers,
+equally good. A climb can start at a point with a slope of zero that is not one of them, and
+stay there. The same holds for* ``LogNormalPO`` *and the ages* :math:`e^{10/c}, \dots,
+e^{70/c}` *for any* :math:`c > 0`.
+
+*Proof.* Moving every age by a constant, or dividing them all by one, changes only what
+:math:`a` and :math:`b` stand for, and adds a constant to :math:`\ell`. So take the ages as
+-30, -2, -1, 1, 2 and 30. All rows are exact failures.
+
+*There is a best answer.* A way out has the same :math:`m` at an age for both groups, so
+:math:`30 \gamma = 31 \gamma`: :math:`\gamma = 0`, and every :math:`m` is 0. Theorem 9
+applies.
+
+*The mirror.* For the normal law :math:`\psi(-v) = -\psi(v)` and :math:`\lambda(-v) =
+\lambda(v)`, and :math:`g_0(-z) = g_0(z)`. Replace :math:`(a, b, \gamma)` by :math:`(-a, b,
+-\gamma)` and look at the unit of the same group at the age :math:`-y`: its :math:`v` and
+its :math:`z` have changed sign and no more. The ages of each group are the same six with
+the opposite sign, so :math:`\ell` is the same at both points. They are the same point only
+where :math:`a = 0` and :math:`\gamma = 0`. There :math:`\ell` is that of twelve ages from a
+normal law about 0, and with the mean square :math:`905/3` at most
+
+.. math::
+
+    -6 \log (2 \pi e \cdot 905 / 3) < -51.283 , \quad \text{at } b = \sqrt{3 / 905} .
+
+*A better point.* At :math:`a = 4.1`, :math:`b = 0.025` and :math:`\gamma = 0.354`,
+:math:`\ell > -51.256` (one evaluation, with 40 digits). So no best answer is its own
+mirror image, and the image of one is another.
+
+*The climb.* At :math:`(0, \sqrt{3/905}, 0)` the slope in :math:`a` and in :math:`\gamma` is 0,
+as :math:`\ell` is the same on both sides, and in :math:`b` it is 0 as that is the best
+:math:`b`. :math:`\blacksquare`
+
+What makes it so: far out on either side the normal law's :math:`\psi` bends little against
+its slope, so that the model comes near to a logistic law, whose tails suit an age of 30
+among ages of 1 and 2. It can go to either side; and a covariate that is nearly a constant,
+as 30 and 31 are, lets it. ``model.maximum_check()`` says of the fit to these data, which is
+the point in the middle, that others are better, and gives one.
+
+The most peaks that there can be is *not known* for the odds either, nor any data with two
+under the other baselines. What the proof of Theorem 4 of the first page still gives, where
+Theorem 9 or 12 gives a highest point, is that the slope goes to zero along a climb. *Not
+proven:* any condition on the data under which there is one peak.
 
 Part 5. The other baselines: a ceiling for the fit in hand
 ----------------------------------------------------------
@@ -640,7 +682,7 @@ the second and a term without :math:`\gamma`. With :math:`d = \psi(v_2) - \psi(v
     \text{odds: } g_1(z_1) + g_2(z_2) + \omega ; \qquad
     \text{hazards: } g_1(z_1) + g_2(z_2 + \omega) .
 
-**Theorem 13 (a cell).** *Let* :math:`(a, b)` *move in a parallelogram,* :math:`(a, b)
+**Theorem 13.** (A cell.) *Let* :math:`(a, b)` *move in a parallelogram,* :math:`(a, b)
 = (a_0, b_0) + E \delta` *with* :math:`|\delta_1|, |\delta_2| \le 1`. *Let*
 :math:`V_i \delta` *be how* :math:`v_i` *moves, and let* :math:`s_i(\delta) = s_i + D_i
 \delta` *with* :math:`\sum n_i D_i x_i = 0`, *the* :math:`s_i` *being slopes at a*
@@ -709,7 +751,7 @@ and the second derivative of :math:`d` along a line is :math:`(\psi''(v_2) -
 whose bracket moves by at most :math:`\sup|\psi''''| (v_2 - v_1) |V_1| + \sup|\psi'''|
 |\Gamma|`.
 
-**Theorem 14 (far out).** *Let a wedge be the* :math:`v_i = r c_i`, :math:`r \ge r_0`,
+**Theorem 14.** (Far out.) *Let a wedge be the* :math:`v_i = r c_i`, :math:`r \ge r_0`,
 *with* :math:`c = \sin(\phi) \, y + \cos(\phi)` *for angles* :math:`\phi` *between two in*
 :math:`[0, \pi]`, *so that* :math:`b = r \sin \phi`. *If for one* :math:`s` *as in Lemma 5*
 :math:`B_s` *is at most a number* :math:`\bar\ell` *on the arc* :math:`r = r_0` *and*
@@ -749,7 +791,7 @@ and let :math:`T_k` be the sum of :math:`n_i s_i` from age :math:`k` on. Then
 T_k \cdot F^+(v_j)` for any :math:`j`, which falls with :math:`r`. Below 0 the same holds
 from the other end. Where :math:`F` has the exponential, :math:`|v| \le 3 + e^{-3} |F|`.
 
-**Theorem 15 (the cover).** *Let finitely many cells and wedges cover* :math:`b > 0`, *and
+**Theorem 15.** (The cover.) *Let finitely many cells and wedges cover* :math:`b > 0`, *and
 let the ceiling of each be at most* :math:`\ell(\hat\theta) + \epsilon`. *Then no
 parameters are better than* :math:`\hat\theta` *by more than* :math:`\epsilon`. *If also,
 at* :math:`\hat\theta`, *the best* :math:`\gamma` *for its* :math:`(a, b)` *is reached with
@@ -770,7 +812,7 @@ The wedges are all of :math:`\phi \in [0, \pi]` beyond a distance each; the cell
 halves, and halves of those, of a parallelogram around the polygon that they leave, but for
 cells outside of the convex hull of that polygon.
 
-**Lemma 6 (the numbers of the curves).** *The bounds that Theorems 13 and 14 use on*
+**Lemma 6.** (The numbers of the curves.) *The bounds that Theorems 13 and 14 use on*
 :math:`\psi''''`, :math:`\lambda''''`, *the rest of* :math:`F` *and* :math:`v \lambda'`,
 *that* :math:`F` *rises, the sign of* :math:`\lambda'` *on each side of 0, and that*
 :math:`v \lambda'` *falls for the hazards above 0.*
@@ -876,8 +918,8 @@ What is not proven here
 - *Parts 1 to 3:* that the slopes are computed as closely as the ceiling allows for.
 - *Part 3:* groups without an exact failure; covariates that are measurements.
 - *Part 4:* what happens with a way out that is no separation; equality in Theorems 11 and
-  12; the most peaks there can be, any condition for one peak, and whether the odds can
-  have two; data without an exact failure.
+  12; the most peaks there can be, any condition for one peak; data without an exact
+  failure.
 - *Part 5:* a bound on all rounding.
 - *Not treated:* a Gamma or a Gompertz baseline under the odds, a Gamma under the hazards, a
   DiscreteWeibull under the odds, and baselines of three parameters.

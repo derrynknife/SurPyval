@@ -335,6 +335,25 @@ def test_the_higher_of_two_peaks_is_found_far_from_0(name):
     assert m.neg_ll() < SHORT[name] - 0.9
 
 
+def test_two_best_answers_under_proportional_odds():
+    """Ages even about 40 in both groups: the mirror image of any point is
+    as good, and the one that is its own image is beaten (Theorem 16)."""
+    x = [10, 38, 39, 41, 42, 70] * 2
+    Z = np.repeat([30.0, 31.0], 6)[:, None]
+    m = quiet_fit(surv.NormalPO, x, Z)
+    a, b, g = 4.1, 0.025, 0.354
+    # (z is psi less the coefficient times the covariate in the package)
+    for sign in (1.0, -1.0):
+        params = 40.0 + sign * a / b, 1.0 / b, -sign * g
+        here = -m.model.neg_ll(m.data, *params)
+        assert -51.256 < here < -51.255
+    middle = -m.model.neg_ll(m.data, 40.0, np.sqrt(905 / 3), 0.0)
+    np.testing.assert_allclose(middle, -6 * np.log(2 * np.pi * np.e * 905 / 3))
+    assert middle < -51.283
+    found = m.maximum_check()
+    assert found.maximum_exists is True and found.status != "proven"
+
+
 def test_a_lower_point_is_not_proven():
     rng = np.random.default_rng([20261226, 6])
     x, Z, c = _sample(rng, 0)

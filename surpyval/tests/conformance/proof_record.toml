@@ -1164,7 +1164,7 @@ measure = "likelihood"
 exists = "depends"
 exists_on = "data proven to have none are refused; where the data do not say, ``model.maximum_check()`` can"
 proven = "no"
-on = "``model.maximum_check()`` proves most fits, but for covariates far from 0 (coded 30 and 31, say)"
+on_request = "any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say)"
 peak = "no"
 where = [
     "univariate/regression/_baseline_exists.py",
@@ -1177,9 +1177,12 @@ needs_is = "enough"
 none_where = "The function of the age is a constant or 0: the covariates alone separate the units."
 just_enough = ["sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [1], [0]])"]
 just_short = ["sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+peaks = "more than one"
+peaks_on = "for ``NormalPO`` and ``LogNormalPO``, where there can be two best answers; not known for the others"
 
 [row.proofs]
 existence = ["proofs/regressions: Theorem 9", "proofs/regressions: Theorem 10"]
+peaks = ["proofs/regressions: Theorem 16"]
 fit = ["proofs/regressions: Theorem 15"]
 
 [[row]]
@@ -1190,7 +1193,7 @@ measure = "likelihood"
 exists = "depends"
 exists_on = "where the data do not say, ``model.maximum_check()`` can"
 proven = "no"
-on = "``model.maximum_check()`` proves most fits, but for covariates far from 0 (coded 30 and 31, say)"
+on_request = "any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say)"
 peak = "no"
 where = [
     "univariate/regression/_baseline_exists.py",

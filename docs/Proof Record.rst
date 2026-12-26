@@ -33,17 +33,17 @@ The models of the conformance suite, on the data that each is registered with. T
      - 125
      - 137
    * - How many peaks?
-     - 25
+     - 30
      - 3
-     - 268
+     - 263
    * - Does a climb with halved steps reach it?
      - 22
      - 3
      - 271
    * - Is the fit in hand it?
-     - 25
+     - 33
      - 118
-     - 153
+     - 145
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -688,17 +688,17 @@ Parametric regression
      - Any censoring, with a failure at a known age
      - Likelihood
      - Enough, *proven*
+     - More than one, the most not known, for ``NormalPO`` and ``LogNormalPO``, where there can be two best answers; not known for the others, *proven*
      - Open
-     - Open
-     - Open
-     - :doc:`proofs/regressions` (Theorem 9, Theorem 10, Theorem 15); ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
+     - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *proven*
+     - :doc:`proofs/regressions` (Theorem 9, Theorem 10, Theorem 16, Theorem 15); ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
      - Any censoring, with a failure at a known age
      - Likelihood
      - Enough, *proven*
      - More than one, the most not known, *argued*
      - No, *argued*
-     - Open
+     - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *proven*
      - :doc:`proofs/regressions` (Theorem 10, Theorem 11, Theorem 12, Theorem 15); ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
