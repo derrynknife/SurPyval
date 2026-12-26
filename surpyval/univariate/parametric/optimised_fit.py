@@ -1179,8 +1179,7 @@ turnbull_estimator, hr
         plain = seeks and not (offset or zi or lfp or fixed)
         if unverified or (plain and maximum in PASSED_CHECKS and not warning):
             self._warn_of_search(surv_data, results, unverified, reason, plain)
-        if how == "MLE" and lfp and not zi and "lfp_p" not in (fixed or {}):
-            self._warn_if_share_cancels(surv_data, results)
+        self._warn_if_share_cancels(surv_data, results, how, lfp, zi, fixed)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
         # (nothing is proven of an answer that is not the maximum)
@@ -1412,11 +1411,20 @@ turnbull_estimator, hr
             warn_nearly_level(search, **known)
 
     def _warn_if_share_cancels(
-        self, surv_data: SurpyvalData, results: dict
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        how: str,
+        lfp: bool,
+        zi: bool,
+        fixed: dict | None,
     ) -> None:
         """Say that the data tell nothing of the share that ever fails,
         where every unit is in them because it failed: the likelihood is the
         same at every share (``windowed_check.share_cancels``)."""
+        fitted = lfp and not zi and "lfp_p" not in (fixed or {})
+        if how != "MLE" or not fitted:
+            return
         if maximum_warnings_quiet() or not share_cancels(self, surv_data):
             return
         warnings.warn(
