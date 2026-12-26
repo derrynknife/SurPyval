@@ -91,6 +91,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.warnings import ignoring_warnings
 
 from .._alone import lacks, seen_by
+from .._given_entry import CauseLife, Rows, far_rows, ll_of
 from ..parametric._interval_likelihood import (
     GL_W,
     GL_X,
@@ -378,6 +379,11 @@ class JointRegression:
         n = np.bincount(np.ravel(inverse), weights=n, minlength=len(uniq))
         c, ci, xl, xr, entry = uniq[:, :5].T
         Z = uniq[:, 5:]
+        # every row, for those taken given their start (_given_entry)
+        self.Z = Z
+        self.table = Rows(
+            n, c, ci.astype(int), np.where(c == -1, entry, xl), xr, entry
+        )
         self.n_obs = float(n.sum())
         self.n_ic = float(ic_sample_size(c, n))
         window = (c == -1) | (c == 2)
@@ -392,15 +398,23 @@ class JointRegression:
         own = np.concatenate(
             [ci[exact], np.full(int(cens.sum() + entered.sum()), -1.0)]
         )
+        place = np.concatenate(
+            [np.flatnonzero(which) for which in (exact, cens, entered)]
+        )
         self.linear, self.exact, self.windows = [], [], []
+        # which row each of these is
+        self.index_linear, self.index_exact, self.index_window = [], [], []
         for i, cause in enumerate(causes):
             use = (own != i) & (points > cause.lo)
             self.linear.append(
                 (times[use], _At.of(cause, points[use], rows[use]))
             )
+            self.index_linear.append(place[use])
             mine = exact & (ci == i)
             self.exact.append((n[mine], xl[mine], cause.rows(Z[mine])))
+            self.index_exact.append(np.flatnonzero(mine))
             mine = window & (ci == i)
+            self.index_window.append(np.flatnonzero(mine))
             self.windows.append(
                 _Windows(
                     n[mine],
@@ -418,6 +432,7 @@ class JointRegression:
                 f"({starts_at:g}): no failure can fall in it. Check those "
                 "rows' times, or leave them out."
             )
+        self.index_unknown = np.flatnonzero(unknown)
         self.n_unknown = n[unknown]
         self.unknown = [
             (
@@ -623,6 +638,71 @@ class JointRegression:
     def neg_ll(self, params: list) -> Any:
         """The negative log-likelihood at each cause's ``params``, with
         the nodes last set by :meth:`adapt`."""
+        far = far_rows(
+            self._lives([[_plain(v) for v in p] for p in params]), self.table
+        )
+        if far.any():
+            near = self._without(far)
+            return near._neg_ll(params) - ll_of(
+                self._lives(params), self.table, far
+            )
+        return self._neg_ll(params)
+
+    def _lives(self, params: list) -> list[CauseLife]:
+        """Each cause's functions of ages, as :func:`ll_of` takes them."""
+
+        def of(cause: Cause, p: Any) -> CauseLife:
+            def Hf(x: npt.NDArray, rows: npt.NDArray) -> Any:
+                return _At.of(cause, x, self.Z[rows]).H(cause, p)
+
+            def hf(x: npt.NDArray, rows: npt.NDArray) -> Any:
+                at = _At.of(cause, x, self.Z[rows])
+                rate = cause.fitter.hf(at.safe, at.Z, *p)
+                return rate if at.mask.all() else anp.where(at.mask, rate, 0.0)
+
+            return CauseLife(Hf, hf)
+
+        return [of(cause, p) for cause, p in zip(self.causes, params)]
+
+    def _without(self, far: npt.NDArray) -> JointRegression:
+        """The likelihood of the rows that are not ``far``, with their
+        nodes."""
+
+        def some(at: _At, kept: npt.NDArray) -> _At:
+            return _At(at.mask[kept], at.safe[kept], at.Z[kept])
+
+        out = copy.copy(self)
+        out.linear, out.exact, out.windows = [], [], []
+        for i in range(len(self.causes)):
+            kept = ~far[self.index_linear[i]]
+            times, at = self.linear[i]
+            out.linear.append((times[kept], some(at, kept)))
+            kept = ~far[self.index_exact[i]]
+            n, x, Z = self.exact[i]
+            out.exact.append((n[kept], x[kept], Z[kept]))
+            kept = ~far[self.index_window[i]]
+            w = self.windows[i]
+            nodes = np.repeat(kept, w.counts)
+            counts = w.counts[kept]
+            # (none that starts at a small age is far)
+            out.windows.append(
+                replace(
+                    w,
+                    n=w.n[kept],
+                    log_w=w.log_w[nodes],
+                    counts=counts,
+                    starts=np.cumsum(counts) - counts,
+                    at=[some(at, nodes) for at in w.at],
+                    place=w.place[kept],
+                )
+            )
+        kept = ~far[self.index_unknown]
+        out.n_unknown = self.n_unknown[kept]
+        out.unknown = [(some(a, kept), some(b, kept)) for a, b in self.unknown]
+        return out
+
+    def _neg_ll(self, params: list) -> Any:
+        """:meth:`neg_ll` by the nodes alone."""
         ll: Any = 0.0
         for i, cause in enumerate(self.causes):
             times, at = self.linear[i]

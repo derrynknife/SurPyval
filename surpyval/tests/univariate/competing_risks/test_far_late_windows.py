@@ -1,0 +1,225 @@
+"""Competing risks with a row in a window and a unit that entered long after
+the others had failed: its survival to there rounds to 0, and the likelihood
+was infinite and every bound nan."""
+
+import warnings
+
+import numpy as np
+import pytest
+from autograd import grad
+
+import surpyval as sp
+from surpyval.univariate.competing_risks.parametric import (
+    _interval_likelihood as joint,
+)
+
+X = [4, 4.6, 5, 5.3, 5.8, 6.1, 6.4, 7, 3.1, 5.6, 6.7, 8.2, 7.5, 7.5]
+C = [0, 0, 2] + [0] * 9 + [1, 1]
+E = ["A", "B"] * 6 + [None, None]
+Z = [0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0]
+#: Units that entered at 60: (low, high, c, cause, covariate)
+LATE = [
+    (60.5, 60.5, -1, "A", 1),
+    (60.1, 60.5, 2, "B", 0),
+    (60.5, 60.5, -1, None, 1),
+    (60.01, 60.01, 0, "A", 0),
+    (60.01, 60.01, 1, None, 1),
+]
+
+
+def arrays(late=()):
+    low, high = np.array(X, dtype=float), np.array(X, dtype=float)
+    low[2], high[2] = 4.8, 5.4
+    x = np.column_stack([low, high])
+    extra = np.array([row[:2] for row in late]).reshape(-1, 2)
+    cause = np.array([*E, *(row[3] for row in late)], dtype=object)
+    return (
+        np.concatenate([x, extra]),
+        cause,
+        np.array([*C, *(row[2] for row in late)]),
+        np.array([0.0] * len(X) + [60.0] * len(late)),
+        np.array([*Z, *(row[4] for row in late)], dtype=float)[:, None],
+    )
+
+
+def likelihood(late=()):
+    x, e, c, tl, _ = arrays(late)
+    t = np.column_stack([tl, np.full(len(c), np.inf)])
+    dists = [sp.Weibull, sp.Weibull]
+    return joint.prepare(["A", "B"], dists, x, c, np.ones(len(c)), e, t)
+
+
+@pytest.mark.parametrize("row", LATE, ids=lambda row: f"{row[2]}-{row[3]}")
+@pytest.mark.parametrize(
+    "theta", [(8.0, 3.4, 7.5, 6.0), (6.0, 12.0, 7.0, 17.0), (9, 2.4, 8.9, 2.8)]
+)
+def test_a_late_unit_against_60_digits(row, theta):
+    mpmath = pytest.importorskip("mpmath")
+    M = mpmath.mpf
+
+    def log_chance(theta):
+        a, p, b, q = theta
+
+        def H(u):
+            return (u / a) ** p + (u / b) ** q
+
+        def rate(u, of):
+            life, shape = ((a, p), (b, q))[of]
+            return shape / life * (u / life) ** (shape - 1)
+
+        low, high, c, cause = row[:4]
+        start = M(60) if c == -1 else M(low)
+        gone = H(M(60)) - H(start)
+        if c == 1:
+            return gone
+        if c == 0:
+            return gone + mpmath.log(rate(start, 0))
+        if cause is None:
+            return gone + mpmath.log1p(-mpmath.exp(H(start) - H(M(high))))
+        of = "AB".index(cause)
+        reach = 120 / (rate(start, 0) + rate(start, 1))
+        reach = min(M(high) - start, reach)
+        return gone + mpmath.log(
+            mpmath.quad(
+                lambda v: rate(start + v, of)
+                * mpmath.exp(H(start) - H(start + v)),
+                [reach * k / 12 for k in range(13)],
+            )
+        )
+
+    theta = np.array(theta, dtype=float)
+    others, data = likelihood(), likelihood([row])
+    others.adapt(theta)
+    data.adapt(theta)
+    ours = joint.neg_ll(theta, others) - joint.neg_ll(theta, data)
+    slopes = grad(joint.neg_ll)(theta, others) - grad(joint.neg_ll)(
+        theta, data
+    )
+    with mpmath.workdps(60):
+        at, step = [M(float(v)) for v in theta], M(10) ** -15
+        right = float(log_chance(at))
+        by = []
+        for j in range(4):
+            up = [v + (step if i == j else 0) for i, v in enumerate(at)]
+            down = [v - (step if i == j else 0) for i, v in enumerate(at)]
+            by.append(float((log_chance(up) - log_chance(down)) / 2 / step))
+    assert ours == pytest.approx(right, rel=1e-11, abs=1e-11)
+    assert slopes == pytest.approx(by, rel=1e-10, abs=1e-10)
+
+
+@pytest.mark.parametrize("dist", ["Weibull", "Gumbel"])
+def test_a_fit_with_a_late_unit(dist):
+    """A unit found failed from a cause not known says nothing there."""
+
+    def fit(late):
+        x, e, c, tl, _ = arrays(late)
+        return sp.ParametricCompetingRisks.fit(
+            x, e, c=c, tl=tl, dist=getattr(sp, dist)
+        )
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*fewer than 10 events")
+        warnings.simplefilter("error", append=True)
+        alone, unknown, known = fit([]), fit([LATE[2]]), fit([LATE[0]])
+    assert unknown.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-8)
+    assert unknown.cb([5.0], on="sf") == pytest.approx(
+        alone.cb([5.0], on="sf"), abs=1e-4
+    )
+    # (which cause it was says something)
+    assert alone.neg_ll() < known.neg_ll() < alone.neg_ll() + 2
+    assert known.maximum == alone.maximum
+    assert np.isfinite(known.cb([5.0], on="sf")).all()
+
+
+@pytest.mark.parametrize("kind", ["PH", "AFT", "PO"])
+def test_a_regression_with_late_units(kind):
+    """At coefficients of 0 it is the likelihood without covariates; and a
+    fit with a unit that says nothing is the fit without it."""
+    from surpyval.univariate.competing_risks.regression import (
+        _interval_likelihood as regression,
+    )
+
+    def fit(late):
+        x, e, c, tl, z = arrays(late)
+        return sp.ParametricCompetingRisksRegression.fit(
+            x, z, e, c=c, tl=tl, model=getattr(sp, kind)(sp.Weibull)
+        )
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*fewer than 10 events")
+        warnings.simplefilter("error", append=True)
+        alone, unknown = fit([]), fit([LATE[2]])
+        assert np.isfinite(fit([LATE[0]]).neg_ll())
+    assert unknown.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-8)
+
+    x, e, c, tl, z = arrays(LATE)
+    n = np.ones(len(c))
+    fitters = dict.fromkeys("AB", getattr(sp, kind)(sp.Weibull))
+    inits = dict.fromkeys("AB")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        causes, _ = regression.starts(
+            ["A", "B"], fitters, inits, x, z, e, c, n, tl
+        )
+    data = regression.JointRegression(causes, x, z, c, n, e, tl)
+    theta = np.array([9.0, 2.4, 8.9, 2.8])
+    params = [[*theta[:2], 0.0], [*theta[2:], 0.0]]
+    data.adapt(params)
+    plain = likelihood(LATE)
+    plain.adapt(theta)
+    assert data.neg_ll(params) == pytest.approx(
+        joint.neg_ll(theta, plain), rel=1e-10
+    )
+
+
+def test_the_bayesian_likelihood_is_the_same():
+    from surpyval.univariate.competing_risks.parametric._joint_bayes import (
+        JointCompetingRisksTarget,
+    )
+
+    x, e, c, tl, _ = arrays(LATE)
+    t = np.column_stack([tl, np.full(len(c), np.inf)])
+    dists = [sp.Weibull, sp.Weibull]
+    n = np.arange(1.0, len(c) + 1)
+    target = JointCompetingRisksTarget(["A", "B"], dists, x, c, n, e, t)
+    data = joint.prepare(["A", "B"], dists, x, c, n, e, t)
+    points = np.array(
+        [
+            (8.0, 3.4, 7.5, 6.0),
+            (6.0, 12.0, 7.0, 17.0),
+            (9.0, 2.4, 8.9, 2.8),
+            (30.0, 1.2, 20.0, 1.0),
+        ]
+    )
+    right = []
+    for theta in points:
+        data.adapt(theta)
+        right.append(-joint.neg_ll(theta, data))
+    assert target.log_lik(points) == pytest.approx(right, rel=1e-9)
+    assert target.unit_log_lik(points) @ target.unit_counts() == (
+        pytest.approx(right, rel=1e-9)
+    )
+
+
+def test_a_bayesian_fit_with_a_late_unit():
+    """It was refused for its priors, which had nothing to do with it."""
+    prior = {
+        "alpha": sp.Gamma.from_params([4, 0.5]),
+        "beta": sp.Gamma.from_params([4, 1.0]),
+    }
+
+    def fit(late):
+        x, e, c, tl, _ = arrays(late)
+        return sp.ParametricCompetingRisks.fit_bayes(
+            x,
+            e,
+            c=c,
+            tl=tl,
+            dist=sp.Weibull,
+            priors={"A": prior, "B": prior},
+        ).sf([5.0])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert fit([LATE[2]]) == pytest.approx(fit([]), abs=1e-4)
+        assert fit([LATE[0]]) == pytest.approx(fit([]), abs=0.05)

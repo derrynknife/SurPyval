@@ -47,6 +47,12 @@ import numpy.typing as npt
 from surpyval.bayes.prior import JointPrior, PriorSpec
 from surpyval.bayes.target import Target
 from surpyval.serialisation import to_native
+from surpyval.univariate.competing_risks._given_entry import (
+    CauseLife,
+    Rows,
+    far_rows,
+    parts_of,
+)
 from surpyval.univariate.competing_risks.labels import label_from_native
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
@@ -281,7 +287,54 @@ class JointCompetingRisksTarget(Target):
                         data.index_unknown,
                     )
                 )
+        far, values = self._given_entry(theta)
+        if far.any():
+            # (such a row has its entry in it)
+            out = [
+                (np.where(far[:, of], values[:, of], v), n, of)
+                for v, n, of in out
+            ]
+            if entry is not None:
+                v, n, of = entry
+                entry = (np.where(far[:, of], 0.0, v), n, of)
         return out, entry
+
+    def _given_entry(
+        self, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """Which rows lie so far out at each parameter point that they are
+        taken given the unit was alive at their start (``_given_entry``),
+        and the log-likelihood of those a unit: both ``(N, rows)``."""
+        points, data = len(theta), self.prepared
+        size = data.n_rows
+        rows = Rows(*(np.tile(v, points) for v in data.table))
+
+        def life(dist: Any, lo: float, s: slice) -> CauseLife:
+            def at(name: str) -> Any:
+                def of(x: npt.NDArray, by: npt.NDArray) -> npt.NDArray:
+                    p = theta[by // size, s].T
+                    inside = np.isfinite(x) & (x > lo)
+                    safe = np.where(
+                        inside, x, lo + 1.0 if np.isfinite(lo) else 0.0
+                    )
+                    found = np.asarray(getattr(dist, name)(safe, *p), float)
+                    return np.where(inside, found, 0.0)
+
+                return of
+
+            return CauseLife(at("Hf"), at("hf"))
+
+        lives = [life(*v) for v in zip(self.dists, data.los, self.slices)]
+        values = np.zeros(size * points)
+        with np.errstate(all="ignore"):
+            far = far_rows(lives, rows, points)
+            every = np.flatnonzero(far)
+            for start in range(0, every.size, _BLOCK):
+                these = np.zeros(far.size, dtype=bool)
+                these[every[start : start + _BLOCK]] = True
+                for by, part in parts_of(lives, rows, these):
+                    values[by] += part
+        return far.reshape(points, size), values.reshape(points, size)
 
     def log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         theta = np.atleast_2d(np.asarray(theta, dtype=float))
