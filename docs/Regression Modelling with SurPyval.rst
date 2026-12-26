@@ -725,7 +725,7 @@ get bounds by the same rule; use ``bound_type="log"`` to match R's
 ``survfit`` printout. ``bound_type`` chooses the scale of the normal
 interval, with R's ``conf.type`` names: ``'log-log'`` (the default:
 :math:`H e^{\pm z\,\mathrm{se}/H}`, which keeps both bounds inside (0, 1),
-the Kaplan-Meier, Nelson-Aalen and Aalen default), ``'log'`` (R's default:
+the Kaplan-Meier and Nelson-Aalen default), ``'log'`` (R's default:
 :math:`S e^{\pm z\,\mathrm{se}}`, the upper bound at most 1) or ``'plain'``
 (:math:`S \pm z S\,\mathrm{se}`, cut to [0, 1]). ``on='ff'`` and
 ``on='Hf'`` bound the failure probability and the cumulative hazard. On each
