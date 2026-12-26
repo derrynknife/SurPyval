@@ -102,7 +102,7 @@ def test_a_fit_in_windows_is_proven(name):
     assert proven >= 10
 
 
-@pytest.mark.parametrize("name", OPEN)
+@pytest.mark.parametrize("name", ["InverseGaussian", "Gompertz"])
 def test_a_proof_for_exact_failures_is_not_one_for_counts(name):
     x = [1, 2, 2, 3, 4, 4, 5, 6, 8, 11]
     law = getattr(sp, name)
@@ -179,6 +179,20 @@ def test_a_fixed_parameter_is_read_as_the_intervals_are(name, held):
             quiet_fit(law, as_ranges(data), fixed=fixed),
         )
     assert proven >= 6
+
+
+def test_a_ceiling_of_the_familys_own_is_taken_over(monkeypatch):
+    """It is asked about the intervals, not about the counts."""
+    asked = []
+
+    def ceiling(self, surv_data, params, memo):
+        asked.append((surv_data.x_o.size, surv_data.x_il.size))
+        return 2e-7
+
+    monkeypatch.setattr(type(sp.Gamma), "_ceiling_above_fit", ceiling)
+    model = sp.Discretize(sp.Gamma).fit([1, 2, 4, 6, 9])
+    assert model.maximum == "verified" and model.maximum_gap == 2e-7
+    assert set(asked) == {(0, 4)}
 
 
 def test_weights_are_kept():

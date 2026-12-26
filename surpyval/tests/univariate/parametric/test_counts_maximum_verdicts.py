@@ -52,7 +52,7 @@ def test_whether_there_is_a_maximum_is_known_of_every_fit(name):
     assert said[True]
 
 
-# -- no refusal without a proof ------------------------------------------------
+# -- no refusal without a proof ---------------------------------------------
 
 
 def test_a_count_of_the_failures_refuses_nothing():
