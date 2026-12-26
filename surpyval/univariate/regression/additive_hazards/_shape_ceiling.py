@@ -1203,6 +1203,19 @@ def _cover(search: _Search, K: float, looked: int) -> Ceiling:
 _LAWS = {"Weibull_": WEIBULL, "Gompertz_": RISING}
 
 
+def ceiling_at_0(rows: Rows) -> float:
+    """The ceiling of theorem 14's limit, that of a Weibull whose shape falls
+    to 0 where every unit entered late; infinite where it is not shown."""
+    rows = rows._replace(law=NEXT)
+    best = best_at(rows, 0.0)
+    if best is None:
+        return np.inf
+    on_h, on_H = _multipliers(rows, best, 0.0)
+    zero = np.zeros(1)
+    by = _Set(on_h[None, :], on_H[None, :], zero)
+    return float(over_ranges(rows, zero, zero, by)[0])
+
+
 def rows_of(model: Any) -> "Rows | str":
     """The rows of an additive hazards fit, or why it is not covered."""
     if getattr(model, "kind", None) != ADDITIVE_HAZARD:

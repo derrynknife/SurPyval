@@ -1,0 +1,143 @@
+"""Whether an additive hazards likelihood has a higher peak at another shape
+than the one that the search ended at.
+
+With a Weibull or a Gompertz baseline the likelihood is concave in the scale
+and the coefficients at a fixed shape (``docs/proofs/additive_weibull.rst``,
+lemma 1 and theorem 11). So its highest value at each shape is found surely
+and quickly, and what is left is a curve over one number, the shape. It can
+have more than one peak (theorem 7). With late entry it often has: the limits
+of the model are other ones for a hazard that rises and one that falls, and
+the curve can have a corner where the hazard is level, at a Weibull's shape of
+1.
+
+The curve is looked at on a grid of shapes. A peak of it is a shape at which
+it is higher than at the next ones on either side, never an end: on data
+without a highest point the curve rises without limit with the shape
+(:mod:`._ridge`), and that way is not taken.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+from scipy.optimize import minimize_scalar
+
+from ..kinds import ADDITIVE_HAZARD
+from ._shape_ceiling import (
+    FALLING,
+    NEXT,
+    RISING,
+    WEIBULL,
+    Rows,
+    best_at,
+    rows_of,
+)
+
+#: The shapes looked at: a Weibull's, and a Gompertz's growth times the last
+#: age. The fit's own are added, and some about it.
+_SHAPES = {
+    True: np.r_[np.geomspace(0.1, 10.0, 13), 0.95, 1.0, 1.05],
+    False: np.r_[-20, -10, -5, -2.5, -1, -0.3, 0, 0.3, 1, 2.5, 5, 10, 20],
+}
+_ABOUT = np.array([0.3, 0.6, 1.0, 1.6, 3.0])
+#: How much higher another peak has to be to be gone to.
+HIGHER = 1e-4
+
+
+def rows_from(fitter: Any, data: Any, fixed: dict) -> "Rows | None":
+    """The rows of a fit in progress, where some entered late and the
+    likelihood is concave at each shape."""
+    found = rows_of(
+        SimpleNamespace(
+            kind=ADDITIVE_HAZARD, model=fitter, fixed=fixed, data=data
+        )
+    )
+    if isinstance(found, str) or found.e is None:
+        return None
+    return found
+
+
+def law_at(rows: Rows, s: float) -> Rows:
+    """``rows`` with the law that the shape ``s`` is worked out by."""
+    if rows.law is WEIBULL:
+        below = s < 1 and rows.e is not None and bool(np.all(rows.e > 0))
+        return rows._replace(law=NEXT) if below else rows
+    return rows._replace(law=RISING if s >= 0 else FALLING)
+
+
+def parameters(rows: Rows, s: float, best: npt.NDArray) -> npt.NDArray:
+    """The model's parameters at the shape ``s`` (a Gompertz's growth times
+    the last age), of what ``best_at`` found there."""
+    last, t = float(np.max(rows.x)), float(best[0])
+    with np.errstate(all="ignore"):
+        if rows.law is WEIBULL or rows.law is NEXT:
+            t = t / s if rows.law is NEXT else t
+            return np.r_[last * np.exp(-np.log(t) / s), s, best[1:]]
+        if s < 0 and rows.e is not None:
+            # (counted from the first entry)
+            t = t * np.exp(-s * float(np.min(rows.e)) / last)
+        per = last if s == 0 else last * np.expm1(s) / s
+        return np.r_[s / last, t / per, best[1:]]
+
+
+def value(rows: Rows, s: float) -> "tuple[float, npt.NDArray | None]":
+    """The highest log-likelihood at the shape ``s``, nearly, in doubles, and
+    the parameters there."""
+    rows = law_at(rows, s)
+    with np.errstate(all="ignore"):
+        best = best_at(rows, abs(s))
+        if best is None:
+            return -np.inf, None
+        a, _, loss = rows.numbers(abs(s))
+        more = rows.Z @ best[1:]
+        h = a * best[0] + more
+        total = float(
+            rows.n[rows.failed] @ np.log(h[rows.failed])
+            - rows.n @ (loss * best[0] + rows.watched * more)
+        )
+    return (total if np.isfinite(total) else -np.inf), parameters(
+        rows, s, best
+    )
+
+
+def higher_peak(
+    rows: Rows, params: npt.NDArray, level: float
+) -> "npt.NDArray | None":
+    """Parameters near the top of the highest peak over the shapes, where that
+    is above the fit ``params`` of the log-likelihood ``level``."""
+    weibull = rows.law is WEIBULL
+    own = float(params[1] if weibull else params[0] * np.max(rows.x))
+    grid = np.unique(np.r_[_SHAPES[weibull], own * _ABOUT])
+    if weibull:
+        grid = grid[(grid > 1e-3) & (grid < 1e3)]
+    at = [value(rows, float(s))[0] for s in grid]
+    top, found = level + HIGHER, None
+    for k in range(1, grid.size - 1):
+        if not (at[k] >= at[k - 1] and at[k] >= at[k + 1] > -np.inf):
+            continue
+        ends = float(grid[k - 1]), float(grid[k + 1])
+        # (a peak between them is seldom higher by more than they differ)
+        if at[k] + max(at[k] - min(at[k - 1], at[k + 1]), 0.0) < top:
+            continue
+        seen = minimize_scalar(
+            lambda s: -value(rows, float(s))[0],
+            bounds=ends,
+            method="bounded",
+            options={"xatol": 1e-4 * (ends[1] - ends[0]), "maxiter": 30},
+        )
+        for s, high in ((float(seen.x), -float(seen.fun)), (grid[k], at[k])):
+            if high > top:
+                there = value(rows, float(s))[1]
+                if there is not None and np.all(np.isfinite(there)):
+                    top, found = high, there
+    return found
+
+
+def beside(rows: Rows, one: npt.NDArray, other: npt.NDArray) -> bool:
+    """Whether two sets of parameters are at nearly the same shape."""
+    if rows.law is WEIBULL:
+        return bool(abs(np.log(one[1] / other[1])) < 0.1)
+    return bool(abs(one[0] - other[0]) * np.max(rows.x) < 0.3)

@@ -143,6 +143,7 @@ from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
+from . import _other_shapes
 from ._boundary import along_the_limit, held_at, least_share
 from ._earlier_ridge import gathers_last, rises_earlier
 from ._linear_region import concave
@@ -859,6 +860,60 @@ class AdditiveHazardsFitter(
         # tiny beside 1)
         return climbed(res)
 
+    def _at_another_shape(
+        self,
+        data: SurpyvalData,
+        fun: Any,
+        true_neg_ll: Any,
+        found: tuple[Any, bool, float | None],
+        n_obs: float,
+        floor: npt.ArrayLike,
+        params: tuple[Any, Any, list[int], Any],
+        fixed: dict,
+    ) -> tuple[Any, bool, float | None] | None:
+        """The answer of a search from a higher peak over the shapes than the
+        one ``found``, where there is one (``_other_shapes``: with late entry,
+        on a Weibull or a Gompertz baseline), as :meth:`_derivative_free`'s;
+        ``None`` where there is none, or the search ends no higher. One that
+        ends beside the peak, but short of what its own checks ask for (at a
+        shape next to 0 the scale is a number like 1e-20), is taken as not
+        verified: it is a peak over the shapes all the same. ``params`` is as
+        :meth:`_proven`'s. A bootstrap's refits go the same way."""
+        to_search, params_of, free, bounds = params
+        rows = _other_shapes.rows_from(self, data, fixed)
+        if rows is None:
+            return None
+        here = np.asarray(params_of(found[0].x), dtype=float)
+        level = -float(true_neg_ll(found[0].x))
+        if not (np.all(np.isfinite(here)) and np.isfinite(level)):
+            return None
+        there = _other_shapes.higher_peak(rows, here, level)
+        if there is None:
+            return None
+        start = np.asarray(to_search(there), dtype=float)[free]
+        if not -float(true_neg_ll(start)) > level:
+            return None
+        res, converged = self._gradient_first(
+            fun, true_neg_ll, start, n_obs, floor=floor
+        )
+        held = None
+        if not converged:
+            res, converged, held = self._derivative_free(
+                data,
+                fun,
+                true_neg_ll,
+                start,
+                n_obs,
+                floor,
+                (params_of, free, bounds),
+            )
+        if not converged and held is None:
+            end = np.asarray(params_of(res.x), dtype=float)
+            if not _other_shapes.beside(rows, end, there):
+                return None
+        higher = -float(true_neg_ll(res.x)) > level
+        return (res, converged, held) if higher else None
+
     def _proven(
         self,
         data: SurpyvalData,
@@ -1313,6 +1368,18 @@ class AdditiveHazardsFitter(
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
                 )
+            other = self._at_another_shape(
+                data,
+                fun,
+                true_neg_ll,
+                (res, converged, held),
+                n_obs,
+                floor,
+                (transform, lambda u: inv_trans(const(u)), free, bounds),
+                fixed,
+            )
+            if other is not None:
+                res, converged, held = other
             if converged:
                 res, converged = finished_answer(
                     true_neg_ll, res, n_obs, floor

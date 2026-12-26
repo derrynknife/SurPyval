@@ -1,0 +1,162 @@
+"""Additive hazards fits with late entry on a Weibull or a Gompertz baseline:
+the higher peak at another shape, whether there is a best answer, and whether
+the fit is it (``docs/proofs/additive_weibull.rst``, theorems 11 to 17)."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.regression.additive_hazards import (
+    _other_shapes,
+    _shape_ceiling,
+)
+from surpyval.utils.no_maximum import estimates_only
+
+PAGE = "proofs/additive_weibull"
+
+
+def _data(seed):
+    """Random units, some or all of them watched from later than 0."""
+    rng = np.random.default_rng([102, seed])
+    p, n = 1 + seed % 2, int(rng.integers(12, 80))
+    Z = (
+        rng.normal(size=(n, p))
+        if seed % 4 < 2
+        else rng.integers(0, 2, (n, p)).astype(float)
+    )
+    x = 5 * rng.weibull(rng.uniform(0.6, 4), n)
+    rate = 0.01 + 0.1 * np.abs(Z).sum(1)
+    x = np.minimum(x, rng.exponential(size=n) / rate) + 0.02
+    e = x * rng.uniform(0, 0.95, n)
+    if seed % 3 == 0:
+        e = e * (rng.random(n) < 0.5)
+    cut = np.quantile(x, rng.uniform(0.6, 1))
+    c, x = (x > cut).astype(int), np.minimum(x, cut)
+    ok = e < x
+    return x[ok], Z[ok], c[ok], np.where(e[ok] > 0, e[ok], -np.inf)
+
+
+def _fit(x, Z, c, tl, law=sp.Weibull, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.AH(law).fit(x, Z, c=c, tl=tl, **kwargs)
+
+
+# The log-likelihood and the shape of the first search's answer, and those of
+# the best (#2369)
+LOWER = {
+    22: (-15.07700, 2.196, -14.93634, 1.0763),
+    47: (-83.79879, 1.002, -83.78494, 2.0032),
+    49: (-8.95532, 0.009, -6.80278, 1.0000),
+    143: (-9.15348, 0.053, -8.75123, 0.0884),
+}
+
+
+@pytest.mark.parametrize("seed", LOWER)
+@pytest.mark.parametrize("w", [None, 2.5])
+def test_the_search_goes_on_to_the_higher_peak(seed, w, monkeypatch):
+    x, Z, c, tl = _data(seed)
+    w = None if w is None else np.full(x.size, w)
+    lower, there, best, shape = LOWER[seed]
+    model = _fit(x, Z, c, tl, w=w)
+    each = 1.0 if w is None else w[0]
+    assert -model.neg_ll() == pytest.approx(best * each, abs=1e-4 * each)
+    assert model.params[1] == pytest.approx(shape, rel=1e-3)
+    # It is the best there is
+    found = model.maximum_check()
+    assert found.status == "proven" and found.maximum_exists is True
+    assert found.theorem == f"{PAGE}: Theorem 17"
+    assert found.gap <= 1e-6 * each
+    # A bootstrap's refits are at the same peak
+    with estimates_only():
+        again = _fit(x, Z, c, tl, w=w)
+    np.testing.assert_allclose(again.params, model.params, rtol=1e-9)
+    # Without the look at the other shapes the search ends lower
+    monkeypatch.setattr(_other_shapes, "rows_from", lambda *args: None)
+    before = _fit(x, Z, c, tl, w=w)
+    assert -before.neg_ll() == pytest.approx(lower * each, abs=1e-4 * each)
+    assert before.params[1] == pytest.approx(there, rel=0.05)
+    found = before.maximum_check()
+    assert found.status == "beaten"
+    there = each * before.model.neg_ll(before.data, *found.params)
+    rise = before.neg_ll() - there
+    assert found.by == pytest.approx(rise, abs=1e-6 * each) and rise > 0
+
+
+@pytest.mark.parametrize("law", [sp.Weibull, sp.Gompertz])
+def test_other_fits_stay_where_they_are(law, monkeypatch):
+    fits = {s: _fit(*_data(s), law=law) for s in range(12)}
+    monkeypatch.setattr(_other_shapes, "rows_from", lambda *args: None)
+    for seed, model in fits.items():
+        before = _fit(*_data(seed), law=law)
+        np.testing.assert_array_equal(model.params, before.params)
+        assert model.maximum == before.maximum
+
+
+@pytest.mark.parametrize("law", [sp.Weibull, sp.Gompertz])
+def test_the_curve_over_the_shapes_is_the_models(law):
+    tried = 0
+    for seed in range(6):
+        x, Z, c, tl = _data(seed)
+        model = _fit(x, Z, c, tl, law=law)
+        rows = _other_shapes.rows_from(model.model, model.data, {})
+        weibull = law is sp.Weibull
+        for s in (0.4, 1.0, 2.5) if weibull else (-3.0, 0.0, 0.5, 4.0):
+            level, params = _other_shapes.value(rows, s)
+            if params is None or not np.isfinite(level):
+                continue
+            own = params[0] * x.max() if not weibull else params[1]
+            if s:
+                assert own == pytest.approx(s)
+                there = -model.model.neg_ll(model.data, *params)
+                assert there == pytest.approx(level, abs=1e-6)
+            tried += 1
+    assert tried >= 15
+
+
+def test_whether_there_is_a_best_answer():
+    # Failures at 2 and 5 among units with covariates of 0, one last seen at 9
+    x, Z = np.array([2.0, 5, 9, 4, 6]), np.array([[0.0], [0], [0], [1], [1]])
+    c = [0, 0, 1, 0, 0]
+    one, all_ = [0, 1, 0, 0, 2], [1, 2, 4, 1, 3]
+    for law in (sp.Weibull, sp.Gompertz):
+        found = _fit(x, Z, c, one, law=law).maximum_check()
+        assert found.maximum_exists is True
+    model = _fit(x, Z, c, all_, law=sp.Gompertz)
+    assert model.maximum_exists is True
+    # Without one seen as late as the last failure nothing is known
+    model = _fit(x[[0, 1, 3, 4]], Z[[0, 1, 3, 4]], None, [0, 1, 0, 2])
+    assert model.maximum_exists is None
+
+
+def test_a_weibull_that_only_a_limit_is_the_best_of():
+    # The page's example: the likelihood rises all the way as the shape falls
+    # to 0, unless one of the units was watched from 0
+    x, c = [1, 1, 10, 10], [0, 0, 1, 1]
+    Z = np.array([[0.0], [0], [1], [-1]])
+    model = _fit(x, Z, c, [0.5, 0.5, 1, 1], init=[5.0, 0.5, 0.0])
+    assert model.maximum_exists is None
+    found = model.maximum_check()
+    assert found.maximum_exists is None and found.status != "beaten"
+    assert _fit(x, Z, c, [0.5, 0.5, 1, 0]).maximum_exists is True
+    # With an entry at 0.01 for 1/2 some members are above the limit
+    model = _fit(x, Z, c, [0.01, 0.01, 1, 1])
+    assert model.maximum_exists is True
+
+
+def test_the_ceiling_of_the_limit():
+    # l0 = 2 log v - v D(0), at its highest at v = 2 / D(0)
+    x, e = np.array([1.0, 1, 10, 10]), np.array([0.5, 0.5, 1, 1])
+    rows = _shape_ceiling.Rows(
+        x,
+        np.array([True, True, False, False]),
+        np.ones(4),
+        np.array([[0.0], [0], [1], [-1]]),
+        e=e,
+    )
+    D = 2 * np.log(2) + 2 * np.log(10)
+    limit = 2 * np.log(2 / D) - 2
+    found = _shape_ceiling.ceiling_at_0(rows)
+    assert limit <= found <= limit + 1e-5
