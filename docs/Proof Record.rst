@@ -32,13 +32,13 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 20
-     - 1
+     - 21
+     - 0
      - 139
      - 136
    * - How many peaks?
-     - 18
-     - 1
+     - 19
+     - 0
      - 0
      - 277
    * - Does a climb with halved steps reach it?
@@ -167,7 +167,7 @@ One sample, by maximum likelihood
      - Failures at known counts, without windows
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 4 </proofs/counts>`
-     - One, where the mean m of x - 1 is at most 1 or a whole number, or the mean excess of x - 1 over m rounded up, M, is at least (m + 1 - M)**2 / 2: nearly all data. (For the rest there are published arguments, which nobody has checked for this record), *written, not read*: :doc:`Theorem 5a </proofs/counts>`
+     - One, where the mean m of x - 1 is at most 1 or a whole number, or the mean excess of x - 1 over m rounded up, M, is at least (m + 1 - M)**2 / 2: nearly all data. (For the rest there are published arguments, which nobody has checked for this record), *proven*: :doc:`Theorem 5a </proofs/counts>`
      - Open
      - At the fit, *written, not read*: :doc:`Theorem 15a </proofs/counts>` (with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for weights that add up to millions)
      - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
@@ -182,15 +182,15 @@ One sample, by maximum likelihood
    * - NegativeBinomial
      - With left or right truncation or both, any censoring
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 17 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 17 </proofs/counts>`
      - Open
      - Open
-     - At the fit; on request: with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge, *written, not read*: :doc:`Theorem 18 </proofs/counts>`, :doc:`Theorem 19 </proofs/counts>`, :doc:`Theorem 20 </proofs/counts>` (when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, nor so near an edge that the search gives up)
+     - At the fit; on request: with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge, *written, not read*: :doc:`Theorem 18 </proofs/counts>`, :doc:`Theorem 19 </proofs/counts>`, :doc:`Theorem 20 </proofs/counts>` (when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out)
      - ``univariate/parametric/_negative_binomial_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - BetaGeometric
      - Any censoring, with or without left truncation
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`
      - Open
      - Open
      - At the fit, *written, not read*: :doc:`Theorem 15b </proofs/counts>` (where some unit seen from the start outlived its first trial; with weights and zeros too; not for counts above 3,000, nor with ``a`` or ``b`` fixed)
@@ -394,12 +394,12 @@ One sample, by maximum likelihood
 
 - **NegativeBinomial** (With left or right truncation or both, any censoring)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 17 </proofs/counts>`) Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
-  - *There is none where:* (*written, not read*: :doc:`Theorem 16 </proofs/counts>`) Every observation allows the first value of its window, or every one the last.
+  - *Exactly when:* (*proven*: :doc:`Theorem 17 </proofs/counts>`) Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/counts>`) Every observation allows the first value of its window, or every one the last.
 
 - **BetaGeometric** (Any censoring, with or without left truncation)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`) Some BetaGeometric is at least as likely as the best Geometric and, where no unit is known to have failed after 1, as the best law whose units fail at 1 or never: the two laws that the family runs to. (Where some unit seen from the start outlived its first trial.) On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary.
+  - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`) Some BetaGeometric is at least as likely as the best Geometric and, where no unit is known to have failed after 1, as the best law whose units fail at 1 or never: the two laws that the family runs to. (Where some unit seen from the start outlived its first trial.) On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary.
   - *There is none where:* (*proven*: :doc:`Theorem 2 </proofs/counts>`) No exact failure and no interval, and a share found failed that is never below its value over all ages.
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 9])``
   - *Just short:* ``sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])``

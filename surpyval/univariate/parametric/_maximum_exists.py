@@ -953,8 +953,7 @@ def _windowed_counts(surv_data: SurpyvalData, dist: Any, _: Ranges) -> Answer:
             )
         )
     rows = windows.windowed(surv_data)
-    if rows is None:
-        return Answer()
+    assert rows is not None  # (:func:`covered`)
     best = max(windows.edges(rows), key=lambda edge: edge.log_likelihood)
     what, advice = {
         "poisson": (
@@ -1638,6 +1637,12 @@ def covered(
         and hr == 1
         and (np.any(tl > low) or np.any(np.isfinite(tr)))
     ):
+        from . import _negative_binomial_windows as windows
+
+        if windows.windowed(surv_data) is None:
+            if not windows.gathers(surv_data):
+                # (counts too long to be looked at)
+                return None
         return partial(_windowed_counts, surv_data)
     if options > 1 or np.any(tr < high):
         return None

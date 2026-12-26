@@ -306,7 +306,9 @@ class _Rows:
         # (nan where it is not known: no ceiling is taken from it)
         lost = ~few & ~(chance > _LEAST)
         # (terms added one by one have the size of their sum)
-        size = np.where(few, 0.0, np.abs(whole) + each)
+        with np.errstate(all="ignore"):
+            logs = np.abs(whole) + np.abs(np.log(chance)) + each
+        size = np.where(few, 0.0, logs)
         return np.where(lost, np.nan, np.maximum(log_t, 0.0)), size
 
     def seen(self, u: _Array, v: _Array) -> tuple[_Array, _Array]:
@@ -684,6 +686,33 @@ def shortfall(surv_data: Any, params: npt.ArrayLike) -> "float | None":
     return None if found is None else max(found - fit, 0.0)
 
 
+def _why_not(surv_data: Any, params: npt.ArrayLike) -> str:
+    """What is in the way of a proof, where :func:`shortfall` has none."""
+    rows = windowed(surv_data)
+    if rows is None:
+        return f"the counts go past {_LONGEST}, beyond which none are added up"
+    r, p = np.asarray(params, dtype=float)
+    v = np.array([np.log1p(-p)])
+    with np.errstate(all="ignore"):
+        value, off = rows.at(np.log(r) + v, v)
+    best = max(edges(rows), key=lambda edge: edge.log_likelihood)
+    if not value[0] - off[0] > best.log_likelihood:
+        return (
+            "the fit is no higher than the best law found at an edge of the "
+            f"family ({best.kind}), which no member reaches"
+        )
+    if off[0] > 0.1 * PROVEN_WITHIN:
+        return (
+            "with weights that add up to this much the rounding of the "
+            f"log-likelihood alone can be {off[0]:.1g}"
+        )
+    return (
+        f"the ceiling over every r and p was not down to the fit within "
+        f"{_MOST_CELLS:,} boxes, as where the likelihood is nearly level or "
+        "the fit is very near an edge of the family"
+    )
+
+
 def check(model: Any) -> MaximumCheck:
     """``model.maximum_check()`` of a NegativeBinomial of counts in windows,
     with ``r`` and ``p`` both fitted and no option.
@@ -706,11 +735,7 @@ def check(model: Any) -> MaximumCheck:
         )
     gap = shortfall(data, model.params)
     if gap is None:
-        return MaximumCheck.not_known(
-            "the ceiling over every r and p does not come down to the fit: "
-            "it is no higher than a law at an edge of the family, very near "
-            f"one, or the counts go past {_LONGEST}"
-        )
+        return MaximumCheck.not_known(_why_not(data, model.params))
     return MaximumCheck.proven(
         gap,
         "a ceiling over every r and p, and every law at an edge of the "

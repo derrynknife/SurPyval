@@ -450,7 +450,7 @@ Now each unit could be seen only if its :math:`y` was in a window :math:`[e_i, d
 :math:`0 \le e_i \le d_i \le \infty`: a unit that entered late has :math:`e_i \ge 1`, one that is
 known only because it failed in time has :math:`d_i < \infty`. A row says that :math:`y` is in
 :math:`A_i = [s_i, b_i]`, with :math:`e_i \le s_i \le b_i \le d_i`, and adds :math:`n_i \log P(y \in
-A_i \mid e_i \le y \le d_i)`. A row that is all of its window says nothing and is left out. A row
+A_i \mid e_i \le y \le d_i)`. A row that is all of its window says nothing and is left out; some row is left. A row
 *ends* here if :math:`b_i < \infty`, and its window ends if :math:`d_i < \infty`.
 
 With :math:`a = r q`, and the masses measured from that of the entry,

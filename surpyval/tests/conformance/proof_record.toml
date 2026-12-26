@@ -469,7 +469,7 @@ measure = "likelihood"
 exists = "when proven"
 exists_on = "the refusals are made before the fit; else ``model.maximum_check()`` says"
 proven = "some"
-on = "when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, nor so near an edge that the search gives up"
+on = "when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out"
 where = [
     "univariate/parametric/_negative_binomial_windows.py",
     "univariate/parametric/_maximum_exists.py",

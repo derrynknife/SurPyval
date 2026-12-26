@@ -57,10 +57,10 @@
      - Condition mostly checked (proven: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15a </proofs/counts>`)
      - Condition mostly checked (proven: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15a </proofs/counts>`)
    * - BetaGeometric
-     - Condition mostly checked (written, not read: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
-     - Condition mostly checked (written, not read: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
-     - Condition mostly checked (written, not read: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
-     - Condition mostly checked (written, not read: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 15b </proofs/counts>`)
    * - ``Discretize`` of a family with a condition
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)

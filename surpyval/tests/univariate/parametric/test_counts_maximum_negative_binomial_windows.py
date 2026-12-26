@@ -452,3 +452,49 @@ def test_a_maximum_on_a_long_ridge_is_not_said_to_run_off():
     assert model.maximum == "verified" and model.maximum_exists is True
     assert model.params[0] == pytest.approx(347.4, rel=1e-3)
     assert model.maximum_gap <= PROVEN_WITHIN
+
+
+@pytest.mark.parametrize(
+    "data, status, why",
+    [
+        # 0.033 above the best Poisson, at the top of a ridge
+        (
+            dict(
+                x=[18, 13, 1, 4, 1, 17, 2, 11],
+                c=[0, -1, 0, 0, 1, 0, 1, 0],
+                n=[1, 3, 3, 2, 3, 1, 2, 2],
+                tl=[17, 12, 0, 0, 0, 15, 0, 10],
+            ),
+            "proven",
+            "every law at an edge of the family is below",
+        ),
+        (
+            dict(
+                x=[34, 36, 27, 84],
+                c=[0, 1, 0, -1],
+                n=[2, 50, 1, 3],
+                tl=[0, 0, 0, 56],
+                tr=[78, np.inf, np.inf, 132],
+            ),
+            "not known",
+            "within 20,000 boxes",
+        ),
+        (
+            dict(x=[2, 3, 3, 6, 10, 15], tl=[1, 1, 2, 2, 1, 4], n=[10**7] * 6),
+            "not known",
+            "weights that add up to this much",
+        ),
+        (dict(x=[2, 5, 4000], tl=[1] * 3), "not known", "go past 3000"),
+        (_LOG_SERIES, "not known", "no higher than the best law found"),
+    ],
+)
+def test_the_check_says_what_is_in_the_way(data, status, why):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.NegativeBinomial.fit(**data)
+    check = model.maximum_check()
+    assert check.status == status and why in check.why
+    if status == "proven":
+        assert model.maximum != "no finite maximum"
+    else:
+        assert model.maximum_exists is None
