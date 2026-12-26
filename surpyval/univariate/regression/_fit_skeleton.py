@@ -51,7 +51,6 @@ from surpyval.utils import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
@@ -106,6 +105,7 @@ from ._far_start import (
 )
 from ._grouped_ages import grouped_coordinates, lost_quietly
 from ._likelihood import tail_is_known
+from ._log_age import name_of_ours
 from ._no_maximum import (
     COVARIATES,
     LIFE,
@@ -495,9 +495,7 @@ def origin_entry(kind: str | None, dist: Any) -> Any:
     none, whatever its name: the maps read the built-in's parameters in the
     built-in's order, which a custom one named ``"Gompertz"`` (H = nu
     (e^{bx} - 1), parameters ``nu, b``) does not share."""
-    if not is_own(dist):
-        return None
-    return ORIGIN_MAPS.get((kind or "", canonical_name(dist) or ""))
+    return ORIGIN_MAPS.get((kind or "", name_of_ours(dist)))
 
 
 def _ph_weibull(p: Any, s: Any) -> list:
@@ -1234,7 +1232,7 @@ def prepare_regression_fit(
             names = sorted(pmap, key=pmap.__getitem__)
             found = one_look_start(
                 kind,
-                canonical_name(fitter.dist) or "",
+                name_of_ours(fitter.dist),
                 data,
                 np.asarray(data.Z, dtype=float),
                 [j for j, name in enumerate(names) if name not in fixed],
@@ -1244,7 +1242,7 @@ def prepare_regression_fit(
         if (
             kind is not None
             and not fixed
-            and canonical_name(fitter.dist) in STARTS_INSIDE
+            and name_of_ours(fitter.dist) in STARTS_INSIDE
         ):
             inside = inside_starts(kind, fitter.dist, data)
             if inside:

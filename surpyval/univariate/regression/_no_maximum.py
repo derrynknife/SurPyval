@@ -24,7 +24,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     own_end_proves_none,
 )
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
-from surpyval.utils.aliases import canonical_name, is_own
+from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -44,6 +44,7 @@ from surpyval.utils.no_maximum_proof import (
 from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from ._held_logistic import outrun
+from ._log_age import name_of_ours
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -248,12 +249,6 @@ def _model_of(
     )
 
 
-def _law_of(dist: Any) -> str:
-    """The name by which a theorem on a family is asked of ``dist``; ``""`` for
-    a distribution of the user's own, whatever it is called."""
-    return (canonical_name(dist) or "") if is_own(dist) else ""
-
-
 def _refuse_own_end(dist: Any, data: Any, fixed: dict) -> None:
     """Refuse data in which a failure at the very end of its own window
     proves that the likelihood of the baseline ``dist`` alone has no upper
@@ -312,7 +307,7 @@ def refuse_no_maximum(
     words = COVARIATES if words is None else words
     if not any(key in fixed for key in fitter.param_map):
         _refuse_own_end(fitter.dist, data, fixed)
-    name = _law_of(fitter.dist)
+    name = name_of_ours(fitter.dist)
     counts = bool(getattr(fitter.dist, "discrete", False))
     shown = canonical_name(fitter.dist) or ""
     if counts:
@@ -421,7 +416,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     is itself a sum and has to stay above 0: a direction can end there."""
     life = fitter.life_model
     form = life._linear_form()
-    name = _law_of(fitter.dist)
+    name = name_of_ours(fitter.dist)
     link = None if form is None else _LIFE_LINKS[form.of_log].get(name)
     if (
         form is None
@@ -1118,7 +1113,7 @@ def refuse_one_age(
         # limit then either; without one that is not known.
         rows = rows.kept(rows.has_high)
         found |= bool(rows.exact.any()) and one_age(rows)
-    name = _law_of(dist)
+    name = name_of_ours(dist)
     if found and name in _GATHER:
         raise NoFiniteMaximumError(
             _at_one_age(name, rows, words, failures, cured)
