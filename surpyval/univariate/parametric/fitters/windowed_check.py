@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.own_law import known_class
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
@@ -137,7 +138,7 @@ def _of_the_plain_fit(model: Any, rows: Rows) -> Existence:
     refused = windows_prove_none(dist, data)
     if refused is not None and refused.refusal is not None:
         return Existence(None)
-    name = type(dist).__name__
+    name = known_class(dist)
     if name in ("Gamma_", "Beta_") and settled(rows):
         return Existence(True, _ROWS_SAY, theorem("Theorem 13"))
     if name == "Gompertz_":
@@ -176,13 +177,13 @@ def _own_ends(dist: Any, rows: "Rows | None") -> bool:
     """Whether a GumbelLEV has a failure at the end of its own window."""
     if rows is None or not at_own_end(rows):
         return False
-    return type(dist).__name__ == "GumbelLEV_"
+    return known_class(dist) == "GumbelLEV_"
 
 
 def theorem_of_none(dist: Any, data: Any, hr: float = 1.0) -> str:
     """The theorem by which ``windows_prove_none`` refuses ``data``; ``""``
     where there is none."""
-    rows, name = truncated_rows(dist, data), type(dist).__name__
+    rows, name = truncated_rows(dist, data), known_class(dist)
     if rows is None:
         return ""
     others = {
@@ -253,7 +254,7 @@ def check_in_windows(model: Any) -> MaximumCheck:
     if _plain(model):
         known, why = has_maximum(dist, data)
         if known is False:
-            number = "16" if type(dist).__name__ == "Gompertz_" else "12"
+            number = "16" if known_class(dist) == "Gompertz_" else "12"
             return _named(MaximumCheck.none(why), f"Theorem {number}")
         if known:
             return MaximumCheck.exists(why)

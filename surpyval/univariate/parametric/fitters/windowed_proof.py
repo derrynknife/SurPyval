@@ -149,6 +149,7 @@ import numpy.typing as npt
 from scipy.special import log_ndtr
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.own_law import known_class
 
 from ._truncated_maximum import (
     _FAMILIES,
@@ -1407,15 +1408,15 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     >>> check_fit(Logistic, data, [9.91526, 0.4195386]).gap
     5e-07
     """
-    if type(dist).__name__ == "Gompertz_":
+    if known_class(dist) == "Gompertz_":
         from .windowed_gompertz import check_gompertz
 
         return check_gompertz(data, params)
-    if type(dist).__name__ in ("Gamma_", "Beta_", "InverseGaussian_"):
+    if known_class(dist) in ("Gamma_", "Beta_", "InverseGaussian_"):
         from .windowed_natural import check_natural
 
         return check_natural(dist, data, params)
-    if type(dist).__name__ == "BirnbaumSaunders_":
+    if known_class(dist) == "BirnbaumSaunders_":
         from .windowed_birnbaum_saunders import check_birnbaum_saunders
 
         return check_birnbaum_saunders(dist, data, params)
@@ -1534,7 +1535,7 @@ def has_maximum(
     refused = windows_prove_none(dist, data)
     if refused is not None:
         return False, str(refused.refusal)
-    name = type(dist).__name__
+    name = known_class(dist)
     if name in _SETTLED_TOO and settled(rows):
         return True, _NO_LIMIT
     if name == "Gompertz_":

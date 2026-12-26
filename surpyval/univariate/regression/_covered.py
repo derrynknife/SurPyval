@@ -21,6 +21,7 @@ from surpyval.univariate.parametric.fitters.share_proof import (
 )
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.own_law import known_class
 from surpyval.utils.weights import as_weighted
 
 from ._baseline_cover import BETWEEN, EXACT, FAILED, RUNNING, Problem, cover
@@ -478,7 +479,7 @@ def theorem_of_fit(model: Any) -> str:
     groups = lost_quietly(kind, dist) and (
         grouped_ages_say(data, np.asarray(data.Z, dtype=float)) is True
     )
-    if type(dist).__name__ in _CONCAVE[kind] or groups:
+    if known_class(dist) in _CONCAVE[kind] or groups:
         return "proofs/regressions: Theorem 5"
     return ""
 

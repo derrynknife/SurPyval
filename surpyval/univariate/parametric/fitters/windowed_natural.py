@@ -92,6 +92,7 @@ import numpy.typing as npt
 from scipy import special
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.own_law import known_class
 
 from ._truncated_maximum import (
     Rows,
@@ -815,7 +816,7 @@ def check_natural(
     >>> check_natural(Gamma, data, model.params).gap
     5e-07
     """
-    name = type(dist).__name__
+    name = known_class(dist)
     f, rows = FAMILIES.get(name), truncated_rows(dist, data)
     if f is None or rows is None:
         return Verdict(None, None, "not such data")

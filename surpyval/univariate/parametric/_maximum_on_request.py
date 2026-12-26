@@ -13,6 +13,7 @@ import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.own_law import known_class
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import as_weighted
 
@@ -65,13 +66,13 @@ def shown(
     from ._maximum_exists import chance_rises, failure_ranges, meeting_time
     from ._shape_profile import scaled
 
-    if type(dist).__name__ == "Beta4_":
+    if known_class(dist) == "Beta4_":
         return _of_a_beta4(_beta4_maximum.unbounded, dist, surv_data)
     proof: Any = {
         "GeneralizedGamma_": _generalized_gamma_censored,
         "GeneralizedF_": _generalized_f_maximum,
         "ExpoWeibull_": _expo_weibull_maximum,
-    }.get(type(dist).__name__)
+    }.get(known_class(dist))
     if proof is None or np.any(np.isfinite(np.asarray(surv_data.t))):
         return None
     rows = failure_ranges(dist, surv_data)
@@ -115,17 +116,17 @@ def better_start(dist: Any, surv_data: Any, value: float) -> Any | None:
     data = _scaled_rows(dist, surv_data)
     if data is None:
         return None
-    best, params = _with_a_proof()[type(dist).__name__].best_seen(data)
+    best, params = _with_a_proof()[known_class(dist)].best_seen(data)
     if not (best > value + 1e-6 and np.all(np.isfinite(params))):
         return None
-    return params if type(dist).__name__[0] == "G" or min(params) > 0 else None
+    return params if known_class(dist)[0] == "G" or min(params) > 0 else None
 
 
 def has_one(dist: Any, surv_data: Any) -> bool | None:
     """Whether data are proven to have a maximum (``True``) or none
     (``False``), of a fit with every parameter free and no option
     (:func:`shown` has the families); ``None`` where neither is."""
-    proof = _with_a_proof().get(type(dist).__name__)
+    proof = _with_a_proof().get(known_class(dist))
     if proof is None or _scaled_rows(dist, surv_data) is None:
         return None
     from ._maximum_exists import failure_ranges
@@ -148,7 +149,7 @@ def _scaled_rows(dist: Any, surv_data: Any) -> Any | None:
     from ._maximum_exists import _known_ages, failure_ranges, meeting_time
     from ._shape_profile import scaled
 
-    if type(dist).__name__ not in _with_a_proof():
+    if known_class(dist) not in _with_a_proof():
         return None
     if np.any(np.isfinite(np.asarray(surv_data.t))):
         return None
@@ -208,7 +209,7 @@ def theorem_of(model: Any, exists: bool) -> str:
     alone, whose own ceiling is not on the page."""
     from ._maximum_exists import failure_ranges, meeting_time
 
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     if name == "Beta4_":
         return "" if exists else named(14)
     rows = failure_ranges(model.dist, model.surv_data)
@@ -244,7 +245,7 @@ def one_sample_check(model: Any) -> MaximumCheck:
     none = MaximumCheck.not_known(
         "SurPyval has no slower proof for this family and these data"
     )
-    if type(model.dist).__name__ not in _FAMILIES:
+    if known_class(model.dist) not in _FAMILIES:
         return none
     try:
         model._ensure_surv_data()
@@ -258,7 +259,7 @@ def one_sample_check(model: Any) -> MaximumCheck:
         gap = as_weighted(said.gap, data.n, data.w)
         check = MaximumCheck.proven(float(gap or 0.0), said.reason)
         number = {"GeneralizedGamma_": 6, "ExpoWeibull_": 11}
-        return replace(check, theorem=named(number[type(model.dist).__name__]))
+        return replace(check, theorem=named(number[known_class(model.dist)]))
     if said.exists is None:
         return MaximumCheck.not_known(said.reason)
     made = MaximumCheck.exists if said.exists else MaximumCheck.none
@@ -270,7 +271,7 @@ def one_sample_check(model: Any) -> MaximumCheck:
 def beta4_exists(model: Any) -> Existence:
     """Whether a Beta4's likelihood has a highest value: not where it has no
     upper limit (``_beta4_maximum``); else not known."""
-    if type(model.dist).__name__ != "Beta4_" or not _plain(model):
+    if known_class(model.dist) != "Beta4_" or not _plain(model):
         return Existence(None)
     try:
         model._ensure_surv_data()

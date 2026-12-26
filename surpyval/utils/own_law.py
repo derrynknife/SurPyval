@@ -10,6 +10,7 @@ changes nothing of the law keeps them, and so does one that brings its own.
 """
 
 import inspect
+import sys
 from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
@@ -134,12 +135,15 @@ _PARTS = frozenset({"dist", "latency", "base", "effort"})
 
 def is_a_law(obj: Any) -> bool:
     """Whether ``obj`` is a distribution, or a process of events."""
-    from surpyval.recurrent.parametric.counting_process import CountingProcess
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
 
-    return isinstance(obj, (ParametricFitter, CountingProcess))
+    # (not imported here: it is asked while the package is being imported,
+    # and there is no process before its module is)
+    module = sys.modules.get("surpyval.recurrent.parametric.counting_process")
+    process = getattr(module, "CountingProcess", ParametricFitter)
+    return isinstance(obj, (ParametricFitter, process))
 
 
 def family_of(obj: Any) -> "type | None":

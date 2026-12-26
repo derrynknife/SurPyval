@@ -933,7 +933,7 @@ def _promotion_time(dist: Any, rows: Ranges) -> Answer:
     )
     limit = LimitLaw(edge.log_likelihood, edge.what, advice)
     settled = edge.slope <= -ROUNDING
-    if settled and type(dist.latency).__name__ == "Weibull_":
+    if settled and known_class(dist.latency) == "Weibull_":
         # (another shape can have one all the same)
         settled = weibull_has_none(ages, failed, rows.weight)
     if not settled:
@@ -964,7 +964,7 @@ def _promotion_reader(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
         return _promotion_time
     # An F0 that gathers at the one time at which every failure can be (those
     # still running may never fail) raises an exact one's density without end
-    if type(dist.latency).__name__ == "Rayleigh_":
+    if known_class(dist.latency) == "Rayleigh_":
         return None
     gathers = _one_time(
         dist,
@@ -1234,7 +1234,7 @@ def _limited_share_inspected(
         "provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
-    peaks = type(dist).__name__ in _GATHER_OR_FLATTEN
+    peaks = known_class(dist) in _GATHER_OR_FLATTEN
     if not step.unbeaten:
         return Answer(limit=limit, peak_stays=peaks)
     if step.ages < 3 and by < 1.0 and (step.ages == 1 or by < able < 1.0):

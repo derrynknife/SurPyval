@@ -121,7 +121,7 @@ def one_sample_exists(model: Any) -> Existence:
     if offset and offset_has_no_ceiling(dist, data, fixed, zi):
         # (whatever the search reached)
         return Existence(False, _NO_CEILING)
-    if type(dist).__name__ == "Hypoexponential_" and dist.k > 3:
+    if known_class(dist) == "Hypoexponential_" and dist.k > 3:
         # (the best with one stage fewer is not itself proven to be that)
         return Existence(None)
     answer = read_data(dist, data, offset, lfp, zi, fixed, hr)
@@ -177,7 +177,7 @@ def _on_its_page(model: Any) -> bool:
     """Whether the theorems about the plain fit of a Gamma, Beta, Gompertz or
     InverseGaussian cover ``model``, but for windows."""
     options = model.offset or model.lfp or model.zi or model.hr != 1
-    if type(model.dist).__name__ not in _CEILINGS or options:
+    if known_class(model.dist) not in _CEILINGS or options:
         return False
     if model._user_fixed_idx() or model.data is None:
         return False
@@ -199,7 +199,7 @@ def _count_theorem(model: Any) -> str:
     value, for data without windows and a fit with no option; ``""`` for
     another model. (That of the BetaGeometric is not read yet.)"""
     dist = model.dist
-    name = type(dist).__name__
+    name = known_class(dist)
     plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
     if not plain or model._user_fixed_idx() or model.data is None:
         return ""
@@ -237,7 +237,7 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
         return counts
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     if name in _LARGER and _without_options(model):
         return theorem_of(model, exists)
     if _on_its_page(model):
@@ -310,9 +310,9 @@ def theorem_of_fit(model: Any) -> str:
             np.isfinite(data.tr_unique)
         ):
             return ""
-        return f"{_FAMILY_PAGE}: {_CEILINGS[type(model.dist).__name__]}"
+        return f"{_FAMILY_PAGE}: {_CEILINGS[known_class(model.dist)]}"
     if not _on_the_page(model):
-        if type(model.dist).__name__ in ("Poisson_", "Geometric_"):
+        if known_class(model.dist) in ("Poisson_", "Geometric_"):
             theorem = _count_theorem(model)
             if theorem and model.maximum_gap != 0:
                 theorem += f"; {_PROOFS_PAGE}: Theorems 5 and 6"

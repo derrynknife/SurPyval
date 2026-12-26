@@ -174,7 +174,7 @@ def own_name(dist: Any) -> str:
     """
     if dist is None or not is_own(dist):
         return ""
-    return str(getattr(dist, "name", ""))
+    return name_of_the_family(dist) or str(getattr(dist, "name", ""))
 
 
 def canonical_life_model_name(life_model: Any) -> Any:
