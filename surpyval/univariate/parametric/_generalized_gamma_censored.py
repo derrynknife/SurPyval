@@ -831,8 +831,8 @@ def gap(
 ) -> float | None:
     """How far below the highest likelihood over every parameter value the
     GeneralizedGamma ``params``, ``(mu, sigma, Q)``, is at most: a number up
-    to ``within``, and then there is a maximum, as the fit is above the limit
-    laws; ``None`` where that isn't shown. The log-likelihood counts the
+    to ``within``, where there is a maximum too (:func:`exists`); ``None``
+    where that isn't shown. The log-likelihood counts the
     weights as they are in ``data``."""
     with np.errstate(all="ignore"):
         start = member(data, params)
@@ -841,6 +841,8 @@ def gap(
         if not np.isfinite(fit) or not 2 * t.error[0] < 0.5 * within:
             return None
         found = ceiling(data.rows, start, fit + within, within, most)
-    if found.highest is None:
+    # (nothing far above the fit is not yet a maximum: a limit law could be
+    # between the two)
+    if found.highest is None or not exists(data, params).exists:
         return None
     return max(0.0, found.highest - fit)
