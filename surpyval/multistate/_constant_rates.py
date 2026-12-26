@@ -61,7 +61,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate import _two_way_proof
+from surpyval.multistate import _two_way_proof, _unknown_times_proof
 from surpyval.utils import constant_rates_proof as proof
 from surpyval.utils.constant_rates_proof import LEFT, STAYED, WINDOW, Rows
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -599,14 +599,15 @@ def _lives(data: Any, state: int) -> "tuple | None":
 
 
 def spells_gap(
-    data: Any, Z: npt.NDArray, models: list, which: npt.NDArray
+    data: Any, Z: npt.NDArray, models: list, which: npt.NDArray, lik: Any
 ) -> "float | None":
     """The most that the factor of the likelihood of spells that is of the
     transitions ``which`` (positions, with every way out of the states they
     leave) can be above its value for their ``models``, where some of their
     moves are known only to lie between two times: constant hazards, with
-    every such move into a state never left. ``None`` where that is not
-    proven."""
+    every such move into a state never left, or without covariates
+    (:mod:`._unknown_times_proof`; ``lik`` is the ``IntervalLikelihood``).
+    ``None`` where that is not proven."""
     tm = data.tm
     frm = tm.from_index()
     chosen = [models[h] for h in which]
@@ -615,7 +616,10 @@ def spells_gap(
     here = np.isin(data.g, frm[which])
     interval = data.interval
     if np.any(interval & here & np.isin(data.h, frm)):
-        return None
+        if hasattr(chosen[0], "kind"):
+            return None
+        rates = np.array([float(np.ravel(m.Hf(1.0))[0]) for m in chosen])
+        return _unknown_times_proof.gap_of(data, lik, which, rates)
     way = {
         (int(f), int(t)): k
         for k, (f, t) in enumerate(zip(frm[which], tm.to_index()[which]))
@@ -676,17 +680,21 @@ def checked_gap(model: Any) -> "float | None":
     from 20 ms to some seconds: two states, each left for the other
     (:mod:`._two_way_proof`), or healthy, ill and dead without recovery
     (:mod:`._illness_proof`). ``None`` where it is not proven, or the model is
-    another."""
+    another. And ``ParametricMultiState`` and ``ParametricPanelMultiState``
+    with a shape for each of two ways out of one state
+    (:func:`_shapes_gap`)."""
     from surpyval.multistate import _illness_proof
 
     if getattr(model, "_hidden", None) is not None:
         return None
+    if hasattr(model, "_models") and not _constant(model._models()):
+        return _shapes_gap(model)
     panel = getattr(model, "_panel", None)
     if panel is None:
         if not hasattr(model, "_layout") or model._layout.P != model._layout.H:
             return None
         data, rates = model._data, np.ravel(model.params)
-    elif _constant(model._models()) and not model._regression:
+    elif not model._regression:
         data = panel
         rates = np.array(
             [float(np.ravel(m.Hf(1.0))[0]) for m in model._models()]
@@ -698,3 +706,53 @@ def checked_gap(model: Any) -> "float | None":
         if gap is not None:
             return proof.proven(gap, float(model.neg_ll()))
     return None
+
+
+def _shapes_gap(model: Any) -> "float | None":
+    """:func:`checked_gap` for one state that is left by two ways, for states
+    never left, whose moves are not all at known times: two competing causes
+    with a shape each (``competing_risks._shape_ratio_proof``). ``None`` with
+    covariates, or where a unit entered late on the forward clock."""
+    from surpyval.univariate.competing_risks import _shape_ratio_proof
+
+    tm = model.transitions
+    frm, to = tm.from_index(), tm.to_index()
+    if model._regression or model._joint is None or frm.size != 2:
+        return None
+    if frm[0] != frm[1] or not ends_there(tm):
+        return None
+    panel = getattr(model, "_panel", None)
+    if panel is not None:
+        if not _single(panel):
+            return None
+        lives = _lives(panel, int(frm[0]))
+        if lives is None:
+            return None
+        x, c, since, rows = lives
+        # (the last visit of each unit, by when it had moved if it did)
+        ends = np.append(panel.first_rows()[1:], panel.size) - 1
+        first = panel.first_rows()
+        last = dict(zip(first.tolist(), ends.tolist()))
+        state = np.argmax(panel.obs, axis=1)
+        into = np.array([state[last[a]] for a in rows])
+        n = np.ones(c.size)
+    else:
+        data = model._data
+        if data.tr is not None or data.carry is not None:
+            return None
+        low = data.x if data.xl is None else data.xl
+        x = np.column_stack([low, data.x])
+        c = np.where(data.h < 0, 1, np.where(low < data.x, 2, 0))
+        since = np.where(np.isfinite(data.tl), data.tl, 0.0)
+        into, n = data.h, data.n
+    if model.clock == "reset":
+        x, since = x - since[:, None], np.zeros(c.size)
+    names = np.where(c == 1, None, into.astype(object))
+    fits = model._models()
+    return _shape_ratio_proof.gap_of(
+        [int(k) for k in to],
+        [m.dist for m in fits],
+        [m.params for m in fits],
+        (x, c, n, names, since),
+        float(model.neg_ll()),
+    )

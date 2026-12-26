@@ -488,7 +488,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                     joint, _ridge.spell_moves(data, rows, clock), neg_lls
                 )
             if together.size and not truncated:
-                joint = cls._prove(joint, data, Z, together)
+                joint = cls._prove(joint, data, Z, together, lik)
             models = dict(zip(data.tm.transitions, joint.models))
         else:
             models = cls._fit_transitions(data, Z, fitters, clock)
@@ -507,7 +507,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
 
     @staticmethod
     def _prove(
-        joint: Any, data: SpellData, Z: Any, together: npt.NDArray
+        joint: Any, data: SpellData, Z: Any, together: npt.NDArray, lik: Any
     ) -> Any:
         """The fit ``joint`` of every transition with the gap that it is
         proven to be within, where the transitions fitted ``together`` are
@@ -516,7 +516,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         from surpyval.multistate import _constant_rates
         from surpyval.utils.no_maximum import combined_gap
 
-        gap = _constant_rates.spells_gap(data, Z, joint.models, together)
+        gap = _constant_rates.spells_gap(data, Z, joint.models, together, lik)
         apart = [m for h, m in enumerate(joint.models) if h not in together]
         rest = combined_gap(apart) if apart else 0.0
         if gap is None or rest is None:

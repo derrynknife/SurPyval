@@ -148,11 +148,13 @@ def test_two_states_at_equal_gaps(seed):
     total = -np.log(1 - p.sum()) / 0.5
     np.testing.assert_allclose(model.params, total * p / p.sum(), rtol=1e-6)
     assert _constant_rates.has_maximum(model._data)[0] is True
-    # Seen at unequal gaps nothing is proven, or refused
+    # Seen at unequal gaps the fit is proven on request, and that there is a
+    # maximum is known
     x = x + np.where(x > 0, 0.1 * (i % 2), 0.0)
     model = PanelMultiState.fit(x, s, i, transitions=BACK)
     assert (model.maximum, model.maximum_gap) == ("not proven", None)
-    assert _constant_rates.has_maximum(model._data)[0] is None
+    assert _constant_rates.has_maximum(model._data)[0] is True
+    assert _constant_rates.checked_gap(model) <= 1e-6
 
 
 def test_two_states_that_say_nothing_of_the_next_visit_are_refused():
@@ -308,11 +310,13 @@ def test_parametric_fits_to_visits(clock):
         x, Z, one, i, transitions=OUT[:1], model=WeibullPH, clock=clock
     )
     assert model.maximum == "verified"
-    # ... and two, with a shape each, which are tied together
+    # ... and two, with a shape each, which are tied together: proven on
+    # request
     model = ParametricPanelMultiState.fit(
         x, s, i, transitions=OUT, dist=Weibull, clock=clock
     )
     assert (model.maximum, model.maximum_gap) == ("not proven", None)
+    assert _constant_rates.checked_gap(model) <= 1e-6
 
 
 def test_parametric_fits_to_visits_with_no_maximum_are_refused():
@@ -366,6 +370,7 @@ def test_moves_between_two_times(clock):
         x, e, state, transitions=OUT, dist=Weibull, clock=clock
     )
     assert (model.maximum, model.maximum_gap) == ("not proven", None)
+    assert _constant_rates.checked_gap(model) <= 1e-6
 
 
 def test_transitions_that_stand_apart_keep_their_proofs():
