@@ -22,6 +22,7 @@ from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
 from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.theorems import READ, theorems_in
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parent.parent
@@ -31,7 +32,7 @@ SCRIPT = ROOT / "scripts" / "proof_record.py"
 RECORD = tomllib.loads(
     (HERE / "proof_record.toml").read_text(encoding="utf-8")
 )
-ROWS, LINES, READ = RECORD["row"], RECORD["line"], RECORD["read"]
+ROWS, LINES = RECORD["row"], RECORD["line"]
 ROW_OF = {name: row for row in ROWS for name in row.get("cases", [])}
 EXAMPLES = [(text, row) for row in ROWS for text in row.get("examples", [])]
 
@@ -67,30 +68,6 @@ KEYS = {
 }
 
 
-def _theorems_in(text):
-    """The theorems of an answer, ``"page: Theorems 5 and 6"``, each by
-    itself as the record names it."""
-    found = set()
-    for page, numbers in re.findall(
-        r"(?:^|; |, )([^;,]+): Theorems? (\d+\w?(?:(?:, | and )\d+\w?)*)", text
-    ):
-        for number in re.findall(r"\d+\w?", numbers):
-            found.add(f"{page}: Theorem {number}")
-    return found
-
-
-def test_the_theorems_in_an_answer():
-    assert _theorems_in("a b: Theorems 5 and 6") == {
-        "a b: Theorem 5",
-        "a b: Theorem 6",
-    }
-    assert _theorems_in("of 'x', p/q: Theorem 1; of 'y', r: Theorem 4a") == {
-        "p/q: Theorem 1",
-        "r: Theorem 4a",
-    }
-    assert _theorems_in("") == set()
-
-
 def _held_to(model, row):
     """``model``, a fit of ``row``, says what the row does."""
     if row.get("silent"):
@@ -108,8 +85,8 @@ def _held_to(model, row):
         # what the answer calls proven somebody has read
         answer = model.maximum_check()
         for by in (answer.theorem, answer.exists_theorem or ""):
-            assert bool(by) == bool(_theorems_in(by)), by
-            assert _theorems_in(by) <= set(READ), by
+            assert bool(by) == bool(theorems_in(by)), by
+            assert theorems_in(by) <= READ, by
     if row["proven"] == "yes":
         assert verified, "proven by the record, and not by the fit"
     if row["proven"] == "no":
@@ -209,7 +186,9 @@ THEOREM = re.compile(
 PROOF = re.compile(r"\*Proof(\.| that [^*]+)(\*|\s\*)")
 #: What can stand before it: the rest of the statement (italic, a formula, a
 #: numbered part) or a remark in brackets
-STATEMENT = re.compile(r"\*|\.\. math::|[ ]|:math:|\d+\. |\(.*\)$", re.DOTALL)
+STATEMENT = re.compile(
+    r"\*(?!\*)|\.\. math::|[ ]|:math:|\d+\. |\(.*\)$", re.DOTALL
+)
 #: The end of a proof, and of a paragraph of it
 QED = re.compile(r"\\blacksquare`?$")
 #: A theorem in a text of a line
@@ -282,6 +261,7 @@ def test_a_claim_names_a_theorem_that_is_written_out():
         ("(Only so.)\n\n*Proof.* See.\n\n    \\quad \\blacksquare", ""),
         ("*with*\n\n.. math::\n\n    a\n\n*Proof.* :math:`\\blacksquare`", ""),
         ("Not proven.", "no proof"),
+        ("**Remark.** No.\n\n*Proof.* :math:`\\blacksquare`", "no proof"),
         ("Not so.\n\n*Proof.* See. :math:`\\blacksquare`", "no proof"),
         ("*Proof sketch.* See. :math:`\\blacksquare`", "no proof"),
         ("The Proof is :math:`\\blacksquare` to be written.", "no proof"),
@@ -585,12 +565,11 @@ def test_the_word_comes_from_a_theorem_that_was_read(tmp_path, monkeypatch):
     for proofs, read, said in (
         ("", "", "argued"),
         (claim, "", f"written, not read: {link}"),
-        (claim, '"area/one: Theorem 1"', f"proven: {link}"),
+        (claim, "area/one: Theorem 1", f"proven: {link}"),
     ):
         record = tmp_path / "record.toml"
         mark = "[[area/one: Theorem 1]]" if proofs else "argued"
         record.write_text(
-            f"read = [{read}]\n"
             '[[line]]\ntable = "options"\nmodels = "An option"\n'
             f'needs = "Two failures"\nstate = "Fit ({mark})"\n'
             '[[line]]\ntable = "without"\nmodels = "A family"\n'
@@ -598,6 +577,7 @@ def test_the_word_comes_from_a_theorem_that_was_read(tmp_path, monkeypatch):
             f"[line.proofs.none.failures]\n{proofs}"
         )
         monkeypatch.setattr(script, "RECORD_PATH", record)
+        monkeypatch.setattr(script, "READ", {read})
         lines = script.solution_table("without").splitlines()[-4:]
         assert lines[0].endswith(f"- Condition checked ({said})")
         assert all(cell.endswith("(argued)") for cell in lines[1:])

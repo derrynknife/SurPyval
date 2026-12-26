@@ -276,8 +276,8 @@ of each are in the tables under "What is in the package" and in
 
        An interval that starts where its own window does says only that the unit
        failed by its end, and one that ends where its window does only that it
-       was running at its start. For a GumbelLEV no failure may be at the end
-       of its own window either: it can raise the likelihood without limit.
+       was running at its start. For a GumbelLEV no failure may be exactly at
+       its own ``tr`` either: it can raise the likelihood without limit.
 
        Where they do not all hold there can still be a solution: the fit has
        to beat the best limit. There is *none* where one time explains every
@@ -300,8 +300,8 @@ of each are in the tables under "What is in the package" and in
      - Not known. *None* where one time explains every row, or where the units
        were all seen through one window and looked at once, at one age.
    * - Uniform (failures only)
-     - Failures at two ages, and the first of them not exactly at the end of
-       its own window: the likelihood would rise without limit there. *Exact.*
+     - Failures at two ages, and the first of them not exactly at its own
+       ``tr``: the likelihood would rise without limit there. *Exact.*
    * - The others
      - Not known.
 
@@ -355,9 +355,15 @@ In the tables below:
 
 - **Condition checked**: before the fit, the condition is checked on the data.
   Data that have no solution by it are refused, and there is one for the data
-  that are fitted.
+  that are fitted. (For a regression a direction is refused only once it is
+  confirmed in exact arithmetic. One that is not is left to the fit, which then
+  says that it ended without a finite maximum.)
 - **Condition mostly checked**: the rows settle it for most data. For the rest,
   the fit has to beat the best limit, or it reports ``"no finite maximum"``.
+  *That label is no proof.* It says that the fit ended at the limit of its
+  parameters, and is no better than that limit. That there is no solution is
+  shown only where ``model.maximum_exists`` is ``False``, or the data were
+  refused.
 - **Fit shown to be the best**: the numbers returned are shown to be a
   solution, each time, by a ceiling over every parameter value or by a formula,
   and ``model.maximum`` is ``"verified"``. On a few samples the ceiling can fall
@@ -443,8 +449,9 @@ have none. It is still used for:
   LogNormal or LogLogistic with an exact failure above 0; and two options at once
   other than a limited share with zeros;
 - ``JelinskiMoranda`` on one failure, though its condition is known, and
-  ``SplineNHPP``, ``ChangePoint`` and ``DestructiveDegradation``, by counts of
-  their own.
+  ``DestructiveDegradation`` on fewer than three units; ``ChangePoint`` where
+  its time is estimated, and ``SplineNHPP`` where its knots are not given (it
+  needs the failures to place them).
 
 Each condition found takes one of these off the list.
 
