@@ -45,14 +45,17 @@ import numpy.typing as npt
 
 from . import _likelihood
 from ._likelihood import (
+    Apart,
     JointArrays,
     Model,
     _mode_objective,
     adaptive_nodes,
+    apart,
     gh_grid,
     neg_ll_at,
     numeric_theta,
 )
+from ._ranges import POINTS
 
 #: The relative step of the central differences: the cube root of the
 #: machine's precision, about.
@@ -114,8 +117,10 @@ class NoGradient(Exception):
 
 class _Placed:
     """One set of items' nodes (those of the likelihood, or of the
-    truncated items' chance of being in the data): the arguments of their
-    mode search, and their modes and roots."""
+    truncated items' chance of being in the data), ``points`` a parameter:
+    the arguments of their mode search, and their modes and roots. Points
+    evenly apart (``even``, :mod:`._even`) are so many that the integral does
+    not depend on where they are, and count as fixed."""
 
     def __init__(
         self,
@@ -127,16 +132,31 @@ class _Placed:
         upper: npt.NDArray | None,
         mode: npt.NDArray,
         root: npt.NDArray,
+        points: int,
     ) -> None:
+        self.points = points
+        self.even = points > max(POINTS, _likelihood.GH_FIT)
+        self.prune = model.prune
+        if points > _likelihood.GH_FIT:
+            from ._even import pruned
+
+            # (an item with a reading known as a range)
+            self.prune = pruned(model)
         self.model, self.arrays = model, arrays
         self.d, self.t, self.upper = d, t, upper
         self.readings = readings
         self.mode, self.root = mode, root
 
-    def nodes(self) -> tuple[npt.NDArray, npt.NDArray]:
-        return adaptive_nodes(
-            self.mode, self.root, _likelihood.GH_FIT, self.model.prune
-        )
+    def nodes(self, theta: dict) -> tuple[npt.NDArray, npt.NDArray]:
+        if self.even:
+            from ._even import even_nodes
+
+            own = self.mode, self.root
+            ends = self.t, self.d, self.upper
+            return even_nodes(
+                theta, self.model, self.arrays, own, self.points, ends
+            )
+        return adaptive_nodes(self.mode, self.root, self.points, self.prune)
 
     def slope_and_curvature(
         self, theta: dict, b: npt.NDArray
@@ -163,7 +183,7 @@ class _Placed:
         likelihood's derivatives in the nodes ``(N, K, q)`` and in their
         log weights ``(N, K)``."""
         q = self.mode.shape[1]
-        z, _ = gh_grid(q, _likelihood.GH_FIT, self.model.prune)
+        z, _ = gh_grid(q, self.points, self.prune)
         R = self.root
         # R is H's inverse's factor, unless the search widened it
         _, H = self.slope_and_curvature(theta, self.mode)
@@ -212,22 +232,37 @@ def neg_ll_gradient(
     where a root is not the curvature's (widened by a floor, or the
     prior's)."""
     (mode, root), entry = modes
-    sets = [
-        _Placed(model, arrays, arrays.d, arrays.T, True, arrays.U, mode, root)
-    ]
+    points = _likelihood.GH_FIT
+    # (items with a reading known as a range have more nodes than others)
+    groups = apart(model, arrays, points)
+    sets = []
+    for rows, count in groups:
+        some = arrays.take(rows)
+        sets.append(
+            _Placed(
+                *(model, some, some.d, some.T, True, some.U),
+                *(mode[rows], root[rows], count),
+            )
+        )
     if entry is not None:
         sub = arrays.take(arrays.truncated).of_any_cause()
         sets.append(
             _Placed(
-                model, sub, np.zeros(len(sub.w)), sub.L, False, sub.Rt, *entry
+                *(model, sub, np.zeros(len(sub.w)), sub.L, False, sub.Rt),
+                *(*entry, points),
             )
         )
-    nodes = [s.nodes() for s in sets]
+    here = numeric_theta(internal(own))
+    with np.errstate(all="ignore"):
+        nodes = [s.nodes(here) for s in sets]
 
     def value(own: Any, nodes: Any) -> Any:
         # (as plain tuples: autograd's boxed ones are not)
         its = [(nodes[i][0], nodes[i][1]) for i in range(len(sets))]
-        placed = (its[0], its[1] if len(its) > 1 else None)
+        items: Any = its[0]
+        if len(groups) > 1:
+            items = Apart((rows, its_) for (rows, _), its_ in zip(groups, its))
+        placed = (items, its[-1] if entry is not None else None)
         return neg_ll_at(internal(own), model, arrays, placed)
 
     out, bars = autograd.grad(value, (0, 1))(own, nodes)
@@ -235,13 +270,14 @@ def neg_ll_gradient(
     if model.layout.q == 0:
         # (nothing varies: no nodes to move)
         return out
-    theta = numeric_theta(internal(own))
-    weights = [s.weights(theta, *bar) for s, bar in zip(sets, bars)]
+    weights = [
+        (s, *s.weights(here, *bar)) for s, bar in zip(sets, bars) if not s.even
+    ]
 
     def moved(at: npt.NDArray) -> float:
         th = numeric_theta(internal(at))
         total = 0.0
-        for s, (lam, bar_H) in zip(sets, weights):
+        for s, lam, bar_H in weights:
             g, H = s.slope_and_curvature(th, s.mode)
             total += float(np.sum(lam * g) + np.sum(bar_H * H))
         return total

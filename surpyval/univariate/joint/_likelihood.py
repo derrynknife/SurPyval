@@ -101,6 +101,9 @@ from autograd.scipy.special import logsumexp
 from autograd.tracer import getval, isbox
 
 from surpyval.utils.linalg import finite_lstsq, finite_pinv
+from surpyval.utils.reading import limits
+
+from ._ranges import POINTS, log_chance, mode_terms
 
 #: Gauss-Hermite points a dimension: in the fit (adaptive; 2-3 fail on
 #: sparse data), and in a prediction (by the number of varying path
@@ -1523,7 +1526,11 @@ class JointArrays:
     blocks, a marker's readings in its own block (padded with its first
     reading's age), the blocks in the markers' order and the same in
     every row, so each marker's path is evaluated only at its own
-    readings (:meth:`columns`)."""
+    readings (:meth:`columns`).
+
+    ``within`` ``(N, R)`` marks the readings known as a range, ``low`` and
+    ``high`` its ends (:mod:`._ranges`); ``mask`` marks the others, whose
+    value is known."""
 
     w: npt.NDArray
     T: npt.NDArray
@@ -1537,8 +1544,15 @@ class JointArrays:
     Rt: npt.NDArray
     e: Any = None
     channel: Any = None
+    within: Any = None
+    low: Any = None
+    high: Any = None
 
     def __post_init__(self) -> None:
+        if self.within is None:
+            shape = np.shape(self.mask)
+            self.within = np.broadcast_to(False, shape)
+            self.low = self.high = np.broadcast_to(0.0, shape)
         if self.e is None:
             self.e = np.full(len(self.w), -1, dtype=int)
         if self.channel is None:
@@ -1567,8 +1581,27 @@ class JointArrays:
     ) -> JointArrays:
         """With ``channels`` (several markers), ``ages`` and ``values``
         hold each item's readings of every marker and ``channels`` the
-        marker of each (``0`` to ``n_markers - 1``)."""
+        marker of each (``0`` to ``n_markers - 1``). An item's ``values`` are
+        ``(R, 2)``, its readings' ends, where one of them is a range
+        (:func:`~surpyval.utils.reading.as_array`)."""
         N = len(ages)
+        ends = [limits(np.asarray(v, dtype=float)) for v in values]
+        ranged = any(np.any(low < high) for low, high in ends)
+        if ranged:
+            # (the ends in the values' place, and then the readings)
+            low, high = (
+                cls.build(
+                    *(w, T, d, L, Z, ages),
+                    [end[k] for end in ends],
+                    channels=channels,
+                    n_markers=n_markers,
+                )
+                for k in (0, 1)
+            )
+            within = low.mask & (low.values < high.values)
+            values = [np.where(a < b, 0.0, a) for a, b in ends]
+        else:
+            values = [low for low, _ in ends]
         if channels is not None:
             A, V, M, C = _marker_blocks(ages, values, channels, n_markers, T)
         else:
@@ -1588,6 +1621,10 @@ class JointArrays:
                     A[i, len(ages[i]) :] = ages[i][0]
                 else:
                     A[i, :] = max(float(np.asarray(T, dtype=float)[i]), 1e-12)
+        extra = {}
+        if ranged:
+            M = M & ~within
+            extra = {"within": within, "low": low.values, "high": high.values}
         return cls(
             w=np.asarray(w, dtype=float),
             T=np.asarray(T, dtype=float),
@@ -1613,6 +1650,7 @@ class JointArrays:
                 else np.asarray(e, dtype=int).reshape(N)
             ),
             channel=C,
+            **extra,
         )
 
     def of_any_cause(self) -> JointArrays:
@@ -1631,7 +1669,13 @@ class JointArrays:
 
     @property
     def n_read(self) -> npt.NDArray:
+        """Each item's readings whose value is known."""
         return self.mask.sum(axis=1).astype(float)
+
+    @property
+    def ranged(self) -> npt.NDArray:
+        """The items with a reading known as a range."""
+        return self.within.any(axis=1)
 
     @property
     def truncated(self) -> npt.NDArray:
@@ -1788,13 +1832,19 @@ def log_readings(
         r = arrays.values[:, None, :] - m
         s2 = path.noise(theta["sigma"], arrays) ** 2
         each = -0.5 * anp.log(2 * np.pi * s2) - r**2 / (2 * s2)
-        return anp.sum(anp.where(arrays.mask[:, None, :], each, 0.0), axis=-1)
+        out = anp.sum(anp.where(arrays.mask[:, None, :], each, 0.0), axis=-1)
+        if arrays.within.any():
+            out = out + log_chance(m, anp.sqrt(s2), arrays)
+        return out
     m = _at(path, params, arrays.ages)
     r = arrays.values[:, None, :] - m
     ss = anp.sum(anp.where(arrays.mask[:, None, :], r**2, 0.0), axis=-1)
     s2 = theta["sigma"] ** 2
     n = arrays.n_read[:, None]
-    return -0.5 * n * anp.log(2 * np.pi * s2) - ss / (2 * s2)
+    out = -0.5 * n * anp.log(2 * np.pi * s2) - ss / (2 * s2)
+    if arrays.within.any():
+        out = out + log_chance(m, theta["sigma"], arrays)
+    return out
 
 
 def log_cumhaz(
@@ -2312,6 +2362,8 @@ def _mode_objective(
             s2m = np.asarray(path.noise(theta["sigma"], arrays)) ** 2
             m, J = path.reading_jacobians(params, arrays)
             J = varying_jacobian(J, layout, theta)
+            if arrays.within.any():
+                f, g, H = _add_ranges((f, g, H), m, J, np.sqrt(s2m), arrays)
             r = np.where(arrays.mask, arrays.values - m, 0.0)
             J = np.where(arrays.mask[..., None], J, 0.0)
             f = f + np.sum(r**2 / (2 * s2m), axis=1)
@@ -2325,6 +2377,8 @@ def _mode_objective(
             J = varying_jacobian(
                 path_jacobian(path.model, ages, np.array(P)), layout, theta
             )
+            if arrays.within.any():
+                f, g, H = _add_ranges((f, g, H), m, J, np.sqrt(s2), arrays)
             r = np.where(arrays.mask, arrays.values - m, 0.0)
             J = np.where(arrays.mask[..., None], J, 0.0)
             f = f + np.sum(r**2, axis=1) / (2 * s2)
@@ -2441,6 +2495,21 @@ def _mode_objective(
         g = g + diff @ Dinv
         H = H + Dinv[None]
     return f, g, H
+
+
+def _add_ranges(
+    terms: tuple, m: npt.NDArray, J: npt.NDArray, sigma: Any, arrays: Any
+) -> tuple:
+    """:func:`_mode_objective`'s ``(f, g, H)`` with the readings known as a
+    range, at the marker's values ``m`` ``(N, R)`` and their Jacobian ``J``."""
+    f, g, H = terms
+    chance, slope, curve = mode_terms(m, sigma, arrays)
+    J = np.where(arrays.within[..., None], J, 0.0)
+    return (
+        f + chance,
+        g + np.einsum("nr,nrj->nj", slope, J),
+        H + np.einsum("nri,nrj->nij", J * curve[..., None], J),
+    )
 
 
 def _cause_mode_terms(
@@ -3015,6 +3084,10 @@ class Model:
     #: Whether the integral over the path parameters is by the nodes for a
     #: very steep hazard (:mod:`._steep`).
     steep: bool = False
+    #: How many points a varying parameter each item with a reading known as a
+    #: range takes, ``(N,)``, or all rows of a prediction
+    #: (:func:`._even.range_points`).
+    points: Any = None
 
     def split(self, finer: int) -> Model:
         """This model with its integrals over age split as finely as
@@ -3040,6 +3113,7 @@ class Model:
         theta: dict,
         arrays: JointArrays,
         t: npt.NDArray,
+        smaller: int = 0,
     ) -> Any:
         """The nodes of a prediction's integrals, of items still running
         at the ages ``t`` with their readings (their ``mode`` and
@@ -3048,11 +3122,21 @@ class Model:
         were) wherever there is one, a Laplace fit's too (one item's
         grid is cheap, and exact for an item with few readings or
         none); beyond ``MAX_VARYING`` varying parameters, Laplace's
-        stencil (:mod:`._laplace`)."""
+        stencil (:mod:`._laplace`). With a reading known as a range, the
+        points that takes (:attr:`points`, :mod:`._even`). ``smaller``: a
+        grid of so many points a dimension fewer, to hold those against."""
         if self.layout.q in GH_PREDICT or not self.layout.q:
-            return adaptive_nodes(
-                mode, root, GH_PREDICT.get(self.layout.q, 1), self.prune
-            )
+            points = GH_PREDICT.get(self.layout.q, 1)
+            if self.layout.q and arrays.within.any():
+                from ._even import fewer, nodes_of
+
+                points = POINTS if self.points is None else self.points
+                points = fewer(points) if smaller else points
+                ends = t, np.zeros(len(t)), None
+                own = mode, root
+                return nodes_of(theta, self, arrays, own, points, ends)
+            prune = self.prune and not smaller
+            return adaptive_nodes(mode, root, points - smaller, prune)
         from ._laplace import laplace_nodes
 
         return laplace_nodes(
@@ -3232,11 +3316,12 @@ def nodes_at(
     model: Model,
     arrays: JointArrays,
     found: tuple,
-    points: int | None = None,
+    smaller: bool = False,
 ) -> tuple:
     """The nodes at the modes ``found`` at ``theta``
-    (:func:`find_modes`), as :func:`neg_ll` takes them: ``points`` a
-    parameter, :data:`GH_FIT` by default."""
+    (:func:`find_modes`), as :func:`neg_ll` takes them: :data:`GH_FIT` a
+    parameter, and more for the items with a reading known as a range
+    (:class:`Apart`); fewer where ``smaller``, to hold those against."""
     (mode, root), entry = found
     if model.laplace and model.layout.q:
         from ._laplace import laplace_nodes
@@ -3253,8 +3338,9 @@ def nodes_at(
             arrays.U,
         )
         return stencils, None
-    points = GH_FIT if points is None else points
+    points = GH_FIT - 2 if smaller else GH_FIT
     if model.steep:
+        # (never with a reading known as a range)
         from ._steep import LINES, steep_nodes
 
         points = points - GH_FIT + LINES
@@ -3265,11 +3351,38 @@ def nodes_at(
         sub = arrays.take(arrays.truncated).of_any_cause()
         own = sub.L, np.zeros(len(sub.w)), sub.Rt
         return steep, steep_nodes(theta, model, sub, entry, own, False, points)
-    nodes = adaptive_nodes(mode, root, points, model.prune)
+    if model.layout.q and arrays.within.any():
+        from ._even import fewer, nodes_of
+
+        nodes: Any = Apart()
+        for rows, count in apart(model, arrays, points):
+            if smaller and count > GH_FIT:
+                count = fewer(count)
+            some = arrays.take(rows)
+            its = mode[rows], root[rows]
+            ends = some.T, some.d, some.U
+            here = nodes_of(theta, model, some, its, count, ends)
+            nodes.append((rows, here))
+    else:
+        nodes = adaptive_nodes(mode, root, points, model.prune)
     if entry is None:
         return nodes, None
     e_mode, e_root = entry
     return nodes, adaptive_nodes(e_mode, e_root, points, model.prune)
+
+
+class Apart(list):
+    """Every item's nodes where not all have as many: ``[(rows, nodes),
+    ...]``, the ``rows`` that have as many each."""
+
+
+def apart(model: Model, arrays: JointArrays, points: int) -> list:
+    """``[(rows, count), ...]``, the items that take ``count`` points a
+    parameter each: ``points``, but for those with a reading known as a range
+    (:attr:`Model.points`)."""
+    own = POINTS if model.points is None else model.points
+    counts = np.where(arrays.ranged, own, points)
+    return [(np.flatnonzero(counts == k), int(k)) for k in np.unique(counts)]
 
 
 class Placed(tuple):
@@ -3382,6 +3495,13 @@ def settled_nodes(
         # (it is the last split's modes that count)
         _UNSETTLED.count = before
         found = find_modes(theta, at, arrays, starts, far)
+        if model.layout.q and arrays.within.any() and model.points is None:
+            from ._even import range_points
+
+            ends = arrays.T, arrays.d, arrays.U
+            counts = range_points(theta, at, arrays, found[0], ends)
+            model = replace(model, points=counts)
+            at = replace(at, points=counts)
         placed = Placed(nodes_at(theta, at, arrays, found))
         placed.finer = finer
         hazards: list = []
@@ -3390,7 +3510,7 @@ def settled_nodes(
         placed.value = _total(arrays, each)
         smaller = None
         if model.layout.q and not model.laplace:
-            smaller = nodes_at(theta, at, arrays, found, GH_FIT - 2)
+            smaller = nodes_at(theta, at, arrays, found, smaller=True)
             by_fewer: list = []
             with np.errstate(all="ignore"):
                 fewer = _log_likelihoods(theta, at, arrays, smaller, by_fewer)
@@ -3450,16 +3570,16 @@ def whitened_modes(
 
 
 def near_nodes(
-    theta: dict, model: Model, arrays: JointArrays, modes_at: tuple, finer: int
+    theta: dict, at: Model, arrays: JointArrays, modes_at: tuple
 ) -> tuple[Model, tuple, Placed] | None:
     """:func:`settled_nodes`' ``(model, found, placed)`` at a ``theta`` close
-    to one where it found the modes ``modes_at`` (:func:`whitened_modes`) and
-    the split ``finer``, and was :attr:`Placed.sure` of them: each mode by a
-    few steps from there, the same split, and nothing held against a smaller
-    grid or a finer split again. ``None`` where a mode is not found so."""
+    to one where it gave the model ``at`` and the modes ``modes_at``
+    (:func:`whitened_modes`), and was :attr:`Placed.sure` of them: each mode
+    by a few steps from there, the same split, and nothing held against a
+    smaller grid or a finer split again. ``None`` where a mode is not found
+    so."""
     before = unsettled_searches()
-    at = model.split(finer)
-    layout = model.layout
+    layout = at.layout
     starts = modes_at
     if layout.q:
         L = np.asarray(theta["L"], dtype=float)
@@ -3474,7 +3594,7 @@ def near_nodes(
         _UNSETTLED.count = before
         return None
     placed = Placed(nodes_at(theta, at, arrays, found))
-    placed.finer = finer
+    placed.finer = at.path.finer
     with np.errstate(all="ignore"):
         each = _log_likelihoods(theta, at, arrays, placed)
     placed.value = _total(arrays, each)
@@ -3595,17 +3715,26 @@ def _log_likelihoods(
     the truncated items' probability of being in the data (``None`` without
     any). ``hazards``: as :func:`log_integrand` takes it."""
     nodes, entry = placed
-    own = log_integrals(
-        theta,
-        model,
-        arrays,
-        nodes,
-        arrays.T,
-        arrays.d,
-        readings=True,
-        upper=arrays.U,
-        hazards=hazards,
-    )
+
+    def of(items: JointArrays, nodes: Any) -> Any:
+        return log_integrals(
+            theta,
+            model,
+            items,
+            nodes,
+            items.T,
+            items.d,
+            readings=True,
+            upper=items.U,
+            hazards=hazards,
+        )
+
+    if isinstance(nodes, Apart):
+        parts = [of(arrays.take(rows), here) for rows, here in nodes]
+        order = np.argsort(np.concatenate([rows for rows, _ in nodes]))
+        own = anp.concatenate(parts)[order]
+    else:
+        own = of(arrays, nodes)
     if entry is None:
         return own, None
     sub = arrays.take(arrays.truncated).of_any_cause()

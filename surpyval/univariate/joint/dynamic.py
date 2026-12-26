@@ -10,6 +10,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval.utils.reading import as_list, to_json
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
@@ -107,11 +108,11 @@ class DynamicPrediction:
         names = getattr(model, "markers", None)
         if names is not None:
             self.markers: dict = {
-                name: dict(zip(a.tolist(), v.tolist()))
+                name: dict(zip(a.tolist(), as_list(v)))
                 for name, a, v in zip(names, ages, values)
             }
         else:
-            self.markers = dict(zip(ages.tolist(), values.tolist()))
+            self.markers = dict(zip(ages.tolist(), as_list(values)))
         self._ages, self._values = ages, values
         self._missing = not bool(np.all(np.isfinite(z)))
 
@@ -880,11 +881,11 @@ class DynamicPrediction:
             "age": self.age,
             "covariates": covariates,
             "markers": (
-                [[float(a), float(v)] for a, v in self.markers.items()]
+                [[float(a), to_json(v)] for a, v in self.markers.items()]
                 if marker_names is None
                 else {
                     str(name): [
-                        [float(a), float(v)] for a, v in readings.items()
+                        [float(a), to_json(v)] for a, v in readings.items()
                     ]
                     for name, readings in self.markers.items()
                 }

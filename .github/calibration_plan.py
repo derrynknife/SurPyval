@@ -492,13 +492,16 @@ _NAMED: tuple[Group, ...] = (
         (_c("test_sbc_bayes.py"),),
         shares_fits=True,
     ),
-    # 11 minutes.
+    # About 35 minutes, as long as its longest test takes (the joint fits
+    # with readings below a limit); the others 11.
     Group(
         "joint-distributional",
         (
             _c("test_coverage_joint.py"),
             _c("test_coverage_distributional.py"),
         ),
+        test_timeout=4200,
+        job_timeout=75,
     ),
     # 52 minutes in one group, of which the parametric competing-risks
     # studies 47, 28 and 19 minutes (one at a time on a worker each).

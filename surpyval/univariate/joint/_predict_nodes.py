@@ -89,7 +89,6 @@ from ._likelihood import (
     Model,
     _path_params,
     _whitened_objective,
-    adaptive_nodes,
     age_pieces,
     cause_thetas,
     continued_modes,
@@ -104,6 +103,7 @@ from ._likelihood import (
     predictor,
     split_for,
 )
+from ._ranges import APART_AHEAD
 
 #: The slope from which the steep rule is used, by the number of varying
 #: parameters: where the grid's error in a chance of failure is about 1e-6
@@ -367,10 +367,20 @@ def _grid_parts(
     rows. The grid's nodes are made each time they are asked for: that takes
     little, and they are the most of what a prediction would hold."""
     q = model.layout.q
+    if q and arrays.within.any():
+        from ._even import range_points
 
-    def grid(rows: npt.NDArray) -> tuple:
+        # (the most that the first, the middle and the last age take)
+        few = np.unique([0, len(t) // 2, len(t) - 1])
+        own, ends = (mode[few], root[few]), (t[few], np.zeros(len(few)), None)
+        some = arrays.take(few)
+        counts = range_points(theta, model, some, own, ends, APART_AHEAD)
+        model = dataclasses.replace(model, points=int(counts.max()))
+
+    def grid(rows: npt.NDArray, smaller: int = 0) -> tuple:
         return model.prediction_nodes(
-            mode[rows], root[rows], theta, arrays, t[rows]
+            *(mode[rows], root[rows], theta),
+            *(arrays.take(rows), t[rows], smaller),
         )
 
     steep = np.zeros(len(t), dtype=bool)
@@ -379,9 +389,7 @@ def _grid_parts(
         C, slope, steepness, _, apart = found
         steep = _too_steep(found)
         if steep.any():
-            steep &= ~_enough(
-                theta, model, arrays, t, later, mode, root, grid, steep
-            )
+            steep &= ~_enough(theta, model, arrays, t, later, grid, steep)
         if later is not t:
             # the modes' shares, which a grid good for the survival may miss
             steep |= _far_apart(found)
@@ -863,14 +871,11 @@ def _enough(
     arrays: JointArrays,
     t: npt.NDArray,
     later: npt.NDArray,
-    mode: npt.NDArray,
-    root: npt.NDArray,
-    grid: Callable[[npt.NDArray], tuple],
+    grid: Callable[..., tuple],
     steep: npt.NDArray,
 ) -> npt.NDArray:
     """The mask of the ``steep`` rows whose integrals the ``grid`` has
     right: two smaller grids have them within :data:`AGREE`."""
-    points = GH_PREDICT[mode.shape[1]]
     rows = np.union1d([0], np.flatnonzero(steep))
     none = np.zeros(len(t))
 
@@ -896,9 +901,6 @@ def _enough(
                 ]
             )
 
-    def smaller(points: int) -> Callable[[npt.NDArray], tuple]:
-        return lambda some: adaptive_nodes(mode[some], root[some], points)
-
     log_A = integral(grid, later)
     total = integral(grid, none if later is t else t)
     with np.errstate(all="ignore"):
@@ -907,8 +909,8 @@ def _enough(
             apart = np.abs(np.expm1(log_A[0] - log_A))
             scale[1:] = np.minimum(scale, apart)[1:]
         change = np.zeros(len(rows))
-        for fewer in (points - 3, points - 4):
-            other = integral(smaller(fewer), later)
+        for fewer in (3, 4):
+            other = integral(functools.partial(grid, smaller=fewer), later)
             change = np.maximum(change, np.abs(np.expm1(other - log_A)))
         fine = change <= AGREE * np.maximum(scale, LEAST)
     out = np.zeros(len(steep), dtype=bool)

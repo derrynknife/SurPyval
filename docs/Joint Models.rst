@@ -71,7 +71,9 @@ follows the path model :math:`m(t; \theta)` (``path(t, *theta)``; for
 the parameters that vary between items (:math:`V`, all of them by default)
 multivariate normal about means the covariates shift, the others
 (:math:`C`) common to every item, and :math:`\varepsilon_{ij} \sim N(0,
-\sigma^2)`. By default every covariate shifts every path parameter's mean
+\sigma^2)`. (A reading known only to lie in a range, below a limit of
+detection say, has the chance of that in the place of its density:
+:ref:`Readings below a limit <joint-ranges>`.) By default every covariate shifts every path parameter's mean
 and enters the hazard; a fit can put each covariate in one part or both
 (:math:`\Delta` and :math:`\gamma` are then 0 where a covariate is left
 out: see `Covariates in each part`_). The hazard is
@@ -865,16 +867,38 @@ and at 1,807 with those from the entry on, and a marker effect of 1.10 at 1.50
 and 1.43. Take in the pumps that were not singled out too, each from the age
 its records start.
 
+.. _joint-ranges:
+
 Readings below a limit
 ~~~~~~~~~~~~~~~~~~~~~~
 
-A gauge has a range, and a laboratory a limit of detection. A reading known
-only to be below it is refused: the joint models do not take one yet. Do not
-leave such readings out, and do not put the limit in their place, without
-looking at what it does. The low readings are missing because they are low, so
-the fit takes the units for more alike, and higher, than they are. In 60
-simulated fleets of 100 units, with levels of 3.0 and a standard deviation of
-0.5 between units, a noise of 0.3 and a limit of 2.8, the averages were:
+A gauge has a scale, and a laboratory a limit of detection. A reading known
+only to lie in a range is given as the range, a tuple ``(low, high)``, in the
+place of the number: ``(-np.inf, 2.8)`` for one below what the instrument can tell,
+``(12, np.inf)`` for one off the end of its scale, ``(2.5, 3.5)`` for one
+rounded to a 3:
+
+.. jupyter-execute::
+
+    low_reads = ItemLifetime(
+        "P7",
+        right_censored=300,
+        markers={0: (-np.inf, 2.8), 100: (-np.inf, 2.8), 200: 2.9},
+    )
+    print(low_reads.markers)
+
+It may be given so wherever a joint model takes readings: in a record, in
+``Measurements``, in ``predict(markers=...)``, and in a table, as two columns
+of limits (``Measurements.from_dataframe(..., m_col=("low", "high"))``, with
+the number in both where the reading is one). The likelihood has the chance
+that the reading falls in the range, by the path and the noise, where it has
+the density at a number.
+
+Do not leave such readings out, and do not put the limit in their place. The
+low ones are missing because they are low, so the fit takes the units for more
+alike, and higher, than they are. In 60 simulated fleets of 100 units, with
+levels of 3.0 and a standard deviation of 0.5 between units, a noise of 0.3
+and a limit of 2.8, the averages were:
 
 .. list-table::
    :header-rows: 1
@@ -882,28 +906,55 @@ simulated fleets of 100 units, with levels of 3.0 and a standard deviation of
    * - Readings below the limit
      - spread of the level
      - slope a day
-     - survival to day 600 of a unit read low three times, running at day 300
    * - the readings themselves
      - 0.49
      - 0.0025
-     - 0.72
+   * - ranges, ``(-np.inf, 2.8)``
+     - 0.49
+     - 0.0025
    * - left out
      - 0.34
      - 0.0022
-     - 0.48
    * - the limit
      - 0.35
      - 0.0023
-     - 0.73
    * - half the limit
      - 0.77
      - 0.0031
-     - 0.84
 
-Until such readings can be given, fit twice, with the limit in their place and
-with a low value, such as half of it, to see how far the answers hang on them.
-In these fleets the true spread and slope lay between the two fits', and the
-survival just below both.
+In 200 other such fleets the same units were fitted twice, with every reading
+and with those below a limit as ranges. With a limit of 2.8 a sixth of the
+readings were below it, and with 3.4 more than two in five; every fit
+converged. No parameter's average moved by more than 0.05 (2.8) or 0.07 (3.4)
+of one fit's standard deviation. The 95% intervals held the truth in 91% to
+97% of the fleets (2.8) and 92% to 99% (3.4), where with every reading it was
+91% to 97%. What the limit takes away is in the standard errors: with 2.8 those
+of the spread of the level and of the noise were 10% wider, with 3.4 nearly
+40%, and that of the marker's effect 2%.
+
+A few things to know:
+
+- A range cuts an item's likelihood off along its path parameters, which the
+  usual 7 points in each varying one see too little of. Such an item takes 15,
+  and where those are not enough, as with a noise that is small beside the
+  spread and most readings below the limit, up to 65 laid evenly over where
+  its likelihood is (25 with three varying parameters). So the fit takes
+  longer: with a third of 100 units so, some 1.2 seconds for 0.4 with two
+  varying parameters, and 80 to 140 for 30 with three. More than three varying
+  parameters are refused, and so is ``integration="laplace"``.
+- Some readings must be numbers, or ranges closed on both sides: at as many
+  ages as the path has parameters, on two more items than there are varying
+  parameters. Limits alone do not say how the paths differ.
+- ``how="two-stage"`` refuses ranges, as its first stage draws each item's path
+  through numbers. So do the fits of readings that are no joint model
+  (``LandmarkCox``, ``DegradationAnalysis``, ``WienerProcess``,
+  ``GammaProcess``).
+- The hazard's reference, where ``marker_reference`` is left out, is the mean of
+  the readings that are numbers.
+- A gauge that rounds need not be told of unless its step is large beside the
+  noise. With every reading of those 200 fleets rounded to the nearest 0.5,
+  beside a noise of 0.3, the numbers as they were gave a noise of 0.33 and left
+  the rest as it was; as ranges they gave 0.30.
 
 Found failed at an inspection
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -3112,6 +3163,9 @@ The joint model (#891) is the standard one. It has:
   ``path_covariates``;
 - failures, right, left and interval censoring, with left and right
   truncation;
+- readings known only to lie in a range, such as those below a limit of
+  detection (:ref:`Readings below a limit <joint-ranges>`), with up to three
+  varying parameters;
 - competing failure modes (the failures' event types), with either
   survival part: a baseline, coefficients and effects for each mode, and
   in the accelerated part an effective age for each (with several markers an effect of each marker's link), any of
@@ -3130,7 +3184,9 @@ The joint model (#891) is the standard one. It has:
 Not yet (see #891's roadmap): other baselines (a
 log-normal or log-logistic one for the accelerated part, whose risk can
 rise and then fall, and spline baselines); a shared health index of
-several markers (see :ref:`several markers <joint-several-markers>`). The
+several markers (see :ref:`several markers <joint-several-markers>`);
+readings known as a range with more than three varying parameters, by
+Laplace's approximation or in the two-stage fit. The
 accelerated part has not yet been compared with R's ``JM``
 (``method = "weibull-AFT-aGH"``, the same model) on reference data, nor
 had its prediction band put through a calibration study. The two-stage fit

@@ -6,7 +6,8 @@ part with each item's path plugged in.
 1. **Per-item paths.** The path model's own ``fit(ages, readings)`` on
    each item with readings at as many ages as the path has parameters
    (the others are left out of this step). The readings' noise is the
-   pooled residual variance of those fits.
+   pooled residual variance of those fits. A reading known as a range has a
+   number in its place in this step and the next (:func:`completed`).
 2. **The population.** The fitted parameters regressed on the
    (centred) covariates give the means and the covariates' shifts; the
    spread of the varying ones about that, less their sampling variance
@@ -36,6 +37,7 @@ from scipy.linalg import block_diag
 from scipy.optimize import minimize
 
 from surpyval.utils.linalg import finite_lstsq, finite_pinv, psd_floor
+from surpyval.utils.reading import limits
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._likelihood import (
@@ -82,6 +84,68 @@ def per_item_fits(
     else:
         sigma2 = 1e-2 * max(float(np.var(all_values)), 1e-12)
     return items, np.array(fits).reshape(-1, P), jacs, sigma2
+
+
+def read_enough(path_model: Any, ages: list) -> int:
+    """How many items have readings at as many ``ages`` as the path has
+    parameters."""
+    P = len(path_model.parameter_names)
+    return sum(1 for a in ages if len(np.unique(a)) >= P)
+
+
+def known(
+    path_model: Any, varying: int, ages: list, values: list
+) -> tuple[list, list]:
+    """The items' readings whose value is known, ``(ages, values)``: those not
+    known as a range (:func:`~surpyval.utils.reading.as_array`). Where they
+    are too few to see how the paths differ in their ``varying`` parameters,
+    a range closed on both sides counts too, at its middle: every reading of
+    an instrument that rounds is one."""
+    if all(v.ndim == 1 for v in values):
+        return ages, values
+    ends = [limits(v) for v in values]
+    found: tuple = ([], [])
+    for closed in (False, True):
+        with np.errstate(invalid="ignore"):
+            middle = [(low + high) / 2 for low, high in ends]
+            at = [
+                np.isfinite(m) & (closed | (low == high))
+                for m, (low, high) in zip(middle, ends)
+            ]
+        found = (
+            [a[on] for a, on in zip(ages, at)],
+            [m[on] for m, on in zip(middle, at)],
+        )
+        if read_enough(path_model, found[0]) >= varying + 2:
+            break
+    return found
+
+
+def completed(path_model: Any, varying: int, ages: list, values: list) -> list:
+    """The items' readings with a number for each known as a range, to start a
+    search from: the nearest one in the range to the path through the item's
+    own readings with a value (:func:`known`), or, with too few of them,
+    through every item's."""
+    if all(v.ndim == 1 for v in values):
+        return values
+    t, y = known(path_model, varying, ages, values)
+    items, fits, _, _ = per_item_fits(path_model, t, y)
+    try:
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            typical = path_model.fit(np.concatenate(t), np.concatenate(y))
+    except (ValueError, RuntimeError, np.linalg.LinAlgError):
+        typical = np.median(fits, axis=0)
+    own = dict(zip(items, fits))
+    out = []
+    for i, (a, v) in enumerate(zip(ages, values)):
+        low, high = limits(v)
+        with np.errstate(all="ignore"):
+            m = np.asarray(path_model.path(a, *own.get(i, typical)), float)
+        nearest = np.clip(m, low, high)
+        # (a path that is not a number there: an end of the range)
+        end = np.where(np.isfinite(high), high, low)
+        out.append(np.where(np.isfinite(nearest), nearest, end))
+    return out
 
 
 def pooled_spline_fits(

@@ -20,6 +20,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.special import ndtr
 
 import surpyval
 from surpyval import ItemLifetime, SurpyvalData, WeibullJointPH
@@ -329,14 +330,24 @@ def _brute_force_neg_ll(model, data):
             w[1:-1:2], w[2:-1:2] = 4, 2
             return np.exp(-hazard(s) @ w * (s[1] - s[0]) / 3)
 
-        readings = data["markers"][k]
+        readings = dict(data["markers"][k])
+        sd = p["sd_noise"]
+        # (one known as a range: its chance)
+        within = 0.0
+        for age in [a for a, y in readings.items() if isinstance(y, tuple)]:
+            low, high = readings.pop(age)
+            m = m0 + m1 * age
+            within = within + np.log(
+                ndtr((high - m) / sd) - ndtr((low - m) / sd)
+            )
         ages = np.array(list(readings), dtype=float)
         ys = np.array(list(readings.values()), dtype=float)
         resid = ys[None, :] - m0[:, None] - m1[:, None] * ages[None, :]
-        sd = p["sd_noise"]
-        log_y = -0.5 * np.sum(
-            resid**2, axis=1
-        ) / sd**2 - ages.size * np.log(np.sqrt(2 * np.pi) * sd)
+        log_y = (
+            within
+            - 0.5 * np.sum(resid**2, axis=1) / sd**2
+            - ages.size * np.log(np.sqrt(2 * np.pi) * sd)
+        )
         tl, tr = data["t"][k]
         entry = max(tl, 0.0)
         c = data["c"][k]

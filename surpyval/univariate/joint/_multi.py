@@ -36,6 +36,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.reading import as_array, limits
+
 from ._likelihood import LINKS, JointArrays, Layout, Model, PathFunction
 
 #: The most varying path parameters of all the markers together. The
@@ -441,7 +443,7 @@ def checked_readings(record: Any, row: dict, names: list) -> list:
         out.append(
             (
                 np.array(list(checked.keys()), dtype=float),
-                np.array(list(checked.values()), dtype=float),
+                as_array(checked.values()),
             )
         )
     return out
@@ -454,24 +456,46 @@ def joined(readings: list) -> tuple:
     if not readings:
         return np.zeros(0), np.zeros(0), np.zeros(0, dtype=int)
     ages = np.concatenate([a for a, _ in readings])
-    values = np.concatenate([v for _, v in readings])
+    values = [v for _, v in readings]
+    if any(v.ndim == 2 for v in values):
+        values = [np.stack(limits(v), axis=1) for v in values]
+    together = np.concatenate(values)
     channels = np.concatenate(
         [np.full(len(a), k, dtype=int) for k, (a, _) in enumerate(readings)]
     )
-    return ages, values, channels
+    return ages, together, channels
 
 
-def marker_centres(readings: list, counts: npt.NDArray, n: int) -> list:
-    """Each marker's mean reading (count weighted), the centre of its
-    value in the hazard."""
-    out = []
-    for k in range(n):
+def with_numbers(models: list, varying: list, readings: list) -> list:
+    """``readings`` (:func:`checked_readings`) with a number for each known
+    as a range (:func:`~._markers.completed`), to start a search from;
+    ``varying``: how many of each marker's parameters vary."""
+    from ._markers import completed
+
+    columns = []
+    for k, (model, q) in enumerate(zip(models, varying)):
+        ages = [item[k][0] for item in readings]
         values = [item[k][1] for item in readings]
+        columns.append(list(zip(ages, completed(model, q, ages, values))))
+    return [list(item) for item in zip(*columns)]
+
+
+def marker_centres(
+    models: list, varying: list, readings: list, counts: npt.NDArray
+) -> list:
+    """Each marker's mean reading (count weighted, of those whose value is
+    known), the centre of its value in the hazard."""
+    from ._markers import known
+
+    out = []
+    for k, (model, q) in enumerate(zip(models, varying)):
+        ages = [item[k][0] for item in readings]
+        every = [item[k][1] for item in readings]
+        _, values = known(model, q, ages, every)
         weights = np.concatenate(
             [np.full(len(v), w) for v, w in zip(values, counts)]
         )
-        every = np.concatenate(values)
-        out.append(float(np.average(every, weights=weights)))
+        out.append(float(np.average(np.concatenate(values), weights=weights)))
     return out
 
 

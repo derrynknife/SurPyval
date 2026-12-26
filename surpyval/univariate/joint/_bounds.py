@@ -248,7 +248,8 @@ def _placer(
 
     # The last point whose nodes were held against others and stand all around
     # it (``Placed.sure``), of each of the edges' models: where, how far
-    # around, and its split; and the modes of the last point next to it
+    # around, and the model as they are for; and the modes of the last point
+    # next to it
     beside: dict[bytes, tuple] = {}
 
     def placed_at(lik: Any, mask: npt.NDArray, theta: npt.NDArray) -> tuple:
@@ -258,19 +259,18 @@ def _placer(
         own = internal(lik, theta[mask])
         kept = beside.get(key)
         if kept is not None:
-            where, around, finer, modes = kept
+            where, around, as_there, modes = kept
             if np.all(np.abs(theta - where) <= around):
-                near = near_nodes(own, lik, arrays, modes, finer)
+                near = near_nodes(own, as_there, arrays, modes)
                 if near is not None:
-                    _, found, placed = near
-                    modes = whitened_modes(own, lik, arrays, found)
-                    beside[key] = where, around, finer, modes
-                    return placed, found
-        placed, found = placement(lik, own, start_of(lik))
+                    modes = whitened_modes(own, lik, arrays, near[1])
+                    beside[key] = where, around, as_there, modes
+                    return near
+        on, found, placed = placement(lik, own, start_of(lik))
         if placed.sure:
             modes = whitened_modes(own, lik, arrays, found)
-            beside[key] = theta.copy(), room(theta), placed.finer, modes
-        return placed, found
+            beside[key] = theta.copy(), room(theta), on, modes
+        return on, found, placed
 
     return placed_at
 
@@ -316,14 +316,12 @@ def region(model: JointModel) -> Any:
         return lik.layout.unpack(u)
 
     def placement(lik: Any, own: dict, start: tuple) -> tuple:
-        """Each item's nodes at the parameters ``own`` of the likelihood's
-        model ``lik``, with the likelihood by them, and its mode and root
-        (searched from ``start``, or from the prior's mean where that is
-        better for the item)."""
-        _, found, placed = settled_nodes(
-            own, lik, arrays, start, far=True, beyond=beyond
-        )
-        return placed, found
+        """``(lik, found, placed)`` at the parameters ``own`` of the
+        likelihood's model ``lik``: that as the nodes there are for, each
+        item's mode and root (searched from ``start``, or from the prior's
+        mean where that is better for the item) and its nodes, with the
+        likelihood by them."""
+        return settled_nodes(own, lik, arrays, start, far=True, beyond=beyond)
 
     # Where each item's mode is searched from: its mode at the fit, on the
     # model the fit is on, or the prior's mean where that is the better
@@ -347,7 +345,7 @@ def region(model: JointModel) -> Any:
     with np.errstate(all="ignore"):
         try:
             at_estimate = internal(fitted, estimate[mask])
-            own, entry = placement(fitted, at_estimate, at_prior)[-1]
+            own, entry = placement(fitted, at_estimate, at_prior)[1]
             at_fit = (own[0], None if entry is None else entry[0])
         except (ValueError, np.linalg.LinAlgError, ArithmeticError):
             # (no likelihood there: every search fails, and warns)
@@ -367,7 +365,7 @@ def region(model: JointModel) -> Any:
 
     # The last point's modes, for its gradient, which a search asks for
     # next (one tuple, replaced whole: another thread's is another point's)
-    last: list[tuple] = [(b"", None, 0)]
+    last: list[tuple] = [(b"", None, None)]
 
     def at(theta: npt.NDArray) -> float:
         theta = np.asarray(theta, dtype=float)
@@ -378,9 +376,9 @@ def region(model: JointModel) -> Any:
         lik, mask = model._model_at(theta)
         with np.errstate(all="ignore"):
             try:
-                placed, found = placed_at(lik, mask, theta)
+                on, found, placed = placed_at(lik, mask, theta)
                 value = placed.value
-                last[0] = (theta.tobytes(), found, placed.finer)
+                last[0] = (theta.tobytes(), found, on)
             except (ValueError, np.linalg.LinAlgError, ArithmeticError):
                 # (an overflow or a division by 0 too: a noise sd whose
                 # square is no double, an alpha that underflows to 0)
@@ -416,16 +414,15 @@ def region(model: JointModel) -> Any:
         differenced = free.copy()
         if model._valid_spread(theta):
             lik, mask = model._model_at(theta)
-            key, found, finer = last[0]
+            key, found, on = last[0]
             try:
                 with np.errstate(all="ignore"):
                     if key != theta.tobytes():
-                        placed, found = placed_at(lik, mask, theta)
-                        finer = placed.finer
+                        on, found, _ = placed_at(lik, mask, theta)
                     slopes[mask] = neg_ll_gradient(
                         theta[mask],
                         lambda own: internal_theta(own, lik.layout, refs),
-                        lik.split(finer),
+                        on,
                         arrays,
                         found,
                         size[mask],

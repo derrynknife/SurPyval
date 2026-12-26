@@ -116,12 +116,13 @@ def test_the_markers_ages(name):
     assert prediction.sf(-5.0) == 1 and 0 <= prediction.sf(np.inf) < 1
 
 
-@pytest.mark.parametrize(
-    "reading", [(-np.inf, 2.8), "<2.8", -np.inf, np.nan, None]
-)
+@pytest.mark.parametrize("reading", ["<2.8", -np.inf, np.nan, None])
 def test_a_reading_below_a_limit_is_not_one_to_leave_out(reading):
     markers = {0.0: 3.0, 240.0: reading}
-    said = "one finite number; got .*not one below a limit of detection"
+    said = (
+        r"one finite number, or .* a tuple \(low, high\) .*; got "
+        ".*not one below a limit of detection"
+    )
     with pytest.raises(ValueError, match=said):
         _fit("WeibullJointPH").sf(400.0, [1.0], markers=markers, given=300.0)
     with pytest.raises(ValueError, match=said):

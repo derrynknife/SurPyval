@@ -40,6 +40,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.no_maximum_proof import Model as Law
 from surpyval.utils.no_maximum_proof import prove, rows_of
+from surpyval.utils.reading import as_array, possible, ranges
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -84,12 +85,16 @@ from ._likelihood import (
     varying_jacobian,
 )
 from ._markers import (
+    completed,
+    known,
     marker_start,
+    read_enough,
     refuse_what_ties_modes,
     settled_marker_start,
     survival_stage,
     survival_start,
 )
+from ._ranges import MOST_VARYING, POINTS
 from ._steep import can_be_steep
 from .compare import LinkComparison, compare_links
 from .joint_model import (
@@ -648,7 +653,14 @@ class JointPHFitter(FitterRepr):
             no readings has none, as ``{}``, and readings of a unit with
             no row are warned of and not used. Beside a SurpyvalData
             without readings, a Measurements is attached to it by its
-            units (as ``data.m``).
+            units (as ``data.m``). A reading known only to lie in a range
+            is the range, ``(low, high)``, in place of the value:
+            ``{240: (-np.inf, 2.8)}`` is one below a limit of 2.8 at age
+            240. The likelihood then has the chance of a reading there. An
+            item with one takes more points of the grid, so the fit takes
+            longer (with a third of 100 items so, about 1.2 seconds for 0.4
+            with two varying path parameters, and 80 to 140 for 30 with
+            three, the most that may vary).
         marker_reference : float, optional
             The marker value at which ``alpha`` is reported (the
             baseline's item has its marker there). Default the mean
@@ -1822,13 +1834,10 @@ def _arrays(
     ages = [
         np.array(list((r.markers or {}).keys()), dtype=float) for r in records
     ]
-    values = [
-        np.array(list((r.markers or {}).values()), dtype=float)
-        for r in records
-    ]
-    for r, a, v in zip(records, ages, values):
+    values = [as_array((r.markers or {}).values()) for r in records]
+    for a, v in zip(ages, values):
         if len(a):
-            fitter.path_model.check_data(a, v)
+            fitter.path_model.check_data(a, possible(v))
     if not (d.any() or np.isfinite(U).any()):
         raise ValueError(
             "The joint model needs at least one failure (observed, or "
@@ -1837,15 +1846,56 @@ def _arrays(
         )
     P = len(fitter.path_model.parameter_names)
     q = len(fitter.varying)
-    fitted = sum(1 for a in ages if len(np.unique(a)) >= P)
+    fitted = read_enough(
+        fitter.path_model, known(fitter.path_model, q, ages, values)[0]
+    )
     if fitted < q + 2:
         raise ValueError(
             f"The joint model needs marker readings at {P} or more ages "
             f"(the {fitter.path_model.name} path's parameters) on at least "
             f"{q + 2} items, to see how their paths differ; {fitted} "
-            "item(s) have them."
+            "item(s) have them" + _not_ranges(values) + "."
         )
     return T, d, L, Z, ages, values, U, Rt
+
+
+def _not_ranges(values: list) -> str:
+    """What to add where too few items have readings enough, if some of the
+    ``values`` are ranges."""
+    if not any(ranges(v).any() for v in values):
+        return ""
+    return (
+        ", not counting the readings known only to be below a limit, or "
+        "above one"
+    )
+
+
+def _check_ranges(values: list, q: int, integration: str, how: str) -> None:
+    """Refuse a fit that does not take readings known as a range, where some
+    of the ``values`` are."""
+    count = int(sum(ranges(v).sum() for v in values))
+    if not count:
+        return
+    what = f"{count} of the readings are known as a range"
+    if how == "two-stage":
+        raise ValueError(
+            f"{what}, and a two-stage fit draws each item's path through its "
+            'readings as numbers: fit with how="MLE" (the default), which '
+            "takes a range for what it is."
+        )
+    if q > MOST_VARYING:
+        raise ValueError(
+            f"{what}, for which each item's likelihood is integrated on a "
+            f"grid of {POINTS} points in each varying path parameter, too "
+            f"many beyond {MOST_VARYING} of them ({q} vary here): name up to "
+            f"{MOST_VARYING} in varying=(...), the rest common to all items."
+        )
+    if integration == "laplace":
+        raise ValueError(
+            f"{what}, which cut an item's likelihood off on one side, where "
+            "Laplace's approximation takes it for a normal: use "
+            "integration='grid' (the default)."
+        )
 
 
 def _marker_arrays(
@@ -1894,18 +1944,19 @@ def _marker_arrays(
             a, v = item[k]
             if len(a):
                 try:
-                    model.check_data(a, v)
+                    model.check_data(a, possible(v))
                 except ValueError as error:
                     raise ValueError(f"Marker {name!r}: {error}") from None
         P = len(model.parameter_names)
         q = sum(1 for v in fitter.varying if v.split(".", 1)[0] == name)
-        fitted = sum(1 for a in ages if len(np.unique(a)) >= P)
+        values = [item[k][1] for item in readings]
+        fitted = read_enough(model, known(model, q, ages, values)[0])
         if fitted < q + 2:
             raise ValueError(
                 f"The joint model needs readings of marker {name!r} at {P} "
                 f"or more ages (its {model.name} path's parameters) on at "
                 f"least {q + 2} items, to see how their paths differ; "
-                f"{fitted} item(s) have them."
+                f"{fitted} item(s) have them" + _not_ranges(values) + "."
             )
     return T, d, L, Z, U, Rt
 
@@ -2342,15 +2393,28 @@ def _fit(
             "constant, or a combination of the others: the path means and "
             "the Weibull scale already hold a constant",
         )
+    _check_ranges(values, len(fitter.varying), integration, how)
+    # (what a start is found from, and the readings' mean)
+    as_numbers, numbers = readings, values
+    # (how many parameters of each marker vary)
+    by_marker = [
+        sum(1 for v in fitter.varying if v.split(".", 1)[0] == name)
+        for name in markers
+    ]
+    if several:
+        from ._multi import with_numbers
+
+        as_numbers = with_numbers(path_model.models, by_marker, readings)
+    else:
+        numbers = completed(path_model, len(fitter.varying), ages, values)
     kept = np.setdiff1d(np.arange(p_all), aliased)
     Z = Z_all[:, kept]
     p = Z.shape[1]
-    read_w = np.concatenate(
-        [np.full(len(v), w) for v, w in zip(values, counts)]
-    )
     zbar = np.average(Z, axis=0, weights=counts) if p else np.zeros(0)
     if several:
-        centres = marker_centres(readings, counts, len(markers))
+        centres = marker_centres(
+            path_model.models, by_marker, readings, counts
+        )
         given: dict = dict(reference or {})
         reference = {
             name: given.get(name, centres[k])
@@ -2360,7 +2424,11 @@ def _fit(
         refs = _marker_refs(markers, fitter.link, centres, zbar, reference)
         centre: Any = 0.0
     else:
-        centre = float(np.average(np.concatenate(values), weights=read_w))
+        _, seen = known(path_model, len(fitter.varying), ages, values)
+        read_w = np.concatenate(
+            [np.full(len(v), w) for v, w in zip(seen, counts)]
+        )
+        centre = float(np.average(np.concatenate(seen), weights=read_w))
         reference = centre if reference is None else reference
         refs = (centre, zbar, reference)
     arrays = JointArrays.build(
@@ -2429,14 +2497,14 @@ def _fit(
     if theta is None and several:
         from ._multi import marker_part_start
 
-        theta = marker_part_start(model, arrays, readings, Z - zbar, counts)
+        theta = marker_part_start(model, arrays, as_numbers, Z - zbar, counts)
     if theta is None and layout.q > MAX_VARYING:
         # many parameters an item: the items' own fits are too wild for
         # their mean and covariance to start from
-        theta = settled_marker_start(model, arrays, ages, values)
+        theta = settled_marker_start(model, arrays, ages, numbers)
         given_start = True
     if theta is None:
-        theta = marker_start(model, ages, values, Z - zbar, counts)
+        theta = marker_start(model, ages, numbers, Z - zbar, counts)
     _check_markers(fitter, theta["mu"], "the readings put")
     _check_kinks(model, arrays, theta)
     total = float(np.sum(counts))
@@ -2460,13 +2528,13 @@ def _fit(
                     theta = marker_part_start(
                         model,
                         arrays,
-                        readings,
+                        as_numbers,
                         Z - zbar,
                         counts,
                         settled=True,
                     )
                 else:
-                    theta = settled_marker_start(model, arrays, ages, values)
+                    theta = settled_marker_start(model, arrays, ages, numbers)
                 u, value, cov_u, maximum = _from_the_lifetimes(
                     model, arrays, theta
                 )

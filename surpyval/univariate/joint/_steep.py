@@ -96,12 +96,15 @@ _MOST_ITEMS = 50
 
 def can_be_steep(model: Any, arrays: Any) -> bool:
     """Whether there are such nodes for ``model`` and the items ``arrays``:
-    those of one cause of failure, with one or two varying parameters."""
+    those of one cause of failure, with one or two varying parameters, and
+    with no reading known as a range (an item's parameters given its readings
+    are then not as good as normal)."""
     layout = model.layout
     return (
         layout.q in (1, 2)
         and layout.n_causes == 1
         and not model.laplace
+        and not arrays.within.any()
         and len(arrays.w) <= _MOST_ITEMS
     )
 

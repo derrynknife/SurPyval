@@ -26,6 +26,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.regression._aliasing import aliased_bound
+from surpyval.utils import reading
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import bound_signs, standard_errors_of
@@ -86,6 +87,7 @@ from ._predict_nodes import (
     integrals,
     placed,
 )
+from ._ranges import MOST_VARYING, POINTS
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -720,15 +722,13 @@ _CLOSE_TO_0 = (1e-300, 1e-150)
 _LEVEL_AT_0 = 1e-9
 
 
-def _finite_number(name: str, value: Any, instead: str = "") -> float:
+def _finite_number(name: str, value: Any) -> float:
     try:
         out = float(value) if np.ndim(value) == 0 else None
     except (TypeError, ValueError):
         out = None
     if out is None or not np.isfinite(out):
-        raise ValueError(
-            f"'{name}' must be one finite number; got {value!r}{instead}."
-        )
+        raise ValueError(f"'{name}' must be one finite number; got {value!r}.")
     return out
 
 
@@ -2666,7 +2666,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     f"running: give given={late.max():g} or later."
                 )
         if ages.size and np.all(np.isfinite(z)):
-            self.path_model.check_data(ages, values)
+            self.path_model.check_data(ages, reading.possible(values))
         return z, ages, values, given_age
 
     def _marker_question(
@@ -2720,7 +2720,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 names, self.path_model.models, readings
             ):
                 if a.size:
-                    model.check_data(a, v)
+                    model.check_data(a, reading.possible(v))
         ages = [a for a, _ in readings]
         values = [v for _, v in readings]
         return z, ages, values, given_age
@@ -2811,13 +2811,25 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     f"A reading's age is 0 or more; got {age:g} in markers."
                 )
             ages.append(age)
-            values.append(
-                _finite_number(
-                    f"the reading at age {age:g}", value, f"; {LEFT_OUT}"
+            found = reading.checked(value)
+            if found is None:
+                raise ValueError(
+                    f"The reading at age {age:g} must be {reading.MUST_BE}; "
+                    f"got {value!r}; {LEFT_OUT}."
                 )
+            values.append(found)
+        every = reading.as_array(values)
+        if reading.ranges(every).any() and len(self.varying) > MOST_VARYING:
+            raise ValueError(
+                "A prediction from a reading known as a range is integrated "
+                f"on a grid of {POINTS} points in each varying path "
+                f"parameter, too many for this model's {len(self.varying)}. "
+                "Fit with up to "
+                f"{MOST_VARYING} of them varying (varying=(...)), which "
+                "takes ranges, for the fit too."
             )
         order = np.argsort(ages, kind="stable")
-        return np.array(ages)[order], np.array(values)[order]
+        return np.array(ages)[order], every[order]
 
     def _conditional(
         self,

@@ -17,6 +17,9 @@ truth's 4.0 mm/s.
   failures known exactly, and known only to have happened between two
   inspections 90 days apart (interval censored; left censored before the
   first), 200 replicates each.
+- **A limit of detection**: the same fleet, failures known exactly, with
+  every reading below 2.8 mm/s known only to be below it (the range
+  ``(-inf, 2.8)``), 200 replicates.
 - **Parameters:** each parameter's two-sided 95% interval from
   ``summary()`` (Wald; on the log scale for the sds, ``alpha`` and
   ``beta``, Fisher's scale for the correlation) must cover the truth 95%
@@ -30,8 +33,8 @@ truth's 4.0 mm/s.
   (the same calculation with the true parameters) 60, 180 and 365 days
   on.
 
-The seeds (7300 + r and 7600 + r) and the rules were fixed before the
-first run. Slack: 0.02 for the coverages (the Wald intervals are
+The seeds (7300 + r, 7600 + r and 7900 + r) and the rules were fixed before
+the first run. Slack: 0.02 for the coverages (the Wald intervals are
 asymptotic, the variance components' slowest to get there), the default
 0.2 sd for the bias and 0.1 for the standard errors.
 """
@@ -88,6 +91,7 @@ HELD_OUT = dict(
     given=180.0,
 )
 AGES = 180.0 + np.array([60.0, 180.0, 365.0])
+LIMIT = 2.8
 
 
 def _truth(names):
@@ -102,8 +106,17 @@ def _with_params(model, params):
     return JointModel.from_dict(d)
 
 
-def replicate(seed, inspect):
+def _seen(reading, limit):
+    return (-np.inf, limit) if reading < limit else reading
+
+
+def replicate(seed, inspect, limit=None):
     items, _, _ = simulate_split(UNITS, seed=seed, inspect=inspect)
+    if limit is not None:
+        items = [
+            i.clone(markers={a: _seen(y, limit) for a, y in i.markers.items()})
+            for i in items
+        ]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = WeibullJointPH.fit(
@@ -126,14 +139,15 @@ def replicate(seed, inspect):
 
 
 @pytest.mark.parametrize(
-    "inspect, first",
-    [(None, 7300), (90.0, 7600)],
-    ids=["exact", "inspections"],
+    "inspect, limit, first",
+    [(None, None, 7300), (90.0, None, 7600), (None, LIMIT, 7900)],
+    ids=["exact", "inspections", "limit"],
 )
-def test_joint_model_coverage(inspect, first):
-    runs = [replicate(first + r, inspect) for r in range(REPS)]
+def test_joint_model_coverage(inspect, limit, first):
+    runs = [replicate(first + r, inspect, limit) for r in range(REPS)]
     names = runs[0]["names"]
-    label = "joint ({})".format("exact" if inspect is None else "inspected")
+    kind = "exact" if inspect is None else "inspected"
+    label = f"joint ({kind if limit is None else 'below a limit'})"
     verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     print(f"{label} verified maxima: {verified:.3f}")
     print(f"{label} parameters: {names}")
