@@ -16,7 +16,7 @@ Working notes. The arguments themselves are in the docstrings of
 | the same, censored rows, windows closed on both sides | partly decided | open: two peaks can happen | open |
 | Interval-censored `CompetingRisks` | always | proven | not where a cause was not recorded |
 | `PanelCountMCF`, both `how` | always | proven | yes, at the times the likelihood reads |
-| `PanelCountRegression`, both `how` | none where the coefficients run off (refused) | proven, up to rounding | the coefficients to within about 0.0005 standard errors |
+| `PanelCountRegression`, both `how` | none where the coefficients run off (refused) | proven, up to rounding | the coefficients to within about 0.0005 standard errors for each covariate |
 | `BivariateTurnbull` | always | its claim holds | reported by the model |
 
 ## The ideas
