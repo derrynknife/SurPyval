@@ -71,7 +71,7 @@ from surpyval.univariate.parametric.fitters import (
     is_local_minimum,
     numerical_derivatives,
 )
-from surpyval.utils.linalg import psd_floor, psd_precision
+from surpyval.utils.linalg import finite_lstsq, psd_floor, psd_precision
 
 _LARGE = 1e30
 
@@ -323,7 +323,7 @@ def reml_estimate_woodbury(
     # OLS fit of the fixed effects first. Otherwise y' V^-1 y and the GLS
     # terms are huge and nearly cancel, and the round-off swamps the
     # finite-difference gradient.
-    beta0, *_ = np.linalg.lstsq(
+    beta0, *_ = finite_lstsq(
         np.vstack(a_scaled), np.concatenate(y_list), rcond=None
     )
     summary = _unit_summaries(

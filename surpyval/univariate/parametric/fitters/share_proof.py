@@ -53,6 +53,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, ceiling, inverse_root
 
 from .concave import _FAMILIES as _CONCAVE
@@ -744,7 +745,7 @@ def _box(rows: _Rows, peak: _Peak, R: _Array) -> "tuple[float, float] | None":
     if found is None:
         return None
     first, last = found
-    units = np.linalg.pinv(R)
+    units = finite_pinv(R)
 
     # (w: how far along the free directions from the peak, and phi)
     def inside(w: _Array) -> bool:
@@ -774,7 +775,7 @@ def _around(rows: _Rows, peak: _Peak) -> "_Neighbourhood | None":
     # One standard error along each axis
     root = axes / np.sqrt(values)
     R = rows.free @ root
-    units = np.linalg.pinv(R)
+    units = finite_pinv(R)
     if peak.lift > 0:
         short = ceiling(
             lambda s: rows.free.T

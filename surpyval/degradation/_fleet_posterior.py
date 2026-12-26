@@ -25,6 +25,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import logsumexp, ndtr, ndtri
 
+from surpyval.utils.linalg import finite_lstsq
+
 from ._linear_passage import _FIRST, _LAST, LinearPassage
 
 _LOG_2PI = float(np.log(2.0 * np.pi))
@@ -118,7 +120,7 @@ class Fleet:
         stacked = np.vstack(rows)
         size = np.sqrt(np.sum(stacked**2, axis=0))
         size = np.where(size > 0, size, 1.0)
-        found, _, rank, _ = np.linalg.lstsq(
+        found, _, rank, _ = finite_lstsq(
             stacked / size, np.concatenate(ends), rcond=None
         )
         #: Whether the mean has one best value.

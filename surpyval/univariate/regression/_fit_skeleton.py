@@ -57,6 +57,7 @@ from surpyval.utils.covariates import (
     coefficient_names,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -2996,7 +2997,7 @@ def _still_at_origin(
     H_v = np.outer(d1, d1) * H + np.diag(g * d2)
     if not (np.all(np.isfinite(H_v)) and np.all(np.isfinite(g))):
         return set()
-    step = -np.linalg.pinv(H_v, hermitian=True) @ (d1 * g)
+    step = -finite_pinv(H_v, hermitian=True) @ (d1 * g)
     largest = float(np.max(np.abs(step)))
     if not (np.isfinite(largest) and largest > 0.0):
         return set()

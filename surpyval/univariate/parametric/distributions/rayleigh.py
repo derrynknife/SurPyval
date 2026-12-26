@@ -15,6 +15,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import power_product
@@ -487,11 +488,11 @@ class Rayleigh_(OptimisedFitMixin, ParametricFitter):
         else:
             if rr == "y":
                 x_pp = x_pp[:, np.newaxis]
-                gradient = np.linalg.lstsq(x_pp, y_pp, rcond=None)[0]
+                gradient = finite_lstsq(x_pp, y_pp, rcond=None)[0]
                 sigma = np.sqrt(0.5) * (1 / gradient[0])
             elif rr == "x":
                 y_pp = y_pp[:, np.newaxis]
-                gradient = np.linalg.lstsq(y_pp, x_pp, rcond=None)[0]
+                gradient = finite_lstsq(y_pp, x_pp, rcond=None)[0]
                 sigma = np.sqrt(0.5) * (gradient[0])
 
             params = np.array([sigma])

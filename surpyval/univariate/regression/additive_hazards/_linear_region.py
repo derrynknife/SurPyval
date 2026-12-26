@@ -36,6 +36,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq, linprog
 
+from surpyval.utils.linalg import finite_pinv
+
 from .._prediction import baseline_kind
 
 #: The bound's error, as a share of the function's standard error (times the
@@ -521,7 +523,7 @@ class LinearRegion:
         steep = np.max(np.abs(slope)) > 1e-6 * np.max(np.abs(self.lived))
         if drop > 0 and steep:
             bend = np.vstack([bend, slope / np.sqrt(drop)])
-        reach = np.linalg.norm(np.linalg.pinv(bend.T) @ to)
+        reach = np.linalg.norm(finite_pinv(bend.T) @ to)
         return float(np.sqrt(drop) * reach)
 
     def furthest(

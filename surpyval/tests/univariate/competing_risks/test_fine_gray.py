@@ -1108,8 +1108,10 @@ def test_wald_refusals_say_what_to_use():
     x, Z, e = _wald_data(n=150)
     model = FineGray.fit(x, Z, e, event=1)
     restored = type(model).from_dict(model.to_dict())
-    with pytest.raises(ValueError, match="from_dict.*bootstrap"):
-        restored.cb(1.0, [0.0, 0.0], method="wald")
+    # (it named the bootstrap, which needs the rows too)
+    for method in ("wald", "bootstrap"):
+        with pytest.raises(ValueError, match="from_dict.*refit"):
+            restored.cb(1.0, [0.0, 0.0], method=method)
 
 
 def _design(kind, x):

@@ -48,6 +48,7 @@ from surpyval.univariate.regression.kinds import (
     ACCELERATED_FAILURE_TIME,
     DISTRIBUTIONAL,
 )
+from surpyval.utils.linalg import finite_lstsq
 
 from . import _links
 
@@ -379,7 +380,7 @@ def cure(bound: Any, data: Any, held: dict, mixture: bool) -> "Concave | None":
     rows, of = life
     # The groups' constants as a mix of the share's columns
     named = onp.eye(len(rows))[of]
-    B = onp.linalg.lstsq(layout.Z_share, named, rcond=None)[0]
+    B = finite_lstsq(layout.Z_share, named, rcond=None)[0]
     if onp.max(onp.abs(layout.Z_share @ B - named)) > 1e-8:
         return None
     share = None

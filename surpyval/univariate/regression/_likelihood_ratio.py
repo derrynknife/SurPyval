@@ -47,6 +47,7 @@ from surpyval.univariate._lr_outline import (
     RegionValleys,
     subtraction_lost,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (
     BOUNDS,
@@ -2718,7 +2719,7 @@ def _warn_rate_in_columns(model: Any) -> None:
         return
     Z = onp.asarray(model.data.Z, dtype=float)[:, free]
     ones = onp.ones(Z.shape[0])
-    share = onp.linalg.lstsq(Z, ones, rcond=None)[0]
+    share = finite_lstsq(Z, ones, rcond=None)[0]
     if not onp.allclose(Z @ share, ones, rtol=0, atol=1e-9):
         return
     constant = [

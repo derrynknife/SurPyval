@@ -61,6 +61,7 @@ from surpyval.multistate._bounds import (
     warn_may_stop_short,
 )
 from surpyval.univariate.competing_risks.parametric._bounds import profile
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.warnings import ignoring_warnings
 
 
@@ -273,7 +274,7 @@ class _Side:
         if on.size == 1:
             self.N = np.delete(np.eye(c.size), on[0], axis=1)
         else:
-            self.N = np.linalg.svd(c[None])[2][1:].T
+            self.N = finite_svd(c[None])[2][1:].T
         self.ahead = direction * c / float(np.linalg.norm(c))
         # From the estimate, and with another intensity, or every one,
         # taken out as far: the way back of a fast exchange, or a state
@@ -866,7 +867,7 @@ def _corners(model: Any) -> list:
                 c = np.zeros(hat.size)
                 c[: row.size] = row
                 size = float(np.linalg.norm(c))
-                N = np.linalg.svd(c[None])[2][1:].T
+                N = finite_svd(c[None])[2][1:].T
                 v_hat = N.T @ hat
                 base = c * (_ABSENT / size**2)
                 H0 = None

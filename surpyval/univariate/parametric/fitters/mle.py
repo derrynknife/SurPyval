@@ -53,6 +53,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
 from surpyval.univariate.parametric.fitters.share_proof import prove_shares
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
@@ -374,7 +375,7 @@ def _on_the_floor(
     eig = np.linalg.eigvalsh(H_o)
     if eig[0] < -1e-8 * max(np.max(np.abs(eig)), 1.0):
         return False
-    step = np.linalg.lstsq(H_o, g_o, rcond=None)[0]
+    step = finite_lstsq(H_o, g_o, rcond=None)[0]
     return bool(np.max(np.abs(step)) < 1.0)
 
 
