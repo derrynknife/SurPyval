@@ -152,3 +152,13 @@ throughout, with `m + x'gamma` 0 at failures, `<= 0` running, `>= 0` found faile
 `check_exists.py`, random samples of 3 to 8 units: no "there is one" where a look far out rises.
 
 `LogisticPH.fit([1, 5, 6, 7, 8], Z=[0, 1, 1.1, 1, 1.1])` returns a peak in the middle: it is not refused, and says `maximum_exists` is `False`.
+
+**Put right while writing the proofs out (`docs/proofs/regressions.rst`).**
+
+- *A unit found failed after every other age* was left out for "no upper limit" too. That is right for an upper limit and wrong
+  for its absence: `LogisticPH`, failures 1, 5, 6, 7, 8 with covariate 0, 1, 1.1, 1, 1.1 and one found failed by 9 with 5 was said to have
+  none, and has -12, -22, -27, -39, -62, -106 at `log b = 0, 2, 4, 8, 16, 30`, best over the rest, from a search. It now counts in `Lambda`.
+- *The sums `T` from the third age on* need no sign for the hazards: `u` there is within a constant of that of the second age
+  wherever `v_2 >= b (y_2 - y_1) / 2`. `_bounded` still asks for it, so it says "yes" for less data than it could.
+- *The first age can also be let run up*, `v_1 = b^theta`, `0 < theta < 1`: Theorem 11 has the condition for every `theta`; `_no_upper_limit` looks at
+  `theta <= 0`.
