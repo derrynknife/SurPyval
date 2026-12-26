@@ -66,8 +66,6 @@ class Edge(NamedTuple):
     log_likelihood: float
     #: Whether the family's likelihood rises from it
     rises: bool
-    #: Whether it falls from it. (Neither, where rounding can be all there is)
-    falls: bool
     #: The one number of the simpler law
     value: float
 
@@ -75,11 +73,6 @@ class Edge(NamedTuple):
 def _rises(terms: npt.NDArray) -> bool:
     """Whether the terms of a slope sum to more than rounding."""
     return bool(np.sum(terms) > _NO_SLOPE * np.sum(np.abs(terms)))
-
-
-def _ways(terms: npt.NDArray) -> tuple[bool, bool]:
-    """Whether a slope with these terms rises, and whether it falls."""
-    return _rises(terms), _rises(-terms)
 
 
 def _peak(slope: Callable[[float], float], start: float) -> float:
@@ -196,7 +189,7 @@ def half_never_fail(rows: Ranges) -> Edge:
 
     v = _peak(lambda v: float(np.sum(parts(v)[0])), _middle(rows) ** 0.5)
     _, in_u, ll = parts(v)
-    return Edge(ll, *_ways(in_u), v)
+    return Edge(ll, _rises(in_u), v)
 
 
 def half_fail_at_once(rows: Ranges) -> Edge:
@@ -267,7 +260,7 @@ def infinite_mean(rows: Ranges) -> Edge:
         )
         failed = np.concatenate([r.n_exact, r.n_left, r.n_between])
         running = r.n_right * np.exp(log_ff(r.right, h) - log_sf(r.right, h))
-    return Edge(float(ll), *_ways(np.concatenate([failed, -running])), h)
+    return Edge(float(ll), _rises(np.concatenate([failed, -running])), h)
 
 
 def _middle(rows: Ranges) -> float:
@@ -363,7 +356,7 @@ def poisson_law(rows: Ranges) -> Edge:
         single,
         (j - m) ** 2 - j,
     )
-    return Edge(float(np.sum(rows.weight * log_p)), *_ways(terms), m)
+    return Edge(float(np.sum(rows.weight * log_p)), _rises(terms), m)
 
 
 def geometric_law(rows: Ranges) -> Edge:
@@ -397,7 +390,7 @@ def geometric_law(rows: Ranges) -> Edge:
         single,
         (k - 1.0) * (k - 2.0) / q**2 - 2.0 * (k - 1.0) / (p * q),
     )
-    return Edge(float(np.sum(rows.weight * log_p)), *_ways(terms), p)
+    return Edge(float(np.sum(rows.weight * log_p)), _rises(terms), p)
 
 
 def rises_from_one_or_never(rows: Ranges) -> bool:

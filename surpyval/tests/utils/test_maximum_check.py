@@ -12,6 +12,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.utils import maximum_check as mc
 from surpyval.utils import theorems
 from surpyval.utils.maximum_check import (
@@ -714,7 +715,7 @@ def names_one(model):
     return "a: Theorem 1"
 
 
-class Halved(type(sp.Weibull)):
+class Halved(Weibull_):
     """A law of the user's own that is still called a Weibull: a mixture
     that never gathers at one time."""
 
