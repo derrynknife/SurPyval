@@ -1468,6 +1468,10 @@ described below.
   ``PanelMultiState`` whose best value is 0 is given as 0, with a warning that says so. It has
   no Wald bound (``nan``), and its likelihood-ratio bound starts at 0. The standard errors of
   the other parameters take it as known.
+- **A frailty variance of 0 has no Wald bound**, and the fit says that it is 0: the groups
+  differ no more than chance. This covers ``WeibullFrailty`` and the others, ``CoxFrailty``
+  and the frailties of repeated events. The bound was [0, inf], [0, 0] or ``nan``, with
+  nothing said. Use ``method="lr"``, whose interval starts at 0.
 - ``PanelMultiState.with_params`` kept the fit's log-likelihood and ``maximum``. It now
   has the log-likelihood of the parameters given, and ``maximum`` is
   ``"not applicable"``.
