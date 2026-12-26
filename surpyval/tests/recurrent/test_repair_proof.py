@@ -21,6 +21,7 @@ from surpyval import (
     Weibull,
     WeibullPH,
 )
+from surpyval.datasets import load_g1_kaminskiy_krivtsov, load_mettas_and_zhao
 from surpyval.recurrent import (
     ARA,
     ARI,
@@ -43,12 +44,13 @@ from surpyval.recurrent.renewal._repair_ceiling import (
     tail_ceiling,
     tail_way,
 )
-from surpyval.recurrent.renewal._repair_proof import check_fit
+from surpyval.recurrent.renewal._repair_proof import RepairProblem, check_fit
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
 )
+from surpyval.utils.recurrent_utils import handle_xicn
 
 MODELS = {
     "kijima i": (GeneralizedRenewal, {"kijima": "i"}),
@@ -760,3 +762,64 @@ def test_a_peak_that_the_search_went_past_is_kept():
     assert model.maximum == "local maximum"
     assert model.maximum_exists is False
     assert model.q < 1e-6
+
+
+def test_a_long_watch_after_short_gaps_with_a_rayleigh_life():
+    # The likelihood still rises at q = 100, and is highest near q = 1874
+    x, c = np.cumsum([1] + [0.1] * 6 + [1000.0]), [0] * 7 + [1]
+    data = handle_xicn(x, None, c, None)
+    problem = RepairProblem(data, Rayleigh, "i", 1.0)
+    assert np.exp(problem._rayleigh_top()) > 1874
+    gap, better = problem.shortfall(problem.value(100.0, 2.0))
+    assert gap is None and 1800 < better[0] < 1950
+    model = GeneralizedRenewal.fit(x, c=c, dist=Rayleigh)
+    assert model.maximum == "verified"
+    assert model.log_likelihood == pytest.approx(-52.359, abs=1e-3)
+
+
+@pytest.mark.parametrize("kind", ["i", "ii"])
+def test_a_rayleighs_likelihood_falls_from_its_top_on(kind):
+    rng = np.random.default_rng(1701)
+    for _ in range(100):
+        x, item, c = [], [], []
+        for k in range(rng.integers(1, 4)):
+            spread = rng.choice([0.5, 2.0, 4.0])
+            gap = np.exp(rng.normal(0, spread, rng.integers(2, 8)))
+            x += np.cumsum(gap).tolist()
+            item += [k] * gap.size
+            c += [0] * (gap.size - 1) + [1]
+        data = handle_xicn(x, item, c, None)
+        problem = RepairProblem(data, Rayleigh, kind, 1.0)
+        top = problem._rayleigh_top()
+        assert np.isfinite(top)
+        value = problem.p.best_at(top + np.linspace(0, 30, 61))[0]
+        assert np.all(np.diff(value) < 1e-9)
+
+
+@pytest.mark.parametrize(
+    "load, low, peak",
+    [
+        (load_mettas_and_zhao, (0.00195, -210.4455), (0.1065, -210.3065)),
+        (load_g1_kaminskiy_krivtsov, (0.0983, -47.2805), (17.1, -45.2553)),
+    ],
+)
+def test_perfect_repair_is_a_peak_of_its_own_on_published_data(
+    load, low, peak
+):
+    d = load()
+    item, c = (d[k] if k in d else None for k in ("i", "c"))
+    data = handle_xicn(d["x"], item, c, None)
+    p = RepairProblem(data, Weibull, "i", 1.0)
+    q = np.array([0.0, 1e-9, 1e-6, low[0], peak[0]])
+    with np.errstate(divide="ignore"):
+        value = p.p.best_at(np.log(q))[0] - p.h.shift
+    assert np.all(np.diff(value[:4]) < 0) and value[4] > value[0]
+    assert value[3] == pytest.approx(low[1], abs=1e-3)
+    assert value[4] == pytest.approx(peak[1], abs=1e-3)
+
+
+def test_a_rounding_share_that_is_too_large_gives_no_ceiling():
+    h = History([1.0, 2.0, 3.0], [True, True, False], [0, 0, 0], "i")
+    p = Profile(h)
+    at = p.ends([1e13])[1]
+    assert not np.isfinite(p.error(at, np.array([1.5]), np.zeros(1))[0])

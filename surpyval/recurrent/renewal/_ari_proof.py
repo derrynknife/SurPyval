@@ -281,6 +281,9 @@ class ARIBoxes:
         :attr:`spells`."""
         at = self.later[self.spells]
         began = self.began[at]
+        # (Wrong where I is below 0 just after a repair. It is then at least s
+        # times that just before the failure, which is below 0 as well: the
+        # likelihood is 0, and this row's integral does not matter.)
         # (that is before the row's end only where what is taken off is
         # between phi there and phi at the start)
         level, last = start - A, self._phi(b, at)

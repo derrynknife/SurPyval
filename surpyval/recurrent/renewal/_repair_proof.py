@@ -432,9 +432,8 @@ class RepairProblem:
             return self._point(float(grid[j]), float(b[j]))
 
     def _rayleigh_top(self) -> float:
-        """A log of ``q`` from which on a Rayleigh's likelihood falls: there
-        ``v / t`` is within a share of 1, and the mean power of ``q`` over
-        the time watched above the failures'."""
+        """A log of ``q`` from which on a Rayleigh's likelihood falls (Theorem
+        15 of ``docs/proofs/repair.rst``)."""
         h = self.h
         k = h.kept
         d = h.degree[k].astype(float)
@@ -444,17 +443,29 @@ class RepairProblem:
         for top in _TOPS:
             _, at = self.p.ends([top])
             grown = np.where(d > 0, at.top[0] - d * top - log_a, 0.0)
-            mass = np.where(d > 0, X * np.exp(log_a + d * top), X * X / 2)
+            # (over the largest, as these outrun what a number can hold)
+            size = float((log_a + d * top).max())
+            mass = np.where(
+                d > 0,
+                X * np.exp(log_a + d * top - size),
+                X * X / 2 * np.exp(-size),
+            )
             most = mass * np.exp(grown)
             total = 0.0
             for rows, _, N in h.groups:
                 own, low, high = d[rows], mass[rows], most[rows]
+                # an age is this near what it tends to, at least
+                near = float(np.exp(-grown[rows][X[rows] > 0].max()))
                 # the mean of d with the least weight on the high ones
-                total += N * min(
-                    float(own @ w) / float(w.sum())
-                    for w in (
-                        np.where(own > cut, low, high)
-                        for cut in np.r_[-1.0, np.unique(own)]
+                total += (
+                    near
+                    * N
+                    * min(
+                        float(own @ w) / float(w.sum())
+                        for w in (
+                            np.where(own > cut, low, high)
+                            for cut in np.r_[-1.0, np.unique(own)]
+                        )
                     )
                 )
             if self.pull - total < -1e-9 * h.N:

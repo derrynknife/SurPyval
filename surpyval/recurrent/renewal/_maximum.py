@@ -136,7 +136,11 @@ def check(model: Any) -> MaximumCheck:
     if family == "GeneralizedOneRenewal":
         gap, _ = problem.settle(np.asarray(model._mle, dtype=float), value)
         if gap is not None:
-            return MaximumCheck.proven(gap, "the likelihood is concave")
+            return MaximumCheck.proven(
+                gap,
+                "the likelihood is concave",
+                True if answer.exists is True else None,
+            )
         why = "the likelihood is not known to be concave with this life"
         return _left(answer, why)
     if family == "ARI":
@@ -160,7 +164,9 @@ def check(model: Any) -> MaximumCheck:
         )
         how = "a ceiling over boxes of every repair, shape and coefficient"
     if gap is not None:
-        return MaximumCheck.proven(gap, how)
+        # (a ceiling this near the fit does not show that a maximum exists)
+        known = answer.exists is True or found.exists is True
+        return MaximumCheck.proven(gap, how, True if known else None)
     return _left(answer if answer.exists else found, why)
 
 

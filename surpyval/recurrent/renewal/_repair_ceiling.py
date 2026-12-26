@@ -178,7 +178,9 @@ def _share(ends: tuple[Ends, ...], shape: Array, repairs: float) -> Array:
             size = np.maximum(size, np.max(known, axis=1))
     rows = ends[0].top.shape[1]
     much = 1.0 + shape + np.abs(np.log(shape))
-    return _EPS * (1024.0 * repairs * much * (1.0 + size) + 8.0 * rows)
+    share = _EPS * (1024.0 * repairs * much * (1.0 + size) + 8.0 * rows)
+    # (the count leaves out products of two errors)
+    return np.where(share < 1e-3, share, np.inf)
 
 
 def _part(t: Any, k: int, i: int) -> Any:
@@ -231,6 +233,28 @@ def _averages(
     return (
         about + np.where(down > 0, down / many, down / few),
         about + np.where(up > 0, up / few, up / many),
+    )
+
+
+def _widened(
+    low: Array,
+    high: Array,
+    least: Array,
+    most: Array,
+    about: Array,
+    share: Array,
+    lean: float = 0.0,
+) -> tuple[Array, Array]:
+    """The same of numbers of at least 0 that rounding can have moved by a
+    ``share``, and ``least`` and ``most`` by that of ``lean`` as well: widened
+    before the means are taken, as a mean can move by more than they do."""
+    w = np.minimum(share, 1.0)[:, None]
+    return _averages(
+        low * (1.0 - w),
+        high * (1.0 + w),
+        least - w * (lean + least),
+        most + w * (lean + most),
+        about,
     )
 
 
@@ -441,12 +465,13 @@ class Profile:
             m1, m2 = _log_mass(x, b, log_T), _log_mass(y, b, log_T)
             size = np.maximum(m1, m2).max(axis=1, keepdims=True)
             m1, m2 = np.exp(m1 - size), np.exp(m2 - size)
-            low, high = np.minimum(m1, m2), np.maximum(m1, m2)
+            # (a weight too small to hold is no less than 0, and below this)
+            low, high = np.minimum(m1, m2), np.maximum(m1, m2) + 1e-300
             L1 = log_T - x.top + _depth(b * x.delta) / b
             L2 = log_T - y.top + _depth(b * y.delta) / b
             both = m1 + m2
             about = np.sum(both * 0.5 * (L1 + L2), axis=1) / both.sum(axis=1)
-            least, most = _averages(low, high, L2, L1, about)
+            least, most = _widened(low, high, L2, L1, about, share, 1.0)
             most_f = (log_T - x.top)[:, f].sum(axis=1)
             least_f = (log_T - y.top)[:, f].sum(axis=1)
             pad = share * (N * (most + 1.0) + most_f)
@@ -528,10 +553,10 @@ class Profile:
             low = _log_mass(Ends(*(x[:, rows] for x in ends_low)), b2, log_T)
             high = _log_mass(Ends(*(x[:, rows] for x in ends_high)), b1, log_T)
             size = high.max(axis=1, keepdims=True)
-            low, high = np.exp(low - size), np.exp(high - size)
+            low, high = np.exp(low - size), np.exp(high - size) + 1e-300
             v1, v2 = g1[:, rows], g2[:, rows]
             about = np.sum(low * v1, axis=1) / low.sum(axis=1)
-            least, most = _averages(low, high, v1, v2, about)
+            least, most = _widened(low, high, v1, v2, about, share)
             most = np.where(np.isnan(most), np.inf, most)
             least = np.where(np.isnan(least), 0.0, least)
             f1 = r1[:, rows][:, f].sum(axis=1)

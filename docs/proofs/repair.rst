@@ -33,7 +33,7 @@ that G1 uses, are in :doc:`../Proofs That a Fit Has a Solution`.
    * - Kijima I and II: Weibull, Rayleigh; any covariates
      - Exactly when (Theorems 4 and 5)
      - The same (Theorem 7: Kijima I)
-     - The same, with Theorems 9 and 10
+     - The same, with Theorems 9 and 10 (Weibull) or 15 (Rayleigh)
    * - ARI, any memory: power law, Duane, CoxLewis; any covariates
      - Exactly when (Theorem 12)
      - More than one, the most not known
@@ -545,6 +545,27 @@ minimal repair the failures are at 1, 2, 7 and 12, :math:`\sum_F \log u_r = \log
 lower of two peaks. The most that there can be, and whether two can be equally
 good, are not known.
 
+*Published data that have them.* A repair as good as new, :math:`q = 0`, can be a peak
+of its own beside one inside the range. By Lemma 5 the slope of :math:`p` there is,
+where :math:`\hat b > 1`, :math:`(\hat b - 1) (\sum_F v_r' / x_r - N E[v' / t])`.
+Kijima I:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Data
+     - At :math:`q = 0`: :math:`\hat b`, slope, log-likelihood
+     - Lowest between
+     - The other peak
+   * - Six systems (Mettas and Zhao, 2005)
+     - 1.141, -50.08, -210.4366
+     - -210.4455, :math:`q = 0.0019`
+     - -210.3065, :math:`q = 0.106`
+   * - Kaminskiy and Krivtsov (2010)
+     - 1.500, -46.47, -45.9865
+     - -47.2805, :math:`q = 0.098`
+     - -45.2553, :math:`q = 17.0`
+
 **Theorem 7.** *With a Rayleigh life and no covariates, Kijima I and ARA with
 memory 1 have one peak, no other point with a slope of zero in* :math:`q`, *and so
 one best answer (where there is one).*
@@ -684,9 +705,11 @@ For ARA :math:`Q = 1` is all there is. For Kijima take :math:`s = \log Q`.
 **Theorem 9.** (the tail). *Let some item have failed twice and no failure be tied.
 Write* :math:`F(c)` *for* :math:`F` *at the best* :math:`(a, \gamma)`, *and*
 :math:`\lambda_r = \log t - d_r \log q` *for an age* :math:`t` *of row*
-:math:`r`. *Let* :math:`K` *be at least* :math:`|\sum_F \lambda_r(u_r) -
-\sum_{\text{groups}} N E[\lambda]|` *for all* :math:`\log q \ge s` *and*
-:math:`|b - 1| \le 1/2`. *If*
+:math:`r`. *Let* :math:`m_r(q, b)` *be the mean of* :math:`\lambda` *in row*
+:math:`r`, *and let* :math:`K` *be at least* :math:`|\sum_F \lambda_r(u_r) -
+\sum_{\text{groups}} N \sum_r \omega_r m_r(q, b)|` *for all* :math:`\log q \ge s`,
+:math:`|b - 1| \le 1/2` *and all weights* :math:`\omega_r \ge 0` *that add up to 1
+over the rows of each group. If*
 
 .. math::
 
@@ -698,8 +721,10 @@ Write* :math:`F(c)` *for* :math:`F` *at the best* :math:`(a, \gamma)`, *and*
 \varepsilon \theta`. At :math:`\varepsilon = 0`, and in general with every
 :math:`\lambda` put at 0, :math:`P = F(c)`. The slope of :math:`P - F(\varepsilon
 \theta)` along :math:`\lambda \to \tau \lambda` (:math:`\tau` from 0 to 1) is
-:math:`\varepsilon` times the bracket in the definition of :math:`K` at the shape
-:math:`1 + \tau \varepsilon`. So :math:`|P - F(c)| \le |\varepsilon| K = |c| K /
+:math:`\varepsilon` times a bracket as in the definition of :math:`K`: the mean over
+the rows' integrals of :math:`e^{c d + \varepsilon \tau \lambda}` is, row by row, that
+of :math:`\lambda` at the shape :math:`1 + \tau \varepsilon` and the same :math:`q`,
+with some weights of the rows. So :math:`|P - F(c)| \le |\varepsilon| K = |c| K /
 \theta \le |c| K / s` for :math:`|\varepsilon| \le 1/2`. At :math:`\varepsilon =
 \pm 1/2` :math:`|c| = \theta / 2 \ge s / 2`. By the second condition and concavity
 :math:`F(c)` is no higher there than at :math:`\pm s / 2`, so by the first
@@ -710,7 +735,8 @@ Bounds on :math:`\lambda`: for a first row :math:`\lambda(u_r) = \log x_r` and a
 mean between :math:`\log x_r - 2` and :math:`\log x_r - 2/3`, as it is
 :math:`\log x_r - 1 / b`. For another both are between :math:`\log a_r` and
 :math:`\log(u_r / q^{d_r})`, which falls to :math:`\log a_r` as :math:`q` grows,
-so its value at :math:`\log q = s` will do.
+so its value at :math:`\log q = s` will do. A mean with any weights is between the
+lowest and the highest of the rows' means.
 
 **Theorem 10.** (which way the tail goes). *Let* :math:`c^* \ne 0` *be the highest
 point of* :math:`F(c)`, *and* :math:`c_1 < c^* < c_2` *of one sign, with*
@@ -719,8 +745,8 @@ point of* :math:`F(c)`, *and* :math:`c_1 < c^* < c_2` *of one sign, with*
 for all* :math:`\log q \ge s`
 
 1. :math:`H \ge h_1 > 0` *where* :math:`(b - 1) \log q = c_1`, *and* :math:`H \le
-   -h_2 < 0` *where it is* :math:`c_2`, *with* :math:`s h_1` *and* :math:`s h_2`
-   *above every* :math:`|\Delta|` *there;*
+   -h_2 < 0` *where it is* :math:`c_2`, *with*
+   :math:`s h_1 + \Delta > 0` *and* :math:`-s h_2 + \Delta < 0` *there;*
 2. :math:`\Delta` *has one sign, and* :math:`|\Delta| \ge \Delta_0 > 0`, *where*
    :math:`(b - 1) \log q` *is between* :math:`c_1` *and* :math:`c_2`;
 3. :math:`\Delta_0 / s > N \max_r d_r x_r^+`, *with* :math:`x_r^+ =
@@ -731,7 +757,8 @@ for all* :math:`\log q \ge s`
 
 *Proof.* As :math:`\log t = d \log q + \lambda`, the slope of :math:`P` in
 :math:`b` is :math:`\theta H + \Delta`. By 1 it is above 0 at :math:`c_1` and
-below 0 at :math:`c_2`, for every :math:`\theta \ge s`. So :math:`\hat c =
+below 0 at :math:`c_2`, for every :math:`\theta \ge s`, as :math:`\theta h_i \ge s
+h_i`. So :math:`\hat c =
 (\hat b - 1) \theta` is between them, has the sign of :math:`c^*`, and there
 :math:`H = -\Delta / \theta`. By Lemma 5 the slope of :math:`p` in :math:`\theta`
 is :math:`(\hat b - 1)(H - R)`, with :math:`R = \sum_F (d_r - q v_r' / u_r) - \sum
@@ -742,10 +769,40 @@ s)}` times its value at :math:`s`, and :math:`1 / \theta` falls more slowly for
 :math:`\theta \ge 1`. So by 3 :math:`|R| < |\Delta| / \theta`, and the slope has
 the sign of :math:`-c^* \Delta`. :math:`p \to B` by Lemma 4. :math:`\blacksquare`
 
+**Theorem 15.** (the tail of a Rayleigh life). *Let* :math:`b = 2`. *For a group let*
+:math:`\Gamma(q)` *be the largest* :math:`\log(u_r / (a_r q^{d_r}))` *of its rows with*
+:math:`d_r \ge 1` *and* :math:`x_r > 0` *(0 without one), and* :math:`\bar d(q)` *the
+lowest mean of* :math:`d_r` *with a weight for each row between* :math:`x_r a_r
+q^{d_r}` *and* :math:`e^{\Gamma_r}` *times that,* :math:`\Gamma_r` *the row's own log
+(for a first row,* :math:`x_r^2 / 2`*). If at some* :math:`Q > 0`
+
+.. math::
+
+    \sum_{r \in F} d_r - \sum_{\text{groups}} N e^{-\Gamma(Q)} \, \bar d(Q) < 0 ,
+
+*then* :math:`p` *falls for all* :math:`q \ge Q`.
+
+*Proof.* By Lemma 5, as :math:`b - 1 = 1`, the slope of :math:`p` in :math:`\log q` is
+:math:`\sum_F q v_r' / u_r - \sum N E[q v' / t]`. As :math:`v_r = \sum_j c_j q^j` with
+:math:`c_j \ge 0`, :math:`j \le d_r` and :math:`c_{d_r} = a_r`, :math:`d_r a_r q^{d_r}
+\le q v_r' \le d_r v_r`. So :math:`q v_r' / u_r \le d_r`. And in a row with
+:math:`x_r > 0`, for :math:`t \le u_r`, :math:`q v_r' / t \ge d_r a_r q^{d_r} / u_r \ge
+e^{-\Gamma} d_r`. The weight of a row in :math:`E` is :math:`J_r = x_r (v_r + x_r /
+2)`, between :math:`x_r a_r q^{d_r}` and :math:`x_r u_r`. So :math:`E[q v' / t] \ge
+e^{-\Gamma(q)} \bar d(q)`, and at :math:`Q` the slope is below 0. For a larger
+:math:`q` :math:`\Gamma` is no larger, as each :math:`u_r / (a_r q^{d_r})` falls. And
+:math:`\bar d` is no smaller: the weights allowed at :math:`q` are weights allowed at
+:math:`Q`, each times :math:`(q / Q)^{d_r}`, and a factor that rises with
+:math:`d_r` raises the mean of :math:`d_r`. :math:`\blacksquare`
+
+(For a large :math:`q` :math:`\Gamma \to 0` and :math:`\bar d \to` the highest
+:math:`d_r` watched, so such a :math:`Q` is found wherever :math:`\sum_F d_r` is below
+:math:`N` times that, summed over the groups.)
+
 **Theorem 11.** (the two together). *Let* :math:`V` *be the bound of Theorem 8 on*
 :math:`[0, Q]`.
 
-1. *If Theorem 9 bounds the tail by* :math:`V'`, *or Theorem 10 says that* :math:`p`
+1. *If Theorem 9 bounds the tail by* :math:`V'`, *or Theorem 10, or Theorem 15 for a Rayleigh life, says that* :math:`p`
    *falls there* (:math:`V' = V`), *or rises* (:math:`V' = B`), *then no
    parameter values have a log-likelihood above* :math:`\max(V, V')`. *A fit within*
    :math:`10^{-6}` *of that is proven.*
@@ -769,16 +826,18 @@ difference, product or quotient of two numbers is right to a share*
 hold. Let* :math:`J` *be the most repairs before a row,* :math:`n` *the number of
 rows,* :math:`\Lambda` *the largest of* :math:`|\log u_r|`, :math:`|\log v_r|` *and*
 :math:`|\log \delta_r|`, :math:`\delta_r = \log(u_r / v_r)`, *in the cell (those that
-are finite), and* :math:`A = 1 + b + |\log b|`. *Then the bounds that Theorem 8
-takes from the numbers as worked out hold for the exact ones, once widened by the
-share*
+are finite), and* :math:`A = 1 + b + |\log b|`. *Put*
 
 .. math::
 
     \pi = \epsilon \, [1024 (J + 1) A (1 + \Lambda) + 8 n]
 
-*of the sums they are made of, with* :math:`(J + 1)^2` *for* :math:`J + 1` *in the
-slope in* :math:`q`; *as long as* :math:`\pi < 10^{-3}`.
+*with* :math:`(J + 1)^2` *for* :math:`J + 1` *in the slope in* :math:`q`. *Where*
+:math:`\pi < 10^{-3}` *the bounds of Theorem 8 hold for the exact numbers, if every
+weight and every value of a row is widened by the share* :math:`\pi` *before the means
+are taken (a value of* :math:`\log(T / t)` *by* :math:`\pi` *more), and what comes out
+is widened by* :math:`\pi` *of the sums that it is made of. Elsewhere the code gives no
+bound.*
 
 *Proof.* The gaps are taken as the numbers given. Count in :math:`E = 8 \epsilon (J
 + 1)(1 + \Lambda) \ge 16 \epsilon`, for :math:`J \ge 1`, and leave out products of
@@ -789,13 +848,13 @@ is of a log absolute, and of other numbers a share.
   x| \le 2 \Lambda`: right to :math:`8 \epsilon \Lambda + \epsilon \le E`. (Units
   of time add the :math:`\epsilon`.)
 - *Logs of* :math:`v`. All terms are above 0, so errors as shares do not grow in a
-  sum. *Memory 1 and Kijima I:* a sum of at most :math:`J` gaps, whose log is at most
+  sum. *Memory 1 and Kijima I:* a sum of at most :math:`J` gaps, right to :math:`J \epsilon`, whose log is at most
   :math:`\Lambda + \log J` in size, plus :math:`\log q`: :math:`\epsilon [J + 4
   (\Lambda + \log J) + \Lambda] \le E`. *Kijima II, ARA without end:* one step,
   :math:`\log(v + x)` and then :math:`+ \log q`, keeps the larger of the two errors
   and adds at most :math:`8 \epsilon + 2 \epsilon \Lambda`: after :math:`J` steps at
-  most :math:`E`. *Other memories:* Horner's rule adds at most :math:`6 \epsilon` a
-  step to a share, and :math:`4 \epsilon \Lambda` in the log: at most :math:`E`.
+  most :math:`E`. *Other memories:* the oldest gaps are such a sum, and Horner's rule adds at most
+  :math:`6 \epsilon` a step to a share, and :math:`4 \epsilon \Lambda` in the log: at most :math:`E`.
 - :math:`\delta = \log(1 + x / v)`. Its slope in :math:`\log x - \log v` is
   :math:`1 - e^{-\delta} \le \min(1, \delta)`. With an error of :math:`2 E + 3
   \epsilon \Lambda` there and :math:`9 \epsilon` of its own it is right to a share
@@ -818,14 +877,18 @@ is of a log absolute, and of other numbers a share.
   0.048`: a share of :math:`125 \epsilon \le 8 E`. Below, a series is used whose first
   term left out is less than :math:`\epsilon` of it. So: :math:`2.2 E`, and a share
   :math:`13 E` of the second term.
-- *The mean over the rows.* The bound of Theorem 8 (1) is a number :math:`m` between
-  the bounds and a quotient of sums of terms at most 4 times the upper bound in size
-  (where the lower bound is above 0, or 0 is a bound as well). Weights right to
-  :math:`11 A E` give :math:`44 A E` of that, the values :math:`13 E`, the sums
-  :math:`6 (n + 6) \epsilon`. With the failures' own logs, :math:`2.2 E` each, the
-  slope in :math:`b` is right to :math:`(44 + 13 + 4.4 + 3) A E + 6 n \epsilon` of
-  :math:`N (E[\log (T / t)] + 1) + \sum_F \log(T / u_r)`, that is
-  :math:`520 \epsilon (J + 1) A (1 + \Lambda) + 6 n \epsilon`. That is within
+- *The mean over the rows.* The exact weights are within :math:`11 A E`, and the exact
+  values within :math:`13 E` and :math:`2.2 E`, of those worked out. Both are within
+  :math:`\pi`. So they are between the widened ones, and Theorem 8 (1) holds with
+  these, whatever the number :math:`m`. (A bound can move by more than its values do:
+  their error is multiplied by the ratio of the highest to the lowest weights. That is
+  why they are widened first.) A weight too small to hold is worked out as 0; the code
+  adds :math:`10^{-300}` of the largest to every highest weight. What is left is the
+  rounding of the sums, whose terms are of one sign in each, :math:`(n + 6) \epsilon` of
+  each: at most :math:`6 (n + 6) \epsilon` of the bound and :math:`m`, and :math:`m` is no
+  higher than the upper bound. (A lower bound below 0 is of no use to a proof, and is
+  not used.) The failures' own logs are right to :math:`2.2 E` each. In all :math:`(2.2 +
+  3) E + 6 n \epsilon` of :math:`N (E[\log (T / t)] + 1) + \sum_F \log(T / u_r)`, within
   :math:`\pi`.
 - *The value* has :math:`N` times the log of a sum right to :math:`11 A E + n
   \epsilon`, and :math:`|b - 1|` times the failures' logs: at most :math:`14 N A E`
@@ -838,9 +901,10 @@ is of a log absolute, and of other numbers a share.
   The other kinds are within that. :math:`v' / u` adds :math:`2.5 E`. The mean of
   :math:`u / t` is :math:`\varphi((b - 1) \delta) / \varphi(b \delta)`, whose log
   moves with :math:`\delta` by at most the share (:math:`b \ge 1`) or the size
-  (:math:`b < 1`) of its error: with the rounding :math:`9.5 E`. The mean over the
-  rows is as before, with :math:`13 A E` for a weight. In all :math:`(2.7 J + 14 + 52 +
-  3) A E \le 72 (J + 1) A E`, or :math:`576 \epsilon (J + 1)^2 A (1 + \Lambda)`.
+  (:math:`b < 1`) of its error: with the rounding :math:`9.5 E`. A value is so right to
+  :math:`(2.7 J + 14) E`, and a weight to :math:`13 A E`: both within :math:`14 (J + 1) A
+  E = 112 \epsilon (J + 1)^2 A (1 + \Lambda)`, and so within :math:`\pi`. The mean over
+  the rows is as before.
   :math:`\blacksquare`
 
 The numbers of the tail (Theorems 9 and 10) are few sums over the rows. They are
