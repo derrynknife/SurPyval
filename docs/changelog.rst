@@ -1790,7 +1790,10 @@ described below.
   generalised gamma (``P = 0``) and the asymmetric Laplace (``P`` to infinity) where those
   join the region. On small samples they were too wide, too short, or 1e304 for a
   quantile. Where the data allow every ``Q`` its bound is infinite at both ends; one end
-  could be a number, such as -1.6, with nothing said. At a ``P`` below about 1e-16 the
+  could be a number, such as -1.6, with nothing said. Where they allow a law cut off at
+  one end (a power law or a Pareto, as ``Q`` runs off), ``Q`` has no end on that side: on
+  some processors it had one, such as 4577, and the upper end of ``sigma`` there was
+  0.0042 for 0.89. At a ``P`` below about 1e-16 the
   functions are those of the generalised gamma; they were wrong or ``nan``. A fit with no
   finite maximum names the most likely limit. Fits with a finite maximum do not change.
 - A likelihood-ratio bound where the likelihood is level a long way out, as on units found
