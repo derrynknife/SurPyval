@@ -275,9 +275,52 @@ def test_a_law_before_one_of_two_windows_is_not_covered():
 def test_a_search_on_its_way_to_a_limit_is_refused():
     """All found failed, in two windows: the best chances have a sum of 1."""
     rows = [[1, 5], [0, 1], [1, 5], [1, 5]]
-    args = np.array(rows, dtype=float), [2] * 4, np.ones(4), list("abbb")
+    x, c, n = np.array(rows, dtype=float), [2] * 4, np.ones(4)
+    e = np.array(list("abbb"), dtype=object)
+    since = np.full(4, -np.inf)
     most = 4 * np.log(4) - 2 * np.log(2)
-    assert _alone.at_a_limit(*args, most + 1e-7)
-    assert not _alone.at_a_limit(*args, most + 1e-3)
+    assert _alone.at_a_limit(x, c, n, e, since, 0.0, most + 1e-7)
+    assert not _alone.at_a_limit(x, c, n, e, since, 0.0, most + 1e-3)
+    # no such limit where windows overlap, or with one that has no end
+    for other in ([1, 4], [1, np.inf]):
+        rows_ = np.vstack([x[:3], other])
+        assert not _alone.at_a_limit(rows_, c, n, e, since, 0.0, 0.0)
     with pytest.raises(ValueError, match="whether there is one is not known"):
         _fit(rows, list("abbb"), None, {"a": W, "b": L})
+
+
+@pytest.mark.parametrize(
+    "windows, causes, entry, most",
+    [
+        # a cause not known: its chance holds those of the known causes
+        (
+            [[5, 7]] * 5 + [[3, 5], [1, 3]],
+            ["b", "a", None, None, None, "a", None],
+            None,
+            10.32,
+        ),
+        # late entries: each chance is divided by that of getting there
+        (
+            [[8, 11]] * 3 + [[11, 13], [8, 11], [11, 13], [11, 13]],
+            list("aaaaaba"),
+            [7.2, 0, 7.2, 5.5, 4, 5.5, 9.9],
+            6.690,
+        ),
+    ],
+)
+def test_no_such_limit_for_other_data(windows, causes, entry, most):
+    """The fit is higher than the shares of the windows would allow."""
+    with ignoring_warnings():
+        model = ParametricCompetingRisks.fit(
+            np.array(windows, dtype=float), causes, c=[2] * 7, tl=entry
+        )
+    assert model.maximum == "not proven"
+    assert model.neg_ll() < most - 0.1
+
+
+def test_a_family_that_need_not_gather_is_not_covered():
+    """A Gamma gives a chance to the ages before 1, and Theorem 25 asks for
+    a location and a slope there."""
+    rows, c = [[1, 3], [1, 3], [3, 3]], [2, 2, 1]
+    assert _together(rows, c, ["a", "b", None], [W, W]) == "none"
+    assert _together(rows, c, ["a", "b", None], [W, G]) is None

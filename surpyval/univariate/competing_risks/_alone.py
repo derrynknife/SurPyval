@@ -61,6 +61,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.competing_risks.labels import label_mask
+from surpyval.utils import is_missing_event
 from surpyval.utils.aliases import own_name
 
 #: Families of one parameter, a rate, with all of the support open to it.
@@ -283,14 +284,20 @@ def at_a_limit(
     c: npt.NDArray,
     n: npt.NDArray,
     e: npt.NDArray,
+    entry: npt.NDArray,
+    start: float,
     neg_ll: float,
 ) -> bool:
     """Whether a fit with ``neg_ll`` has come to the most that there is for
-    these windows, which no laws reach: every unit was found failed, in
-    windows that are the same or apart."""
+    these windows, which no laws reach: every unit was found failed, of a
+    known cause, in windows that are the same or apart, and none entered
+    after the ``start``. (The chances of the windows, each with its cause,
+    then have a sum below 1.)"""
     c, n = np.asarray(c), np.asarray(n, dtype=float)
     low, high = _ends(x)
     if not np.all((c == 2) & np.isfinite(high)):
+        return False
+    if np.any(np.asarray(entry) > start) or any(map(is_missing_event, e)):
         return False
     windows = np.unique(np.column_stack([low, high]), axis=0)
     if np.any(windows[1:, 0] < windows[:-1, 1]):

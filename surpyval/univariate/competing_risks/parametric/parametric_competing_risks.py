@@ -2947,11 +2947,12 @@ class ParametricCompetingRisks(
         doubts: dict = {}
         if init is None:
             init, doubts = joint.start(causes, dists, x, c, n, e, t)
+        begins = min(float(d.support[0]) for d in dists)
         found = searched(
             lambda: joint.fit(data, init),
             lambda fit: (
                 "unverified"
-                if at_a_limit(x, c, n, e, fit.neg_ll)
+                if at_a_limit(x, c, n, e, t[:, 0], begins, fit.neg_ll)
                 else fit.maximum
             ),
             doubts,
