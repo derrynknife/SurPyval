@@ -12,8 +12,6 @@ import surpyval as sp
 from surpyval.univariate.regression._measure_proof import (
     additive_hazards_gap,
     buckley_james_step,
-    check,
-    exists,
     gehan_gap,
     grouped_gap,
     level_gaps,
@@ -308,8 +306,7 @@ def test_what_a_model_says():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         models = _models()
-    proven = [k for k, m in models.items() if check(m).status == "proven"]
-    assert proven == [
+    roots = [
         "additive",
         "aalen",
         "groups",
@@ -318,13 +315,20 @@ def test_what_a_model_says():
         "quantiles",
     ]
     for name, model in models.items():
-        found, (known, why) = check(model), exists(model)
-        assert why
-        assert known is (True if name in proven else None)
-        if name in proven:
-            assert found.gap <= 1e-6
-        else:
-            assert found.status == "not known"
-        assert model.maximum in ("not applicable", "not proven")
-    with pytest.raises(ValueError, match="no proof is known"):
-        check(sp.CoxPH.fit([1.0, 2.0, 3.0, 4.0], [0.0, 1.0, 1.0, 0.0]))
+        found = model.maximum_check()
+        assert found.why
+        assert found.measure == "estimating equations"
+        if name in roots:
+            assert (found.status, model.maximum_exists) == ("root", True)
+        elif name != "buckley-james":
+            assert (found.status, model.maximum_exists) == ("not known", None)
+
+
+def test_what_a_buckley_james_fit_says():
+    for (x, z, c), status, exists in (
+        (NO_ROOT, "not a root", None),
+        (TWO_ROOTS, "root", True),
+    ):
+        model = sp.BuckleyJames.fit(x, np.array(z, dtype=float)[:, None], c=c)
+        assert model.maximum_check().status == status
+        assert model.maximum_exists is exists

@@ -19,6 +19,7 @@ from surpyval.univariate.nonparametric.plotting_positions import (
 )
 from surpyval.univariate.parametric.fitters import offset_step
 from surpyval.univariate.parametric.fitters.plot_proof import straightest
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     maximum_warnings_quiet,
@@ -178,24 +179,30 @@ def mpp_from_ecfd(
     return results
 
 
+#: What is known of a line by least squares through points at two ages or more
+_EXACT = MaximumCheck.proven(0.0, "a line by least squares is exact")
+
+
 def _best_offset(
     dist: Any, x: npt.NDArray, y: npt.NDArray, gamma: float, cap: float
-) -> "tuple[float, float | None]":
-    """The offset with the straightest plot, and the most that another's
-    correlation can be above its own: ``gamma``, or the better one that a
-    look over every offset meets (``plot_proof``). As it is, and ``None``,
-    where that is not settled, and where the plot is straighter the lower the
-    offset, which is said."""
+) -> "tuple[float, MaximumCheck | None]":
+    """The offset with the straightest plot, and what is proven of it:
+    ``gamma``, or the better one that a look over every offset meets
+    (``plot_proof``). Where the plot is straighter the lower the offset there
+    is none, which is said."""
     found = straightest(dist, x, y, gamma, cap)
-    if found is None or not found.exists:
-        if found is not None and found.exists is False:
-            _warn_no_best_offset(dist, gamma)
-        return gamma, None
-    if found.better is not None:
+    if found is not None and found.exists and found.better is not None:
         gamma = found.better
-        again = straightest(dist, x, y, gamma, cap)
-        return gamma, None if again is None else again.short_by
-    return gamma, found.short_by
+        found = straightest(dist, x, y, gamma, cap)
+    if found is None or found.exists is None:
+        return gamma, None
+    if found.exists is False:
+        _warn_no_best_offset(dist, gamma)
+        return gamma, MaximumCheck.none(found.reason)
+    if found.short_by is None:
+        return gamma, MaximumCheck.exists(found.reason)
+    why = "by a ceiling on the correlation over every offset"
+    return gamma, MaximumCheck.proven(found.short_by, why)
 
 
 def _warn_no_best_offset(dist: Any, gamma: float) -> None:
@@ -281,8 +288,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         )
         results["params"] = np.atleast_1d(results["params"])
         results.setdefault("gamma", 0.0)
-        # (a line by least squares: exact)
-        results["_plot_gap"] = 0.0
+        results["_proof"] = _EXACT
         cap = _offset_cap(x, c)
         if offset and not results["gamma"] < cap:
             # The regression intercept alone places the offset, and it
@@ -310,12 +316,11 @@ def mpp(model: "Parametric") -> dict[str, Any]:
             results = {
                 "params": np.atleast_1d(refit["params"]),
                 "gamma": gamma,
-                "_plot_gap": None,
             }
         return results
 
     x_, x_pp, y_pp = plotted_points(model)
-    gap: float | None = 0.0
+    proof: MaximumCheck | None = _EXACT
 
     with np.errstate(all="ignore"):
         shown = bool(offset) | np.isfinite(dist.mpp_x_transform(x_pp))
@@ -377,7 +382,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
             if np.isfinite(polish.fun) and polish.fun < res.fun:
                 u = float(polish.x)
         gamma = x_min - step * np.exp(-u)
-        gamma, gap = _best_offset(dist, x_pp, y_pp, float(gamma), x_min)
+        gamma, proof = _best_offset(dist, x_pp, y_pp, float(gamma), x_min)
         x_pp = x_pp - gamma
 
     x_pp = dist.mpp_x_transform(x_pp)
@@ -397,8 +402,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         results["gamma"] = 0.0
 
     results["params"] = params
-    # The most that another offset's correlation can be above the fit's (a
-    # line without one is exact); None where that is not proven
-    results["_plot_gap"] = gap
+    if proof is not None:
+        results["_proof"] = proof
 
     return results

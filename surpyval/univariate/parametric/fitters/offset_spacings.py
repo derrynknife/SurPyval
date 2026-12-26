@@ -506,23 +506,45 @@ def best_offset(
         return _search(_Offsets(dist, rows), params, most)
 
 
+def beats_the_limit(dist: Any, rows: Spacings, params: npt.ArrayLike) -> bool:
+    """Whether ``params``, the offset first, space the data better than any
+    limit law, which proves that there is a best answer: a quick test."""
+    if family_of(dist) not in _FAMILIES or not rows.ages.size:
+        return False
+    if _no_answer(rows) is not None:
+        return False
+    with np.errstate(all="ignore"):
+        over = _Offsets(dist, rows)
+        limit = over.best_at(1.0, over.start(1.0))
+        own = _own(over, np.asarray(params, dtype=float))
+    return limit is not None and own is not None and own[1] > limit[1]
+
+
+def _own(over: _Offsets, params: _Array) -> "tuple[float, float] | None":
+    """Where ``params`` are on the scale of the offsets, and their measure;
+    ``None`` where that has no digits."""
+    s = 1.0 / (over.middle - params[0])
+    e = (over.end - params[0]) * s
+    alpha, beta = over.to(params[1:])
+    at = np.array([alpha - beta * np.log(s), beta * s])
+    if not (np.all(np.isfinite(at)) and 0 < e < 1 and at[1] > 0):
+        return None
+    return float(e), over.above(over.piece(e, e), np.r_[at, 0.0])[0]
+
+
 def _search(over: _Offsets, params: Any, most: int) -> Verdict:
     not_known = Verdict(None, "the ceiling over the offsets did not settle it")
     nodes = [1.0, 0.8, 0.6, 0.4, 0.25, 0.1, 1e-2, 1e-4, 1e-8]
     nodes += [1e-16, 1e-32, 1e-64, 1e-128, 1e-256]
     own = None
     if params is not None:
-        params = np.asarray(params, dtype=float)
-        s = 1.0 / (over.middle - params[0])
-        e = (over.end - params[0]) * s
-        alpha, beta = over.to(params[1:])
-        at = np.array([alpha - beta * np.log(s), beta * s])
-        if np.all(np.isfinite(at)) and 0 < e < 1 and at[1] > 0:
-            own = over.above(over.piece(e, e), np.r_[at, 0.0])[0]
+        found = _own(over, np.asarray(params, dtype=float))
+        if found is not None:
+            e, own = found
             # (beside the limit law it would only make a piece too short to
             # tell from it)
             if e < 0.999:
-                nodes = sorted({*nodes, float(e)}, reverse=True)
+                nodes = sorted({*nodes, e}, reverse=True)
     best_at: dict = {}
     last = over.start(1.0)
     for e in nodes:

@@ -150,7 +150,7 @@ def test_a_fit_is_proven(name):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             model = dist.fit(x, how="MSE")
-        assert model._squares_gap <= 1e-6
+        assert model._proof.gap <= 1e-6
 
 
 @pytest.mark.parametrize("name", ["Exponential", "Rayleigh"])
@@ -235,13 +235,29 @@ def test_a_unit_withdrawn_first_can_leave_no_best_member():
     assert best_exists(sp.Weibull, x, p, here) == (True, "")
 
 
+@pytest.mark.parametrize("name", FAMILIES)
+def test_one_point_above_0_is_fitted_only_by_a_step(name):
+    # Withdrawn at 1, failed at 2: a step at 2 has no error, a member some
+    dist, x, p = getattr(sp, name), np.array([1.0, 2.0]), [0.0, 0.632121]
+    exists, law = best_exists(dist, x, p)
+    assert exists is False
+    assert "all of its mass at 2" in law
+    y = np.log(x) if name in LOGS else x
+    values = []
+    for b in (2.0, 4.0, 8.0, 16.0):
+        # z at the last age such that the chance there is p
+        z = np.linspace(-5, 5, 200_001)
+        z = z[np.argmin(np.abs(CHANCE[name](z) - p[1]))]
+        values.append(_squares(name, x, p, _params(name, y[1] - z / b, b)))
+    assert values == sorted(values, reverse=True)
+    assert values[-1] > 0 or name == "GumbelLEV"
+
+
 def test_what_it_is_not_known_for():
     x, p = _points(5)
     assert least_squares_ceiling(sp.Gamma, x, p, [1.0, 1.0]) is None
     assert best_exists(sp.ExpoWeibull, x, p)[0] is None
     # Chances that fall are no plotted points
     assert best_exists(sp.Weibull, [1.0, 2.0, 3.0], [0.5, 0.4, 0.6])[0] is None
-    assert sp.Gamma.fit([1, 2, 5, 9], how="MSE")._squares_gap is None
-    assert sp.Weibull.fit([4, 5, 7], how="MSE", offset=True)._squares_gap is (
-        None
-    )
+    assert sp.Gamma.fit([1, 2, 5, 9], how="MSE")._proof is None
+    assert sp.Weibull.fit([4, 5, 7], how="MSE", offset=True)._proof is None

@@ -1,49 +1,34 @@
 """What is proven of a one-sample fit by ``how="MPS"``, ``"MSE"``, ``"MPP"``
-or ``"MOM"``, asked of the fitted model: whether its measure has a best answer
-at all, and whether the fit is it.
+or ``"MOM"``, for ``model.maximum_exists`` and ``model.maximum_check()``
+(``utils.maximum_check``, whose table names these functions).
 
 The arguments are in ``fitters.spacings_proof``, ``fitters.offset_spacings``,
 ``fitters.squares_proof``, ``fitters.plot_proof`` and
-``fitters.moments_proof``. This module only reads the model for them. The
-existence is quick; the check of a Weibull, LogNormal or LogLogistic with an
-offset by spacings takes about a second.
+``fitters.moments_proof``. This module only reads the model for them. What a
+fit proves as it is made is on the model already (``_proof``), and is not
+asked again.
+
+A gap is in the measure's own units: the log of the product of spacings, the
+sum of squares, the correlation of the plot (0 for a line, which is exact), and
+the squared distance between the moments.
 """
 
 from __future__ import annotations
 
-from typing import Any, NamedTuple
+from typing import Any
 
 import numpy as np
+
+from surpyval.utils.maximum_check import Existence, MaximumCheck
 
 from .fitters import (
     moments_proof,
     offset_spacings,
-    plot_proof,
     spacings_proof,
     squares_proof,
 )
 
 _NO_RULE = "SurPyval has no proof for this family and these options"
-_AT_FIT = "proven when the model was fitted"
-
-
-class Finding(NamedTuple):
-    """What is proven of a fit."""
-
-    #: ``"proven"`` (the fit is the best, to within ``gap``), ``"exists"``
-    #: (there is a best answer; whether the fit is it is not known),
-    #: ``"beaten"`` (``params`` are better, by ``by``), ``"none"`` (no answer
-    #: is the best) or ``"not known"``
-    status: str
-    #: Whether there is a best answer; ``None``, not known
-    maximum_exists: "bool | None"
-    #: In the measure's own units: the log of the product of spacings, the
-    #: sum of squares, the correlation of the plot (0 for a line, which is
-    #: exact), and the squared distance between the moments
-    gap: "float | None" = None
-    by: "float | None" = None
-    params: Any = None
-    why: str = ""
 
 
 def _held(model: Any) -> "dict[int, float] | None":
@@ -57,177 +42,224 @@ def _held(model: Any) -> "dict[int, float] | None":
     return _held_values(model)
 
 
-def _params(model: Any) -> list:
-    own = [float(p) for p in np.atleast_1d(model.params)]
-    return [float(model.gamma), *own] if model.offset else own
+def _said(known: "bool | None", why: str) -> MaximumCheck:
+    if known is None:
+        return MaximumCheck.not_known(why)
+    return MaximumCheck.exists(why) if known else MaximumCheck.none(why)
 
 
-def exists(model: Any) -> "tuple[bool | None, str]":
-    """Whether the measure of a fitted ``model`` has a best answer:
-    ``(True, why)``, ``(False, why)`` or ``(None, why)``, not known.
-
-    Examples
-    --------
-    >>> import surpyval as sp
-    >>> from surpyval.univariate.parametric._other_measures import exists
-    >>> x = [3, 5, 8, 13]
-    >>> [
-    ...     exists(sp.Weibull.fit(x, how=how))[0]
-    ...     for how in ("MPS", "MSE", "MPP", "MOM")
-    ... ]
-    [True, True, True, True]
-    """
-    found = check(model, slow=False)
-    return found.maximum_exists, found.why
+# -- spacings ----------------------------------------------------------------
 
 
-def check(model: Any, slow: bool = True) -> Finding:
-    """What is proven of a fitted ``model``; without ``slow`` only what
-    takes no longer than a small part of a fit.
+def _rows(model: Any) -> spacings_proof.Spacings:
+    data = model.data
+    return spacings_proof.spacings_of(data["x"], data["c"], data["n"])
+
+
+def _with_offset(model: Any) -> list:
+    return [float(model.gamma), *(float(p) for p in model.params)]
+
+
+def spacings_exist(model: Any) -> Existence:
+    """Whether a fit by spacings has a best answer.
 
     Examples
     --------
     >>> import surpyval as sp
-    >>> from surpyval.univariate.parametric._other_measures import check
-    >>> x = [11.0, 12.5, 14.0, 17.0, 21.0, 30.0]
-    >>> found = check(sp.Weibull.fit(x, how="MPS", offset=True))
-    >>> found.status, found.gap < 1e-6
-    ('proven', True)
+    >>> from surpyval.univariate.parametric._other_measures import (
+    ...     spacings_exist,
+    ... )
+    >>> spacings_exist(sp.Gamma.fit([3, 5, 8, 13], how="MPS")).exists
+    True
     """
-    if model.method == "MPS":
-        return _spacings(model, slow)
-    if model.method == "MSE":
-        return _squares(model)
-    if model.method == "MPP":
-        return _plot(model)
-    if model.method == "MOM":
-        return _moments(model)
-    raise ValueError(f"no measure of its own is known for {model.method!r}")
-
-
-def _said(known: "bool | None", why: str) -> Finding:
-    status = {True: "exists", False: "none", None: "not known"}[known]
-    return Finding(status, known, why=why)
-
-
-def _spacings(model: Any, slow: bool) -> Finding:
-    gap = getattr(model, "_spacings_gap", None)
-    if gap is not None:
-        return Finding("proven", True, gap=gap, why=_AT_FIT)
     held = _held(model)
     if held is None:
-        return _said(None, "the model does not say what was held fixed")
-    data = model.data
-    rows = spacings_proof.spacings_of(data["x"], data["c"], data["n"])
-    window = (model.tl, model.tr)
+        return Existence(None, "the model does not say what was held fixed")
+    rows, window = _rows(model), (model.tl, model.tr)
     offset = bool(model.offset)
     known, why = spacings_proof.best_exists(
         model.dist, rows, offset, held, window
     )
     if known is False:
-        why = f"the product keeps rising towards {why}"
-    if slow and known is None and not offset:
+        return Existence(False, f"the product keeps rising towards {why}")
+    if known is None and _free_offset(model, held):
+        if offset_spacings.beats_the_limit(
+            model.dist, rows, _with_offset(model)
+        ):
+            return Existence(
+                True,
+                "the fit spaces the data better than any law that the "
+                "family tends to",
+            )
+    return Existence(known, why)
+
+
+def _free_offset(model: Any, held: dict) -> bool:
+    window = np.isfinite([model.tl, model.tr])
+    return bool(model.offset) and not held and not np.any(window)
+
+
+def check_spacings(model: Any) -> MaximumCheck:
+    """The slower proof of a fit by spacings: a ceiling over every offset,
+    about a second.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> x = [11.0, 12.5, 14.0, 17.0, 21.0, 30.0]
+    >>> model = sp.Weibull.fit(x, how="MPS", offset=True)
+    >>> model.maximum_exists, model.maximum_check().status
+    (True, 'proven')
+    """
+    known = spacings_exist(model)
+    held = _held(model)
+    if held is None or known.exists is False:
+        return _said(*known)
+    rows = _rows(model)
+    if not model.offset:
         proof = spacings_proof.prove_in_window(
-            model.dist, rows, model.params, window, held
+            model.dist, rows, model.params, (model.tl, model.tr), held
         )
         if proof is not None and proof.holds and not proof.moved:
-            return Finding(
-                "proven", True, gap=proof.short_by, why="it is concave"
+            return MaximumCheck.proven(
+                float(proof.short_by or 0.0), "it is concave"
             )
-    free = offset and not held and not np.any(np.isfinite(window))
-    if known is not None or not (free and slow):
-        return _said(known, why)
-    params = _params(model)
+        return _said(*known)
+    if not _free_offset(model, held):
+        return _said(*known)
+    params = _with_offset(model)
     found = offset_spacings.best_offset(model.dist, rows, params)
     if found is None:
-        return _said(None, _NO_RULE)
+        return _said(*known)
     if found.short_by is None:
         return _said(found.exists, found.reason)
     if found.better is not None:
-        return Finding(
-            "beaten",
-            found.exists,
-            by=found.short_by,
-            params=found.better,
-            why="another offset spaces the data more evenly",
-        )
-    return Finding(
-        "proven",
-        found.exists,
-        gap=found.short_by,
-        why="by a ceiling over every offset",
+        by = _spaced(model, found.better) - _spaced(model, params)
+        if by > 0:
+            return MaximumCheck.beaten(
+                found.better, by, "another offset spaces the data better"
+            )
+    return MaximumCheck.proven(
+        found.short_by, "by a ceiling over every offset", exists=found.exists
     )
 
 
-def _squares(model: Any) -> Finding:
+def _spaced(model: Any, params: Any) -> float:
+    """The log of the product of spacings, with the offset first."""
+    data = model.data
+    value = model.dist.neg_mean_D(
+        data["x"] - params[0],
+        data["c"],
+        data["n"],
+        -np.inf,
+        np.inf,
+        *params[1:],
+    )
+    return -float(value) * float(np.sum(data["n"]))
+
+
+# -- least squares -----------------------------------------------------------
+
+
+def _points(model: Any) -> tuple:
     from .fitters.mse import plotted_points
 
-    gap = getattr(model, "_squares_gap", None)
-    if gap is not None:
-        return Finding("proven", True, gap=gap, why=_AT_FIT)
+    data = model.data
+    return plotted_points(data["x"], data["c"], data["n"], data["t"])
+
+
+def _squares(model: Any, points: tuple, params: Any) -> float:
+    x, p = points
+    return float(np.sum((model.dist.ff(x, *params) - p) ** 2))
+
+
+def squares_exist(model: Any) -> Existence:
+    """Whether a least-squares fit has a best answer.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric._other_measures import (
+    ...     squares_exist,
+    ... )
+    >>> squares_exist(sp.Gamma.fit([3, 5, 8, 13], how="MSE")).exists
+    True
+    """
     held = _held(model)
     if held is None or held or model.offset:
-        return _said(None, _NO_RULE)
-    data = model.data
-    x, p = plotted_points(data["x"], data["c"], data["n"], data["t"])
-    reached = float(np.sum((model.dist.ff(x, *model.params) - p) ** 2))
-    known, why = squares_proof.best_exists(model.dist, x, p, reached)
-    if known is False:
-        return _said(False, f"the squares keep falling towards {why}")
-    if x.size:
-        found = squares_proof.least_squares_ceiling(
-            model.dist, x, p, model.params
-        )
-        if found is not None and found.short_by is not None:
-            if found.better is None:
-                return Finding("proven", known, gap=found.short_by, why=why)
-            return Finding(
-                "beaten",
-                known,
-                by=found.short_by,
-                params=found.better,
-                why="another member is nearer the points",
-            )
-    return _said(known, why)
-
-
-def _plot(model: Any) -> Finding:
-    from .fitters.mpp import _offset_cap, plotted_points
-
-    gap = getattr(model, "_plot_gap", None)
-    if gap is not None:
-        why = _AT_FIT if model.offset else "a line by least squares is exact"
-        return Finding("proven", True, gap=gap, why=why)
-    if hasattr(model.dist, "mpp"):
-        return _said(
-            None,
-            "the best line crosses 0 after the first failure, and the offset "
-            "is held just before that: the nearer the better",
-        )
-    if "heuristic" not in (getattr(model, "fitting_info", None) or {}):
-        return _said(None, "the model does not say how it was plotted")
-    data = model.data
-    _, x, y = plotted_points(model)
-    found = plot_proof.straightest(
-        model.dist, x, y, float(model.gamma), _offset_cap(data["x"], data["c"])
+        return Existence(None, _NO_RULE)
+    points = _points(model)
+    known, why = squares_proof.best_exists(
+        model.dist, *points, _squares(model, points, model.params)
     )
-    if found is None:
-        return _said(None, _NO_RULE)
-    return _said(found.exists, found.reason)
+    if known is False:
+        why = f"the squares keep falling towards a law with {why}"
+    return Existence(known, why)
 
 
-def _moments(model: Any) -> Finding:
+def check_squares(model: Any) -> MaximumCheck:
+    """The proof of a least-squares fit to more points than are looked at as
+    it is made."""
+    known = squares_exist(model)
+    held = _held(model)
+    if known.exists is False or held is None or held or model.offset:
+        return _said(*known)
+    points = _points(model)
+    found = squares_proof.least_squares_ceiling(
+        model.dist, *points, model.params
+    )
+    if found is None or found.short_by is None:
+        return _said(*known)
+    if found.better is None:
+        return MaximumCheck.proven(
+            found.short_by,
+            known.why or "by a bound on every member of the family",
+            exists=known.exists,
+        )
+    by = _squares(model, points, model.params)
+    by -= _squares(model, points, found.better)
+    return MaximumCheck.beaten(
+        found.better, by, "another member is nearer the points"
+    )
+
+
+# -- moments -----------------------------------------------------------------
+
+
+def moments_exist(model: Any) -> Existence:
+    """Whether some member has the sample's moments.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric._other_measures import (
+    ...     moments_exist,
+    ... )
+    >>> moments_exist(sp.Weibull.fit([3, 5, 8, 13], how="MOM")).exists
+    True
+    """
+    if model.method == "MOM" and hasattr(model, "data"):
+        info = getattr(model, "fitting_info", None) or {}
+        if "fixed_idx" in info and not info["fixed_idx"]:
+            n = np.asarray(model.data["n"], dtype=int)
+            return Existence(
+                *moments_proof.solution_exists(
+                    model.dist,
+                    np.repeat(model.data["x"], n),
+                    bool(model.offset),
+                )
+            )
+    return Existence(None, _NO_RULE)
+
+
+def check_moments(model: Any) -> MaximumCheck:
+    """The proof of a fit by moments: how far its own are from the
+    sample's."""
     from .fitters.mom import _MATCHED
 
-    held = _held(model)
-    if held is None or held:
-        return _said(None, _NO_RULE)
-    x = np.repeat(model.data["x"], np.asarray(model.data["n"], dtype=int))
-    known, why = moments_proof.solution_exists(
-        model.dist, x, bool(model.offset)
-    )
+    known = moments_exist(model)
     res = getattr(model, "res", None)
     off = 0.0 if res is None else float(res.fun)
-    if known and off <= _MATCHED:
-        return Finding("proven", True, gap=off, why=why)
-    return _said(known, why)
+    if known.exists and off <= _MATCHED:
+        return MaximumCheck.proven(off, known.why)
+    return _said(*known)

@@ -46,9 +46,8 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.linalg import finite_lstsq
+from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import log_sum_exp_shortfall
-
-from ..parametric._other_measures import Finding
 
 _Array = npt.NDArray[np.float64]
 
@@ -412,121 +411,150 @@ def cox_aalen_gap(model: Any) -> "float | None":
     return grouped_gap(groups, pieces["U"], pieces["I"], Zm, events)
 
 
-def check(model: Any, slow: bool = True) -> Finding:
-    """What is proven of a fitted ``AdditiveHazards``, ``AalenAdditive``,
-    ``CoxAalen``, ``RankAFT``, ``QuantileRegression`` or ``BuckleyJames``;
-    without ``slow`` only whether there is a best answer.
+def _root(gap: "float | None", why: str) -> MaximumCheck:
+    """A root where the fit is within ``gap`` of the least of the loss that
+    the equations are the slope of; else only that there is one."""
+    if gap is None:
+        return MaximumCheck.exists(why)
+    return MaximumCheck.root(f"{why}; the fit is within {max(gap, 0.0):.2g}")
+
+
+def additive_hazards_exists(model: Any) -> Existence:
+    """Lin and Ying's equations always have a root."""
+    if getattr(model, "penalty", None) is not None:
+        return Existence(None, "the fit is penalised")
+    return Existence(
+        True,
+        "the equations are the slope of a parabola, with one lowest point",
+    )
+
+
+def check_additive_hazards(model: Any) -> MaximumCheck:
+    """A fitted ``AdditiveHazards``.
 
     Examples
     --------
-    >>> import numpy as np
-    >>> from surpyval import RankAFT
-    >>> from surpyval.univariate.regression._measure_proof import check
-    >>> rng = np.random.default_rng(0)
-    >>> Z = rng.normal(size=(30, 1))
-    >>> x = rng.weibull(2.0, 30) * np.exp(Z[:, 0])
-    >>> found = check(RankAFT.fit(x, Z))
-    >>> found.status, found.gap < 1e-9
-    ('proven', True)
+    >>> from surpyval import AdditiveHazards
+    >>> Z = [[0.0], [1.0], [0.0], [1.0]]
+    >>> AdditiveHazards.fit([1.0, 2.0, 3.0, 4.0], Z).maximum_check().status
+    'root'
     """
-    reader = _READERS.get(type(model).__name__)
-    if reader is None:
-        raise ValueError(f"no proof is known for a {type(model).__name__}")
-    return reader(model, slow)
+    known = additive_hazards_exists(model)
+    if not known.exists:
+        return MaximumCheck.not_known(known.why)
+    return _root(additive_hazards_gap(model), known.why)
 
 
-def exists(model: Any) -> "tuple[bool | None, str]":
-    """Whether the measure of a fitted ``model`` has a best answer, with
-    why."""
-    found = check(model, slow=False)
-    return found.maximum_exists, found.why
-
-
-def _not_known(why: str) -> Finding:
-    return Finding("not known", None, why=why)
-
-
-def _within(gap: "float | None", why: str) -> Finding:
-    """Proven where the fit is within ``gap``, else that there is one."""
-    if gap is None:
-        return Finding("exists", True, why=why)
-    return Finding("proven", True, gap=max(gap, 0.0), why=why)
-
-
-def _additive_hazards(model: Any, slow: bool) -> Finding:
-    if getattr(model, "penalty", None) is not None:
-        return _not_known("the fit is penalised")
-    return _within(
-        additive_hazards_gap(model),
-        "Lin and Ying's loss is a parabola, with one lowest point",
+def aalen_exists(model: Any) -> Existence:
+    """Aalen's estimate is a formula."""
+    return Existence(
+        True, "a least-squares fit at each event time, with one answer each"
     )
 
 
-def _aalen(model: Any, slow: bool) -> Finding:
-    return _within(
-        0.0,
-        "a least squares fit at each event time, one answer each: an exact "
-        "formula",
-    )
+def check_aalen(model: Any) -> MaximumCheck:
+    """A fitted ``AalenAdditive``: the formula is its own proof."""
+    return MaximumCheck.root(aalen_exists(model).why)
 
 
-def _rank_aft(model: Any, slow: bool) -> Finding:
+def rank_aft_exists(model: Any) -> Existence:
+    """Whether a fitted ``RankAFT``'s equations have a root: data on which
+    the Gehan loss has no lowest point are refused."""
     if model.rank_weights != "gehan":
-        return _not_known(
-            "the log-rank equations have no measure behind them: the fit is "
-            "a root, and it is not known to be the only one"
+        return Existence(
+            None,
+            "the log-rank equations have no loss behind them: the fit is "
+            "where the search settled, and other roots are not ruled out",
         )
-    why = "the smoothed Gehan loss is convex, with one lowest point"
-    if not slow or model._data is None:
-        return Finding("exists", True, why=why)
-    found = rank_aft_gap(model)
-    return _within(None if found is None else found.above, why)
-
-
-def _cox_aalen(model: Any, slow: bool) -> Finding:
-    gap = cox_aalen_gap(model) if model._fit_data is not None else None
-    if gap is not None:
-        return _within(gap, "a Cox model stratified by the additive groups")
-    return _not_known(
-        "with additive covariates that are not groups the equations have no "
-        "measure behind them: the fit is a root, and there can be others"
+    return Existence(
+        True, "the smoothed Gehan loss is convex, with one lowest point"
     )
 
 
-def _quantiles(model: Any, slow: bool) -> Finding:
-    why = "a linear programme at each level, given the levels below it"
-    if not slow or model._data is None:
-        return Finding("exists", True, why=why)
+def check_rank_aft(model: Any) -> MaximumCheck:
+    """A fitted ``RankAFT``."""
+    known = rank_aft_exists(model)
+    if not known.exists or model._data is None:
+        return MaximumCheck.not_known(known.why)
+    found = rank_aft_gap(model)
+    return _root(None if found is None else found.above, known.why)
+
+
+def check_cox_aalen(model: Any) -> MaximumCheck:
+    """A fitted ``CoxAalen``."""
+    gap = None
+    if model._fit_data is not None and not np.size(model._ran_off):
+        gap = cox_aalen_gap(model)
+    if gap is not None:
+        return _root(
+            gap,
+            "the equations are the slope of a Cox model's partial likelihood, "
+            "stratified by the additive groups",
+        )
+    return MaximumCheck.not_known(
+        "not proven with additive covariates that are more than groups: the "
+        "equations have no loss behind them, and can have several roots"
+    )
+
+
+def cox_aalen_exists(model: Any) -> Existence:
+    """Whether a fitted ``CoxAalen``'s equations have a root."""
+    found = check_cox_aalen(model)
+    return Existence(found.maximum_exists, found.why)
+
+
+def quantiles_exist(model: Any) -> Existence:
+    """Each level that a ``QuantileRegression`` has is the best answer of a
+    linear programme: the process stops where one has none."""
+    return Existence(
+        True, "a linear programme at each level, given the levels below it"
+    )
+
+
+def check_quantiles(model: Any) -> MaximumCheck:
+    """A fitted ``QuantileRegression``, by the dual of each level."""
+    why = quantiles_exist(model).why
+    if model._data is None:
+        return MaximumCheck.exists(why)
     levels = level_gaps(model)
     gaps = [v.above for v in levels if v.above is not None]
     others = sum(not v.only for v in levels)
     if others:
-        why += f"; at {others} of {len(levels)} others can be as good"
-    return _within(max(gaps) if len(gaps) == len(levels) else None, why)
+        why += f"; at {others} of {len(levels)} levels others can be as good"
+    return _root(max(gaps) if len(gaps) == len(levels) else None, why)
 
 
-def _buckley_james(model: Any, slow: bool) -> Finding:
+#: How far a fit can be from a root, in the largest change of a linear
+#: predictor between two units, and be said to be at it: the fit's own
+#: tolerance, on a step, is 1e-5
+_AT_A_ROOT = 1e-3
+
+
+def check_buckley_james(model: Any) -> MaximumCheck:
+    """A fitted ``BuckleyJames``."""
     if model._data is None:
-        return _not_known("the model does not carry the data of its fit")
-    root = root_beside(model)
-    if root.there:
-        return _not_known(
-            "no measure is behind the equations: the fit is at a root, to "
-            f"within {root.away:.2g} of a linear predictor, and there can be "
-            "others"
+        return MaximumCheck.not_known(
+            "the model does not carry the data of its fit"
         )
-    return _not_known(
-        "no measure is behind the equations, and the fit is not a root: a "
-        f"round moves a linear predictor by {root.away:.2g}. They need not "
-        "have one"
+    root = root_beside(model)
+    if root.there and root.away <= _AT_A_ROOT:
+        return MaximumCheck.root(
+            f"the exact root is within {root.away:.2g} of the fit, in a "
+            "linear predictor; the equations can have others"
+        )
+    if root.there:
+        return MaximumCheck.not_a_root(
+            f"the root beside the fit is {root.away:.2g} away, in a linear "
+            "predictor",
+            exists=True,
+        )
+    return MaximumCheck.not_a_root(
+        f"one more round moves a linear predictor by {root.away:.2g}: the "
+        "equations need not have a root"
     )
 
 
-_READERS = {
-    "AdditiveHazardsModel": _additive_hazards,
-    "AalenAdditiveModel": _aalen,
-    "CoxAalenModel": _cox_aalen,
-    "RankAFTModel": _rank_aft,
-    "QuantileRegressionModel": _quantiles,
-    "BuckleyJamesModel": _buckley_james,
-}
+def buckley_james_exists(model: Any) -> Existence:
+    """Whether a fitted ``BuckleyJames``'s equations have a root."""
+    found = check_buckley_james(model)
+    return Existence(found.maximum_exists, found.why)

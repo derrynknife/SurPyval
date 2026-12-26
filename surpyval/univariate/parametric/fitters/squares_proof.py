@@ -41,14 +41,16 @@ is so where the first age in the data is a failure's, and the ``p`` are not
 all the same.
 
 *Where units were withdrawn before the first failure* the first points are at
-0. Let :math:`x_a` be the last of them and :math:`x_j` the next age. A step
-later than :math:`x_j` has a point above 0 between, whose gain is of the first
-order in a :math:`\delta` that is at least that of :math:`x_a`; a step at a
-point at 0 is worse than the one at :math:`x_j`. That one is left: the gain is
-of the order of :math:`1 - G` a step up to the next age, and the loss of
-:math:`G^2` a step down to :math:`x_a`. For the GumbelLEV the first is always
-the larger, and there is a best answer. For the others it depends on the ages,
-and the fit has to beat the step.
+0. If they all are but the last, the step at the last has no error at all, no
+member is as good, and there is *no best answer*. Otherwise let :math:`x_a` be
+the last of them and :math:`x_j` the next age. A step later than :math:`x_j`
+has a point above 0 between, whose gain is of the first order in a
+:math:`\delta` that is at least that of :math:`x_a`; a step at a point at 0 is
+worse than the one at :math:`x_j`. That one is left: the gain is of the order
+of :math:`1 - G` a step up to the next age, and the loss of :math:`G^2` a step
+down to :math:`x_a`. For the GumbelLEV the first is always the larger, and
+there is a best answer. For the others it depends on the ages, and the fit has
+to beat the step.
 
 *A Gamma* has the same limits and no others. With its shape between two
 numbers above 0 its scale has a limit, and the law tends to a member, or to
@@ -214,9 +216,12 @@ def best_exists(
             False,
             f"the same chance of failure, {share[0]:.3g}, at every age",
         )
-    if share[0] > 0 or line.law is laws.LARGEST:
-        return True, ""
     k = int(np.argmax(share > 0))
+    if k == share.size - 1:
+        at = np.exp(points.y[k]) if line.logs else points.y[k]
+        return False, f"all of its mass at {at:g}, which fits every point"
+    if k == 0 or line.law is laws.LARGEST:
+        return True, ""
     after = points.weight[k + 1 :] @ (1.0 - share[k + 1 :]) ** 2
     step = float(points.rest + after)
     if reached < step - PROVEN_SHARE * step:

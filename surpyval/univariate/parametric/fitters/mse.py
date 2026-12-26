@@ -16,6 +16,7 @@ from surpyval.univariate.nonparametric.fleming_harrington import (
 )
 from surpyval.univariate.nonparametric.turnbull import turnbull
 from surpyval.utils import xcnt_to_xrd
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     quiet_maximum_warnings,
@@ -238,7 +239,9 @@ def mse(model: "Parametric") -> Any:
     res, gap = _prove(model, np.asarray(x), np.asarray(F), res, args)
     if gap is not None:
         results = results_of(res, inv_trans(const(res.x)), offset)
-        results["_squares_gap"] = gap
+        results["_proof"] = MaximumCheck.proven(
+            gap, "by a bound on every member of the family"
+        )
         return results
 
     # From a lower valley, if a look over the family finds one
@@ -269,8 +272,4 @@ def mse(model: "Parametric") -> Any:
     if limit is not None and not beats_limit(res):
         _warn_of_limit(model, params, limit, float(res.fun))
 
-    results = results_of(res, params, offset)
-    # The most that the sum of squares can be above the least of any member;
-    # None where that is not proven
-    results["_squares_gap"] = None
-    return results
+    return results_of(res, params, offset)

@@ -9,6 +9,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian
 
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
     warn_no_maximum,
@@ -579,7 +580,12 @@ def mps(model: "Parametric") -> Any:
         )
 
     results = results_of(res, params, offset)
-    # The most that the log of the product of spacings can be above the
-    # fit's, whatever the parameters; None where that is not proven
-    results["_spacings_gap"] = gap
+    if gap is not None:
+        results["_proof"] = MaximumCheck.proven(
+            gap, "the product of spacings is concave, with one highest point"
+        )
+    elif none is not None:
+        results["_proof"] = MaximumCheck.none(
+            f"it keeps rising towards {none}"
+        )
     return results

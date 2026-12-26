@@ -116,7 +116,7 @@ def test_a_proven_fit_is_not_beaten_by_a_separate_search(name):
         dist, x, c = _sample(name, CONCAVE[name], 200 + seed)
         model, said = _quietly(lambda: dist.fit(x, c=c, how="MPS"))
         assert said == []
-        assert model._spacings_gap <= 1e-6
+        assert model._proof.gap <= 1e-6
         top = _measure(dist, x, c, model.params)
         low = np.array([b[0] == 0 for b in dist.bounds])
 
@@ -133,7 +133,7 @@ def test_a_proven_fit_is_not_beaten_by_a_separate_search(name):
         for _ in range(6):
             start = at + rng.normal(0, 1.5, at.size)
             found = minimize(fun, start, method="Nelder-Mead")
-            assert -found.fun <= top + model._spacings_gap + 1e-9
+            assert -found.fun <= top + model._proof.gap + 1e-9
 
 
 @pytest.mark.parametrize("name", CONCAVE)
@@ -147,16 +147,16 @@ def test_a_fixed_parameter_keeps_the_proof():
     x = [3.0, 5.0, 8.0, 13.0, 21.0]
     for fixed in ({"alpha": 9.0}, {"beta": 2.0}):
         model = sp.Weibull.fit(x, how="MPS", fixed=fixed)
-        assert model._spacings_gap <= 1e-6
+        assert model._proof.gap <= 1e-6
     model = sp.Normal.fit(x, how="MPS", fixed={"mu": 9.0})
-    assert model._spacings_gap <= 1e-6
+    assert model._proof.gap <= 1e-6
 
 
 def test_what_is_not_known_to_be_concave_is_not_proven():
     x = [3.0, 5.0, 8.0, 13.0]
-    assert sp.Gamma.fit(x, how="MPS")._spacings_gap is None
+    assert sp.Gamma.fit(x, how="MPS")._proof is None
     assert best_exists(sp.Gamma, spacings_of(x, [0] * 4, [1] * 4))[0]
-    assert sp.Weibull.fit(x, how="MPS", tl=2.0)._spacings_gap is None
+    assert sp.Weibull.fit(x, how="MPS", tl=2.0)._proof is None
 
 
 @pytest.mark.parametrize(
@@ -169,7 +169,7 @@ def test_no_best_answer_is_said(name):
     model, said = _quietly(lambda: dist.fit(x, c=c, how="MPS"))
     assert len(said) == 1
     assert "No finite maximum" in said[0]
-    assert model._spacings_gap is None
+    assert model._proof is None
 
 
 def test_a_law_that_gathers_there_is_above_every_member():
@@ -197,7 +197,7 @@ def test_a_moved_law_is_proven(name):
             lambda: dist.fit(x, c=c, how="MPS", offset=True)
         )
         assert said == []
-        assert model._spacings_gap <= 1e-6
+        assert model._proof.gap <= 1e-6
         top = _measure(dist, x, c, model.params, model.gamma)
         first = np.min(x[c == 0])
         for gamma in np.linspace(first - 10, first, 60, endpoint=False):
@@ -214,7 +214,7 @@ def test_the_best_offset_can_be_the_age_of_a_unit_still_running():
     )
     assert said == []
     assert model.gamma == pytest.approx(1.2, abs=1e-9)
-    assert model._spacings_gap <= 1e-6
+    assert model._proof.gap <= 1e-6
 
 
 # -- a Weibull, LogNormal or LogLogistic with an offset ----------------------
@@ -393,7 +393,7 @@ def test_other_fits_are_not_known():
 def test_a_uniform_has_a_formula():
     x = np.array([2.0, 3.0, 3.0, 7.0, 12.0])
     model = sp.Uniform.fit(x, how="MPS")
-    assert model._spacings_gap <= 1e-6
+    assert model._proof.gap <= 1e-6
     # A range of 10, and five failures
     assert model.params == pytest.approx([2.0 - 2.5, 12.0 + 2.5], rel=1e-3)
     zeros = np.zeros(5, dtype=int)
