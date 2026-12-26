@@ -93,13 +93,16 @@ from surpyval.univariate.regression._aliasing import (
     collect_aliased,
     dataframe_covariates,
 )
-from surpyval.utils.aliases import is_own
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     UNPROVEN,
+    NoFiniteMaximumError,
     estimates_only_active,
     reached,
+    reason_of,
+    warn_as_of_ours,
     warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -182,6 +185,12 @@ _ONLY_A_LIMIT = (
     "Every unit entered late: a Weibull's likelihood can then be highest only "
     "in the limit of a shape of 0, which is no Weibull."
 )
+
+
+def _middle(x: Any) -> float:
+    """The mean of the ages, or of the finite ends of those between two."""
+    ages = np.asarray(x, dtype=float)
+    return float(np.mean(ages[np.isfinite(ages)]))
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -876,6 +885,16 @@ class AdditiveHazardsFitter(
             return None
         return functools.partial(self._rate_absorbs, center)
 
+    def _say_of_ours(self, known: Exception) -> None:
+        """Warn of a fit by a user's own class of what is ``known`` of ours."""
+        said = "in this regression the likelihood has no maximum on this data"
+        warn_as_of_ours(
+            canonical_name(self.dist) or self.dist.name,
+            f"{said}: {reason_of(str(known))}",
+            self._repr_name(),
+            "model",
+        )
+
     def _prepared(
         self, prepare: Callable, init: Any, fixed: Any, given: tuple
     ) -> tuple:
@@ -886,10 +905,26 @@ class AdditiveHazardsFitter(
         search starts, can run off to a scale of 0 when the regression has a
         highest point. A start of the user's own, a parameter held and ages
         between two ends keep the refusal as it is. ``given`` are the ages,
-        covariates and windows."""
+        covariates and windows.
+
+        Data that a theorem about ours refuses are fitted by a user's own
+        class, with a warning."""
         x, Z, t = given
+        # (a level hazard and no coefficients: always a member)
+        level = np.zeros(2 + (np.shape(Z)[1] if np.ndim(Z) == 2 else 1))
+        level[:2] = _middle(x), 1.0
         try:
             return prepare(init=init)
+        except NoFiniteMaximumError as known:
+            if is_own(self) or init is not None or fixed:
+                raise
+            self._say_of_ours(known)
+            middle = _middle(x)
+            ages = SurpyvalData(
+                middle + 0.2 * (abs(middle) or 1.0) * np.arange(-1.0, 2.0)
+            )
+            start = self.dist._fit_from_surpyval_data(ages).params
+            return prepare(init=np.r_[start, level[2:]])
         except ValueError as error:
             if not (
                 "not finite at the initial" in str(error)
@@ -903,9 +938,6 @@ class AdditiveHazardsFitter(
             ):
                 raise
             refusal = f"{error} {_ONLY_A_LIMIT}"
-        # (a level hazard and no coefficients: always a member)
-        level = np.zeros(2 + (np.shape(Z)[1] if np.ndim(Z) == 2 else 1))
-        level[:2] = np.mean(np.asarray(x, dtype=float)), 1.0
         data, prep = prepare(init=level)
         looked = _other_shapes.rows_from(self, data, prep[6], prep[2])
         there = None
@@ -1395,7 +1427,8 @@ class AdditiveHazardsFitter(
         init, bounds, pmap, transform, inv_trans, const, fixed = prep[:7]
         centring = prep[7]
         bounded = False
-        if family_of(self.dist) == "Exponential_" and refusal_wanted():
+        rate = family_of(self.dist) == "Exponential_" and is_own(self)
+        if rate and refusal_wanted():
             Z_raw = np.asarray((centring.raw if centring else data).Z)
             names = sorted(pmap, key=pmap.__getitem__)
             cols = [j for j, name in enumerate(names) if name not in fixed]
@@ -1578,7 +1611,7 @@ class AdditiveHazardsFitter(
             # (one held by the barrier says so in its own words)
             self._say_short(data, params, free, center)
         lost = set(range(len(params))) - set(free)
-        if maximum == "not proven" and (
+        if (maximum == "not proven" and is_own(self)) and (
             find() is not None
             or rises_earlier(self, data, params, lost) is not None
         ):
