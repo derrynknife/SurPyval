@@ -462,8 +462,9 @@ For the Gaussian they are :math:`e^{a^2/2}`, 1 or :math:`\frac12`, :math:`e^{-a^
 
 **Truncation.** The mass of a window, a range for each series, divides the likelihood of its row. It is at most 1, so for
 :math:`S > 0` and no row ruled out :math:`\ell` still has no bound. And (a) holds where the ranges of every window share an interval of positive
-length: by the proof of (b) each mass then tends to that length, and it is above 0 and continuous before, so it is at least some number above 0
-everywhere, and the windows add at most a constant.
+length: by the proof of (b) each mass then tends to that length, and it is above 0 and continuous before, so from independence to that end it is at least
+some number above 0, and the windows add at most a constant there. For the other end of the Frank and the Gaussian of two series the same is asked with one
+series turned: :math:`[0, 0.3]` in both share an interval towards :math:`u = v` and nothing towards :math:`u + v = 1`.
 
 *Open:* (a) for a window whose ranges share no interval, as its mass falls too; and with any window, :math:`S < 0`, :math:`S = 0` and (c).
 
