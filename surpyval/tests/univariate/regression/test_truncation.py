@@ -11,8 +11,10 @@ the regression likelihoods to SurPyval's known-correct base implementation.
 
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
+from autograd import grad
 
 from surpyval import (
     ExponentialPH,
@@ -25,7 +27,7 @@ from surpyval import (
 )
 from surpyval.tests._helpers import weibull_ph_data
 from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
-from surpyval.univariate.regression._second_peak import in_logs
+from surpyval.univariate.regression._second_peak import higher_peak, in_logs
 from surpyval.univariate.regression.accelerated_life import Power
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 
@@ -454,6 +456,49 @@ def test_the_likelihood_in_logs_is_the_fits_where_it_has_its_digits(fitter):
         fitter.neg_ll(model.data, *params),
         rtol=1e-12,
     )
+
+
+# Windows of which some open at 0, and a shape under 1 (#2391)
+OPEN_X = [0.709, 1.947, 10.027, 1.399, 18.242, 0.584]
+OPEN_X += [7.079, 0.316, 9.138, 3.179, 2.684, 7.263]
+OPEN_Z = np.array([2.0, 2, 0, 2, 1, 2, 2, 2, 2, 0, 2, 1])[:, None]
+OPEN_TL = [0, 0, 0.163, 0, 1.605, 0, 0.468, 0, 4.997, 0, 0, 0]
+OPEN_TR = [8.885, np.inf, np.inf, np.inf, np.inf, 14.645]
+OPEN_TR += [7.531, np.inf, np.inf, 11.722, np.inf, 19.124]
+
+
+def test_issue_2391_the_best_fit_is_not_called_a_lower_peak():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = WeibullPH.fit(OPEN_X, OPEN_Z, tl=OPEN_TL, tr=OPEN_TR)
+    assert model.maximum == "not proven"
+    assert np.isclose(model.neg_ll(), 27.625417, atol=1e-6)
+    assert np.allclose(model.params, [22.693, 0.9986, 1.0772], atol=1e-3)
+
+
+@pytest.mark.parametrize("fitter", [WeibullPH, WeibullPO, AFT(Weibull)])
+@pytest.mark.parametrize("tl, tr", [(OPEN_TL, OPEN_TR), (0.0, np.inf)])
+def test_the_likelihood_in_logs_has_a_slope_where_a_window_opens_at_0(
+    fitter, tl, tr
+):
+    with quiet_maximum_warnings():
+        data = fitter.fit(OPEN_X, OPEN_Z, tl=tl, tr=tr).data
+    at = np.array([20.0, 0.8, 0.5])
+    slope = grad(lambda p: in_logs(fitter, data, *p))(at)
+    np.testing.assert_allclose(
+        slope, grad(lambda p: fitter.neg_ll(data, *p))(at), rtol=1e-9
+    )
+
+
+def test_no_higher_peak_is_named_where_the_slope_at_the_fit_is_lost():
+    # (a slope of 0 * inf at the fit itself, and a number everywhere else)
+    def fun(u):
+        return anp.sum((u - 1.0) ** 2) + 0.0 * anp.sqrt(anp.sum(u**2))
+
+    with np.errstate(all="ignore"):
+        assert np.isfinite(fun(np.zeros(2)))
+        assert not np.any(np.isfinite(grad(fun)(np.zeros(2))))
+    assert higher_peak(fun, np.zeros(2), np.eye(2), {1: 1.0}, (0,)) is None
 
 
 def test_refits_whose_estimates_alone_are_used_are_not_searched_again(
