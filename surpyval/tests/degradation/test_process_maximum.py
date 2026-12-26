@@ -437,3 +437,63 @@ def test_a_point_that_is_not_the_maximum_is_not_proven():
             dt, dy, delta, at, process_models._log_below
         )
         assert (gap is not None) == holds
+
+
+@pytest.mark.parametrize("kind", ["gamma", "wiener"])
+@pytest.mark.parametrize("q", [1, 2])
+def test_the_exact_derivatives(kind, q):
+    for seed, noise in enumerate((1.5, 0.5, 0.1)):
+        likelihood = _LIKELIHOODS[kind](*_drawn(kind, q, seed, noise=noise))
+        g = np.random.default_rng(seed).normal(scale=0.5, size=q)
+        h = 1e-5
+        slope, bend = [], []
+        for e in np.eye(q):
+            up, down = g + h * e, g - h * e
+            rise = likelihood.value(up)[0] - likelihood.value(down)[0]
+            slope.append(rise / (2 * h))
+            turn = likelihood.slope(up) - likelihood.slope(down)
+            bend.append(turn / (2 * h))
+        size = 1 + np.max(np.abs(bend))
+        np.testing.assert_allclose(
+            likelihood.slope(g), slope, atol=1e-6 * size
+        )
+        np.testing.assert_allclose(
+            likelihood.curvature(g), bend, atol=1e-6 * size
+        )
+
+
+def test_precise_readings_have_their_standard_errors():
+    # a noise of a thousandth and less: a shape in the millions, whose
+    # relative standard error is the root of 2 / n however large it is
+    rng = np.random.default_rng(1)
+    for noise in (1e-1, 1e-3, 1e-6):
+        dt = rng.choice([1.0, 2.0], 60)
+        Z = np.repeat([0.0, 1.0, 2.0], 20)
+        for stress in (None, Z[:, None]):
+            clock = dt if stress is None else dt * np.exp(0.3 * Z)
+            dy = clock * (1 + noise * rng.normal(size=60) / np.sqrt(clock))
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                model = GammaProcess.fit(
+                    **_paths(dt, dy, stress), threshold=1e3
+                )
+            # (at the mean stress, 1, whose clock is exp(0.3) times as fast)
+            right = noise**-2 * (1.0 if stress is None else np.exp(0.3))
+            assert model.alpha == pytest.approx(right, rel=0.6)
+            share = model.standard_errors()[:2] / [model.alpha, model.beta]
+            np.testing.assert_allclose(share, np.sqrt(2 / 60), rtol=0.02)
+
+
+def test_the_exact_covariance_is_that_of_the_likelihood():
+    dt, dy, s = _drawn("gamma", 2, 4)
+    Z = s * [3.0, 0.2] + [10.0, 5.0]
+    model = GammaProcess.fit(**_paths(dt, dy, Z), threshold=1e3)
+    scale = Z.std(axis=0)
+    s = (Z - Z.mean(axis=0)) / scale
+    at = np.r_[np.log([model.alpha, model.beta]), model.gamma * scale]
+    neg_ll = process_models._gamma_neg_ll(
+        dt, dy, np.zeros(len(dt), dtype=bool), 1.0, s
+    )
+    each = np.r_[model.alpha, model.beta, 1 / scale]
+    right = process_models._covariance_of(neg_ll, at, each)
+    np.testing.assert_allclose(model.covariance(), right, rtol=1e-3)

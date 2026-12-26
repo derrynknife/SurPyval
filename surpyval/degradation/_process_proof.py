@@ -135,7 +135,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import gammaln, psi
+from scipy.special import gammaln, polygamma, psi
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum_proof import (
@@ -197,6 +197,19 @@ def _rho_slope(k: Array) -> Array:
     few = k < 20.0
     near = np.maximum(k[few], np.finfo(float).tiny)
     out[few] = near * (psi(near) - np.log(near))
+    return out
+
+
+def _rho_bend(k: Array) -> Array:
+    """The second derivative of :func:`_rho` in ``log k``."""
+    k = np.asarray(k, dtype=float)
+    r = 1.0 / np.maximum(k, 20.0)
+    r2 = r * r
+    out = r * (1 / 12 - r2 * (1 / 40 - r2 * (5 / 252 - r2 * 7 / 240)))
+    few = k < 20.0
+    near = np.maximum(k[few], np.finfo(float).tiny)
+    first = near * (psi(near) - np.log(near))
+    out[few] = first + near * (near * polygamma(1, near) - 1.0)
     return out
 
 
@@ -338,6 +351,37 @@ class Gamma:
         kappa = self._best_K(log_p, D, 1e-13)
         _, r, _ = self._tangent(g, kappa, M)
         return np.exp(kappa[0]) * slope[0] + r[0]
+
+    def information(self, g: Array) -> "tuple[Array, Array, float]":
+        """The second derivative of ``N`` in ``(log K, g)`` at the best ``K``
+        for ``g``, the mean stress of the clock there (about that of the
+        increments) and ``K``."""
+        point = np.atleast_2d(g)
+        log_P, f, D, slope, _, _, M = self._entropy(point)
+        log_p = self._log_k(point, M)
+        kappa = self._best_K(log_p, D, 1e-13)
+        K, k = np.exp(kappa[0]), np.exp(kappa[:, None] + log_p)[0]
+        P, f = np.exp(log_P[0]), f[0]
+        mean = P @ self.s
+        a = self.s - mean
+        spread = (a.T * P) @ a
+        bend = _rho_bend(k) * self.count
+        first = _rho_slope(k) * self.count
+        b = self.s[self.at] - mean
+        H = np.empty((self.q + 1, self.q + 1))
+        H[0, 0] = K * D[0] + bend.sum()
+        H[0, 1:] = H[1:, 0] = K * slope[0] + bend @ b
+        H[1:, 1:] = (
+            K * ((a.T * (P * (f - P @ f))) @ a + spread)
+            + (b.T * bend) @ b
+            - first.sum() * spread
+        )
+        return H, mean, float(K)
+
+    def curvature(self, g: Array) -> Array:
+        """The second derivative in ``g`` of ``N`` at the best ``K``."""
+        H, _, _ = self.information(g)
+        return H[1:, 1:] - np.outer(H[1:, 0], H[0, 1:]) / H[0, 0]
 
     def _tangent(self, g: Array, kappa: Array, M: Array) -> tuple:
         """``sum rho`` at each ``(kappa, g)``, its slope in ``g``, and minus
@@ -534,6 +578,23 @@ class Wiener:
         _, u_slope, h, h_slope, _, _ = self._parts(np.atleast_2d(g))
         return u_slope[0] + self.n * h_slope[0] / np.expm1(h[0])
 
+    def curvature(self, g: Array) -> Array:
+        """The second derivative of ``Q`` in ``g``."""
+        z = (self.s @ np.asarray(g, dtype=float)).ravel()
+        _, _, h, h_slope, _, _ = self._parts(np.atleast_2d(g))
+
+        def spread(log_w: Array, s: Array) -> Array:
+            w = np.exp(log_w - log_w.max())
+            w = w / w.sum()
+            a = s - w @ s
+            return (a.T * w) @ a
+
+        of_A = spread((self.log_a - z)[self.moves], self.s[self.moves])
+        bend = of_A + spread(self.log_T + z, self.s)
+        down = np.expm1(h[0])
+        turn = np.outer(h_slope[0], h_slope[0]) * (1 + down) / down**2
+        return self.n * (of_A + bend / down - turn)
+
     def _below(self, at: Array, corners: Array) -> tuple:
         """What lies below ``u`` and ``h`` at each corner of each cell."""
         u, u_slope, h, h_slope, err_u, err_h = self._parts(at)
@@ -713,6 +774,30 @@ def descend(likelihood: Any, at: Array) -> Array:
     return best if ok else np.asarray(at, dtype=float)
 
 
+def settle(likelihood: Any, at: Array) -> "Array | None":
+    """The peak next to ``at``, by Newton's method: a point whose next step
+    is below a ten-thousandth of a standard error, where the log-likelihood
+    curves down every way. ``None`` where there is none so near. (By exact
+    derivatives, which precise readings need: differences of the
+    log-likelihood see nothing of a peak 1e-7 wide.)"""
+    at = np.asarray(at, dtype=float)
+    with np.errstate(all="ignore"):
+        for _ in range(30):
+            slope, H = likelihood.slope(at), likelihood.curvature(at)
+            try:
+                root = np.linalg.cholesky(H / likelihood.scale)
+            except np.linalg.LinAlgError:
+                return None
+            step = np.linalg.solve(H, slope)
+            size = float(np.linalg.norm(root.T @ step))
+            if not np.isfinite(size) or size > 1.0:
+                return None
+            at = at - step
+            if size < 1e-4:
+                return at
+    return None
+
+
 def prove(
     likelihood: Any, at: Array, most: int = _CELLS
 ) -> "tuple[Array, float | None]":
@@ -874,6 +959,18 @@ def gamma_exists(
     return settled, "" if settled else "the stresses of zero increments"
 
 
+def noise_free_exists(
+    dt: Array, dy: Array, exact: Callable[[], Exact]
+) -> "tuple[bool | None, str]":
+    """Whether the Wiener process without stress has a maximum, on
+    increments whose sum is above 0: as :func:`gamma_exists`."""
+    if not (np.all(dy > 0) and nearly_noise_free(dt, dy, None)):
+        return True, ""
+    if _noise_free(exact(), None, np.zeros(len(dy), dtype=bool), 1.0):
+        return False, "noise-free"
+    return None, "noise-free to rounding"
+
+
 def wiener_exists(
     dt: Array,
     dy: Array,
@@ -941,3 +1038,31 @@ def _stops(Z: Array, still: Array) -> "bool | None":
             return False
         equal = equal or mean == least
     return None if equal or q > 1 else True
+
+
+def gamma_covariance(
+    likelihood: Gamma, g: Array, middle: Array, scale: Array
+) -> "Array | None":
+    """The covariance of a gamma fit's ``(alpha, beta, gamma)`` divided by
+    ``(alpha, beta, 1)``, from exact second derivatives: ``g`` are the
+    coefficients of the stresses as the fit scales them, ``middle`` the mean
+    of those over the increments and ``scale`` what ``gamma`` is ``g`` over.
+    """
+    with np.errstate(all="ignore"):
+        H, mean, K = likelihood.information(g)
+        try:
+            inner = np.linalg.inv(H)
+        except np.linalg.LinAlgError:
+            return None
+    q = likelihood.q
+    # log alpha is log K less the log of the clock's sum, and log beta is log
+    # K, both but for a constant, and a part of its own with variance 1 / K
+    J = np.zeros((2 + q, 1 + q))
+    J[0, 0] = J[1, 0] = 1.0
+    J[0, 1:] = -(mean + middle)
+    J[2:, 1:] = np.diag(1.0 / np.asarray(scale, dtype=float))
+    out = J @ inner @ J.T
+    out[1, 1] += 1.0 / K
+    if not (np.all(np.isfinite(out)) and np.all(np.diag(out) > 0)):
+        return None
+    return out

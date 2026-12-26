@@ -260,7 +260,7 @@ def test_ordinary_gamma_process_fits_are_silent(Z):
 
 
 def test_the_wiener_process_still_refuses_noise_free_readings():
-    with pytest.raises(ValueError, match="sigma is 0"):
+    with pytest.raises(ValueError, match="noise-free"):
         WienerProcess.fit(_T, 0.5 * _T, _UNIT, threshold=100.0)
 
 

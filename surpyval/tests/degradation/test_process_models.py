@@ -274,7 +274,7 @@ def test_wiener_realistic_fit_quantiles_and_rul() -> None:
 
 
 def test_wiener_noise_free_is_refused() -> None:
-    with pytest.raises(ValueError, match="sigma is 0"):
+    with pytest.raises(ValueError, match="noise-free"):
         WienerProcess.fit([0, 1, 2, 3], [0, 1, 2, 3], [1, 1, 1, 1], 10.0)
     with pytest.raises(ValueError, match="sigma must be positive"):
         WienerProcessModel(1.0, 0.0, 10.0)
@@ -559,7 +559,11 @@ def test_564_noise_free_gamma_has_no_finite_maximum():
 def test_564_an_unverified_process_fit_says_so(fitter, monkeypatch):
     import surpyval.degradation._maximum as maximum_module
 
+    from surpyval.degradation import process_models as process_module
+
     x, y, i, Z = _stressed_gamma()
+    # (no peak next to the answer, and none by the checks)
+    monkeypatch.setattr(process_module, "settle", lambda *args: None)
     monkeypatch.setattr(
         maximum_module, "verify_or_polish", lambda f, r, n, **k: (r, False)
     )

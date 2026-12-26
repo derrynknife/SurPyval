@@ -117,11 +117,14 @@ from ._process_proof import (
     _eta,
     _rho,
     exact_increments,
+    gamma_covariance,
     gamma_exists,
     gamma_rate,
     lower_start,
     nearly_noise_free,
+    noise_free_exists,
     prove,
+    settle,
     wiener_exists,
 )
 from ._zero_proof import prove_zeros
@@ -408,6 +411,28 @@ def _covariance_of(
         return None
     J = np.diag(np.asarray(jac, dtype=float))
     return J @ cov_v @ J
+
+
+def _settled(
+    likelihood: Any,
+    g: npt.NDArray,
+    checked: Callable[[], tuple[npt.NDArray, str]],
+) -> tuple[npt.NDArray, str, float | None]:
+    """The stress coefficients that a search ended at, ``g``, taken to the
+    peak next to them, with the fit's ``maximum`` and ``maximum_gap``: proven
+    for a Wiener process with one stress, which is cheap enough for every
+    fit. Where there is no peak so near the answer is what ``checked`` makes
+    of it."""
+    peak = settle(likelihood, g)
+    if peak is None:
+        g, maximum = checked()
+        return g, maximum, None
+    if g.size == 1 and isinstance(likelihood, Wiener):
+        if not estimates_only_active():
+            at, gap = prove(likelihood, peak)
+            if gap is not None and gap <= PROVEN_WITHIN:
+                return at, reached(True, proven=True), gap
+    return peak, reached(True), None
 
 
 def _wiener_neg_ll(
@@ -3513,6 +3538,12 @@ class WienerProcess:
             sigma2 = np.mean((dy - mu * dt) ** 2 / dt)
             sigma = np.sqrt(sigma2)
             cls._check_drift(mu)
+            _refuse_no_maximum(
+                "Wiener process",
+                lambda: noise_free_exists(
+                    dt, dy, lambda: exact_increments(x, y, i)
+                ),
+            )
             cls._check_noise(sigma2, dy, dt)
             model = WienerProcessModel(
                 mu, sigma, threshold, y0=_fitted_y0(y0, x, y, i, mu)
@@ -3562,19 +3593,13 @@ class WienerProcess:
         cls._check_noise(sigma2, dy, dt * np.exp(s @ res.x))
         # The profile likelihood of the stress coefficients (mu and sigma
         # at their closed forms) is maximised where the full one is.
-        what, gap = "The Wiener process fit", None
-        g, maximum = verified_search(neg_profile, res, len(dy), what)
-        if (
-            g.size == 1
-            and maximum in PASSED_CHECKS
-            and not estimates_only_active()
-        ):
-            # one stress: cheap enough to prove at every fit
-            at, gap = prove(Wiener(dt, dy, s), g)
-            if gap is not None and gap <= PROVEN_WITHIN:
-                g, maximum = at, reached(True, proven=True)
-            else:
-                gap = None
+        g, maximum, gap = _settled(
+            Wiener(dt, dy, s),
+            res.x,
+            lambda: verified_search(
+                neg_profile, res, len(dy), "The Wiener process fit"
+            ),
+        )
         _, mu, sigma2 = profile(g)
         model = WienerProcessModel(
             mu,
@@ -3750,7 +3775,7 @@ class WienerProcess:
         # measurements and in ``dy - mu * dt`` does not count as noise.
         floor = 1e-20 * float(np.mean(dy**2 / dtau))
         if not sigma2 > floor:
-            raise NoFiniteMaximumError(
+            raise ValueError(
                 "the fitted diffusion sigma is 0: every increment is exactly "
                 "proportional to its time step (noise-free data), so the "
                 "degradation is a deterministic line reaching the threshold "
@@ -4264,7 +4289,18 @@ class GammaProcess:
             neg_ll = _gamma_neg_ll(dt, dy, zero, delta, None)
             cov = None
             if maximum != "no finite maximum":
-                cov = _gamma_covariance(neg_ll, alpha, beta)
+                cov = None
+                if not zero.any():
+                    cov = gamma_covariance(
+                        Gamma(dt, dy, None),
+                        np.zeros(0),
+                        np.zeros(0),
+                        np.zeros(0),
+                    )
+                if cov is None:
+                    cov = _gamma_covariance(neg_ll, alpha, beta)
+                else:
+                    cov = cov * np.outer([alpha, beta], [alpha, beta])
             return cls._model(
                 alpha,
                 beta,
@@ -4357,10 +4393,20 @@ class GammaProcess:
             cls._warn_noise_free(alpha, beta, " on the fitted stress clock")
             maximum = "no finite maximum"
         else:
-            v, maximum = verified_search(neg_ll, res, len(dt), cls._WHAT)
-            alpha = float(np.exp(v[0]))
-            beta = alpha * float((dt * np.exp(s @ v[1:])).sum()) / sum_dy
-            cov = _gamma_covariance(full_neg_ll, alpha, beta, v[1:], scale)
+            likelihood = Gamma(dt, dy, s)
+            g, maximum, _ = _settled(
+                likelihood,
+                v[1:],
+                lambda: cls._checked_stress(neg_ll, res, len(dt)),
+            )
+            tau = float((dt * np.exp(s @ g)).sum())
+            alpha = float(np.exp(likelihood.value(g)[1])) / tau
+            beta = alpha * tau / sum_dy
+            v = np.r_[np.log(alpha), g]
+            cov = gamma_covariance(likelihood, g, s.mean(axis=0), scale)
+            if cov is not None:
+                each = np.r_[alpha, beta, np.ones(g.size)]
+                cov = cov * np.outer(each, each)
         return cls._model(
             alpha,
             beta,
@@ -4377,6 +4423,15 @@ class GammaProcess:
             ),
             likelihood=(full_neg_ll, scale),
         )
+
+    @classmethod
+    def _checked_stress(
+        cls, neg_ll: Callable, res: Any, n: int
+    ) -> tuple[npt.NDArray, str]:
+        """The stress coefficients of the search's answer, and what
+        :func:`verified_search` says of it."""
+        v, maximum = verified_search(neg_ll, res, n, cls._WHAT)
+        return v[1:], maximum
 
     #: The subject of the warning that a fit did not reach a verified
     #: maximum.
