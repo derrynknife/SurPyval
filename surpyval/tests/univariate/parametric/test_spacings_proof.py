@@ -1,0 +1,390 @@
+"""The best product of spacings: whether there is one, and the proof that a
+fit is it (``fitters.spacings_proof`` and ``fitters.offset_spacings``).
+
+The made up rows are compared with the measure itself, the bounds behind the
+ceilings with random members, and the answers with a separate search that
+knows nothing of them. Seeds were fixed before the first run.
+"""
+
+import warnings
+
+import mpmath
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters import offset_spacings
+from surpyval.univariate.parametric.fitters.offset_spacings import best_offset
+from surpyval.univariate.parametric.fitters.spacings_proof import (
+    as_data,
+    best_exists,
+    pose,
+    prove_best,
+    spacings_of,
+)
+
+CONCAVE = {
+    "Weibull": (10.0, 2.0),
+    "LogNormal": (1.0, 0.5),
+    "LogLogistic": (10.0, 3.0),
+    "Normal": (20.0, 2.0),
+    "Logistic": (20.0, 2.0),
+    "Gumbel": (20.0, 2.0),
+    "GumbelLEV": (20.0, 2.0),
+    "BirnbaumSaunders": (0.5, 10.0),
+    "Exponential": (0.1,),
+    "Rayleigh": (3.0,),
+}
+WITH_OFFSET = {
+    "Weibull": (10.0, 1.5),
+    "LogNormal": (1.0, 0.7),
+    "LogLogistic": (10.0, 3.0),
+}
+
+
+def _sample(name, params, seed, censoring=(0, 0, 0, 1, -1), at_least=2):
+    """Ages, some tied, with flags, and two different failures or more."""
+    rng = np.random.default_rng(seed)
+    dist = getattr(sp, name)
+    while True:
+        n = int(rng.integers(3, 25))
+        x = dist.random(n, *params, random_state=rng)
+        x = np.maximum(np.round(x, int(rng.integers(0, 4))), 0.25)
+        c = rng.choice(censoring, n)
+        if np.unique(x[c == 0]).size >= at_least:
+            return dist, x, c
+
+
+def _measure(dist, x, c, params, gamma=0.0):
+    """The log of the product, as the fit's own objective has it."""
+    data = sp.SurpyvalData(x, c)
+    with np.errstate(all="ignore"):
+        value = dist.neg_mean_D(
+            data.x - gamma, data.c, data.n, -np.inf, np.inf, *params
+        )
+    return -float(value) * data.n.sum()
+
+
+def _quietly(fit):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fit()
+    return model, [str(w.message) for w in caught]
+
+
+# -- without an offset -------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", CONCAVE)
+def test_the_measure_is_the_likelihood_of_the_made_up_rows(name):
+    for seed in range(5):
+        dist, x, c = _sample(name, CONCAVE[name], 100 + seed)
+        rows = spacings_of(x, c, np.ones(x.size))
+        at = np.array(CONCAVE[name]) * 1.1
+        want = _measure(dist, x, c, at)
+        got = -float(dist._neg_ll_func(as_data(rows), *at, 0.0, 0.0, 1.0))
+        assert got == pytest.approx(want, rel=1e-10)
+        posed = pose(dist, rows, False, {})
+        s = posed.flat.down(posed.to(at))
+        assert posed.at(s)[0] == pytest.approx(want, rel=1e-10)
+        assert posed.back(posed.to(at)) == pytest.approx(at, rel=1e-12)
+
+
+@pytest.mark.parametrize("name", CONCAVE)
+def test_the_derivatives_are_those_of_the_measure(name):
+    dist, x, c = _sample(name, CONCAVE[name], 17)
+    posed = pose(dist, spacings_of(x, c, np.ones(x.size)), False, {})
+    s = posed.flat.down(posed.to(np.array(CONCAVE[name])))
+    _, grad, info = posed.at(s)
+    for i in range(s.size):
+        h = 1e-5 * max(abs(s[i]), 1.0) * np.eye(s.size)[i]
+        ahead, behind = posed.at(s + h), posed.at(s - h)
+        size = 2.0 * h[i]
+        assert (ahead[0] - behind[0]) / size == pytest.approx(
+            grad[i], rel=1e-5, abs=1e-5
+        )
+        assert (behind[1] - ahead[1]) / size == pytest.approx(
+            info[i], rel=1e-5, abs=1e-5
+        )
+
+
+@pytest.mark.parametrize("name", CONCAVE)
+def test_a_proven_fit_is_not_beaten_by_a_separate_search(name):
+    rng = np.random.default_rng(5)
+    for seed in range(4):
+        dist, x, c = _sample(name, CONCAVE[name], 200 + seed)
+        model, said = _quietly(lambda: dist.fit(x, c=c, how="MPS"))
+        assert said == []
+        assert model._spacings_gap <= 1e-6
+        top = _measure(dist, x, c, model.params)
+        low = np.array([b[0] == 0 for b in dist.bounds])
+
+        def natural(u):
+            return np.where(low, np.exp(np.clip(u, -300, 300)), u)
+
+        def fun(u):
+            value = -_measure(dist, x, c, natural(u))
+            return value if np.isfinite(value) else 1e10
+
+        at = np.where(
+            low, np.log(np.where(low, model.params, 1)), model.params
+        )
+        for _ in range(6):
+            start = at + rng.normal(0, 1.5, at.size)
+            found = minimize(fun, start, method="Nelder-Mead")
+            assert -found.fun <= top + model._spacings_gap + 1e-9
+
+
+@pytest.mark.parametrize("name", CONCAVE)
+def test_two_ages_of_failure_are_enough(name):
+    dist = getattr(sp, name)
+    rows = spacings_of([3.0, 4.0, 9.0, 1.0], [0, 0, 1, -1], np.ones(4))
+    assert best_exists(dist, rows) == (True, "")
+
+
+def test_a_fixed_parameter_keeps_the_proof():
+    x = [3.0, 5.0, 8.0, 13.0, 21.0]
+    for fixed in ({"alpha": 9.0}, {"beta": 2.0}):
+        model = sp.Weibull.fit(x, how="MPS", fixed=fixed)
+        assert model._spacings_gap <= 1e-6
+    model = sp.Normal.fit(x, how="MPS", fixed={"mu": 9.0})
+    assert model._spacings_gap <= 1e-6
+
+
+def test_what_is_not_known_to_be_concave_is_not_proven():
+    x = [3.0, 5.0, 8.0, 13.0]
+    assert sp.Gamma.fit(x, how="MPS")._spacings_gap is None
+    assert best_exists(sp.Gamma, spacings_of(x, [0] * 4, [1] * 4))[0]
+    assert sp.Weibull.fit(x, how="MPS", tl=2.0)._spacings_gap is None
+
+
+@pytest.mark.parametrize(
+    "name", ["Weibull", "LogNormal", "Normal", "Gamma", "BirnbaumSaunders"]
+)
+def test_no_best_answer_is_said(name):
+    # One exact failure, and one that came before 12: the law can gather at
+    # 7. The Weibull returned a shape of 6.4 in silence
+    dist, x, c = getattr(sp, name), [12.0, 7.0], [-1, 0]
+    model, said = _quietly(lambda: dist.fit(x, c=c, how="MPS"))
+    assert len(said) == 1
+    assert "No finite maximum" in said[0]
+    assert model._spacings_gap is None
+
+
+def test_a_law_that_gathers_there_is_above_every_member():
+    values = [
+        _measure(sp.Weibull, [12.0, 7.0], [-1, 0], [7 * 2 ** (0.5 / b), b])
+        for b in (5.0, 50.0, 500.0)
+    ]
+    assert values == sorted(values)
+    model, _ = _quietly(
+        lambda: sp.Weibull.fit([12.0, 7.0], c=[-1, 0], how="MPS")
+    )
+    top = _measure(sp.Weibull, [12.0, 7.0], [-1, 0], model.params)
+    assert top < 2 * np.log(0.5)
+
+
+# -- an Exponential or a Rayleigh with an offset -----------------------------
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Rayleigh"])
+def test_a_moved_law_is_proven(name):
+    for seed in range(8):
+        dist, x, c = _sample(name, CONCAVE[name], 300 + seed, (0, 0, 1))
+        x = x + 5.0
+        model, said = _quietly(
+            lambda: dist.fit(x, c=c, how="MPS", offset=True)
+        )
+        assert said == []
+        assert model._spacings_gap <= 1e-6
+        top = _measure(dist, x, c, model.params, model.gamma)
+        first = np.min(x[c == 0])
+        for gamma in np.linspace(first - 10, first, 60, endpoint=False):
+            for by in np.geomspace(0.3, 3.0, 40):
+                value = _measure(dist, x, c, model.params * by, gamma)
+                assert value <= top + 1e-6
+
+
+def test_the_best_offset_can_be_the_age_of_a_unit_still_running():
+    # A kink there, so that no slope is 0: the fit warned
+    x, c = [4.6, 1.2, 8.4, 12.9], [0, 1, 1, 0]
+    model, said = _quietly(
+        lambda: sp.Exponential.fit(x, c=c, how="MPS", offset=True)
+    )
+    assert said == []
+    assert model.gamma == pytest.approx(1.2, abs=1e-9)
+    assert model._spacings_gap <= 1e-6
+
+
+# -- a Weibull, LogNormal or LogLogistic with an offset ----------------------
+
+
+@pytest.mark.parametrize("name", WITH_OFFSET)
+def test_a_piece_lies_above_the_measure(name):
+    rng = np.random.default_rng(11)
+    checked = 0
+    for seed in range(12):
+        dist, x, c = _sample(
+            name, WITH_OFFSET[name], 400 + seed, (0, 0, 1, -1), 3
+        )
+        rows = spacings_of(x, c, np.ones(x.size))
+        if offset_spacings._no_answer(rows) is not None:
+            continue
+        over = offset_spacings._Offsets(dist, rows)
+        for _ in range(25):
+            f, e = np.sort(rng.random(2) ** rng.integers(1, 6))
+            if rng.random() < 0.2:
+                e = 1.0
+            if rng.random() < 0.2:
+                f = 0.0
+            r = rng.random() ** 2
+            # (an offset inside the piece)
+            s = over.s(e) + r * (over.s(f) - over.s(e))
+            inner = 1.0 - s * over.D
+            if not 0 < inner < 1:
+                continue
+            start = over.start(inner)
+            v = np.array(
+                [start[0] + rng.normal(), start[1] * np.exp(rng.normal())]
+            )
+            with np.errstate(all="ignore"):
+                above = over.above(over.piece(e, f), np.r_[v, r * v[1]])[0]
+                params = over.params(inner, v)
+            value = _measure(dist, x, c, params[1:], params[0])
+            if np.isfinite(value):
+                assert above >= value - 1e-7 * abs(value)
+                checked += 1
+    assert checked > 100
+
+
+def _exactly(name, x, c, params):
+    """The log of the product in 50 digits, the offset first."""
+    gamma, head, second = (mpmath.mpf(float(p)) for p in params)
+
+    def chance(age):
+        y = mpmath.mpf(float(age)) - gamma
+        if y <= 0:
+            return mpmath.mpf(0)
+        if name == "Weibull":
+            return 1 - mpmath.exp(-((y / head) ** second))
+        if name == "LogLogistic":
+            return 1 / (1 + (y / head) ** -second)
+        return mpmath.ncdf((mpmath.log(y) - head) / second)
+
+    ages, n = np.unique(x[c == 0], return_counts=True)
+    assert np.all(n == 1)
+    steps = [mpmath.mpf(0), *map(chance, ages), mpmath.mpf(1)]
+    shares = [b - a for a, b in zip(steps, steps[1:])]
+    shares += [1 - chance(age) for age in x[c == 1]]
+    return float(sum(mpmath.log(share) for share in shares))
+
+
+@pytest.mark.parametrize("name", WITH_OFFSET)
+def test_a_piece_of_no_length_is_the_measure(name):
+    dist, x, c = _sample(name, WITH_OFFSET[name], 3, (0, 0, 1), 4)
+    x = np.round(x + 0.01 * np.arange(x.size), 6)
+    over = offset_spacings._Offsets(dist, spacings_of(x, c, np.ones(x.size)))
+    with mpmath.workdps(50):
+        for e in (0.99, 0.5, 0.01):
+            v = over.start(e)
+            top = over.above(over.piece(e, e), np.r_[v, 0.0])[0]
+            want = _exactly(name, x, c, over.params(e, v))
+            assert top == pytest.approx(want, rel=1e-9)
+
+
+def _by_search(dist, x, c, best):
+    """The best measure of a search from many starts, offset and all."""
+    first = np.min(x[c != 1])
+    wide = np.ptp(x)
+    rng = np.random.default_rng(23)
+
+    def fun(u):
+        gamma = first - wide * np.exp(np.clip(u[0], -40, 40))
+        second = np.exp(np.clip(u[2], -40, 40))
+        head = u[1] if dist is sp.LogNormal else np.exp(np.clip(u[1], -40, 40))
+        value = -_measure(dist, x, c, (head, second), gamma)
+        return value if np.isfinite(value) else 1e10
+
+    out = -np.inf
+    for gap in (-4.0, -1.0, 1.0, 3.0):
+        start = first - wide * np.exp(gap)
+        data = np.asarray(x)[c == 0] - start
+        logs = np.log(data)
+        middle, by = np.mean(logs), max(np.std(logs), 1e-3)
+        second = by if dist is sp.LogNormal else 1.0 / by
+        u = np.array([gap, middle, np.log(second)])
+        for _ in range(2):
+            found = minimize(
+                fun,
+                u + rng.normal(0, 0.1, 3),
+                method="Nelder-Mead",
+                options=dict(maxiter=1500, maxfev=1500),
+            )
+            out = max(out, -found.fun)
+    return out
+
+
+@pytest.mark.parametrize("name", WITH_OFFSET)
+def test_the_ceiling_over_the_offsets_against_a_separate_search(name):
+    known = 0
+    for seed in range(5):
+        dist, x, c = _sample(
+            name, WITH_OFFSET[name], 500 + seed, (0, 0, 0, 1), 3
+        )
+        x = np.round(x + 5.0 + 0.0137 * np.arange(x.size), 6)
+        model, said = _quietly(
+            lambda: dist.fit(x, c=c, how="MPS", offset=True)
+        )
+        own = [model.gamma, *model.params]
+        found = best_offset(dist, spacings_of(x, c, np.ones(x.size)), own)
+        top = _by_search(dist, x, c, own)
+        value = _measure(dist, x, c, model.params, model.gamma)
+        if found.exists:
+            known += 1
+            assert not said
+            assert top <= value + found.short_by + 1e-7
+            if found.better is None:
+                assert found.short_by <= 1.1e-6
+        elif found.exists is False:
+            known += 1
+            # The limit law is above everything the search finds
+            limit = {
+                "Weibull": sp.Gumbel,
+                "LogNormal": sp.Normal,
+                "LogLogistic": sp.Logistic,
+            }[name].fit(x, c=c, how="MPS")
+            assert top <= _measure(limit.dist, x, c, limit.params) + 1e-7
+            assert "No finite maximum" in said[0]
+    assert known >= 4
+
+
+@pytest.mark.parametrize("name", WITH_OFFSET)
+def test_a_tied_first_failure_leaves_no_best_answer(name):
+    dist = getattr(sp, name)
+    x, c = np.array([5.0, 5.0, 6.0, 8.0, 9.0]), np.zeros(5, dtype=int)
+    rows = spacings_of(x, c, np.ones(5))
+    assert best_exists(dist, rows, offset=True)[0] is False
+    assert best_offset(dist, rows).exists is False
+    values = []
+    for k in (8, 16, 24, 32, 44):
+        # An offset within 2^-k of the first failure
+        near = 2.0**-k
+        by = 1.0 / abs(np.log(near))
+        params = (0.0, 1.0 / by) if name == "LogNormal" else (1.0, by)
+        values.append(_measure(dist, x, c, params, 5.0 - near))
+    assert values == sorted(values)
+    # Unless a unit was found failed before it
+    rows = spacings_of(np.r_[x, 4.0], np.r_[c, -1], np.ones(6))
+    assert best_offset(dist, rows).exists
+
+
+def test_other_fits_are_not_known():
+    rows = spacings_of([1.0, 2.0, 4.0, 9.0], [0] * 4, [1] * 4)
+    assert best_offset(sp.Gamma, rows) is None
+    assert (
+        best_offset(sp.Weibull, rows._replace(ages=rows.ages[:2])).exists
+        is None
+    )
+    assert best_exists(sp.Gamma, rows, offset=True)[0] is None
+    assert prove_best(sp.Gamma, rows, [1.0, 1.0]) is None

@@ -168,9 +168,20 @@ def test_a_start_with_room_is_kept():
 
 
 def test_no_start_with_room_is_still_said():
-    # A Normal of sigma 0.01 has no room for a failure 60 of them away
+    # A Gamma of so little spread has no room for the last failure
     with pytest.warns(UserWarning, match="MPS FAILED"):
-        sp.Normal.fit([1, 2, 5, 90], how="MPS", fixed={"sigma": 0.01})
+        sp.Gamma.fit([1, 2, 5, 90], how="MPS", fixed={"beta": 100.0})
+
+
+def test_a_best_answer_past_the_doubles_is_reached():
+    # A Normal of sigma 0.01 has no room for a failure 60 of them away, and
+    # the search failed. The log of the product is still a number: next to
+    # -((mu - 1)^2 + (mu - 2)^2 + (mu - 5)^2 + (90 - mu)^2) / (2 sigma^2),
+    # which is highest at the mean of the ages
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Normal.fit([1, 2, 5, 90], how="MPS", fixed={"sigma": 0.01})
+    assert model.params == pytest.approx([24.5, 0.01], abs=1e-5)
 
 
 # -- every parameter fixed ----------------------------------------------------

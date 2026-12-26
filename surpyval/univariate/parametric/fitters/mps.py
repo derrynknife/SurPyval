@@ -25,6 +25,7 @@ from . import (
     search_floor,
 )
 from ._least_squares_starts import laws_over
+from .spacings_proof import best_exists, prove_best, spacings_of
 
 
 def _shifted_window(dist: Any, tl: Any, tr: Any, gamma: Any) -> tuple:
@@ -413,6 +414,61 @@ class _RunsOff:
         )
 
 
+def _prove(
+    model: "Parametric", args: tuple, res: Any
+) -> "tuple[Any, float | None]":
+    """``res`` with its answer proven to have the highest product of
+    spacings of its family, and how far below the highest its log can be at
+    most (``fitters.spacings_proof``); as it is, and ``None``, where there
+    is no proof. An answer that is more than ``PROVEN_WITHIN`` short is
+    taken the rest of the way by Newton's method first."""
+    from .mle import _held_values
+
+    if not np.all(np.isfinite(res.x)):
+        return res, None
+    info, data = model.fitting_info, model.data
+    x, c, n = data["x"], data["c"], data["n"]
+    with np.errstate(all="ignore"):
+        proven = prove_best(
+            model.dist,
+            spacings_of(x, c, n),
+            info["inv_trans"](info["const"](res.x)),
+            bool(model.offset),
+            _held_values(model),
+            (model.tl, model.tr),
+        )
+        if proven is None or not proven[0].holds:
+            return res, None
+        proof, params = proven
+        if proof.moved:
+            free = np.delete(np.arange(len(params)), info["fixed_idx"])
+            at = np.asarray(info["transform"](params), dtype=float)[free]
+            value = float(mps_fun(at, *args))
+            if not value <= res.fun + 1e-12 * abs(res.fun):
+                # (it is not of this measure)
+                return res, None
+            res.x, res.fun = at, value
+    res.success = True
+    return res, proof.short_by
+
+
+def _no_best(model: "Parametric") -> "str | None":
+    """The law that the product of spacings keeps rising towards, where it
+    is proven from the data that no member has the highest
+    (``spacings_proof.best_exists``)."""
+    from .mle import _held_values
+
+    data = model.data
+    exists, law = best_exists(
+        model.dist,
+        spacings_of(data["x"], data["c"], data["n"]),
+        bool(model.offset),
+        _held_values(model),
+        (model.tl, model.tr),
+    )
+    return law if exists is False else None
+
+
 def mps(model: "Parametric") -> Any:
     """
     MPS: Maximum Product Spacing
@@ -422,9 +478,10 @@ def mps(model: "Parametric") -> Any:
     unique. Some complication comes in when using repeated data. This method
     is quite good for offset distributions.
 
-    The answer is checked as maximum likelihood checks its own: a point
-    that is not verifiably an optimum warns, as "No finite maximum" where
-    a parameter runs off (#630).
+    Where the measure is concave the answer is proven to be the best there
+    is (``spacings_proof``). Otherwise it is checked as maximum likelihood
+    checks its own: a point that is not verifiably an optimum warns, as "No
+    finite maximum" where a parameter runs off (#630).
     """
 
     dist = model.dist
@@ -466,17 +523,32 @@ def mps(model: "Parametric") -> Any:
     )
     if runs_off.result is not None:
         res = runs_off.result
+    res, gap = _prove(model, args, res)
 
     params = inv_trans(const(res.x))
     # An optimiser's success is not an optimum: BFGS reports success on a
     # flat objective, and an offset run far down ended there in silence
     # (#630). The answer is checked as maximum likelihood checks its own.
-    verified = _usable(res) and is_local_minimum(
-        mps_fun, jac, _hessian_or_nan(hess), res.x, args, floor=floor
+    verified = gap is not None or (
+        _usable(res)
+        and is_local_minimum(
+            mps_fun, jac, _hessian_or_nan(hess), res.x, args, floor=floor
+        )
     )
-    if not (verified or runs_off.found) and _usable(res):
+    none = _no_best(model) if gap is None and not offset else None
+    if not (verified or runs_off.found or none) and _usable(res):
         runs_off.found = runs_off.check(res.x)
-    if not verified and toward_limit is not None and toward_limit.reached(res):
+    if none is not None:
+        warn_no_maximum(
+            f"on these data the {dist.name}'s product of spacings keeps "
+            f"increasing towards {none}, which none of its members reaches",
+            "The reported parameters are where the search stopped and are "
+            "meaningless",
+            "provide more distinct failure times",
+        )
+    elif (
+        not verified and toward_limit is not None and toward_limit.reached(res)
+    ):
         toward_limit.warn(params)
     elif not verified and runs_off.found:
         runs_off.warn(params)
@@ -506,4 +578,8 @@ def mps(model: "Parametric") -> Any:
             stacklevel=caller_stacklevel(),
         )
 
-    return results_of(res, params, offset)
+    results = results_of(res, params, offset)
+    # The most that the log of the product of spacings can be above the
+    # fit's, whatever the parameters; None where that is not proven
+    results["_spacings_gap"] = gap
+    return results
