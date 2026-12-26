@@ -1225,8 +1225,8 @@ class Search(NamedTuple):
     #: most different windows that a block has
     stopped: str
     windows: int
-    #: Whether the EM goes from the masses given to the better ones: the
-    #: search stopped short of its own peak
+    #: Whether the better masses are on the same slope as those given
+    #: (``_window_ceiling.Ceiling.short``): the search stopped short
     short: bool
 
 
@@ -1240,7 +1240,7 @@ def search(
 ) -> Search:
     """As :func:`prove`, but for blocks of censored rows with windows closed
     on both sides too, by the slower ceiling of ``_window_ceiling``."""
-    from ._window_ceiling import Windows, window_ceiling
+    from ._window_ceiling import MOST_WORK, window_ceiling
 
     p = np.asarray(p, dtype=float)
     given = Rows(lo, hi, wl, wh, np.asarray(n, dtype=float), len(p))
@@ -1250,20 +1250,20 @@ def search(
     less, among = simplify(whole)
     pieces = atoms[among]
     q, exists, boxes = p[pieces].copy(), [], []
-    near, stopped, windows = q.copy(), [], [0]
+    short, stopped, windows, work = [], [], [0], [0.0]
 
     def ceiling(b: Blocks, k: int) -> "float | None":
         at = slice(b.start[k], b.end[k] + 1)
         share = q[at].sum()
         rows = _block_rows(less, b, k)
-        found = window_ceiling(rows, q[at] + 1e-12 * share)
-        problem = Windows(rows)
-        climbed = problem.climb(q[at] + 1e-12 * share, 20000)
-        if problem.value(climbed) >= problem.value(found.p) - 1e-7:
-            near[at] = found.p * share
+        # (the limit is of all the blocks together)
+        left = max(MOST_WORK - sum(work), 0.0)
+        found = window_ceiling(rows, q[at] + 1e-12 * share, left)
+        work.append(found.work)
         q[at] = found.p * share
         stopped.append(found.stopped)
-        windows.append(len(problem.N))
+        windows.append(found.windows)
+        short.append(found.short)
         exists.append(found.exists)
         boxes.append(found.boxes)
         return found.top
@@ -1283,7 +1283,7 @@ def search(
         sum(boxes),
         next(filter(None, stopped), ""),
         max(windows),
-        bool(np.array_equal(near, q)),
+        all(short),
     )
 
 

@@ -152,6 +152,8 @@ def curve_check(model: Any) -> MaximumCheck:
             "limit": "the search reached its limit of work before the "
             "ceilings came down to the fit: ages on a coarser grid, or fewer "
             "different windows, make it quicker",
+            "empty": "the search could not rule out curves that give one of "
+            "the observation windows next to no probability",
         }.get(found.stopped, "the fit is not at the maximum, by its proof")
     )
 

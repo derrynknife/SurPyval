@@ -21,6 +21,7 @@ concave in it. Else it is cut in two.
 """
 
 import heapq
+from functools import cached_property
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -39,7 +40,8 @@ _EPS = float(np.finfo(float).eps)
 MOST_WINDOWS = 6
 #: The most work, counted and not timed, so that the answer is the same on any
 #: computer: the numbers other than 0 in the linear programs, and 2,000 for
-#: each program. (Some 600,000 a second, so about half a minute.)
+#: each program; and as much for the steps of the EMs as takes the same time.
+#: (Some 600,000 a second, so about half a minute.)
 MOST_WORK = 20_000_000
 #: Where the tangents about the fit are, as logs of a support's chance there
 _NEAR = (0.0, 0.1, -0.1, 0.5, -0.5, -2.0)
@@ -59,9 +61,17 @@ class Ceiling(NamedTuple):
     #: The boxes that were looked at
     boxes: int
     #: Why ``top`` is not shown: more ``"windows"`` than are tried, a sample
-    #: of a ``"size"`` that would take too much work, or the ``"limit"`` of it
-    #: reached; ``""`` where it is
+    #: of a ``"size"`` that would take too much work, the ``"limit"`` of it
+    #: reached, or a box where a window is all but ``"empty"``, whose ceiling
+    #: stays too high; ``""`` where it is
     stopped: str = ""
+    #: The different windows
+    windows: int = 0
+    #: Whether ``p`` is on the same slope as the masses given: the EM goes from
+    #: them there, or the likelihood never falls on the straight line between
+    short: bool = True
+    #: The work done
+    work: float = 0.0
 
 
 def _held(lo: npt.NDArray, hi: npt.NDArray, K: int) -> npt.NDArray:
@@ -109,15 +119,22 @@ class Windows:
         self.N = self.own.sum(axis=1)
         self.K, self.units = K, float(rows.n.sum())
         #: The work done so far, and the most of it
-        self.work, self.most_work = 0, float(MOST_WORK)
-        #: The most that each window's rows can add, whatever the masses
-        self.alone = np.array(
-            [self._alone(c, v) for c, v in zip(self.own, self.V)]
-        )
+        self.work, self.most_work = 0.0, float(MOST_WORK)
+
+    @cached_property
+    def alone(self) -> npt.NDArray:
+        """The most that each window's rows can add, whatever the masses
+        (not worked out before it is asked for: there can be a window for
+        each unit, and then nothing needs it)."""
+        return np.array([self._alone(c, v) for c, v in zip(self.own, self.V)])
 
     @property
     def spent(self) -> bool:
         return self.work > self.most_work
+
+    def _step(self, size: int) -> float:
+        """The work of a step of an EM with matrices of ``size`` numbers."""
+        return 6.0 + size / 2000.0
 
     def _alone(
         self, c: npt.NDArray, v: npt.NDArray, steps: int = 2000
@@ -128,6 +145,7 @@ class Windows:
         some = c > 0
         c, S, units = c[some], self.S[some], float(c.sum())
         p = v / v.sum()
+        self.work += steps * self._step(S.size)
         for _ in range(steps):
             slope = (c / (S @ p)) @ S
             p = p * slope / units
@@ -154,10 +172,13 @@ class Windows:
         )
 
     def climb(self, p: npt.NDArray, steps: int) -> npt.NDArray:
-        """``p`` after ``steps`` of the EM, or once it is level."""
+        """``p`` after ``steps`` of the EM, or once it is level; fewer
+        ``steps`` where they would take a quarter of the most work."""
         p = np.maximum(p, 1e-12)
         p = p / p.sum()
-        for step in range(steps):
+        each = self._step(self.S.size + self.V.size)
+        for step in range(min(steps, int(0.25 * self.most_work / each))):
+            self.work += each
             D = self.slopes(p)
             M = (
                 self.units
@@ -258,6 +279,7 @@ class Windows:
         p = p / p.sum()
         # (a number added to every ``push`` changes nothing but the steps)
         push = push - push.min()
+        self.work += 150 * self._step(self.S.size)
         for _ in range(150):
             slope = (n / np.maximum(self.S @ p, 1e-300)) @ self.S + push
             step = p * slope
@@ -516,18 +538,18 @@ def window_ceiling(
     problem = Windows(rows)
     problem.most_work = most = MOST_WORK if most is None else most
     best = problem.settled(problem.climb(p, 20000))
-    floor = problem.value(best)
-    if not np.isfinite(floor):
-        return Ceiling(None, False, p, 0, "limit")
-    if len(problem.N) > MOST_WINDOWS:
-        return Ceiling(None, False, best, 0, "windows")
-    if problem.for_one_box() > most:
-        return Ceiling(None, False, best, 0, "size")
+    floor = climbed = problem.value(best)
     d = len(problem.N)
+    if not np.isfinite(floor):
+        return Ceiling(None, False, p, 0, "limit", d, True, problem.work)
+    if d > MOST_WINDOWS:
+        return Ceiling(None, False, best, 0, "windows", d, True, problem.work)
+    if problem.for_one_box() > most:
+        return Ceiling(None, False, best, 0, "size", d, True, problem.work)
     lowest = problem.smallest(floor)
     l, u = lowest, np.ones(d)
     boxes = [(-problem.ceiling(l, u, best, floor)[0], 0, l, u, best)]
-    seen, about = 1, None
+    seen, about, stopped = 1, None, "limit"
     #: The highest ceiling of the boxes that are done with
     done = -np.inf
     while boxes:
@@ -567,6 +589,7 @@ def window_ceiling(
             cut = float(np.sqrt(l[j] * u[j]) if l[j] > 0 else 0.25 * u[j])
         if u[j] < 1e-12 or not l[j] < cut < u[j]:
             boxes.append((-high, seen, l, u, near))
+            stopped = "empty"
             break
         for a, b in ((l[j], cut), (cut, u[j])):
             l2, u2 = l.copy(), u.copy()
@@ -579,5 +602,21 @@ def window_ceiling(
     exists = all(-box[0] <= floor or not np.any(box[2] <= 0) for box in boxes)
     found = top <= floor + PROVEN_WITHIN
     return Ceiling(
-        top if found else None, exists, best, seen, "" if found else "limit"
+        top if found else None,
+        exists,
+        best,
+        seen,
+        "" if found else stopped,
+        d,
+        climbed >= floor - 1e-7 or not _falls(problem, p, best),
+        problem.work,
     )
+
+
+def _falls(problem: Windows, p: npt.NDArray, best: npt.NDArray) -> bool:
+    """Whether the likelihood falls below that of ``p`` on the straight line
+    to ``best``, as it must where ``p`` is at a peak of its own."""
+    p, start = p / p.sum(), problem.value(p)
+    parts = np.concatenate([0.5 ** np.arange(7, 20), np.arange(1, 100) / 100])
+    least = min(problem.value(p + part * (best - p)) for part in parts)
+    return least < start - 1e-9 * (1.0 + abs(start))

@@ -407,3 +407,75 @@ def test_beaten_says_whether_by_another_peak():
     window = {"tl": [0, 0, 0, 2], "tr": [4, 4, 2, 4]}
     early = sp.Turnbull.fit(**x, c=[2] * 4, **window, max_iter=3, **KM)
     assert "stopped short of its peak" in early.maximum_check().why
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_slow_search_is_not_taken_for_a_second_peak():
+    """The EM is short of the better masses after 20,000 steps, but the
+    likelihood never falls on the straight line to them."""
+    model = _fitted(
+        [2, 1, 2, 2, 3, 3, 4, 3],
+        [5, 3, 5, 5, 5, 5, 6, 4],
+        [0, 1, 0, 0, 0, 1, 2, 2],
+        [6, 5, 5, 5, 6, 6, 6, 4],
+        [2, 5, 4, 8, 5, 5, 9, 8],
+    )
+    check = model.maximum_check()
+    assert check.status == "beaten"
+    assert "stopped short of its peak" in check.why
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_window_that_could_be_all_but_empty_is_the_reason():
+    """The search ends there with work left, and says so."""
+    late = np.array([0.444, 0, 0.688, 4.914, 0.952])
+    end = np.array([21.607, 19.938, 24.8, 27.573, 22.742])
+    of = np.array([int(k) for k in "010234031300124014121300040410"])
+    xl = np.array(
+        [3, 9, 6, 6, 9, 21, 3, 4.914, 7.5, 22.5, 7.5, 7.5, 3, 13.5, 4.5]
+        + [4.5, 12, 1.5, 6, 10.5, 4.5, 25.5, 1.5, 6, 3, 1.5, 10.5, 3, 0, 9]
+    )
+    xr = np.where(xl == 4.914, 6.0, xl + 1.5)
+    model = _fitted(xl, xr, late[of], end[of], None)
+    why = model.maximum_check().why
+    assert "next to no probability" in why and "limit" not in why
+
+
+def test_the_most_of_a_window_is_true_after_any_number_of_steps():
+    """Theorem 3: the slope that is left after few steps counts."""
+    rng = np.random.default_rng(97)
+    for _ in range(20):
+        problem = Windows(_block(rng))
+        for c, v, most in zip(problem.own, problem.V, problem.alone):
+            for steps in (0, 1, 100):
+                assert problem._alone(c, v, steps) >= most - 1e-9
+            for _ in range(20):
+                p = rng.dirichlet(np.ones(problem.K))
+                with np.errstate(divide="ignore"):
+                    chance = np.log(problem.S @ p) - np.log(v @ p)
+                here = float(c[c > 0] @ chance[c > 0])
+                assert here <= problem._alone(c, v, 1) + 1e-9
+
+
+def test_with_a_window_for_each_unit_little_is_worked_out(monkeypatch):
+    """What each window's rows can add is not asked for, and the steps of the
+    EM count as work."""
+    monkeypatch.setattr(Windows, "alone", property(lambda self: 1 / 0))
+    d = 60
+    at = np.arange(d)
+    rows = proof.Rows(at + 1, at + 3, at, at + 4, np.ones(d), d + 4)
+    start = np.full(rows.K, 1 / rows.K)
+    answer = window_ceiling(rows, start)
+    assert (answer.stopped, answer.windows) == ("windows", d)
+    assert 0 < answer.work <= 0.25 * ceiling.MOST_WORK
+    assert window_ceiling(rows, start, 1000.0).work <= 250
+
+
+def test_the_limit_is_of_all_the_blocks_together(monkeypatch):
+    one = window_ceiling(PEAKS, np.full(4, 1 / 4)).work
+    both = _beside(PEAKS, PEAKS)
+    assert _searched(both).gap is not None
+    monkeypatch.setattr(ceiling, "MOST_WORK", 1.5 * one)
+    assert _searched(PEAKS).gap is not None
+    found = _searched(both)
+    assert found.gap is None and found.stopped in ("size", "limit")
