@@ -60,9 +60,10 @@ _HALVINGS = 40
 #: promises) below which that step is the last: the next would be of the
 #: order of its square.
 _LAST_STEP = 1e-9
-#: The log-normal rule: nodes, and how far the log-integrand falls at its
-#: ends.
+#: The log-normal rule: nodes, the furthest apart they can be, and how far
+#: the log-integrand falls at its ends.
 _NODES = 201
+_STEP = 0.25
 _DROP = 42.0
 
 
@@ -127,14 +128,18 @@ def _lognormal_terms(D: npt.NDArray, A: npt.NDArray, t: float) -> tuple:
             far = np.where(short, 1.3 * far, far)
         ends.append(w + sign * far)
     lo, hi = ends
-    nodes = lo[:, None] + (hi - lo)[:, None] * np.linspace(0, 1, _NODES)
-    u = np.exp(nodes)
+    # (a wide range, of a large variance, takes more of them)
+    count = int(np.nanmax(hi - lo, initial=0.0) / _STEP) + 1
+    count = min(max(count, _NODES), 20_001)
+    nodes = lo[:, None] + (hi - lo)[:, None] * np.linspace(0, 1, count)
+    # (an integrand that far out is 0, not 0 times infinity)
+    u = np.exp(np.minimum(nodes, 700.0))
     log_f = D[:, None] * nodes - A[:, None] * u - nodes**2 / (2 * t)
     p = np.exp(log_f - top[:, None])
     total = p.sum(axis=1)
     psi = (
         top
-        + np.log(total * (hi - lo) / (_NODES - 1))
+        + np.log(total * (hi - lo) / (count - 1))
         - 0.5 * np.log(2 * np.pi * t)
     )
     p = p / total[:, None]
@@ -214,6 +219,8 @@ class CoxFrailtyEngine:
         self.Z, self.g, self.G, self.family = Z, g, G, family
         self.p = Z.shape[1]
         event = c == 0
+        #: Which rows are events, and where each row ends
+        self.event, self.end = event, xr
         self.times, deaths = np.unique(xr[event], return_counts=True)
         self.D = np.bincount(g[event], minlength=G).astype(float)
         self.S = Z[event].sum(axis=0)
