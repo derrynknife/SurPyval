@@ -591,6 +591,66 @@ there is one. (All of them but one are at shapes above the :math:`k^*` at which
 Lemma 6.) For a Beta with rows that are not exact failures, and an InverseGaussian with
 units found failed or intervals: that there is one, or what is the most.
 
+**Lemma 8.** (More running units than failures.) *Let the rows of a Gamma be exact failures, one
+at least, and units still running, with any weights. For a shape* :math:`k` *let* :math:`X` *have
+the Gamma law with that shape and the rate 1,* :math:`Y = \log X`, *and let* :math:`\psi, \psi'` *be
+the first two derivatives of* :math:`\log \Gamma` *at* :math:`k`. *For numbers* :math:`s, \alpha,
+\lambda` *put*
+
+.. math::
+
+    W = Y - s X , \qquad
+    e(x) = \psi' - 2 s + s^2 x - \alpha (\log x - \psi) + \lambda (k - x) .
+
+*Suppose that for every* :math:`k > 0` *and every* :math:`s` *there are* :math:`\alpha, \lambda`
+*with*
+
+.. math::
+
+    \text{(i)} \quad e(x) > 0 \text{ for every } x > 0 , \qquad
+    \text{(ii)} \quad E[e(X) \,|\, X > q] \ge \text{Var}(W \,|\, X > q) \text{ for every } q > 0 .
+
+*Then the log-likelihood has no more than one point at which its slope is zero, and if there is one it
+is the best answer.*
+
+*Proof.* Let :math:`\rho = \log r`.
+
+*The slopes of a row.* An exact failure at :math:`x` adds :math:`g(x) = k (\rho + \log x) - e^\rho x -
+\log \Gamma(k)`, and :math:`- \log x`. At a point :math:`(k, \rho)` measure the ages in the unit
+:math:`1 / r`: write :math:`x` for :math:`r x`. Then the slopes of :math:`g` in :math:`k` and
+:math:`\rho` are
+
+.. math:: \log x - \psi , \qquad k - x ,
+
+and minus its second derivative along :math:`(1, s)` is :math:`\psi' - 2 s + s^2 x`. A unit still
+running at :math:`q` adds the log of the integral of :math:`e^g / x` over :math:`x > q`. So its
+slopes are the means of those of :math:`g` under the law cut to :math:`X > q`, and its second derivative
+is the mean of that of :math:`g` and the variance of the slope of :math:`g` along :math:`(1, s)`, which is
+:math:`W` and a constant. So minus its second derivative along :math:`(1, s)` is
+
+.. math:: E[\psi' - 2 s + s^2 X \,|\, X > q] - \text{Var}(W \,|\, X > q) .
+
+*Where the slope of the whole is zero.* The sum over the rows, with their weights, of the slopes in
+:math:`k` is 0 there, and so is that of the slopes in :math:`\rho`. Add :math:`- \alpha` times the
+first sum and :math:`\lambda` times the second to minus the second derivative of the whole along
+:math:`(1, s)`: that does not change it. Now a failure has the term :math:`e(x)`, above 0 by (i), and a
+running unit :math:`E[e(X) | X > q] - \text{Var}(W | X > q)`, not below 0 by (ii). There is a failure.
+So the second derivative along :math:`(1, s)` is below 0, for every :math:`s`.
+
+*One path.* At a given :math:`k` the log-likelihood is strictly concave in :math:`\rho`: a failure's
+term is, and a running unit's is concave (Lemma 6 at one :math:`k`). It goes to :math:`-\infty` both
+ways: a failure's term does, and the others are below 0. So there is one best :math:`\rho(k)`, smooth
+in :math:`k`, and every point with a slope of zero is on this path. Let :math:`G(k)` be the
+log-likelihood along it. Its slope is zero exactly at those points, and there :math:`G''` is the second
+derivative along the direction :math:`(1, \rho'(k))`: the bend of the path adds nothing, as the slope
+in :math:`\rho` is 0. So :math:`G'' < 0` wherever :math:`G' = 0`. Then :math:`G'` can only go from
+above 0 to below 0 at a zero, and has one at most. If it has one, :math:`G` is highest there, and so is
+the log-likelihood. :math:`\blacksquare`
+
+(As :math:`q \to 0`, (ii) becomes an equality: :math:`E[e(X)] = \psi' - 2 s + s^2 k = \text{Var}(W)`.)
+That there are such :math:`\alpha` and :math:`\lambda` for every :math:`k` and :math:`s` is **not proven**
+here.
+
 Convergence
 -----------
 
