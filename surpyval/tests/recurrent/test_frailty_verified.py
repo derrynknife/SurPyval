@@ -454,6 +454,21 @@ def test_a_joint_frailty_with_every_terminal_event_seen():
         assert joint_has_maximum(model)[0] is known, joint_has_maximum(model)
 
 
+def test_an_end_of_the_nested_model_does_not_stop_it():
+    """With a variance for each item alone the likelihood rises as the shape
+    and the variance run off. The nested fit starts from there all the same."""
+    model = fitted(
+        lambda: CrowAMSAA.fit(
+            [10.0, 14, 30, 55],
+            [1, 2, 3, 4],
+            frailty="gamma",
+            cluster={1: 1, 2: 1, 3: 2, 4: 2},
+            nested=True,
+        )
+    )
+    np.testing.assert_allclose(model.log_likelihood, -15.6437242, atol=1e-6)
+
+
 # What the data need for a maximum: for each, a sample with just enough and
 # one just short of it
 
