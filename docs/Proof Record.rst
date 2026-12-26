@@ -39,15 +39,15 @@ The models of the conformance suite, by the two answers for the data that each i
      - No
      - Models
    * - Tested before the fit
-     - 56
+     - 59
      - 13
      - 8
-     - 77
+     - 80
    * - Known where the fit is proven
-     - 17
-     - 54
+     - 19
+     - 59
      - 0
-     - 71
+     - 78
    * - The data decide it
      - 0
      - 0
@@ -56,8 +56,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 128
+     - 128
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -628,20 +628,76 @@ Parametric regression
      - Yes
      -
      - ``univariate/trials_maximum.py``, :doc:`On-Demand Failure Regression`, :doc:`Discrete-Time Hazard Regression`
+   * - Equivalent time scales of a Weibull, LogNormal or LogLogistic
+     - A failure seen; any censoring; no late entry, no covariates
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+   * - Equivalent time scale of an Exponential
+     - Any censoring, with or without late entry, no covariates
+     - Likelihood
+     - Known where the fit is proven
+     - Yes
+     -
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+   * - Equivalent time scale of a Gamma
+     - Failures alone, no late entry
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+   * - Equivalent time scale of a Gamma
+     - With units running, or found failed
+     - Likelihood
+     - Not known: data proven to have none are refused
+     - No
+     -
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
    * - Equivalent time scales
-     - Any
+     - Covariates; or no failure seen, and inspections alone; or a Weibull with failures and units running of which some entered late (no covariates)
      - Likelihood
-     - Not known
+     - Known where the fit is proven
+     - On some data: those, but for a Gamma with rows that are not failures
+     -
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+   * - Service ageing of a Weibull, LogNormal or LogLogistic, exponential rate
+     - Any censoring, no late entry
+     - Likelihood
+     - Known where the fit is proven
+     - On some data: nearly all; not some small samples with intervals, whose two ends come together as b falls
+     -
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+   * - Service ageing of an Exponential, exponential rate
+     - Any censoring; failures and items running with late entry
+     - Likelihood
+     - Known where the fit is proven
+     - On some data: nearly all, as above
+     -
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+   * - Service ageing of a Gamma, exponential rate
+     - With items running, or found failed
+     - Likelihood
+     - Not known: with failures alone it is known, and proven, as for a Weibull
      - No
      -
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+   * - Service ageing, power rate with p held
+     - Any censoring, no late entry (a Weibull's failures and items running with it); of a Gamma, failures alone
+     - Likelihood
+     - Known where the fit is proven
+     - Yes
      -
-   * - Service ageing
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+   * - Service ageing, power rate with both parameters free
      - Any
      - Likelihood
-     - Not known: some fits find that there is none, and say so
+     - The data decide it: there is none where a failure is at the longest time since a service of any item; else not known
      - No
-     -
-     -
+     - No
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
    * - ``ExcessHazard``
      - Any
      - Likelihood
@@ -717,9 +773,53 @@ Parametric regression
   - *Just enough:* ``sp.BinomialRegression.fit([0, 1, 0, 1], [1] * 4, Z=[1, 2, 3, 4])``, ``sp.DiscreteTimeRegression.fit([1, 2, 3, 3], Z=[[1], [0], [1], [0]], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.BinomialRegression.fit([0, 0, 1, 1], [1] * 4, Z=[1, 2, 3, 4])``, ``sp.DiscreteTimeRegression.fit([1, 2, 3, 3], Z=[[1], [1], [0], [0]], c=[0, 0, 1, 1])``
 
-- **Service ageing** (Any)
+- **Equivalent time scales of a Weibull, LogNormal or LogLogistic** (A failure seen; any censoring; no late entry, no covariates)
 
-  - *There is none where:* Some rate puts every exact failure at one effective age, with every other row consistent with a failure there (not for the Exponential); or, with the exponential rate, every failure is at the longest time since a service; or, with the power rate and both of its parameters free, some failure is.
+  - *Exactly when:* Each unit's combined age is x1 + k x2. (1) No k from 0 up, nor the second clock alone, gives every failure one combined age that every other unit allows (one still running is not past it, one found failed is not short of it). Two failures that differ have one combined age at one k at most, (h1 - h2) / (s2 - s1), so it is soon seen; and it takes more than one failure, or a unit still running past every k at which the one failure could be alone. (2) Some k does at least as well as a fit to the second clock alone, which is k at infinity. That is so without looking where some failure, but not every one, has a reading of 0 on the second clock. (3) Not every failure seen has a reading of 0 on one of the clocks, unless some unit running, or an interval's start, has one above 0 there. Units that all use the two clocks at one rate are refused before that: k then moves nothing.
+  - *Just enough:* ``sp.WeibullEquivalence.fit([10, 4], [3, 1])``, ``sp.WeibullEquivalence.fit([10, 4, 2], [1, 3, 5], c=[0, 0, 1])``, ``sp.WeibullEquivalence.fit([10, 14], [1, 3], c=[0, 1])``
+  - *Just short:* ``sp.WeibullEquivalence.fit([10, 4], [1, 3])``, ``sp.WeibullEquivalence.fit([10, 4, 1], [1, 3, 4], c=[0, 0, 1])``, ``sp.WeibullEquivalence.fit([10, 14, 11], [5, 5, 5])``, ``sp.WeibullEquivalence.fit([10, 14, 11, 20], [0, 0, 0, 3], c=[0, 0, 0, -1])``
+
+- **Equivalent time scale of an Exponential** (Any censoring, with or without late entry, no covariates)
+
+  - *Exactly when:* Conditions (2) and (3) of the row above: some k does at least as well as the second clock alone, and not every failure seen has a reading of 0 on one of the clocks, unless a unit running has one above 0 there. An Exponential cannot close on one age, so one failure will do. (Of data with a failure seen and no late entry.)
+  - *Just enough:* ``sp.ExponentialEquivalence.fit([10, 4], [1, 3], c=[0, 1])``
+  - *Just short:* ``sp.ExponentialEquivalence.fit([10, 14, 11, 20], [0, 0, 0, 3], c=[0, 0, 0, -1])``
+
+- **Equivalent time scale of a Gamma** (Failures alone, no late entry)
+
+  - *Exactly when:* As for a Weibull.
+  - *Just enough:* ``sp.GammaEquivalence.fit([10, 4], [3, 1])``
+  - *Just short:* ``sp.GammaEquivalence.fit([10, 4], [1, 3])``
+
+- **Equivalent time scale of a Gamma** (With units running, or found failed)
+
+  - *There is none where:* Some k gives every failure one combined age that every other unit allows, or condition (3) of the Weibull's fails.
+
+- **Equivalent time scales** (Covariates; or no failure seen, and inspections alone; or a Weibull with failures and units running of which some entered late (no covariates))
+
+  - *There is none where:* As in the rows above; and, with no failure seen, some k gives one combined age inside the range of every unit.
+
+- **Service ageing of a Weibull, LogNormal or LogLogistic, exponential rate** (Any censoring, no late entry)
+
+  - *Enough:* With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failures had different numbers of services before them; and no rate puts every failure at one effective age that every other item allows (two failures of different histories can be, three only by chance).
+  - *There is none where:* Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item.
+
+- **Service ageing of an Exponential, exponential rate** (Any censoring; failures and items running with late entry)
+
+  - *Enough:* A failure that came sooner after a service than the longest time that its item had gone without one.
+  - *There is none where:* Every failure is at the longest time since a service of any item.
+
+- **Service ageing of a Gamma, exponential rate** (With items running, or found failed)
+
+  - *There is none where:* As for a Weibull.
+
+- **Service ageing, power rate with p held** (Any censoring, no late entry (a Weibull's failures and items running with it); of a Gamma, failures alone)
+
+  - *Exactly when:* With a failure seen: no theta, 0 and infinity among them, puts every failure at one effective age that every other item allows (not asked of an Exponential); and some theta does at least as well as theta at 0, a rate that is all rise.
+
+- **Service ageing, power rate with both parameters free** (Any)
+
+  - *There is none where:* Some failure is at the longest time since a service of any item; or some rate puts every failure at one effective age.
 
 Semi-parametric regression
 --------------------------

@@ -704,3 +704,48 @@ def test_a_fit_leaves_a_lower_peak():
         model = sp.WeibullServiceAgeing.fit(x, **given)
     assert alone.maximum == "not proven" and model.maximum == "verified"
     assert alone.neg_ll() - model.neg_ll() > 0.2
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_rows_that_become_certain_leave_no_maximum(name):
+    """Every failure at 0 starts, and one unit found failed that had some:
+    the larger k, the surer that it had."""
+    fitter = getattr(sp, name + "Equivalence")
+    hours, starts = [10.0, 14.0, 11.0, 5.0], [0.0, 0.0, 0.0, 3.0]
+    c = [0, 0, 0, -1]
+    with pytest.raises(NoFiniteMaximumError, match="as k goes to infinity"):
+        fitter.fit(hours, starts, c=c)
+    with pytest.raises(NoFiniteMaximumError, match="as k goes to 0"):
+        fitter.fit(starts, hours, c=c)
+    # A unit running with some has k held down
+    model = fitter.fit([*hours, 6.0], [*starts, 4.0], c=[*c, 1])
+    assert np.isfinite(model.k)
+
+
+def test_a_fitted_model_says_what_is_proven():
+    model = sp.GammaEquivalence.fit(
+        [10, 4, 7, 9], [3, 1, 2.5, 1], [0, 0, 0, 1]
+    )
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+    model = sp.WeibullEquivalence.fit([10, 4, 7, 9], [3, 1, 2.5, 1])
+    assert model.maximum_exists and model.maximum_check().status == "proven"
+    # A fit that was not proven when it was made
+    model.maximum, model.maximum_gap = "not proven", None
+    assert model.maximum_exists
+    assert model.maximum_check().status == "proven"
+    x, given = np.array(TWO_PEAKS["x"]), dict(TWO_PEAKS)
+    given.pop("x")
+    with warnings.catch_warnings(), estimates_only():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullServiceAgeing.fit(x, **given)
+    check = model.maximum_check()
+    assert check.status == "beaten"
+    held = {"b": float(check.params[-1])}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        # (the best life at that rate is at least as good as the one given)
+        there = sp.WeibullServiceAgeing.fit(x, fixed=held, **given)
+        best = sp.WeibullServiceAgeing.fit(x, **given)
+    assert model.neg_ll() - there.neg_ll() >= check.by - 1e-6 > 0
+    assert best.neg_ll() <= there.neg_ll()

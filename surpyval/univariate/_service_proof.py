@@ -70,6 +70,7 @@ from surpyval.univariate._late_entry_proof import scale_short
 from surpyval.univariate._profile_proof import (
     NO_PATH,
     SLACK,
+    WHY_PROVEN,
     Existence,
     Nodes,
     Path,
@@ -87,9 +88,10 @@ from surpyval.univariate._profile_proof import (
     slopes,
     to_z,
 )
-from surpyval.univariate._service_data import ServiceData
-from surpyval.univariate._service_rate import P_RANGE, to_natural
+from surpyval.univariate._service_data import ServiceData, log_lik
+from surpyval.univariate._service_rate import P_RANGE, to_core, to_natural
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -101,6 +103,9 @@ if TYPE_CHECKING:
     from surpyval.univariate.service_ageing import ServiceAgeingFitter
 
 _Array = npt.NDArray
+
+#: What is not covered of a power rate.
+ONE_NUMBER = "with theta and p both free there is no proof yet"
 
 #: How clear of a tie two effective ages must be for a proof to use their
 #: order, relative to their size.
@@ -879,7 +884,7 @@ def maximum_exists(
         made = power_path_of(dist, d, 1.0, fixed["p"])
         path = None if made is None else made[0]
     else:
-        return Existence(None, "only one free number of the rate is covered")
+        return Existence(None, ONE_NUMBER)
     if path is None:
         return Existence(None, NO_PATH)
     done = climbed(path)
@@ -893,3 +898,52 @@ def maximum_exists(
     ):
         return Existence(False, _no_ageing_without_gaps(fitter.name))
     return Existence(None, "the ceilings did not settle every rate")
+
+
+# -- what a fitted model is asked --------------------------------------------
+def model_exists(model: Any) -> tuple[bool | None, str]:
+    """``maximum_exists`` of a fitted model."""
+    from surpyval.univariate.service_ageing import ServiceAgeingFitter
+
+    d = getattr(model, "_data", None)
+    if d is None:
+        return None, "the model does not have its data"
+    fitter = ServiceAgeingFitter(model.dist)
+    return tuple(maximum_exists(fitter, d, model.rate_shape, model.fixed))
+
+
+def model_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a fitted model."""
+    d = getattr(model, "_data", None)
+    if d is None:
+        return MaximumCheck.not_known("the model does not have its data")
+    size = len(model.dist.bounds)
+    params = np.asarray(model.params, dtype=float)
+    own, rate, held = params[:size], params[size:], sorted(model.fixed)
+    name = canonical_name(model.dist) + "ServiceAgeing"
+    if model.rate_shape == "exponential":
+        b = float(rate[0])
+        found = judge(model.dist, d, own, b, held == ["b"], full=True)
+    elif held == ["p"]:
+        kappa = float(to_core("power", [float(v) for v in rate], d.ref)[0])
+        found = judge_power(name, model.dist, d, own, kappa, rate[1], True)
+    elif held == ["theta"]:
+        found = judge_p(model.dist, d, own, rate[0], rate[1], True)
+    else:
+        return MaximumCheck.not_known(ONE_NUMBER)
+    if found.refusal is not None:
+        return MaximumCheck.none(found.refusal)
+    if found.gap is not None:
+        return MaximumCheck.proven(found.gap, WHY_PROVEN)
+    if found.better is not None:
+        there = found.better
+        core = to_core(
+            model.rate_shape, [float(v) for v in there[size:]], d.ref
+        )
+        value = log_lik(
+            model.dist, d, list(there[:size]), model.rate_shape, core
+        )
+        by = float(value) + float(model.neg_ll())
+        if by > 0:
+            return MaximumCheck.beaten(there, by)
+    return MaximumCheck.not_known(NO_PATH)

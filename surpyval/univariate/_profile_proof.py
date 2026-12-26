@@ -1103,6 +1103,10 @@ class Existence(NamedTuple):
     reason: str = ""
 
 
+#: The argument in a sentence.
+WHY_PROVEN = (
+    "ceilings on the log-likelihood cover every value of the parameters"
+)
 #: Why no path is known through some data.
 NO_PATH = (
     "late entry, and a Gamma with rows that are not exact failures, are not "

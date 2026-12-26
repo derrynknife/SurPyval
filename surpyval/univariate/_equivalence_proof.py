@@ -26,8 +26,10 @@ LogNormal, LogLogistic, and a Gamma with failures alone):
    towards 1, the likelihood falls without limit, and there is a maximum. The
    same is so towards 0 with the first clock, whose end the model has.
 
-Where *no* failure has a reading on one of the clocks, what happens at that
-clock's end is decided only where the ceilings settle it.
+   Where no failure has one, the others' ages run off from theirs. A unit
+   running, or an interval's start, among them does the same; if there is
+   none, the rest become certain, and there is no maximum
+   (:func:`_refuse_certain_at_an_end`).
 
 **Late entry** is proven for an Exponential with any rows, which is concave
 in the rate and the rate times ``k`` (:func:`_exponential`), and for a
@@ -52,6 +54,7 @@ from surpyval.univariate._late_entry_proof import scale_short
 from surpyval.univariate._profile_proof import (
     NO_PATH,
     SLACK,
+    WHY_PROVEN,
     Existence,
     Nodes,
     Path,
@@ -73,6 +76,7 @@ from surpyval.univariate._profile_proof import (
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.linalg import finite_svd
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -709,6 +713,39 @@ def _where_apart(groups: list[_Group]) -> list[Fraction | None]:
     return [Fraction(0), Fraction((low + high) / 2.0), None]
 
 
+def _refuse_certain_at_an_end(name: str, d: Any) -> None:
+    """Raise :class:`NoFiniteMaximumError` where every failure seen has a
+    reading of 0 on one of the clocks, and so has every unit running and every
+    interval's start, but some other row has not.
+
+    On the other clock alone those ages are the same whatever ``k`` is. The
+    other row, found failed by an age (or an interval's end), only takes
+    from the likelihood, the log of a probability below 1; and that
+    probability goes to 1 as the clock it has a reading on comes to count for
+    everything. So the likelihood of the rest is a limit that every ``k``
+    is below."""
+    if not d.i_obs.size or d.i_tl.size:
+        return
+    for end, start, other, which in (
+        (d.s, d.s_lo, d.clocks[1], "infinity"),
+        (d.h, d.h_lo, d.clocks[0], "0"),
+    ):
+        known = np.concatenate([end[d.i_obs], end[d.i_right], start[d.i_int]])
+        if np.any(known > 0) or not np.any(end > 0):
+            continue
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                name,
+                f"every failure seen was at 0 on {other}, and no unit was "
+                f"seen running with any age on it, so as k goes to {which} "
+                "the units found failed become certain to have, and the "
+                "likelihood rises all the way",
+                f"Give the fit failures, or units running, with some age on "
+                f"{other}, or fit the distribution to the other clock alone",
+            )
+        )
+
+
 def refuse_one_age(name: str, dist: Any, d: Any) -> None:
     """Raise :class:`NoFiniteMaximumError` where some ``k`` gives every
     group of units one combined age that suits all of its rows.
@@ -725,6 +762,7 @@ def refuse_one_age(name: str, dist: Any, d: Any) -> None:
     goes to 1, which no parameters give."""
     if fitted_anyway():
         return
+    _refuse_certain_at_an_end(name, d)
     exact = d.i_obs.size > 0
     if exact and canonical_name(dist) == "Exponential":
         return
@@ -774,3 +812,50 @@ def refuse_one_age(name: str, dist: Any, d: Any) -> None:
             wrong="has no upper limit" if exact else "has no maximum",
         )
     )
+
+
+# -- what a fitted model is asked --------------------------------------------
+def _asked(model: Any) -> tuple | None:
+    """The name, data and parameters of a fitted model (the distribution's,
+    ``k``, the coefficients estimated); ``None`` where it was restored
+    without its data."""
+    d = getattr(model, "_data", None)
+    if d is None:
+        return None
+    params = np.asarray(model.params, dtype=float)
+    size, name = len(model.dist.bounds), canonical_name(model.dist)
+    beta = params[size + 1 :]
+    beta = beta[np.isfinite(beta)]
+    return name + "Equivalence", d, params[:size], float(params[size]), beta
+
+
+def model_exists(model: Any) -> tuple[bool | None, str]:
+    """``maximum_exists`` of a fitted model."""
+    asked = _asked(model)
+    if asked is None:
+        return None, "the model does not have its data"
+    return tuple(maximum_exists(asked[0], model.dist, asked[1]))
+
+
+def model_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a fitted model."""
+    from surpyval.univariate.equivalence import _log_lik
+
+    asked = _asked(model)
+    if asked is None:
+        return MaximumCheck.not_known("the model does not have its data")
+    name, d, own, k, beta = asked
+    found = judge(name, model.dist, d, own, k, beta, full=True)
+    if found.refusal is not None:
+        return MaximumCheck.none(found.refusal)
+    if found.gap is not None:
+        return MaximumCheck.proven(found.gap, WHY_PROVEN)
+    if found.better is not None:
+        m, there = own.size, found.better
+        value = _log_lik(
+            model.dist, d, list(there[:m]), there[m], there[m + 1 :]
+        )
+        by = float(value) + float(model.neg_ll())
+        if by > 0:
+            return MaximumCheck.beaten(there, by)
+    return MaximumCheck.not_known(NO_PATH)
