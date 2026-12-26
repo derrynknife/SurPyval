@@ -331,3 +331,18 @@ def test_a_fit_that_is_not_the_best_is_not_proven():
     for off in (0.99, 1.01):
         assert bgw.shortfall(data, [a * off, b], quick=False) is None
         assert bgw.shortfall(data, [a, b * off], quick=False) is None
+
+
+def test_a_fit_does_not_run_to_the_geometric_past_a_better_answer():
+    """Its search ended at the Geometric, 1.3 below the best answer."""
+    x, c = [1] * 20, [0] * 20
+    x[13] = 2
+    c[7] = c[15] = c[17] = 1
+    c[12] = -1
+    seen_to = [28, 29, 8, 23, 16, 8, 22, INF, 15, 6]
+    seen_to += [15, INF, INF, 25, 11, INF, 12, INF, INF, 17]
+    model = sp.BetaGeometric.fit(x, c, tr=seen_to)
+    assert model.maximum == "verified"
+    geometric = bgw.edges(bgw.windowed(model.surv_data))[0]
+    assert geometric.kind == "geometric"
+    assert -model.neg_ll() > geometric.log_likelihood + 1.2

@@ -612,6 +612,23 @@ def edges(rows: _Rows) -> "list[Edge]":
     return found
 
 
+def _along_the_ridge(value: Any, u: float) -> tuple[_Array, float]:
+    """The highest place, and the value there, among the best ``a`` at each
+    of some ``q`` near 0: next to the Poisson with the mean ``exp(u)`` the
+    likelihood is nearly level along a line that a climb does not follow."""
+    v = np.linspace(0.0, 3.2, 33)
+    centre, width = np.full(v.size, u), 1.5
+    for _ in range(9):
+        across = centre[:, None] + width * np.linspace(-1.0, 1.0, 13)
+        places = np.column_stack([across.ravel(), np.repeat(v, 13)])
+        found = value(places).reshape(across.shape)
+        i = np.argmax(found, axis=1)
+        centre = across[np.arange(v.size), i]
+        width /= 6.0
+    k = int(np.argmax(np.max(found, axis=1)))
+    return np.array([centre[k], v[k]]), float(np.max(found[k]))
+
+
 def member_above(
     surv_data: Any, log_likelihood: float
 ) -> "npt.NDArray | None":
@@ -622,7 +639,8 @@ def member_above(
     rows = windowed(surv_data)
     if rows is None:
         return None
-    best_edge = max(edge.log_likelihood for edge in edges(rows))
+    laws = edges(rows)
+    best_edge = max(edge.log_likelihood for edge in laws)
     if log_likelihood > best_edge + _NEXT_TO:
         return None
     u, v = np.meshgrid(
@@ -636,10 +654,12 @@ def member_above(
         return np.where(np.isnan(out), -np.inf, out)
 
     values = value(at)
+    starts = np.argsort(values)[::-1][:3]
+    ridge = _along_the_ridge(value, np.log(laws[0].value))
     best, top = None, -np.inf
     steps = np.array([(i, j) for i in range(-2, 3) for j in range(-2, 3)])
-    for start in np.argsort(values)[::-1][:3]:
-        here, high, width = at[start], values[start], 0.25
+    for here, high in [*zip(at[starts], values[starts]), ridge]:
+        width = 0.25
         for _ in range(60):
             near = here + width * steps
             found = value(near)

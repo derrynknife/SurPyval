@@ -527,3 +527,21 @@ def test_the_rounding_of_long_sums_is_allowed_for(first, last, u, v):
                 total += term
             exact = mp.log(total)
         assert abs(mp.mpf(float(value[0])) - exact) <= off < 1e-9
+
+
+def test_a_maximum_on_a_ridge_to_the_poisson_is_found():
+    """3e-6 above the best Poisson, at r = 2226: the climbs over the family
+    stopped short of it, and the fit said that there is none."""
+    x = [3, 3, 3, 6, 3, 3, 3, 3, 3, 8, 2, 3]
+    c = [1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1]
+    data = sp.SurpyvalData(x, c, tl=[0, 2, 1, 5, 0, 2, 1, 1, 2, 5, 0, 2])
+    poisson = max(
+        edge.log_likelihood for edge in nbw.edges(nbw.windowed(data))
+    )
+    best = nbw.member_above(data, poisson)
+    assert best is not None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.NegativeBinomial.fit(data)
+    assert -model.neg_ll() > poisson + 2e-6
+    assert model.maximum != "no finite maximum"
