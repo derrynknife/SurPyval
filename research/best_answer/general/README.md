@@ -30,6 +30,8 @@ each kind of row, or a term that has the parameters alone and counts once).
     box_proof.prove_maximum(terms, at, lo, hi, outside)
         # .status "proven" / "higher" (.point is better) / "unfinished"
         # .gap, .exists (there is a maximum), .only_one
+        # (.exists where the peak alone is as high as the fit, or, with
+        #  continuous=True, on your word that the likelihood has no jumps)
 
 `lo, hi` is the region searched. `outside` is the number that the model proves,
 by its own argument, to be at least as high as the log-likelihood anywhere else;

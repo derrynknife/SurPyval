@@ -562,11 +562,14 @@ def _weibull_gamma_frailty(x, c, group, start):
     bounds = {"lower": [-np.inf, -np.inf, 0.0]}
     if at[2] > 1:
         moved = [at[0] + np.log(at[2]), at[1], 1.0 / at[2]]
-        at = bp.climb(middle, moved, lower=[-np.inf, -np.inf, 1e-9])
+        # (a start past the least 1 / theta climbed to is put on it)
+        least = np.array([-np.inf, -np.inf, 1e-9])
+        at = bp.climb(middle, np.maximum(moved, least), lower=least)
         chart, terms, bounds = 1, middle, {}
         if at[0] > _FAR:
             moved = [np.exp(-at[0]), at[1], at[2]]
-            at = bp.climb(farthest, moved, lower=[1e-12, -np.inf, 1e-12])
+            least = np.array([1e-12, -np.inf, 1e-12])
+            at = bp.climb(farthest, np.maximum(moved, least), lower=least)
             chart, terms = 2, farthest
     here = _value(terms, at)
     low, high = float(here.lo[0]), float(here.hi[0])
