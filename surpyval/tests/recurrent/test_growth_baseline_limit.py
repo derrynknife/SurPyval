@@ -12,8 +12,8 @@ from surpyval.recurrent import ProportionalIntensityNHPP
 from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 from surpyval.recurrent.regression._growth_limit import (
     _no_less_late,
-    has_a_best_fit,
     rises_from_the_limit,
+    settled,
 )
 from surpyval.recurrent.regression._separation import (
     no_maximum,
@@ -272,8 +272,8 @@ def test_effort_in_the_place_of_time():
     clock = rc.EffortClock(rc.GoelOkumoto, effort)
     watched = watched_of(handle_xicn(**WORSE, as_recurrent_data=True))
     for data in (watched, watched._replace(same=None)):
-        assert has_a_best_fit(rc.GoelOkumoto, data) is False
-        assert has_a_best_fit(clock, data) is True
+        assert settled(rc.GoelOkumoto, data) == "limit"
+        assert settled(clock, data) == "best"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = ProportionalIntensityNHPP.fit(**WORSE, baseline=clock)
@@ -290,3 +290,52 @@ def test_covariates_that_change():
     )
     with pytest.raises(NoFiniteMaximumError, match="keeps rising as"):
         ProportionalIntensityNHPP.fit_tvc(**rows, baseline=rc.GoelOkumoto)
+
+
+def test_a_tie_is_not_decided_and_is_compared_with_the_limit():
+    # The failures' mean time is half of 2.9, to the rounding of tenths
+    rows = dict(
+        x=[0.1, 2.8, 2.9, 1.45, 2.9],
+        Z=[0, 0, 0, 1, 1],
+        i=[1, 1, 1, 2, 2],
+        c=[0, 0, 1, 0, 1],
+    )
+    alike = watched_of(handle_xicn(**rows, as_recurrent_data=True))
+    for data in (alike, alike._replace(same=None)):
+        assert settled(rc.GoelOkumoto, data) is None
+    with pytest.warns(UserWarning, match="likelier than a limit"):
+        model = ProportionalIntensityNHPP.fit(**rows, baseline=rc.GoelOkumoto)
+    assert model.maximum == "no finite maximum"
+
+
+def test_no_tie_in_tenths_is_called_decided():
+    rng = np.random.default_rng(20270209)
+    ties = 0
+    for _ in range(1500):
+        end = int(rng.integers(5, 40))
+        first, second = (np.sort(rng.integers(1, end, 2)) for _ in range(2))
+        rows = dict(x=np.array([*first, end, *second, end]) / 10)
+        rows |= dict(Z=[0] * 3 + [1] * 3, i=[1] * 3 + [2] * 3)
+        data = watched_of(
+            handle_xicn(**rows, c=[0, 0, 1] * 2, as_recurrent_data=True)
+        )
+        # (in tenths, whole numbers: the mean of four against end / 2)
+        late = int(first.sum() + second.sum()) - 2 * end
+        ties += late == 0
+        want = None if late == 0 else "best" if late < 0 else "limit"
+        for given in (data, data._replace(same=None)):
+            assert settled(rc.GoelOkumoto, given) == want
+    assert ties >= 30
+
+
+@pytest.mark.parametrize("name", [*DECIDED, "MusaOkumoto", "InflectionS"])
+def test_counts_all_in_the_first_interval_are_refused(name):
+    with pytest.raises(NoFiniteMaximumError, match="first interval"):
+        ProportionalIntensityNHPP.fit(
+            [[0, 5], [5, 10], [10, 15]] * 2,
+            [0, 0, 0, 1, 1, 1],
+            [1, 1, 1, 2, 2, 2],
+            [2] * 6,
+            [5, 0, 0, 7, 0, 0],
+            baseline=getattr(rc, name),
+        )

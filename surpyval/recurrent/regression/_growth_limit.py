@@ -12,7 +12,7 @@ watched of positive length, and let the limiting process ``h(t) exp(alpha +
 beta'Z)`` have a best fit to the data. There is a best fit of the model if and
 only if the slope in* ``s`` *of the log-likelihood, at the best fit of the
 limiting process, is above 0. It is the only one, but for combinations of the
-covariates that are the same in every item.*
+covariates that are the same in every stretch watched.*
 
 *Proof.* For every real ``s`` the log-likelihood is ::
 
@@ -53,9 +53,9 @@ there is one ``s``, and at it one rate for every item. QED.
 **Theorem 2.** *Let every item be watched over the same stretch ``W``, with
 covariates that do not change, and the events have known times or be counted
 over intervals. Then the covariates and the shape* ``s`` *are decided each by
-itself, for any baseline ``exp(alpha) g_s(t)``. If the model without
-covariates has no best fit to the events of all items together, as its
-likelihood is highest in the limit alone, the model with covariates has none.*
+itself, for any baseline ``exp(alpha) g_s(t)``. Where the model without
+covariates has no best fit to the events of all items together, the model with
+covariates has none.*
 
 *Proof.* With ``N`` events, and ``alpha`` at its best, the log-likelihood is a
 constant plus ``B(beta) + P(s)``, where ::
@@ -65,12 +65,14 @@ constant plus ``B(beta) + P(s)``, where ::
         over the interval that it was counted in,
         - N log(the integral of g_s over W)
 
-and ``P`` is the same function without covariates. If ``P(s)`` is below its
-limit for every ``s`` of the model, no ``(s, beta)`` is the best. QED.
+and ``P`` is the same function without covariates. If it has no highest value,
+every ``(s, beta)`` is beaten by one with the same ``beta``. QED.
 
 For the three models above ``P`` is strictly concave (Lemma 3 of the page on
 the growth models has the counts), so its slope at the limit, the failures'
-mean time (or square of it) against the limit's, decides.
+mean time (or square of it) against the limit's, decides that end. At the
+other ``P`` rises for ever if every event was counted in the first interval
+watched.
 
 **Theorem 3.** *(MusaOkumoto,* ``g_s = 1 / (1 + s t)``, ``s > 0``.*) Let the
 hypotheses of Theorem 2 hold, with known times ``x``, and* ``W`` *from ``a`` to
@@ -95,17 +97,19 @@ refused for itself (:mod:`._separation`). Without covariates ``D > 0`` says
 that the failures' mean time is before the one that the limit gives them.
 
 *In the code* the limit's fit is a Poisson regression, solved by Newton's
-method, and ``D`` is refused as not above 0 with an allowance for what is left
-of its score and for rounding. That is an estimate of the error and no bound
-on it.
+method, and the sign of ``D`` is taken as known where ``D`` is beyond an
+allowance for what is left of the score and for rounding. That is an estimate
+of the error and no bound on it. A tie within it is not decided: the fit is
+made, and compared with the limit. (An event at the first instant that its
+item was watched, which Theorem 1 leaves out, is refused with the data.)
 
-**What this does not settle.** Counts over intervals where the items were
-watched over different stretches (the log of an integral is convex in ``s``),
-a frailty, ``MusaOkumoto`` but for Theorem 3 and ``InflectionS``, whose
-log-likelihoods are not concave, and right truncation. There the fit is made,
-and compared with the limit after (:func:`stopped_at_a_limit`): where it is no
-better the model says so with a warning, which is what the search found and no
-proof.
+**What this does not settle.** A tie; counts over intervals where the items
+were watched over different stretches (the log of an integral is convex in
+``s``), a frailty, ``MusaOkumoto`` but for Theorem 3 and ``InflectionS``,
+whose log-likelihoods are not concave, and right truncation. There the fit is
+made, and compared with the limit after (:func:`stopped_at_a_limit`): where it
+is no better the model says so with a warning, which is what the search found
+and no proof.
 """
 
 from __future__ import annotations
@@ -124,25 +128,28 @@ from surpyval.recurrent.parametric.software_growth import limit_centroids
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.no_maximum import warn_no_maximum
 
-#: A slope of the log-likelihood in the shape, per event and in the spread of
-#: what the shape multiplies, that is a tie: the rounding of the times (and of
-#: their logs). A maximum so near the edge has a shape of that order.
+#: A slope of the log-likelihood in the shape, per event and in the spread
+#: of what the shape multiplies, that is a tie: the rounding of the times
+#: (and of their logs). A maximum so near the edge has a shape of that order.
 _TIE = 1e-13
+#: The ends of what was watched, in a data split
+_ENDS = ("x_o", "x_right", "x_left", "x_i_r")
 
 
-def rises_from(
+def slope_from(
     v: npt.NDArray,
     span: npt.NDArray,
     moment: npt.NDArray,
     Z: npt.NDArray,
     Z_events: npt.NDArray,
-) -> bool:
-    """Whether the log-likelihood rises with ``s`` from ``s = 0``, for the rate
+) -> tuple[float, float, float] | None:
+    """The slope of the log-likelihood in ``s`` at ``s = 0``, for the rate
     ``h(t) exp(alpha + s z(t) + beta'Z)`` with the best ``alpha`` and ``beta``
-    at ``s = 0``. ``v`` is ``z`` at the events, and ``span`` and ``moment`` are
-    the integrals of ``h`` and of ``h z`` over each stretch. At ``s = 0``
-    that is a Poisson regression of the events on the spans; ``True`` too
-    where it is not solved well enough to tell."""
+    there; what is left of its error; and how large a slope is a tie, by the
+    rounding of the times. ``v`` is ``z`` at the events, and ``span`` and
+    ``moment`` are the integrals of ``h`` and of ``h z`` over each stretch. At
+    ``s = 0`` that is a Poisson regression of the events on the spans; ``None``
+    where it is not solved."""
     middle, spread = Z.mean(axis=0), Z.std(axis=0)
     varies = spread > 0
     X = np.column_stack(
@@ -166,7 +173,7 @@ def rises_from(
         try:
             step = np.linalg.solve(information, score)
         except np.linalg.LinAlgError:
-            return True
+            return None
         # (a rate that jumps more than e**2 is stepped towards)
         theta = theta + step / max(1.0, 0.5 * float(np.max(np.abs(X @ step))))
         if np.max(np.abs(X @ step)) < 1e-13:
@@ -178,14 +185,22 @@ def rises_from(
     off = finite_lstsq((X.T * (rate * span)) @ X, score, rcond=None)[0]
     error = 10.0 * abs(float((X.T @ (rate * moment)) @ off))
     widest = float(np.max(np.abs(moment / span)))
-    return slope + error > _TIE * v.size * widest
+    return slope, error, _TIE * v.size * widest
 
 
-def rises_from_the_limit(dist: Any, watched: Any) -> bool:
+def _sign(slope: float, allowed: float) -> bool | None:
+    """Whether ``slope`` is above 0; ``None`` where it is within ``allowed`` of
+    it, or no number."""
+    if not abs(slope) > allowed:
+        return None
+    return slope > 0
+
+
+def rises_from_the_limit(dist: Any, watched: Any) -> bool | None:
     """Whether the log-likelihood of the growth model ``dist`` with covariates
     rises from its best limiting process, on ``watched`` data
     (``_separation.Watched``) with every event at a known time. By the first
-    theorem there is a best fit exactly where it does; ``True`` also where it
+    theorem there is a best fit exactly where it does. ``None`` where it
     cannot be told."""
     p, m = dist._limit_power, dist._limit_moment
     clock = getattr(dist, "_curve_times", None)
@@ -194,41 +209,48 @@ def rises_from_the_limit(dist: Any, watched: Any) -> bool:
         start, end, events = clock(start), clock(end), clock(events)
     some = end > start
     if not some.any():
-        return True
+        return None
     start, end = start[some], end[some]
     last = float(end.max())
     w, y, x = start / last, end / last, events / last
     span = (y**p - w**p) / p
     moment = -(y ** (p + m) - w ** (p + m)) / (p + m)
-    return rises_from(-(x**m), span, moment, watched.Z[some], watched.Z_events)
+    found = slope_from(
+        -(x**m), span, moment, watched.Z[some], watched.Z_events
+    )
+    return None if found is None else _sign(found[0], found[1] + found[2])
 
 
-def has_a_best_fit(dist: Any, watched: Any) -> bool | None:
-    """Whether the baseline ``dist`` with covariates has a best fit to
-    ``watched`` data that no covariate separates, or its likelihood rises to
-    the limit of the growth model; ``None`` where the theorems do not tell
-    (any other baseline among them)."""
+def settled(dist: Any, watched: Any) -> str | None:
+    """What the theorems say of the baseline ``dist`` with covariates, on
+    ``watched`` data that no covariate separates: ``"best"``, there is a best
+    fit; ``"limit"``, there is none, as the likelihood rises to the limit of
+    the growth model; or ``"first"``, there is none, as every event was
+    counted in the first interval watched. ``None`` where they do not tell
+    (of any other baseline too)."""
     line = bool(
         getattr(dist, "_mean_time_decides", False)
         and getattr(dist, "_limit_power", None) is not None
     )
-    if watched.same is not None:
-        s = watched.same
-        if hasattr(dist, "_on_clock"):
-            s = dist._on_clock(s)
-        if line:
-            seen, limit = limit_centroids(
-                s, dist._limit_power, dist._limit_moment
-            )
-            return seen < limit
-        history = exact_history(s)
-        if getattr(dist, "_excess_decides", False) and history is not None:
-            start, end, events = history
-            if _no_less_late(events, float(start.min()), float(end.max())):
-                return False
+    said = {True: "best", False: "limit", None: None}
+    if watched.same is None:
+        exact = line and watched.exact
+        return said[rises_from_the_limit(dist, watched)] if exact else None
+    if not hasattr(dist, "_near_limits"):
         return None
-    if line and watched.exact:
-        return rises_from_the_limit(dist, watched)
+    s = dist._on_clock(watched.same)
+    if dist._likelihood_edge(s) == "first":
+        return "first"
+    if line:
+        m = dist._limit_moment
+        seen, limit = limit_centroids(s, dist._limit_power, m)
+        last = max(float(np.max(s[k], initial=0.0)) for k in _ENDS)
+        return said[_sign(limit - seen, _TIE * last**m)]
+    history = exact_history(s)
+    if getattr(dist, "_excess_decides", False) and history is not None:
+        start, end, events = history
+        if _no_less_late(events, float(start.min()), float(end.max())):
+            return "limit"
     return None
 
 
@@ -242,7 +264,8 @@ def _no_less_late(x: npt.NDArray, a: float, b: float) -> bool:
     # (from one failure to the next, with so many before)
     y = np.clip(before / N, low, high)
     excess = (before * y - np.cumsum(x)) / N - 0.5 * y**2
-    return bool(np.all(excess <= 0))
+    # (a tie is not told from the rounding of the times)
+    return bool(np.all(excess < -_TIE))
 
 
 def stopped_at_a_limit(
@@ -260,7 +283,7 @@ def stopped_at_a_limit(
     ``data`` are the recurrent data, or the rows of a ``fit_tvc``. Where they
     settle by the theorem that there is a best fit (``watched``, of a fit
     without frailty), the search is not doubted."""
-    if watched is not None and has_a_best_fit(dist, watched):
+    if watched is not None and settled(dist, watched) == "best":
         return False
     near = getattr(dist, "_near_limits", None)
     if near is None:
@@ -294,7 +317,7 @@ def _ends_watched(data: Any) -> tuple[float, float]:
         return float(np.min(data["xl"])), float(np.max(data["xr"]))
     s = data.split_for_nhpp_likelihood()
     starts = [s[k] for k in ("x_o_prev", "x_right_prev", "x_left_prev")]
-    ends = [s[k] for k in ("x_o", "x_right", "x_left", "x_i_r")]
+    ends = [s[k] for k in _ENDS]
     return (
         float(np.min(np.concatenate([*starts, s["x_i_l"]]))),
         float(np.max(np.concatenate(ends))),

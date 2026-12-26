@@ -68,10 +68,7 @@ from surpyval.univariate.regression._no_maximum import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 
-from ._growth_limit import (
-    has_a_best_fit,
-    rises_from,
-)
+from ._growth_limit import settled, slope_from
 
 
 class Watched(NamedTuple):
@@ -203,9 +200,10 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     last = end.max()
     w, y = np.log(start / last), np.log(end / last)
     span = y - w
-    return rises_from(
+    found = slope_from(
         np.log(events / last), span, 0.5 * span * (y + w), Z, Z_events
     )
+    return found is None or found[0] + found[1] > found[2]
 
 
 def no_maximum(
@@ -234,20 +232,27 @@ def no_maximum(
     constant = dist is None or bool(getattr(dist, "has_scale", False))
     found = _running_off(watched, constant, line)
     shape = getattr(dist, "_shape_parameter", "")
-    if (
-        found is None
-        and not frailty
-        and has_a_best_fit(dist, watched) is False
-    ):
-        why = (
-            f"the likelihood keeps rising as {dist._edge}, towards "
-            f"{dist._limit_name} (with the covariates allowed for, the "
-            "failures come no earlier than that would put them)"
-        )
-        fix = (
-            "Use a CoxLewis or CrowAMSAA baseline, whose rate can rise, or "
-            "test for longer, until the failures slow"
-        )
+    end = None if found is not None or frailty else settled(dist, watched)
+    if end in ("limit", "first"):
+        if end == "limit":
+            why = (
+                f"the likelihood keeps rising as {dist._edge}, towards "
+                f"{dist._limit_name} (with the covariates allowed for, the "
+                "failures come no earlier than that would put them)"
+            )
+            fix = (
+                "Use a CoxLewis or CrowAMSAA baseline, whose rate can rise, "
+                "or test for longer, until the failures slow"
+            )
+        else:
+            why = (
+                f"the likelihood keeps rising as {dist._sooner} (every "
+                "failure was counted in the first interval watched)"
+            )
+            fix = (
+                "Count the failures in that interval in shorter ones, or fit "
+                "ProportionalIntensityHPP (a constant baseline)"
+            )
         return _said(why, fix, varying)
     if found is None:
         late = watched.exact and np.all(watched.start > 0)
