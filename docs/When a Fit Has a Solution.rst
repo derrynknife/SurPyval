@@ -52,11 +52,17 @@ What counts as a solution
      - a root of the equations
      - the equations need not have a root, or can have several
 
-There can be more than one solution, of two kinds. *Two answers can be equally
-good*: both are solutions, and a fit returns one. *A lower peak* is not a
-solution, though a search can stop there. A fit whose ``maximum`` is
-``"verified"`` is proven to be a solution: no parameters are more likely (by
-more than :math:`10^{-6}` in the log-likelihood).
+There can be more than one solution:
+
+- *Two answers can be equally good.* Both are solutions, and a fit returns one.
+- *A whole curve of answers can be equally good.* Units all looked at once, at
+  one age, say only what share had failed by then, and a Weibull of every shape
+  can give that share. The data cannot choose, so SurPyval refuses them too. The
+  conditions on this page are for a solution that is not one of a curve.
+
+*A lower peak* is not a solution, though a search can stop there. A fit whose
+``maximum`` is ``"verified"`` is proven to be a solution: no parameters are more
+likely (by more than :math:`10^{-6}` in the log-likelihood).
 
 One description for all data
 ----------------------------
@@ -161,7 +167,9 @@ to 4. Ranges that only touch at a time share it.
      - No single time explains every row. With no exact failure and no
        interval, also: the units found failed have a higher mean log age than
        those still running (the mean age itself for the Normal, Logistic,
-       Gumbel and GumbelLEV). *Exact.*
+       Gumbel and GumbelLEV). A DiscreteWeibull's failure at the count :math:`k`
+       is read as one between :math:`k - 1` and :math:`k`, so failures at 4 and
+       5 touch at 4 and are not enough. *Exact.*
    * - Gamma, Beta
      - The same (for the Beta, the mean of :math:`\log(x / (1 - x))`).
        *Exact.*
@@ -169,7 +177,7 @@ to 4. Ranges that only touch at a time share it.
      - Some unit is known to have failed, and some unit to have lasted past
        age 0. One exact failure does both. *Exact.*
    * - Poisson, Geometric
-     - Some unit is known to have failed, and some unit to have failed after
+     - Some unit is known to have failed, and some unit to have lasted past
        the first possible value (0 for the Poisson, 1 for the Geometric).
        *Exact*, but counts that are all at the first value are fitted, with a
        warning: the limit, a mean of 0 or a chance of 1, is a law of its own.
@@ -308,9 +316,11 @@ In the tables below:
 - **Tested**: the condition is tested on the data. Data proven to have no
   solution are refused, and there is one for the data that are fitted.
 - **Mostly tested**: the rows settle it for most data. For the rest, the fit
-  has to beat the best limit, or it reports ``"no finite maximum"``.
+  has to beat the best limit, or it reports ``"no finite maximum"``. (With
+  truncation, not yet for fits with weights ``w``.)
 - **Proven**: the answer returned is proven to be a solution
-  (``model.maximum`` is ``"verified"``).
+  (``model.maximum`` is ``"verified"``). On a few samples a proof can fall
+  short, and the fit then says ``"not proven"``.
 - **Open**: neither. The fit is checked to be at a peak, and
   ``model.maximum`` is ``"not proven"``. Some data proven to have no solution
   may still be refused.
@@ -465,7 +475,8 @@ One sample
      - There is *no* solution where the first failure is at a known age and no
        unit is known to have failed by then: the likelihood rises without
        limit as the offset closes on it. The fit returns a lower peak.
-     - Known, and said (``"local maximum"``).
+     - Known, and said (``"local maximum"``, or ``"no finite maximum"`` where the
+       search found no lower peak).
    * - The spread ``fixed`` (``beta``, ``sigma``)
      - Some unit is known to have failed, and some to have been running at some
        age.
@@ -474,7 +485,7 @@ One sample
    * - The position ``fixed`` (``alpha``, ``mu``)
      - A failure at the fixed value does not explain every row; and, with no
        exact failure and no interval, the chance of failure rises with age
-       about it.
+       about it (units all looked at once, at that age, leave a whole curve).
      - The same.
    * - ``MixtureModel``
      - *No* solution where a component can shrink onto one exact failure; those
@@ -558,9 +569,9 @@ refused only on one that is confirmed in exact arithmetic.
      - Proven for most data: any censoring, with or without left truncation,
        and for ``ExponentialAH`` any truncation
    * - The other parametric additive hazards models
-     - *None*, on many data sets: where no unit outlives the last failure and
-       some coefficients give a hazard above 0 at every other one, the baseline
-       can gather at that failure
+     - *None* where no unit outlives the last failure and some coefficients give
+       a hazard above 0 at every other one: the baseline can gather at that
+       failure
      - Known, and said (``"local maximum"``). Else open
    * - ``Distributional`` regressions
      - *None* where the spread can shrink to 0 at one end of a covariate
