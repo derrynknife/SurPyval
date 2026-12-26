@@ -288,3 +288,87 @@ def test_covariates_too_far_apart_have_no_balance():
         Z = np.array([[1e200, 0.0], [-1e-200, 0.0], [0.0, 1.0]])[:, :p]
         rows = _rows([1.0, 2.0, 3.0], Z, np.ones(3))
         assert sc.balance_of(rows, 0, np.arange(3), np.ones(3)) is None
+
+
+def _gompertz(seed, p=1):
+    from surpyval.univariate.regression import AdditiveHazardsFitter
+
+    rng = np.random.default_rng([96, seed])
+    n = int(rng.integers(10, 80))
+    Z = [
+        rng.normal(size=(n, p)),
+        rng.integers(0, 2, (n, p)).astype(float),
+    ][seed % 2]
+    growth = rng.choice([-0.3, 0.05, 0.4, 1.5])
+    inside = 1 + growth * rng.exponential(size=n) / rng.uniform(0.02, 0.4)
+    life = np.where(
+        inside > 0, np.log(np.maximum(inside, 1e-9)) / growth, 30.0
+    )
+    other = rng.exponential(size=n) / (0.01 + 0.1 * np.abs(Z).sum(axis=1))
+    x = np.minimum(np.minimum(life, 30.0), other) + 0.01
+    cut = np.quantile(x, rng.uniform(0.6, 0.95))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = AdditiveHazardsFitter.create(sp.Gompertz).fit(
+            np.minimum(x, cut), Z, c=(x > cut).astype(int)
+        )
+    return model, rng
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_a_gompertz_baseline(seed):
+    """Rising and falling hazards; and theorems 8 and 9 past the ends."""
+    model, rng = _gompertz(seed)
+    found = sc.check_shapes(model)
+    assert found.gap is not None and found.gap <= 1e-6
+    rows, level = sc.rows_of(model), -model.neg_ll()
+    last = rows.x.max()
+    late = sc.late_balances(rows)[0]
+    early = sc.early_balances(rows)
+    first = sc.early_balances(rows, last=False)
+    for _ in range(40):
+        s = model.params[0] * last * np.exp(rng.normal() * 0.3)
+        s += rng.choice([0, 1]) * rng.normal() * 5
+        mine = rows._replace(law=sc.RISING if s >= 0 else sc.FALLING)
+        at = sc.best_at(mine, abs(s))
+        if at is None:
+            continue
+        value = sc.log_likelihood(mine, abs(s), at[0], at[1:]).lo
+        assert value <= level + found.gap + 1e-9
+        for S in (abs(s), 0.7 * abs(s)):
+            if s >= 0:
+                assert value <= sc.gompertz_up(mine, S, late, early)
+            else:
+                assert value <= sc.gompertz_down(mine, S, late, first)
+
+
+@pytest.mark.parametrize("growth", [0.2, -0.2, 1.5, -3.0, 1e-9, 0.0])
+def test_the_gompertz_functions(growth):
+    x = np.array([0.5, 1.0, 3.0, 7.0])
+    law = sc.RISING if growth >= 0 else sc.FALLING
+    t = sp.Gompertz.Hf(7.0, growth, 0.1)
+    a, b = law.numbers(x, abs(growth) * 7)
+    np.testing.assert_allclose(a * t, sp.Gompertz.hf(x, growth, 0.1), 1e-12)
+    np.testing.assert_allclose(b * t, sp.Gompertz.Hf(x, growth, 0.1), 1e-12)
+    for found, near in zip(
+        law.parts(x, law.ages(x), Iv(abs(growth) * 7)), (a, b)
+    ):
+        assert np.all(found.lo <= near * (1 + 1e-15))
+        assert np.all(near * (1 - 1e-15) <= found.hi)
+        assert np.all(found.hi - found.lo < 1e-12)
+
+
+def test_a_worse_gompertz_is_told():
+    model, _ = _gompertz(2)
+    model.params[0] += 0.3
+    rows = sc.rows_of(model)
+    s = model.params[0] * rows.x.max()
+    mine = rows._replace(law=sc.RISING if s >= 0 else sc.FALLING)
+    at = sc.best_at(mine, abs(s))
+    level = float(sc.log_likelihood(mine, abs(s), at[0], at[1:]).lo)
+    found = sc.ceiling(mine, s, level)
+    assert found.gap is None and found.reason == "higher"
+    mine = rows._replace(law=sc.RISING if found.shape >= 0 else sc.FALLING)
+    at = sc.best_at(mine, abs(found.shape))
+    value = sc.log_likelihood(mine, abs(found.shape), at[0], at[1:])
+    assert value.lo > level

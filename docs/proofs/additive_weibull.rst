@@ -1,13 +1,15 @@
 :orphan:
 
-Additive Hazards With a Weibull Baseline: a Ceiling Over All Members
-====================================================================
+Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members
+================================================================================
 
 The hazard of a unit is that of a Weibull life plus a constant that its covariates set. The log-likelihood has no
 known form with one peak, and on some data no highest point. This page proves, for data on which the last unit
 seen is balanced by another, that there is a highest point, and how the fit in hand is shown to be within
 :math:`10^{-6}` of it, among every shape, scale and coefficient. The code is
 ``surpyval/univariate/regression/additive_hazards/_shape_ceiling.py``. It is asked for, and not part of a fit.
+
+The last section does the same for a Gompertz baseline.
 
 What makes it possible is Lemma 1: *at a fixed shape* the log-likelihood is concave in everything else. So only one number, the shape,
 has to be searched.
@@ -273,6 +275,83 @@ reported.) The shapes from 0 to
 :math:`\epsilon` have the ceiling of Theorem 4, those from :math:`S` on that of Theorem 3. The rest is cut into ranges that share their ends, and each has a ceiling by
 Theorem 2 that is at most :math:`\underline{L} + 10^{-6}`, or is halved. :math:`g` is the largest of all these ceilings less :math:`\underline{L}`.
 :math:`\blacksquare`
+
+A Gompertz baseline
+-------------------
+
+Its hazard at the age :math:`x` is :math:`b \, e^{a x}`, with :math:`b > 0` and any number :math:`a`; :math:`a = 0` is a constant hazard, and is a member. With
+:math:`t` the cumulative hazard at :math:`\bar x` again, the baseline's hazard and cumulative hazard are
+
+.. math::
+
+    h_0(x) = t \, \frac{a \, e^{a x}}{e^{a \bar x} - 1} , \qquad
+    H_0(x) = t \, \frac{e^{a x} - 1}{e^{a \bar x} - 1} ,
+
+at :math:`a = 0` their limits :math:`t / \bar x` and :math:`t x / \bar x`. **Lemma 1 and Theorems 1 and 2 hold as they stand**, with these functions of :math:`x` and
+:math:`a` in the place of :math:`s e^{s y_i} / x_i` and :math:`e^{s y_i}` in :eq:`balance`: nothing else of them was used, but that :math:`h_i` and :math:`H_i` are linear in
+:math:`(t, \beta)`, and that the functions have two derivatives in the shape. With :math:`r(v) = (1 - e^{-v}) / v` and :math:`r(0) = 1`, which has all derivatives, they are
+
+.. math::
+
+    \frac{e^{-|a| l}}{\bar x \, r(|a| \bar x)} \quad \text{and} \quad
+    \frac{x \, r(|a| x)}{\bar x \, r(|a| \bar x)} \times \left( e^{-|a| l} \text{ if } a > 0 \right) ,
+    \qquad l = \bar x - x \text{ for } a \ge 0 , \quad l = x \text{ for } a < 0 .
+
+So the shapes from 0 up and from 0 down are two half lines, each with its own smooth form, both with the end 0. There is no gap at 0, so Theorem 4 is not needed. There are two far
+ends.
+
+**Theorem 8 (rising far up).** *Let* :math:`k`, :math:`B`, :math:`J`, :math:`B_f`, :math:`\theta_i`, :math:`\kappa` *and* :math:`N` *be as in Theorem 3, but*
+:math:`\varrho_f > 0` *is* :math:`x_k` *less the last age in* :math:`B_f`, *and* :math:`V_f = \sum_{B_f} v_i / v_f`. *Let* :math:`R = \sum_J n_f \varrho_f`,
+:math:`S \ge N / R`, *and* :math:`U = S x_k / (1 - e^{- S x_k})`. *Then for every* :math:`a \ge S`
+
+.. math::
+
+    \ell \le \sum_{f \in J} n_f \log \frac{V_f}{x_k} - R S - \sum_{i \in F \setminus J} n_i \log(\theta_i x_i)
+    + \max\left\{ 0, \; N \log \frac{U N}{\kappa} - N \right\} .
+
+*Proof.* Let :math:`T = H_0(x_k)` and :math:`C = 1 / (1 - e^{-a x_k})`. Then :math:`h_0(x) = T a C e^{-a (x_k - x)}`, which rises with :math:`x`. Put :math:`u = a C x_k T`.
+
+(a) As in Theorem 3, for :math:`f \in J`: :math:`v_f h_f \le \sum_{B_f} v_i h_0(x_i) \le v_f V_f \, T a C e^{-a \varrho_f} = v_f (V_f / x_k) \, u \, e^{-a \varrho_f}`.
+
+(b) For another failure let :math:`c = h_0(x_i) - H_0(x_i) / x_i`, so that :math:`H_i = x_i (h_i - c)`. As :math:`H_0` is convex and 0 at 0, :math:`c \ge 0`. And
+:math:`c \le h_0(x_k) = u / x_k`. By the same two cases :math:`\log h_i - \theta_i H_i` is at most :math:`-\log(\theta_i x_i)` or :math:`\log c`. The second is at most
+:math:`-\log(\theta_i x_i) + \log(\theta_i x_i u / x_k)`, where :math:`\theta_i x_i \le x_k`. So both are at most :math:`-\log(\theta_i x_i) + \max(0, \log u)`.
+
+(c) As there, :math:`\sum_B (w_i / x_i) H_i = \sum_B (w_i / x_i) H_0(x_i) \ge (w_k / x_k) T`.
+
+So :math:`\ell` is at most the terms without :math:`T`, with :math:`a` for :math:`S`, and :math:`N_J \log u + N_{F \setminus J} \max(0, \log u) - \kappa T`. That is not above 0 for :math:`u \le 1`,
+and for :math:`u > 1` it is :math:`N \log u - \kappa T`, at most :math:`N \log(a C x_k N / \kappa) - N`. :math:`C` falls with :math:`a`, so it is enough to look at
+:math:`-R a + N \log a`, which falls from :math:`N / R` on. :math:`\blacksquare`
+
+**Theorem 9 (falling far down).** *Let* :math:`B` *be any balance, with numbers* :math:`w`. *Let* :math:`J` *be a set of failures, not empty, each in a balance* :math:`B_f`; *let*
+:math:`m_f > 0` *be the first age in it, and* :math:`V_f` *as before. Let* :math:`R = \sum_J n_f m_f`, :math:`N_J = \sum_J n_f`, *and* :math:`S \ge N_J / R`. *Let*
+:math:`\theta_i` *and* :math:`n_i'` *be as in Theorem 3, and*
+
+.. math::
+
+    \kappa = \min_{i \in B} \frac{n_i' x_i}{w_i} \sum_{i \in B} \frac{w_i}{x_i} \left( 1 - e^{- S x_i} \right) , \qquad C = \frac{1}{1 - e^{- S \bar x}} .
+
+*Then for every* :math:`a \le - S`
+
+.. math::
+
+    \ell \le \sum_{f \in J} n_f \log(V_f C) - R S - \sum_{i \in F \setminus J} n_i \log(\theta_i x_i) + N_J \log \frac{S N_J}{\kappa} - N_J .
+
+*Proof.* Let :math:`\alpha = -a \ge S` and :math:`t = H_0(\bar x)`. Then :math:`h_0(x) = t \alpha e^{- \alpha x} / (1 - e^{- \alpha \bar x}) \le C t \alpha e^{- \alpha x}` falls with
+:math:`x`, and :math:`H_0(x) = t (1 - e^{- \alpha x}) / (1 - e^{- \alpha \bar x}) \ge t (1 - e^{- S x})`.
+
+(a) For :math:`f \in J`, :math:`h_f \le V_f \, C t \alpha \, e^{- \alpha m_f}`. (b) For another failure :math:`c \le 0`, as :math:`H_0` is concave, and :math:`\log h - \theta x (h - c)` is at most
+:math:`-\log(\theta x)`, its value at :math:`h = 1 / (\theta x)` for :math:`c = 0`. (c) :math:`\sum_B n_i' H_i \ge \min_B (n_i' x_i / w_i) \sum_B (w_i / x_i) H_0(x_i) \ge \kappa t`.
+
+Together :math:`\ell` is at most :math:`\sum_J n_f [\log(V_f C) - \alpha m_f] - \sum_{F \setminus J} n_i \log(\theta_i x_i) + N_J \log(\alpha t) - \kappa t`. The last two terms are highest at
+:math:`t = N_J / \kappa`. What is left falls with :math:`\alpha` from :math:`N_J / R` on. :math:`\blacksquare`
+
+**Theorem 10.** *Theorem 5 holds for a Gompertz baseline, and so does Theorem 6.*
+
+*Proof.* The ceilings of Theorems 8 and 9 go to :math:`-\infty` with :math:`S`, so the shape is bounded. (With :math:`J` in Theorem 9 the failures of Theorem 8's, and :math:`B` the balance of :math:`k`.) Let it be in a
+closed interval. There :math:`h_0(x) \le C t` at all ages of the data, and :math:`H_0(x) \ge t / C`, for a number :math:`C`, as the functions of :math:`x` and :math:`a` are continuous and above 0. So (a) gives
+:math:`h_f \le C t` for the failures of :math:`J`, (c) a loss of at least :math:`t / C`, and (b) at most :math:`C + \max(0, \log t)` for the others, with :math:`C` large enough: :math:`\ell \to -\infty` as :math:`t \to 0` and as
+:math:`t \to \infty`. For the coefficients the step in Theorem 5 is the same. Theorem 6 is about what the code covers: the two half lines from 0 to their :math:`S`, and Theorems 8 and 9 beyond. :math:`\blacksquare`
 
 What is not proven here
 -----------------------
