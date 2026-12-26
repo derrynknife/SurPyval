@@ -35,7 +35,10 @@ the log of its age over that at entry; ``P`` then falls in ``s`` from ``R /
 g``, ``g`` the least of ``R y_j - sum n y``. Below, ``W`` is at least that of
 the units seen from new, ``sum n e^{-s_1 |y|}``. Where there are none it is at
 least ``s sum n_i (y_i - l_i) e^{-s_1 |l_i|}``, whose ``s`` cancels that of
-``R log s``."""
+``R log s``.
+
+**A reading of 0 on one clock.** At that clock's end the unit's age goes to 0,
+and there :meth:`LateEntry.last_strip` settles every shape."""
 
 from __future__ import annotations
 
@@ -49,8 +52,10 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 _Array = npt.NDArray
 
-#: The most rectangles that are looked at, times points.
-MOST_WORK = 60_000_000
+#: The most rectangles that are looked at, times points; and as many as a
+#: proof made at every fit takes, a fifth of a fit's time.
+MOST_WORK = 1_000_000_000
+AT_A_FIT = 4_000_000
 
 #: The most rectangles times points at once.
 _AT_ONCE = 60_000
@@ -88,14 +93,10 @@ class LateEntry:
             s = np.linspace(s[max(k - 1, 0)], s[min(k + 1, s.size - 1)], 21)
         return float(value[k])
 
-    def usable(self) -> bool:
-        """Whether every age is above 0 at both ends of the share."""
-        return bool(
-            np.all(self.h > 0)
-            and np.all(self.s > 0)
-            and np.all(self.hl > 0)
-            and np.all(self.sl > 0)
-        )
+    def whole(self, end: int) -> bool:
+        """Whether every age is above 0 at the share 0, or 1."""
+        ages = (self.s, self.sl) if end else (self.h, self.hl)
+        return all(bool(np.all(each > 0)) for each in ages)
 
     @staticmethod
     def _at(h: _Array, s: _Array, q: _Array) -> tuple[_Array, _Array]:
@@ -205,8 +206,10 @@ class LateEntry:
         """The highest for shapes below ``s``, at any share."""
         q = np.array([0.0, 1.0])
         R = self.R
+        # (each age goes one way in the share, so its ends hold it)
         y, _ = self._at(self.h, self.s, q)
-        most = np.max(np.abs(y), axis=0)
+        most = np.maximum(np.max(y, axis=0), 0.0)
+        least = np.exp(s * np.minimum(np.min(y, axis=0), 0.0))
         new = np.ones(self.h.size, dtype=bool)
         new[self.late] = False
         out = s * float(self.nf @ most[: self.failed])
@@ -214,17 +217,124 @@ class LateEntry:
             rate = np.maximum(1.0, self.w)
             low = np.min(y[:, : self.failed], axis=0)
             out += float(self.nf @ (np.log(rate) - low))
+        if new.any() and self.n[new] @ least[new] > 0:
+            total = float(self.n[new] @ least[new])
+            return out + R * np.log(s) - R * np.log(total / R) - R
         if new.any():
-            least = float(self.n[new] @ np.exp(-s * most[new]))
-            return out + R * np.log(s) - R * np.log(least / R) - R
-        late, _ = self._at(self.hl, self.sl, q)
-        # (an age over that at entry goes one way in the share)
-        apart = np.min(y - late, axis=0)
-        if not np.all(apart > 0):
             return np.inf
-        far = np.max(np.abs(late), axis=0)
-        least = float(self.n @ (apart * np.exp(-s * far)))
-        return out - R * np.log(least / R) - R
+        late, _ = self._at(self.hl, self.sl, q)
+        # (an age over that at entry goes one way in the share too; where
+        # both go to 0 it is the other clock's)
+        with np.errstate(all="ignore"):
+            apart = y - late
+            apart[0] = np.where(
+                (self.h == 0) & (self.hl == 0),
+                np.log(self.s / self.sl),
+                apart[0],
+            )
+            apart[1] = np.where(
+                (self.s == 0) & (self.sl == 0),
+                np.log(self.h / self.hl),
+                apart[1],
+            )
+        near = np.min(apart, axis=0)
+        if not np.all(near >= 0):
+            return np.inf
+        far = np.exp(s * np.minimum(np.min(late, axis=0), 0.0))
+        near = np.where(np.isfinite(near), near, 0.0)
+        total = float(self.n @ (near * far))
+        if not total > 0:
+            return np.inf
+        return out - R * np.log(total / R) - R
+
+    def swapped(self) -> LateEntry:
+        """The rows with the clocks the other way round."""
+        entries = np.zeros((self.h.size, 2))
+        entries[self.late] = np.column_stack([self.sl, self.hl])
+        ends = np.column_stack([self.s, self.h])
+        return LateEntry(ends, entries, self.n, self.failed)
+
+    def last_strip(self, rest: float, target: float) -> float | None:
+        """The highest at any share from ``1 - rest`` to 1, where some ages
+        go to 0, and any shape above that of ``before``; ``None`` where it is
+        not settled.
+
+        The units whose age goes to 0 are left out of ``W``, to which each
+        adds something above 0, and a failure among them has at most the age
+        it has at ``1 - rest``. Every other age goes one way, so its ends hold
+        it, and what is left is a function of the shape alone."""
+        kept = self.s > 0
+        q = np.array([1.0 - rest, 1.0])
+        y, _ = self._at(self.h, self.s, q)
+        late, _ = self._at(self.hl, self.sl, q)
+        f, R = self.failed, self.R
+        if not kept.any() or self.w is not None:
+            return None
+        low, high = np.min(y, axis=0), np.max(y, axis=0)
+        middle = float(np.max(high[kept]))
+        # (n of the failures, each with the most its log age can be)
+        ages = float(self.nf @ (np.where(kept, high, y[0])[:f] - middle))
+        low, n = low[kept] - middle, self.n[kept]
+        in_w = kept[self.late]
+        late = np.max(late, axis=0)[in_w] - middle
+        nl = self.nl[in_w]
+
+        def tops(s0: _Array, s1: _Array) -> _Array:
+            sc = 0.5 * (s0 + s1)
+            weight = np.exp(sc[:, None] * low) * n
+            fixed = np.sum(weight * (1.0 - sc[:, None] * low), axis=1)
+            line = weight @ low
+            size = np.sum(weight * (1.0 + np.abs(sc[:, None] * low)), axis=1)
+            out = np.full(sc.size, -np.inf)
+            for s in (s0, s1):
+                gone = np.exp(s[:, None] * late) @ nl
+                B = fixed + s * line - gone
+                B -= _ROUNDING * (size + gone + np.abs(s * line))
+                N = R * (np.log(sc) + (s - sc) / sc) + s * ages
+                top = N - R * np.log(np.maximum(B, 0.0) / R) - R
+                top += _ROUNDING * (R * (12.0 + np.abs(np.log(B / R))) - N)
+                out = np.maximum(out, np.where(B > 0, top, np.inf))
+            return out
+
+        # Past a shape from which it falls: one unit's part of W is enough
+        j = int(np.argmax(low))
+        entered = np.full(self.h.size, -np.inf)
+        entered[self.late] = np.max(self._at(self.hl, self.sl, q)[0], axis=0)
+        d = float(low[j] + middle - entered[kept][j])
+        g = float(R * low[j] - ages)
+        if not (g > 0 and d > 0):
+            return None
+        end = max(R / g, 1e-3)
+        while True:
+            least = n[j] * -np.expm1(-end * d)
+            past = R * np.log(end) - end * g - R * np.log(least / R) - R
+            if past <= target:
+                break
+            end *= 1.5
+            if end > 1e6:
+                return None
+        start = 0.5
+        while self.before(start) > target:
+            start *= 0.5
+            if start < 1e-9:
+                return None
+        highest = float(past)
+        if end <= start:
+            return highest
+        cuts = np.geomspace(start, end, 33)
+        s0, s1 = cuts[:-1], cuts[1:]
+        for _ in range(30):
+            top = tops(s0, s1)
+            good = top <= target
+            highest = max(highest, float(np.max(top[good], initial=-np.inf)))
+            s0, s1 = s0[~good], s1[~good]
+            if not s0.size:
+                return highest
+            if s0.size > 5000:
+                return None
+            sc = 0.5 * (s0 + s1)
+            s0, s1 = np.concatenate([s0, sc]), np.concatenate([sc, s1])
+        return None
 
 
 class Found(NamedTuple):
@@ -246,7 +356,23 @@ def highest(rows: LateEntry, value: float, most: float = MOST_WORK) -> Found:
         if low < 1e-9:
             return Found(None)
     settled = rows.before(low)
-    edges = np.linspace(0.0, 1.0, 33)
+    # The strips next to an end at which some age goes to 0
+    start, stop = 0.0, 1.0
+    for end in (0, 1):
+        if rows.whole(end):
+            continue
+        for rest in (1e-6, 1e-9, 1e-12):
+            top = (rows if end else rows.swapped()).last_strip(rest, target)
+            if top is not None:
+                break
+        else:
+            return Found(None)
+        settled = max(settled, top)
+        if end:
+            stop = 1.0 - rest
+        else:
+            start = rest
+    edges = np.linspace(start, stop, 33)
     while True:
         strips = rows.past(edges[:-1], edges[1:], high)
         if np.all(strips <= target):
@@ -255,9 +381,9 @@ def highest(rows: LateEntry, value: float, most: float = MOST_WORK) -> Found:
         if high > 1e5:
             return Found(None)
         if np.isinf(strips).any() and edges.size < 4000:
-            edges = np.linspace(0.0, 1.0, 2 * edges.size - 1)
+            edges = np.linspace(start, stop, 2 * edges.size - 1)
     settled = max(settled, float(np.max(strips)))
-    q, cuts = np.linspace(0.0, 1.0, 9), np.geomspace(low, high, 9)
+    q, cuts = np.linspace(start, stop, 9), np.geomspace(low, high, 9)
     a, b = (each.ravel() for each in np.meshgrid(np.arange(8), np.arange(8)))
     boxes = np.column_stack([q[a], q[a + 1], cuts[b], cuts[b + 1]])
     points = rows.h.size + rows.late.size
@@ -302,19 +428,20 @@ def highest(rows: LateEntry, value: float, most: float = MOST_WORK) -> Found:
 
 
 def judge(
-    rows: LateEntry, q: float, s: float, short: float
+    rows: LateEntry, q: float, s: float, short: float, full: bool = False
 ) -> tuple[float | None, tuple[float, float] | None]:
     """What a fit at the share ``q`` and the shape ``s`` can be short of the
     maximum by, or a share and a shape that do better; ``short`` is what its
-    scale leaves it short of the best scale there."""
+    scale leaves it short of the best scale there. ``full`` takes as long as
+    it needs."""
     none = None, None
-    if not rows.usable():
+    if rows.w is not None and not (rows.whole(0) and rows.whole(1)):
         return none
     with np.errstate(all="ignore"):
         best = float(rows.value(np.array([q]), np.array([s]))[0])
         if not (np.isfinite(best) and 0.0 <= short < np.inf):
             return none
-        found = highest(rows, best)
+        found = highest(rows, best, MOST_WORK if full else AT_A_FIT)
         if found.top is None:
             return None, found.better
         # The end where the second clock alone counts is not in the model:

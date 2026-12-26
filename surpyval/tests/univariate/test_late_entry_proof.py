@@ -10,6 +10,7 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval.univariate._equivalence_proof import judge
 from surpyval.univariate._late_entry_proof import LateEntry, highest
 
 
@@ -186,3 +187,72 @@ def test_no_search_beats_a_proven_fit(which):
         )
         assert best <= -model.neg_ll() + model.maximum_gap + 1e-8
     assert proven >= 6
+
+
+def test_units_with_no_starts_yet():
+    """A reading of 0 on the second clock, at entry or since: at k = infinity
+    those units have an age of 0."""
+    rng = np.random.default_rng(6)
+    looked = 0
+    with np.errstate(all="ignore"):
+        for _ in range(60):
+            rows = _rows(rng, int(rng.integers(4, 15)))
+            none = rng.random(rows.h.size) < 0.3
+            none[-1] = False
+            rows.s[none] = 0.0
+            rows.sl[none[rows.late] | (rng.random(rows.late.size) < 0.3)] = 0.0
+            if rows.whole(1):
+                continue
+            grid = np.meshgrid(
+                np.linspace(0, 0.999, 80), np.geomspace(0.1, 9, 80)
+            )
+            best = np.nanmax(rows.value(*(each.ravel() for each in grid)))
+            found = highest(rows, best + 0.5)
+            low = rows.before(0.2)
+            shapes = 0.2 * rng.random(50)
+            assert np.all(rows.value(rng.random(50), shapes) <= low + 1e-9)
+            for target in (best, best + 3.0):
+                strip = rows.last_strip(1e-6, target)
+                if strip is None:
+                    continue
+                q = 1.0 - 1e-6 * rng.random(200)
+                there = rows.value(q, np.geomspace(0.02, 50, 200))
+                assert np.all((there <= target + 1e-9) | np.isnan(there))
+                looked += 1
+            assert found.top is None or found.top >= best - 1e-9
+    assert looked > 20
+
+
+def test_a_proof_stops_at_its_budget():
+    """The work allowed at a fit is less than what is allowed on request."""
+    rng = np.random.default_rng(7)
+    hours, entry, running, rate = _sample(rng, 60)
+    clock = sp.SecondaryClock(hours * rate, tl=entry * rate)
+    model = sp.WeibullEquivalence.fit(
+        hours, clock, c=running.astype(int), tl=entry
+    )
+    assert model.maximum == "verified"
+    found = judge(
+        "WeibullEquivalence",
+        model.dist,
+        model._data,
+        np.array(model.params[:2]),
+        model.k,
+        np.empty(0),
+        full=True,
+    )
+    assert found.gap == model.maximum_gap
+    order = np.argsort(running, kind="stable")
+    unit = np.array([hours.max(), (hours * rate).max()])
+    rows = LateEntry(
+        np.c_[hours, hours * rate][order] / unit,
+        np.c_[entry, entry * rate][order] / unit,
+        np.ones(60),
+        int(np.sum(~running)),
+    )
+    inner = model.k * unit[1] / unit[0]
+    at = np.array([inner / (1 + inner)]), np.array([model.params[1]])
+    with np.errstate(all="ignore"):
+        best = float(rows.value(*at)[0])
+        assert highest(rows, best, 1e4).top is None
+        assert highest(rows, best).top - best <= 1e-6

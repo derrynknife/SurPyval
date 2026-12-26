@@ -57,6 +57,7 @@ from surpyval.univariate._profile_proof import (
     Path,
     Rows,
     Verdict,
+    as_array,
     as_it_is,
     ceilings,
     climbed,
@@ -141,7 +142,8 @@ class TwoClocks(Path):
         k = q[:, None]
         end = np.isinf(k)
         k = np.where(end, 1.0, k)
-        return np.where(end, self.w, (1.0 + k * self.w) / (1.0 + k))
+        w = as_array(self.w)
+        return as_array(np.where(end, w, (1.0 + k * w) / (1.0 + k)))
 
     def in_share(
         self, nodes: Nodes, y: _Array, q: _Array, to: _Array
@@ -395,7 +397,7 @@ def _exponential(d: Any, rate: float, k: float) -> Verdict:
     )
 
 
-def _with_late_entry(d: Any, own: _Array, k: float) -> Verdict:
+def _with_late_entry(d: Any, own: _Array, k: float, full: bool) -> Verdict:
     """The proof for a Weibull, of failures and units running of which some
     entered late (:mod:`~surpyval.univariate._late_entry_proof`)."""
     if d.i_left.size or d.i_int.size or not d.i_obs.size:
@@ -415,7 +417,7 @@ def _with_late_entry(d: Any, own: _Array, k: float) -> Verdict:
     alpha, s = float(own[0]), float(own[1])
     hazard = d.n @ (((d.h + k * d.s) / alpha) ** s)
     hazard -= d.n @ (((d.hl + k * d.sl) / alpha) ** s)
-    gap, better = judge_late(rows, q, s, scale_short(hazard, rows.R))
+    gap, better = judge_late(rows, q, s, scale_short(hazard, rows.R), full)
     if better is None:
         return Verdict(gap=gap)
     q, s = better
@@ -425,17 +427,24 @@ def _with_late_entry(d: Any, own: _Array, k: float) -> Verdict:
 
 
 def judge(
-    name: str, dist: Any, d: Any, own: _Array, k: float, beta: _Array
+    name: str,
+    dist: Any,
+    d: Any,
+    own: _Array,
+    k: float,
+    beta: _Array,
+    full: bool = False,
 ) -> Verdict:
     """What is proven of the fit with the distribution's parameters ``own``,
-    ``k`` and the coefficients ``beta``."""
+    ``k`` and the coefficients ``beta``. ``full`` takes as long as it needs,
+    for a proof asked for and not made at every fit."""
     family = canonical_name(dist)
     if family == "Exponential" and not d.names:
         concave = _exponential(d, float(own[0]), k)
         if concave.gap is not None or concave.better is not None:
             return concave
     if family == "Weibull" and d.i_tl.size and not d.names:
-        return _with_late_entry(d, own, k)
+        return _with_late_entry(d, own, k, full)
     made = path_of(dist, d, k)
     if made is None:
         return Verdict()
@@ -443,7 +452,7 @@ def judge(
     q = units.inner(k)
     with np.errstate(all="ignore"):
         theta, s = to_z(family, own, beta, path.rows, units.shift(q))
-        found = settle(path, q, theta, s)
+        found = settle(path, q, theta, s, full=full)
         if found.gap is None:
             if rises_to_infinity(path, found.value - PROVEN_WITHIN):
                 return Verdict(refusal=_one_clock(name, d))

@@ -672,6 +672,8 @@ class Path:
     ``high`` (either can be infinite)."""
 
     rows: Rows
+    #: The best value known: the ranges shrink towards it
+    best: float = 0.0
     #: The same with no intervals (:meth:`Rows.without_intervals`), for the
     #: far ranges, where the ends of one can come together: a ceiling for it
     #: is one for these. ``None`` where there are none.
@@ -957,11 +959,16 @@ _MOST_AT_A_FIT = 300
 
 
 def settle(
-    path: Path, q: float, theta: _Array, s: float, held: bool = False
+    path: Path,
+    q: float,
+    theta: _Array,
+    s: float,
+    held: bool = False,
+    full: bool = False,
 ) -> Settled:
     """The proof that the number ``q`` and the life ``theta``, ``s`` (in the
     coordinates of ``path``) are the maximum; with the number ``held``, that
-    the life is, at that number."""
+    the life is, at that number. ``full`` takes as many fits as it needs."""
     rows = path.rows
     none = Settled(None, None)
     with np.errstate(all="ignore"):
@@ -1001,7 +1008,7 @@ def settle(
             path.grid(here.theta[0], shape),
             value,
             (here.theta[0], shape),
-            most=_MOST_AT_A_FIT,
+            most=MOST_NODES if full else _MOST_AT_A_FIT,
         )
     at, best = found.best[0], found.best[1]
     if best > value + PROVEN_WITHIN:
@@ -1148,3 +1155,8 @@ def climbed(path: Path) -> tuple[Settled, float] | None:
                 return found, path.best
             at = np.unique(path.grid(found.better[1], found.better[2]))
     return None
+
+
+def as_array(values: Any) -> _Array:
+    """``values`` as an array of numbers."""
+    return np.asarray(values, dtype=float)

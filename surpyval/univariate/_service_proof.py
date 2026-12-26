@@ -653,7 +653,7 @@ def power_path_of(
 
 
 def _power_with_late_entry(
-    d: ServiceData, own: _Array, kappa: float, p: float
+    d: ServiceData, own: _Array, kappa: float, p: float, full: bool
 ) -> Verdict:
     """The proof for a Weibull with a power rate and ``p`` held, of failures
     and units running of which some entered late."""
@@ -686,7 +686,7 @@ def _power_with_late_entry(
         return float(d.n @ ((end / alpha) ** s - (start / alpha) ** s))
 
     short = scale_short(total(kappa, s, alpha), rows.R)
-    found, better = judge_late(rows, q, s, short)
+    found, better = judge_late(rows, q, s, short, full)
     if better is None:
         return Verdict(gap=found)
     q, s = better
@@ -697,13 +697,19 @@ def _power_with_late_entry(
 
 
 def judge_power(
-    name: str, dist: Any, d: ServiceData, own: _Array, kappa: float, p: float
+    name: str,
+    dist: Any,
+    d: ServiceData,
+    own: _Array,
+    kappa: float,
+    p: float,
+    full: bool = False,
 ) -> Verdict:
     """What is proven of a fit with a power rate whose ``p`` was held, of
     the distribution's parameters ``own`` and ``kappa``."""
     family = canonical_name(dist)
     if family == "Weibull" and d.i_tl.size:
-        return _power_with_late_entry(d, own, kappa, p)
+        return _power_with_late_entry(d, own, kappa, p, full)
     made = power_path_of(dist, d, kappa, p)
     if made is None:
         return Verdict()
@@ -714,7 +720,7 @@ def judge_power(
 
     with np.errstate(all="ignore"):
         theta, s = to_z(family, own, np.empty(0), path.rows, shift(path.best))
-        found = settle(path, path.best, theta, s)
+        found = settle(path, path.best, theta, s, full=full)
         if found.gap is None:
             if rises_to_infinity(path, found.value - PROVEN_WITHIN):
                 return Verdict(refusal=_no_ageing_without_gaps(name))
@@ -729,7 +735,12 @@ def judge_power(
 
 
 def judge_p(
-    dist: Any, d: ServiceData, own: _Array, theta: float, p: float
+    dist: Any,
+    d: ServiceData,
+    own: _Array,
+    theta: float,
+    p: float,
+    full: bool = False,
 ) -> Verdict:
     """What is proven of a fit with a power rate whose ``theta`` was
     held."""
@@ -746,7 +757,7 @@ def judge_p(
     family, shift = canonical_name(dist), float(np.log(d.longest))
     with np.errstate(all="ignore"):
         z, s = to_z(family, own, np.empty(0), rows, shift)
-        found = settle(path, p, z, s)
+        found = settle(path, p, z, s, full=full)
         if found.better is None:
             # (p = 0 is not in the model: no effect has to do worse)
             at_none = path.ages(np.zeros(1))
@@ -823,6 +834,7 @@ def judge(
     own: _Array,
     b: float,
     held: bool,
+    full: bool = False,
 ) -> Verdict:
     """What is proven of a fit with an exponential rate, of the
     distribution's parameters ``own`` and ``b`` (``held`` where it was)."""
@@ -837,7 +849,7 @@ def judge(
     shift = float(np.log(d.longest))
     with np.errstate(all="ignore"):
         theta, s = to_z(family, own, np.empty(0), path.rows, shift)
-        found = settle(path, path.best, theta, s, held)
+        found = settle(path, path.best, theta, s, held, full)
         if found.better is None:
             return Verdict(gap=found.gap)
         q, theta, s = found.better
