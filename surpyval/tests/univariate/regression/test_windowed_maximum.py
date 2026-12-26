@@ -22,7 +22,13 @@ from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
 )
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
-from surpyval.utils.windowed_maximum_proof import Seen, _flat, windowed_proof
+from surpyval.utils.windowed_maximum_proof import (
+    Seen,
+    _early_in_every_group,
+    _flat,
+    _flat_probit,
+    windowed_proof,
+)
 
 mp = pytest.importorskip("mpmath")
 
@@ -811,27 +817,60 @@ def test_not_asked_without_a_window(monkeypatch):
 # -- a top that is one --------------------------------------------------------
 
 
-@pytest.mark.parametrize("apart, told", [(2.0**-10, True), (2.0**-40, False)])
-def test_no_answer_from_a_climb_that_stops_short(apart, told):
+@pytest.mark.parametrize(
+    "power, exists, none", [(10, 1, 1), (20, 1, 0), (40, 0, 0)]
+)
+def test_no_answer_from_a_climb_that_stops_short(power, exists, none):
     """Three groups, two of which differ by ``apart`` in one covariate. The
     best flat law gives each group its own rate, failures over time watched,
     and its slope tells whether there is a maximum. A climb whose steps are
     damped moves the two nearly equal groups together, and stopped at another
-    law: of 200 samples 12 were answered wrongly."""
+    law: of 200 samples 12 were answered wrongly. Data are only refused where
+    the likelihood bends well in every direction."""
+    apart = 2.0**-power
     group = np.array([0, 0, 1, 1, 2, 2, 2])
     X = np.array([[1, 0, 0], [1, 1, 1], [1, 0, apart]], float)[group]
-    ones, none = np.ones(7), np.full(7, INF)
+    ones, ever = np.ones(7), np.full(7, INF)
     for seed in range(200):
         rng = np.random.default_rng([21, seed])
         s = np.round(rng.random(7), 2) + 0.01
         entry = np.round(s * rng.random(7), 2) * 0.9
-        seen = Seen(s, s.copy(), entry, none, X, ones, 1e-10, 0.0)
+        seen = Seen(s, s.copy(), entry, ever, X, ones, 1e-10, 0.0)
         watched = s - entry
         rate = (np.bincount(group) / np.bincount(group, watched))[group]
         slope = np.sum(s / rate + 1 / rate**2)
         slope -= np.sum((s**2 - entry**2) / 2 + watched / rate)
         with np.errstate(all="ignore"):
             way = _flat(seen, "probit")
-        assert (way is not None) is told
+        assert (way is None) is not (exists or none)
         if way is not None:
-            assert (way.rises, way.top) == (slope > 0, slope < 0)
+            # (the rows alone can show it too)
+            shown = none or _early_in_every_group(seen)
+            assert way.rises == (slope > 0)
+            assert way.top == bool(slope < 0 and shown)
+
+
+def test_a_group_with_a_failure_is_not_held_at_the_corner():
+    """The last group's rate is a millionth of the first's. With its unit that
+    still ran held at 0, the best value came out 39 too low."""
+    group = np.repeat(np.arange(4), 2)
+    X = np.array(
+        [[1, -0.6, 1.3, -2.5], [1, -0.6749999999999999, 1.1875, -2.45]]
+        + [[1, -1.6, 1.1, -0.7], [1, -1.1, 0.3, 0.6]]
+    )[group]
+    n = np.array([552774, 7788, 13, 88, 173765, 3890, 2, 178565.0])
+    failed = np.array([1, 1, 1, 1, 1, 0, 1, 0], dtype=bool)
+    ages = [0.134, 0.457, 0.043, 0.716, 0.944, 0.918, 0.975, 0.85]
+    s = np.array(ages) / 0.975
+    entry = 0.95 * np.array(
+        [0.11, 0.175, 0.03, 0.149, 0.429, 0.447, 0.457, 0.34]
+    )
+    e, none = np.where(failed, s, INF), np.full(8, INF)
+    seen = Seen(s, e, entry, none, X, n, 1e-10, 0.0)
+    rate = np.bincount(group, n * failed)
+    rate = (rate / np.bincount(group, n * (s - entry)))[group]
+    assert rate.min() < 1e-6 * rate.max()
+    with np.errstate(all="ignore"):
+        value, _ = _flat_probit(seen)
+    best = np.sum(n * failed * np.log(rate) - n * rate * (s - entry))
+    assert value == pytest.approx(best, rel=1e-9)
