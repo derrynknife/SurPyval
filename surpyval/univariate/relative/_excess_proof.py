@@ -282,10 +282,13 @@ def _table(problem: Any) -> tuple[npt.NDArray, ...]:
 def no_excess(problem: Any) -> npt.NDArray:
     """Which intervals have a best rate of 0 whatever the coefficients: those
     in which no row of covariates has more events, each weighted by one over
-    the population's rate, than time watched."""
-    _, _, T, side = _table(problem)
-    # (a group not watched in the interval has neither)
-    return np.all((side < 0) | ((T == 0) & (side == 0)), axis=1)
+    the population's rate, than time watched.
+
+    A row whose two sums are not told apart counts as one with no more: an
+    excess there could add ``(2 _CLEAR T)^2 / sum(n / p^2)`` at most, less than
+    ``1e-17`` an event."""
+    side = _table(problem)[3]
+    return np.all(side <= 0, axis=1)
 
 
 class Separated(NamedTuple):
@@ -305,7 +308,8 @@ def separated(problem: Any, gone: npt.NDArray) -> "Separated | None":
     groups, _, T, side = _table(problem)
     live = np.flatnonzero(~gone)
     k, g = np.nonzero(T[live] > 0)
-    still = side[live][k, g] >= 0
+    # (a slope not told apart from 0 is held still too, and shows no excess)
+    still, more = side[live][k, g] >= 0, side[live][k, g] > 0
     intervals = (k[:, None] == np.arange(1, live.size)).astype(float)
     rows = rows_of(
         np.ones(k.size),
@@ -321,7 +325,7 @@ def separated(problem: Any, gone: npt.NDArray) -> "Separated | None":
         here = k == j
         if (
             np.any(here & falls)
-            and np.any(here & still)
+            and np.any(here & more)
             and np.all((falls | still)[here])
         ):
             return Separated(proof, rows, live.size - 1)

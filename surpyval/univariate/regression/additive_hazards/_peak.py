@@ -147,12 +147,13 @@ _LAWS = {
 
 
 class Dual(NamedTuple):
-    """The ``m`` of the module's first step, a row to each of some hazards."""
+    """The ``m`` of the module's first step, a row to each of some hazards: no
+    less than some that balance exactly, which have the constant."""
 
     m: npt.NDArray
     beta: npt.NDArray
     #: The highest value of what ``beta`` moves, nearly; the constant of the
-    #: ceiling; and what its rounding, and that of the balance, can cost.
+    #: ceiling; and what its rounding, and that of the balance, can cost it.
     value: npt.NDArray
     constant: npt.NDArray
     cost: npt.NDArray
@@ -174,10 +175,12 @@ class Data:
         self.middle = float(n[failed] @ y[failed] / n[failed].sum())
         self.unit = float(np.max(np.abs(y - self.middle))) or 1.0
         self.y = (y - self.middle) / self.unit
-        self.log_J = -np.log(x[failed]) if law.log else np.zeros(failed.sum())
-        self.log_J = self.log_J - np.log(self.unit)
+        log_J = -np.log(x) if law.log else np.zeros(x.size)
+        self.log_Js = log_J - np.log(self.unit)
+        self.log_J = self.log_Js[failed]
         self.size = np.max(np.abs(Z), axis=0)
         Z = Z / self.size
+        self.x, self.rows = x, Z
         self.Z, self.nf = Z[failed], n[failed]
         self.T = (n * x) @ Z
         #: Coefficients to start from, where some are known.
@@ -263,10 +266,11 @@ class Data:
         sound &= np.all(m > 0, axis=1) & np.all(change < 0.01 * n * m, axis=1)
         with np.errstate(all="ignore"):
             logs = np.log(m)
-            cost = 2.0 * np.sum(change * (u + 1.0 / m), axis=1)
+            cost = 1.02 * np.sum(change / m, axis=1)
             constant = -(1.0 + logs) @ n
             cost += _ROUNDING * ((1.0 + np.abs(logs)) @ n)
-        return Dual(m, beta, value, constant, np.where(sound, cost, np.inf))
+        cost = np.where(sound, cost, np.inf)
+        return Dual(m + change / n, beta, value, constant, cost)
 
     def at(self, middle: npt.NDArray) -> tuple:
         """The baseline at rows of ``(a, s)``: ``u`` and the slope of ``log
@@ -279,6 +283,23 @@ class Data:
         # (raising a hazard next to 0 can only raise the ceiling)
         u = np.exp(np.maximum(log_h[:, some] + log_s + self.log_J, _LEAST))
         return u, bend[:, some], H, h
+
+    def supports(
+        self, at: npt.NDArray, within: npt.NDArray, beta: npt.NDArray
+    ) -> bool:
+        """Whether every unit's hazard and cumulative hazard are above 0 for
+        ``(a, log s)`` within ``within[:2]`` of ``at``, and coefficients within
+        the rest of ``beta``."""
+        a, s = at[0] - within[0], np.exp(at[1] - within[1])
+        z = a + np.minimum(s * self.y, s * np.exp(2 * within[1]) * self.y)
+        z = z - _ROUNDING * (1.0 + np.abs(z))
+        log_h, _, H, _ = self.law.terms(z)
+        added = self.rows @ beta - np.abs(self.rows) @ within[2:]
+        added = added - _ROUNDING * (np.abs(self.rows) @ np.abs(beta))
+        u = np.exp(log_h + np.log(s) + self.log_Js)
+        few = 1.0 - _ROUNDING * (1.0 + np.abs(log_h))
+        least = np.minimum(u * few + added, H * few + self.x * added)
+        return bool(np.all(least > 0))
 
     def over(
         self,
@@ -566,8 +587,14 @@ def distance_of(model: Any) -> "float | None":
         return [en.log(hazard) * data.nf, *out]
 
     with np.errstate(all="ignore"):
-        found = box_proof.local_maximum(terms, np.r_[a, np.log(s), beta])
-    return None if found is None else float(found.radius)
+        at = np.r_[a, np.log(s), beta]
+        found = box_proof.local_maximum(terms, at)
+        if found is None or found.within is None:
+            return None
+        if not data.supports(at[:2], np.asarray(found.within), beta):
+            # (the ball is not all inside the model's support)
+            return None
+    return float(found.radius)
 
 
 def maximum_check(model: Any) -> MaximumCheck:

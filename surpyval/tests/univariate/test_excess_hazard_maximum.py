@@ -349,3 +349,21 @@ def test_a_search_that_breaks_down_still_says_where_it_ran():
             rate_table=table,
         )
     assert model.maximum == "no finite maximum"
+
+
+def test_a_group_at_the_edge_of_an_excess_is_not_refused():
+    # One event in 8 units of time at a population rate of 1/8, and a group
+    # with no event: no excess is best, and no covariate separates anything
+    table = sp.RateTable([0.125], ages=[0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.ExcessHazard.fit(
+            [4, 4, 6, 6],
+            [0, 0, 1, 1],
+            c=[0, 1, 1, 1],
+            rate_table=table,
+            age=[0] * 4,
+        )
+    assert model.params[0] == 0 and model.maximum == "verified"
+    best = np.log(0.125) - 0.125 * 20
+    assert -model._neg_ll == pytest.approx(best, abs=1e-9)
