@@ -1,0 +1,295 @@
+"""The proof record (``proof_record.toml``, from which ``docs/Proof
+Record.rst`` is made) says what the fits say.
+
+Every registered case is in one row, and its fixture's fit is held to it:
+the measure, whether there is a best answer (``maximum_exists``) and whether
+the fit is proven to be it (``maximum``). A proof that is added, or lost,
+fails here until its row is changed. A row's ``examples`` are held to it in
+the same way: they cover the measures and the data that no case has.
+"""
+
+import importlib.util
+import re
+import tomllib
+import warnings
+from pathlib import Path
+
+import pytest
+
+import surpyval as sp
+from surpyval.tests.conformance.registry import CASES, fitted
+from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
+from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+HERE = Path(__file__).resolve().parent
+PACKAGE = HERE.parent.parent
+ROOT = PACKAGE.parent
+SCRIPT = ROOT / "scripts" / "proof_record.py"
+
+ROWS = tomllib.loads((HERE / "proof_record.toml").read_text(encoding="utf-8"))[
+    "row"
+]
+ROW_OF = {name: row for row in ROWS for name in row.get("cases", [])}
+EXAMPLES = [(text, row) for row in ROWS for text in row.get("examples", [])]
+
+#: What an example is written with
+NAMES = {
+    "sp": sp,
+    "X": [4, 7, 9, 12, 15],
+    "C": [0, 0, 1, 0, 1],
+    "Z": [[0], [1], [0], [1], [0]],
+    "Y": [9, 7, 8, 5, 6, 3],
+    "S": [1, 1, 2, 2, 3, 3],
+}
+
+SIDES = {
+    side: [(text, row) for row in ROWS for text in row.get(side, [])]
+    for side in ("just_enough", "just_short")
+}
+
+#: How a refusal for want of a maximum begins where it is a plain ValueError
+REFUSALS = (
+    "The data has a single event|The data has no events|The data show no "
+)
+
+EXISTS = ("always", "tested", "when proven", "depends", "no", "not known")
+PROVEN = ("yes", "some", "no")
+KEYS = {
+    *("section", "models", "data", "measure", "exists", "exists_on"),
+    *("proven", "on", "peak", "peak_on", "where"),
+    *("cases", "examples", "silent"),
+    *("needs", "needs_is", "none_where", "just_enough", "just_short"),
+    *("counted", "counted_fits"),
+}
+
+
+def _held_to(model, row):
+    """``model``, a fit of ``row``, says what the row does."""
+    if row.get("silent"):
+        assert (
+            measure_of(model) is None
+        ), "the model says what it reached now: take silent off its row"
+        return
+    assert measure_of(model) == row["measure"]
+    if row["measure"] in ("likelihood", "partial likelihood"):
+        verified = model.maximum == "verified"
+    else:
+        # (maximum is a word about the likelihood)
+        verified = model.maximum_check().status in ("proven", "root")
+    if row["proven"] == "yes":
+        assert verified, "proven by the record, and not by the fit"
+    if row["proven"] == "no":
+        assert not verified, "the fit is proven, and not by the record"
+    if "peak" in row:
+        peak = model.maximum_check().status == "peak"
+        assert peak or row["peak"] != "yes", "a peak by the record alone"
+        assert not peak or row["peak"] != "no", "a peak, not by the record"
+    exists = model.maximum_exists
+    if row["exists"] == "depends":
+        if model.maximum == "local maximum":
+            assert exists is False, "a peak below no highest point"
+        elif model.maximum != "no finite maximum":
+            assert exists is not False, f"{model.maximum}, and there is none"
+        return
+    if row["exists"] == "when proven" and not verified:
+        # (the data alone can say that there is one, short of the fit's proof)
+        assert exists is not False, "there is none, and not by the record"
+        return
+    expected = {
+        "always": True,
+        "tested": True,
+        "when proven": True,
+        "no": False,
+        "not known": None,
+    }[row["exists"]]
+    assert exists is expected, (
+        f"does a best answer exist: {row['exists']!r} by the record, and "
+        f"maximum_exists is {exists}"
+    )
+
+
+@pytest.mark.parametrize(
+    "case", [pytest.param(case, id=case.name) for case in CASES]
+)
+def test_the_record_says_what_the_fit_says(case):
+    assert case.name in ROW_OF, (
+        f"{case.name} is in no row of proof_record.toml: add it to the row "
+        "that it is of, or write one"
+    )
+    _held_to(fitted(case), ROW_OF[case.name])
+
+
+@pytest.mark.parametrize(
+    "text, row", [pytest.param(*pair, id=pair[0]) for pair in EXAMPLES]
+)
+def test_the_record_says_what_an_example_says(text, row):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = eval(text, dict(NAMES))
+    _held_to(model, row)
+
+
+@pytest.mark.parametrize(
+    "wrong, why",
+    [
+        ({"proven": "no"}, "not by the record"),
+        ({"exists": "not known"}, "maximum_exists is True"),
+        ({"exists": "no"}, "maximum_exists is True"),
+        ({"measure": "MPS"}, "MPS"),
+        ({"silent": True}, "take silent off"),
+    ],
+)
+def test_a_row_that_is_out_of_date_fails(wrong, why):
+    model = sp.Weibull.fit(NAMES["X"])
+    _held_to(model, ROW_OF["Weibull"])
+    with pytest.raises(AssertionError, match=why):
+        _held_to(model, {**ROW_OF["Weibull"], **wrong})
+
+
+def test_what_the_data_decide_is_held_to_the_fit():
+    row = ROW_OF["Weibull[offset]"]
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
+    model = sp.Weibull.fit(x, offset=True)
+    assert model.maximum_exists is False
+    _held_to(model, row)
+    with pytest.raises(AssertionError, match="by the record alone"):
+        _held_to(model, {**row, "peak": "yes"})
+    model._proof = MaximumCheck.peak(1e-4, exists=False)
+    with pytest.raises(AssertionError, match="not by the record"):
+        _held_to(model, row)
+
+
+def test_a_proof_that_is_lost_fails():
+    model = sp.Weibull.fit(NAMES["X"])
+    model.maximum, model.maximum_gap = "not proven", None
+    with pytest.raises(AssertionError, match="proven by the record"):
+        _held_to(model, ROW_OF["Weibull"])
+
+
+def _fitted_to(text):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return eval(text, dict(NAMES))
+
+
+@pytest.mark.parametrize(
+    "text, row", [pytest.param(*p, id=p[0]) for p in SIDES["just_enough"]]
+)
+def test_data_that_are_just_enough_have_a_best_answer(text, row):
+    model = _fitted_to(text)
+    assert measure_of(model) == row["measure"]
+    assert model.maximum_exists is True, model.maximum
+
+
+@pytest.mark.parametrize(
+    "text, row", [pytest.param(*p, id=p[0]) for p in SIDES["just_short"]]
+)
+def test_data_that_fall_just_short_have_none(text, row):
+    try:
+        model = _fitted_to(text)
+    except NoFiniteMaximumError:
+        return
+    except ValueError as error:
+        assert re.match(REFUSALS, str(error)), error
+        return
+    assert model.maximum_exists is False, model.maximum
+
+
+@pytest.fixture
+def counts(monkeypatch):
+    """The fits, by name, that go through the count of distinct failures."""
+    found = []
+    count = FitInputsMixin._check_identifiable
+
+    def seen(self, *args, **kwargs):
+        found.append(self.name)
+        return count(self, *args, **kwargs)
+
+    monkeypatch.setattr(FitInputsMixin, "_check_identifiable", seen)
+    return found
+
+
+@pytest.mark.parametrize(
+    "text, row",
+    [
+        pytest.param(text, row, id=text)
+        for row in ROWS
+        for text in row.get("counted_fits", [])
+    ],
+)
+def test_what_is_refused_by_counting_is_said_to_be(text, row, counts):
+    _fitted_to(text)
+    assert counts, "no longer counted: change the row's counted"
+
+
+@pytest.mark.parametrize(
+    "text, row",
+    [
+        pytest.param(text, row, id=text)
+        for row in ROWS
+        if row["section"].startswith("One sample")
+        and "counted" not in row
+        and row["models"] != "Uniform"  # (whose condition is the count)
+        for key in ("examples", "just_enough")
+        for text in row.get(key, [])
+    ],
+)
+def test_what_is_not_said_to_be_counted_is_not(text, row, counts):
+    _fitted_to(text)
+    # (a fit can start from one of another family)
+    fitter = text.split(".")[1]
+    assert not [name for name in counts if name.startswith(fitter)]
+
+
+def test_every_case_is_in_one_row():
+    listed = [name for row in ROWS for name in row.get("cases", [])]
+    assert len(listed) == len(set(listed)), "a case is in two rows"
+    assert set(listed) == {case.name for case in CASES}
+
+
+@pytest.mark.parametrize(
+    "row", [pytest.param(row, id=row["models"][:60]) for row in ROWS]
+)
+def test_a_row_is_whole(row):
+    assert set(row) <= KEYS
+    assert row["measure"] in (*MEASURES, "none")
+    assert row["exists"] in EXISTS and row["proven"] in PROVEN
+    # "on some data" says which
+    assert row["proven"] != "some" or row.get("on")
+    # what the data need, and which half of it is proven
+    assert ("needs" in row) == ("needs_is" in row)
+    assert row.get("needs_is", "exact") in ("exact", "enough")
+    assert row["exists"] != "tested" or "needs" in row, "tested for what?"
+    assert "just_enough" not in row or "needs" in row
+    exact = row.get("needs_is") == "exact"
+    assert "just_short" not in row or exact or "none_where" in row
+    assert ("just_enough" in row) == ("just_short" in row) or not exact
+    assert ("counted" in row) == ("counted_fits" in row)
+    # a peak is asked of where there can be no best answer
+    assert ("peak" in row) == (row["exists"] in ("depends", "no"))
+    assert row.get("peak", "no") in PROVEN
+    assert row.get("peak") != "some" or row.get("peak_on")
+    # a proof is of a maximum that exists
+    if row["proven"] != "no":
+        assert row["exists"] in ("always", "tested", "when proven")
+    # so has what is said of refused data
+    assert row["where"] or "refused" not in row.get("exists_on", "")
+    # a claim has its argument, and it is there to read
+    claims = row["proven"] != "no" or row["exists"] != "not known"
+    assert row["where"] or not claims, "where is the argument?"
+    for place in row["where"]:
+        if place.endswith(".py"):
+            assert (PACKAGE / place).is_file(), place
+        elif (ROOT / "docs").is_dir():
+            assert (ROOT / "docs" / f"{place}.rst").is_file(), place
+
+
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+def test_the_page_is_made_from_the_record():
+    spec = importlib.util.spec_from_file_location("proof_record", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    assert script.main(["--check"]) == 0, "run python scripts/proof_record.py"
