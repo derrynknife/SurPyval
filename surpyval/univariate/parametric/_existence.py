@@ -36,6 +36,11 @@ from .fitters.no_ceiling import (
     offset_has_no_ceiling,
 )
 from .fitters.share_proof import by_tangents
+from .fitters.windowed_check import (
+    against_the_limit,
+    theorem,
+    theorem_of_none,
+)
 
 _ROWS_SAY = "the data rule out every edge that the family could run to"
 _BEATS = (
@@ -124,19 +129,19 @@ def one_sample_exists(model: Any) -> Existence:
         # (True here only where the rows that neither share can explain
         # settle that there is a maximum)
         if windows_decide(dist, data, offset, lfp, zi, fixed) and hr == 1:
-            return Existence(True, _ROWS_SAY)
+            return Existence(True, _ROWS_SAY, theorem("Theorem 20"))
         return Existence(None)
     answer = windows_prove_none(dist, data, hr)
     if answer is not None and answer.refusal is not None:
-        return _said(answer)
+        found = _said(answer)
+        if found.exists is False:
+            named = theorem_of_none(dist, data, hr)
+            found = found._replace(theorem=named)
+        return found
     limit = best_limit(dist, data) if hr == 1 else None
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
-    if limit.passed or limit.log_likelihood == -np.inf:
-        return Existence(True, _ROWS_SAY)
-    if limit.beaten_by(_log_likelihood(model)):
-        return Existence(True, _BEATS)
-    return Existence(None)
+    return against_the_limit(dist, data, limit, _log_likelihood(model))
 
 
 _PROOFS_PAGE = "Proofs That a Fit Has a Solution"

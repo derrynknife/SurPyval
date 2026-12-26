@@ -538,7 +538,7 @@ PAGE = "Proofs That a Fit Has a Solution: "
             PAGE + "Theorems 5 and 6",
         ),
         # what the page does not cover
-        (lambda: sp.Weibull.fit(X, tl=1), ""),
+        (lambda: sp.Exponential.fit(X, tl=1), ""),
         (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
         (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
         (lambda: sp.Exponential.fit(X), ""),
