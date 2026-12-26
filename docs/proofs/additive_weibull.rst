@@ -510,14 +510,14 @@ taken in :math:`v = s t` in the place of :math:`t`. Then the functions of Theore
 
 for the loss, with :math:`r` as for the Gompertz. They have two derivatives at every :math:`s \ge 0`, and at 0 they are those of :math:`\ell_0`. Only the limits :math:`h_i \ge 0` are used; that leaves out limits, and a ceiling is no lower for it. So the ranges start at :math:`s = 0`. The two pieces share the shape 1. :math:`\blacksquare`
 
-A ceiling below the fit at the shape 0 is one for :math:`\ell^*` too. So where the code ends with a gap for data on which every unit entered late, no member and no limit is more than the gap above the fit. Where :math:`\ell^*` is above every member the code says "higher" of any fit that is short of it by more than :math:`10^{-6}`.
+A ceiling below the fit at the shape 0 is one for :math:`\ell^*` too. So where the code ends with a gap for data on which every unit entered late, no member and no limit is more than the gap above the fit. And to a fit that is short of :math:`\ell^*` by more than :math:`10^{-6}` it gives no gap.
 
 *In a falling Gompertz* the scale is counted from the first entry, as what is left of a steeply falling hazard at the last age is too small for a double. And a cumulative hazard at :math:`e_i > 0` is the limit used for a rising one, that at :math:`x_i` where :math:`e_i = 0`: by Lemma 2 those imply the others.
 
 What is not proven here
 -----------------------
 
-- That the code ends with a gap. Where another shape is higher it says "higher"; where the steps run out, "not settled".
+- That the code ends with a gap. Without one it says what it met first: a shape at which the likelihood is "higher", an end or a range of shapes that it cannot settle, or that it ran "out of steps".
 - That the best answer is near the fit in its parameters, and that there is only one. The range of shapes whose ceiling is not below :math:`\underline{L}`
   says where another could be.
 - What is trusted of the machine is as in :doc:`general_prover`.
