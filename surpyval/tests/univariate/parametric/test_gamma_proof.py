@@ -407,6 +407,37 @@ def test_groups_of_ages_are_within_their_bound(shape):
     assert np.all((off <= room)[known])
 
 
+@pytest.mark.parametrize("shape", [0.2, 3.0, 40.0])
+def test_groups_with_ages_far_from_the_rest(shape):
+    """Ages of a millionth and a million of the median, two of them in one
+    group, and weights that differ by a million."""
+    rng = np.random.default_rng([20261226, 14, int(10 * shape)])
+    size = 600
+    y = np.log(rng.gamma(shape, 1 / shape, size))
+    far = np.median(y) + np.log(1e6) * np.array([-1, 0.9, 1])
+    y[:4] = [*far, far[-1] + 1e-9]
+    n = np.exp(rng.uniform(0, np.log(1e6), size))
+    k = shape * np.exp(rng.normal(0, 1, 60))
+    v = rng.normal(0, 1.5, (60, 1))
+    for code in (1, -1):
+        data = sp.SurpyvalData(np.exp(y), np.full(size, code))
+        rows = rows_of(data)
+        kind = "n_right" if code == 1 else "n_left"
+        rows = rows._replace(**{kind: n})
+        groups = rows.grouped()
+        assert groups.tails < rows.tails / 2
+        with np.errstate(all="ignore"):
+            one, other = _evaluate(rows, k, v), _evaluate(groups, k, v)
+        for what in ("value", "slope"):
+            room = "rounding" if what == "value" else "slope_rounding"
+            room = getattr(one, room) + getattr(other, room)
+            exact = getattr(one, what)
+            known = np.isfinite(exact) & np.isfinite(room)
+            assert np.sum(known) > 10
+            off = np.abs(exact - getattr(other, what))
+            assert np.all((off <= room)[known])
+
+
 @pytest.mark.parametrize("size", [600, 6000])
 def test_field_data_with_an_age_for_each_unit(size):
     rng = np.random.default_rng([20261226, 10, size])

@@ -1370,8 +1370,10 @@ regressions of a Gamma's life, of a Gompertz with any censoring and late entry
 an InverseGaussian with left censored or interval rows, each with a number and a
 known function of its own. For a Beta with censored rows and failures at two
 different ages the ceiling is over triangles in its two shapes. It takes from 5
-to 30 milliseconds. Samples of many thousands of units that were all looked at
-once can need more than a fit is given: ``model.maximum_check()`` goes on.
+to 30 milliseconds. Some samples need more work than a fit is given: a Beta's
+from some hundreds of censored rows, a Gamma regression's from some two
+thousand, and those of many thousands of units that were all looked at once. For
+a single sample ``model.maximum_check()`` goes on.
 
 For the cure regressions the coordinates are the latency's natural parameters
 and one number that takes in the share: a unit still running then adds the log

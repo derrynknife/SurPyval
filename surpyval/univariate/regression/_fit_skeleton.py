@@ -2270,11 +2270,16 @@ def _gamma_lives(
     Z = np.asarray(data.Z, dtype=float)
 
     def lives(params: npt.NDArray, held: dict) -> "Lives | None":
-        if held:
+        if min(held, default=2) < 2:
             return None
         shape, rate = params[:2]
-        c = np.concatenate([[np.log(rate / shape)], params[2:]])
-        return Lives(float(shape), np.column_stack([np.ones(len(Z)), Z]), c)
+        # (a coefficient held adds what is known to each row)
+        kept = [j for j in range(Z.shape[1]) if 2 + j not in held]
+        known = [i - 2 for i in held]
+        design = np.column_stack([np.ones(len(Z)), Z[:, kept]])
+        c = np.concatenate([[np.log(rate / shape)], params[2:][kept]])
+        shift = Z[:, known] @ params[2:][known] if held else None
+        return Lives(float(shape), design, c, shift)
 
     return lives
 

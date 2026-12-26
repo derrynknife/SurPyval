@@ -69,12 +69,15 @@ gap between two shapes in which the ceiling is above the fit is halved.
 **4. At one shape** the log-likelihood is concave in ``c`` (the log of a Gamma
 age has a log-concave density), and ``P(k)`` is bounded from below by its value
 at any ``c``, and from above by that value and what the slope ``g`` there can
-still add. An exact failure's second derivative along ``c`` is minus :math:`r
-x`, and at least ``exp(-1/2)`` of that in size wherever its ``v`` has moved by
-at most 1/2: the exact failures alone give a matrix ``M`` with a rise of at
-most :math:`g' M^{-1} g / 2`, where that keeps every one of them within the
-1/2. Without covariates a second point with a slope of the other sign serves as
-well: nothing is above the tangent at the first between the two.
+still add. Where every row's ``v`` has moved by at most ``d``, each row's second
+derivative in ``v`` has a least size ``W`` (:func:`_least_bends`), and
+together they give a matrix :math:`M = \sum n W x x'`. The rise is then at most
+:math:`g' M^{-1} g / 2`, if the ``c`` in :math:`(c - c_0)' M (c - c_0) \le 4 g'
+M^{-1} g` keep every row within ``d``: on its edge the bound is back at the
+value it started from, and a concave function is lower still beyond. ``M`` has
+to be well away from singular. Without covariates the exact failures do, or a
+second point with a slope of the other sign: nothing is above the tangent at
+the first between the two.
 
 The sums carry a bound on their rounding (:data:`_ROUNDING` of each term),
 which is added to every ceiling and taken from every value it is compared with.
@@ -478,10 +481,13 @@ class At(NamedTuple):
     #: The most that rounding has in each slope
     slope_rounding: _Array
     curve: _Array
-    #: The part of ``-curve`` that the exact failures have
+    #: The part of ``-curve`` that the exact failures have; with covariates,
+    #: what ``-curve`` is at least while no row's ``v`` moves by more than
+    #: ``move``
     own: _Array
     #: Work beside one look at each, in looks
     more: int = 0
+    move: "_Array | None" = None
 
 
 #: An age, times the rate, below which the chance of an earlier failure is the
@@ -563,12 +569,119 @@ class _Sum:
         self.curve += _squares(X, curve * n)
 
 
+class _Bends(NamedTuple):
+    """The rows of one kind as :func:`_least_bends` needs them."""
+
+    kind: str
+    X: _Array
+    n: _Array
+    #: The age times the rate (the later one of an interval), the size of the
+    #: slope in ``v``, and what multiplies it in the second derivative (for an
+    #: interval, all of that)
+    z: _Array
+    a: _Array
+    q: _Array
+    #: The most that rounding has in ``a``, as a share, and in ``q``
+    loose: _Array
+    loose_q: _Array
+    #: How wide an interval is, in ``z``
+    wide: "_Array | float" = 0.0
+
+
+def _least_bends(row: _Bends, k: _Array, d: _Array) -> _Array:
+    r"""The least size of the second derivatives of the rows in ``v`` wherever
+    it has moved by at most ``d``, at the shapes ``k``. Here ``U`` is a Gamma
+    of shape ``k`` and rate 1, and :math:`z = k e^{v + y}`.
+
+    - *Failed at a known age:* ``z``, at least :math:`z e^{-d}`.
+    - *Running:* ``a q``, with ``a`` the density of the log age over the
+      chance of a later failure and :math:`q = a + k - z = E(U - z | U > z)`,
+      the mean life left (by parts). :math:`a' = a q`, and ``q`` goes one way
+      from ``k`` to 1, as the hazard of a Gamma does. So ``a`` is at least
+      :math:`a e^{-d \max(k, 1)}`. From :math:`q' = a q - z`, ``q`` is at least
+      :math:`q - z (e^d - 1)` and 1 where it falls (``k`` above 1), and
+      :math:`q e^{-d a}` and ``k`` where it rises.
+    - *Found failed:* ``a q``, with ``a`` the density over the chance of an
+      earlier failure and :math:`q = a + z - k = E(z - U | U < z)`, between 0
+      and ``z``; it rises, as the chance is log-concave in the age. From
+      :math:`a' = -a q` and :math:`q' = z - a q`, ``a`` is at least :math:`a
+      e^{-d z e^d}` and ``q`` at least :math:`q - z (1 - e^{-d})`.
+    - *Found failed within an interval:* :math:`W = E(U) - V`, with ``V`` the
+      variance of ``U`` given that it is in the interval. Its derivative is
+      :math:`W - 2 V + \kappa`, with :math:`\kappa` the third central moment.
+      With ``w`` the most that the interval is wide, in ``z``, :math:`V \le
+      w^2 / 4` and :math:`|\kappa| \le w V`. So ``W`` falls either way by at
+      most itself and :math:`C = (2 + w) w^2 / 4` a unit of ``v``, and is at
+      least :math:`W e^{-d} - C (1 - e^{-d})`.
+    """
+    less = -np.expm1(-d)
+    if row.kind == "exact":
+        return row.z * (1.0 - row.loose) * (1.0 - less)
+    a = row.a * (1.0 - row.loose)
+    q = row.q - row.loose_q
+    if row.kind == "right":
+        falls = np.maximum(q - row.z * np.expm1(d), 1.0)
+        rises = np.maximum(q * np.exp(-d * row.a), k)
+        q = np.where(k >= 1.0, falls, rises)
+        # (not above what it is here)
+        q = np.minimum(q, np.maximum(row.q, 0.0))
+        out = a * np.exp(-d * np.maximum(k, 1.0)) * q
+    elif row.kind == "left":
+        out = a * np.exp(-d * row.z * np.exp(d)) * (q - row.z * less)
+    else:
+        w = row.wide * np.exp(d)
+        out = q * (1.0 - less) - 0.25 * w * w * (2.0 + w) * less
+    return np.where(np.isfinite(out), np.maximum(out, 0.0), 0.0)
+
+
+def _far_enough(total: _Sum, kinds: "list[_Bends]") -> _Array:
+    """For each shape how far a ``v`` can move in the bound on the rise: a
+    little more than it would with the second derivatives as they are."""
+    out = np.full(len(total.value), _MOVE)
+    for j in range(out.size):
+        root = _root(-total.curve[j])
+        if root is None:
+            continue
+        g = np.abs(root @ total.slope[j])
+        g = g + np.abs(root) @ total.slope_rounding[j]
+        reach = max(
+            float(np.max(np.sum((row.X @ root.T) ** 2, axis=1)))
+            for row in kinds
+        )
+        out[j] = np.clip(2.5 * np.sqrt((g @ g) * reach), 1e-9, _MOVE)
+    return out
+
+
+#: The least pivot of a matrix that is told from a singular one, as a share of
+#: its diagonal
+_PIVOT = 1e-8
+
+
+def _root(M: _Array) -> "_Array | None":
+    """``R`` with ``R' R`` the inverse of ``M``; ``None`` where ``M`` is
+    singular, or could be but for rounding."""
+    try:
+        factor = np.linalg.cholesky(M)
+    except np.linalg.LinAlgError:
+        return None
+    if not np.all(np.diag(factor) ** 2 > _PIVOT * np.diag(M)):
+        return None
+    return np.linalg.inv(factor)
+
+
 def _evaluate(rows: Rows, k: _Array, c: _Array) -> At:
     """The log-likelihood (less the logs of the exact failures' ages, which
     are the same at every parameter value) and its derivatives in ``c``."""
     k1 = k[:, None]
     total = _Sum(rows, k, c)
     own = np.zeros_like(total.curve)
+    several = c.shape[1] > 1
+    kinds: "list[_Bends]" = []
+
+    def off(X: _Array) -> _Array:
+        """The most that rounding has in ``v + y``."""
+        size = total.size_c * np.sum(np.abs(X), axis=1)
+        return _LAST * (size + total.farthest)
 
     def tail(t: _Array, upper: bool) -> "tuple[_Array, _Array]":
         return _tail(k1, t, upper)
@@ -587,6 +700,11 @@ def _evaluate(rows: Rows, k: _Array, c: _Array) -> At:
         parts = ((k1 * one, 0.0 * one, one), (-z, one, one))
         total.add(rows.X_exact, rows.n_exact, log, parts, -z)
         own = -total.curve
+        if several:
+            X = rows.X_exact
+            kinds.append(
+                _Bends("exact", X, rows.n_exact, z, z, one, 2 * off(X), 0 * z)
+            )
     for y, n, X, upper in (
         (rows.right, rows.n_right, rows.X_right, True),
         (rows.left, rows.n_left, rows.X_left, False),
@@ -597,6 +715,18 @@ def _evaluate(rows: Rows, k: _Array, c: _Array) -> At:
             only = end(density, chance, t, -1.0 if upper else 1.0)
             a, rise = only[0], only[1]
             total.add(X, n, chance, (only,), a * (rise - a))
+            if several:
+                z, a, moved = k1 * np.exp(t), np.abs(a), off(X)
+                logs = 2.0 + np.abs(chance) + np.abs(density)
+                loose = _ROUNDING * logs + np.abs(rise) * moved
+                q = a + rise if upper else a - rise
+                loose_q = a * loose + (z + k1 + a) * (moved + _LAST)
+                kinds.append(
+                    _Bends(
+                        *("right" if upper else "left", X, n),
+                        *(z, a, q, loose, loose_q),
+                    )
+                )
     for group, upper in ((rows.late, True), (rows.early, False)):
         if group is not None:
             _add_grouped(total, group, c, upper)
@@ -623,6 +753,33 @@ def _evaluate(rows: Rows, k: _Array, c: _Array) -> At:
         total.add(
             rows.X_between, rows.n_between, chance, (one_, two), bend, care
         )
+        if several:
+            X, moved = rows.X_between, off(rows.X_between)
+            z = k1 * np.exp(last)
+            loose = 0.0 * z
+            for part, rise, density in (one_, two):
+                share = _ROUNDING * (1.0 + np.abs(density) + care)
+                share = share + np.abs(rise) * moved
+                sizes = np.abs(rise) + 2.0 * (np.abs(one_[0]) + two[0])
+                loose += np.abs(part) * (
+                    share * sizes + (z + k1) * (moved + _LAST)
+                )
+            wide = z * -np.expm1(rows.low - rows.high) * (1.0 + 1e-9)
+            wide = wide + z * _LAST
+            kinds.append(
+                _Bends(
+                    *("between", X, rows.n_between),
+                    *(z, 0.0 * z, -bend, 0.0 * z, loose, wide),
+                )
+            )
+    move = None
+    if several and kinds:
+        move = _far_enough(total, kinds)
+        own = np.zeros_like(total.curve)
+        for row in kinds:
+            own += _squares(
+                row.X, _least_bends(row, k1, move[:, None]) * row.n
+            )
     return At(
         total.value,
         total.rounding,
@@ -630,6 +787,8 @@ def _evaluate(rows: Rows, k: _Array, c: _Array) -> At:
         total.slope_rounding,
         total.curve,
         own,
+        0,
+        move,
     )
 
 
@@ -640,37 +799,41 @@ def _squares(X: _Array, weight: _Array) -> _Array:
     return np.einsum("ji,ia,ib->jab", weight, X, X, optimize=True)
 
 
-#: How far an exact failure's ``v`` may move in the bound on ``P(k)``
+#: The most that a ``v`` may move in the bound on ``P(k)``
 _MOVE = 0.5
 
 
 def _could_add(rows: Rows, at: At) -> _Array:
     """The most that the log-likelihood at each shape is above its value,
-    over every ``c``, by the exact failures' second derivatives; infinite
-    where they do not tell."""
+    over every ``c``, by the rows' second derivatives; infinite where they do
+    not tell."""
     size, d = at.slope.shape
     out = np.full(size, np.inf)
-    if not rows.exact.size:
-        return out
-    # (the last digits of M itself, which only scales the answer)
-    M = at.own * np.exp(-_MOVE) * (1.0 - 1e-9)
     if d == 1:
-        own = M[:, 0, 0]
+        if not rows.exact.size:
+            return out
+        own = at.own[:, 0, 0] * np.exp(-_MOVE) * (1.0 - 1e-9)
         slope = np.abs(at.slope[:, 0]) + at.slope_rounding[:, 0]
         with np.errstate(all="ignore"):
             moved = 2.0 * slope / own * np.max(np.abs(rows.X_exact))
             rise = 0.5 * slope**2 / own
         # (one that underflowed, to -0.0 at that, says nothing)
         return np.where((own > 0) & (moved <= _MOVE), rise, np.inf)
+    if at.move is None:
+        return out
+    X = np.concatenate(
+        [rows.X_exact, rows.X_right, rows.X_left, rows.X_between]
+    )
     for j in range(size):
-        try:
-            root = np.linalg.inv(np.linalg.cholesky(M[j]))
-        except np.linalg.LinAlgError:
+        # (the last digits of M itself, which only scale the answer: what
+        # rounding has in the root is that over the least pivot)
+        root = _root(at.own[j] * (1.0 - 1e-6))
+        if root is None:
             continue
         g = np.abs(root @ at.slope[j]) + np.abs(root) @ at.slope_rounding[j]
         length = float(np.sqrt(g @ g))
-        reach = np.max(np.sum((rows.X_exact @ root.T) ** 2, axis=1)) ** 0.5
-        if 2.0 * length * reach <= _MOVE:
+        reach = float(np.max(np.sum((X @ root.T) ** 2, axis=1))) ** 0.5
+        if 2.0 * length * reach <= at.move[j]:
             out[j] = 0.5 * length**2
     return out
 
@@ -981,9 +1144,6 @@ def regression_gap(
     if _windowed(data) or not np.isfinite(lives.shape):
         return None
     rows = rows_of(data, lives.design, lives.shift)
-    if not rows.exact.size:
-        # (without one nothing bounds what more the coefficients can do)
-        return None
     c = np.asarray(lives.c, dtype=float)
     if not np.all(np.isfinite(c)) or not lives.shape > 0:
         return None
@@ -1068,6 +1228,8 @@ def _above(
     end = min(6.0 / np.sqrt(bend), 3.0)
     while steps[-1] < end:
         steps.append(steps[-1] * ratio)
+        if len(steps) > _MOST_SHAPES:
+            return None
     away = np.array(steps)
     logs = np.concatenate([-away[::-1], away])
     middle = np.log(shape)

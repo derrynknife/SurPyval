@@ -7,12 +7,17 @@ import warnings
 
 import numpy as np
 import pytest
+from mpmath import mp
 from scipy import special
 from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters import gamma_proof
 from surpyval.univariate.parametric.fitters.gamma_proof import (
     Lives,
+    Rows,
+    _evaluate,
+    _root,
     regression_gap,
 )
 from surpyval.univariate.regression import Eyring, Power
@@ -137,17 +142,131 @@ def test_the_proof_is_of_the_likelihood_that_was_fitted():
     off = lives._replace(c=lives.c + [0, 0, 0.02])
     for at in (ll, float(np.sum(of_life(x, c, shape, np.exp(0))))):
         assert regression_gap(data, off, at) is None
-    # Out of work, and with no failure at a known age, nothing is claimed
+    # Out of work nothing is claimed
     assert regression_gap(data, lives, ll, 100) is None
-    none = sp.SurpyvalData(x, np.where(c == 0, -1, c), group_and_sort=False)
-    assert regression_gap(none, lives, ll) is None
 
 
-@pytest.mark.parametrize("last, word", [("most", "verified"), ("few", None)])
-def test_a_coefficient_held(last, word):
+@pytest.mark.parametrize("last", ["most", "few"])
+def test_a_coefficient_held(last):
     """Held at a value it is a line through the coordinates where the
-    likelihood is concave; with few failures nothing is proven of it."""
+    likelihood is concave, and known in every row under the ceiling."""
     x, c, Z, _ = drawn(last, 10)
     model = sp.GammaAFT.fit(x, Z, c=c, fixed={"coef_1": 0.2})
-    assert model.maximum == (word or "not proven")
-    assert (model.maximum_gap is None) == (word is None)
+    assert model.maximum == "verified"
+    assert model.params[3] == 0.2
+    shape, rate, b, _ = model.params
+    best = np.sum(of_life(x, c, shape, rate * np.exp(Z @ [b, 0.2])))
+    assert best == pytest.approx(-model.neg_ll(), abs=1e-7)
+
+    def lower(p):
+        rates = np.exp(p[1] + Z @ [p[2], 0.2])
+        return -np.sum(of_life(x, c, np.exp(p[0]), rates))
+
+    start = np.array([np.log(shape), np.log(rate), b])
+    found = minimize(lower, start + 0.2, method="Nelder-Mead", tol=1e-10)
+    assert -found.fun <= best + model.maximum_gap + 1e-8
+
+
+# -- what a reader found ------------------------------------------------------
+
+
+def least_bend(kind, k, first, last):
+    """The size of the second derivative of a row's log-likelihood: the mean
+    less the variance of a Gamma known to be in the row's range."""
+    ends = {
+        "running": (first, mp.inf),
+        "found failed": (0, first),
+        "interval": (first, last),
+    }[kind]
+    chance, m1, m2 = (mp.gammainc(k + i, *ends) for i in range(3))
+    mean = m1 / chance
+    return mean - (m2 / chance - mean**2)
+
+
+@pytest.mark.parametrize("kind", ["running", "found failed", "interval"])
+def test_the_second_derivatives_near_a_point(kind, monkeypatch):
+    """While no ``v`` moves by more than ``move`` the size of each row's
+    second derivative is at least the one that the rise is worked out from,
+    and that is close to it for a small ``move``."""
+    rng = np.random.default_rng([20261226, 11, len(kind)])
+    lines, none = np.zeros((0, 2)), np.zeros(0)
+    X, n = np.eye(2), np.ones(2)
+    shares = []
+    for i in range(40):
+        k = np.exp(rng.uniform(np.log(0.1), np.log(60)))
+        y = rng.normal(0, min(k**-0.5, 1.0), 2)
+        width = np.exp(rng.uniform(-4, 0.5, 2))
+        move = [1e-6, 1e-3, 0.03, 0.5][i % 4]
+        monkeypatch.setattr(
+            gamma_proof, "_far_enough", lambda *_: np.array([move])
+        )
+        empty = [none, none, lines]
+        rows = {
+            "running": [*empty, y, n, X, *empty, none, *empty],
+            "found failed": [*empty, *empty, y, n, X, none, *empty],
+            "interval": [*empty, *empty, *empty, y, y + width, n, X],
+        }[kind]
+        at = _evaluate(Rows(*rows), np.array([k]), np.zeros((1, 2)))
+        for j in range(2):
+            least = at.own[0, j, j]
+            with mp.workdps(60):
+                sizes = [
+                    float(
+                        least_bend(
+                            kind,
+                            mp.mpf(k),
+                            k * mp.exp(mp.mpf(y[j]) + off),
+                            k * mp.exp(mp.mpf(y[j] + width[j]) + off),
+                        )
+                    )
+                    for off in (-move, 0, move)
+                ]
+            assert 0 <= least <= min(sizes)
+            if move == 1e-6:
+                shares.append(least / min(sizes))
+    assert np.median(shares) > 0.999
+
+
+@pytest.mark.parametrize("design", ["collinear", "one arm", "none known"])
+def test_failures_that_do_not_span_the_coefficients(design):
+    """The failures at known ages say nothing of one coefficient: the other
+    rows have to bound it."""
+    rng = np.random.default_rng([20261226, 12])
+    size = 60
+    arm = (np.arange(size) % 2).astype(float)
+    Z = np.c_[arm, rng.normal(size=size)]
+    x = rng.gamma(2.0, 5 * np.exp(0.4 * arm - 0.3 * Z[:, 1]))
+    q = rng.uniform(2, 14, size)
+    c = np.where(x > q, 1, np.where(rng.random(size) < 0.6, -1, 0))
+    y = np.minimum(x, q)
+    if design == "one arm":
+        c[(arm == 1) & (c == 0)] = -1
+    if design == "none known":
+        y, c = q, np.where(x > q, 1, -1)
+    if design == "collinear":
+        Z[c == 0, 1] = 1 - 2 * Z[c == 0, 0]
+    known = np.c_[np.ones(size), Z][c == 0]
+    assert np.linalg.matrix_rank(known) < 3
+    model = sp.GammaAFT.fit(y, Z, c=c)
+    assert model.maximum == "verified"
+    best = -model.neg_ll()
+
+    def lower(p):
+        value = np.sum(of_life(y, c, np.exp(p[0]), np.exp(p[1] + Z @ p[2:])))
+        return -value if np.isfinite(value) else 1e10
+
+    start = np.r_[np.log(model.params[:2]), model.params[2:]]
+    for _ in range(4):
+        begin = start + rng.normal(0, 0.5, 4)
+        found = minimize(lower, begin, method="Nelder-Mead", tol=1e-9)
+        assert -found.fun <= best + model.maximum_gap + 1e-8
+
+
+def test_a_singular_matrix_is_not_told_apart_by_rounding():
+    rng = np.random.default_rng([20261226, 13])
+    for _ in range(50):
+        a = rng.normal(size=20)
+        X = np.c_[np.ones(20), a, 1 - 2 * a]
+        assert _root((X.T * rng.gamma(1, 1, 20)) @ X) is None
+        root = _root((X[:, :2].T * rng.gamma(1, 1, 20)) @ X[:, :2])
+        assert root is not None
