@@ -61,6 +61,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.multistate import _two_way_proof
 from surpyval.utils import constant_rates_proof as proof
 from surpyval.utils.constant_rates_proof import LEFT, STAYED, WINDOW, Rows
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -180,6 +181,10 @@ def has_maximum(
             sums = _two_way_shares(data)
             if sums is not None:
                 return sums < 1.0, f"the shares seen to move add to {sums:g}"
+            gaps = _two_way_proof.gaps_of(data)
+            if gaps is not None and not len(data.cuts):
+                exists = _two_way_proof.has_maximum(gaps)
+                return exists, "as the ceilings on the likelihood show"
         return None, "the unit can go on from a state it has moved into"
     gaps = GapRows(data)
     if design is None:
@@ -191,7 +196,9 @@ def has_maximum(
         return True, "in every state left, a unit is known to have stayed"
     if not gaps.covered:
         return None, "a move was in a gap across a change of the intensities"
-    return proof.has_maximum(gaps.rows, _masked(data.tm, gaps, design, True)[0])
+    return proof.has_maximum(
+        gaps.rows, _masked(data.tm, gaps, design, True)[0]
+    )
 
 
 def _two_way_shares(data: Any) -> "float | None":
@@ -252,6 +259,19 @@ def unseen_state(data: Any) -> Any:
     return None
 
 
+def _refuse_two_way(data: Any) -> None:
+    """Refuse visits of two states at unequal gaps, each left for the other,
+    that are proven to have no maximum (``_two_way_proof``)."""
+    gaps = _two_way_proof.gaps_of(data)
+    if gaps is not None and _two_way_proof.has_maximum(gaps) is False:
+        raise NoFiniteMaximumError(
+            "No finite maximum: the likelihood keeps rising with both "
+            "intensities, as the state at a visit says nothing of that at "
+            "the next: units that had moved are not seen less often after a "
+            "shorter time. Take visits closer together."
+        )
+
+
 def refuse(data: Any, design: Any, names: list) -> None:
     """Refuse (``NoFiniteMaximumError``) visits proven to have no maximum
     under constant intensities. ``design`` as for :func:`has_maximum`, of
@@ -280,6 +300,8 @@ def refuse(data: Any, design: Any, names: list) -> None:
                 "with both intensities: the state at a visit says nothing "
                 "of that at the next. Take visits closer together."
             )
+        if design is None and shares is None and not len(data.cuts):
+            _refuse_two_way(data)
         return
     gaps = GapRows(data)
     if design is None:
@@ -305,9 +327,9 @@ def refuse(data: Any, design: Any, names: list) -> None:
     raise NoFiniteMaximumError(
         f"No finite maximum: the likelihood keeps rising as {listed} run "
         "off to 0 or infinity: for some covariate values or periods a move "
-        "seen for others never was, or no unit was seen to stay for any time. Leave "
-        "the covariate, period or transition out of the model, or merge "
-        "the group with another."
+        "seen for others never was, or no unit was seen to stay for any "
+        "time. Leave the covariate, period or transition out of the model, "
+        "or merge the group with another."
     )
 
 
@@ -400,22 +422,28 @@ def _constant(models: list) -> bool:
     )
 
 
+def constant_fitters(fitters: list) -> bool:
+    """Whether a fit with ``fitters`` is of constant intensities, with
+    covariates that multiply them where there are any."""
+    from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
+
+    kinds = [getattr(f, "_penalised_kind", None) for f in fitters]
+    return all(
+        kind in (None, PROPORTIONAL_HAZARD)
+        and getattr(f if kind is None else f.dist, "name", "") == "Exponential"
+        for f, kind in zip(fitters, kinds)
+    )
+
+
 def starts_for(fitters: list) -> Any:
     """The context in which constant intensities are fitted for the starting
     values of a fit with ``fitters``: data that have no maximum under them
     are refused only where the fit is of the same model."""
     from contextlib import nullcontext
 
-    from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
     from surpyval.utils.no_maximum import fit_anyway
 
-    same = all(
-        getattr(f if kind is None else f.dist, "name", "") == "Exponential"
-        and kind in (None, PROPORTIONAL_HAZARD)
-        for f in fitters
-        for kind in [getattr(f, "_penalised_kind", None)]
-    )
-    return nullcontext() if same else fit_anyway()
+    return nullcontext() if constant_fitters(fitters) else fit_anyway()
 
 
 def log_linear_design(
@@ -639,3 +667,34 @@ def prove_joint(joint: Any, gap: "float | None") -> Any:
     if found is None or joint.maximum != reached(True):
         return joint
     return replace(joint, maximum=reached(True, proven=True), gap=found)
+
+
+def checked_gap(model: Any) -> "float | None":
+    """The ``maximum_gap`` that a fit to visits with constant intensities
+    (``PanelMultiState``, or ``ParametricPanelMultiState`` of Exponentials)
+    can be shown to have by a proof that is not made at the fit, as it takes
+    from 20 ms to some seconds: two states, each left for the other
+    (:mod:`._two_way_proof`), or healthy, ill and dead without recovery
+    (:mod:`._illness_proof`). ``None`` where it is not proven, or the model is
+    another."""
+    from surpyval.multistate import _illness_proof
+
+    if getattr(model, "_hidden", None) is not None:
+        return None
+    panel = getattr(model, "_panel", None)
+    if panel is None:
+        if not hasattr(model, "_layout") or model._layout.P != model._layout.H:
+            return None
+        data, rates = model._data, np.ravel(model.params)
+    elif _constant(model._models()) and not model._regression:
+        data = panel
+        rates = np.array(
+            [float(np.ravel(m.Hf(1.0))[0]) for m in model._models()]
+        )
+    else:
+        return None
+    for way in (_two_way_proof, _illness_proof):
+        gap = way.gap_of(data, rates)
+        if gap is not None:
+            return proof.proven(gap, float(model.neg_ll()))
+    return None

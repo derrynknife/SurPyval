@@ -768,6 +768,20 @@ class Hidden:
             )
         return eta
 
+    def other_starts(self, eta: npt.NDArray) -> list[npt.NDArray]:
+        """The start ``eta`` with one of the estimated misclassification
+        probabilities the other way about, in turn: as likely as the true
+        reading was. The likelihood can have a peak on either side, as what
+        a state's readings say of it can also be told by calling it another
+        state."""
+        out = []
+        for _, _, free, where in self._rows:
+            for j in where[: len(free)]:
+                other = np.array(eta, dtype=float)
+                other[j] = -other[j]
+                out.append(other)
+        return out
+
     def _softmaxes(self) -> list[tuple]:
         """Each set of estimated probabilities that no covariate acts on
         (a true state's readings, the initial states): the name of the one

@@ -53,6 +53,7 @@ from surpyval.multistate._hidden_covariates import (
     effect_label,
     named_columns_of,
 )
+from surpyval.multistate._mirrored import as_named
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -1186,7 +1187,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 data, out._gap_design(False), out.covariance_names
             )
         n_obs = lik.n_obs
-        theta = _searched(lik, theta0)
+        theta = _searched(lik, theta0, _other_starts(hidden, theta0, Pq))
+        theta = _second_look(lik, theta, theta0, data, out._layout)
         H = out._layout.H
         maximum = reached(True)
         names = data.tm.transition_names()
@@ -2984,14 +2986,14 @@ def _run_offs(
     )
 
 
-def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
+def _scoring(lik: _Likelihood, theta: npt.NDArray, steps: int = 200) -> tuple:
     """Fisher scoring with the outer product of the units' scores (the
     BHHH matrix, which needs only the gradient), each step halved until
     the likelihood rises. Returns the answer and whether it converged."""
     f = lik.fun(theta)
     if not np.isfinite(f):
         return theta, False
-    for _ in range(200):
+    for _ in range(steps):
         S = lik.scores(theta)
         g = -S.sum(axis=0)
         B = S.T @ S
@@ -3022,27 +3024,117 @@ def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
     return theta, False
 
 
-def _searched(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
+def _other_starts(
+    hidden: hmm.Hidden | None, theta: npt.NDArray, start: int
+) -> list[npt.NDArray]:
+    """The starts of the search beside ``theta``, whose hidden part begins at
+    ``start``: with misclassified states, as their likelihood often has
+    several peaks (``Hidden.other_starts``)."""
+    if hidden is None:
+        return []
+    return [
+        np.r_[theta[:start], eta] for eta in hidden.other_starts(theta[start:])
+    ]
+
+
+#: The steps of Fisher scoring with which the search from another start
+#: begins: with misclassified states it is quick to come near a peak, and then
+#: slow there.
+_FIRST_STEPS = 10
+
+
+def _searched(
+    lik: _Likelihood, theta: npt.NDArray, others: Any = ()
+) -> npt.NDArray:
     """Where the search from ``theta`` ends: Fisher scoring, BFGS where that
-    does not converge, and Newton steps where neither ends on a peak."""
+    does not converge, and Newton steps where neither ends on a peak. With
+    ``others`` to start from too, a few steps of scoring and then BFGS from
+    each, at about a quarter of the cost, and the highest of them where it is
+    higher."""
     from surpyval.univariate.parametric.fitters import (
         is_local_minimum,
         preconditioned_bfgs,
     )
     from surpyval.utils.warnings import ignoring_warnings
 
+    def climbed(at: npt.NDArray) -> npt.NDArray:
+        res = preconditioned_bfgs(
+            lik.fun, at, jac=lik.jac, floor=1.0, obj_scale=lik.n_obs
+        )
+        end = np.asarray(res.x, dtype=float)
+        return end if lik.fun(end) <= lik.fun(at) else at
+
+    def finished(at: npt.NDArray) -> npt.NDArray:
+        if is_local_minimum(
+            lik.fun, lik.jac, lik.hess, at, obj_scale=lik.n_obs
+        ):
+            return at
+        return _newton_polish(lik, at)
+
     with np.errstate(all="ignore"), ignoring_warnings():
         theta, converged = _scoring(lik, theta)
-        if not converged:
-            res = preconditioned_bfgs(
-                lik.fun, theta, jac=lik.jac, floor=1.0, obj_scale=lik.n_obs
-            )
-            if lik.fun(res.x) <= lik.fun(theta):
-                theta = np.asarray(res.x, dtype=float)
-        if not is_local_minimum(
-            lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
-        ):
-            theta = _newton_polish(lik, theta)
+        theta = finished(theta if converged else climbed(theta))
+        for start in others:
+            if not np.isfinite(lik.fun(start)):
+                continue
+            end = climbed(_scoring(lik, start, _FIRST_STEPS)[0])
+            if lik.fun(end) < lik.fun(theta) - 1e-6:
+                # (scoring goes on where a parameter runs off, and BFGS
+                # stops)
+                theta = finished(_scoring(lik, end)[0])
+        if len(others):
+            theta = as_named(lik, theta)
+    return theta
+
+
+def _second_look(
+    lik: _Likelihood,
+    theta: npt.NDArray,
+    theta0: npt.NDArray,
+    data: _PanelData,
+    layout: _Layout,
+) -> npt.NDArray:
+    """The end ``theta`` of the search from ``theta0``, or a higher one from
+    where the likelihood may have another peak: units that go back and forth
+    can do so slowly, or many times between two visits.
+
+    With two states and no covariates the likelihood is looked at on a grid
+    (``_two_way_proof.highest_seen``). With more, and a way back, the search
+    is made again from rates ten and a hundred times as fast, where the first
+    ran off or stopped short of a peak."""
+    from surpyval.multistate import _two_way_proof
+    from surpyval.multistate._panel_likelihood import has_cycle
+    from surpyval.univariate.parametric.fitters import is_local_minimum
+    from surpyval.utils.warnings import ignoring_warnings
+
+    if lik.hidden is not None or not has_cycle(data.tm):
+        return theta
+    H, best = layout.H, lik.fun(theta)
+    gaps = _two_way_proof.gaps_of(data) if layout.P == H else None
+    if gaps is not None:
+        level, *rates = _two_way_proof.highest_seen(gaps)
+        if level <= 1e-6 - best:
+            return theta
+        ends = data.intervals()
+        unit = float(np.mean(data.x[ends] - data.x[ends - 1]))
+        starts = [np.log(np.array(rates)[data.tm.from_index()] * unit)]
+    else:
+        ran = _run_offs(lik, theta, H)
+        with np.errstate(all="ignore"), ignoring_warnings():
+            peak = not (np.any(ran[0]) or np.any(ran[1]) or ran[2])
+            if peak and is_local_minimum(
+                lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+            ):
+                return theta
+        starts = []
+        for times in (10.0, 100.0):
+            start = np.array(theta0)
+            start[:H] += np.log(times)
+            starts.append(start)
+    for start in starts:
+        end = _searched(lik, start)
+        if lik.fun(end) < best - 1e-6:
+            theta, best = end, lik.fun(end)
     return theta
 
 
