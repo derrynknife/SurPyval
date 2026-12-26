@@ -27,7 +27,7 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
      - proven
    * - Weibull, LogNormal, LogLogistic, Gamma with an offset
      - never (Theorem 5)
-     - no limit, or not known (Theorems 6 and 7)
+     - no limit (6 to 7a); a Gamma: not known
      - the highest peak, or that there is none
    * - Known hazard ratio
      - as without it
@@ -101,7 +101,7 @@ running units, with any late entry: whatever the other parameters are, no offset
 better than* :math:`x_1`. *So the four statements are those of the family without
 an offset on the ages less* :math:`x_1`.
 
-*Proof of (a).* Let :math:`b` be the rate, or :math:`1 / \sigma`, and :math:`z =
+*Proof.* (a) Let :math:`b` be the rate, or :math:`1 / \sigma`, and :math:`z =
 b (x - \gamma)`. A failure adds :math:`\log b - z`, or :math:`\log b + \log z - z^2
 / 2`; a running unit adds :math:`-z` or :math:`-z^2 / 2` for :math:`z > 0` and 0
 for :math:`z \le 0`. In :math:`(m, b)`, :math:`m = b \gamma`, :math:`z = b x - m` is
@@ -132,9 +132,9 @@ concave, so :math:`z` and with it :math:`\gamma` are the same too. For the
 Exponential with :math:`b` held the sum is, in :math:`\gamma`, :math:`b` times
 the count of the units ahead of it, times :math:`\gamma`, plus a constant: it rises
 strictly up to :math:`x_1`, so both have :math:`\gamma = x_1`. A concave function
-has no peak but its highest points. :math:`\blacksquare`
+has no peak but its highest points.
 
-*Proof of (b).* An Exponential has no memory. Let a row's window (its truncation,
+(b) An Exponential has no memory. Let a row's window (its truncation,
 or everything) start at :math:`l`. Up to :math:`\gamma = l` the row's chance does
 not depend on :math:`\gamma`. Beyond it, it is a constant times :math:`e^{b \gamma}
 / (1 - e^{-b (u - \gamma)})` for the window's end :math:`u`, or a constant times
@@ -153,7 +153,7 @@ cover it: **not proven**.
 
 *The fit in hand* in (a). Inside the set, P.Theorem 5. On the edge or a kink:
 
-**Theorem 2(c).** *Let* :math:`k \le x_1` *be the offset, let* :math:`b_1 < b^* <
+**Theorem 2a.** *Let* :math:`k \le x_1` *be the offset, let* :math:`b_1 < b^* <
 b_2`, *and let* :math:`E_j` *be the slope of the log-likelihood* :math:`\ell` *at*
 :math:`(b_j, \gamma = k)` *along* :math:`b` *with the offset held. Let*
 :math:`M_j^-` *and* :math:`M_j^+` *be its slopes in* :math:`m` *there towards an
@@ -395,11 +395,74 @@ small enough :math:`A_j` goes below 0, and later rises for good. That is one max
 more for each :math:`j`: in all :math:`K`, each strict. By (B) the profile has them
 for a small :math:`r`. :math:`\blacksquare`
 
-**Not known:** the most for a Weibull or a LogLogistic on exact failures alone, and for
-a Gamma; no data with two peaks are known for them.
+**Theorem 7a.** *For every* :math:`K` *there are exact failures alone on which a Weibull
+with an offset has at least* :math:`K` *peaks. The same holds for a LogLogistic.*
+
+*Proof.* A *dip* is a strict local minimum of the profile :math:`P(\gamma)`, here of a unit:
+counts are shares that add to 1.
+
+*A start.* Step 2 of Theorem 6 gives exact failures whose profile has a dip. It is strict, as
+the profile is analytic and not constant. By step 1 there the shape is above 1 at any dip.
+
+*One more failure.* Take data with a dip at :math:`\gamma^*`. The best shape
+:math:`b(\gamma)` is continuous and :math:`b(\gamma^*) > 1`. So there is an age :math:`x`
+just after :math:`\gamma^*`, and before the first failure, with :math:`P(x) > P(\gamma^*)`
+and :math:`b(x) > 1`. Add failures at the age :math:`x`, as a share :math:`r` of all. The offset
+now has to be below :math:`x`.
+
+*What it does.* As :math:`r \to 0`, at a fixed offset below :math:`x` the new profile tends to
+:math:`P`, uniformly on closed ranges below :math:`x`. So all strict peaks below
+:math:`\gamma^*` are still there for a small :math:`r`. At the offset :math:`x - e^{-T / r}`,
+:math:`T > 0` fixed, it tends to :math:`p(T)`, the highest value over :math:`(a, b)` of
+:math:`L(a, b) - (b - 1) T`, with :math:`L` the old log-likelihood at the offset :math:`x`: step
+2 of Theorem 6. (With two different ages :math:`L` falls without end as :math:`b \to 0`, where
+:math:`-(b - 1) T \le T`, and at least as fast as linearly as :math:`b` grows. So the highest
+value is at a point.)
+
+*A new peak.* :math:`p(0) = P(x)` and :math:`p'(0) = -(b(x) - 1) < 0`, so :math:`p(T) < P(x)`
+for a small :math:`T > 0`. Fix it. :math:`P` is continuous at :math:`x`, so there is an offset
+:math:`m` between :math:`\gamma^*` and :math:`x` with :math:`P(m)` above both :math:`p(T)` and
+:math:`P(\gamma^*)`. For a small :math:`r` the new profile is then higher at :math:`m` than at
+:math:`\gamma^*` and than at :math:`x - e^{-T / r}`. Between these two it has a local maximum,
+which was not there before.
+
+*A new dip.* As the offset closes on :math:`x` the likelihood has no upper limit (Theorem 5). So
+beyond the new peak there is a local minimum. It is strict, and its shape is above 1, by step 1
+of Theorem 6. The new data are such as the second step asks for. Each round leaves the peaks that
+there were and adds one. :math:`\blacksquare`
+
+A Weibull on failures at 10, 11, 17.6 and 21.6, of which 1, 66, 93 and 45, has two peaks, at the
+offsets 0.0022 and 9.92; a LogLogistic on failures at 10, 11, 33.3 and 64.3, of which 1, 66, 138
+and 21, at -80.9 and 9.988 (``test_two_peaks_on_failures_alone``).
+
+**Theorem 7b.** *On given data without a running unit last seen before* :math:`x_1` *the number of
+peaks is finite: for a Weibull, LogNormal or LogLogistic on the rows of Theorem 8's section, and
+for a Gamma or InverseGaussian on exact failures not all at one age (an InverseGaussian with other
+than a third of them at the first).*
+
+*Proof.* The peaks are those of the profile, a function of one number. In the far chart it is
+analytic on a neighbourhood of :math:`[0, 1]`: the log-likelihood is analytic in :math:`(a, b, s)`
+there, also at :math:`s = 0`, and strictly concave in :math:`(a, b)` with a second derivative that
+is not singular, so the best :math:`(a, b)` is analytic in :math:`s` (the implicit function
+theorem). So it is in the near chart. An analytic function of one number that is not constant has
+finitely many points with a slope of zero in a closed bounded interval. The profile is not
+constant, by Theorem 5. It is left to show that no peaks gather at the first failure. In the
+corner chart the best point and all the bounds of Theorem 8 are continuous for :math:`0 \le e \le
+e_1`: at :math:`e = 0` the rows are failures at :math:`y = -1` and rows at :math:`y = 0`, of which
+one at least is a failure or still running, so P.Theorem 2 gives a highest point there. So Theorem
+10 has a finite :math:`A`, and its condition holds for a small enough :math:`e_1`. For the Gamma
+and InverseGaussian the profile is analytic in :math:`s` on a neighbourhood of :math:`[0, 1 -
+\epsilon]`, and next to :math:`s = 1` it only rises or only falls: a Gamma by the last argument of
+this section, the other by :math:`v K \to (3 f - 1) / 2 \ne 0` in the proof of Theorem 4.
+:math:`\blacksquare`
+
+With a running unit last seen before :math:`x_1` the profile is not analytic where the offset passes
+its age, and that the number is finite is **not proven**.
+
+**Not known:** the most for a Gamma; no data with two peaks are known for it.
 
 **Convergence** is false: by Theorem 5 a climb can run to the first failure, and by
-Theorems 6 and 7 it can stop at a lower peak.
+Theorems 6 to 7a it can stop at a lower peak.
 
 The peaks on the data in hand: a cover
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -416,7 +479,7 @@ ages :math:`d` measured from :math:`x_1`:
 In each, :math:`(a, b)` is that of the family times a number that depends on the
 chart's coordinate, a change of coordinates that moves no peak.
 
-**Theorem 8 (a cell).** *Let* :math:`L(t, s)`, :math:`t = (a, b)`, *be the
+**Theorem 8.** (A cell.) *Let* :math:`L(t, s)`, :math:`t = (a, b)`, *be the
 log-likelihood in a chart, smooth and concave in* :math:`t`. *Take any point*
 :math:`t_0`, *any invertible* :math:`S`, *any* :math:`T`, *a cell* :math:`|s - s_0| \le
 h`, *and* :math:`M(e, s) = L(t_0 + T (s - s_0) + S e, s)`. *Suppose that for all*
@@ -452,7 +515,7 @@ the far chart, :math:`y`, :math:`-y'` and :math:`y''` are the means over :math:`
 (0, 1)` of :math:`d (1 + s d u)^{-1}`, :math:`d^2 u (1 + s d u)^{-2}` and :math:`2 d^3
 u^2 (1 + s d u)^{-3}`, so smooth through :math:`s = 0`.
 
-**Theorem 9 (a running unit that the offset passes).** *Let* :math:`w` *be the time to
+**Theorem 9.** (A running unit that the offset passes.) *Let* :math:`w` *be the time to
 the age of a running unit, at most* :math:`W \le 1` *on the cell,* :math:`y = c \log w`,
 *and* :math:`H = -(\log \bar G)'` *the hazard of* :math:`z`, *with* :math:`\bar G` *its
 chance to be running. Let* :math:`Z` *be the most that* :math:`z` *is,* :math:`\kappa =
@@ -472,7 +535,7 @@ c_{\min} \log(W / w)`, and :math:`H(z) \le H(Z) (w / W)^p`. Now :math:`x^p \le 1
 Such units are left out of the sums of Theorem 8, where they only add to :math:`m`, and
 their slopes in :math:`t` and :math:`s` are added to the errors.
 
-**Theorem 10 (the corner).** *Let* :math:`n_1` *be the count of the failures at*
+**Theorem 10.** (The corner.) *Let* :math:`n_1` *be the count of the failures at*
 :math:`x_1`, *and* :math:`A \ge 0` *at least the slope in* :math:`e`, *for* :math:`0 < e
 \le e_1 < 1/3`, *of the profile without the terms named in the proof. If* :math:`e_1 R -
 n_1 + e_1^2 A < 0`, *the likelihood rises all the way from* :math:`e_1` *to the first
@@ -825,10 +888,30 @@ with P.Theorem 5 for the life. Without any covariates, the bound for a distribut
 share, whose proof is not on this page. With covariates in both, a numeric covariate, or a
 LogLogistic, nothing is proven.
 
+Which likelihood, and which edges
+---------------------------------
+
+Each theorem is about the likelihood that its section writes down, with every parameter free but for
+those it names. A claim is made of a fit only where the fit has that likelihood:
+
+- *A family* is known by its class: a user's own law under the same name is another one.
+- *Offsets* (Theorems 2 to 11): no parameter held, no limited share, no zeros, no truncation but as
+  Theorem 2 says. A hazard ratio is allowed as in Theorem 1 for a Weibull, and for a LogNormal and
+  LogLogistic from 1 on without units found failed, where a failure is one failure and :math:`r - 1`
+  running units; not for the others.
+- *Mixtures* (Theorems 12 to 16): no truncation, every part free.
+- *A cured share* (Theorems 17 and 18): the share free and without covariates, no penalty, every
+  coefficient of the life free or held at 0, and none of its parameters held.
+- Counts and weights are the :math:`n_i`, whole or not.
+
+A best answer is said to exist only against the height of each edge as a formula: the Normal's
+likelihood at :math:`\gamma \to -\infty` in Theorem 3, minus infinity in Theorems 2 and 17, and in
+Theorem 12 a bound at both ends of the range. None of them is the best that a search found.
+
 Rounding
 --------
 
-Theorems 2(c), 4, 8 to 12 and the slope and height of a Gamma or InverseGaussian use numbers that
+Theorems 2a, 4, 8 to 12 and the slope and height of a Gamma or InverseGaussian use numbers that
 are worked out by a computer. Each is enclosed: every step gives a range that holds the exact
 result, from the ages and counts as they are stored in double precision. For :math:`+, -, \times,
 /` the two neighbours of the rounded result are taken, and for a sum of :math:`n` terms :math:`(n +
@@ -856,8 +939,9 @@ What is not proven here
   truncation, intervals or units found failed; a Gamma or InverseGaussian with an offset and
   censored rows; intervals and truncation with an offset for the other three; a mixture with
   truncation, and intervals in Theorem 16.
-- The most peaks that a Weibull, LogLogistic or Gamma with an offset can have on exact failures,
-  an InverseGaussian with one, and a model with a cured share.
-- That the number of peaks on given data is finite.
+- The most peaks that a Gamma or InverseGaussian with an offset can have, and a model with a cured
+  share.
+- That the number of peaks on given data is finite, for a mixture, a cured share, and an offset that
+  passes the age of a running unit.
 - A cured share with covariates on it as well as on the life, or with a covariate that is a number;
   a best share of 1 for a Weibull or LogLogistic; and zero inflation of a Gamma.

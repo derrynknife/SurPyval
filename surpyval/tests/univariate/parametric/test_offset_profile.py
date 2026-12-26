@@ -344,3 +344,30 @@ def test_the_ceiling_is_above_every_fit_on_the_stretch():
             short = highest_peak(dist, data, given).short_by
             assert short >= top - at - 1e-10
             assert short <= top - at + 1e-6
+
+
+@pytest.mark.parametrize(
+    "name, x, n, highest, other",
+    [
+        ("Weibull", [10, 11, 17.6, 21.6], [1, 66, 93, 45], 9.92, 0.0022),
+        ("LogLogistic", [10, 11, 33.3, 64.3], [1, 66, 138, 21], 9.988, -80.9),
+    ],
+)
+def test_two_peaks_on_failures_alone(name, x, n, highest, other):
+    dist, data = getattr(surv, name), surv.SurpyvalData(x, n=n)
+    found = highest_peak(dist, data)
+    assert found.peaks == 2
+    known = profile._read(dist, data, 1.0)
+    with np.errstate(all="ignore"):
+        turns, _ = profile._cover(known.rows)
+        tops = [
+            profile._from_chart(
+                one.chart, *profile._at_the_top(known.rows, one)
+            )[0]
+            for one in turns
+            if one.peak
+        ]
+    gammas = sorted(known.first - known.unit * gap for gap in tops)
+    np.testing.assert_allclose(
+        gammas, sorted([highest, other]), atol=0.01, rtol=1e-3
+    )

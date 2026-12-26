@@ -48,6 +48,7 @@ from .fitters._truncated_maximum import (
 )
 from .fitters.concave import family_of
 from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.offset_formula import a_peak_is_in_sight
 from .fitters.offset_verdict import no_peak_refusal, offset_verdict
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .parametric import Parametric
@@ -344,16 +345,19 @@ class FitInputsMixin:
     def _leaves_a_peak(self, surv_data: SurpyvalData, hr: float) -> bool:
         """Whether the likelihood with an offset is proven to have a peak
         before the first failure (``fitters.offset_verdict``). Data proven to
-        leave none are refused. Asked of a Gamma, for which it takes a few
-        milliseconds, and else only of data with fewer distinct failures than
-        parameters: the proof takes longer than most fits, and data that leave
-        no peak are told after the search (``optimised_fit``)."""
+        leave none are refused. Asked of a Gamma, for which a peak is as a
+        rule seen in some milliseconds, and else only of data with fewer
+        distinct failures than parameters: the proof takes longer than most
+        fits, and data that leave no peak are told after the search
+        (``optimised_fit``)."""
         if family_of(self) != "Gamma_" and (
             too_few_distinct(surv_data, self.k + 1, plain=False) is None
         ):
             return False
         if not offset_has_no_ceiling(self, surv_data, None, False):
             return False
+        if hr == 1 and a_peak_is_in_sight(self, surv_data):
+            return True
         known = offset_verdict(self, surv_data, hr)
         if known is None:
             return False
@@ -456,6 +460,17 @@ class FitInputsMixin:
         if fixed or zi:
             return
         region = self._point_mass_region(surv_data, offset, lfp)
+        if region is not None and self.name == "Uniform":
+            x = np.asarray(surv_data.x, dtype=float)
+            if x.ndim == 1 and np.min(x) < np.max(x):
+                # (no time explains these: the first is at its own limit)
+                raise NoFiniteMaximumError(
+                    "The Uniform likelihood has no maximum on this data: the "
+                    f"first failure ({np.min(x):g}) is at the end of its own "
+                    "window (x equal to its tr), and its density there grows "
+                    "without end as the lower end of the distribution comes "
+                    "up to it. Check that tr, or leave the row out."
+                )
         if region is not None:
             raise NoFiniteMaximumError(
                 f"The {self.name} likelihood has no maximum on this data: "

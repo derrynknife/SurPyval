@@ -14,6 +14,7 @@ import pytest
 
 import surpyval as sp
 from surpyval._likelihood_ratio import precision
+from surpyval.univariate.parametric.distributions import gamma
 from surpyval.univariate.parametric.distributions._mp_limits import (
     MP_MOST_BITS,
     mp_exp,
@@ -281,3 +282,30 @@ def test_the_bound_on_a_flat_ridge_of_the_gamma():
     p = (1 - np.sqrt(1 - np.exp(-3.841458820694124 / 2))) / 2
     assert lower == pytest.approx(p, abs=1e-5)
     assert upper == pytest.approx(1 - p, abs=1e-5)
+
+
+@pytest.mark.parametrize("alpha", [5e5, 5e5 + 0.25, 1e6])
+@pytest.mark.parametrize("off", [-3.0, 0.0, 2.0])
+def test_the_gamma_tails_at_a_large_shape_are_those_of_the_sum(mp, alpha, off):
+    # (below where the expansion is used: past 1e6 the sum does not converge)
+    a = mp.mpf(alpha)
+    y = a + off * mp.sqrt(a)
+    for upper in (True, False):
+        span = (y, mp.inf) if upper else (0, y)
+        whole = mp.log(mp.gammainc(a, *span, regularized=True))
+        assert abs(gamma._mp_large_shape(a, y, upper) - whole) < 1e-15
+
+
+def test_the_gamma_tails_at_a_huge_shape_are_worked_out(mp):
+    # On a flat ridge the search of a bound ended here on some processors, and
+    # its check never did: mpmath's sum has as many terms as the shape
+    alpha = mp.mpf(547029865849478001194052878336)
+    beta = alpha / 3 + mp.sqrt(alpha) / 9
+    down = sp.Gamma._mp_log_ff(3, alpha, beta)
+    up = sp.Gamma._mp_log_sf(3, alpha, beta)
+    # (a Normal's, to 1e-15: one over the root of the shape)
+    z = (3 * beta - alpha) / mp.sqrt(alpha)
+    assert abs(mp.exp(down) - mp.ncdf(z)) < 1e-14
+    assert abs(mp.exp(down) + mp.exp(up) - 1) < 1e-40
+    assert sp.Gamma._mp_log_ff(1, alpha, beta) < -1e28
+    assert sp.Gamma._mp_log_sf(5, alpha, beta) < -1e28

@@ -216,3 +216,33 @@ def test_a_life_partly_held_is_not_said_to_be_proven():
         with pytest.warns(UserWarning, match="'lfp_p' is 1"):
             model = fitter.fit(x, Z, c=c, fixed=held)
         assert model.maximum == "not proven" and model.params[2] == 1.0
+
+
+def test_a_share_of_1_is_proven_only_of_the_theorems_likelihood():
+    """Of a life with no coefficient held at a value, without a window or a
+    penalty: the best is still given, and is not said to be proven."""
+    x, c, Z = _lives(1, 60, 0.0, 40.0)
+    for dist, life in (
+        (surv.Exponential, "failure_rate"),
+        (surv.LogNormal, "mu"),
+    ):
+        fitter = surv.MixtureCure(dist, covariates={life: [0]})
+        k = len(dist.parameter_names)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            plain = fitter.fit(x, Z, c=c)
+            others = [
+                fitter.fit(x, Z, c=c, fixed={f"{life}_coef_0": 5.0}),
+                fitter.fit(x, Z, c=c, tr=np.full(x.size, 90.0)),
+                fitter.fit(x, Z, c=c, penalizer=1.0),
+            ]
+        assert plain.maximum == "verified"
+        for model in others:
+            assert model.maximum != "verified" and model.maximum_gap is None
+        data = surv.SurpyvalData(x, c, group_and_sort=False)
+        data.add_covariates(Z)
+        for held in ({f"{life}_coef_0": 5.0}, {dist.parameter_names[0]: 1.0}):
+            found = _by_univariate.best_at_one(
+                plain.model, data, held, np.r_[plain.params[: k + 1], 0.0]
+            )
+            assert found is None

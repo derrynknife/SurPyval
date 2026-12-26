@@ -85,6 +85,7 @@ failure, of which there are often several; and which data have none.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -406,7 +407,8 @@ def check_mixture(model: Any) -> MaximumCheck:
     why = "bounds on how fast the slope can change show one beside the fit"
     if better_than_one_law(dist, data, float(model.neg_ll())):
         why += f", which is more likely than any single {dist.name}"
-    return MaximumCheck.peak(peak.within + _moved(model, peak), why)
+    found = MaximumCheck.peak(peak.within + _moved(model, peak), why)
+    return replace(found, theorem="proofs/offsets_mixtures: Theorem 16")
 
 
 def _moved(model: Any, peak: Peak) -> float:

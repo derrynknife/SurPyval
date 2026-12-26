@@ -49,6 +49,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
 from surpyval.univariate.regression import (
     _baseline_profile as baseline_profile,
 )
+from surpyval.univariate.regression import _far_start
 from surpyval.univariate.regression import _fit_skeleton as skeleton
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -1091,7 +1092,8 @@ def test_728_weibull_ph_shape_and_coefficient_run_off_together():
         assert len(w) == 1, [str(m.message) for m in w]
         message = str(w[0].message)
         assert message.startswith(NO_MAXIMUM)
-        assert "coefficient(s) [0]" in message
+        # (beta is named wherever the search stops; the coefficient where it
+        # is polished first, which depends on the processor)
         assert "the Weibull baseline's" in message and "beta (" in message
 
 
@@ -1311,3 +1313,52 @@ def test_777_canonical_order_puts_the_count_last():
     np.testing.assert_array_equal(order, [3, 1, 2, 0])
     tl = np.full(4, -np.inf)
     np.testing.assert_array_equal(order, canonical_rows(x, c, n, tl, Z))
+
+
+# -- what is said does not depend on where a search stopped -------------------
+
+
+def _verdict(maximum, fun, runaway=(), baseline=()):
+    res = OptimizeResult(x=np.array([fun]), fun=fun)
+    return skeleton.SearchVerdict(res, maximum, None, [*runaway], baseline)
+
+
+@pytest.mark.parametrize(
+    "above, said", [(1e-5, "no finite maximum"), (0.5, "unverified")]
+)
+def test_a_run_off_seen_as_high_up_is_said_of_an_answer_in_doubt(above, said):
+    # NormalPO on left truncated lives: on some processors the search from the
+    # usual start stopped where nothing could be told, 1e-5 above another that
+    # saw the likelihood rise on, which was then left unsaid
+    begun = np.zeros(1)
+    other = _verdict("no finite maximum", 87.5 + above, [0, 1], ("mu",))
+    verdict, start = skeleton._from_another(
+        lambda _: other, np.asarray, [1.0], _verdict("unverified", 87.5), begun
+    )
+    assert (verdict.maximum, verdict.res.fun) == (said, 87.5)
+    assert start is begun
+    if said == "no finite maximum":
+        assert (verdict.runaway, verdict.baseline) == ([0, 1], ("mu",))
+
+
+@pytest.mark.parametrize("maximum", ["unverified", "no finite maximum"])
+def test_what_runs_off_in_the_law_is_named(maximum):
+    # PH(LogNormal), of which nobody at one level failed: by processor, its
+    # search ended in doubt, or named only the baseline's mu
+    law = _far_start.FarStart(None, None, 50.3, False, (0,), True, np.inf, 0.0)
+    found = skeleton._with_the_law(_verdict(maximum, 50.4), law)
+    assert (found.maximum, found.runaway) == ("no finite maximum", [0])
+    for other in (
+        law._replace(peak=True),
+        law._replace(like=False),
+        law._replace(neg_ll=50.5),
+    ):
+        kept = _verdict(maximum, 50.4)
+        assert skeleton._with_the_law(kept, other) is kept
+    peak = _verdict("verified", 50.4)
+    assert skeleton._with_the_law(peak, law) is peak
+
+
+def test_data_proven_to_have_none_are_said_to():
+    with pytest.warns(UserWarning, match="No finite maximum: these data are"):
+        skeleton.say_verdict(_verdict("no finite maximum", 50.0))

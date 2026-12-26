@@ -17,6 +17,7 @@ bound the slope of ``P`` over the whole range.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -183,8 +184,13 @@ def check_offset(model: Any) -> MaximumCheck:
     if short is not None and short <= PROVEN_WITHIN and np.isfinite(square):
         # (and what the place of the top is rounded by)
         distance = float(np.sqrt(max(square, 0.0))) + 1e-6
-        return MaximumCheck.peak(
+        found = MaximumCheck.peak(
             distance, why, "with the offset before the first failure"
+        )
+        if family_of(dist) == "Gamma_":
+            return found
+        return replace(
+            found, theorem="proofs/offsets_mixtures: Theorems 8, 9, 10 and 11"
         )
     if by > PROVEN_WITHIN:
         return MaximumCheck.beaten(top, by, why)

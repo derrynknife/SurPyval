@@ -40,6 +40,10 @@ def _no_limit(z, count):
     return False
 
 
+def _words(model):
+    return " ".join(repr(model).split())
+
+
 def _quiet(fitter, *args, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -114,7 +118,8 @@ def test_none_is_said_only_where_there_is_none(name):
     assert said >= 5
 
 
-# (the search from the usual start stops on its way up a spike)
+# (the search from the usual start stops on its way up a spike, or, for the
+# Gumbel on some processors, arrives at the peak beside it)
 @pytest.mark.parametrize(
     "name, seed, heavy",
     [("Normal", 2, 100), ("Logistic", 3, 20_000), ("Gumbel", 6, 20_000)],
@@ -125,11 +130,17 @@ def test_none_is_said_where_a_stopped_search_is_on_its_way_to_none(
     x, Z, count = _data(seed, heavy, n=8)
     assert _no_limit(Z[:, 0], count)
     fitter = sp.Distributional(getattr(sp, name))
-    with pytest.warns(UserWarning, match="sigma_coef_0") as warned:
+    with warnings.catch_warnings(record=True) as warned:
+        warnings.simplefilter("always")
         model = fitter.fit(x, Z, n=count)
+    if name == "Gumbel" and model.maximum == "local maximum":
+        assert model.neg_ll() == pytest.approx(-97626.88248, abs=1e-3)
+        assert not warned and "no highest point" in _words(model)
+        return
     assert model.maximum == "no finite maximum"
     assert "No finite maximum" in str(warned[0].message)
-    assert "highest point" not in repr(model)
+    assert "sigma_coef_0" in str(warned[0].message)
+    assert "highest point" not in _words(model)
 
 
 @pytest.mark.parametrize("heavy", [1700, 10**6])

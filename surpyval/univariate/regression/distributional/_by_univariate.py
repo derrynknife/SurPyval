@@ -5,9 +5,11 @@ of the latency's own regression.
 A share and a life that no covariate moves (:func:`share_alone`)
     The likelihood is that of the distribution with a limited share on the same
     rows, so its proof holds: for a Weibull, LogNormal, LogLogistic or
-    Exponential latency with any censoring, for a Gamma with exact failures and
-    units still running. That is so for the LogLogistic too, for which no
-    coordinates are known in which it is concave. That proof is over shares of
+    Exponential latency with any censoring. That is so for the LogLogistic too,
+    for which no coordinates are known in which it is concave. (For a Gamma
+    with exact failures and units still running nothing is said here, as its
+    laws with a share of 1 are not known to be concave: such a fit is proven by
+    :mod:`._concave`.) That proof is over shares of
     up to 1 and 1 itself, which is no share of this model. So it has to be
     shown too that the fit is above every law with a share of 1, by the proof
     of the best of those: then the highest point is at a share below 1.
@@ -50,7 +52,10 @@ A share of 1 (:func:`best_at_one`)
     without a maximum, and that is no matter of words.
 
 Open: a Weibull or LogLogistic whose follow-up is too short with several
-lives, and a group of the life in which ``W_g > R_g``.
+lives, a group of the life in which ``W_g > R_g``, units found failed by an age
+or within an interval, windows, and a coefficient or parameter of the life held
+at a value. The best fit with a share of 1 is then given as ``"not proven"``
+(``MixtureCureFitter._at_an_end``).
 """
 
 from __future__ import annotations

@@ -94,12 +94,11 @@ zeros, held parameters, and the other families.
 
 How many peaks
 --------------
-With units still running before the first failure there is no limit to the
-number of peaks of a Weibull or a LogLogistic: for every ``K`` some data have
-``K``. Eight ages give a LogLogistic three, each just before the age of such a
-unit (``test_three_peaks_of_a_loglogistic``). For a LogNormal there is no limit
-with exact failures alone. For a Weibull or LogLogistic on exact failures alone
-it is not known, and no data with two are.
+There is no limit to it for any of the three families, with exact failures
+alone: for every ``K`` some data have ``K`` or more (``docs/proofs/
+offsets_mixtures.rst``, Theorems 6 to 7a). Four ages give a Weibull two, and
+four others a LogLogistic; eight, with units still running, give a LogLogistic
+three, each just before the age of such a unit (``test_offset_profile.py``).
 """
 
 from __future__ import annotations

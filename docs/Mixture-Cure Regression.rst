@@ -359,7 +359,8 @@ is a value it can take, at the end of its range: the fit is the latency's own
 regression, with ``lfp_p`` = 1 and a warning that says so. ``lfp_p`` then has
 no standard error and no Wald bound, and the Wald bounds of the others take it
 as known. Its likelihood-ratio bound ends at 1 and says how large a share of
-units that never fail the data still allow:
+units that never fail the data still allow (with the usual critical value, which
+at an end of the range errs on the wide side):
 
 .. jupyter-execute::
     :hide-output:
@@ -622,7 +623,8 @@ Known limits
   with a covariate that is a number, the fit can only warn.
 - In the same cases ``model.maximum`` is ``"not proven"`` at best. So it is
   for a fit with ``lfp_p`` = 1 of a Weibull or LogLogistic whose follow-up is
-  too short and whose latency has covariates.
+  too short and whose latency has covariates, and for any with a coefficient
+  held at a value.
 - Next to the edge of the rule above, within rounding, whether there is a best
   fit cannot be told: the fit goes through, with a cured share near 0, and
   ``model.maximum`` is ``"not proven"``.

@@ -415,8 +415,8 @@ Estimation
     as ``"verified"``. Whether there is a maximum at all is a separate
     question, answered by ``model.maximum_exists`` (*checked* by
     ``conformance/test_maximum.py``: ``True`` wherever the fit is
-    ``"verified"``, and never with ``"no finite maximum"``), and what is
-    proven of each model is in one record (*checked* by
+    ``"verified"``, and no proof there that there is none), and what is
+    known of each model, by which theorem, is in one record (*checked* by
     ``conformance/test_proof_record.py`` against what the fits say).
 
     A search's own report that it succeeded is not evidence. *Checked* by

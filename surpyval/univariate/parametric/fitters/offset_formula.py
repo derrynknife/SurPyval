@@ -74,6 +74,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import brentq
 from scipy.special import digamma
 
 from surpyval.utils.enclosures import (
@@ -382,11 +383,11 @@ def formula_peak(dist: Any, data: Any) -> "Found | None":
         )
         highest: "bool | None" = False
         if not f.gamma:
-            limit = _height_at(ages, 0.0, False)
-            if turns.starts > 0 or max(h.lo[0] for h in heights) > limit.hi[0]:
-                highest = True
-            elif not above < limit.lo[0]:
-                highest = None
+            highest = True
+            if turns.starts <= 0:
+                limit = _height_at(ages, 0.0, False)
+                if not max(h.lo[0] for h in heights) > limit.hi[0]:
+                    highest = False if above < limit.lo[0] else None
         N = Iv(np.asarray(data.n_o, dtype=float)).sum()
         per = Iv(above) - iv_log(unit)
         if not f.gamma:
@@ -407,6 +408,65 @@ def formula_peak(dist: Any, data: Any) -> "Found | None":
         ceiling if np.isfinite(ceiling) else None,
         (offset(low), offset(high)),
     )
+
+
+def peak_in_sight(dist: Any, data: Any) -> "tuple[float, npt.NDArray] | None":
+    """The offset, and the shape and rate, of a Gamma at a peak of its
+    likelihood on complete ``data``: the highest of those between two of a few
+    offsets at which the profile is proven to rise and then to fall. ``None``
+    where it does so at none of them, which says nothing. It takes a tenth of
+    the time of :func:`formula_peak`.
+
+    Examples
+    --------
+    >>> from surpyval import Gamma, SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.offset_formula import (
+    ...     peak_in_sight,
+    ... )
+    >>> data = SurpyvalData([12, 15, 17, 18, 20, 21, 22, 25, 26, 30, 38])
+    >>> round(peak_in_sight(Gamma, data)[0], 3)
+    9.241
+    """
+    seen = _sighted(dist, data)
+    if seen is None or not seen[-1]:
+        return None
+    ages, first, unit, turns = seen
+    f = _Slope(ages, True)
+    with np.errstate(all="ignore"):
+        tops = [_top(f, *turn) for turn in turns]
+        heights = [_height_at(ages, one, True).lo[0] for one in tops]
+        top = tops[int(np.argmax(heights))]
+        params = _best(ages, top, float(unit.mid), True)
+    return first - float(unit.mid) * (1.0 - top) / top, params
+
+
+def a_peak_is_in_sight(dist: Any, data: Any) -> bool:
+    """Whether :func:`peak_in_sight` finds a peak: ``True`` is a proof that
+    there is one, and ``False`` says nothing."""
+    seen = _sighted(dist, data)
+    return seen is not None and bool(seen[-1])
+
+
+def _sighted(
+    dist: Any, data: Any
+) -> "tuple[_Ages, float, Iv, list[tuple[float, float]]] | None":
+    """The ages as :func:`_ages_of` has them, and the pairs of offsets, of a
+    few, between which a Gamma's profile rises and then falls."""
+    if family_of(dist) != "Gamma_" or not trusted():
+        return None
+    read = _ages_of(dist, data)
+    if read is None:
+        return None
+    s = np.r_[np.linspace(0.02, 0.9, 23), 1.0 - 0.05 * 0.5 ** np.arange(12)]
+    with np.errstate(all="ignore"):
+        signs = _signs(_Slope(read[0], True).at(s))
+    known = np.flatnonzero(signs)
+    turns = [
+        (float(s[i]), float(s[j]))
+        for i, j in zip(known[:-1], known[1:])
+        if signs[i] > 0 > signs[j]
+    ]
+    return *read, turns
 
 
 def _end(ages: _Ages, gamma: bool) -> "float | None":
@@ -432,16 +492,31 @@ def _end(ages: _Ages, gamma: bool) -> "float | None":
 
 
 def _top(f: _Slope, low: float, high: float) -> float:
-    """Where the slope passes 0 between ``low`` and ``high``."""
-    for _ in range(18):
-        at = np.linspace(low, high, 12)
-        above = f.at(at[1:-1]).mid > 0
-        # (it only falls)
-        k = int(np.sum(above))
-        if not low < at[k] + 0.5 * (at[k + 1] - at[k]) < high:
-            break
-        low, high = float(at[k]), float(at[k + 1])
-    return 0.5 * (low + high)
+    """Where the slope passes 0 between ``low`` and ``high``, as a number to
+    start from: what is claimed of it is worked out in ranges."""
+    g, d, share = f.ages.g.mid, f.ages.d.mid, f.ages.share.mid
+
+    def slope(s: float) -> float:
+        w = (1.0 - s) + s * g
+        each = share * d * d / w
+        C = float(np.sum(each))
+        if not f.gamma:
+            return 1.5 * s * C + 0.5 * float(np.sum(each * d / w)) / C
+        t = s * d
+        small = np.abs(t) < 1e-3
+        some = np.where(small, 1.0, t)
+        q = (some - np.log(np.where(small, 1.0, w))) / some**2
+        q = np.where(small, 0.5 - t / 3.0 + t * t / 4.0, q)
+        B = C / (1.0 + s * s * C)
+        k = 1.0 / max(s * s * B, 1e-300)
+        gap = 0.5 + 1.0 / (12.0 * k) - 1.0 / (120.0 * k**3)
+        if k < 50.0:
+            gap = k * float(np.log(k) - digamma(k))
+        return float(np.sum(share * d * d * q)) - gap * B
+
+    if not slope(low) > 0 > slope(high):
+        return 0.5 * (low + high)
+    return float(brentq(slope, low, high, xtol=1e-15, rtol=1e-14))
 
 
 def _shape(D: float) -> float:
@@ -499,10 +574,11 @@ def _shapes(D: Iv) -> Iv:
 
 def _height_at(ages: _Ages, s: float, gamma: bool) -> Iv:
     """The log-likelihood of a unit at its best, but for a constant."""
-    sums = ages.sums(np.array([s]))
-    D = Iv(s).square() * sums[3].sum()
     if not gamma:
-        return 1.5 * D - 0.5 * iv_log(sums[0].sum())
+        w = (1.0 - Iv(np.array([[s]]))) + s * ages.g
+        C = ages.sums(np.array([s]), False)[0].sum()
+        return -1.5 * (ages.share * iv_log(w)).sum() - 0.5 * iv_log(C)
+    D = Iv(s).square() * ages.sums(np.array([s]))[3].sum()
     # (k log k - k - log Gamma(k) - (k - 1) D, the mean age from it 1 / s: it
     # is highest at the best k, and falls short of that at another by no more
     # than its slope there times the way)
@@ -516,7 +592,7 @@ def _height_at(ages: _Ages, s: float, gamma: bool) -> Iv:
 
 def _best(ages: _Ages, s: float, unit: float, gamma: bool) -> _Array:
     """The other two parameters at their best, in the data's unit."""
-    sums = [float(v.sum().mid[0]) for v in ages.sums(np.array([s]))]
+    sums = [float(v.sum().mid[0]) for v in ages.sums(np.array([s]), gamma)]
     if gamma:
         k = _shape(s * s * sums[3])
         return np.array([k, k * s / unit])
@@ -589,15 +665,16 @@ def higher_by_formula(
     else ``None``."""
     if family_of(dist) != "Gamma_":
         return None
-    found = formula_peak(dist, data)
-    if found is None or found.params is None or found.gamma is None:
-        return None
+    seen = peak_in_sight(dist, data)
+    if seen is None:
+        found = formula_peak(dist, data)
+        if found is None or found.params is None or found.gamma is None:
+            return None
+        seen = found.gamma, found.params
     with np.errstate(all="ignore"):
-        at = float(
-            dist._neg_ll_func(data, *found.params, found.gamma, 0.0, 1.0)
-        )
+        at = float(dist._neg_ll_func(data, *seen[1], seen[0], 0.0, 1.0))
     # (what the rounding of the two can hide)
     lost = 1e-12 * (float(np.sum(data.n_o)) + abs(at))
     if np.isfinite(neg_ll) and not at < neg_ll - max(lost, 1e-9):
         return None
-    return (found.gamma, found.params) if np.isfinite(at) else None
+    return seen if np.isfinite(at) else None
