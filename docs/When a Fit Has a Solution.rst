@@ -432,7 +432,8 @@ have none. It is still used for:
 
 - every family with ``how="MPS"``, ``"MSE"`` and ``"MOM"``;
 - GeneralizedF and Beta4, and an ExpoWeibull with a window or an option; a
-  Hypoexponential with units found failed, intervals or
+  GeneralizedGamma with censored rows or an ExpoWeibull without them, where
+  nothing is shown of the data and the search ends at no peak; a Hypoexponential with units found failed, intervals or
   more than two stages;
 - truncated data, for every family but the seven from Weibull to GumbelLEV,
   the DiscreteWeibull, Gamma, Beta, BirnbaumSaunders, InverseGaussian and Uniform,

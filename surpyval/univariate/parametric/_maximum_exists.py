@@ -267,6 +267,10 @@ class Answer(NamedTuple):
     #: an ordinary peak keeps it, as a local maximum: only another is refused,
     #: after the search
     peak_stays: bool = False
+    #: Whether nothing is proven, of data that a count of the distinct failures
+    #: refuses: a fit that ends at an ordinary peak is given, and compared with
+    #: ``limit``; another is refused by that count, after the search
+    few: bool = False
 
 
 class Ranges(NamedTuple):
@@ -1205,9 +1209,9 @@ def _few(surv_data: SurpyvalData) -> bool:
 
 
 def _held_to_the_limits(rows: Ranges, proof: Any, laws: str) -> _Reader | None:
-    """In place of that count, where nothing is proven: the fit is made, and
-    has to be above every law that the family tends to (``laws``; the most
-    that they reach is ``proof.best_limit``)."""
+    """With that count, where nothing is proven: the fit is made, and given
+    where it ends at an ordinary peak (``Answer.few``), with what every law
+    that the family tends to can reach (``laws``; ``proof.best_limit``)."""
     from ._shape_profile import scaled
 
     data = scaled(*rows[:3])
@@ -1220,7 +1224,7 @@ def _held_to_the_limits(rows: Ranges, proof: Any, laws: str) -> _Reader | None:
         "the data hold few different failure times: fit a family with fewer "
         "parameters, such as surpyval.Weibull",
     )
-    return lambda dist, rows: Answer(limit=limit)
+    return lambda dist, rows: Answer(limit=limit, few=True)
 
 
 def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
@@ -1275,6 +1279,7 @@ def _generalized_gamma_refusal(
 ) -> Answer:
     """Why a GeneralizedGamma has no maximum on these failures, and the law
     it runs to (a ``CutOffLaw``)."""
+    few = np.any(np.asarray(surv_data.c) != 0) and _few(surv_data)
     cut, rate = float(np.exp(law.cut)), float(law.rate)
     of = "failures" if np.all(np.asarray(surv_data.c) == 0) else "units"
     if law.side > 0:
@@ -1308,9 +1313,10 @@ def _generalized_gamma_refusal(
             )
     return Answer(
         refusal=edge_law_refusal(dist.name, what, why, advice),
-        limit=LimitLaw(float(law.log_likelihood), what, advice),
-        # (failures alone are refused before the search, as they were)
-        peak_stays=of == "units",
+        limit=None if few else LimitLaw(law.log_likelihood, what, advice),
+        # (failures alone, and few of them, are refused before the search, as
+        # they were)
+        peak_stays=of == "units" and not few,
     )
 
 
@@ -1359,6 +1365,7 @@ def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     law = best_cut_off_law(surv_data, logs=True, sides=(-1,))
     if law is None:
         return None
+    few = _few(surv_data)
     cut = float(np.exp(law.cut))
     what = (
         f"a power law that stops at the last failure, F(x) = (x / {cut:.6g})"
@@ -1373,8 +1380,9 @@ def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     why = "the data look bounded above; nothing is wrong with them"
     answer = Answer(
         refusal=edge_law_refusal(dist.name, what, why, advice),
-        limit=LimitLaw(float(law.log_likelihood), what, advice),
-        peak_stays=True,
+        # (few failures are refused before the search, as they were)
+        limit=None if few else LimitLaw(law.log_likelihood, what, advice),
+        peak_stays=not few,
     )
     return lambda dist, rows: answer
 
@@ -1559,7 +1567,7 @@ def limit_to_beat(
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
     answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
-    if answer is None or answer.level or answer.peak_stays:
+    if answer is None or answer.level or answer.peak_stays or answer.few:
         # (of a level likelihood the best value is reached, and any refit
         # made all the same is at it; a peak that stays is compared with its
         # limit by its own family)
