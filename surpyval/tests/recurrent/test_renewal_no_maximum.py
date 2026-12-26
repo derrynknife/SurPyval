@@ -124,6 +124,19 @@ def best_in_box(name, history, size, *more):
     return max(found, key=lambda pair: pair[0])
 
 
+def constant_rates(history):
+    """The highest log-likelihood of gaps of a constant rate for each group
+    and, times a common factor, for those after a repair."""
+    gap, censored, position, z, _ = history
+    failed, later = censored == 0, position > 0
+
+    def fun(theta):
+        rate = theta[0] + theta[1] * later + theta[2] * z
+        return np.exp(rate) @ gap - rate[failed].sum()
+
+    return -minimize(fun, np.zeros(3), tol=1e-10).fun
+
+
 #: How much higher the larger box must reach where a fit is refused. A
 #: proof that the likelihood rises for ever says it does so in every larger
 #: box, and not by how much: it nears its limit as fast as the data let it.
@@ -159,6 +172,11 @@ def test_refusals_against_a_direct_search(name, fitter, seed):
                 continue
             refused += 1
             far, at = best_in_box(name, history, 5.0)
+            if "shape goes to 1" in str(error):
+                # q runs off across a valley: what it nears, gaps of constant
+                # rates, is above every point of the larger box
+                assert name == "kijima" and constant_rates(history) > far
+                continue
             # (searched from the better point too, so that a search that
             # stopped short in the smaller box does not pass for a gain)
             near, _ = best_in_box(name, history, 2.5, at)
@@ -249,7 +267,11 @@ def test_a_failure_at_the_same_instant_shows_a_repair(fitter):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = fitter.fit(x, [0, 0, 1, 0, 1, 1], item, c)
-    assert model.params[0] < 1e-6 and model.maximum in PASSED_CHECKS
+    assert model.params[0] < 1e-6
+    # Under a falling hazard a perfect repair makes that failure as likely as
+    # one likes: with ARA the peak at no repair is not the highest point
+    state = ("local maximum",) if fitter is ARA else PASSED_CHECKS
+    assert model.maximum in state
 
 
 @pytest.mark.parametrize("fitter", [KIJIMA, ARA, ARI])

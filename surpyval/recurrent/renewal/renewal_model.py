@@ -28,12 +28,13 @@ from surpyval.serialisation import (
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.univariate.regression._summary import format_table
 from surpyval.utils.covariance_state import says_its_state
-from surpyval.utils.linalg import (
-    scale_free_hessian,
-    wald_bound_on_support,
-)
+from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.validation import (
@@ -79,6 +80,15 @@ _REPAIR_VALUES.update(
 )
 #: The public name of the repair values (``diagnose()``'s repair checks).
 REPAIR_VALUES = _REPAIR_VALUES
+
+
+#: What the printout says of a fit whose likelihood has no highest point.
+_NO_HIGHEST_POINT = (
+    "Maximum: local. Some item failed twice at one time, and the likelihood\n"
+    "      has no highest point then: it rises without limit for a repair as\n"
+    "      good as new and a hazard that is infinite at age 0. These are the\n"
+    "      usual estimates."
+)
 
 
 @dataclass(frozen=True)
@@ -1408,6 +1418,12 @@ class RenewalModel(
         # fit; "not applicable" for a model built from its parameters,
         # "unknown" for one restored from a dict saved without it.
         self.maximum = "not applicable"
+        # The most that the log-likelihood can be below its maximum, where
+        # that is proven (``maximum`` is then ``"verified"``)
+        self.maximum_gap: float | None = None
+        # Whether ``maximum`` is ``"local maximum"`` because the likelihood
+        # has no highest point (``_repair_proof``)
+        self._no_highest_point = False
 
     # -- serialisation -----------------------------------------------------
 
@@ -1461,8 +1477,10 @@ class RenewalModel(
             # What the Wald bounds need (null for a model with no
             # likelihood); optional on reading.
             "covariance": self._covariance_entry(),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
+        if self._no_highest_point:
+            out["no_highest_point"] = True
         if getattr(self, "kijima_type", None) is not None:
             out["kijima_type"] = self.kijima_type
         if getattr(self, "m", None) is not None:
@@ -1488,6 +1506,8 @@ class RenewalModel(
         # likelihood, as a reloaded parametric model does not).
         out.how = model_dict.get("how", "from_params")
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         out._restore_covariance(
             model_dict,
             np.r_[float(out.restoration), np.asarray(out.model.params)],
@@ -2659,6 +2679,8 @@ class RenewalModel(
         if note:
             lines.append(note)
         lines.append(self._repair_line())
+        if self._no_highest_point:
+            lines.append(_NO_HIGHEST_POINT)
         return "\n".join(lines) + notes_text(self)
 
     def _given_params(self) -> list:
