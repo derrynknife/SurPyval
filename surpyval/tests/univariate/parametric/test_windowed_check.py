@@ -8,6 +8,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
+from surpyval.tests.utils.test_maximum_check import Halved
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
 from surpyval.univariate.parametric.fitters import windowed_check as wc
 
@@ -157,6 +158,29 @@ def test_a_law_of_the_users_own_is_not_held_to_the_limits_of_a_gompertz():
     mine = type("Gompertz_", (kind,), {"__module__": "mine"})("Gompertz")
     assert tm.limit_to_beat(sp.Gompertz, data) is not None
     assert tm.limit_to_beat(mine, data) is None
+
+
+def _own(name):
+    law = type(getattr(sp, name))
+    return type("Mine", (law,), {"__module__": "mine"})(name)
+
+
+@pytest.mark.parametrize("tl", [None, [0, 1, 1]])
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Logistic"])
+def test_a_law_of_the_users_own_that_stops_at_the_spike_is_told(name, tl):
+    """The ranges only touch at 5, and the search ran up to that limit."""
+    ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2], "tl": tl}
+    with pytest.warns(UserWarning, match="intervals that abut there"):
+        model = _own(name).fit(**ranges)
+    assert model.maximum == "no finite maximum"
+
+
+def test_a_law_of_the_users_own_that_cannot_gather_is_not_told_that_it_does():
+    ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2]}
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        Halved("Weibull").fit(**ranges)
+    assert not any("abut" in str(one.message) for one in said)
 
 
 # A limited share where every unit has a tr

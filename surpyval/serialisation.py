@@ -2205,6 +2205,11 @@ class SerialisableMixin:
         ``"verified"`` was checked when it was made, and is not again. The
         model is not changed: to use better parameters, fit again from them.
 
+        For a distribution fitted to truncated data it takes about 0.1 s for
+        tens of units, and seconds for a thousand. A Gamma or a Beta with few
+        failures among many units still running, entered late, can take half
+        a minute, and end in not known.
+
         Returns
         -------
         MaximumCheck
