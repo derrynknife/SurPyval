@@ -1,7 +1,7 @@
 """``ParametricPanelMultiState`` beside another version of the package: fits
 the same samples, and compares the ends by one likelihood.
 
-    PYTHONPATH=<version> python against_dev.py fit CLOCK SEED FITS FILE
+    PYTHONPATH=<version> python against_dev.py fit CLOCK SEED FITS (or FROM:TO) FILE
     PYTHONPATH=. python against_dev.py compare FILE_OLD FILE_NEW
 """
 
@@ -46,7 +46,7 @@ def main():
         return compare(*sys.argv[2:4])
     clock, seed, fits, out = sys.argv[2:6]
     with open(out, "w") as file:
-        for k in range(int(fits)):
+        for k in range(*map(int, fits.split(":"))):
             rng = np.random.default_rng([int(seed), k])
             x, s, i, moves = sample(rng, clock)
             began = time.perf_counter()
