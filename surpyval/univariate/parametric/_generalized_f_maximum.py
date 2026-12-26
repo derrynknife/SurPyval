@@ -42,9 +42,9 @@ log-likelihood ``T(p)`` over the rest:
    ``b`` be the means of ``max(-z, 0)`` and of ``max(z, 0)`` over the rows'
    ranges. At the best place and spread the slope in the spread is 0, which
    says ``p a + (1 - p) b = 1`` (a failure at the peak, where the density has
-   a corner, adds 0 to both, whatever its slope there). The slope
-   in ``p`` is ``N (1/p - 1/(1 - p) - a + b)``, highest at ``a = 0``, where it is ``N / p``, and least at ``b = 0``,
-   where it is ``-N / (1 - p)``. ∎
+   a corner, adds 0 to both, whatever its slope there). The slope in ``p`` is
+   ``N (1/p - 1/(1 - p) - a + b)``, highest at ``a = 0``, where it is ``N /
+   p``, and least at ``b = 0``, where it is ``-N / (1 - p)``. ∎
 
 So between two ``p`` the lower of the two bounds from its ends is highest where
 they cross, and past the last on either side ``T`` is at most its bound less

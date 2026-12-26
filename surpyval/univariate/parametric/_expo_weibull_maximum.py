@@ -43,15 +43,15 @@ the best ``(rho, a)`` the slopes in them are 0, so any second derivative along
 a curve through it is the same whatever the curve's own curvature. Take the
 curve on which ``z`` changes as above, with ``p (z - z_0)`` more in its second
 derivative, ``z_0`` the peak of ``f`` and ``p`` above 0. Each unit, a range
-too, adds at most the mean over its range of ``(c^2 / V + f' + p (z - z_0) f' + p) /
-mu^2`` (the ``p`` at the end is the change of the density's spread), and the
-means of ``f'`` add up to 0. Below ``z_0``, ``f' >= 0`` and ``V >= c v``,
-so the first two terms add up to at most ``c / v < 1``. Above it, with ``g =
--f'`` and ``D = z - z_0``, they are ``c^2 / V - p D g``, at most 1 for ``p =
-0.5 + 0.25 log mu``: that is ``v - c r + g (p D V - c) >= 0``, true where ``p
-D >= 1`` as ``V >= v >= c`` and ``r c <= s``, and on the rest, a bounded set
-of two numbers, ``v_0 = e^{z_0}`` and ``D``, checked in cells for ``log mu <=
-160`` (``test_the_second_bound_holds_in_every_cell``). ∎
+too, adds at most the mean over its range of ``(c^2 / V + f' + p (z - z_0) f'
++ p) / mu^2`` (the ``p`` at the end is the change of the density's spread),
+and the means of ``f'`` add up to 0. Below ``z_0``, ``f' >= 0`` and ``V >= c
+v``, so the first two terms add up to at most ``c / v < 1``. Above it, with
+``g = -f'`` and ``D = z - z_0``, they are ``c^2 / V - p D g``, at most 1 for
+``p = 0.5 + 0.25 log mu``: that is ``v - c r + g (p D V - c) >= 0``, true
+where ``p D >= 1`` as ``V >= v >= c`` and ``r c <= s``, and on the rest, a
+bounded set of two numbers, ``v_0 = e^{z_0}`` and ``D``, checked in cells for
+``log mu <= 160`` (``test_the_second_bound_holds_in_every_cell``). ∎
 
 **Beyond a large mu** (Theorem 10 there). Let ``lam = log mu``, ``w = lam (z -
 log lam)`` and ``s = v - lam = lam (e^{w / lam} - 1)``. At every ``lam >= L``,
