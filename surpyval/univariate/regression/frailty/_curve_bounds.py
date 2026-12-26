@@ -35,6 +35,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    not_a_caller,
     warn_past_tested,
 )
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
@@ -81,7 +82,7 @@ def refuses_group(method: F) -> F:
             f"group not yet seen, or use {one}."
         )
 
-    return wrapper  # type: ignore[return-value]
+    return not_a_caller(wrapper)
 
 
 def _quantiles(

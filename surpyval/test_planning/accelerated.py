@@ -759,7 +759,10 @@ def _allocation(
             f"allocation must give a share for each of the {k} levels, "
             f"got {len(shares)}."
         )
-    if min(shares) <= 0 or abs(sum(shares) - 1.0) > 1e-9:
+    # (written so that a missing share, nan, is refused too)
+    if not (
+        all(share > 0 for share in shares) and abs(sum(shares) - 1.0) <= 1e-9
+    ):
         raise ValueError(
             f"allocation must be positive shares summing to 1, got "
             f"{allocation!r}."

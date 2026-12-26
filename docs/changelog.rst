@@ -35,7 +35,8 @@ described below.
     its ``sf`` and ``ff`` where the marker acts strongly;
   - ``ParametricCompetingRisks`` with causes that can fail at the same instant (two ``f0``,
     counts), or with a cause on whole counts beside a continuous one, and
-    ``ParametricMultiState`` with two or more transitions on counts out of one state;
+    ``ParametricMultiState`` with two or more transitions on counts, out of one state or one
+    after another;
   - weights ``w`` in an accelerated-life fit with ``GeneralLinear`` or ``GeneralLogLinear``, or
     ``tr_col`` and ``reached`` in ``ParametricMultiStateRegression.fit_from_df``: they were
     not used;
@@ -47,6 +48,9 @@ described below.
     "no finite maximum";
   - ``how="MSE"`` on a repairable system with right truncation (``tr``) or left-censored
     counts, which were not taken into account;
+  - ``ParametricMultiState`` with right truncation (``tr``) and a transition on counts;
+  - ``diagnose()`` of a proportional odds or additive hazards fit with weights, or
+    ``mean(tau=...)`` of a ``MixtureModel``;
   - an additive hazards fit to intervals from 0, or one that warned that it ended on the
     boundary of its support;
   - ``BinomialRegression`` or ``DiscreteTimeRegression`` with ``link="cloglog"`` or
@@ -156,6 +160,8 @@ described below.
     (events, terminal event and follow-up together) between the groups. With 5 to 20 units
     a group that are the same it rejected 2.6 to 5.4% at 5%, where the chi-squared test
     (``method="chi2"``) rejected 11 to 13% with 5 units and 7 to 8% with 10.
+    ``TerminalMCF``'s bounds are too narrow with few units: those at 95% held the truth in 73
+    to 76% of samples of 3 units, 85% of 5, 91% of 10 and 94% of 30.
   - ``RecurrentCoxFrailty``: ``AndersenGill`` with a frailty for each item or cluster.
   - ``CauseSpecificFrailty``: several types of event on an item, tied by one frailty.
   - ``frailty="gamma", nested=True`` with ``cluster=`` on the repairable-system models: each
@@ -261,6 +267,11 @@ described below.
 - ``CoxPH.fit_nested_case_control(..., x=, at_risk=)``: given each set's event time and the
   cohort's number at risk then, the model has a baseline hazard, the curves and their
   bounds.
+- ``direct_adjustment`` takes every regression that predicts a survival curve, such as
+  ``AdditiveHazards``, ``AalenAdditive``, ``BuckleyJames`` and ``RankAFT``, which it refused.
+- ``MixtureModel`` has ``var``, ``moment``, ``mrl`` and ``rmst``; a ``RoystonParmar`` fit has
+  ``mrl``, ``rmst`` and ``mean(tau=...)``. ``ProportionalOdds`` has
+  ``likelihood_ratio_test()``.
 - ``rmst(tau, Z)``, the mean life up to an age ``tau``, on the models fitted by ``CoxPH``,
   ``IntervalCoxPH`` and ``ProportionalOdds``. It is refused past the last age that the curve
   reaches, and has no bound: ``WeibullPH.fit(x, Z).rmst_cb(tau, Z)`` has one.
@@ -375,9 +386,9 @@ described below.
     ``quantile_cb`` and ``mean_cb`` on the time of the first failure from any cause, and
     ``iif_cb`` on the rate at which one cause's failures come.
   - The parametric multi-state models: ``param_cb`` on a transition's parameter.
-  - ``MixtureModel``: ``mean_cb`` and ``cs_cb``. ``RoystonParmar``: ``quantile_cb``,
-    ``mean_cb`` and ``param_cb``. ``WeibullEquivalence`` and the others:
-    ``at_usage(rate).mean_cb()``.
+  - ``MixtureModel``: ``mean_cb``, ``cs_cb``, ``mrl_cb`` and ``rmst_cb``.
+    ``RoystonParmar``: ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb`` and
+    ``param_cb``. ``WeibullEquivalence`` and the others: ``at_usage(rate).mean_cb()``.
   - ``WienerProcess`` and ``GammaProcess``: ``quantile_cb`` and ``mean_cb`` on the time to
     the threshold. ``DestructiveDegradation``: these and ``param_cb``, whose ``sigma`` has
     no bootstrap (it held the truth in 69 of 100 samples of 20, for a claimed 90).
@@ -453,11 +464,11 @@ described below.
   reason in the printout and the same estimates, or ``"no finite maximum"``, with a warning,
   where the search ran off. With one covariate such a fit no longer says "no finite maximum"
   where there is one.
-- **More fits say in** ``maximum`` **whether they are at a maximum:** ``pooled_rate`` with
-  ``method="MLE"``, a ``DegradationAnalysis`` with ``population_method="reml"``, and the growth
-  models of trials (``LloydLipow``, ``GompertzGrowth``, ``ModifiedGompertzGrowth``,
-  ``CrowAMSAADiscrete``). They are checked as the other fits are, and warn where the search
-  did not reach one.
+- **More fits say in** ``maximum`` **whether they are at a maximum:** ``LandmarkCox``,
+  ``pooled_rate`` with ``method="MLE"``, a ``DegradationAnalysis`` with
+  ``population_method="reml"``, and the growth models of trials (``LloydLipow``,
+  ``GompertzGrowth``, ``ModifiedGompertzGrowth``, ``CrowAMSAADiscrete``). They are checked
+  as the other fits are, and warn where the search did not reach one.
 
 - **Data proven to have no best fit are refused, before the search, with the reason.**
   Most such fits used to warn and return a model from wherever the search stopped, and
@@ -688,8 +699,12 @@ described below.
   argument, which named none. What takes a distribution, such as ``AFT``, ``PH``, ``Frailty``,
   ``MixtureModel`` or a copula's ``margins``, refuses anything else where it is given:
   ``AFT(WeibullPH)`` says to use ``AFT(Weibull)``. It ended in an error of Python's when
-  the model was fitted. A penalty given to a fit that takes none is refused so too, and names
-  the fits that do.
+  the model was fitted. An argument that only other fits take, such as ``penalizer=``,
+  ``windows=``, ``frailty=`` or ``formula=``, is refused so too, and names them or says what to
+  give instead.
+- **Refusals that sent the reader to something also refused name what works**, as for the
+  bounds of a penalised ``FineGray`` fit, weights on a recurrent-event fit, and ``how="MPP"``
+  of ``GeneralizedGamma``, ``Gompertz`` and ``InverseGaussian`` (use ``"MPS"``).
 - A public name that is in a subpackage, asked of ``surpyval`` itself (``surpyval.Vine``), is
   an ``AttributeError`` that says where it is. Only some names did so.
 - **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
@@ -771,6 +786,23 @@ described below.
   ``surpyval.bayes.log_likelihood_fn`` and the likelihoods of ``surpyval.pymc``; event
   types in ``surpyval.torch.targets``; right truncation and left-censored counts in
   ``how="MSE"`` of the intensity models (use ``how="MLE"``).
+- ``ParametricMultiState`` **with right truncation** (``tr``) **and a transition on counts is
+  refused.** The answer was wrong, with nothing said: a ``Poisson`` mean of 2.59 where the
+  distribution's own fit gives 1.63. Use that fit, ``Poisson.fit(x, tr=...)``. With covariates
+  and continuous transitions, a fit whose hazard runs to 0 for one group now says "no finite
+  maximum".
+- Multi-state fits with right truncation in which each unit has a window (``tr``) of its own
+  can take up to about twice as long as in 0.35. The estimates are the same.
+- ``diagnose()`` **of a proportional odds or additive hazards fit with weights**
+  (``PO``, ``AH``, ``RoystonParmarPO``) **is refused**, as for the other weighted fits. Its
+  simulated refits left the weights out: with every weight 3 it gave a p-value of 0, where
+  with every weight 1 it gave 0.68.
+- ``diagnose()`` **of a penalised** ``PH``, ``AFT`` **or** ``PO`` **fit gives no
+  likelihood-ratio tests.** Those that it gave were of the model without the penalty.
+- ``MixtureModel.mean(tau=...)`` is the mean life up to ``tau``. ``tau`` was ignored, and the
+  answer was the whole mean. ``NeverOccurs.mean(tau=10)`` is 10; it was infinite. The methods
+  of both refuse an argument that they do not take, such as ``random(3, seed=1)``: it was
+  ignored, so the draws were not seeded (use ``random_state=``).
 
 - **An additive hazards fit that ends on the edge of its support is now the maximum
   there, and says what is known of it** (#2190, #2043). These are the fits that warn
@@ -844,24 +876,29 @@ described below.
   those of ``reda::mcfDiff.test``. ``test_variance="poisson"`` and the
   difference do not change.
 - **The intervals of** ``mcf_cb`` **(of** ``NonParametricCounting`` **and**
-  ``CauseSpecificMCF``**) and of** ``mcf_diff``**'s** ``diff_cb`` **change:
-  they are wider with few items.** Their variance is by default the jackknife
-  one (each item left out in turn), with Student's t on the items less one; for
-  ``diff_cb``, on Satterthwaite's degrees of freedom from each group's items
-  less one. In 36 designs of 3 to 30 items (2000 data sets each), a 95%
-  ``mcf_cb`` interval held 89 to 98% of the time with 5 items and 87 to 97%
-  with 10 (earlier 66 to 92% and 76 to 95%), and 92 to 96% with 30 (earlier 88
-  to 95%), there 6 to 15% wider in the median and with 5 items about twice.
-  With no difference, ``diff_cb`` held 0 91 to 99% of the time with 3 to 10
-  items a group (earlier 77 to 93%). ``variance="robust"`` gives the earlier
-  intervals, those of R's ``reda::mcf`` and ``reda::mcfDiff``, and
-  ``diff_cb``'s warning that they are too narrow with fewer than 10 items now
-  comes with it alone. Still short of 95%: ages where about a tenth of the
-  items are still watched (87 to 94% with 5 to 10 items) and a heavy frailty
-  (87 to 93% with 10); the intervals are pointwise. A model built by
-  ``from_xrd`` or a simulation, or saved before 0.36, keeps the earlier
-  interval; a model saved by 0.36 carries ``var_jackknife`` and ``n_items``,
-  which 0.35 drops when it loads it (it then gives the earlier interval).
+  ``CauseSpecificMCF``**) and of** ``mcf_diff``**'s** ``diff_cb`` **change: they are wider
+  with few items, and NaN from where one item alone is left.** Their variance is by default
+  the jackknife one (each item left out in turn), with Student's t. Its degrees of freedom
+  (``df_jackknife``) are the items less one where every item is watched, and fewer at ages
+  where few still are, down to about one over a long stretch watched by two (Bell and
+  McCaffrey's count). ``diff_cb`` combines the counts of the two groups.
+
+  - In 62 designs of 3 to 30 items (2,000 data sets each), a 95% ``mcf_cb`` interval held
+    93 to 100% of the time with 5 items, 92 to 99% with 10 and 92 to 97% with 30 (earlier 65
+    to 92%, 75 to 94% and 88 to 95%), and 91 to 97% where the items leave at different ages.
+    With no difference, ``diff_cb`` held 0 in 92 to 99% (earlier 70 to 95%).
+  - Still short of 95%: a heavy frailty (91 to 93%), and two items just after the others
+    leave (90%). With two items left the interval is so wide that it says little. The
+    intervals are pointwise.
+  - From the first event at which one item alone is still watched, every bound is NaN, the
+    bootstrap's too, with a warning that says from which age. The bounds kept their width
+    there while the curve rose on that one item's events.
+  - ``variance="robust"`` gives the earlier intervals, those of R's ``reda::mcf`` and
+    ``reda::mcfDiff``, past that event too, with a warning there. ``diff_cb``'s warning that
+    they are too narrow with fewer than 10 items now comes with it alone.
+  - A model built by ``from_xrd`` or a simulation, or saved before 0.36, keeps the earlier
+    interval. So does a model saved by 0.36 and loaded by 0.35.
+
 - **The prediction ranges of existing ``forecast`` calls on a repairable fleet change;
   the expected numbers do not.** The ranges carry the fit's uncertainty as well as the
   count's by default (``uncertainty="fit"``), for each period and to each horizon, with
@@ -1198,6 +1235,16 @@ described below.
   ``ValueError``), says at which time the curve would go wrong, and to use a smaller
   ``df`` or other ``knots``. At the default ``df`` it met 1 in 100 random samples of 15
   failures at most, and none of 30 or more. Other fits do not change.
+- **Regressions on a** ``GeneralizedF`` start from the ``GeneralizedGamma`` and
+  ``LogLogistic`` regressions that they contain, and are no less likely than either. One was
+  0.3 below in log-likelihood, and "verified". They are faster on the samples tried (35 s to
+  1.4 s), and can still take minutes.
+- A fit could run for ever where a matrix overflowed. It now stops, and says so.
+- **A regression whose search stops beside a narrow ridge goes on from there**, by Newton's
+  method, where a coefficient or a shape seemed to run off. It could only say that it was not
+  verified. It is now at the maximum that it arrives at, or says "no finite maximum".
+- ``Weibull`` and ``WeibullPH`` fits of ages above about 1e150 are exact. At 1e170 a
+  ``Weibull`` was "unverified", its scale 1% and its shape 3% off.
 - A regression with a unit whose chance of failing in its range is below the smallest
   floating-point number could stop far below the maximum and still pass its checks: an
   accelerated life fit ended at a log-likelihood of -1714.7 where the maximum is -22.2. Such
@@ -1344,13 +1391,17 @@ described below.
   fails there, split in proportion to them, with a warning if more than 1% of units get
   that far. Causes whose ``f0`` add to more than 1 are refused. The Wald bounds take in how
   the estimates of such causes vary together, and are a little wider. ``method="lr"`` is
-  refused there, and says what to use. Models whose causes share no instant are unchanged.
+  refused there, and says what to use. So is a fractional offset on a cause on counts
+  beside others. Models whose causes share no instant are unchanged.
 - **Multi-state models with several transitions on counts out of one state move every unit
   that is due (#1781).** The hazards of such transitions (``Geometric``, ``DiscreteWeibull``)
   at one count now add, as in competing risks, so ``ParametricMultiState`` agrees with
   ``ParametricCompetingRisks`` on the same data. Too many units stayed in the state: in one
-  sample of 400, 26% after 8 counts for 24%. The occupancy, ``cif``, length of stay,
-  simulated paths and bounds of such models change. With ``clock="reset"`` and a transition
+  sample of 400, 26% after 8 counts for 24%. A unit could also make two moves at one count,
+  such as fall ill and die: in one sample 5.7% were dead after the first count, for 4.8%. It
+  now makes one at most. A share that moves at age 0, as with a ``Poisson``, was left out of
+  the occupancy. The occupancy, ``cif``, length of stay, simulated paths and bounds of such
+  models change. With ``clock="reset"`` and a transition
   on counts the predictions were wrong (the shares of the states did not add to 1); they are
   refused, and the refusal says what to use.
 - ``ParametricCompetingRisks.from_fitted`` refuses a non-parametric cause and says what to
@@ -1383,6 +1434,11 @@ described below.
 - The log-likelihood of a multi-state model with interval-censored moves could leave
   out the units of a state whose moves were all timed, where one of its transitions
   had not been verified on its own.
+- **A rate or a probability of 0 in a panel multi-state model is an answer, not "No finite
+  maximum".** An intensity, a misclassification probability or an initial probability of
+  ``PanelMultiState`` whose best value is 0 is given as 0, with a warning that says so. It has
+  no Wald bound (``nan``), and its likelihood-ratio bound starts at 0. The standard errors of
+  the other parameters take it as known.
 - ``PanelMultiState.with_params`` kept the fit's log-likelihood and ``maximum``. It now
   has the log-likelihood of the parameters given, and ``maximum`` is
   ``"not applicable"``.
@@ -1519,6 +1575,10 @@ described below.
   and stop, ``"unverified"``, well short of the maximum. In 60 simulated fleets of 150 units
   14 took over 100 seconds, and 5 of those stopped short; all 60 now take 5 seconds at most
   and reach it.
+- **Joint models with several failure modes and right-truncated failures** (``tr=``) start
+  from finite values. Each mode's start ran off, and a fit could end "unverified" with a
+  log-likelihood of ``nan`` or far below the maximum. A second start, for where the first has
+  no likelihood, ended in an ``IndexError`` with several markers or several modes.
 - The two-stage joint estimate's second stage no longer stops short of the peak where few
   items failed. A fit that warned so before can move slightly.
 - **Joint models at an infinite age.** The survival there is the chance that the item
@@ -1631,11 +1691,18 @@ described below.
   three times as long, and up to ten times with a ``LogNormalPH`` or ``LogisticPH``
   (some 5 s a side) (#2043).
 - Likelihood-ratio bounds of ``cb`` on ``sf``, ``ff`` and ``Hf`` of the same regressions
-  are right where they could be short with no warning: on 100 random fits 28 of 800 ends
-  were, and none is now. Fewer right bounds have a warning. A band on an ordinary fit takes
-  up to twice as long, and on most of the slowest a fraction of the time. A bound on
-  ``hf`` or ``df`` can still be short, but says so far more often: 96 of 99 such calls had
-  a warning. It takes two to four times as long (#2043).
+  are right where they could be short with no warning: on 100 random fits with one or two
+  covariates 28 of 800 ends were, and none is now. Fewer right bounds have a warning. A band
+  on an ordinary fit takes up to twice as long, and on most of the slowest a fraction of the
+  time (#2043).
+- Those on ``hf`` and ``df`` are followed to their ends too. With one or two covariates, none
+  of 1,140 ends (of ``hf``, ``df``, the survival and quantiles) on 55 random fits was short
+  without a warning (#2043).
+- With three covariates or more, all these bounds could be short with no warning: 35 of 534
+  ends on 45 random fits, and none of 237 on 26 others now. A bound can still miss a part of
+  the region there. They no longer depend on the covariates' units, and warn where the
+  likelihood is found to be higher than at the estimates. Such a bound can take minutes
+  (#2043).
 - **Likelihood-ratio bounds of a model with an offset (#2043)** (``Weibull``,
   ``Gamma``, ``LogLogistic``) could treat a level as one that allows an offset
   at the first failure, where the likelihood is unbounded, when it does not.
@@ -1671,6 +1738,12 @@ described below.
   ``mpmath`` is installed: ``Weibull.fit(xl=[1, 3], xr=[3, 5], tl=[0.001,
   -inf]).cb([3.0], method="lr")`` is 0.038 to 0.962. That of a ``Gamma`` was ``nan``, after
   minutes; it is found.
+- **Likelihood-ratio bounds on a quantile of go/no-go data** (each unit only known to have
+  failed by its age or not) are infinite, or 0, where the data set no end. They were numbers
+  such as -1e300.
+- The summary of ``Bernoulli.fit_bayes`` counts outcomes, and compares with the
+  maximum-likelihood fit. It called every outcome a failure, gave a B10 life of 0, and said
+  that the maximum-likelihood fit fails on the data.
 - A likelihood-ratio bound on a ``GeneralizedF`` could end in a ``TypeError``, and the
   check of a value far from the fit used wrong probabilities where ``P`` is next to 0.
 - Likelihood-ratio bounds of an ``ExponentialAH`` whose fit is on the edge of
@@ -1700,8 +1773,6 @@ described below.
   took 0.1 s.
 - The state occupation probabilities of the Bayesian multi-state models, and their credible
   intervals, are 8 to 12 times faster on the forward clock.
-- ``ParametricMultiState`` and ``ParametricMultiStateRegression`` fits with truncation times
-  are 1.25 to 2 times as fast.
 - The likelihood-ratio bounds on a parameter of a ``CopulaRegression`` with a Clayton,
   Gumbel, Frank, Joe or AMH family are 2 to 5 times faster. They differ from the earlier
   ones by about 1e-10.
