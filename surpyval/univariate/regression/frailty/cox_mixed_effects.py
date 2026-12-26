@@ -1148,6 +1148,8 @@ class CoxMixedEffectsModel(
     array([0.739, 0.545])
     """
 
+    _optimises = "partial likelihood"
+
     def __init__(self) -> None:
         self.kind = "CoxMixedEffects"
         self._neg_ll: float = float("nan")
