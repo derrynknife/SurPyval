@@ -1,3 +1,144 @@
+r"""Proof that a fit to units seen through windows (``tl``, ``tr``) is the
+maximum of its likelihood, or that there is none: a ceiling on the
+log-likelihood over every member of the family.
+
+The families are those of a place and a spread: Normal, Logistic, Gumbel and
+GumbelLEV, and on the log of the age LogNormal, LogLogistic and Weibull (and
+the discrete ones made of them), with any censoring and any windows. Their
+truncated likelihood is not concave and can have two peaks, a Logistic's even
+where failures were only watched from a late age on (:func:`check`). So a
+zero slope proves nothing. What does is that nowhere is higher.
+
+This takes about as long as the fit, up to some hundred rows, and longer than
+it for more. So no fit runs it: it is there to be asked.
+
+The setting
+-----------
+A unit failed at an age ``y`` (or its log) in ``[p, q]`` and is in the data
+because that is in its window ``[l, r]``; an exact failure has ``p = q``. The
+ages are scaled so that every finite one is from 0 to 1. A member is ``z = a y
++ b`` with ``a > 0``, where ``z`` has a density ``g`` with a concave log and
+its mode at 0, distribution function ``G`` and ``S = 1 - G``. A row's *share*
+is the log of the probability of its range over that of its window (of its
+density over it), and ``L`` is the sum of the shares. A range's share is at
+most 0. The mirror image ``y -> 1 - y``, ``z -> -z`` swaps ``G`` and ``S``.
+Below, ``psi(y) = log g(a y + b)``, but for what does not depend on ``y``.
+
+1. The ceiling of a box
+-----------------------
+In two coordinates of the members, on a box with its centre ``v0`` and half
+its sides ``R``,
+
+.. math:: L(v) \le L(v_0) + \sum_i |\partial_i L(v_0)| R_i + Q / 2,
+
+``Q`` being at least the second derivative of ``L`` along ``v - v0`` anywhere
+on the way, for every ``v`` in the box. Along such a step let ``f`` and ``X``
+be the first and second derivatives of ``psi``. A share is the log of an
+integral of ``e^psi`` less that of another, so its second derivative is
+
+.. math:: E[X | range] - E[X | window] + Var[f | range] - Var[f | window],
+
+at most the change of ``X`` over the window plus a quarter of the square of
+the change of ``f`` over the range. A row counts as 0 where that is lower.
+Boxes whose ceiling is not under what is asked are halved until each is.
+
+2. The charts
+-------------
+They cover every ``a`` up to some ``A`` and reach the limits of the family at
+their edges, where ``L`` stays smooth, so that a finite number of boxes will
+do however near to a limit the fit is.
+
+- *Next to the ages* (:func:`_plane`): ``(a, a c + b)`` for some age ``c``,
+  with ``-low <= a + b`` and ``b <= up``. Here ``f = rho dz`` and ``X = -kappa
+  dz^2``, ``rho`` and ``-kappa`` being the first two derivatives of ``log g``.
+  Another bound is that of the row's own concavity: the log of the mass of a
+  range is concave in ``(a, b)`` (Prekopa 1973), so the second derivative is
+  at most minus that of the window's, which is at most ``(da / a)^2 +
+  E[kappa] dz^2``. Where the window's ends are both far from the mode it is
+  what their densities say (:func:`_bend`), next to nothing. The edge ``a =
+  0`` is the flat laws.
+- *The tails*, ``b >= up`` and its mirror image, where the law seen in the
+  windows tends to an exponential one. For the logistic law and the largest
+  value's (:func:`_tail_by_slope`): ``(a, e)``, ``e = e^-b``, with ``psi = -a
+  y - phi(e e^(-a y))``, ``phi(x)`` being ``2 log(1 + x)`` or ``x``, and the
+  edge ``e = 0``. For the smallest value's (:func:`_tail_by_rate`): ``(h,
+  a)``, ``h = a e^b``, with ``psi = a y - h (e^(a y) - 1) / a`` and the edge
+  ``a = 0``. For the normal (:func:`_tail_of_normal`): ``(h, k) = (a b,
+  a^2)``, with ``psi = -h y - k y^2 / 2`` and the edge ``k = 0``. It is linear
+  in them, so ``X = 0``, and beyond the start of a range without an end the
+  density falls at a rate ``H`` or more, so that ``E t^m <= m! / H^m`` there.
+  Rows without a window's start are bounded by what ``S`` and ``G`` are at
+  ``up``.
+
+3. Steep members, ``a >= A``
+----------------------------
+They are told by the place ``m`` of their mode, in stretches ``[m1, m2]``
+(:func:`_steep_cells`). For a row above the mode (below it, the mirror image),
+with ``D`` the lesser of ``p - m2`` and ``p - l``:
+
+- a range has at most ``-(log S(c) - log S(p))``, ``c`` being the later of
+  ``l`` and ``m2``;
+- a failure, whose density is at least that half-way over a stretch of ``D /
+  2``: ``log(2 / D)`` less what ``log g`` rises by from there to half-way;
+- and, going ``min(1/a, p - l)`` towards the mode, ``log K + log max(a, 1 /
+  (p - l))``, with ``K = g(0) / min(g(-1), g(1))``. This one holds wherever
+  the mode is;
+- either has at most its share of the window from ``c`` on, at ``a = A`` and
+  ``m = m2``: there it is the log of 1 over an integral of ``e^(psi(y) -
+  psi(p))``, which neither a larger ``a`` nor a mode farther off makes
+  smaller;
+- a failure at the very start of its window has no room towards the mode.
+  Where the hazard is at most 1 it has at most ``log a - log(1 - e^(-k a (r -
+  p)))``, ``k`` the hazard's least above the mode; for the smallest value's
+  law ``a (p - m1)`` more, and for the normal ``1 + log max(1 / (r - p), a +
+  a^2 (p - m1))``.
+
+*For every* ``a >= A`` *at once*: each loss of the first two kinds is an
+integral over a stretch of ``a`` times something that rises with ``a``, so
+``a`` times its slope is at least itself. Where the losses at ``A`` are more
+than the number of terms that grow as ``log a`` (and what grows as ``a``), the
+sum only falls from there on. *For a mode ever farther off* the losses above
+it grow by at least ``a`` times themselves a unit of distance, which has to
+outweigh what the failures at their windows' starts gain.
+
+A tail is ended in the same way (:func:`_far_tail`), beyond some ``h``.
+
+4. Ranges that only touch
+-------------------------
+Where every range that ends or starts inside its window can hold failures
+gathered on both sides of one age ``c``, no row loses anything as ``a`` grows
+with ``s = a c + b`` held, and ``L`` tends to ``u log G(s) + v log S(s)`` for
+the ``u`` units whose ranges end there and the ``v`` whose start there. Before
+the limit a window lacks some mass ``x`` beyond its other ends, and its row
+has ``-log(1 - x)`` more at most (:class:`_Touching`). That falls with ``a``,
+so it is under any level above the limit from some ``a`` on.
+
+5. What follows
+---------------
+Where nothing is above the fit by more than :data:`WITHIN`, that is the most
+that the fit is short by. There is a maximum, as the fit is above every limit
+(``_truncated_maximum.number_to_beat``), which is asked first.
+
+*No maximum* (:func:`none_reaches`). Next to a limit law ``L`` comes as near
+to its value as one likes, so no ceiling will be under that. But on a box that
+begins at an edge, a slope that is below 0 all over it, down from the edge,
+says that ``L`` is below the law it starts from, however near. The slopes'
+change over a box is bounded as in section 1: that of ``E[g1 | range] - E[g1 |
+window]`` is a change of ``E g1'`` and two covariances. Where the best limit
+is exponential or flat and that slope is below 0 at it, this ends, and no
+member reaches the limit. It is not known here where the slope is 0 too (the
+middles of the ranges and of the windows balance, or a tie), nor where the
+best limit is one age that ranges touch at from both sides, but for the rows
+that ``_truncated_maximum`` refuses by comparing their windows.
+
+Rounding
+--------
+Every ceiling has added to it what its numbers can be off by, from the sizes
+of their terms (:data:`_ROUNDING`). The special functions are taken to be
+right to some last digits. Boxes are halved at a number that both halves
+share, so they cover what they came from.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -7,7 +148,20 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import log_ndtr
 
-from ._truncated_maximum import _FAMILIES, Rows, _scaled, number_to_beat
+from ._truncated_maximum import (
+    _FAMILIES,
+    Rows,
+    _law_behind,
+    _params_at,
+    _scaled,
+    best_limit,
+    limits_bound,
+    member_above,
+    number_to_beat,
+    place_and_spread,
+    truncated_rows,
+    windows_prove_none,
+)
 from ._windowed_laws import (
     LAWS,
     MIRROR,
@@ -736,7 +890,10 @@ def _far_tail(p: _Problem, A: float, H: float) -> float:
         other = np.where(
             u.exact, np.log(A * w) + none, np.where(p.found, 0.0, none)
         )
-        rises = float((from_start & u.exact) @ n)
+        # (a row with no window's start falls with w, once that is H / A)
+        if H >= A * float(np.exp(up)):
+            falls = np.where(from_start | p.found, falls, 1.0 / A)
+        rises = float(u.exact @ n)
         if H * e < A:
             rises += H * e * float(np.where(own, u.p, 0.0) @ n)
     row = np.where(some, value, np.where(own, at_start, 0.0))
@@ -1194,3 +1351,87 @@ def none_reaches(behind: str, rows: Rows, budget: int = 200_000) -> bool:
         except NotBelow:
             return False
     return True
+
+
+class Verdict(NamedTuple):
+    """What :func:`check_fit` found of a fit."""
+
+    #: The most that the fit's log-likelihood can be below the maximum's,
+    #: which there is; ``None`` where that is not proven.
+    gap: "float | None"
+    #: Parameters that are more likely than the fit's, where some were met.
+    higher: "npt.NDArray | None"
+    #: Why it is not proven; empty where it is.
+    why: str
+
+
+def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
+    """Whether ``params`` maximise the likelihood of ``dist``, one of the
+    families of a place and a spread, on truncated ``data`` (a
+    ``SurpyvalData``), over every parameter value there is.
+
+    Examples
+    --------
+    Three groups of failures, each watched from a late age on. A Logistic
+    has two peaks there, and a search can stop at the lower:
+
+    >>> from surpyval import Logistic, SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.windowed_proof import (
+    ...     check_fit,
+    ... )
+    >>> data = SurpyvalData([2, 9, 10], n=[1, 1, 20], tl=[0, 8, 8])
+    >>> lower = check_fit(Logistic, data, [1.4074, 1.8982])
+    >>> lower.gap, lower.higher is not None
+    (None, True)
+    >>> check_fit(Logistic, data, [9.91526, 0.4195386]).gap
+    5e-07
+    """
+    behind = _law_behind(dist)
+    rows = truncated_rows(dist, data) if behind else None
+    if rows is None:
+        return Verdict(None, None, "not such data")
+    if not limits_bound(dist, data) or windows_prove_none(dist, data):
+        return Verdict(None, None, "no maximum")
+    place, spread = place_and_spread(dist, params)
+    if not (np.isfinite(place) and 0 < spread < np.inf):
+        return Verdict(None, None, "no member")
+    found = check(behind, rows, place, spread)
+    higher = None
+    if found.higher is not None:
+        higher = _params_at(dist, *found.higher)
+    return Verdict(found.gap, higher, found.why)
+
+
+def has_maximum(dist: Any, data: Any) -> "tuple[bool | None, str]":
+    """Whether the likelihood of ``dist``, one of the families of a place and
+    a spread, has a maximum on truncated ``data``, and why; ``None`` where it
+    is not known. No fit is asked for.
+
+    Examples
+    --------
+    >>> from surpyval import Logistic, SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.windowed_proof import (
+    ...     has_maximum,
+    ... )
+    >>> data = SurpyvalData([2, 9, 10], n=[1, 1, 20], tl=[0, 8, 8])
+    >>> has_maximum(Logistic, data)[0]
+    True
+    >>> data = SurpyvalData([1, 2, 3, 9], tl=[0, 1, 2, 3])
+    >>> has_maximum(Logistic, data)[0]
+    False
+    """
+    limit = best_limit(dist, data)
+    if limit is None:
+        return None, "not such data"
+    refused = windows_prove_none(dist, data)
+    if refused is not None:
+        return False, str(refused.refusal)
+    if not limits_bound(dist, data):
+        return None, "a failure at the end of its own window"
+    if limit.passed or limit.log_likelihood == -np.inf:
+        return True, "the rows leave no limit that is as likely"
+    if member_above(dist, data, limit=limit) is not None:
+        return True, "some parameters are more likely than every limit"
+    if none_reaches(_law_behind(dist), truncated_rows(dist, data)):
+        return False, "no parameters are as likely as the best limit"
+    return None, ""

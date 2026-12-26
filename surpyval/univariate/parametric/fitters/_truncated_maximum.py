@@ -871,25 +871,38 @@ def _share_before(rows: Rows) -> float:
 
 
 def _only_touch(rows: Rows) -> bool:
-    """Whether the ranges only meet at one age, where some end and others
-    start, in a way that leaves the likelihood without a maximum.
+    """Whether the ranges only meet at one age ``c``, where ``u`` units' end
+    and ``v`` others' start, in a way that leaves the likelihood without a
+    maximum.
 
-    A range of a unit without a window that ends at the age has at most the
-    probability of a failure by then, and one that starts there at most the
-    rest, so no law does better than the shares of the units on either side.
-    Failures gathering at the age tend to that, and none of the family has
-    it: a range bounded on both sides, or one that contains the age, has less
-    than its bound. A window on a range that touches the age can raise its
-    probability above the share, and proves nothing."""
+    Take a range ``(p, c]`` with the window ``(l, r]``. Its probability
+    given the window is at most that of ``(l, c]``. That only rises where
+    the window starts earlier, as :math:`(x - e) / (y - e) \\le x / y` for
+    :math:`x \\le y`, and where it ends earlier, though not before ``c``.
+    A range that starts at ``c`` is the mirror image. So where one window
+    ``(l*, r*]`` starts no later and ends no later than those of the ranges
+    that end at ``c``, and starts no earlier and ends no earlier than those
+    of the ranges that start there, no law gives any of them more than it
+    has in that window. The likelihood is then at most that of ``u`` units
+    failing by ``c`` and ``v`` after it, whose best is the shares ``u`` and
+    ``v`` are of the units.
+
+    Failures gathering at the age tend to those shares, whatever the
+    windows. None of the family has them if some step above gives anything
+    away: another row, which each member gives less than 1, or a range or a
+    window that is not all of its side of ``c`` or not that window. Without
+    a window at all the one window is the whole line."""
     latest, earliest = _shared_age(rows)
     if rows.exact.any() or latest != earliest:
         return False
     ends = (rows.end < rows.tr) & (rows.end == earliest)
     starts = (rows.start > rows.tl) & (rows.start == latest)
-    touch = ends | starts
-    free = np.isinf(rows.tl) & np.isinf(rows.tr)
-    bounded = np.isfinite(rows.start) & np.isfinite(rows.end)
-    return bool(free[touch].all() and (~touch | bounded).any())
+    first, last = np.max(rows.tl[starts]), np.max(rows.tr[starts])
+    if (rows.tl[ends] < first).any() or (rows.tr[ends] < last).any():
+        return False
+    whole = (rows.tl == first) & (rows.tr == last)
+    whole &= np.where(ends, rows.start == first, rows.end == last)
+    return bool((~(ends | starts) | ~whole).any())
 
 
 def _outgrows(rows: Rows, hr: float = 1.0, logs: bool = False) -> bool:
@@ -908,22 +921,38 @@ def _outgrows(rows: Rows, hr: float = 1.0, logs: bool = False) -> bool:
     raises the survival function to that power, and multiplies the exponents
     of what is lost: the density at ``x`` given the window is the same, as
     there nearly every unit survives.)"""
+    gain, net = _net_gain(rows, hr, logs)
+    if not gain > 0:
+        return False
+    if abs(net) > 1e-9 * gain:
+        return net > 0
+    e, gains, x, losses, p, start = _at_the_mode(rows, hr)
+    return _no_less(gains, np.full(len(x), e), x, losses, p, start, logs)
+
+
+def _at_the_mode(rows: Rows, hr: float) -> tuple:
+    """For :func:`_outgrows`: ``e``, the counts and ages of the failures at
+    their own windows' ends before it, and the counts, starts and windows'
+    starts of the ranges that start after it."""
     _, e = _shared_age(rows)
     own = rows.exact & (rows.end == rows.tr) & (rows.end < e)
     late = (rows.start > rows.tl) & (rows.start > e)
-    if np.isinf(e) or not own.any():
-        return False
-    x, p, start = rows.end[own], rows.start[late], np.maximum(rows.tl, e)[late]
-    gains, losses = rows.n[own], hr * rows.n[late]
+    start = np.maximum(rows.tl, e)[late]
+    ages = rows.end[own], hr * rows.n[late], rows.start[late], start
+    return e, rows.n[own], *ages
+
+
+def _net_gain(rows: Rows, hr: float, logs: bool) -> tuple[float, float]:
+    """What the failures of :func:`_at_the_mode` gain, times ``s``, and that
+    less what the ranges there lose; ``(0, 0)`` where there is no gain."""
+    e, gains, x, losses, p, start = _at_the_mode(rows, hr)
+    if np.isinf(e) or not len(x):
+        return 0.0, 0.0
     if logs:
         gain = float(np.sum(gains * np.log(e / x)))
-        net = gain - float(np.sum(losses * np.log(p / start)))
-    else:
-        gain = float(np.sum(gains * (e - x)))
-        net = gain - float(np.sum(losses * (p - start)))
-    if abs(net) > 1e-9 * gain:
-        return net > 0
-    return _no_less(gains, np.full(len(x), e), x, losses, p, start, logs)
+        return gain, gain - float(np.sum(losses * np.log(p / start)))
+    gain = float(np.sum(gains * (e - x)))
+    return gain, gain - float(np.sum(losses * (p - start)))
 
 
 #: The most units whose gain and loss are compared in exact arithmetic
@@ -1156,8 +1185,10 @@ def failures_came(rows: Rows, logs: bool) -> str:
 #: The other families that can gather their failures at any time, with a
 #: hazard past it, and one backwards in time before it, that grow without end
 #: as they do. So a time that explains every row (:func:`settled`) leaves them
-#: with no maximum as well. Nothing else is proven here of their truncated
-#: data, which are fitted, and the search says what it finds.
+#: with no maximum as well. So do ranges that only touch (:func:`_only_touch`),
+#: as they gather with any share of the failures before the time. Nothing else
+#: is proven here of their truncated data, which are fitted, and the search
+#: says what it finds.
 _GATHER = ("BirnbaumSaunders_", "InverseGaussian_", "Gamma_", "Beta_")
 
 
@@ -1169,7 +1200,7 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     other distribution, and for data without windows. The data must lie
     inside the support. (Of any other distribution, only units all looked at
     once, at one age, are read (:func:`_why_level`), and of ``_GATHER`` one
-    time that explains every row.)
+    time that explains every row or that all their ranges touch.)
 
     Every reason but the last holds row by row, by comparisons of the ages
     alone; that one, :func:`failures_came`, compares two means of them.
@@ -1183,9 +1214,12 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
         return Answer(refusal=refusal)
     behind = _law_behind(dist)
     if not behind:
-        if type(dist).__name__ in _GATHER and settled(rows) is False:
+        if type(dist).__name__ in _GATHER:
             spread = spread_of_any_share(dist)
-            return Answer(refusal=_one_time_explains(dist, rows, spread))
+            if settled(rows) is False:
+                return Answer(refusal=_one_time_explains(dist, rows, spread))
+            if _only_touch(rows):
+                return Answer(refusal=_why_touching(dist, rows, spread))
         return None
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
@@ -1235,6 +1269,12 @@ def _one_time_explains(dist: Any, rows: Rows, spread: str) -> str:
     return one_time_refusal(dist.name, when, spread)
 
 
+def _why_touching(dist: Any, rows: Rows, spread: str) -> str:
+    """The refusal of ``rows`` that only touch (:func:`_only_touch`)."""
+    at, share = _shared_age(rows)[0], _share_before(rows)
+    return touching_refusal(dist.name, at, share, spread, dist.discrete)
+
+
 def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
     """What the refusal of ``rows`` says, where a law that no member reaches
     explains them as well as any could; ``None`` elsewhere."""
@@ -1252,8 +1292,7 @@ def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
             ),
         )
     if _only_touch(rows):
-        at, share = _shared_age(rows)[0], _share_before(rows)
-        return touching_refusal(dist.name, at, share, spread, dist.discrete)
+        return _why_touching(dist, rows, spread)
     side = spread_out_fits(rows)
     if not side:
         return None
@@ -1452,13 +1491,35 @@ def far_out(
 def limits_bound(dist: Any, data: Any) -> bool:
     """Whether no member of ``dist`` far out is more likely than
     :func:`best_limit`, so that one that is proves that there is a maximum:
-    always, but for a ``GumbelLEV`` with a failure :func:`at_own_end`."""
+    always, but for a ``GumbelLEV`` with a failure :func:`at_own_end` whose
+    density is not known to be outweighed (:func:`_outweighed`)."""
     rows = truncated_rows(dist, data)
     return not (
         _law_behind(dist) == "GumbelLEV_"
         and rows is not None
         and at_own_end(rows)
+        and not _outweighed(rows)
     )
+
+
+def _outweighed(rows: Rows, hr: float = 1.0) -> bool:
+    """Whether the exact failures at the ends of their own windows gain less
+    than the other rows lose, for a ``GumbelLEV`` whose scale ``s`` falls to
+    0, wherever its mode ``m`` is.
+
+    With the mode at ``m`` such a failure at ``x`` before it gains ``(m - x)
+    / s``, a range that starts after ``m`` loses what :func:`_outgrows` says,
+    and one that ends before ``m`` inside its window loses the exponential of
+    such a term, which nothing makes up for. So ``m`` is at most the earliest
+    end ``e`` of those, or as near to it as a multiple of ``s``. Up to there
+    the gains rise with ``m`` and the losses fall, so the sum is greatest at
+    ``e``, and where it is below 0 there, the log-likelihood falls without
+    end as ``s`` does. Without a gain it falls too, as each exact failure
+    adds the log of ``1 / s`` alone, and with one no age explains every row
+    (:func:`settled` has refused those), so some row loses a multiple of
+    ``1 / s``."""
+    gain, net = _net_gain(rows, hr, False)
+    return not gain > 0 or net < -1e-9 * gain
 
 
 def runs_off(dist: Any, limit: Limit) -> tuple[int, ...]:
