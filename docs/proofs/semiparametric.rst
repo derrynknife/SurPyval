@@ -976,8 +976,11 @@ proven. No number that the fit reports depends on it. With the step of an ordina
 fit, :math:`h = 0.06`, the ends make up nearly all of the bound, and
 :math:`2 \epsilon'` is about :math:`4 \times 10^{-27}`.
 
-The other :math:`\eta / (8 d)` is left for the rounding of the sums. **That the
-rounding stays below it is not proven.**
+The other :math:`\eta / (8 d)`, some :math:`10^{-6}` standard errors, is left for the
+rounding of the sums. An estimate: in three fits of 60 to 300 units with one to three
+covariates, the slopes were within :math:`10^{-15}` standard errors of those worked
+out with 40 digits. **That the rounding always stays below what is left for it is not
+proven.**
 
 What is not proven
 ------------------
