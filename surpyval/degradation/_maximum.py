@@ -22,7 +22,22 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters import verify_or_polish
-from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    fitted_anyway,
+    maximum_warnings_quiet,
+    reached,
+    warn_unverified,
+)
+
+
+def refusal_wanted() -> bool:
+    """Whether data proven to have no maximum are to be refused: not where
+    the caller wants the fit all the same, or reads from the model what it
+    reached, as a bootstrap does, which counts such resamples."""
+    return not (
+        fitted_anyway() or maximum_warnings_quiet() or estimates_only_active()
+    )
 
 
 def verified_search(

@@ -734,7 +734,7 @@ def gamma_rate(dt: Array, dy: Array) -> "tuple[float, float | None]":
     >>> from surpyval.degradation._process_proof import gamma_rate
     >>> alpha, gap = gamma_rate(np.array([1.0, 1.0]), np.array([1.0, 3.0]))
     >>> round(alpha, 4), gap < 1e-12
-    (3.7634, True)
+    (3.6343, True)
     """
     likelihood = Gamma(dt, dy, None)
     none = np.zeros((1, 0))

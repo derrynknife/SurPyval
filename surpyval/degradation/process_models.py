@@ -85,9 +85,7 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     estimates_only_active,
-    fitted_anyway,
     maximum_entry,
-    maximum_warnings_quiet,
     no_maximum_refusal,
     reached,
     restored_gap,
@@ -111,7 +109,7 @@ from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._clock import StressClock, covariates_by_name, stress_row
-from ._maximum import verified_search
+from ._maximum import refusal_wanted, verified_search
 from ._measurements import validate_xy
 from ._process_proof import (
     Gamma,
@@ -468,7 +466,7 @@ def _refuse_no_maximum(
     """Refuse increments on which ``exists`` proves that the process has no
     maximum (``_process_proof``), unless the caller wants the fit all the
     same (a bootstrap, which counts such resamples)."""
-    if fitted_anyway() or maximum_warnings_quiet() or estimates_only_active():
+    if not refusal_wanted():
         return
     found, why = exists()
     if found is not False:

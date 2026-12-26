@@ -253,6 +253,7 @@ def test_564_destructive_fit_records_and_saves_its_maximum(monkeypatch):
     import warnings
 
     import surpyval.degradation._maximum as maximum_module
+    from surpyval.degradation import destructive as destructive_module
 
     t, y = _increasing(n=60)
     with warnings.catch_warnings():
@@ -261,10 +262,10 @@ def test_564_destructive_fit_records_and_saves_its_maximum(monkeypatch):
         best = DestructiveDegradation.fit(
             t, y, threshold=10.0, transform="best"
         )
-    assert model.maximum == best.maximum == "not proven"
-    assert DestructiveDegradationModel.from_dict(model.to_dict()).maximum == (
-        "not proven"
-    )
+    assert model.maximum == best.maximum == "verified"
+    restored = DestructiveDegradationModel.from_dict(model.to_dict())
+    assert restored.maximum == "verified"
+    assert restored.maximum_gap == model.maximum_gap <= 1e-6
     old = model.to_dict()
     del old["maximum"]
     assert DestructiveDegradationModel.from_dict(old).maximum == "unknown"
@@ -273,6 +274,7 @@ def test_564_destructive_fit_records_and_saves_its_maximum(monkeypatch):
         flat = DestructiveDegradation.fit(t, np.exp(1 + 0.05 * t), 10.0)
     assert flat.maximum == "no finite maximum" and len(caught) == 1
     # an answer that cannot be verified says so, once
+    monkeypatch.setattr(destructive_module, "verify", lambda *args: None)
     monkeypatch.setattr(
         maximum_module, "verify_or_polish", lambda f, r, n, **k: (r, False)
     )

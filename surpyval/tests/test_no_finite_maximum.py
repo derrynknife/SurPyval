@@ -272,7 +272,11 @@ _AGES = np.repeat([10.0, 20.0, 30.0, 40.0], 5)
     [
         (np.exp(4.0 - 0.02 * _AGES), {}),  # sigma was 9.9e-16
         (np.exp(4.0 - 0.02 * _AGES), {"transform": "best"}),
-        (50.0 - 0.5 * _AGES, {"distribution": "Normal"}),  # 1.3e-14
+        # (each reading one unit in the last place off the path)
+        (
+            np.nextafter(50.0 - 0.5 * _AGES, np.where(_AGES == 10, 99, 45)),
+            {"distribution": "Normal"},
+        ),
     ],
 )
 def test_noise_free_destructive_readings_warn(y, kwargs):
@@ -281,6 +285,13 @@ def test_noise_free_destructive_readings_warn(y, kwargs):
     )
     _one_no_maximum(caught, "sigma", "noise-free")
     assert np.isfinite(model.sigma)
+
+
+def test_exactly_noise_free_destructive_readings_are_refused():
+    with pytest.raises(NoFiniteMaximumError, match="noise-free"):
+        DestructiveDegradation.fit(
+            _AGES, 50.0 - 0.5 * _AGES, threshold=20.0, distribution="Normal"
+        )
 
 
 def test_an_ordinary_destructive_fit_is_silent():
