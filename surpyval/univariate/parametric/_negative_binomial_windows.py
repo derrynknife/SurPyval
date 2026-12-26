@@ -701,7 +701,9 @@ def to_the_top(dist: Any, surv_data: Any, params: _Array) -> _Array:
     """``params``, taken by Newton's method in ``log r`` and the log of the
     odds of ``p`` to where the slope is 0: on a level ridge a climb by values
     stops some per cent from it, where depends on their last digits. As they
-    are where the steps do not settle on a higher point."""
+    are where a step is long or cannot be taken, or the end is lower. The end
+    is a place to start from, no lower than ``params``: it is not checked to
+    be a peak, and no proof rests on it."""
     from autograd import hessian, value_and_grad
 
     def negative(t: Any) -> Any:
