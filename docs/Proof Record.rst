@@ -388,6 +388,7 @@ One sample, by maximum likelihood
 
   - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`) Some BetaGeometric is at least as likely as the best Geometric and, where no unit is known to have failed after 1, as the best law whose units fail at 1 or never: the two laws that the family runs to. (Where some unit seen from the start outlived its first trial.) On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary.
   - *There is none where:* (*proven*: :doc:`Theorem 2 </proofs/counts>`) No exact failure and no interval, and a share found failed that is never below its value over all ages.
+  - *Still refused by a count:* with left truncation
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 9])``
   - *Just short:* ``sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])``
 
@@ -434,7 +435,12 @@ One sample, by maximum likelihood
 - **PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull** (Without windows, any censoring)
 
   - *There is none where:* (*argued*) Every unit that failed can have failed at one age, and one of them did at a known age.
+  - *Still refused by a count:* all but data with a failure at one known age that explains every other
   - *Just short:* ``sp.PromotionTime(sp.LogLogistic).fit([4, 4, 9], c=[0, 0, 1])``
+
+- **CustomDistribution** (Any that it takes)
+
+  - *Still refused by a count:* all
 
 - **Uniform** (Failures (it takes no other rows), with or without truncation)
 

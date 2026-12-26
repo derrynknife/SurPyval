@@ -52,28 +52,34 @@ def test_whether_there_is_a_maximum_is_known_of_every_fit(name):
     assert said[True]
 
 
-# -- no refusal without a proof ---------------------------------------------
+# -- the count of the failures ---------------------------------------------
 
 
-def test_a_count_of_the_failures_refuses_nothing():
+def test_the_count_is_not_asked_where_the_data_are_read():
     """One failure and running units: each was refused for having fewer
     different failures than parameters, and each has a maximum."""
     x, c = [4, 2, 6, 9], [0, 1, 1, 1]
     three = quiet_fit(sp.Hypoexponential, x, c, stages=3)
     assert three.maximum == "not proven" and three.maximum_exists is True
-    own = sp.Gompertz.fit(x, c)
-    assert own.maximum == "verified"
-    with pytest.warns(UserWarning, match="only 1 distinct failure"):
-        mine = GOMPERTZ.fit(x, c)
-    assert mine.neg_ll() == pytest.approx(own.neg_ll(), abs=1e-6)
+    assert sp.Gompertz.fit(x, c).maximum == "verified"
 
 
-def test_the_warning_is_only_where_nothing_is_known():
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        GOMPERTZ.fit([1, 2, 3, 5])
-        sp.Hypoexponential.fit([4, 2, 6, 9], [0, 1, 1, 1], stages=3)
-        sp.Discretize(sp.InverseGaussian).fit([4, 9], [0, 1])
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda: GOMPERTZ.fit([4, 2, 6, 9], [0, 1, 1, 1]),
+        # (these were searched for up to a minute, out to 1e30)
+        lambda: sp.PromotionTime(sp.Gamma).fit(
+            [4, 9, 9], [0, 1, 1], tl=[0, 2, 3]
+        ),
+        lambda: sp.PromotionTime(sp.Weibull).fit([4, 9], [0, 1], tl=1),
+        lambda: sp.PromotionTime(sp.LogLogistic).fit([3, 5, 9], [0, 0, 1]),
+        lambda: sp.Hypoexponential.fit([4, 9], [0, 1], tl=1, stages=2),
+    ],
+)
+def test_too_few_failures_are_refused_where_they_are_not(fit):
+    with pytest.raises(NoFiniteMaximumError, match="too few to pin"):
+        fit()
 
 
 @pytest.mark.parametrize("name", ["LogLogistic", "ExpoWeibull", "Gamma"])
@@ -243,8 +249,8 @@ _NEITHER = {
     "three stages": (sp.Hypoexponential, [5, 8, 3], None, {"stages": 3}),
     "PromotionTime, some": (
         sp.PromotionTime(sp.Gamma),
-        [2, 2.5, 9, 9],
-        [0, 0, 1, 1],
+        [2, 2.5, 3, 3.5, 9, 9],
+        [0, 0, 0, 0, 1, 1],
         {},
     ),
     "PromotionTime, none": (
@@ -286,7 +292,7 @@ def test_the_plain_theorems_speak_of_these_data():
         ("two stages", dict(tl=[1] * 3)),
         ("two stages", dict(tr=[9] * 3)),
         ("three stages", dict(tl=[1] * 3)),
-        ("PromotionTime, some", dict(tr=[20.0] * 4)),
+        ("PromotionTime, some", dict(tr=[20.0] * 6)),
         ("PromotionTime, none", dict(tl=[0.5] * 6)),
         ("Discretize", dict(tl=[2, 2])),
         # a parameter held

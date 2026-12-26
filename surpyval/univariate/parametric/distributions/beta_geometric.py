@@ -59,9 +59,6 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         from surpyval import BetaGeometric
     """
 
-    #: (refused only on a proof: ``_fit_inputs``)
-    _count_refuses = False
-
     #: A verified fit is taken the rest of the way to its maximum: the
     #: search can stop 1e-6 short, too far for the proof of it
     _can_be_level = True
