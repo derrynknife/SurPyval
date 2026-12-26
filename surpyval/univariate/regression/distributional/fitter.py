@@ -1179,7 +1179,7 @@ class DistributionalFitter(
         )
         if column_of.size == 0:
             raise ValueError(
-                "fit_penalised needs at least one coefficient: no "
+                "A penalised fit needs at least one coefficient: no "
                 "parameter takes a covariate (`covariates`). Fit the "
                 "distribution alone, or give a parameter its columns."
             )

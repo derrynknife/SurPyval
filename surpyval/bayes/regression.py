@@ -104,9 +104,9 @@ _NOT_HERE = {
     "for identical units)",
     "penalizer": "a penalty (a prior on the coefficients is the Bayesian "
     "penalty: priors={'coef_0': surpyval.Normal.from_params([0, s])}; "
-    "fit_penalised gives the penalised maximum-likelihood fit)",
-    "l1_ratio": "a penalty (use fit_penalised, or a prior on the "
-    "coefficients)",
+    "fit(..., penalizer=) gives the penalised maximum-likelihood fit)",
+    "l1_ratio": "a penalty (use fit(..., penalizer=, l1_ratio=), or a prior "
+    "on the coefficients)",
     "init": "a starting point (the search for the posterior's peak "
     "starts from the maximum-likelihood fit)",
     "center": "centring (the normal's covariance holds the correlations "

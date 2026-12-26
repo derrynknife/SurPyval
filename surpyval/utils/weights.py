@@ -215,7 +215,7 @@ TAKES_WEIGHTS = (
     "KaplanMeier, NelsonAalen, FlemingHarrington, Turnbull, the parametric "
     "distributions (Weibull.fit and the others, by maximum likelihood), "
     "the parametric regressions (WeibullPH, WeibullAFT, ...) and CoxPH, "
-    "with their penalised fits (fit_penalised), distributional regression "
+    "with their penalised fits (penalizer=), distributional regression "
     "(WeibullDistributional, ...), RoystonParmarPH and RoystonParmarPO, "
     "AalenAdditive, CompetingRisks (the Aalen-Johansen cumulative "
     "incidence), FineGray and CompetingRisksProportionalHazards"

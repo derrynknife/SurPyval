@@ -143,6 +143,7 @@ def _curves(fitter: str, *names: str, instead: str = "") -> dict[str, Entry]:
         "quantile_cb": ("a quantile", "quantile_cb(p, Z)"),
         "cs_cb": ("the conditional survival", "cs_cb(x, given, Z)"),
         "mean_cb": ("", "mean_cb(Z)"),
+        "rmst_cb": ("the restricted mean", "rmst_cb(tau, Z)"),
     }
     out = {}
     for name in names:
@@ -291,14 +292,16 @@ MISSING: dict[str, dict[str, Entry]] = {
         "mean_cb": (_NO_MEAN, "cb(x) for the net survival"),
     },
     # -- regressions ------------------------------------------------------
-    "SemiParametricRegressionModel": _curves("WeibullPH", "mean_cb", "cs_cb"),
+    "SemiParametricRegressionModel": _curves(
+        "WeibullPH", "mean_cb", "cs_cb", "rmst_cb"
+    ),
     "IntervalCoxPHModel": {
         "quantile_cb": _quantile("x, Z"),
-        **_curves("WeibullPH", "mean_cb", "cs_cb"),
+        **_curves("WeibullPH", "mean_cb", "cs_cb", "rmst_cb"),
     },
     "CoxNPMLEModel": {
         "quantile_cb": _quantile("x, Z"),
-        **_curves("WeibullPH", "mean_cb"),
+        **_curves("WeibullPH", "mean_cb", "cs_cb", "rmst_cb"),
         "cif_cb": (
             "the bound of an incidence is one of cb",
             "cb(x, Z, event, on='cif')",
@@ -314,7 +317,9 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_curves("WeibullAH", "mean_cb", "cs_cb"),
     },
     "AdditiveHazardsModel": _curves("WeibullAH", "mean_cb", "cs_cb"),
-    "ProportionalOddsModel": _curves("WeibullPO", "mean_cb", "cs_cb"),
+    "ProportionalOddsModel": _curves(
+        "WeibullPO", "mean_cb", "cs_cb", "rmst_cb"
+    ),
     "BuckleyJamesModel": _curves("WeibullAFT", "mean_cb", "cs_cb"),
     "RankAFTModel": _curves("WeibullAFT", "mean_cb", "cs_cb"),
     "QuantileRegressionModel": {
@@ -1173,6 +1178,36 @@ WHO_TAKES: dict[str, dict[str, str]] = {
     },
 }
 
+#: The arguments of a penalised fit.
+PENALTY = ("penalizer", "l1_ratio", "standardise", "penalty_groups")
+
+#: Kind of model -> which fits of such data take a penalty on their
+#: coefficients, for one that takes none (:data:`_CASE_OF` as above).
+WHO_PENALISES: dict[str, str] = {
+    "regression": (
+        "CoxPH, ProportionalOdds, AdditiveHazards and the PH, AFT and PO "
+        "fits of a distribution (WeibullPH, WeibullAFT, WeibullPO, ...) take "
+        "one."
+    ),
+    "frailty": (
+        "WeibullFrailty and the other parametric frailty fits take one, and "
+        "CoxPH without the frailty."
+    ),
+    "causes-regression": (
+        "CompetingRisksProportionalHazards and FineGray take one."
+    ),
+    "recurrent-regression": "ProportionalIntensityHPP takes one.",
+    "recurrent-causes-regression": (
+        "ProportionalIntensityHPP takes one, fitted to the events of one type "
+        "(data.for_event_type(t))."
+    ),
+    "states-regression": (
+        "CoxPH takes one, fitted to the stays in one state (one move an "
+        "event, the others censored)."
+    ),
+    "panel": "No fit to visits, the state seen at each, takes one.",
+}
+
 #: The kind whose sentences answer for what a kind has none of its own.
 _CASE_OF = {
     "regression": "lifetime",
@@ -1263,6 +1298,20 @@ CoxMixedEffects, take left truncation (tl).'
     if form == "t":
         return _joined(who_takes("tl", kind), who_takes("tr", kind))
     raise KeyError(form)
+
+
+def refuse_penalty(where: str, given: list[str], kind: str) -> ValueError:
+    """The refusal of the arguments ``given`` of a penalty by ``where``, a
+    fit of a model of ``kind`` that has none, saying which fits do."""
+    at: str | None = kind
+    while at is not None and at not in WHO_PENALISES:
+        at = _CASE_OF.get(at)
+    return ValueError(
+        f"{where} does not take {', '.join(given)} (a penalty on the "
+        "coefficients): no penalised fit of this model is built. "
+        + WHO_PENALISES[at or "regression"]
+        + f" Leave {'it' if len(given) == 1 else 'them'} out here."
+    )
 
 
 def _joined(*sentences: str) -> str:
@@ -1591,12 +1640,31 @@ def refuse_other_letters(
         if letter not in answered
     }
 
-    passes_on = method.__name__ == "fit_bayes" and any(
-        p.kind is inspect.Parameter.VAR_KEYWORD
-        for p in inspect.signature(method).parameters.values()
+    params = inspect.signature(method).parameters
+    any_keyword = any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+    )
+    passes_on = method.__name__ == "fit_bayes" and any_keyword
+    # (a fit of no covariates has no coefficients to penalise)
+    unpenalised = (
+        method.__name__ in ("fit", "fit_from_df")
+        and not any_keyword
+        and {"Z", "Z_cols"} & set(params)
+        and "max_depth" not in params  # (nor has a tree)
     )
 
     def check(args: tuple, kwargs: dict) -> None:
+        if unpenalised:
+            penalty = [k for k in PENALTY if k in kwargs and k not in params]
+            if penalty:
+                owner = args[0] if args else None
+                raise refuse_penalty(
+                    f"{public_name(owner, method.__qualname__)}."
+                    f"{method.__name__}",
+                    penalty,
+                    getattr(owner, "_data_kind", None)
+                    or kind_of(_letters_taken(method, owner)),
+                )
         given = [k for k in known if kwargs.get(k) is not None]
         if not given:
             return

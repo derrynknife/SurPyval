@@ -12,6 +12,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
@@ -205,4 +206,5 @@ def Discretize(distribution: ParametricFitter) -> DiscretizedFitter:
     >>> DiscreteWeibull = Discretize(Weibull)
     >>> model = DiscreteWeibull.fit([1, 2, 2, 3, 4, 5, 3, 2])  # doctest: +SKIP
     """
+    require_distribution(distribution, "Discretize", "Discretize({})")
     return DiscretizedFitter(distribution)

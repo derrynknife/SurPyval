@@ -328,5 +328,5 @@ def test_it_refuses_what_fit_refuses(df):
             other.fit_from_df(
                 df, penalizer=0.1, penalty_groups=groups, **options, **kw
             )
-    with pytest.raises(ValueError, match="fitted without a penalty"):
+    with pytest.raises(ValueError, match="no penalised fit of this model"):
         sp.WeibullAH.fit_from_df(df, penalizer=0.1, **kw)

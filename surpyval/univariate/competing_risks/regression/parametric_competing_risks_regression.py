@@ -282,7 +282,7 @@ def _cause_fitters(model: Any, causes: list) -> dict:
             raise ValueError(
                 "`model` must be a parametric regression fitter, such as "
                 "WeibullPH, ExponentialPH, WeibullAFT, LogNormalAFT or "
-                "LogLogisticPO (for every cause, or one per cause in a "
+                "LogNormalPO (for every cause, or one per cause in a "
                 "dict); got {!r} for cause {!r}. For a semi-parametric "
                 "(Cox) model of each cause use "
                 "CompetingRisksProportionalHazards.".format(fitter, k)

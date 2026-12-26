@@ -3099,7 +3099,8 @@ the regression, not a copy: save the regression and the row.
 It takes one row: for several units, call it once per row,
 ``[pumps.at(z) for z in loads]``. A Cox model's ``at(Z, stratum=...)`` takes
 the stratum of a stratified fit; it has no ``mean`` (its baseline stops at the
-last observed time), so use ``qf(0.5)`` or ``rmst``.
+last observed time), so use ``qf(0.5)``, or ``rmst(tau)``, the life within the
+first ``tau`` (the area under the curve up to there, without a bound).
 
 ``with_params`` is the other half: the same regression at other parameter
 values, given as one flat vector in the order of ``covariance_names`` (the
