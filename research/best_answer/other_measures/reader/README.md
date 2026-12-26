@@ -24,3 +24,8 @@ by itself, against that slope in 40 digits.
 
 `least_squares_first_running.py`: units withdrawn first, the condition on the
 ages against `best_exists`, and a member no worse than the step.
+
+`theorems_named.py SEED`: does a claim name a theorem whose hypotheses the data
+and the options do not meet? `uniform_in_a_window.py`: a Uniform in a window,
+against a grid. `window_one_parameter.py`: Theorem 25 against a plain search, and
+two valleys of an Exponential by least squares.
