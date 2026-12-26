@@ -458,6 +458,18 @@ def test_two_answers_that_agree_by_chance_have_not_settled():
     assert found[0] == 1.2 and change == pytest.approx(0.3 / 1.5 / 3 * 1.25)
 
 
+def test_a_count_that_never_settles_is_as_good_as_its_answers_agree():
+    # errors of 1e-4 or so at every level, whose last moves are smaller than
+    # the last error by chance (as a repaired Uniform's were on one processor)
+    off = np.array([90.0, 9.0, -4.0, -1.0, 2.6, 1.5, 2.4, 1.7, 2.6]) * 1e-4
+    found, change = mc.settled(lambda k: np.array([1.0 + off[k]]), 0.0)
+    assert found[0] == 1.0 + off[-1] and len(mc.LEVELS) == len(off)
+    assert change == pytest.approx(1.1e-4 / 1.00015, rel=1e-3)
+    off[4] = -2.0e-4  # (one of the last five)
+    found, change = mc.settled(lambda k: np.array([1.0 + off[k]]), 0.0)
+    assert change == pytest.approx(4.6e-4, rel=1e-3)
+
+
 def test_a_count_that_did_not_settle_warns(monkeypatch):
     monkeypatch.setattr(mc, "LEVELS", mc.LEVELS[:4])
     model = ARA_.from_params([10.0, 2.0], 0.1, m=5)

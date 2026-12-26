@@ -930,7 +930,7 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-25 runner-hours, run weekly on ``main``
+70 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
 ``.github/calibration_plan.py`` (``studies``: ``all`` but the
@@ -953,7 +953,7 @@ from the latest full results.
 The release pull request, and the nightly run on ``dev``, run every study
 as a **smoke run** (``SURPYVAL_CALIBRATION_SMOKE=1``, or
 ``--calibration-smoke`` locally): the same study, seeds and code at a few
-replicates (20, or fewer where a replicate takes minutes), in about nineteen
+replicates (20, or fewer where a replicate takes minutes), in about twenty
 jobs of minutes each (``calibration_plan.py smoke``), started once the test
 parts have finished so that they do not wait for runners with them. A push
 to ``dev`` does not run it (the maintainer's decision of 19 December 2026):
