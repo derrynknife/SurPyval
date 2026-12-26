@@ -717,15 +717,14 @@ def _promotion_time(dist: Any, rows: Ranges) -> Answer:
 def _promotion_reader(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     """How a PromotionTime's data are read, or ``None``: another F0, rows
     other than failures and running units, or failures all at one age."""
-    from .fitters.promotion_time_proof import edge_of
+    from .fitters.promotion_time_proof import has_an_edge
 
     rows = failure_ranges(dist, surv_data, False)
     exact = (rows.start == rows.end) & (rows.end > 0)
     failed = np.isfinite(rows.end) & (rows.end > 0)
     if not np.any(exact) or np.any(failed & ~exact):
         return None
-    known = edge_of(dist, rows.end[exact], exact[exact], rows.weight[exact])
-    return None if known is None else _promotion_time
+    return _promotion_time if has_an_edge(dist, rows.end[exact]) else None
 
 
 def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:

@@ -4,6 +4,7 @@ separate search."""
 
 import warnings
 
+import mpmath as mp
 import numpy as np
 import pytest
 from scipy import stats
@@ -188,6 +189,42 @@ def test_late_entry_is_proven_too(name):
         assert highest(name, x, c, entry, starts) <= at + PROVEN_WITHIN
     else:
         assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("spread", [0.3, 1e-2, 1e-4])
+def test_the_infinite_mean_edge_with_ages_close_together(spread):
+    """Its integrals are too small for a double: against 60 digits."""
+    x = 5.0 * (1.0 + spread * np.array([0.0, 0.3, 0.5, 1.0, 1.0]))
+    failed = np.array([True, True, True, True, False])
+    dist = sp.PromotionTime(sp.InverseGaussian)
+    edge = edge_of(dist, x, failed, np.ones(5))
+    with mp.workdps(60):
+        ages = [mp.mpf(v) for v in x]
+
+        def total(p):
+            return sum(
+                mp.sqrt(mp.pi / p) * mp.erfc(mp.sqrt(p / v)) for v in ages
+            )
+
+        def value(p):
+            c = 4 / total(p)
+            return (
+                4 * mp.log(c)
+                - 4
+                - sum(p / v + mp.mpf(1.5) * mp.log(v) for v in ages[:4])
+            )
+
+        lam = mp.mpf(edge.what.split("lam = ")[1].rstrip(")"))
+        p = mp.findroot(lambda p: mp.diff(value, p), lam / 2)
+        c = 4 / total(p)
+        up = [
+            c * (2 * mp.sqrt(v) * mp.exp(-p / v))
+            - c * 2 * mp.sqrt(mp.pi * p) * mp.erfc(mp.sqrt(p / v))
+            for v in ages
+        ]
+        slope = (sum(up) - sum(ages[:4])) / (sum(up) + sum(ages[:4]))
+        assert edge.log_likelihood == pytest.approx(float(value(p)), abs=1e-6)
+    assert edge.slope == pytest.approx(float(slope), rel=1e-5, abs=1e-11)
 
 
 def test_two_failures_are_enough():

@@ -41,7 +41,7 @@ from ._fit_inputs import FitInputsMixin, normalise_how
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
-from .fitters.closed_form import closed_form_results
+from .fitters.closed_form import at_an_end_results, closed_form_results
 from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
@@ -1799,6 +1799,10 @@ turnbull_estimator, hr
             return None
         if offset or lfp or zi or fixed:
             return None
+        end = getattr(self, "_mle_at_an_end", None)
+        end = None if end is None else end(surv_data)
+        if end is not None:
+            return at_an_end_results(self, surv_data, end)
         # A closed form reads the counts of the data, not its weights
         if getattr(surv_data, "w", None) is not None:
             return None

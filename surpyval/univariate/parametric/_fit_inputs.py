@@ -731,7 +731,11 @@ class FitInputsMixin:
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         # (rows that are all left, or all right, censored are read too
         # where the position alone is fixed)
-        if not (read and position_is_fixed(self, fixed)):
+        # (or their answer is known, at the end of a parameter's range)
+        end = getattr(self, "_mle_at_an_end", None)
+        plain = how == "MLE" and not (offset or lfp or zi or fixed)
+        known = plain and end is not None and end(surv_data) is not None
+        if not (known or (read and position_is_fixed(self, fixed))):
             self._check_censoring_for_method(surv_data, how, heuristic)
 
         if (

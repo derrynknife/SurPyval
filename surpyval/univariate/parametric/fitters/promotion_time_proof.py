@@ -239,6 +239,15 @@ def weibull_has_none(
     return none is not None and bool(onp.all(none))
 
 
+def has_an_edge(dist: Any, ages: npt.NDArray) -> bool:
+    """Whether :func:`edge_of` reads a ``PromotionTime`` with failures at
+    ``ages``: of a family it knows, at two ages (one, for a Rayleigh)."""
+    family = family_of(latency_of(dist))
+    if family not in {*_LINEAR, "Weibull_"} or not onp.all(onp.isfinite(ages)):
+        return False
+    return onp.unique(ages).size >= 1 + (family != "Rayleigh_")
+
+
 class Edge(NamedTuple):
     """The best law with ``q = 0``, which no member is."""
 
@@ -257,12 +266,9 @@ def edge_of(
     maximum, and one that is not that there is none, but for a Weibull
     (:func:`weibull_has_none`). ``None`` for a family with no such edge known,
     and for failures all at one age."""
-    family = family_of(latency_of(dist))
-    ages = onp.unique(x[failed]).size
-    if family not in {*_LINEAR, "Weibull_"} or ages < 1 + (
-        family != "Rayleigh_"
-    ):
+    if not has_an_edge(dist, x[failed]):
         return None
+    family = family_of(latency_of(dist))
     # In units of the last age
     unit = float(onp.max(x))
     u = x / unit
@@ -270,15 +276,10 @@ def edge_of(
     d = onp.where(failed, n, 0.0)
     r = float(onp.sum(d))
     if family == "InverseGaussian_":
-        found = _levy(u, d, n)
-        if found is None:
-            return None
-        log_c, p, value = found
+        log_c, p, value = _levy(u, d, n)
         # the integral of u e^v, with v = log c - p / u - 1.5 log u
-        root = onp.sqrt(u)
-        inside = 2.0 * root * onp.exp(-p / u) - 2.0 * onp.sqrt(
-            onp.pi * p
-        ) * special.erfc(onp.sqrt(p / u))
+        inside = 2.0 * onp.sqrt(u) * _beyond(p / u)
+        inside *= onp.exp(-p * (1.0 / u - 1.0))
         up, down = n * onp.exp(log_c) * inside, d * u
         what = (
             "one whose F0 has an infinite mean (mu growing without bound, "
@@ -331,38 +332,50 @@ def _power(y: npt.NDArray, d: npt.NDArray, n: npt.NDArray) -> float:
 
 def _levy(
     u: npt.NDArray, d: npt.NDArray, n: npt.NDArray
-) -> "tuple[float, float, float] | None":
-    """The best ``log c`` and ``p`` of the hazard ``c exp(-p / u) u ** -1.5``
-    and its log-likelihood. The integral to ``u`` is ``c sqrt(pi / p)
-    erfc(sqrt(p / u))``."""
+) -> "tuple[float, float, float]":
+    """The best ``log c`` and ``p`` of the hazard ``c exp(-p / u) u ** -1.5``,
+    for ages ``u`` of at most 1, and its log-likelihood. The integral to ``u``
+    is ``c sqrt(pi / p) erfc(sqrt(p / u))``; each is taken over ``exp(-p)``,
+    as they are all too small for a double where the ages are close
+    together."""
     r = float(onp.sum(d))
-    late, logs = float(d @ (1.0 / u)), float(d @ onp.log(u))
+    late, logs = float(d @ (1.0 / u - 1.0)), float(d @ onp.log(u))
 
-    def total(p: float) -> float:
-        return float(
-            onp.sqrt(onp.pi / p) * (n @ special.erfc(onp.sqrt(p / u)))
-        )
+    def total(p: float) -> tuple[float, float]:
+        """The integrals over ``exp(-p)``, and those of ``1 / u`` times the
+        hazard (by parts, half the first over ``p``, and the ends)."""
+        rest = n * onp.exp(-p * (1.0 / u - 1.0))
+        whole = float(rest @ special.erfcx(onp.sqrt(p / u)))
+        whole *= float(onp.sqrt(onp.pi / p))
+        return whole, 0.5 * whole / p + float(rest @ u**-0.5) / p
 
     def slope(p: float) -> float:
-        # (the integral of 1 / u times the hazard: by parts, half the
-        # integral over p, and the end)
-        ends = float(n @ (onp.exp(-p / u) / onp.sqrt(u)))
-        inside = 0.5 * total(p) / p + ends / p
-        return r * inside / total(p) - late
+        whole, over_age = total(p)
+        # (less 1 on both sides, which is all there is of them where the
+        # ages are close together)
+        return r * (over_age - whole) / whole - late
 
     low = high = 1.0
+    while slope(high) > 0:
+        high *= 2.0
+    while slope(low) <= 0:
+        low *= 0.5
+    for _ in range(200):
+        middle = 0.5 * (low + high)
+        if middle in (low, high):
+            break
+        low, high = (middle, high) if slope(middle) > 0 else (low, middle)
+    # (log c is this and p, which the failures' own -p / u takes off again)
+    log_c = float(onp.log(r / total(low)[0]))
+    return log_c, low, r * log_c - low * late - 1.5 * logs - r
+
+
+def _beyond(z2: npt.NDArray) -> npt.NDArray:
+    """``1 - sqrt(pi) z erfcx(z)`` at ``z ** 2 = z2``."""
+    far = z2 > 1e3
+    v = onp.where(far, z2, 1e3)
+    series = (0.5 - (0.75 - (1.875 - 6.5625 / v) / v) / v) / v
+    z = onp.sqrt(z2)
     with onp.errstate(all="ignore"):
-        while slope(high) > 0:
-            high *= 2.0
-            if high > 500.0:
-                return None
-        while slope(low) <= 0:
-            low *= 0.5
-        for _ in range(200):
-            middle = 0.5 * (low + high)
-            if middle in (low, high):
-                break
-            low, high = (middle, high) if slope(middle) > 0 else (low, middle)
-        log_c = float(onp.log(r / total(low)))
-    value = r * log_c - low * late - 1.5 * logs - r
-    return log_c, low, value
+        near = 1.0 - onp.sqrt(onp.pi) * z * special.erfcx(z)
+    return onp.where(far, series, near)

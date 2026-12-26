@@ -305,6 +305,9 @@ def resampling(model: Any, public: bool = False) -> Resampling:
     weighted = getattr(model, "weighted", False)
     truncated = bool(np.isfinite(rows["t"]).any())
     fixed, init = _refit_options(model)
+    if getattr(model, "_at_an_end", ""):
+        # (no place to start a search from)
+        init = None
     options = _method_options(model)
 
     def refit(resample: Resample) -> _Fit:

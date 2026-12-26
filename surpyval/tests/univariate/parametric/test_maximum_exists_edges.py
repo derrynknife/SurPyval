@@ -6,6 +6,7 @@ As ``test_maximum_exists``: compared with a direct search of likelihoods
 written by hand, and with exact arithmetic where there is a formula.
 """
 
+import contextlib
 import re
 import warnings
 from fractions import Fraction
@@ -280,11 +281,12 @@ def test_data_with_no_maximum_are_refused_naming_the_simpler_law(
             [0.0722, 0.0071],
             -2.248601,
         ),
-        # And a fall from it (-48.183980)
+        # And a fall from it (-48.183980). (The maximum at 40 digits, to
+        # which a search stopped 1e-7 short at b = 18.0498.)
         (
             "BetaGeometric",
             dict(x=[1, 4, 2, 40], c=[-1, -1, 1, 1], n=[5, 6, 317, 1]),
-            [0.3069, 18.0498],
+            [0.3072, 18.0698],
             -48.051021,
         ),
         # No rise from the Geometric (-15.448)
@@ -330,8 +332,6 @@ def test_a_fit_no_better_than_a_simpler_law_is_not_a_maximum(family, data):
     [
         # No events in ten units: mu is at most chi2(0.975; 2) / 20
         ("Poisson", 0, "mass at 0 .mu falling to 0", "exact", 0.368888),
-        # p is at least exp(-chi2(0.95; 1) / 20)
-        ("Geometric", 1, "mass at 1 .p rising to 1", "lr", 0.825247),
     ],
 )
 def test_counts_at_the_first_value_are_fitted_at_their_limit(
@@ -352,9 +352,15 @@ def test_counts_at_the_first_value_are_fitted_at_their_limit(
 @pytest.mark.parametrize("family, x", [("Poisson", 0), ("Geometric", 1)])
 def test_a_bootstrap_of_counts_keeps_the_end_at_the_first_value(family, x):
     # A third of the resamples hold the first value alone. Left out, the
-    # bound stopped at the estimate, 0.2 for the Poisson
+    # bound stopped at the estimate, 0.2 for the Poisson. (A Geometric's
+    # are fits like the others, with p at 1.)
     model = getattr(sp, family).fit([x, x, x, x, x + 1])
-    with pytest.warns(BootstrapRefitWarning, match="no finite maximum"):
+    said = (
+        pytest.warns(BootstrapRefitWarning, match="no finite maximum")
+        if family == "Poisson"
+        else contextlib.nullcontext()
+    )
+    with said:
         interval = model.param_cb(
             model.dist.parameter_names[0],
             method="bootstrap",
@@ -426,13 +432,12 @@ def test_a_fit_with_an_option_is_not_read(family, options):
     assert read_data(getattr(sp, family), data, **options) is None
 
 
-@pytest.mark.parametrize(
-    "stages, data",
-    [(3, dict(x=[3, 8], c=[0, 1])), (2, dict(x=[[1, 3], [8, 8]], c=[2, 1]))],
-)
-def test_other_hypoexponential_fits_keep_the_count(stages, data):
+def test_other_hypoexponential_fits_keep_the_count():
     with pytest.raises(NoFiniteMaximumError, match="distinct non-right"):
-        sp.Hypoexponential.fit(**data, stages=stages)
+        sp.Hypoexponential.fit(x=[3, 8], c=[0, 1], stages=3)
+    # (two stages are read, with any censoring: this has a maximum)
+    model = sp.Hypoexponential.fit(x=[[1, 3], [8, 8]], c=[2, 1], stages=2)
+    assert model.maximum == "verified"
 
 
 @pytest.mark.parametrize(
