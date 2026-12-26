@@ -43,8 +43,9 @@ Array = npt.NDArray
 
 #: What the multipliers of the limits cost, in all, in log-likelihood
 _COST = 1e-7
-#: Ranges of shapes looked at before giving up
-RANGES = 20_000
+#: Ranges of shapes looked at before giving up (some 25 s; most fits take
+#: fewer than 500, and the most that one of 380 proven took is 3,426)
+RANGES = 5_000
 _AT_ONCE = 64
 #: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
 _FLOOR = 1e-8
