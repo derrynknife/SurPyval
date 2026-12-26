@@ -2132,7 +2132,7 @@ smooth curve, at any covariate values, that carries on past the data:
 Each cause gets its own regression of its hazard on the covariates: a
 Weibull proportional hazards model by default (``model=WeibullPH``), or any
 of the parametric regressions (``ExponentialPH``, ``WeibullAFT``,
-``LogNormalAFT``, ``LogLogisticPO`` and the rest), the same for every cause
+``LogNormalAFT``, ``LogNormalPO`` and the rest), the same for every cause
 or one per cause in a dict. Each cause is fitted with the failures of the
 other causes treated as censored; that is the maximum-likelihood fit of the
 whole model, and it does not assume the causes are independent (the theory
