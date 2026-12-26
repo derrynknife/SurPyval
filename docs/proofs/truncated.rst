@@ -139,7 +139,10 @@ least :math:`e^{\rho (p - c) / 2} f(p)` on the first half of :math:`[c, p]`.
 
 **Lemma 2.** *If a stretch of length* :math:`\delta` *of the window has*
 :math:`\log f \ge \log f(y) - C`, *then*
-:math:`f(y) \le (e^C / \delta) P(F)`. :math:`\blacksquare`
+:math:`f(y) \le (e^C / \delta) P(F)`.
+
+*Proof.* :math:`P(F)` is at least the integral of :math:`f` over the stretch.
+:math:`\blacksquare`
 
 **Lemma 3.** *Let* :math:`y` *be an exact failure and* :math:`m \le y` *the mode,
 the window starting at* :math:`l < y`. *Then its density over the chance of its
@@ -433,24 +436,28 @@ the third the flat one, and the fourth :math:`T`. So :math:`B = -\infty`, and
 Theorem 2 applies. (Each of the four is needed for :math:`B = -\infty`: without it
 the limit that it rules out has a finite value.) :math:`\blacksquare`
 
-One unit can do several of these. So (for a GumbelLEV with the same condition on
-failures at the end of their own windows) the condition is exact, *there is a best
-answer if and only if no single time explains every row*, on these data:
+One unit can do several of these. So the condition is exact on some kinds of data. For a
+GumbelLEV the condition on failures at the end of their own windows stays in each.
 
-**Corollary 1.** *Some unit without a window failed at a known time* (or, for "if"
-only, between two known ones). It does the first three.
+**Corollary 1.** *Let some unit without a window have failed at a known time. There is a
+highest point if and only if no single time explains every row.*
 
-**Corollary 2** (late entry). *No window has an upper limit, some failure is at a
-known time, and some unit that was watched from the start is not merely found
-failed.* The exact failure does the second and the third, the other unit the
-first.
+*Proof.* That unit does the first three of Theorem 5, which gives "if". As there is an exact
+failure, Theorem 3 gives "only if". (Known to have failed between two times it does the first
+three as well, and "if" holds.) :math:`\blacksquare`
 
-**Corollary 3** (the mirror image). *No window has a lower limit, some failure is
-at a known time, and some unit without an upper limit had failed by some age.* The
-exact failure does the first and the third.
+**Corollary 2.** *Let every unit be without an upper limit, some failure be at a known time,
+and some unit that was watched from the start be more than found failed. There is a highest
+point if and only if no single time explains every row.*
 
-*Proof of "only if".* There is an exact failure, so Theorem 3 applies where one
-time explains every row. :math:`\blacksquare`
+*Proof.* The exact failure does the second and the third, the other unit the first. Theorem 3
+again gives "only if". :math:`\blacksquare`
+
+**Corollary 3.** *Let every unit be without a lower limit, some failure be at a known time, and
+some unit without an upper limit have failed by some age. There is a highest point if and only
+if no single time explains every row.*
+
+*Proof.* The mirror image: the exact failure does the first and the third. :math:`\blacksquare`
 
 "Watched from the start" means :math:`l_i = -\infty`. On the log of the age that is
 a ``tl`` of 0 or none. For the Normal, the Logistic, the Gumbel and the GumbelLEV
@@ -556,7 +563,7 @@ Gumbel* :math:`\ell` *has no more than one point with a slope of zero. That hold
 as well where some* :math:`l_i = -\infty`, *and there is then a highest point if
 and only if no single time explains every row.*
 
-*Proof for the Weibull and the Gumbel.* The hazard is :math:`C e^{a y}` with
+*Proof.* First the Weibull and the Gumbel. The hazard is :math:`C e^{a y}` with
 :math:`C = a e^b`, and :math:`(a, C)` is one-to-one with :math:`(a, b)`. So
 
 .. math::
@@ -581,7 +588,7 @@ every row. For if one time :math:`t` does, every failure is at :math:`t` and no
 finite, and :math:`G' \to d (\bar y - M)`. If some :math:`l_i = -\infty`,
 :math:`K' \to -\infty` and :math:`G' \to \infty`.
 
-*Proof for the Normal and the LogNormal, where every* :math:`l_i` *is finite.* If
+Now the Normal and the LogNormal, where every :math:`l_i` is finite. If
 one time explains every row there is none (Theorem 3). If not, look at the
 limits: there is an exact failure, in a window that is open on one side, so
 :math:`T`, :math:`A` and :math:`X_-` are ruled out, and
@@ -920,7 +927,7 @@ both above 0 but at :math:`v_0`, by step 2. So :math:`- \sum n_i q(z_i) \le \sum
 two peaks. For all but the Gompertz they are exact failures seen from a late start, units found
 failed, and units still running.*
 
-*Proof, for all but the Gompertz.* Take :math:`n_1` failures at 10, seen from :math:`l_1`, :math:`n_2` units without a window
+*Proof.* First for all but the Gompertz. Take :math:`n_1` failures at 10, seen from :math:`l_1`, :math:`n_2` units without a window
 found failed by 10, and :math:`n_3` still running at 10, seen from :math:`l_3`:
 
 .. list-table::
@@ -995,7 +1002,7 @@ And a member with its mode at 10 and a spread of the size of :math:`\epsilon` ha
 \log (1 / \epsilon) - C`, as the other rows stay bounded there. So for a small :math:`\epsilon` there
 is a highest point, far above every value on the rectangle, and it is a second peak.
 
-*For the Gompertz.* The data are failures at 5 (2 units) and 3 (3 units), seen from 2 to 9; at 4 (3),
+Now the Gompertz. The data are failures at 5 (2 units) and 3 (3 units), seen from 2 to 9; at 4 (3),
 seen from 2 to 5; at 1 (1), seen from 0 to 5; one unit that entered at 2 and was found failed by 6;
 and 3 watched from 0 and still running at 5. There are two rectangles that do not meet, with the
 hazard at 4 for the second parameter. One holds the hazard :math:`0.109 \, e^{-0.251 y}`, with
@@ -1314,7 +1321,7 @@ explains every row, there is a highest point if and only if* :math:`B = -\infty`
 *or* :math:`B` *is reached at a law with* :math:`v = 0 < u` *or* :math:`u = 0 < v`
 *and the slope of* :math:`\ell` *there, in the parameter that is 0, is above 0.*
 
-*Proof of (a).* Let :math:`(u_k, v_k)` leave every closed and bounded set of
+*Proof.* (a) Let :math:`(u_k, v_k)` leave every closed and bounded set of
 :math:`u, v > 0`, on a part on which :math:`u_k`, :math:`v_k` and :math:`m_k`
 converge, ends included.
 
@@ -1360,7 +1367,7 @@ end, and Theorem 4's and 4a's that every member gives every stretch a chance abo
 0. For Theorem 4 the shares :math:`w` of the members take every value between 0 and
 1 on a connected set, so there is more than one highest point there as well.
 
-*Proof of (b).* :math:`\ell` is linear in :math:`(u, v)` less convex functions, the
+(b) :math:`\ell` is linear in :math:`(u, v)` less convex functions, the
 logs of the integrals of :math:`e^\psi` over the windows, strictly convex as the
 functions that :math:`u` and :math:`v` multiply in :math:`\psi` are not linear in
 one another. It is concave and continuous also with the points of the edges at which
@@ -1391,13 +1398,13 @@ With :math:`y` the log of the age, :math:`u = \lambda / 2` and :math:`v = \lambd
 exact failure. As the parameters leave every closed and bounded set of* :math:`u, v
 > 0`, :math:`\ell` *ends no higher than the best of these, each of which is reached:*
 
-- :math:`T`;
-- :math:`v = 0 < u`: *a law with all of its chance at finite ages. No row rules it
-  out;*
-- :math:`u = 0 < v`: :math:`e^{-y / 2 - v e^y}` *inside the windows, all other
-  failures before every age. A row with* :math:`l_i = -\infty` *and a finite*
-  :math:`p_i` *rules it out;*
-- :math:`u = v = 0`: :math:`e^{-y / 2}`, *in the same way.*
+1. :math:`T`;
+2. :math:`v = 0 < u`: *a law with all of its chance at finite ages. No row rules it
+   out;*
+3. :math:`u = 0 < v`: :math:`e^{-y / 2 - v e^y}` *inside the windows, all other
+   failures before every age. A row with* :math:`l_i = -\infty` *and a finite*
+   :math:`p_i` *rules it out;*
+4. :math:`u = v = 0`: :math:`e^{-y / 2}`, *in the same way.*
 
 *There is a highest point if and only if some member is at least as good as the best.
 (b) Theorems 3 and 4 hold. (c) If every row is an exact failure* :math:`\ell` *is
@@ -1444,14 +1451,14 @@ The mirror image :math:`x \to 1 / x` swaps :math:`u` and :math:`v`.
 failure. As the parameters leave every closed and bounded set of* :math:`u, v > 0`,
 :math:`\ell` *ends no higher than the best of these, each of which is reached:*
 
-- :math:`T`;
-- :math:`v = 0 < u`: *half of the failures at the age 0, inside every window from the
-  start, and the rest with* :math:`u \sqrt{x}` *half-normal. No row rules it out;*
-- :math:`u = 0 < v`, *its mirror image, with half after every age;*
-- :math:`u = v = 0`: *half at 0 and half after every age, and in a window with two
-  limits a law of the density* :math:`(1 + c / x) / \sqrt{x}`, *with any*
-  :math:`c = v / u` *from 0 to* :math:`\infty`. *A row with two finite ends, or an
-  exact failure, in a window that is open on one side rules it out.*
+1. :math:`T`;
+2. :math:`v = 0 < u`: *half of the failures at the age 0, inside every window from the
+   start, and the rest with* :math:`u \sqrt{x}` *half-normal. No row rules it out;*
+3. :math:`u = 0 < v`, *its mirror image, with half after every age;*
+4. :math:`u = v = 0`: *half at 0 and half after every age, and in a window with two
+   limits a law of the density* :math:`(1 + c / x) / \sqrt{x}`, *with any*
+   :math:`c = v / u` *from 0 to* :math:`\infty`. *A row with two finite ends, or an
+   exact failure, in a window that is open on one side rules it out.*
 
 *There is a highest point if and only if some member is at least as good as the best.
 (b) Theorems 3 and 4 hold.*
@@ -1500,16 +1507,16 @@ t)` for the integral of the hazard from :math:`s` to :math:`t`.
 failure. (a) As* :math:`(h, a)` *leaves every closed and bounded set of* :math:`h > 0`,
 :math:`\ell` *ends no higher than the best of these, each of which is reached:*
 
-- :math:`T`;
-- *next to no failures* (:math:`h \to 0`): *the density* :math:`e^{a y}`, *for any*
-  :math:`a`, *inside the windows with an upper limit, and nothing ever fails in the
-  others. A row with* :math:`r_i = \infty` *and a finite* :math:`q_i` *rules it out;*
-- *failure at entry or never* (:math:`a \to -\infty`): *every row that starts inside its
-  window is of a unit still running without an upper limit, and none of these entered
-  before a unit without an upper limit that was found failed. The value is 0, but where the
-  last start among the units found failed, without an upper limit, is the first among
-  those running: then it is the best split of the weights of the two kinds that entered at
-  that age,* :math:`u \log (u / (u + v)) + v \log (v / (u + v))`.
+1. :math:`T`;
+2. *next to no failures* (:math:`h \to 0`): *the density* :math:`e^{a y}`, *for any*
+   :math:`a`, *inside the windows with an upper limit, and nothing ever fails in the
+   others. A row with* :math:`r_i = \infty` *and a finite* :math:`q_i` *rules it out;*
+3. *failure at entry or never* (:math:`a \to -\infty`): *every row that starts inside its
+   window is of a unit still running without an upper limit, and none of these entered
+   before a unit without an upper limit that was found failed. The value is 0, but where the
+   last start among the units found failed, without an upper limit, is the first among
+   those running: then it is the best split of the weights of the two kinds that entered at
+   that age,* :math:`u \log (u / (u + v)) + v \log (v / (u + v))`.
 
 *There is a highest point if and only if some member is at least as good as the best. (b)
 There is one if* :math:`s^* > e^*` *and some unit without an upper limit failed at a known
@@ -1578,7 +1585,7 @@ With other rows there can be two peaks (Theorem 9a).
 The fit in hand: the other families
 -----------------------------------
 
-**Theorem 17** (triangles). *Let* :math:`\mathcal A(S)` *be the log of the integral of*
+**Theorem 17.** *Let* :math:`\mathcal A(S)` *be the log of the integral of*
 :math:`e^\psi` *over* :math:`S`, *and on a triangle with the corners* :math:`\theta_j` *and
 the centre* :math:`\theta_0` *let* :math:`\theta_j' = \theta_0 - \tau (\theta_j - \theta_0)`,
 :math:`0 < \tau \le 1`. *(a) For the Gamma, the Beta and the InverseGaussian, all over the
@@ -1662,7 +1669,11 @@ failure. Both fall as :math:`k` grows.
 
 **Theorem 18.** *Theorem 12 (a) holds for these five families with triangles, boxes and the
 bounds above, and with the limits of Theorems 13 to 16 for* :math:`B`. *The integrals are taken
-to be right to* :math:`10^{-11}` *in their logs.* :math:`\blacksquare`
+to be right to* :math:`10^{-11}` *in their logs.*
+
+*Proof.* The triangles, boxes and what lies beyond them cover all the parameters, and each has a
+ceiling by Theorem 17 or the bounds above. The rest is Theorem 2's proof, with the limits of the
+family. :math:`\blacksquare`
 
 The edges :math:`u = 0` and :math:`v = 0` are gone over once more, alone, with the fit's own value
 as the ceiling to be under. That shows that the fit is above the limits there, and so that there
