@@ -30,6 +30,7 @@ from surpyval.recurrent.panel_count import (
     check_boot_args,
     check_curve_bound,
     curve_bounds,
+    restore_what_it_reached,
     seed_key,
     step_lookup,
     warn_unconverged,
@@ -41,6 +42,11 @@ from surpyval.serialisation import (
 )
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
+from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
+    maximum_entry,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, unknown_cause_error
@@ -276,6 +282,22 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
     def converged(self) -> bool:
         """Whether every cause's estimate converged."""
         return all(self.models[k].converged for k in self.event_types)
+
+    @property
+    def maximum(self) -> str:
+        """Whether every cause's estimate is the maximum of its working
+        likelihood (``surpyval.utils.no_maximum``): the worst of the causes'
+        ``maximum``. The likelihood of all the counts is their sum."""
+        return combined_maximum(
+            self.models[k].maximum for k in self.event_types
+        )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the working log-likelihood of all the counts can be below
+        its maximum, where that is proven of every cause's estimate;
+        otherwise ``None``."""
+        return combined_gap(self.models[k] for k in self.event_types)
 
     def _check_cause(self, event: Any) -> None:
         if event not in self.models:
@@ -536,6 +558,10 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         their bootstrap bounds exactly as the original.
         """
         out = {"model": _NAME, "how": self.how, **self._data.to_dict()}
+        out["cause_maximum"] = [
+            maximum_entry(m.maximum, m.maximum_gap)
+            for m in (self.models[k] for k in self.event_types)
+        ]
         return stamp_schema(out)
 
     @classmethod
@@ -543,9 +569,14 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         """Rebuild the estimates from :meth:`to_dict`."""
         require_model_tag(model_dict, _NAME, "a cause-specific panel MCF")
         check_option("how", model_dict["how"], HOW)
-        return cls._from_data(
+        out = cls._from_data(
             CausePanels.from_dict(model_dict), model_dict["how"]
         )
+        for k, saved in zip(
+            out.event_types, model_dict.get("cause_maximum", [])
+        ):
+            restore_what_it_reached(out.models[k], saved)
+        return out
 
     def __repr__(self) -> str:
         what = {

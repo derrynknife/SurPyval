@@ -368,7 +368,6 @@ NOT_DIFFERENTIATED = {
 # the "maximum" property does not apply to them (a case of another class
 # whose fit is not a likelihood maximisation excludes it with the reason).
 NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
-    "surpyval.NonParametric": "a product-limit or self-consistency estimate",
     "surpyval.RelativeSurvival": (
         "a non-parametric estimate: an observed cumulative hazard less an "
         "expected one"
@@ -402,15 +401,6 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     ),
     "surpyval.ml.SurvivalTree": "a tree of greedy splits",
     "surpyval.ml.RandomSurvivalForest": "an ensemble of trees",
-    "surpyval.univariate.competing_risks.CompetingRisks": (
-        "a non-parametric (Aalen-Johansen) estimate, or with interval-"
-        "censored rows a non-parametric maximum likelihood over step "
-        "functions (the self-consistency EM), with no AIC; its convergence "
-        "is a Karush-Kuhn-Tucker check"
-    ),
-    "surpyval.multistate.MultiState": (
-        "a non-parametric (Aalen-Johansen) estimate"
-    ),
     "surpyval.recurrent.NonParametricCounting": (
         "the non-parametric mean cumulative function"
     ),
@@ -419,24 +409,6 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     ),
     "surpyval.recurrent.TerminalMCF": (
         "the non-parametric mean cumulative function with a terminal event"
-    ),
-    "surpyval.recurrent.PanelCountMCF": (
-        "a maximum of a working likelihood (Poisson, or the "
-        "pseudo-likelihood) over step functions, with no AIC; its "
-        "convergence is a Karush-Kuhn-Tucker check"
-    ),
-    "surpyval.recurrent.CauseSpecificPanelCountMCF": (
-        "PanelCountMCF's maximum of a working likelihood for each cause, "
-        "with no AIC"
-    ),
-    "surpyval.recurrent.CauseSpecificPanelCountRegression": (
-        "PanelCountRegression's maximum of a working likelihood for each "
-        "cause, with no AIC"
-    ),
-    "surpyval.recurrent.PanelCountRegression": (
-        "a maximum of a working likelihood (Poisson, or the "
-        "pseudo-likelihood) with a step-function baseline, with no AIC; "
-        "its convergence is a check of the gradient"
     ),
     "surpyval.degradation.DegradationModel": (
         "two stages: each unit's path by least squares, or a mixed model "

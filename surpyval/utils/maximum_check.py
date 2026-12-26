@@ -268,7 +268,51 @@ _FRAILTY: tuple[ProofEntry, ...] = (
 )
 
 # -- non-parametric
-_NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
+_CURVES = "surpyval.univariate.nonparametric._existence"
+_NON_PARAMETRIC: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "NonParametric",
+        exists=f"{_CURVES}:curve_exists",
+        theorem=f"{_CURVES}:curve_theorem",
+    ),
+    ProofEntry(
+        "CompetingRisks",
+        exists=f"{_CURVES}:incidence_exists",
+        theorem=f"{_CURVES}:incidence_theorem",
+    ),
+    ProofEntry(
+        "MultiState",
+        exists=f"{_CURVES}:states_exist",
+        theorem=f"{_CURVES}:states_theorem",
+    ),
+    ProofEntry(
+        "BivariateTurnbullModel",
+        exists=f"{_CURVES}:pair_exists",
+        theorem=f"{_CURVES}:pair_theorem",
+    ),
+    ProofEntry(
+        "PanelCountMCF",
+        exists=f"{_CURVES}:panel_mean_exists",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "PanelCountRegression",
+        exists=f"{_CURVES}:panel_regression_exists",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountMCF",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountRegression",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+)
 
 # -- recurrent events
 _RECURRENT: tuple[ProofEntry, ...] = (
@@ -941,9 +985,10 @@ def same_parameters(one: Any, other: Any) -> bool:
 
 def _without_data(model: Any) -> bool:
     """Whether ``model`` was restored without the data it was fitted to."""
-    return bool(getattr(model, "_read_back", False)) and (
-        getattr(model, "data", None) is None
-    )
+    data = getattr(model, "data", None)
+    # (a curve keeps its options in ``data``, and only the rows are gone)
+    gone = data is None or (isinstance(data, dict) and "x" not in data)
+    return bool(getattr(model, "_read_back", False)) and gone
 
 
 #: The models whose ``"local maximum"`` was found in doubles, where a line of

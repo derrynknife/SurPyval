@@ -402,7 +402,7 @@ with its own ``schema``.
    * - ``NonParametric``
      - ``"parameterization": "non-parametric"``
      - ``x``, ``r``, ``d``, ``R``, ``F``, ``H``, ``greenwood``, ``data_summary``
-     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``, ``interval_or_left_units``, ``right_truncated_units``
+     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``, ``interval_or_left_units``, ``right_truncated_units``, ``maximum`` (a Kaplan-Meier or a Turnbull estimate)
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
@@ -534,7 +534,7 @@ with its own ``schema``.
    * - ``CompetingRisks``
      - ``"model": "CompetingRisks"``
      - ``event_idx_map``, ``n_event_types``
-     - the Aalen-Johansen estimate: ``method``, ``x``, ``d``, ``r``, ``h0``, ``H0``, ``S``, ``d_e``, ``h0_e``, ``H0_e``, ``IIF``, ``CIF``, and ``support``; the NPMLE of interval-censored rows, marked ``estimator`` (``"NPMLE"``; absent for Aalen-Johansen): ``beyond``, ``_neg_ll``, ``converged``, ``gap``, ``iterations``, ``tol``, ``max_iter``, ``atom_cause``, ``atom_lower``, ``atom_upper``, ``atom_mass``, ``data_xl``, ``data_xr``, ``data_cause``, ``data_n``
+     - the Aalen-Johansen estimate: ``method``, ``x``, ``d``, ``r``, ``h0``, ``H0``, ``S``, ``d_e``, ``h0_e``, ``H0_e``, ``IIF``, ``CIF``, and ``support``; ``maximum`` (either estimate); the NPMLE of interval-censored rows, marked ``estimator`` (``"NPMLE"``; absent for Aalen-Johansen): ``beyond``, ``_neg_ll``, ``converged``, ``gap``, ``iterations``, ``tol``, ``max_iter``, ``atom_cause``, ``atom_lower``, ``atom_upper``, ``atom_mass``, ``data_xl``, ``data_xr``, ``data_cause``, ``data_n``
    * - ``MultiState``
      - ``"model": "MultiState"``
      - ``transitions``, ``x``, ``tl``, ``state``, ``e``, ``n``, ``i``
@@ -569,11 +569,11 @@ with its own ``schema``.
      - --
    * - ``CauseSpecificPanelCountMCF``
      - ``"model": "CauseSpecificPanelCountMCF"``
-     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause)
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``cause_maximum`` (whether each cause's fit is the maximum, and how far it can be below it)
      - --
    * - ``CauseSpecificPanelCountRegression``
      - ``"model": "CauseSpecificPanelCountRegression"``
-     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``, ``cause_maximum`` (whether each cause's fit is the maximum, and how far it can be below it)
      - ``feature_names``
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
@@ -609,11 +609,11 @@ with its own ``schema``.
      - ``support``, ``lone_from`` (as ``NonParametricCounting``'s)
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
-     - ``how``, ``x``, ``i``, ``n``
+     - ``how``, ``x``, ``i``, ``n``, ``maximum``
      - --
    * - ``PanelCountRegression``
      - ``"model": "PanelCountRegression"``
-     - ``how``, ``x``, ``i``, ``n``, ``Z``, ``params``
+     - ``how``, ``x``, ``i``, ``n``, ``Z``, ``params``, ``maximum``
      - --
    * - ``RelativeSurvival``
      - ``"model": "RelativeSurvival"``
