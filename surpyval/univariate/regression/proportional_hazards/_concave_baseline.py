@@ -48,12 +48,12 @@ right-truncated row, whose chance is divided by that of its window. These are
 **Which baselines.** The proof is about baselines that rise on the atoms of the
 fit. For one cause no other does better (the block argument of ``docs/proofs/
 semiparametric.rst``). For several causes another can: each cause has atoms of
-its own, at the ends of its innermost intervals, and where a failure of
-another cause lies inside such an interval, a rise before it can be better than
-one after. The theorems on several causes are over those baselines, with the
-causes in fixed proportion inside an atom. So of several causes a fit is said to be the maximum only where no
-failure of another cause may lie in the interval of any failure
-(:func:`places_do_not_matter`).
+its own, at the ends of its innermost intervals, and where a failure of another
+cause lies inside such an interval, a rise before it can be better than one
+after. The theorems on several causes are over those baselines, with the causes
+in fixed proportion inside an atom. So of several causes a fit is said to be
+the maximum only where no failure of another cause may lie in the interval of
+any failure (:func:`places_do_not_matter`).
 
 **The parameter space.** Within a run ``theta`` may not fall, a convex set, and
 every place on which the likelihood is above 0 is on it or its edge: some
