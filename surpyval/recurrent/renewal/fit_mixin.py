@@ -327,18 +327,16 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         ``_multistart``), so a failure to find them is ``None``, not an
         error.
 
-        A plain fit that is refused says nothing of the renewal model:
-        where something is known of that (``_known_maximum``), the search
-        starts from ``seed()`` instead, and what it reaches is judged in the
-        model's own terms."""
+        A plain fit that is refused says nothing of the renewal model: the
+        search starts from ``seed()`` instead, and what it reaches is judged
+        in the model's own terms."""
         if init is None:
             try:
                 return start()
             except NoFiniteMaximumError:
                 known = getattr(neg_ll, "known", None)
-                if seed is None or known is None:
-                    raise
-                if known[1].exists is False and not refusal_wanted():
+                none = known is None or known[1].exists is False
+                if seed is None or (none and not refusal_wanted()):
                     # (a resample with no fit is left out, and counted)
                     raise
                 return np.asarray(seed(), dtype=float)

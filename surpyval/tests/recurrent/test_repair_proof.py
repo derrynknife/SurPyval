@@ -35,6 +35,7 @@ from surpyval.recurrent import (
     GeneralizedRenewal,
     ProportionalIntensityARA,
     ProportionalIntensityARI,
+    ProportionalIntensityG1Renewal,
     ProportionalIntensityRenewal,
 )
 from surpyval.recurrent.renewal._ari_proof import check_fit as check_ari
@@ -55,6 +56,7 @@ from surpyval.recurrent.renewal._repair_proof import (
     RepairProblem,
     check_fit,
 )
+from surpyval.tests.utils.test_maximum_check import Halved
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -1010,3 +1012,68 @@ def test_an_exponential_life_is_proven_with_failures_at_one_instant(fitter):
     model = fitter.fit(x, item, c, dist=Exponential)
     assert model.maximum == "verified" and model.maximum_exists is True
     assert model.log_likelihood == pytest.approx(4 * np.log(4 / 17) - 4)
+
+
+class _OwnPowerLaw(type(CrowAMSAA)):
+    """A user's own rate, that is still called a Crow-AMSAA."""
+
+
+def _own_baseline():
+    own = _OwnPowerLaw()
+    own.__dict__.update(vars(CrowAMSAA))
+    return own
+
+
+@pytest.mark.parametrize("seed", range(100, 106))
+@pytest.mark.parametrize(
+    "fitter, options",
+    [*MODELS.values(), (GeneralizedOneRenewal, {}), (ARI, {})],
+    ids=[*MODELS, "g1", "ari"],
+)
+def test_nothing_is_claimed_for_a_law_of_the_users_own(fitter, options, seed):
+    # (called a Weibull, and not one: the best of these fits was not found)
+    law = Halved("Weibull")
+    options = {**options, "dist": law}
+    if fitter is ARI:
+        options = {"baseline": _own_baseline()}
+    rng = np.random.default_rng(seed)
+    x = np.cumsum(np.round(rng.weibull(1.5, 12) * 10 + 0.5, 2))
+    model = fitter.fit(x, **options)
+    assert model.maximum != "verified" and model.maximum_gap is None
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        ProportionalIntensityRenewal,
+        ProportionalIntensityARA,
+        ProportionalIntensityG1Renewal,
+    ],
+)
+def test_nothing_is_claimed_with_covariates_either(fitter):
+    rng = np.random.default_rng(100)
+    gap = np.round(rng.weibull(1.5, (4, 6)) * 10 + 0.5, 2)
+    x, item = gap.cumsum(axis=1).ravel(), np.repeat(np.arange(4), 6)
+    Z = np.repeat([[0.1], [-0.1], [0.1], [-0.1]], 6, axis=0)
+    model = fitter.fit(x, Z, item, dist=Halved("Weibull"))
+    assert model.maximum != "verified" and model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+
+
+def test_a_law_of_the_users_own_is_not_refused_as_a_weibull_is():
+    # Every failure at one age: no Weibull is the best, and this law is
+    # a mixture that never gathers there
+    x, item, c = [10.0, 14, 10, 13], [1, 1, 2, 2], [0, 1, 0, 1]
+    refusal(ARA, x, item, c)
+    model = ARA.fit(x, item, c, dist=Halved("Weibull"))
+    assert model.maximum_exists is None
+
+
+def test_a_count_refuses_no_regression_with_another_life():
+    # Two parameters, a repair and a coefficient, one time between failures
+    x, item, c = [10.0, 20, 40, 10, 30], [1, 1, 1, 2, 2], [0, 0, 1, 0, 1]
+    Z = [[0.0]] * 3 + [[1.0]] * 2
+    model = ProportionalIntensityARA.fit(x, Z, item, c, dist=Gamma)
+    assert model.maximum_exists is None and np.isfinite(model.log_likelihood)
