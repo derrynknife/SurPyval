@@ -57,6 +57,20 @@ Help the reader: a file `theorem_to_code.md` in the area's folder, with one row 
 each bound: the theorem's line, the function and line that compute it, and what
 could differ (units, weights, signs, ends).
 
+Test each bound by itself: take a region, take members inside it, and see that none
+is above the bound. A fit that is right cannot show that a ceiling is wrong, so
+samples of whole fits say little about it.
+
+## The best law at an edge
+
+"There is a best answer" is often shown by a member that is at least as good as
+every edge. The edge's own height is then a ceiling, and a search on a grid gives
+a floor: it can stop short, and a best answer is claimed where there is none. So
+
+- "there is one" needs a height for each edge that is proven to be no lower than
+  the truth: a formula, a concave search with its gap, or the boxes;
+- "there is none" needs an edge that is higher than a ceiling over every member.
+
 ## Rounding
 
 - A fit may say "verified" on an allowance for rounding that is an estimate. The
