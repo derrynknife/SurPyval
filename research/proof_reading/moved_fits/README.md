@@ -12,3 +12,6 @@ Paired fits of two checkouts (`PYTHONPATH`), seeds fixed.
 - `boot.py`: the same data as a refit of a bootstrap, which is not moved.
 - `line.py`: a life on a line, and the warnings of numpy that get out.
 - `exc.py N OUT`: `ExcessHazard`.
+- `beaten.py`, `cen.py`: the rise in the warning, and `by` and the parameters of
+  `maximum_check()`, with weights and centred too; and two fits whose higher peak is
+  an ordinary one.
