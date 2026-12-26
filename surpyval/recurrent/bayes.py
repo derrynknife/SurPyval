@@ -33,14 +33,14 @@ from scipy.special import gammaln
 
 from surpyval.bayes.engines.conjugate import ConjugateResult, prior_family
 from surpyval.bayes.regression import (
-    _centring_map,
-    _design_collinearity,
-    _holds_earlier_data,
-    _named_by,
+    centring_map,
     centring_reparam,
+    design_collinearity,
+    holds_earlier_data,
+    named_by,
 )
 from surpyval.bayes.result import (
-    _COLLINEAR,
+    COLLINEAR,
     BayesianResult,
     fit_target,
     interval_levels,
@@ -1429,13 +1429,13 @@ def _pi_centring(baseline: Any) -> tuple | None:
     """A proportional intensity baseline at covariates ``zbar`` from its
     parameters at covariates of 0, ``s = beta' zbar`` a row (the
     intensity times ``e^s``): ``(to_c, from_c, log_det, changed
-    columns)``, as :func:`surpyval.bayes.regression._centring_map` gives
+    columns)``, as :func:`surpyval.bayes.regression.centring_map` gives
     the regressions', or ``None`` where the family does not hold it
     (Musa-Okumoto). Crow-AMSAA's ``(t / alpha)^beta`` is the Weibull's
     cumulative hazard: ``alpha e^{-s / beta}``."""
     name = getattr(baseline, "name", "")
     if name == "Crow-AMSAA":
-        return _centring_map("Proportional Hazard", "Weibull")
+        return centring_map("Proportional Hazard", "Weibull")
     return _COUNT_SCALES.get(name)
 
 
@@ -1491,19 +1491,19 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 
     def _systems_collinearity(self) -> float:
         """The collinearity of the systems' design ``[1, Z]``
-        (:func:`surpyval.bayes.regression._design_collinearity`): 1 for
+        (:func:`surpyval.bayes.regression.design_collinearity`): 1 for
         centred, uncorrelated covariates, about ``1 / (2 m^2)`` for one
         ``m`` of its spreads from 0."""
         rows = SimpleNamespace(
             Z=self.Z_items, n=np.ones(len(self.Z_items), dtype=float)
         )
-        return _design_collinearity(rows)
+        return design_collinearity(rows)
 
     def _centre(self) -> npt.NDArray | None:
         """The covariates' means, where they tie the baseline at
         covariates of 0 to the coefficients: where the design's
         collinearity is below the limit at which the normal approximation
-        refuses a regression with no centring (``_COLLINEAR``, a
+        refuses a regression with no centring (``COLLINEAR``, a
         covariate about 3 of its spreads from 0). Any centre gives the
         same posterior; nearer 0 the engines work as well in the
         parameters' own coordinates (in a study of 25 Dec 2026 the grid
@@ -1511,7 +1511,7 @@ class ProportionalIntensityTarget(RecurrenceTarget):
         10), and their results are left as they were."""
         if _pi_centring(self.baseline) is None or not self.Z_items.size:
             return None
-        if self._systems_collinearity() >= _COLLINEAR:
+        if self._systems_collinearity() >= COLLINEAR:
             return None
         out: npt.NDArray = np.mean(self.Z_items, axis=0)
         return out
@@ -1666,7 +1666,7 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 
     def collinearity(self, bound: Any) -> float | None:
         """The systems' design's collinearity (the regressions'
-        :func:`surpyval.bayes.regression._design_collinearity`) for a
+        :func:`surpyval.bayes.regression.design_collinearity`) for a
         baseline with no centring (Musa-Okumoto), which the normal
         approximation refuses below its limit; ``None`` (no check) for
         the others."""
@@ -2133,10 +2133,10 @@ def _pi_at_the_means(
     if mapping is None:
         raise error
     names = [target.names[j] for j in mapping[3]]
-    given = _named_by(priors) | {
+    given = named_by(priors) | {
         str(k) for k in (fit_options.get("fixed") or {})
     }
-    if given & set(names) or _holds_earlier_data(priors):
+    if given & set(names) or holds_earlier_data(priors):
         raise error
     center = np.mean(target.Z_items, axis=0)
     # (a DataFrame keeps its columns, which name the coefficients)

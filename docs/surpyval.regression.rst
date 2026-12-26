@@ -28,6 +28,7 @@ the data, and only the covariate effect is parameterised.
     regression/additive_hazards
     regression/aalen_additive
     regression/cox_aalen
+    regression/additive_band_scale
     regression/proportional_odds
     regression/buckley_james
     regression/rank_aft
