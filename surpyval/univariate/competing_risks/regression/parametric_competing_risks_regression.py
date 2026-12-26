@@ -79,6 +79,18 @@ from surpyval.univariate.competing_risks._assembly import (
     wald_cif_bound,
     warn_unsettled_incidence,
 )
+from surpyval.univariate.competing_risks._constant_rates import (
+    power_of as constant_power_of,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    refuse_no_maximum as refuse_constant_rates,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    regression_gap as constant_rate_regression_gap,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    rows_of as constant_rate_rows,
+)
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
     label_mask,
@@ -130,6 +142,7 @@ from surpyval.utils.no_maximum import (
     combined_held,
     combined_maximum,
     estimates_only,
+    reached,
     refused_in,
 )
 from surpyval.utils.rng import as_generator
@@ -141,6 +154,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -159,6 +173,7 @@ from surpyval.utils.wald_maximum import (
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
+from .._alone import ADVICE
 from ..parametric._bounds import (
     Refit,
     bca,
@@ -1734,9 +1749,10 @@ class ParametricCompetingRisksRegression(
     def maximum_gap(self) -> "float | None":
         """The most the log-likelihood can be below its maximum, where
         that is proven of every cause's fit (:attr:`maximum`
-        ``"verified"``); otherwise ``None``."""
+        ``"verified"``), or of their fit together; otherwise ``None``."""
         if self._joint is not None:
-            return None
+            # (one gap, which every cause's model carries)
+            return getattr(self._first(), "maximum_gap", None)
         return combined_gap(self._parts())
 
     @property
@@ -1981,9 +1997,28 @@ class ParametricCompetingRisksRegression(
         fitters = _cause_fitters(model, causes)
         inits = _cause_inits(init, causes)
         with collect_aliased() as aliased:
-            begun = joint.starts(causes, fitters, inits, x, Z, e, c, n, tl)
+            begun, doubts = joint.starts(
+                causes, fitters, inits, x, Z, e, c, n, tl
+            )
         warn_collected(aliased, "in the fit of each cause")
-        found = joint.fit(begun, x, Z, e, c, n, tl)
+        power = constant_power_of(
+            [cause.model.distribution for cause in begun]
+        )
+        rows = None
+        if power is not None:
+            rows = constant_rate_rows(causes, x, c, n, e, tl, power)
+            refuse_constant_rates(rows, begun, Z)
+        found = searched(
+            lambda: joint.fit(begun, x, Z, e, c, n, tl),
+            lambda fit: combined_maximum(
+                m.maximum for m in fit.models.values()
+            ),
+            doubts,
+            "ParametricCompetingRisksRegression.fit",
+            ADVICE,
+        )
+        if rows is not None:
+            cls._prove(found, rows, Z)
         out = cls()
         out.causes = causes
         out.models = found.models
@@ -1995,6 +2030,25 @@ class ParametricCompetingRisksRegression(
         }
         out._joint_likelihood = found.data
         return out
+
+    @staticmethod
+    def _prove(found: Any, rows: Any, Z: npt.NDArray) -> None:
+        """Give each cause's model of the joint fit ``found`` the
+        ``maximum_gap`` of the whole, where the fit is proven to be the
+        maximum: causes that all have a constant hazard
+        (``_constant_rates``), of the data ``rows``."""
+        if any(m.maximum != reached(True) for m in found.models.values()):
+            return
+        data = found.data
+        gap = constant_rate_regression_gap(
+            rows, data.causes, data.split(data.estimate), Z, found.neg_ll
+        )
+        if gap is not None:
+            for model in found.models.values():
+                model.maximum = reached(True, proven=True)
+                model.maximum_gap = gap
+                # (proven of these parameters, not of those it started from)
+                model._keep_proven(anew=True)
 
     @classmethod
     @takes_unit

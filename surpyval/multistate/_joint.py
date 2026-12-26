@@ -20,7 +20,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.no_maximum import reached, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    reached,
+    restored_gap,
+    restored_maximum,
+)
 
 # A negative log-likelihood the optimiser is given where the model is not
 # defined (a parameter overflowed on its way back from the search scale).
@@ -145,6 +150,9 @@ class JointFit:
     on_edge: bool = False
     #: The steps the search took; not saved.
     steps: int = 0
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (``maximum`` ``"verified"``).
+    gap: "float | None" = None
 
     def to_dict(self) -> dict:
         return {
@@ -152,7 +160,7 @@ class JointFit:
             "cov": np.asarray(self.cov, dtype=float).tolist(),
             "neg_ll": float(self.neg_ll),
             "k": int(self.k),
-            "maximum": self.maximum,
+            **maximum_entry(self.maximum, self.gap),
             **({"run_off": list(self.run_off)} if self.run_off else {}),
         }
 
@@ -165,6 +173,7 @@ class JointFit:
             neg_ll=float(d["neg_ll"]),
             k=int(d["k"]),
             maximum=restored_maximum(d),
+            gap=restored_gap(d),
             run_off=tuple(int(h) for h in d.get("run_off", ())),
         )
 
@@ -264,7 +273,7 @@ def with_apart(
     ``models`` each transition's, the others' own fits. Their likelihoods
     are factors of the whole, so the covariance between them is 0."""
     from surpyval.univariate.competing_risks._assembly import block_diagonal
-    from surpyval.utils.no_maximum import combined_maximum
+    from surpyval.utils.no_maximum import combined_gap, combined_maximum
 
     models = list(models)
     apart = [m for h, m in enumerate(models) if h not in together]
@@ -297,6 +306,7 @@ def with_apart(
         neg_ll=neg_ll,
         k=pack.k,
         maximum=combined_maximum(states),
+        gap=combined_gap(apart) if joint is None else None,
     )
 
 

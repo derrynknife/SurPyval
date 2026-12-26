@@ -43,6 +43,7 @@ from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
     refused_in,
     said_of_none,
@@ -50,6 +51,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -459,10 +461,24 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             lik = _interval.IntervalLikelihood(
                 data, clock, cls._row_hazard(Z, True), _lows(fitters)
             )
-            starts, together = cls._starting_fits(data, Z, fitters, clock, lik)
+            starts, together, doubts = cls._starting_fits(
+                data, Z, fitters, clock, lik
+            )
+            if together.size and not cls._regression:
+                from surpyval.multistate import _answers
+
+                _answers.refuse_lives(cls, data.tm, clock, fitters, None, data)
             if together.size:
-                joint = cls._fit_together(
-                    data, Z, fitters, lik, starts, together
+                joint = searched(
+                    lambda: cls._fit_together(
+                        data, Z, fitters, lik, starts, together
+                    ),
+                    lambda fit: fit.maximum,
+                    doubts,
+                    f"{cls.__name__}.fit",
+                    "Provide more such moves, at known times or in intervals "
+                    "at more than one age, or fit that transition an "
+                    "Exponential.",
                 )
             if together.size < len(starts):
                 joint = _joint.with_apart(joint, starts, together)
@@ -487,6 +503,10 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 joint = _ridge.flag_ridge(
                     joint, _ridge.spell_moves(data, rows, clock), neg_lls
                 )
+            # (the proofs are of our hazards: ``_row_hazard``)
+            ours = f"{cls.__module__}.".startswith("surpyval.")
+            if together.size and ours:
+                joint = cls._prove(joint, data, Z, together, lik)
             models = dict(zip(data.tm.transitions, joint.models))
         else:
             models = cls._fit_transitions(data, Z, fitters, clock)
@@ -503,12 +523,35 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         out._setup()
         return out
 
+    @staticmethod
+    def _prove(
+        joint: Any, data: SpellData, Z: Any, together: npt.NDArray, lik: Any
+    ) -> Any:
+        """The fit ``joint`` of every transition with the gap that it is
+        proven to be within, where the transitions fitted ``together`` are
+        proven (``_constant_rates.spells_gap``) and so is each of the
+        others, whose likelihoods are factors of their own."""
+        from surpyval.multistate import _constant_rates
+        from surpyval.utils.no_maximum import combined_gap
+
+        if data.tr is not None:
+            # (every transition is fitted together then)
+            gap = _constant_rates.truncated_gap(data, joint.models)
+            return _constant_rates.prove_joint(joint, gap)
+        gap = _constant_rates.spells_gap(data, Z, joint.models, together, lik)
+        apart = [m for h, m in enumerate(joint.models) if h not in together]
+        rest = combined_gap(apart) if apart else 0.0
+        if gap is None or rest is None:
+            return joint
+        return _constant_rates.prove_joint(joint, gap + rest)
+
     @classmethod
     def _starting_fits(
         cls, data: SpellData, Z: Any, fitters: list, clock: str, lik: Any
-    ) -> tuple[list, npt.NDArray]:
-        """Each transition's own fit, and which ones (positions) are to be
-        fitted together from there.
+    ) -> tuple[list, npt.NDArray, dict]:
+        """Each transition's own fit, which ones (positions) are to be fitted
+        together from there, and what the data lack for those of which it is
+        not known whether they have a best law (``utils.unsettled``).
 
         A transition whose likelihood is a factor of the whole
         (``lik.apart``) is fitted to it, intervals and all, and that is its
@@ -523,6 +566,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         apart = lik.apart() & (data.tr is None)
         pairs, names = data.tm.transitions, data.tm.transition_names()
         found: list = []
+        doubts: dict = {}
         models: dict = {}
         said: dict = {}
         unsure = []
@@ -539,7 +583,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         for h in others:
             with quiet_maximum_warnings(), collecting_warnings() as warned:
                 models[pairs[h]] = cls._starting_fit(
-                    data, Z, fitters, clock, lik, h, found
+                    data, Z, fitters, clock, lik, h, found, doubts
                 )
             for w in warned:
                 if not str(w.message).startswith(_ON_THE_EDGE):
@@ -567,7 +611,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                     message, w.category, w.filename, w.lineno
                 )
         cls._warn_found(found)
-        return starts, np.flatnonzero(~apart)
+        return starts, np.flatnonzero(~apart), doubts
 
     @classmethod
     def _starting_fit(
@@ -579,6 +623,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         lik: Any,
         h: int,
         found: list,
+        doubts: dict,
     ) -> Any:
         """The model from which the search for the ``h``-th transition's
         starts: its fit to the moves of unknown time put half way through
@@ -594,15 +639,14 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
 
         this = np.arange(data.tm.n_transitions) == h
         pair = data.tm.transitions[h]
-        refused = None
         for spread in (False, True):
             placed = placed_data(data, lik.succ, spread)
             try:
                 return cls._fit_transitions(
                     placed, Z, fitters, clock, this, found
                 )[pair]
-            except NoFiniteMaximumError as err:
-                refused = refused or err
+            except NoFiniteMaximumError:
+                pass
         rows = np.tile(np.flatnonzero(data.g == lik.frm[h]), 3)
         length = _durations(placed) if clock == "reset" else placed.x
         usual = float(np.median(length[rows]))
@@ -622,8 +666,15 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 rough, rows_of[rows], fitters, clock, this, found
             )[pair]
         except NoFiniteMaximumError:
-            assert refused is not None
-            raise refused from None
+            doubts[f"the transition {pair!r}"] = (
+                "its moves, put at the middle of their intervals, are at too "
+                "few distinct ages"
+            )
+        # (rows made up to start from: nothing to refuse the data by)
+        with fit_anyway():
+            return cls._fit_transitions(
+                rough, rows_of[rows], fitters, clock, this, found
+            )[pair]
 
     @classmethod
     def _fit_together(
@@ -1186,7 +1237,11 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         """What the transitions' fits reached, one of ``MAXIMUM_STATES``
         (``surpyval.utils.no_maximum``): the worst of their own
         ``maximum``, since the likelihood is maximised a transition at a
-        time."""
+        time. A fit to a panel (states seen only at visits) is one of all
+        transitions together, whose likelihood can have more than one peak:
+        of trial fits that ended ``"not proven"`` about 1 in 80 was below a
+        better answer, which ``maximum_check()`` finds by starting the
+        search from other values."""
         if self._joint is not None:
             return self._joint.maximum
         from surpyval.utils.no_maximum import combined_maximum
@@ -1201,7 +1256,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         that is proven of every transition's fit (:attr:`maximum`
         ``"verified"``); otherwise ``None``."""
         if self._joint is not None:
-            return None
+            return self._joint.gap
         from surpyval.utils.no_maximum import combined_gap
 
         return combined_gap(self._models())

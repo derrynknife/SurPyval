@@ -48,11 +48,20 @@ import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
+from surpyval.univariate.competing_risks._alone import (
+    lacks,
+    refusal,
+    seen_by,
+    spread_out,
+)
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
+from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
     reached,
     warn_unverified,
@@ -633,16 +642,22 @@ def start(
     n: npt.NDArray,
     e: npt.NDArray,
     t: npt.NDArray,
-) -> npt.NDArray:
+) -> tuple[npt.NDArray, dict[str, str]]:
     """Starting values: each cause fitted on its own, its own windows kept
     as they are, another cause's window right censored at its lower end
     (a left-censored row of another cause, which says only that the unit
     reached its entry, left out), as if the causes did not compete inside
-    the windows."""
+    the windows. A cause that alone has no best law is refused where it is
+    proven that the causes together have none either
+    (:mod:`~surpyval.univariate.competing_risks._alone`). Of any other such
+    cause the second value says what the data lack (:mod:`~surpyval.utils.
+    unsettled`)."""
     x = np.asarray(x, dtype=float)
     X = np.column_stack([x, x]) if x.ndim == 1 else x
     c = np.asarray(c)
     out = []
+    doubts = {}
+    why = refusal(dists, causes, x, c, n, e, t[:, 0])
     for k, dist in zip(causes, dists):
         mine = label_mask(e, k)
         c_k = np.where(mine & (c != 1), c, 1).astype(int)
@@ -651,9 +666,22 @@ def start(
         X_k[other & (c == 2), 1] = X_k[other & (c == 2), 0]
         # (one starting at the unit's entry says nothing either)
         keep = ~(other & ((c == -1) | (X[:, 0] <= t[:, 0])))
+        n_k, t_k = np.asarray(n)[keep], t[keep]
         with ignoring_warnings(), quiet_maximum_warnings():
-            model = dist.fit(
-                x=X_k[keep], c=c_k[keep], n=np.asarray(n)[keep], t=t[keep]
-            )
+            try:
+                model = dist.fit(x=X_k[keep], c=c_k[keep], n=n_k, t=t_k)
+            except NoFiniteMaximumError:
+                low = float(dist.support[0])
+                seen = seen_by(k, causes, low, x, c, n, e, t[:, 0])
+                if why:
+                    raise
+                doubts[f"cause {k!r}"] = lacks(seen)
+                own = c_k[keep] != 1
+                x_k, flags = spread_out(X_k[keep], c_k[keep], own, low)
+                with fit_anyway():
+                    model = dist.fit(x=x_k, c=flags, n=np.tile(n_k, 5))
         out.append(np.ravel(np.asarray(model.params, dtype=float)))
-    return np.concatenate(out)
+    # (each cause alone has a best law)
+    if why and refusal_wanted():
+        raise NoFiniteMaximumError(why)
+    return np.concatenate(out), doubts

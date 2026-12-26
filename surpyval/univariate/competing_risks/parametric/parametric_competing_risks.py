@@ -49,6 +49,11 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.univariate.competing_risks._alone import (
+    ADVICE,
+    at_a_limit,
+    gathered,
+)
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
     block_diagonal,
@@ -62,6 +67,18 @@ from surpyval.univariate.competing_risks._assembly import (
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    gap_of as constant_rate_gap,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    power_of as constant_power_of,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    refuse_no_maximum as refuse_constant_rates,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    rows_of as constant_rate_rows,
 )
 from surpyval.univariate.competing_risks._few_events import (
     event_counts,
@@ -113,12 +130,14 @@ from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
     combined_gap,
     combined_maximum,
+    reached,
     refused_in,
 )
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -2455,7 +2474,10 @@ class ParametricCompetingRisks(
     def maximum_gap(self) -> "float | None":
         """The most the log-likelihood can be below its maximum, where
         that is proven of every cause's fit (:attr:`maximum`
-        ``"verified"``); otherwise ``None``."""
+        ``"verified"``), or of their fit together; otherwise ``None``."""
+        if self._joint is not None:
+            # (one gap, which every cause's model carries)
+            return getattr(self.models[self.causes[0]], "maximum_gap", None)
         return combined_gap(self.models[k] for k in self.causes)
 
     def neg_ll(self) -> float:
@@ -2919,18 +2941,47 @@ class ParametricCompetingRisks(
         for one in dists:
             require_distribution(one, "ParametricCompetingRisks.fit")
         data = joint.prepare(causes, dists, x, c, n, e, t)
+        power, rows = constant_power_of(dists), None
+        if power is not None:
+            rows = constant_rate_rows(causes, x, c, n, e, t[:, 0], power)
+            refuse_constant_rates(rows)
+        doubts: dict = {}
         if init is None:
-            init = joint.start(causes, dists, x, c, n, e, t)
-        found = joint.fit(data, init)
+            init, doubts = joint.start(causes, dists, x, c, n, e, t)
+        begins = min(float(d.support[0]) for d in dists)
+        found = searched(
+            lambda: joint.fit(data, init),
+            lambda fit: (
+                "unverified"
+                if at_a_limit(x, c, n, e, t[:, 0], begins, fit.neg_ll)
+                or gathered(
+                    {
+                        k: d.from_params(p)
+                        for k, d, p in zip(causes, dists, fit.params)
+                    },
+                    causes,
+                    *(x, c, n, e, t[:, 0]),
+                )
+                else fit.maximum
+            ),
+            doubts,
+            "ParametricCompetingRisks.fit",
+            ADVICE,
+        )
+        fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
+        state, gap = found.maximum, None
+        if rows is not None and state == reached(True):
+            gap = constant_rate_gap(rows, fitted, found.neg_ll)
+            state = reached(True, proven=gap is not None)
         models = {}
         start = 0
-        for k, d, p in zip(causes, dists, found.params):
+        for k, model, p in zip(causes, fitted, found.params):
             stop = start + p.size
-            model = d.from_params(p)
             # The cause's parameters and its block of the joint covariance:
             # its Wald bounds hold; it has no data of its own.
             model.method = "MLE"
-            model.maximum = found.maximum
+            # (what the joint fit reached, the gap that of all the causes)
+            model.maximum, model.maximum_gap = state, gap
             if found.covariance is not None:
                 block = np.array(found.covariance[start:stop, start:stop])
                 model.hess_inv = block

@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 145
-     - 0
-     - 81
-     - 74
+     - 146
+     - 1
+     - 80
+     - 73
    * - How many peaks?
-     - 89
+     - 97
      - 0
      - 20
-     - 191
+     - 183
    * - Does a climb with halved steps reach it?
-     - 57
+     - 65
      - 0
      - 15
-     - 228
+     - 220
    * - Is the fit in hand it?
-     - 119
+     - 122
      - 0
-     - 102
-     - 79
+     - 101
+     - 77
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -2431,14 +2431,102 @@ Competing risks and multi-state
      - Open
      - At the fit, *argued* (where the fit of each part is, in the rows above)
      - ``utils/maximum_check.py``, :doc:`Parametric Estimation`
-   * - The same models
-     - With causes or transitions fitted together (interval or left censored)
+   * - ``ParametricCompetingRisks``
+     - Interval or left censored, every cause Exponential, or every one Rayleigh
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 1 </proofs/multistate>`
+     - Yes, *proven*: :doc:`Theorem 1 </proofs/multistate>`
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - ``utils/constant_rates_proof.py``, ``univariate/competing_risks/_constant_rates.py``
+   * - ``ParametricCompetingRisksRegression``
+     - Interval or left censored, every cause Exponential (or every one Rayleigh) with proportional hazards or accelerated life, the cause of every window known
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 3 </proofs/multistate>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/multistate>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - ``utils/constant_rates_proof.py``, ``univariate/competing_risks/_constant_rates.py``
+   * - ``ParametricCompetingRisks``
+     - Interval or left censored, two causes or more, a cause with a shape of its own
+     - Likelihood
+     - Enough, *written, not read*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
+     - Open
+     - Open
+     - On request: two causes, every cause known, no late entry (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - ``univariate/competing_risks/_alone.py``, ``univariate/competing_risks/_shape_ratio_proof.py``
+   * - ``ParametricCompetingRisksRegression``
+     - Interval or left censored, any other
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - On request: two causes, every cause known, no late entry, covariates that act linearly (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - ``univariate/competing_risks/_shape_ratio_proof.py``
+   * - ``ParametricMultiState``
+     - Moves known only to lie between two times, constant hazards
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 17 </proofs/multistate>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 17 </proofs/multistate>`
+     - No, *proven*: :doc:`Theorem 17 </proofs/multistate>`
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 17 </proofs/multistate>` (up to three states tied by such moves)
+     - ``multistate/_unknown_times_proof.py``
+   * - ``ParametricMultiState``
+     - Units seen only because they reached a state in time, constant hazards, one way there
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 18 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 18 </proofs/multistate>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 18 </proofs/multistate>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (a best hazard that is not 0)
+     - ``multistate/_truncated_times_proof.py``
+   * - ``ParametricMultiState``, ``ParametricMultiStateRegression``
+     - The same, with shapes, covariates or several ways
      - Likelihood
      - Open
      - Open
      - Open
      - Open
      -
+   * - ``PanelMultiState``
+     - Every move into a state that is never left
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 1 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
+     - Yes, *proven*: :doc:`Theorem 1 </proofs/multistate>`
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - ``multistate/_constant_rates.py``, ``utils/constant_rates_proof.py``
+   * - ``PanelMultiState``
+     - No state that can be come back to
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 14 </proofs/multistate>`
+     - No, *proven*: :doc:`Theorem 14 </proofs/multistate>`
+     - At the fit; on request: healthy, ill and dead, *proven*: :doc:`Theorem 6 </proofs/multistate>`, :doc:`Theorem 15 </proofs/multistate>`, :doc:`Theorem 16 </proofs/multistate>` (where the rates give the shares of the moves seen)
+     - ``multistate/_constant_rates.py``, ``multistate/_illness_proof.py``
+   * - ``PanelMultiState``
+     - Two states, each left for the other, visits at equal gaps
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 9 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 9 </proofs/multistate>`
+     - Yes, *proven*: :doc:`Theorem 9 </proofs/multistate>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/multistate>`
+     - ``multistate/_constant_rates.py``
+   * - ``PanelMultiState``
+     - Two states, each left for the other, visits at any gaps
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
+     - No limit, *proven*: :doc:`Theorem 11 </proofs/multistate>`
+     - No, *proven*: :doc:`Theorem 11 </proofs/multistate>`
+     - On request: most data; the cover can give up, *proven*: :doc:`Theorem 12 </proofs/multistate>`
+     - ``multistate/_two_way_proof.py``
+   * - ``PanelMultiStateRegression``
+     - Every move into a state that is never left, no move seen across a change of the rates
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 3 </proofs/multistate>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/multistate>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - ``multistate/_constant_rates.py``, ``utils/constant_rates_proof.py``
    * - ``CompetingRisksProportionalHazards``, ``FineGray``, with strata, late entry and weights
      - Any that they take
      - Partial likelihood
@@ -2479,12 +2567,20 @@ Competing risks and multi-state
      - Open
      - Open
      -
-   * - Panel multi-state models
-     - Any that they take
+   * - ``PanelMultiState``, ``PanelMultiStateRegression``, ``ParametricPanelMultiState``, ``ParametricPanelMultiStateRegression``
+     - Any other: states with a way back, covariates and moves out of a state that is moved into, a distribution for each move
      - Likelihood
      - Open
+     - More than one, the most not known, *proven*: :doc:`Theorem 11 </proofs/multistate>`, :doc:`Theorem 14 </proofs/multistate>`
+     - No, *proven*: :doc:`Theorem 11 </proofs/multistate>`
      - Open
+     - ``multistate/_constant_rates.py``
+   * - ``PanelMultiState``, ``PanelMultiStateRegression``
+     - States that can be recorded wrongly: two states that can be exchanged have every peak twice
+     - Likelihood
      - Open
+     - More than one, the most not known, *proven*: :doc:`Theorem 24 </proofs/multistate>`
+     - No, *proven*: :doc:`Theorem 24 </proofs/multistate>`
      - Open
      -
 
@@ -2495,6 +2591,63 @@ Competing risks and multi-state
   - *Exactly when:* (*argued*) What the fit of each cause or transition needs by itself, in the rows above, where the units that left another way count as still running.
   - *Just enough:* ``sp.ParametricCompetingRisks.fit([4, 5, 6, 7], ["a", "a", "b", "b"], dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricCompetingRisks.fit([4, 5, 7], ["a", "a", "b"], dist=sp.Weibull)``
+
+- **ParametricCompetingRisks** (Interval or left censored, every cause Exponential, or every one Rayleigh)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/multistate>`) Some unit is known to have run for some time without a failure: one found working before it failed, one that failed at a known age, or one still running.
+  - *Just enough:* ``sp.ParametricCompetingRisks.fit([[0, 1], [0, 2], [1, 1]], ["a", "b", None], c=[2, 2, 1], dist=sp.Exponential)``
+  - *Just short:* ``sp.ParametricCompetingRisks.fit([[0, 1], [0, 2]], ["a", "b"], c=[2, 2], dist=sp.Exponential)``
+
+- **ParametricCompetingRisksRegression** (Interval or left censored, every cause Exponential (or every one Rayleigh) with proportional hazards or accelerated life, the cause of every window known)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/multistate>`) No way to move the coefficients of all causes at once so that no unit becomes less likely and one becomes more so. For a covariate that marks two groups: in each group a failure from each cause, and in each group a unit known to have run for some time.
+  - *Just enough:* ``sp.ParametricCompetingRisksRegression.fit([[1, 2], [2, 3], [1, 2], [2, 3]], [[0], [0], [1], [1]], ["a", "b", "a", "b"], c=[2, 2, 2, 2], model=sp.ExponentialPH)``
+  - *Just short:* ``sp.ParametricCompetingRisksRegression.fit([[1, 2], [2, 3], [1, 2], [2, 3]], [[0], [0], [1], [1]], ["a", "b", "a", "a"], c=[2, 2, 2, 2], model=sp.ExponentialPH)``
+
+- **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
+
+  - *Enough:* (*written, not read*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units.
+  - *There is none where:* (*argued*) Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window; or, of two causes, all the failures of one were in the last window, which no unit is known to have outlived
+  - *Just enough:* ``sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["a", "b", "a", "b", "b", "a", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)``
+  - *Just short:* ``sp.ParametricCompetingRisks.fit([[1, 2], [3, 4], [5, 6]], ["a", "a", "b"], c=[2, 2, 2], dist=sp.Weibull)``
+
+- **ParametricMultiState** (Moves known only to lie between two times, constant hazards)
+
+  - *Enough:* (*proven*: :doc:`Theorem 17 </proofs/multistate>`) In every state that is left, some unit is known to have spent some time.
+
+- **ParametricMultiState** (Units seen only because they reached a state in time, constant hazards, one way there)
+
+  - *Enough:* (*proven*: :doc:`Theorem 18 </proofs/multistate>`) Every move was made by one unit more than those that had to make it to be seen.
+
+- **PanelMultiState** (Every move into a state that is never left)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/multistate>`) In every state that a unit was seen to leave, some unit was seen to stay from one visit to the next, or left it at a known time.
+  - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 2, 0, 1], ["a", "a", "a", "d", "a", "w"], [0, 0, 1, 1, 2, 2], transitions=[("a", "d"), ("a", "w")])``
+  - *Just short:* ``sp.PanelMultiState.fit([0, 2, 0, 1], ["a", "d", "a", "w"], [0, 0, 1, 1], transitions=[("a", "d"), ("a", "w")])``
+
+- **PanelMultiState** (No state that can be come back to)
+
+  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`) Every state that is left was seen at some visit that is not its unit's first.
+  - *There is none where:* (*argued*) No visit but a unit's first saw a state that is left only for final states, and a unit must have left it
+  - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "b", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
+  - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "d", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
+
+- **PanelMultiState** (Two states, each left for the other, visits at equal gaps)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 9 </proofs/multistate>`) The share of the units found in the other state at the next visit, from the one state and from the other, add to less than 1.
+  - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "b", "a", "a", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
+  - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "b", "a", "b", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
+
+- **PanelMultiState** (Two states, each left for the other, visits at any gaps)
+
+  - *Enough:* (*proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`) After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved.
+  - *There is none where:* (*argued*) Every visit after a unit's first saw the same state, and a unit moved
+  - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 2], ["a", "b", "a", "a", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
+  - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 2], ["a", "b", "b", "b"], [0, 0, 1, 1], transitions=[("a", "b"), ("b", "a")])``
+
+- **PanelMultiStateRegression** (Every move into a state that is never left, no move seen across a change of the rates)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`) No way to move the coefficients so that no unit becomes less likely and one becomes more so. For a covariate that marks two groups: in each group every move seen, and a unit seen to stay.
 
 - **CompetingRisksProportionalHazards, FineGray, with strata, late entry and weights** (Any that they take)
 

@@ -407,7 +407,9 @@ def refit(model: Any, counts: npt.NDArray, drawn: npt.NDArray) -> Refit:
     if getattr(model, "_panel", None) is not None:
         raw = getattr(model, "_raw_panel", None)
         pdata = model._panel if raw is None else raw
-        fitted = model._refit_panel(panel_resample(pdata, drawn))
+        # (from one start, and at its limit where it has no maximum)
+        with estimates_only():
+            fitted = model._refit_panel(panel_resample(pdata, drawn))
         return Refit(at_limit(fitted), fitted.maximum)
 
     data = model._data
