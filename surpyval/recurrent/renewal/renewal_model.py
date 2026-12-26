@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 from scipy.optimize import minimize
-from scipy.stats import chi2
+from scipy.stats import chi2, norm
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
@@ -297,6 +297,64 @@ def _repair_conclusion(
 _QF_HAZARD_LIMIT = 20.0
 
 _MACHINE_EPS = float(np.finfo(float).eps)
+#: The values at which :meth:`RenewalModel._far_repairs` holds a restoration
+#: parameter without an upper end.
+_FAR_REPAIRS = (
+    *(0.3, 1.0, 3.0, 10.0, 30.0, 1e2, 1e3, 1e4),
+    *(1e7, 1e12, 1e20, 1e35, 1e60, 1e100, 1e170, 1e300),
+)
+
+
+def _furthest_along(
+    far: list, ends: np.ndarray, ended: bool, at_q: Any
+) -> Any:
+    """The most of ``ends``, an end at each ``(q, neg_ll, params)`` of
+    ``far``; between them, by ``at_q(q, params)``, which searches at a
+    ``q``; and beyond the last where they ``ended`` as far out as can be
+    calculated."""
+    if not np.isfinite(ends).any():
+        return np.fmax.reduce(ends)
+    j = int(np.nanargmax(ends))
+    if j == ends.size - 1:
+        if ended and far[j][0] > 1e4 and np.isfinite(ends[j - 1]):
+            # (it comes to the limit as 1 / log(q))
+            near, last = (1.0 / np.log(far[i][0]) for i in (j - 1, j))
+            step = (ends[j] - ends[j - 1]) * last / (near - last)
+            return ends[j] + max(0.0, step)
+        return ends[j]
+    if j == 0 or not np.isfinite(ends[j - 1 : j + 2]).all():
+        return ends[j]
+    points = list(far[j - 1 : j + 2])
+    x = np.log([q for q, *_ in points])
+    y = np.array(ends[j - 1 : j + 2])
+    for _ in range(6):
+        t = _vertex(x, y)
+        point, value = at_q(float(np.exp(t)), points[1][2])
+        if not np.isfinite(value):
+            break
+        gain = value - y[1]
+        i = 1 if t < x[1] else 2
+        x, y = np.insert(x, i, t), np.insert(y, i, value)
+        points.insert(i, point)
+        top = min(max(int(np.argmax(y)), 1), 2)
+        x, y = x[top - 1 : top + 2], y[top - 1 : top + 2]
+        points = points[top - 1 : top + 2]
+        if abs(gain) < 1e-5 * max(abs(y[1]), 1e-300):
+            break
+    return np.max(y)
+
+
+def _vertex(x: np.ndarray, y: np.ndarray) -> float:
+    """Where the parabola through three points, the middle one the highest,
+    has its top, no nearer to an outer one than a tenth of the way."""
+    u, v = x - x[1], y - y[1]
+    c = (v[2] / u[2] - v[0] / u[0]) / (u[2] - u[0])
+    top = -(v[0] / u[0] - c * u[0]) / (2.0 * c) if c < 0 else 0.0
+    if abs(top) < 0.05 * (u[2] - u[0]):
+        # (beside the middle one: a step into the wider half instead)
+        top = 0.2 * (u[2] if u[2] > -u[0] else u[0])
+    return float(x[1] + np.clip(top, 0.9 * u[0], 0.9 * u[2]))
+
 
 #: A Newton step that moves the point by less than this fraction of itself
 #: ends the search: the error left after it is about its square.
@@ -2986,7 +3044,8 @@ class RenewalModel(
           bound then: ``nan``, with a warning.
         - ``"lr"``: the extremes of the chance over the parameters that the
           likelihood-ratio test does not reject (Meeker and Escobar 1998,
-          section 8.3).
+          section 8.3). A ``q`` that the data do not bound from above
+          (Kijima's or the G1 process's) is taken to its limit.
         - ``"bootstrap"`` and ``"bca"`` (several units) and
           ``"parametric_bootstrap"``: as for :meth:`param_cb`. The refits'
           parameters are read at the histories given.
@@ -3126,7 +3185,8 @@ class RenewalModel(
             # stops where the intensity falls to 0, however late that is)
             late = float(np.max(states.now)) * 4.0 ** np.arange(-9, 100)
             grown = model._next_failure_hazard(states, late)
-            most = np.nanmax(grown, axis=1, keepdims=True)
+            # (nan where the parameters are past what can be calculated)
+            most = np.fmax.reduce(grown, axis=1, keepdims=True)
             return 1.0 + most / np.log1p(-probs[None, :])
 
         return self._next_failure_bounds(
@@ -3227,23 +3287,160 @@ class RenewalModel(
                 names=asked.names,
             )
 
-        out = function_bounds(
+        every = np.arange(units * flat.size)
+        labels = [f"unit {u} at {v}" for u in range(units) for v in names]
+
+        def bounds(source: Any, level: float, side: str, at: Any) -> Any:
+            # (of the values at the positions ``at``)
+            value, gone = read(ahead_of), None if past is None else read(past)
+            return function_bounds(
+                source,
+                lambda params, k: value(params, at[k]),
+                at.size,
+                scale.of(at),
+                method,
+                level,
+                side,
+                n_boot,
+                random_state,
+                [labels[k] for k in at],
+                (
+                    None
+                    if gone is None
+                    else lambda params, k: gone(params, at[k])
+                ),
+            )
+
+        out = bounds(
             Source(self.params, self.covariance, region, resampled),
-            read(ahead_of),
-            units * flat.size,
-            scale,
-            method,
             alpha_ci,
             bound,
-            n_boot,
-            random_state,
-            [f"unit {u} at {v}" for u in range(units) for v in names],
-            None if past is None else read(past),
+            every,
         )
+        if method == "lr":
+
+            def reached(params: np.ndarray) -> bool:
+                # (a state past the largest number predicts nothing)
+                states = self.with_params(params)._units_after(
+                    histories, covariates
+                )
+                return bool(np.isfinite([states.age, states.scale]).all())
+
+            out = self._with_far_ends(out, bounds, reached, alpha_ci, bound)
         last = out.shape[1:]
         if values.ndim == 0:
             return out.reshape((units,) + last)
         return out.reshape((units, flat.size) + last)
+
+    def _with_far_ends(
+        self,
+        out: np.ndarray,
+        bounds: Any,
+        reached: Any,
+        alpha_ci: float,
+        bound: str,
+    ) -> np.ndarray:
+        """The likelihood-ratio ends ``out`` of a function, with those far
+        out along a restoration parameter that the data hardly bound.
+
+        A ``q`` without an upper end has a limit: with Kijima's repairs a
+        constant rate before a unit's first failure and others after it, as
+        the lifetime's shape goes to 1. Its likelihood is finite, but it is
+        come to as ``1 / log(q)``, too slowly for a search, and an end can
+        lie anywhere on the way. So the ends are found again with ``q`` held
+        at values further and further out, at what each leaves of the
+        critical value, and about the furthest of them by the tops of
+        parabolas in ``log(q)``. Where that is the last value the end is
+        carried on to the limit."""
+        from surpyval._function_bounds import Source
+        from surpyval._likelihood_ratio.search import critical_value
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+
+        critical, fit = critical_value(alpha_ci, bound), self._neg_ll_at_fit()
+        held = {0} | set(np.flatnonzero(~self._estimated()).tolist())
+
+        def ends(q: float, neg_ll: float, at: Any, side: str, k: Any) -> Any:
+            """The ends of the values ``k`` on one ``side`` at ``q``, the
+            other parameters' best there ``at``."""
+            left = critical - 2.0 * (neg_ll - fit)
+            if not left > 0.0:
+                return np.full(k.size, np.nan)
+            region = LikelihoodRegion(
+                lambda theta: float(self._neg_ll(theta)),
+                np.r_[q, at],
+                list(self.parameter_names),
+                self._parameter_bounds(),
+                held,
+                None,
+            )
+            source = Source(np.r_[q, at], self.covariance, lambda: region)
+            return np.asarray(bounds(source, norm.sf(left**0.5), side, k))
+
+        far, ended = [], True
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            for q, neg_ll, params in self._far_repairs():
+                at = np.nan_to_num(params)
+                if critical <= 2.0 * (neg_ll - fit):
+                    ended = False
+                    break
+                if not reached(np.r_[q, at]):
+                    break
+                far.append((q, neg_ll, at))
+            # (of the values past 1e4 the last two, for the limit)
+            if far and far[-1][0] > 1e4:
+                far = [v for v in far[:-2] if v[0] <= 1e4] + far[-2:]
+            if len(far) < 3:
+                return out
+            wide = out.reshape(len(out), -1).copy()
+            sides = ("lower", "upper") if bound == "two-sided" else (bound,)
+            every = np.arange(len(out))
+            for column, side in enumerate(sides):
+                sign = -1.0 if side == "lower" else 1.0
+                found = sign * np.array([ends(*v, side, every) for v in far])
+                for k in range(len(out)):
+
+                    def at_q(q: float, near: Any, k: int = k) -> tuple:
+                        neg_ll, at = self._restricted_maximum(q, [near])
+                        at = np.nan_to_num(at)
+                        one = ends(q, neg_ll, at, side, np.array([k]))
+                        return (q, neg_ll, at), sign * float(one[0])
+
+                    most = _furthest_along(far, found[:, k], ended, at_q)
+                    wide[k, column] = sign * np.fmax(
+                        sign * wide[k, column], most
+                    )
+        return wide.reshape(out.shape)
+
+    def _far_repairs(self) -> list:
+        """``(q, neg_ll, params)`` of the fits with the restoration
+        parameter held ever further out, to where the likelihood can be
+        had, each searched from the one before; none where its range has an
+        upper end. Kept on the model by its parameters."""
+        if self._restoration_bounds[1] is not None:
+            return []
+        point = np.asarray(self._mle, dtype=float).tobytes()
+        kept = self.__dict__.get("_far_repairs_kept")
+        if kept is not None and kept[0] == point:
+            return kept[1]
+        fit = self._neg_ll_at_fit()
+        out: list = []
+        start = self._mle_values()[1:]
+        for q in _FAR_REPAIRS:
+            if q <= 2.0 * abs(self.restoration):
+                continue
+            neg_ll, params = self._restricted_maximum(q, [start])
+            # (further off than any level asked for)
+            if not np.isfinite(neg_ll) or neg_ll - fit > 50.0:
+                break
+            out.append((q, neg_ll, params))
+            start = np.nan_to_num(params)
+        self.__dict__["_far_repairs_kept"] = (point, out)
+        return out
+
+    def _neg_ll_at_fit(self) -> float:
+        return float(self._neg_ll(self._mle_values()))
 
     def _simulation(self) -> Any:
         """The parametric bootstrap's draw: the items' histories simulated
@@ -3339,6 +3536,7 @@ class RenewalModel(
         which are rebuilt when needed."""
         state = dict(vars(self))
         state.pop("_lr_region_kept", None)
+        state.pop("_far_repairs_kept", None)
         return state
 
     def _profile_ll(self, value: float) -> float:
