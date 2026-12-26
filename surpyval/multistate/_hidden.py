@@ -546,11 +546,12 @@ class Hidden:
                 o = self.pairs[k][1]
                 E[r, o] = rest * w[a] / denom
                 dE[where[a], r, r] = -rest * w[a] * s / denom**2
+                # (its distance from 1 as the sum of the others: where it is
+                # 1 but for them, 1 - p has none of their digits)
+                left = s + float(np.sum(np.delete(w, a)))
                 for b in range(len(free)):
-                    dE[where[b], r, o] = rest * (
-                        (w[a] / denom if a == b else 0.0)
-                        - w[a] * w[b] / denom**2
-                    )
+                    by = left if a == b else -w[b]
+                    dE[where[b], r, o] = rest * w[a] * by / denom**2
         return E, dE
 
     def _by_state(self, eta_e: npt.NDArray, V: npt.NDArray) -> Any:
@@ -624,7 +625,8 @@ class Hidden:
         dpi = np.zeros((self.n_pi, K))
         for j in range(self.n_pi):
             d = -p * p[j + 1]
-            d[j + 1] += p[j + 1]
+            # (as in emission)
+            d[j + 1] = p[j + 1] * np.sum(np.delete(p, j + 1))
             dpi[j, f] = d
         return pi, dpi
 
