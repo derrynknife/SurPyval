@@ -81,13 +81,21 @@ def powers(dims: list, turned: tuple = ()) -> npt.NDArray:
     apart = start - end
     k = np.sum(seen, axis=0)
     # What is said of a series holds well inside it at what they share, or
-    # ends there exactly: the same number, and the margins' own
+    # ends there exactly: the same number, and the margins' own. Each end by
+    # itself is equal or clear of it (one only just past what they share may
+    # in truth fall short of it, and then the row cannot be there)
     room = np.ones(k.shape, dtype=bool)
     exact = apart == 0.0
     for low, high, s, whole in zip(lows, highs, seen, own):
         inside = (start - low > _APART) & (high - start > _APART)
         room &= s | inside
-        exact &= inside | (whole & (s | (high - low > _APART)))
+        clear = [
+            (gap == 0.0) | (gap > _APART)
+            for gap in (start - low, high - start)
+        ]
+        exact &= inside | (
+            whole & (s | (clear[0] & clear[1] & (high - low > _APART)))
+        )
     out = np.full(k.shape, np.nan)
     out[apart > _APART] = -np.inf
     out[(k == 0) & (apart < -_APART)] = 0.0
