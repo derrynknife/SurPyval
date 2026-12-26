@@ -365,9 +365,9 @@ censored, in ranges and truncated ones, with any weights. The knots, stages, str
    * - multi-state models with states that lead round
      - visits
      - there can be **infinitely many** (Theorem 4)
-   * - either of these, with states that can be recorded wrongly
+   * - states that can be recorded wrongly
      - visits
-     - as without
+     - one number, with real eigenvalues only; for states that lead round **not known**
 
 *Where a Gamma, a Beta or a family built on them is on its second line with exact failures too:* wherever the model uses the
 chance of surviving, or of failing by an age, for those as well. That is so of proportional hazards and odds, a known hazard ratio,
@@ -415,4 +415,5 @@ term :math:`\min(n, r) \, \alpha` and the section were seen quoted; the rest, an
 *What rests on them.* Theorem 1 rests on (K1), and with Theorem 2 on (K2) to (K4); Theorem 3 on (K1) and (K5). Theorem 4 rests on none of
 them. Nothing else on this page rests on (K6). Two theorems on other pages do: Theorem 27 on recurrent events with a
 frailty, whose number is (K6) with two variables, and Theorem 3 on copulas, which uses it with one variable and without the
-number. A remark on ``MusaOkumoto`` on the page on growth models does too.
+number. So do the remarks on
+``MusaOkumoto`` and ``InflectionS`` on the page on growth models.
