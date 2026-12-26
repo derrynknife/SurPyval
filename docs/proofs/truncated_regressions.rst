@@ -755,7 +755,7 @@ in its window. For :math:`\beta > 0`, :math:`c_i` is lowest at :math:`t_i = -x_i
 :math:`x_i' \kappa < 0` and :math:`s_i = r_i`, which is Theorem 6 (b).
 
 So :math:`\ell` has a highest value on the closed half-space, at one point only, by the strict concavity. (On the edge itself it is strictly concave in :math:`\mu` as well.) If every law at the edge adds :math:`-\infty`, that point is inside. If not, the laws at the edge have a best one, by the same argument, and :math:`\ell` has a slope there, 0
-along the edge. (Under the normal law with a window open above, :math:`\ell` does not go on past the edge. But near its best point there :math:`\mu > 0` for each such row, so all means of :math:`v^m e^{-\mu v}` are finite, and the slope inwards exists and is linear in the direction.) A concave function that has at a point of the edge a slope of 0 along it and not above 0 inwards is highest there, so no point inside is as high, by strictness. If the slope inwards is above 0, points inside are higher than every one of the edge.
+along the edge. (Under the normal law with a window open on one side, :math:`\ell` does not go on past the edge. But near its best point there :math:`\mu > 0` for each row whose window is open above and :math:`\mu < 0` for each whose is open below, so all means of :math:`v^m e^{-\mu v}` are finite, and the slope inwards exists and is linear in the direction.) A concave function that has at a point of the edge a slope of 0 along it and not above 0 inwards is highest there, so no point inside is as high, by strictness. If the slope inwards is above 0, points inside are higher than every one of the edge.
 
 For an Exponential :math:`\ell` is concave in :math:`k` on the whole space, and :math:`\beta = 0`. :math:`\blacksquare`
 
