@@ -21,6 +21,12 @@ theorem says what it should: its statement and the definitions in it.
 - `SurpyvalProofs/Strip.lean`: a point higher than all of two lines, and between them, gives a peak between them
   (`Concave2.exists_peak`), for a function that is analytic and strictly concave in the second number with a highest value in it.
 - `SurpyvalProofs/Between.lean`: the same for the log-likelihood of a Weibull on any data (`exists_peak_between`).
+- `SurpyvalProofs/OneCurve.lean`, `peaks_of_curve`: **the peaks of a Weibull are those of one curve.** Take the highest
+  log-likelihood that each shape can have, over all scales. That is a curve in the shape alone. For any data that make sense and say
+  something, with any censoring and any windows, the peaks of the likelihood in scale and shape are one to one with the peaks of
+  that curve, each at its shape. So a search along the shape alone misses no peak and finds none that is not there. The curve
+  is looked at where a best scale exists. A peak of it need not be the best answer: the likelihood can be higher still towards
+  an edge, where it is not reached.
 - `SurpyvalProofs/ManyPeaks.lean`, `many_peaks`: Theorem 8 of `counting_peaks.rst` for the Weibull. For every `K` there are data,
   whole numbers of units found failed and units still running, on which the likelihood has at least `K` peaks: `K` different
   points, each higher than every other point near it.
