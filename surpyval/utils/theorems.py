@@ -22,7 +22,7 @@ _READ = {
     ),
     "proofs/additive_weibull": "1-10; Lemma 1",
     "proofs/copulas": "1-15; Lemma 1-9",
-    "proofs/counting_peaks": "1-15, 10a; Lemma 1",
+    "proofs/counting_peaks": "1-15, 10a, 10b; Lemma 1",
     "proofs/counts": "1-15, 5a, 15a, 15b, 15c; Lemma 1-5",
     "proofs/degradation_joint": "1-21; Lemma 1-7",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
@@ -38,6 +38,9 @@ _READ = {
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
     "proofs/offsets_mixtures": "1, 3-15, 17, 18",
     "proofs/other_measures": "1-26; Lemma A, B, C",
+    "proofs/ph_one_curve": (
+        "1-10, 2a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"
+    ),
     "proofs/recurrent_frailty": "1-18; Lemma 1-8",
     "proofs/regressions": "1-16; Lemma 3-7",
     "proofs/repair": "1-18; Lemma 1-6",

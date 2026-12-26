@@ -1152,6 +1152,25 @@ just_short = ["sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], 
 
 [[row]]
 section = "Parametric regression"
+models = "``LogNormalPH``, ``PH(LogLogistic)``"
+data = "Any"
+measure = "likelihood"
+exists = "not known"
+exists_on = "data shown to have none are refused"
+peaks = "more than one"
+peaks_on = "with the baseline's ``sigma`` or ``beta`` held (``fixed``), on failures alone"
+proven = "no"
+where = ["univariate/regression/_no_maximum.py"]
+cases = ["LogNormalPH"]
+examples = ["sp.PH(sp.LogLogistic).fit(X, Z=Z)"]
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+
+[row.proofs]
+peaks = ["proofs/ph_one_curve: Theorem 10"]
+
+[[row]]
+section = "Parametric regression"
 models = "The other proportional hazards, accelerated failure time and proportional odds models"
 data = "Any"
 measure = "likelihood"
@@ -1160,7 +1179,6 @@ exists_on = "data shown to have none are refused"
 proven = "no"
 where = ["univariate/regression/_no_maximum.py"]
 cases = [
-    "LogNormalPH",
     "GammaPH",
     "NormalPH",
     "LogisticPH",
@@ -1176,7 +1194,7 @@ cases = [
     "PO[DiscreteWeibull]",
 ]
 none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
-just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+just_short = ["sp.GammaPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"

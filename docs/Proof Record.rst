@@ -37,10 +37,10 @@ The models of the conformance suite, on the data that each is registered with. T
      - 144
      - 137
    * - How many peaks?
-     - 15
+     - 16
      - 0
      - 0
-     - 281
+     - 280
    * - Does a climb with halved steps reach it?
      - 11
      - 0
@@ -717,6 +717,14 @@ Parametric regression
      - Open
      - At the fit, *argued* (where the fitted spline rises everywhere; on the hazard scale with ``df=1`` also failures and right censored rows with left truncation)
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``LogNormalPH``, ``PH(LogLogistic)``
+     - Any
+     - Likelihood
+     - None on some data, *argued*
+     - More than one, the most not known, with the baseline's ``sigma`` or ``beta`` held (``fixed``), on failures alone, *proven*: :doc:`Theorem 10 </proofs/ph_one_curve>`
+     - Open
+     - Open
+     - ``univariate/regression/_no_maximum.py``
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
      - Likelihood
@@ -864,10 +872,15 @@ Parametric regression
   - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], [1]], c=[0, 0, 0, 0, 1])``
 
-- **The other proportional hazards, accelerated failure time and proportional odds models** (Any)
+- **LogNormalPH, PH(LogLogistic)** (Any)
 
   - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
+
+- **The other proportional hazards, accelerated failure time and proportional odds models** (Any)
+
+  - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
+  - *Just short:* ``sp.GammaPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
 
 - **The other parametric additive hazards models** (Any)
 
