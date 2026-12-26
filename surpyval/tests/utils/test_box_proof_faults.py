@@ -10,6 +10,7 @@ import pytest
 
 from surpyval.utils import box_proof as bp
 from surpyval.utils import enclosures as en
+from surpyval.utils import enclosures_special as es
 from surpyval.utils.enclosures import Iv, Jet
 
 mp = pytest.importorskip("mpmath")
@@ -258,3 +259,167 @@ def test_the_corners_of_the_incomplete_beta_function():
             tail = mp.mpf(b[i]) * mp.log1p(-mp.mpf(x[i]))
             exact = mp.log(-mp.expm1(tail))
             assert out.lo[i] <= exact <= out.hi[i]
+
+
+# -- found on writing the proof out -------------------------------------------
+
+
+def test_sums_next_to_the_smallest_numbers():
+    """Where half a unit in the last place is a few times the smallest
+    number there is, in exact arithmetic."""
+    rng = np.random.default_rng(42)
+    least = 5e-324
+    a = 2.0 ** rng.integers(-1022, -960, 4000) * rng.integers(1, 3, 4000)
+    a = a + least * rng.integers(0, 9, 4000)
+    b = least * 2.0 ** rng.integers(0, 60, 4000) * rng.choice([-1, 1], 4000)
+    for found, sign in ((Iv(a) + Iv(b), 1), (Iv(a) - Iv(b), -1)):
+        for i in range(a.size):
+            exact = Fraction(a[i]) + sign * Fraction(b[i])
+            assert Fraction(float(found.lo[i])) <= exact
+            assert exact <= Fraction(float(found.hi[i]))
+    nothing = Iv(a) - Iv(a)
+    assert np.all(nothing.holds(0.0))
+
+
+def test_no_slope_next_to_a_jump():
+    """0 times minus infinity, 0 to the power 0 and 1 / 0."""
+    zero = np.array([0.0])
+    one = np.array([1.0])
+    w = Jet(Iv(zero, one), {0: Iv(1.0)})
+    v = Jet(Iv(zero, one), {1: Iv(1.0)})
+    for out in (
+        w * en.log(v),
+        en.power(w, v),
+        (1.0 + en.exp((w + v).inverse())).inverse(),
+    ):
+        for i in (0, 1):
+            assert out.g[i].lo[0] == -np.inf and out.g[i].hi[0] == np.inf
+
+
+def test_a_box_with_an_unbounded_slope_is_not_left_out():
+    """Its slope keeps its sign, and yet it is halved, or cut to a face."""
+
+    def terms(p):  # rises in p[0] everywhere, as fast as one likes at 0
+        return en.power(p[0], 0.5) + p[0] - p[1].square()
+
+    search = bp._Search(
+        terms, np.zeros(2), np.ones(2) * 4, 9.0, 9.0, 9.0, True, 1
+    )
+    search.level = search.aim = search.high = -1e9
+    search.high = np.inf
+    lo, hi = np.array([[0.0, 0.0]]), np.array([[1.0, 1.0]])
+    assert search.step(lo.copy(), hi.copy())[0].shape[0] == 2
+    # Away from 0 the same slope is bounded, and that settles it
+    lo, hi = np.array([[1.0, 0.0]]), np.array([[2.0, 1.0]])
+    assert search.step(lo.copy(), hi.copy())[0].shape[0] == 0
+
+
+def test_one_over_0_is_infinity_from_either_side():
+    for ends in ((-1.0, 0.0), (0.0, 1.0), (0.0, 0.0), (-1.0, 1.0)):
+        assert Iv(*ends).inverse().hi == np.inf
+
+
+def test_a_parameter_held_where_there_is_no_ceiling():
+    """The slope off the edge is below 0, and yet there is no maximum on it:
+    the log-likelihood has no upper end over any box there."""
+
+    def terms(p):
+        return -en.log(p[1]) - p[0].square()
+
+    here = [0.0, 0.0]
+    assert bp.local_maximum(terms, here, lower=[-np.inf, 0.0]) is None
+
+
+@pytest.mark.parametrize("at", [1e-150, 1e-162, 1e-170, 1e-300])
+def test_a_slope_whose_square_is_lost(at):
+    """The peak is at 0; the square of the slope at 1e-170 is less than any
+    double, and the peak was said to be at the fit exactly."""
+    found = bp.local_maximum(lambda p: -p[0].square(), [at])
+    assert found is not None and at <= found.within[0] < 1e-148
+
+
+def test_a_shape_next_to_0_is_not_a_false_proof():
+    """The sums of the gamma series overflow there, and an infinite sum was
+    taken as a lower end: the slope was "at most -1.8e308", and the fit
+    proven, 4 lower than the other end of the region."""
+
+    def terms(p):
+        s = p[0] * 1e155
+        return es.log_gammainc(p[0], Iv(2.0)) + 10.0 * s * (s - 0.6)
+
+    lo, hi = [1e-200], [1e-155]
+    found = bp.prove_maximum(terms, lo, lo, hi, -np.inf)
+    assert found.status != "proven"
+    there = bp.evaluate(terms, np.array([hi]), np.array([hi])).value
+    assert there.lo[0] > 3.9
+
+
+def _series(first, ratio):
+    total = term = first
+    k = 0
+    while term > total * 1e-300 * 1e-300:
+        term = term * ratio(k)
+        total, k = total + term, k + 1
+    return total
+
+
+@pytest.mark.parametrize("small", [1e-300, 1e-160, 1e-154, 1e-120, 1e-103])
+@pytest.mark.parametrize("name", ["P", "Q", "I", "J"])
+def test_the_special_functions_next_to_a_shape_of_0(name, small):
+    mp = pytest.importorskip("mpmath")
+
+    def lower(a):
+        total = _series(1 / a, lambda n: 2 / (a + n + 1))
+        return a * mp.log(2) - 2 + mp.log(total) - mp.loggamma(a)
+
+    def beta(a, b):
+        total = _series(mp.mpf(1), lambda k: (a + b + k) / 2 / (a + 1 + k))
+        logs = (a + b) * mp.log(0.5) + mp.log(total) - mp.log(a)
+        return logs + mp.loggamma(a + b) - mp.loggamma(a) - mp.loggamma(b)
+
+    mine, exact = {
+        "P": (lambda a: es.log_gammainc(a, Iv(2.0)), lower),
+        "Q": (
+            lambda a: es.log_gammaincc(a, Iv(2.0)),
+            lambda a: mp.log1p(-mp.exp(lower(a))),
+        ),
+        "I": (
+            lambda a: es.log_betainc(a, Iv(0.7), Iv(0.5)),
+            lambda a: beta(a, mp.mpf(0.7)),
+        ),
+        "J": (
+            lambda a: es.log_betainc(Iv(0.7), a, Iv(0.5)),
+            lambda a: beta(mp.mpf(0.7), a),
+        ),
+    }[name]
+    at = np.array([[small]])
+    out = bp.evaluate(lambda p: mine(p[0]), at, at, 2)
+    with mp.workdps(900):
+        a = mp.mpf(small)
+        h = a * mp.mpf(10) ** -100
+        up, middle, down = exact(a + h), exact(a), exact(a - h)
+        for found, true in (
+            (out.value, middle),
+            (out.slope[0], (up - down) / (2 * h)),
+            (out.bend[0, 0], (up - 2 * middle + down) / h**2),
+        ):
+            lo, hi = float(found.lo[0]), float(found.hi[0])
+            assert lo <= hi
+            # (what the differences leave out is about 1e-198 of it)
+            assert mp.mpf(lo) <= true <= mp.mpf(hi)
+
+
+def test_no_peak_where_the_likelihood_is_minus_infinity():
+    ends = {"lower": [-np.inf, 0.0], "upper": [np.inf, 0.0]}
+    found = bp.local_maximum(
+        lambda p: en.log(p[1]) - p[0].square(), [0.0, 0.0], **ends
+    )
+    assert found is None
+
+
+def test_a_curvature_whose_scale_is_lost():
+    """``r_i r_j`` underflows, and the second derivative is next to the
+    largest number."""
+    bend = Iv(np.full((1, 1, 1), 1.7e308))
+    m = bp._curved(bend, np.array([[1.4e-162]]))
+    assert Fraction(float(m[0])) >= Fraction(1.7e308) * Fraction(1.4e-162) ** 2
