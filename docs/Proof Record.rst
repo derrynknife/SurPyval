@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 165
+     - 169
      - 1
-     - 80
-     - 54
+     - 81
+     - 49
    * - How many peaks?
-     - 101
+     - 105
      - 0
      - 20
-     - 179
+     - 175
    * - Does a climb with halved steps reach it?
      - 67
      - 0
      - 15
      - 218
    * - Is the fit in hand it?
-     - 127
+     - 133
      - 0
-     - 100
-     - 73
+     - 102
+     - 65
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -2954,48 +2954,200 @@ Other measures
      - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - In the code and the guide
-   * - Every family with ``how="MPS"``
-     - Any that it takes
+   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how="MPS"``
+     - Failures at two different ages or more, and any censored units, with no window
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
+     - One, *proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`
+     - ``univariate/parametric/fitters/spacings_proof.py``
+   * - BirnbaumSaunders, with ``how="MPS"``
+     - Failures alone, or with censored units, with no window
+     - MPS
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (Where there is a best answer)
+     - ``univariate/parametric/fitters/spacings_proof.py``
+   * - Exponential, Rayleigh, with ``how="MPS"``
+     - Any with no window
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 8 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 8 </proofs/other_measures>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 8 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`
+     - ``univariate/parametric/fitters/spacings_proof.py``
+   * - Exponential, Rayleigh, with ``how="MPS"`` and an offset
+     - Failures at two different ages or more, and any running units
+     - MPS
+     - Enough, *proven*: :doc:`Theorem 10 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 10 </proofs/other_measures>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`
+     - ``univariate/parametric/fitters/spacings_proof.py``
+   * - Uniform, with ``how="MPS"``
+     - Failures alone
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 9 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 9 </proofs/other_measures>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/other_measures>`
+     - ``univariate/parametric/fitters/spacings_proof.py``
+   * - Gamma, Gompertz, with ``how="MPS"``
+     - Failures at two different ages or more, and any censored units, with no window
+     - MPS
+     - Enough, *argued*
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/fitters/spacings_proof.py``
+   * - Weibull, LogNormal, LogLogistic, with ``how="MPS"`` and an offset
+     - Three different ages or more, with no window
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 13 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (On request, where there is a best answer (``maximum_check()``, about a second))
+     - ``univariate/parametric/fitters/offset_spacings.py``
+   * - The other fits with ``how="MPS"``
+     - Other families, windows and options
      - MPS
      - Open
      - Open
      - Open
      - Open
      -
-   * - Every family with ``how="MSE"``
+   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how="MSE"``
+     - The first age is that of a failure, and there are failures at two different ages or more
+     - MSE
+     - Enough, *proven*: :doc:`Theorem 16 </proofs/other_measures>`
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 18 </proofs/other_measures>` (up to 500 plotted ages as it is fitted; more on request)
+     - ``univariate/parametric/fitters/squares_proof.py``
+   * - Exponential, Rayleigh, with ``how="MSE"``
      - Any that it takes
+     - MSE
+     - Exact condition, *proven*: :doc:`Theorem 26 </proofs/other_measures>`
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 18 </proofs/other_measures>`, :doc:`Theorem 26 </proofs/other_measures>`
+     - ``univariate/parametric/fitters/squares_proof.py``
+   * - Gamma, with ``how="MSE"``
+     - The first age is that of a failure, and there are failures at two different ages or more
+     - MSE
+     - Enough, *proven*: :doc:`Theorem 17 </proofs/other_measures>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/fitters/squares_proof.py``
+   * - The other fits with ``how="MSE"``
+     - Other families, an offset, and a fixed parameter
      - MSE
      - Open
      - Open
      - Open
      - Open
      -
-   * - Every family with ``how="MOM"``
+   * - Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with ``how="MOM"``
      - Failures
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/fitters/moments_proof.py``
+   * - BirnbaumSaunders, with ``how="MOM"``
+     - Failures
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued* (Where the moments have a member)
+     - ``univariate/parametric/fitters/moments_proof.py``
+   * - Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
+     - Failures
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued* (Where the moments have a member)
+     - ``univariate/parametric/fitters/moments_proof.py``
+   * - The other fits with ``how="MOM"``
+     - Other families, and a fixed parameter
      - MOM
      - Open
      - Open
      - Open
      - Open
      -
-   * - Every family with ``how="MPP"``
+   * - Every family with ``how="MPP"``, without an offset
      - Any that it takes
      - MPP
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 1 </proofs/other_measures>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 1 </proofs/other_measures>`
+     - ``univariate/parametric/fitters/plot_proof.py``
+   * - Weibull, LogNormal, LogLogistic, with ``how="MPP"`` and an offset
+     - Any that it takes
+     - MPP
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/other_measures>`
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/other_measures>` (where there is a best offset, but for a plot whose best is past the age of a unit found failed earlier)
+     - ``univariate/parametric/fitters/plot_proof.py``
+   * - ``AdditiveHazards``
+     - Any that it takes, without a penalty
+     - Estimating equations
+     - Exact condition, *proven*: :doc:`Theorem 19 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 19 </proofs/other_measures>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 19 </proofs/other_measures>`
+     - ``univariate/regression/_measure_proof.py``
+   * - ``AalenAdditive``
+     - Any that it takes, without a penalty
+     - Estimating equations
+     - Exact condition, *argued*
      - Open
      - Open
+     - At the fit, *argued*
+     - ``univariate/regression/_measure_proof.py``
+   * - ``RankAFT`` with Gehan weights
+     - Any that it takes
+     - Estimating equations
+     - Exact condition, *proven*: :doc:`Theorem 20 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 20 </proofs/other_measures>`
      - Open
-     - Open
-     -
-   * - ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``
-     - Any that they take
+     - At the fit, *proven*: :doc:`Theorem 21 </proofs/other_measures>`
+     - ``univariate/regression/_measure_proof.py``, ``univariate/regression/rank_aft/rank_aft.py``
+   * - ``QuantileRegression``
+     - Any that it takes
      - Estimating equations
      - Open
      - Open
      - Open
+     - At the fit, *proven*: :doc:`Theorem 23 </proofs/other_measures>` (at each level that the fit has, given the levels below it)
+     - ``univariate/regression/_measure_proof.py``
+   * - ``BuckleyJames``
+     - Any that it takes
+     - Estimating equations
      - Open
-     -
-   * - ``BuckleyJames``, ``RankAFT``, ``QuantileRegression``
-     - Any that they take
+     - Open
+     - Open
+     - At the fit, *argued* (where the fit is at a root, which it says. The equations can have none, or several; no condition on the data is known)
+     - ``univariate/regression/_measure_proof.py``
+   * - ``CoxAalen``
+     - With no additive covariates, or ones that only name groups
+     - Estimating equations
+     - Exact condition, *argued*
+     - One, *proven*: :doc:`Theorem 22 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued*
+     - ``univariate/regression/_measure_proof.py``, ``univariate/regression/cox_aalen/cox_aalen.py``
+   * - ``CoxAalen``, and ``RankAFT`` with log-rank weights
+     - Other additive covariates; any that it takes
      - Estimating equations
      - Open
      - Open
@@ -3045,17 +3197,125 @@ Other measures
 
 *What the data need for a best answer to exist*
 
-- **Every family with how="MPS"** (Any that it takes)
+- **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MPS"** (Failures at two different ages or more, and any censored units, with no window)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) Failures at two different ages. Or failures at one age alone, with a unit found failed before that age or still running after it. Where that is a single failure, or there is no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both): the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)
+  - *Just enough:* ``sp.Weibull.fit([4, 5], how="MPS")``
+  - *Just short:* ``sp.Weibull.fit([4, 5], c=[0, -1], how="MPS")``
+
+- **BirnbaumSaunders, with how="MPS"** (Failures alone, or with censored units, with no window)
+
+  - *Exactly when:* (*argued*) No single age can explain every row, and the measure rises from both of the laws that the family tends to: one with half of the units never failing, and one with half failing at once. The slope from each is worked out from the data.
+  - *Just enough:* ``sp.BirnbaumSaunders.fit([4, 5], how="MPS")``
+  - *Just short:* ``sp.BirnbaumSaunders.fit([4, 5], c=[0, -1], how="MPS")``
+
+- **Exponential, Rayleigh, with how="MPS"** (Any with no window)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 8 </proofs/other_measures>`) Some unit is known to have failed, and some to have lasted past age 0. One exact failure does both.
+  - *Just enough:* ``sp.Exponential.fit([4], how="MPS")``
+  - *Just short:* ``sp.Exponential.fit([4, 5], c=[1, 1], how="MPS")``
+
+- **Exponential, Rayleigh, with how="MPS" and an offset** (Failures at two different ages or more, and any running units)
+
+  - *Enough:* (*proven*: :doc:`Theorem 10 </proofs/other_measures>`) Failures at two different ages.
+  - *Just enough:* ``sp.Exponential.fit([4, 5], how="MPS", offset=True)``
+
+- **Uniform, with how="MPS"** (Failures alone)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 9 </proofs/other_measures>`) Failures at two different ages.
+  - *Just enough:* ``sp.Uniform.fit([4, 5], how="MPS")``
+  - *Just short:* ``sp.Uniform.fit([4, 4], how="MPS")``
+
+- **Gamma, Gompertz, with how="MPS"** (Failures at two different ages or more, and any censored units, with no window)
+
+  - *Enough:* (*argued*) Failures at two different ages.
+  - *Just enough:* ``sp.Gamma.fit([4, 5], how="MPS")``
+
+- **Weibull, LogNormal, LogLogistic, with how="MPS" and an offset** (Three different ages or more, with no window)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`) The first failure is not tied, or a unit was found failed before it; and some member spaces the data better than the best law that the family tends to as the offset falls without bound (a Gumbel, Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law.
+  - *Just enough:* ``sp.Weibull.fit([10, 11, 13, 17, 27.5, 48], how="MPS", offset=True)``
+  - *Just short:* ``sp.Weibull.fit([4, 4, 7, 9, 12, 15], how="MPS", offset=True)``
+
+- **The other fits with how="MPS"** (Other families, windows and options)
 
   - *Still refused by a count:* all
 
-- **Every family with how="MSE"** (Any that it takes)
+- **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
+
+  - *Enough:* (*proven*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's.
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, taken as their logs for the LogNormal, LogLogistic and Weibull. There is a best answer for every GumbelLEV; and where the step from the first age with a chance above 0 to the next is less than 1.414 times (Normal, LogNormal) or twice (Logistic, LogLogistic) the step up to it from the age before. Otherwise the fit is compared with the law that has all of its mass at that failure.
+  - *Just enough:* ``sp.Weibull.fit([4, 5], how="MSE")``
+  - *Just short:* ``sp.Weibull.fit([4, 5], c=[-1, 1], how="MSE")``
+
+- **Exponential, Rayleigh, with how="MSE"** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 26 </proofs/other_measures>`) Some unit is known to have failed.
+  - *Just enough:* ``sp.Exponential.fit([4], how="MSE")``
+  - *Just short:* ``sp.Exponential.fit([4, 5], c=[1, 1], how="MSE")``
+
+- **Gamma, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
+
+  - *Enough:* (*proven*: :doc:`Theorem 17 </proofs/other_measures>`) As for the Weibull.
+  - *Just enough:* ``sp.Gamma.fit([4, 5], how="MSE")``
+
+- **The other fits with how="MSE"** (Other families, an offset, and a fixed parameter)
 
   - *Still refused by a count:* all
 
-- **Every family with how="MOM"** (Failures)
+- **Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with how="MOM"** (Failures)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/other_measures>`) Two different ages; one for the Exponential and the Rayleigh.
+  - *Just enough:* ``sp.Weibull.fit([4, 5], how="MOM")``
+  - *Just short:* ``sp.Weibull.fit([4, 4], how="MOM")``
+
+- **BirnbaumSaunders, with how="MOM"** (Failures)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/other_measures>`) The variance of the ages is above 0 and less than 5 times the square of their mean.
+  - *Just enough:* ``sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 70], how="MOM")``
+  - *Just short:* ``sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 1, 1, 1000], how="MOM")``
+
+- **Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure.
+  - *Just enough:* ``sp.Gamma.fit([10, 11, 13, 17, 27.5, 48], how="MOM", offset=True)``
+  - *Just short:* ``sp.Gamma.fit([10, 14, 16, 17, 17.5, 18], how="MOM", offset=True)``
+
+- **The other fits with how="MOM"** (Other families, and a fixed parameter)
 
   - *Still refused by a count:* all
+
+- **Every family with how="MPP", without an offset** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/other_measures>`) Two of the plotted failures are at different ages; one age for the Exponential and the Rayleigh, whose line passes through 0.
+  - *Just enough:* ``sp.Weibull.fit([4, 5], how="MPP")``
+  - *Just short:* ``sp.Weibull.fit([4, 4], how="MPP")``
+
+- **Weibull, LogNormal, LogLogistic, with how="MPP" and an offset** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/other_measures>`) Failures at three different ages, and an offset whose plot is straighter than that of the ages themselves (the paper of a Gumbel, Normal or Logistic), as it is where that one bends downwards.
+  - *Just enough:* ``sp.LogNormal.fit([10, 11, 13, 17, 27.5, 48], how="MPP", offset=True)``
+  - *Just short:* ``sp.Weibull.fit([10, 14, 16, 17, 17.5, 18], how="MPP", offset=True)``
+
+- **AdditiveHazards** (Any that it takes, without a penalty)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 19 </proofs/other_measures>`) At least one event. The root is the only one for the covariates that vary, beyond a combination of the others, among the units at risk; a coefficient of any other is not estimated.
+
+- **AalenAdditive** (Any that it takes, without a penalty)
+
+  - *Exactly when:* (*argued*) At least one event. The root is the only one for the covariates that vary, beyond a combination of the others, among the units at risk; a coefficient of any other is not estimated.
+
+- **RankAFT with Gehan weights** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 20 </proofs/other_measures>`) No covariate, and no combination of them, has its lowest value among all the units at every failure, with some unit above it: as it has where nothing failed in one of two groups. The fit refuses such data.
+  - *Just enough:* ``sp.RankAFT.fit([1, 2, 3, 4], [[0], [1], [0], [1]], c=[0, 0, 0, 1])``
+  - *Just short:* ``sp.RankAFT.fit([1, 2, 3, 4], [[0], [1], [0], [1]], c=[0, 1, 0, 1])``
+
+- **CoxAalen** (With no additive covariates, or ones that only name groups)
+
+  - *Exactly when:* (*argued*) No multiplicative covariate, or combination of them, has at every failure the highest value among the units at risk in its group, and a higher one than some unit at one. The fit refuses such data.
+  - *Just enough:* ``sp.CoxAalen.fit([1, 2, 3, 4], [[1], [0], [1], [0]], additive=[])``
+  - *Just short:* ``sp.CoxAalen.fit([1, 2, 3, 4], [[1], [1], [0], [0]], additive=[], c=[0, 0, 1, 1])``
 
 - **GoelOkumoto, YamadaDelayedS, RayleighDefects, MusaOkumoto, InflectionS, CrowAMSAA, Duane and CoxLewis with how="MSE"** (Any that they take)
 

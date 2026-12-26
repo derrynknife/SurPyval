@@ -409,7 +409,7 @@ def test_parts_and_their_measures(plugged):
     fit = ParametricCompetingRisks.fit
     spacings = fit(x, e, dist=sp.Weibull, how="MPS")
     answer = spacings.maximum_check()
-    assert (answer.status, answer.measure) == ("not known", "MPS")
+    assert (answer.status, answer.measure) == ("proven", "MPS")
     plugged(True, measures=("MPS",))
     assert spacings.maximum_exists is True
     mixed = fit(x, e, dist=sp.Weibull)
