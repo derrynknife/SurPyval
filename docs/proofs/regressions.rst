@@ -175,6 +175,58 @@ logarithms. So :math:`\ell` has a highest point on :math:`b \ge 0`, and one on
 :math:`b > 0`, and that value is approached and not reached.
 :math:`\blacksquare`
 
+**Corollary 1.** (Units in groups.) *Let every row be a unit found failed or one still running, and let the
+covariates say only to which of some groups a unit belongs. Let group* :math:`g` *have the weight* :math:`F_g` *found
+failed, at the mean* :math:`\bar u_g` *of* :math:`y`, *and* :math:`R_g` *still running, at the mean*
+:math:`\bar v_g`, *and* :math:`N_g = F_g + R_g`. *There is a single highest point if and only if*
+
+1. *every group has units of both kinds;*
+2. *in some group a unit was found failed at an earlier age than another was still running;*
+3. :math:`S = \sum_g N_g \, \varphi(w_g) \, (\bar u_g - \bar v_g) > 0`, *where* :math:`\Phi(w_g) = F_g / N_g`.
+
+*Proof.* Each group has a constant of its own, so a direction is an :math:`s \ge 0` and one number :math:`d_g` for each group, with
+:math:`D_i(t) = s t + d_g`. With :math:`s = 0` it is a way out if :math:`d_g \ge 0` where some unit was found failed and
+:math:`d_g \le 0` where some was running, not all 0: there is one exactly if 1 fails. With :math:`s > 0` it is one if the time
+:math:`-d_g / s` is, in every group, not before the latest age at which a unit was running and not after the earliest at which one
+was found failed: given 1, there is one exactly if 2 fails. The flat laws give group :math:`g` a chance :math:`\Phi(w_g)` of its
+own, and the best is :math:`F_g / N_g`. So :math:`F_g \varphi(w_g) / \Phi(w_g) = R_g \varphi(w_g) / (1 - \Phi(w_g)) = N_g
+\varphi(w_g)`, and :math:`S` of Theorem 3 is the sum in 3. :math:`\blacksquare`
+
+(For the Weibull :math:`N_g \varphi(w_g) = R_g \log(N_g / R_g)`, and for the odds :math:`F_g R_g / N_g`.)
+
+**None of the three conditions of Theorem 3 can go, and no comparison of all units at once can stand for the last.** Two groups A
+and B show it, by Corollary 1, for each law on the log of the age. The numbers are ages, and "x 10" stands for ten units.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 27 27 46
+
+   * - A
+     - B
+     - What there is
+   * - failed by 5; running at 3
+     - failed by 9; running at 8
+     - No best answer. Only 2 fails: the ages 4 in A and 8.5 in B explain every row. Yet :math:`S > 0`, as in each group the one
+       found failed was older.
+   * - failed by 2 and 5; running at 3
+     - running at 4
+     - No best answer. Only 1 fails: nobody in B was found failed.
+   * - failed by 2; running at 3
+     - failed by 2; running at 3
+     - No best answer. Only 3 fails: in each group the one found failed was younger.
+   * - failed by 2 and 4; running at 3 (x 10)
+     - failed by 20 (x 5) and 40 (x 5); running at 30
+     - No best answer: :math:`2 \cdot 4 < 3^2` and :math:`20 \cdot 40 < 30^2`, so both terms of :math:`S` are below 0. *But over all units
+       those found failed have the higher mean log age,* 2.96 to 1.31.
+   * - failed by 2 and 5; running at 3
+     - failed by 20 and 50; running at 30 (x 10)
+     - One best answer: :math:`2 \cdot 5 > 3^2` and :math:`20 \cdot 50 > 30^2`, and 2 failed before 3. *But over all units those found failed
+       have the lower mean log age,* 2.30 to 3.19.
+
+*Units looked at at an age that the covariates give.* Where all units of each group are looked at at one age of the group's own, or
+the (log) age is any other mix of the covariates, that age explains every row. So there is never a single best answer, however many units there are: the age
+and the covariates cannot be told apart.
+
 **Theorem 4.** (Convergence.) *Where Theorem 1 gives a highest point, a climb gets
 to it from any start with* :math:`b > 0`; *where Theorem 3 does, from any start
 above* :math:`\ell(0, a_0, \gamma_0)`. *So does one in the model's own
