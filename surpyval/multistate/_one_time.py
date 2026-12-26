@@ -150,13 +150,12 @@ def one_time(data: SpellData, lik: Any, fitters: list, together: Any) -> list:
     for h in together:
         dist, _ = _baseline(fitters[h])
         times = _times(data, lik, h, just_after=False)
-        # (a doubt, and no claim: of a user's own law as of ours behind it)
-        dist = ours_behind(dist)
         if dist is None or times is None:
             continue
         if (
             dist._point_mass_region(times, False, False) is not None
-            or dist._abutting_limit(times, False) is not None
+            or is_own(dist)
+            and dist._abutting_limit(times, False) is not None
         ):
             found.append(int(h))
     return found

@@ -15,6 +15,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric._maximum_exists import limit_to_beat
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.accelerated_life.power import Power_
@@ -992,49 +993,70 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert ("proven" in repr(model.maximum_check())) <= ours
 
 
-OF_OURS = "With SurPyval's {} the likelihood has no maximum on this data: "
-
-#: Data on which SurPyval's law has no maximum, by each of the checks that
-#: say so, and a fit that finds nothing wrong
-NONE_WITH_OURS = {
-    "times that meet": (
-        "Normal",
-        {"x": [[1, 5], [5, 8], [2, 5]], "tl": [0, 1, 1]},
-        "every observation's interval ends at 5",
-    ),
-    "ages in step": (
-        "Beta",
-        {"x": [0.2, 0.1, 0.4], "c": [-1, 1, 1]},
-        "every observation only says that a unit had failed by an age",
-    ),
-    "at its own limit": (
-        "Uniform",
-        {"x": [1, 2, 3], "tr": [1, 5, 5]},
-        "a failure at the end of its own window",
-    ),
-}
+def _own(name):
+    law = type(getattr(sp, name))
+    return type("Mine", (law,), {"__module__": "mine"})(name)
 
 
-@pytest.mark.filterwarnings("ignore:All-NaN slice")
-@pytest.mark.parametrize("which", NONE_WITH_OURS)
-def test_a_users_own_law_is_told_what_is_proven_of_ours(which):
-    """The proof is not about theirs, so the fit is made; but not in
-    silence."""
-    name, data, reason = NONE_WITH_OURS[which]
-    law = _users(getattr(sp, name))
-    law.name = "Mine"
-    with pytest.warns(UserWarning) as said:
-        model = law.fit(**data)
-    texts = [str(w.message) for w in said]
-    (text,) = [t for t in texts if t.startswith(OF_OURS.format(name))]
-    assert text.removeprefix(OF_OURS.format(name)).startswith(reason)
-    assert "Whether Mine, a distribution of your own, has one" in text
-    assert model.maximum == "not proven" and model.maximum_exists is None
+@pytest.mark.parametrize("tl", [None, [0, 1, 1]])
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Logistic"])
+def test_a_law_of_the_users_own_that_stops_at_the_spike_is_told(name, tl):
+    """The ranges only touch at 5, and the search ran up to that limit."""
+    ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2], "tl": tl}
+    with pytest.warns(UserWarning, match="intervals that abut there"):
+        model = _own(name).fit(**ranges)
+    assert model.maximum == "no finite maximum"
+
+
+def test_a_law_of_the_users_own_that_cannot_gather_is_not_told_that_it_does():
+    ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2]}
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        Halved("Weibull").fit(**ranges)
+    assert not any("abut" in str(one.message) for one in said)
+
+
+def test_a_law_of_the_users_own_that_stops_at_a_limit_of_ours_is_told():
+    """Ages in step with the chance of failure: a Beta tends to a constant
+    chance. One of another shape does not come near it, and is not told."""
+    data = {"x": [0.2, 0.1, 0.4], "c": [-1, 1, 1]}
+    with pytest.warns(UserWarning, match="stopped level with it") as said:
+        model = _own("Beta").fit(**data)
+    assert "SurPyval's Beta tends to the same chance" in str(said[0].message)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
     # (a refit whose caller reads the label says nothing)
     with warnings.catch_warnings(), quiet_maximum_warnings():
         warnings.simplefilter("error")
-        warnings.filterwarnings("ignore", "All-NaN slice")
-        law.fit(**data)
+        assert _own("Beta").fit(**data).maximum == "no finite maximum"
+
+    fitted = _own("Beta")
+    surv = sp.SurpyvalData(**data)
+    limit = limit_to_beat(sp.Beta, surv).log_likelihood
+    options = (False, False, False, None, 1.0)
+    for ll, level in ((limit, True), (limit - 0.01, False), (0.0, False)):
+        results = {"_neg_ll": -ll, "params": [1.0, 1.0]}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            told = fitted._warn_as_of_ours(surv, results, *options)
+        assert told is level
+
+
+@pytest.mark.filterwarnings("ignore:All-NaN slice")
+def test_a_law_of_the_users_own_is_told_why_ours_rises_without_end():
+    """That limit has no value to be held to, and the proof is not about
+    theirs."""
+    law = _own("Uniform")
+    law.name = "Mine"
+    with pytest.warns(UserWarning) as said:
+        model = law.fit([1, 2, 3], tr=[1, 5, 5])
+    (text,) = [str(w.message) for w in said if "SurPyval's" in str(w.message)]
+    assert text.startswith(
+        "With SurPyval's Uniform the likelihood has no maximum on this data: "
+        "a failure at the end of its own window"
+    )
+    assert "Whether Mine, a distribution of your own, has one" in text
+    assert model.maximum == "not proven" and model.maximum_exists is None
 
 
 def test_a_users_own_law_that_warns_itself_says_so_once():
