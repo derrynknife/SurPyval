@@ -781,7 +781,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `cb` on `sf`, `ff` and `Hf` of a truncated PH, PO or log-time AFT regression is taken from the level at that time in `regression/_linear_region.py`; an end the searches had right stays theirs. | proposed | The region is straight there; the shared search is unchanged. | done |
 | Times share what was seen of the region, but a short cut counts only where it agrees with the search or shows no end. | proposed | A bound is the same whatever else was asked. | withdrawn: the short cut is taken out (26 Dec 2026) |
 | `hf` and `df` keep the searches' bound and warn where a value 0.1% past it is in the region. A lower bound under 1e-9 of the estimate is taken as 0, with no warning. | proposed | The level alone does not give them; a point beyond a gap proves nothing. | done |
-| Ordinary fits taking longer is accepted: for `sf` two to seven times, and ten to twenty for a `LogNormalPH` or `LogisticPH` (timed against 0.35 on 26 Dec 2026; up to twice was said before). | delegated (the coordinating session) | The bounds were wrong in silence. | done |
+| Ordinary fits taking longer is accepted: for `sf` up to seven times, for `hf` and `df` up to about twenty, and ten to fifty for a `LogNormalPH` or `LogisticPH` (timed against 0.35 on 26 Dec 2026; up to twice was said before). | delegated (the coordinating session) | The bounds were wrong in silence. | done |
 
 ### Early failures among units that all entered late (25 Dec 2026)
 
