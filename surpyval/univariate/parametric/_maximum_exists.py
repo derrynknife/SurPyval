@@ -2080,6 +2080,39 @@ def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
     return position is not None and list(fixed or {}) == [position]
 
 
+def _covered_windows(
+    dist: Any, surv_data: SurpyvalData, name: str
+) -> _Reader | None:
+    """:func:`covered`, of a plain fit of a NegativeBinomial or a
+    BetaGeometric (``name``) to counts seen through windows."""
+    from . import _beta_geometric_windows, _negative_binomial_windows
+    from ._fit_inputs import too_few_distinct
+    from .fitters._truncated_maximum import windows_prove_none
+
+    windows: Any = _negative_binomial_windows
+    reader: Any = _windowed_counts
+    if name == "BetaGeometric_":
+        windows, reader = _beta_geometric_windows, _windowed_trials
+    level = windows_prove_none(dist, surv_data)
+    if level is not None and level.level:
+        # (units all looked at once: many answers are equally good, a law
+        # at an edge among them, and they are refused with that)
+        return None
+    if windows.gathers(surv_data):
+        return partial(reader, surv_data)
+    rows = windows.windowed(surv_data)
+    if rows is None:
+        # (counts too long to be looked at)
+        return None
+    if too_few_distinct(surv_data, dist.k) is not None:
+        # (the count refuses them, unless there is a member above every
+        # edge found)
+        best = max(edge.log_likelihood for edge in windows.edges(rows))
+        if windows.member_above(surv_data, best) is None:
+            return None
+    return partial(reader, surv_data)
+
+
 def covered(
     dist: Any,
     surv_data: SurpyvalData,
@@ -2109,32 +2142,7 @@ def covered(
         and hr == 1
         and (np.any(tl > low) or np.any(np.isfinite(tr)))
     ):
-        from . import _beta_geometric_windows, _negative_binomial_windows
-        from ._fit_inputs import too_few_distinct
-        from .fitters._truncated_maximum import windows_prove_none
-
-        windows: Any = _negative_binomial_windows
-        reader: Any = _windowed_counts
-        if name == "BetaGeometric_":
-            windows, reader = _beta_geometric_windows, _windowed_trials
-        level = windows_prove_none(dist, surv_data)
-        if level is not None and level.level:
-            # (units all looked at once: many answers are equally good, a law
-            # at an edge among them, and they are refused with that)
-            return None
-        if windows.gathers(surv_data):
-            return partial(reader, surv_data)
-        rows = windows.windowed(surv_data)
-        if rows is None:
-            # (counts too long to be looked at)
-            return None
-        if too_few_distinct(surv_data, dist.k) is not None:
-            # (the count refuses them, unless there is a member above every
-            # edge found)
-            best = max(edge.log_likelihood for edge in windows.edges(rows))
-            if windows.member_above(surv_data, best) is None:
-                return None
-        return partial(reader, surv_data)
+        return _covered_windows(dist, surv_data, name)
     if options > 1 or np.any(tr < high):
         return None
     if np.any(tl > (-np.inf if offset else low)):

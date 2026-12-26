@@ -30,6 +30,7 @@ from surpyval.utils.no_maximum import (
     warn_no_maximum,
     warn_unverified,
 )
+from surpyval.utils.own_law import known_class
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.surpyval_data import (
     SurpyvalData,
@@ -238,6 +239,14 @@ def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
 #: The families whose fits can end at a limit of theirs, no better than it,
 #: with a maximum elsewhere.
 _ASKED_FOR_A_PROOF = ("GeneralizedGamma_", "GeneralizedF_", "ExpoWeibull_")
+
+
+def _check_weights(surv_data: SurpyvalData, how: str) -> None:
+    """Refuse what a fit with sampling weights cannot take."""
+    if surv_data.weighted:
+        from ._weighted import check_weighted_fit
+
+        check_weighted_fit(surv_data, how)
 
 
 def _shown_to_have_none(
@@ -997,10 +1006,7 @@ turnbull_estimator, hr
             turnbull_estimator=turnbull_estimator,
         )
         hr = self._checked_fit_hr(hr, how)
-        if surv_data.weighted:
-            from ._weighted import check_weighted_fit
-
-            check_weighted_fit(surv_data, how)
+        _check_weights(surv_data, how)
         x, c, n, t = surv_data.x, surv_data.c, surv_data.n, surv_data.t
         joined = joined_rows(self, surv_data, offset) if how == "MLE" else None
         if joined is not None:
@@ -1622,7 +1628,7 @@ turnbull_estimator, hr
         about."""
         # (or a ``Discretize`` of one)
         base = getattr(self, "dist", self)
-        if type(base).__name__ not in _ASKED_FOR_A_PROOF:
+        if known_class(base) not in _ASKED_FOR_A_PROOF:
             return contextlib.nullcontext()
         return none_only_if(
             lambda: _shown_to_have_none(self, surv_data, options, hr)

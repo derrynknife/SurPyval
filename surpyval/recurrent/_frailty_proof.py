@@ -679,9 +679,7 @@ def cause_histories(
         return None
     lines: list = []
     for dist in dists:
-        constant = known_class(dist) == "HPP" and type(
-            dist
-        ).__module__.endswith("parametric.hpp")
+        constant = known_class(dist) == "HPP"
         line = None if constant else line_of(dist, last, span)
         if line is None and not constant:
             return None
