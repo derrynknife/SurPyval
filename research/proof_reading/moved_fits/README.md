@@ -19,3 +19,5 @@ Paired fits of two checkouts (`PYTHONPATH`), seeds fixed.
 - `slow.py`: how long `maximum_check()` takes on them.
 - `claims.py`: the sentences of a changelog draft, tried one by one.
 - `ratio.py PART`: the range of the second parameter at the fit and at the higher point.
+- `bound.py PART OUT`: `maximum_check()` on every small sample that says "local maximum".
+- `subclass.py`: laws derived from the package's.
