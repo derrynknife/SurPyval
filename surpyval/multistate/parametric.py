@@ -21,7 +21,7 @@ from surpyval.multistate._base import (
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
-from surpyval.multistate._jumps import Jumps
+from surpyval.multistate._jumps import BEFORE_ZERO, Jumps
 from surpyval.multistate._parameter_cb import TransitionParameterBounds
 from surpyval.multistate._support import (
     defined_start,
@@ -1344,9 +1344,24 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             jumps=jumps,
         )
 
+    def _before_zero(self) -> float:
+        """The default start where the earliest entry is 0: just before it,
+        where some unit has no entry time (it was there before any move)
+        and a transition has a mass at 0, else 0 (units entered at 0 are
+        seen only after the moves at it)."""
+        if self.clock != "forward" or np.all(np.isfinite(self._data.tl)):
+            return 0.0
+        tm = self.transitions
+        jumps = Jumps.of(
+            self._models(), tm.from_index(), tm.to_index(), tm.n_states
+        )
+        if jumps is None or not jumps.at_zero():
+            return 0.0
+        return BEFORE_ZERO
+
     def _start(self, s: float | None) -> float:
         if s is None:
-            return self.start
+            return self._before_zero() if self.start == 0 else self.start
         s = float(s)
         if not np.isfinite(s):
             raise ValueError(
@@ -1372,9 +1387,8 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             )
         key = ("p0", s)
         if key not in self._cache:
-            first = (
-                float(self._t[0]) if s == self.start and self._t.size else None
-            )
+            default = s in (self.start, self._start(None))
+            first = float(self._t[0]) if default and self._t.size else None
             self._cache[key] = _core.at_risk_distribution(
                 self._data, s, first
             )[0]
@@ -1855,12 +1869,13 @@ class ParametricMultiState(_ParametricMultiStateBase):
     hazards out of one state add, as in competing risks and in
     :class:`~surpyval.multistate.DiscreteTimeMultiState` (where they add to
     more than 1, every unit in the state leaves, in proportion to them).
-    The continuous hazards act between the instants. A move at time 0 (a
-    Poisson count of 0, a mass at 0) is one made before any time has
-    passed: a prediction from ``s = 0`` includes it, so that
-    :math:`P(0, 0)` is not the identity there, and one from a later ``s``
-    does not. Predictions with ``clock="reset"`` are not available for a
-    transition on counts.
+    The continuous hazards act between the instants. A prediction is over
+    :math:`(s, t]`: from a given ``s``, 0 included, the moves at ``s`` are
+    done. Without ``s``, a move at time 0 (a Poisson count of 0, a mass at
+    0) is in it where some unit of the data has no entry time, as in
+    competing risks, and not where every unit entered at 0 or later, whose
+    fit is of what comes after. Predictions with ``clock="reset"`` are not
+    available for a transition on counts.
 
     A move found only at an inspection (``x`` as ``[xl, xr]``) is
     interval censored: the likelihood integrates over its unknown time
@@ -2269,13 +2284,12 @@ class ParametricMultiState(_ParametricMultiStateBase):
         default the earliest entry); with ``clock="reset"``, for a unit
         that entered ``a`` at ``s``. NaN before ``s``.
 
-        A move at time 0 (a transition with a mass there: a Poisson, a
-        zero-inflated distribution) is in :math:`P(0, t)`, with ``s = 0``
-        given or by default, as in competing risks, also where every unit
-        was entered at ``tl = 0`` (the fit is then conditional on no move
-        at 0, and the prediction is of the distributions themselves, as
-        ``Poisson.fit(x, tl=0).sf(0)`` is); for units still where they
-        were just after 0, give ``s=np.nextafter(0, 1)``.
+        A given ``s``, 0 included, is a unit in its state at ``s``, the
+        moves of that instant done: :math:`P(s, t)` is over :math:`(s, t]`.
+        Without ``s`` a unit is as the data's units are: just before 0
+        where some unit has no entry time (``tl``), so that a mass at 0
+        (a Poisson, a zero-inflated distribution) is in it, as in competing
+        risks, and at the earliest entry where every unit has one.
 
         Examples
         --------

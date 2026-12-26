@@ -293,71 +293,16 @@ def test_quantile_bounds_on_counts_have_a_width():
         assert model.cb(high, on="ff")[0] >= p > model.cb(high - 1, on="ff")[0]
 
 
-@pytest.mark.parametrize(
-    "first, second",
-    [
-        (Geometric.from_params([0.3], gamma=0.5), None),
-        (
-            Geometric.from_params([0.3], gamma=0.5),
-            Geometric.from_params([0.2], gamma=1.5),
-        ),
-        (
-            Poisson.from_params([2.0], gamma=0.5),
-            Geometric.from_params([0.2]),
-        ),
-        (
-            Geometric.from_params([0.3], gamma=0.5),
-            ExactEventTime.from_params([2.5]),
-        ),
-    ],
-)
-def test_an_offset_between_counts_that_others_meet_is_refused(first, second):
-    if second is None:
-        second = Geometric.from_params([0.2], gamma=-0.5)
-    with pytest.raises(ValueError, match="whole offset"):
-        ParametricCompetingRisks.from_fitted({"a": first, "b": second})
-
-
-@pytest.mark.parametrize("gamma", [0.1, 0.3])
-def test_an_offset_that_rounding_misses_is_refused(gamma):
-    with pytest.raises(ValueError, match="whole offset"):
+@pytest.mark.parametrize("gamma", [0.1, 0.3, 0.5])
+def test_an_offset_between_counts_is_refused(gamma):
+    # (4.1 - 0.1 is under 4 in doubles, and the count would be missed)
+    with pytest.raises(ValueError, match="whole number"):
         ParametricCompetingRisks.from_fitted(
             {
                 "a": Geometric.from_params([0.4], gamma=gamma),
                 "b": Weibull.from_params([6, 1.7]),
             }
         )
-
-
-@pytest.mark.parametrize(
-    "causes",
-    [
-        [Poisson.from_params([3.0], gamma=0.5), Weibull.from_params([8, 2])],
-        [
-            Geometric.from_params([0.3], gamma=0.5),
-            Weibull.from_params([5, 1.5], f0=0.1),
-            ExactEventTime.from_params([4.0]),
-        ],
-        [
-            Geometric.from_params([0.3], gamma=0.5),
-            Geometric.from_params([0.2]),
-        ],
-    ],
-)
-def test_an_offset_between_counts_that_nothing_meets(causes):
-    model = ParametricCompetingRisks.from_fitted(dict(enumerate(causes)))
-    times = np.array([1.0, 1.5, 2.0, 3.7, 4.0, 9.0])
-    cif = sum(model.cif(times, k) for k in model.causes)
-    np.testing.assert_allclose(cif, model.ff(times), atol=1e-8)
-    # the mean is the area under the survival: here by the middle of
-    # steps of a thousandth, the jumps at halves and whole numbers
-    step = 1e-3
-    middle = (np.arange(150_000) + 0.5) * step
-    np.testing.assert_allclose(model.mean(), model.sf(middle).sum() * step)
-    draws = model.random(100_000, random_state=1)["x"]
-    assert model.mean() == pytest.approx(
-        draws.mean(), abs=4 * draws.std() / np.sqrt(draws.size)
-    )
 
 
 def test_times_between_counts_beside_a_cause_on_counts():

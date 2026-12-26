@@ -51,7 +51,6 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
-    _area_of_pieces,
     block_diagonal,
     delta_variance,
     first_failures,
@@ -820,8 +819,6 @@ class ParametricCompetingRisks(
         ``end`` (``inf`` where all of it is), with some of the causes on
         counts, whose survivals hold steady between two of them."""
         models = list(self.models.values())
-        if any(map(_fraction, models)):
-            return self._mean_between_offsets()
         counted = [m.sf for m in models if _on_counts(m)]
         smooth = [m for m in models if not _on_counts(m)]
 
@@ -850,48 +847,6 @@ class ParametricCompetingRisks(
         factor = np.exp(tied[1].log_factor(np.append(0.0, shared)))
         total = float(np.sum(factor * np.diff(area, prepend=0.0)))
         return total, float(end[-1])
-
-    def _mean_between_offsets(self) -> tuple[float, float]:
-        """:meth:`_mean_over_counts` where a cause's counts are not whole:
-        the sum, from one step of the survivals to the next, of the
-        survival there times the area under the other causes' share."""
-        models = list(self.models.values())
-        counted = [m for m in models if _on_counts(m)]
-        smooth = [m for m in models if not _on_counts(m)]
-        offsets = np.unique([0.0, *map(_fraction, counted)])
-        tied = self._ties()
-        others = [0.0] if tied is None else tied[1].at
-        cuts = np.asarray(_sharp_times(smooth), dtype=float)
-
-        def rate(t: npt.NDArray) -> npt.NDArray:
-            out = np.ones(t.shape)
-            for m in smooth:
-                out = out * np.asarray(m.sf(t), dtype=float)
-            return out
-
-        total, low, size = 0.0, 0.0, 64
-        with np.errstate(all="ignore"), ignoring_warnings():
-            while low < 2**20:
-                steps = (low + np.arange(size)[:, None] + offsets).ravel()
-                edges = np.unique(np.append(steps, low + size))
-                edges = edges[edges <= low + size]
-                lo, hi = edges[:-1], edges[1:]
-                held = np.ones(lo.shape)
-                for m in counted:
-                    # (half way to the next step, past any rounding of it)
-                    held = held * np.asarray(m.sf((lo + hi) / 2), dtype=float)
-                if tied is not None:
-                    held = held * np.exp(tied[1].log_factor(lo))
-                area = (
-                    _area_of_pieces(rate, lo, hi, cuts) if smooth else hi - lo
-                )
-                total += float(np.sum(held * area))
-                low += size
-                left = np.ravel(self.sf(np.array([low])))[0]
-                if low > max(others) and left * low < 1e-14 * total:
-                    return total, np.inf
-                size = min(2 * size, 4096)
-        return total, float(low)
 
     def _ff_ceiling(self) -> float:
         """``lim F(t)`` as ``t -> inf`` of the all-cause failure function:
@@ -3206,62 +3161,19 @@ def _has_many_counts(model: Any) -> bool:
     return np.isfinite(first) and not _counts(model).size
 
 
-def _fraction(model: Any) -> float:
-    """How far past a whole number the counts of a cause on counts are:
-    that of its offset (0 for a whole one, and for any other cause)."""
-    if not _on_counts(model):
-        return 0.0
-    part = float(getattr(model, "gamma", 0) or 0) % 1.0
-    return 0.0 if min(part, 1.0 - part) < 1e-9 else part
-
-
 def _check_whole_offsets(models: dict) -> None:
-    """Refuse a cause on counts whose offset is not a whole number where
-    another cause has mass that can meet its counts (their sums would miss
-    it by a rounding, and their hazards would not add), or where a
-    Poisson's mass sits between the whole numbers beside another cause on
-    counts. Where nothing meets it, it is taken as it is."""
+    """Refuse a cause on counts whose offset is not a whole number: its
+    failures would be at times no other cause's count, and no sum over
+    counts, can meet."""
     for k, model in models.items():
-        part = _fraction(model)
-        if not part:
-            continue
-        gamma = float(model.gamma)
-        # (only a binary fraction, 0.5 or 0.25, is taken from a time
-        # without rounding: 4.1 - 0.1 is under 4, and the count is missed)
-        if part * 1024 != np.round(part * 1024):
+        gamma = float(getattr(model, "gamma", 0) or 0)
+        if _on_counts(model) and gamma != np.round(gamma):
             raise ValueError(
-                f"Cause {k!r} is on counts with an offset gamma = "
-                f"{gamma:g}, whose counts cannot be told from the times "
-                "beside them: use a whole offset, or measure the times of "
-                "every cause in a unit in which it is one."
+                f"Cause {k!r} is on counts with an offset gamma = {gamma:g}: "
+                "beside other causes the offset of a distribution on counts "
+                "must be a whole number. Give it one, or measure the times "
+                "of every cause in a unit in which it is."
             )
-        first = describe(model).first
-        assert first is not None
-        for j, other in models.items():
-            if j == k:
-                continue
-            if _on_counts(other):
-                apart = abs(_fraction(other) - part)
-                meets = min(apart, 1.0 - apart) < 1e-9
-                poisson = getattr(model.dist, "name", "") == "Poisson"
-                meets = meets or poisson
-            else:
-                steps = describe(other).points - gamma
-                meets = bool(
-                    np.any(
-                        (np.abs(steps - np.round(steps)) < 1e-9)
-                        & (steps + gamma >= first - 1e-9)
-                    )
-                )
-            if meets:
-                raise ValueError(
-                    f"Cause {k!r} is on counts with an offset gamma = "
-                    f"{gamma:g}, not a whole number, and cause {j!r} has "
-                    "mass that its counts can meet (or, a Poisson, is "
-                    "beside another cause on counts): use a whole offset, "
-                    "or measure the times of every cause in a unit in "
-                    "which it is one."
-                )
 
 
 def _check_counts(

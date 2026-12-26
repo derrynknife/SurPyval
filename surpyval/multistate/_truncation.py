@@ -33,7 +33,7 @@ import numpy.typing as npt
 from surpyval.multistate import _forward
 from surpyval.multistate._data import SpellData
 from surpyval.multistate._hazards import TransitionHazards
-from surpyval.multistate._jumps import Jumps
+from surpyval.multistate._jumps import BEFORE_ZERO, Jumps
 
 #: The accuracy of each row of the first-passage probabilities.
 TOL = 1e-10
@@ -127,7 +127,9 @@ class FirstPassage:
             g0 = int(data.g[first])
             if g0 == r:
                 continue  # already there at entry: the chance is 1
-            t0 = float(data.tl[first]) if np.isfinite(data.tl[first]) else 0.0
+            # (a unit with no entry time was there before any move)
+            t0 = float(data.tl[first])
+            t0 = t0 if np.isfinite(t0) else BEFORE_ZERO
             z = () if Z is None else tuple(np.ravel(Z[first]).tolist())
             entry = groups.setdefault((t0, z), (first, []))
             entry[1].append((g0, float(tau[first]), float(data.n[first])))
@@ -162,13 +164,22 @@ class FirstPassage:
             H, kept, self.names, fitting=True, jumps=jumps
         )
 
+    def _from(self, t0: float, models: list) -> float:
+        """The start of the chance for units entered at ``t0``: 0 for a
+        unit without an entry, unless a transition has a mass there."""
+        if t0 != BEFORE_ZERO:
+            return t0
+        kept = [models[h] for h in self.keep]
+        jumps = Jumps.of(kept, self.frm, self.to, self.k)
+        return t0 if jumps is not None and jumps.at_zero() else 0.0
+
     def plan(self, models: list) -> list:
         """Plan every group's grid at ``models``; the nodes, to compare
         with the next plan's."""
         self.plans = [
             _forward.plan(
                 self._cumhaz(models, row),
-                t0,
+                self._from(t0, models),
                 np.unique(taus),
                 self.scale,
                 self.frm,

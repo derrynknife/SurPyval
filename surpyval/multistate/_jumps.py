@@ -23,6 +23,9 @@ from surpyval.utils.warnings import ignoring_warnings
 
 #: The most counts a prediction steps over.
 MOST_COUNTS = 2**20
+#: The time just before 0: the start of a unit that was there before any
+#: move could be made.
+BEFORE_ZERO = float(np.nextafter(0.0, -1.0))
 
 
 def _all_atoms(model: Any) -> bool:
@@ -74,8 +77,8 @@ class Jumps:
         return cls(models, causes, frm, to, k) if causes else None
 
     def times(self, s: float, end: float) -> npt.NDArray:
-        """The instants in ``(s, end]``, and 0 where ``s`` is 0: a move at
-        time 0 is part of :math:`P(0, t)`."""
+        """The instants in ``(s, end]``. A start just below 0
+        (:data:`BEFORE_ZERO`) takes the mass at 0 in."""
         found = [np.empty(0)]
         for cause in self.causes.values():
             found.append(cause.points)
@@ -94,7 +97,7 @@ class Jumps:
             if high >= low:
                 found.append(low + np.arange(np.floor(high - low) + 1.0))
         at = np.unique(np.concatenate(found))
-        return at[((at > s) | ((at == 0) & (s == 0))) & (at <= end)]
+        return at[(at > s) & (at <= end)]
 
     def _hazard(self, h: int, c: npt.NDArray) -> npt.NDArray:
         """Transition ``h``'s discrete hazard at the instants ``c``."""
@@ -113,6 +116,10 @@ class Jumps:
         if point.any():
             out[point] = cause.masses(c[point])[0]
         return np.clip(out, 0.0, 1.0)
+
+    def at_zero(self) -> bool:
+        """Whether a transition has a mass at 0."""
+        return bool(self.times(BEFORE_ZERO, 0.0).size)
 
     def matrices(self, c: npt.NDArray) -> npt.NDArray:
         """``(len(c), K, K)``: :math:`I + dA_c` at the instants ``c``."""

@@ -379,3 +379,31 @@ def test_chains_on_counts_against_exact_fractions(hazards, times):
             rtol=1e-11,
             atol=1e-15,
         )
+
+
+def test_the_count_0_is_in_for_units_with_no_entry_and_for_them_only():
+    rng = np.random.default_rng(1)
+    a, b = rng.poisson(1.0, (2, 400)).astype(float)
+    x = np.minimum(a, b)
+    e = np.where(a <= b, "a", "b")
+    model = fitted(x, e, Poisson)
+    causes = ParametricCompetingRisks.fit(x, e, dist=Poisson)
+    np.testing.assert_allclose(
+        model.occupancy(0.0, "ok", from_state="ok"), causes.sf(0.0)
+    )
+    # a given s is a unit there at s, the moves at s done
+    assert model.occupancy(0.0, "ok", s=0, from_state="ok") == 1.0
+    np.testing.assert_allclose(
+        model.occupancy(1.0, "ok", s=0, from_state="ok"),
+        causes.sf(1.0) / causes.sf(0.0),
+    )
+    # units entered at 0 are seen only after it, and the fit is of that
+    later = x > 0
+    entered = fitted(x[later], e[later], Poisson, tl=np.zeros(later.sum()))
+    assert entered.occupancy(0.0, "ok", from_state="ok") == 1.0
+    hazards = [float(m.hf(1.0)) for m in entered.models.values()]
+    np.testing.assert_allclose(
+        entered.occupancy(1.0, "ok", from_state="ok"), 1 - sum(hazards)
+    )
+    other = ParametricMultiState.from_dict(model.to_dict())
+    assert other.occupancy(0.0, "ok", from_state="ok") < 1.0
