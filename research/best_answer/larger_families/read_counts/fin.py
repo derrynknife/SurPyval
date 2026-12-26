@@ -76,7 +76,8 @@ while time.time() - T0 < 60:
     one = W._Sums(*np.array([[0.0], [L], [1.0]]))
     st = np.log(np.exp(u)[:, None] + np.exp(v)[:, None] * np.arange(L))
     RL = W._Rows(*(np.array([z], float) for z in (0, L - 1, 0, L, 1)))
-    g = np.exp(RL.sums(one, u, v, st)[0][0]) * (1 + 1e-12)
+    total, size = RL.sums(one, u, v, st)
+    g = np.exp(total[0] + W._ULPS * W._EPS * size[0]) * (1 + 1e-15)
     if L <= 100 or rng.random() < 0.1:
         ex = mp.exp(lsum(0, 0, L, L, a, q)[1])
         H.append(
