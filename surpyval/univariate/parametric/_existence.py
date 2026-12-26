@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence
+from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
@@ -224,7 +225,9 @@ def _theorem_of_offset(model: Any, data: Any) -> str:
         # (with a third of the failures at the first age it says nothing)
         share = 3.0 * float(np.sum(n[x == np.min(x)])) / float(np.sum(n))
         number = 0 if abs(share - 1.0) < 1e-9 else 3
-    return f"{_OFFSETS_PAGE}: Theorem {number}" if number else ""
+    named = f"{_OFFSETS_PAGE}: Theorem {number}"
+    # (one that nobody has read yet is not given as a reason)
+    return named if number and is_read(named) else ""
 
 
 def _on_the_page(model: Any) -> bool:

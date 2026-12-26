@@ -842,7 +842,6 @@ rounding = "enclosed"
 none = ["proofs/offsets_mixtures: Theorem 5"]
 peaks = ["proofs/offsets_mixtures: Theorem 7a", "proofs/offsets_mixtures: Theorem 7"]
 climb = ["proofs/offsets_mixtures: Theorem 5"]
-fit = ["proofs/offsets_mixtures: Theorem 8", "proofs/offsets_mixtures: Theorem 9", "proofs/offsets_mixtures: Theorem 10", "proofs/offsets_mixtures: Theorem 11"]
 
 [[row]]
 section = "One sample, with an option"
@@ -1022,7 +1021,6 @@ climb = "no"
 rounding = "enclosed"
 
 [row.proofs]
-existence = ["proofs/offsets_mixtures: Theorem 12"]
 peaks = ["proofs/offsets_mixtures: Theorem 13"]
 climb = ["proofs/offsets_mixtures: Theorem 13"]
 fit = ["proofs/offsets_mixtures: Theorem 12"]

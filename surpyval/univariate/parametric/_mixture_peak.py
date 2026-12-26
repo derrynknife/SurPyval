@@ -98,6 +98,7 @@ from surpyval.utils.maximum_proof import (
     inverse_root,
     not_below_rounding,
 )
+from surpyval.utils.theorems import is_read
 
 from .fitters.concave import family_of, kinds_of_data
 from .fitters.share_proof import _FAMILIES, _LAWS
@@ -411,7 +412,9 @@ def check_mixture(model: Any) -> MaximumCheck:
     if better_than_one_law(dist, data, float(model.neg_ll())):
         why += f", which is more likely than any single {dist.name}"
     found = MaximumCheck.peak(peak.within + _moved(model, peak), why)
-    return replace(found, theorem="proofs/offsets_mixtures: Theorem 16")
+    by = "proofs/offsets_mixtures: Theorem 16"
+    # (one that nobody has read yet is not given as a reason)
+    return replace(found, theorem=by) if is_read(by) else found
 
 
 def _moved(model: Any, peak: Peak) -> float:
