@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.aliases import canonical_name
 from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -76,7 +77,7 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
     @property
     def canonical_name(self) -> str:
         # Discretize of an alias (Galton) is Discretize of its distribution
-        return "Discretize(" + str(self.dist.canonical_name) + ")"
+        return "Discretize(" + str(canonical_name(self.dist)) + ")"
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False

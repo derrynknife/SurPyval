@@ -19,6 +19,7 @@ from surpyval.utils.own_law import (
     changes_law,
     drop_formulas,
     formula,
+    functions_changed,
     own_law,
     taken_over,
 )
@@ -914,6 +915,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         """Whether the law is one of the user's own, whatever its name:
         nothing that is known of the package's laws is then said of it."""
         return own_law(self, _LAW)
+
+    def _functions_changed(self) -> bool:
+        """Whether a function of the law is one of the user's own."""
+        return functions_changed(self, _LAW)
 
     @classmethod
     def _of_the_parent(cls, *names: str) -> bool:

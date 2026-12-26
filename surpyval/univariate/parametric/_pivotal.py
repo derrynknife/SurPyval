@@ -58,6 +58,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import canonical_name
 from surpyval.utils.linalg import bootstrap_quantile
 from surpyval.utils.rng import as_generator
 
@@ -167,7 +168,7 @@ def _family(model: Any) -> _Family:
             f"{how}",
             instead,
         )
-    name = model.dist.canonical_name
+    name = canonical_name(model.dist)
     family = _FAMILIES.get(name)
     if family is None:
         raise _refuse(

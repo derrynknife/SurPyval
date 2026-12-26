@@ -52,7 +52,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
 )
-from surpyval.utils.aliases import canonical_name, family_name
+from surpyval.utils.aliases import canonical_name, family_name, is_own
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.linalg import finite_svd, fixed_order_dot
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -282,7 +282,9 @@ class DistributionalFitter(
         are the parameters and coefficients (of ``names``) not searched."""
         dist = getattr(self.dist, "latency", self.dist)
         # (the lives are not in order of a generalised family's Q)
-        effect = set(_links.EFFECT.get(canonical_name(dist) or "", {})) - {"Q"}
+        # (nor is it known of a law of the user's own)
+        known = canonical_name(dist) if is_own(dist) else ""
+        effect = set(_links.EFFECT.get(known or "", {})) - {"Q"}
         Z = onp.asarray(data.Z, dtype=float)
         counted = onp.asarray(data._likelihood_counts(), dtype=float) > 0
         start = 0
@@ -2537,8 +2539,13 @@ def Distributional(
     ----------
     distribution : ParametricFitter
         The distribution: Weibull, Gamma, LogNormal, LogLogistic,
-        Exponential, Rayleigh, Normal, Gumbel, GumbelLEV, Logistic, Beta
-        or ExpoWeibull.
+        Exponential, Rayleigh, Normal, Gumbel, GumbelLEV, Logistic, Beta,
+        ExpoWeibull, GeneralizedGamma, GeneralizedF, Gompertz,
+        InverseGaussian or BirnbaumSaunders; or one of your own built on one
+        of them (a subclass), whose own functions are then used. The sign of
+        its coefficients is that of the one it is built on: a positive one on
+        a scale lowers it, which is a shorter life only where a smaller scale
+        is one in your distribution too.
     covariates : dict, optional
         The default of :meth:`DistributionalFitter.fit`'s
         ``covariates``: each parameter's columns.

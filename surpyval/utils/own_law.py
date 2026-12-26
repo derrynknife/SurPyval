@@ -74,13 +74,15 @@ def own_law(obj: Any, law: Iterable[str]) -> bool:
     """Whether the law of ``obj`` is not that of a class of the package: a
     class of the user's, or the object itself, has a function of ``law``, or
     another support or range of a parameter."""
+    return functions_changed(obj, law) or ranges_changed(obj)
+
+
+def functions_changed(obj: Any, law: Iterable[str]) -> bool:
+    """Whether a class of the user's, or the object itself, has a function of
+    ``law``."""
     law = frozenset(law)
     held = getattr(obj, "__dict__", {})
-    return (
-        not law.isdisjoint(held)
-        or changes_law(type(obj), law)
-        or ranges_changed(obj)
-    )
+    return not law.isdisjoint(held) or changes_law(type(obj), law)
 
 
 def drop_formulas(

@@ -57,7 +57,7 @@ import numpy.typing as npt
 
 from surpyval.recurrent.renewal.fit_mixin import shows_repair
 from surpyval.recurrent.renewal.renewal_model import event_positions
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import (
     Model,
@@ -174,7 +174,7 @@ def run_off(
     until = np.where(failed, gap, np.inf)
     age = np.ones(gap.size)
     still = np.where(failed, 1.0, np.inf)
-    life = canonical_name(dist) or ""
+    life = (canonical_name(dist) or "") if is_own(dist) else ""
 
     if Z.shape[1]:
         # (at one age, whatever it is: no direction here depends on it)
@@ -337,7 +337,7 @@ def g1_shortfall(
     module's docstring), whose fit comes with a proof."""
     from surpyval.univariate.regression import PH
 
-    life = canonical_name(dist) or ""
+    life = (canonical_name(dist) or "") if is_own(dist) else ""
     if life not in POWER_LIVES:
         return None
     gap, _, position = _gaps(data)

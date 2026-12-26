@@ -6254,7 +6254,7 @@ class Parametric(
 
         if not (
             self.method == "MPP"
-            and self.dist.canonical_name in PIVOTAL_FAMILIES
+            and canonical_name(self.dist) in PIVOTAL_FAMILIES
             and not self.offset
             and not (self.lfp or self.zi or getattr(self, "weighted", False))
             and not self._user_fixed_idx()

@@ -44,7 +44,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import linprog
 
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 
 #: The laws of a location and a scale, and whether of the life's logarithm.
 _LAWS = {
@@ -84,7 +84,7 @@ def has_no_ceiling(
     inverse) at the fit. Known for the laws and links above alone, and rows of
     failures at known ages, for one covariate with units still running and
     late entries too."""
-    name = canonical_name(dist) or ""
+    name = (canonical_name(dist) or "") if is_own(dist) else ""
     if name not in _LAWS or on[1].size == 0:
         return None
     if tuple(links) != _LINKS.get(name, ("identity", "log")):

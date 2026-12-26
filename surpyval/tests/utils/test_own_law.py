@@ -33,7 +33,8 @@ from surpyval.recurrent.parametric import counting_process
 from surpyval.univariate.parametric import parametric_fitter
 from surpyval.univariate.parametric.optimised_fit import _within
 from surpyval.utils import own_law
-from surpyval.utils.aliases import is_own
+from surpyval.utils.aliases import canonical_name, family_name, is_own
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.own_law import is_a_law, law_unchanged
 
 BACKGROUND = 0.05
@@ -940,3 +941,109 @@ def test_a_model_made_of_our_law_takes_no_changed_one(build):
     with pytest.raises(ValueError, match=r"a Weibull \(changed\)"):
         build(later)
     assert repr(build(sp.Galton)).startswith("Galton")
+
+
+def _as_a_method(function):
+    return lambda self, x, *p: function(x, *p)
+
+
+def _changed_later(hazards):
+    """SurPyval's Weibull with other functions put on it, and its name; and a
+    class of the user's with the same ones."""
+    Hf, hf = hazards
+    law: dict = {
+        "Hf": Hf,
+        "hf": hf,
+        "sf": lambda x, *p: np.exp(-Hf(x, *p)),
+        "ff": lambda x, *p: -np.expm1(-Hf(x, *p)),
+        "df": lambda x, *p: hf(x, *p) * np.exp(-Hf(x, *p)),
+        "log_sf": lambda x, *p: -Hf(x, *p),
+        "log_ff": lambda x, *p: np.log(-np.expm1(-Hf(x, *p))),
+        "log_df": lambda x, *p: np.log(hf(x, *p)) - Hf(x, *p),
+        "log_hf": lambda x, *p: np.log(hf(x, *p)),
+    }
+    later = copy.copy(sp.Weibull)
+    for name, function in law.items():
+        setattr(later, name, function)
+    own = {k: _as_a_method(f) for k, f in law.items()}
+    return later, type("Mine", (Weibull,), own)("Mine")
+
+
+def test_the_names_of_a_law_changed_after_it_was_made():
+    changed = _changed_later((sp.Weibull.Hf, sp.Weibull.hf))[0]
+    for name in ("Weibull", "Normal", "Galton"):
+        later = copy.copy(getattr(sp, name))
+        ours = canonical_name(later)
+        later.Hf = lambda x, *p: x
+        assert canonical_name(later) == f"{ours} (changed)"
+        assert family_name(later) == ours
+    assert canonical_name(sp.Discretize(changed)) == (
+        "Discretize(Weibull (changed))"
+    )
+    # (its functions are used, not the family's)
+    assert sp.PromotionTime(changed).k == 3
+    # one with another range has the functions that are known by the name
+    narrow = copy.copy(sp.Weibull)
+    narrow.bounds = ((0, 5), (0, None))
+    assert canonical_name(narrow) == "Weibull" and not is_own(narrow)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_no_proof_refuses_a_changed_law_with_covariates():
+    # The hazard rises with the scale, too: the covariate that separates the
+    # failures has a best coefficient all the same
+    laws = _changed_later(
+        (
+            lambda x, a, b: (x / a) ** b + x * (a / 60) ** 2 / 60,
+            lambda x, a, b: b / a * (x / a) ** (b - 1) + (a / 60) ** 2 / 60,
+        )
+    )
+    rng = onp.random.default_rng([9600, 1])
+    z = onp.r_[onp.zeros(12), onp.ones(8)]
+    x = onp.r_[8 * rng.weibull(2, 12), onp.full(8, 20.0)]
+    data = dict(x=x, Z=z[:, None], c=z.astype(int))
+    with pytest.raises(NoFiniteMaximumError):
+        sp.Distributional(sp.Weibull).fit(**data, covariates={"alpha": [0]})
+
+    def neg_ll(q):
+        a, b = onp.exp(q[0] + q[1] * z), onp.exp(q[2])
+        h = b / a * (x / a) ** (b - 1) + (a / 60) ** 2 / 60
+        H = (x / a) ** b + x * (a / 60) ** 2 / 60
+        return -onp.sum((z == 0) * onp.log(h) - H)
+
+    options = dict(maxiter=9000, maxfev=9000, xatol=1e-9, fatol=1e-12)
+    best = min(
+        optimize.minimize(
+            neg_ll, [2, slope, 0.5], method="Nelder-Mead", options=options
+        ).fun
+        for slope in (0, 1, 2, 3)
+    )
+    for law in laws:
+        model = sp.Distributional(law).fit(**data, covariates={"alpha": [0]})
+        assert model.neg_ll() == pytest.approx(best, abs=1e-3)
+        assert model.maximum == "not proven"
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_no_limit_is_said_of_a_changed_law_with_covariates(seed):
+    # Its shape does nothing beyond 8, so it has no spike, and its
+    # likelihood an upper limit
+    def shape(b):
+        return 8 * np.tanh(b / 8)
+
+    laws = _changed_later(
+        (
+            lambda x, a, b: (x / a) ** shape(b),
+            lambda x, a, b: shape(b) / a * (x / a) ** (shape(b) - 1),
+        )
+    )
+    rng = onp.random.default_rng([9601, seed])
+    Z = onp.r_[rng.normal(size=11) * 0.2, 3.0][:, None]
+    x = 10 * rng.weibull(2, 12)
+    ours = sp.Distributional(sp.Weibull).fit(x, Z)
+    assert ours.maximum in ("local maximum", "no finite maximum")
+    said = [sp.Distributional(law).fit(x, Z) for law in laws]
+    assert said[0].params == pytest.approx(said[1].params)
+    assert {model.maximum for model in said} <= {"not proven", "unverified"}
+    assert said[0].maximum == said[1].maximum
