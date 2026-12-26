@@ -261,6 +261,8 @@ class MaximumCheck:
         - ``"exists"``: it is shown that some parameter values are the
           best, but not that the fit's are.
         - ``"beaten"``: ``params`` are better than the fit's, by ``by``.
+          Without ``params``, better ones are shown to exist, by ``by`` or
+          more, and cannot be named in the model's own parameters.
         - ``"none"``: it is shown that no parameter values are the best:
           others are always better.
         - ``"not known"``: none of these, and ``why`` says what is in the
@@ -273,10 +275,13 @@ class MaximumCheck:
         With ``"proven"``, the most that any parameter values can be better
         by, in the units of ``measure``.
     by : float or None
-        With ``"beaten"``, how much better ``params`` are.
+        With ``"beaten"``, how much better ``params`` are; without
+        ``params``, how much better others are at least.
     params : object
         With ``"beaten"``, the better parameters, in the order of the
         model's own; by part, a dictionary, for a model fitted in parts.
+        ``None`` where they are not named (of a part too), and of a saved
+        answer, which does not keep them.
     distance : float or None
         With ``"peak"`` and ``"root"``, the most that any estimate can be
         from it, in standard errors, where that is known.
@@ -396,10 +401,18 @@ class MaximumCheck:
         why: str = "",
         exists: "bool | None" = None,
     ) -> "MaximumCheck":
-        """``params`` are better than the fit's by ``by``."""
+        """``params`` are better than the fit's by ``by``. Where better ones
+        are shown to exist but cannot be named, ``params`` is ``None``, ``by``
+        is the least that they are better by, and ``why`` says how that is
+        known."""
         if not by > 0:
             raise ValueError(
                 f"by must be above 0, how much better params are; got {by!r}."
+            )
+        if params is None and not why:
+            raise ValueError(
+                "why must say how it is known that better parameters exist, "
+                "where params does not name them."
             )
         return cls("beaten", exists, by=float(by), params=params, why=why)
 
@@ -419,14 +432,20 @@ class MaximumCheck:
         if self.status == "proven" and self.maximum_exists is None:
             # (short of the best by no more than that, if there is one)
             answer = "no other values are better by more than the gap"
+        unnamed = self.status == "beaten" and self.params is None
+        if unnamed:
+            answer = "better parameter values than the fit's exist"
         if self.gap is not None:
             answer += f", within {self.gap:.3g}"
         if self.by is not None:
-            answer += f", by {self.by:.6g}"
+            answer += f", by {self.by:.6g}" + (" or more" if unnamed else "")
         if self.distance is not None:
             answer += f", within {self.distance:.3g} standard errors"
-        if self.status not in ("beaten", "not known"):
+        if unnamed or self.status not in ("beaten", "not known"):
+            # (better parameters that are named can be tried)
             answer += f", {_grounds(self.theorem)}"
+        if unnamed:
+            answer += "; they are not named"
         if self.status == "exists" and _STOPPED_SHORT in self.why:
             answer += "; this fit stopped short of it"
         elif self.status == "exists":
@@ -1051,7 +1070,7 @@ def check_parts(model: Any) -> MaximumCheck:
         )
     checks = {name: maximum_check(part) for name, part in parts.items()}
     answer = _checked_parts(checks)
-    if answer.status in ("not known", "beaten"):
+    if answer.status == "not known":
         return answer
     # those of the parts that the answer is about
     of = {k: c for k, c in checks.items() if c.status == answer.status}
@@ -1092,8 +1111,10 @@ def _checked_parts(checks: "dict[Any, MaximumCheck]") -> MaximumCheck:
         return MaximumCheck.root("each part is at a root of its equations")
     if "beaten" in found:
         better = {k: c for k, c in checks.items() if c.status == "beaten"}
+        params = {name: check.params for name, check in better.items()}
+        named_ones = any(value is not None for value in params.values())
         return MaximumCheck.beaten(
-            {name: check.params for name, check in better.items()},
+            params if named_ones else None,
             sum(float(check.by or 0.0) for check in better.values()),
             named("beaten"),
             exists=every,

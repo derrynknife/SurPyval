@@ -241,6 +241,40 @@ def test_better_parameters_have_to_be_better():
         MaximumCheck.beaten([1, 2], 0.0)
 
 
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_better_parameters_need_not_be_named(plugged):
+    """That there are better ones can be shown where they have no name in the
+    model's own parameters. It is a claim, so it says on what grounds."""
+    with pytest.raises(ValueError, match="why must say"):
+        MaximumCheck.beaten(None, 0.3)
+    better = MaximumCheck.beaten(None, 0.3, "a law nearby is better")
+    model = not_proven()
+    for said in (None, True):
+        plugged(said, better)
+        answer = model.maximum_check()
+        assert (answer.status, answer.params, answer.by) == (
+            "beaten",
+            None,
+            0.3,
+        )
+        assert answer.maximum_exists is said
+        text = repr(answer)
+        assert "better parameter values than the fit's exist, by 0.3" in text
+        assert "argued" in text and "they are not named" in text
+        assert "Better parameters:" not in text
+    # with them, nothing has to be argued
+    named = repr(MaximumCheck.beaten([1, 2], 0.3))
+    assert "not named" not in named and "argued" not in named
+    # saved with a model, and of a model in parts
+    model._proof = better
+    again = sp.from_dict(json.loads(model.to_json()))
+    assert (again._proof.status, again._proof.by) == ("beaten", 0.3)
+    parts = {"a": better, "b": MaximumCheck.beaten([1, 2], 0.5)}
+    both = mc._checked_parts(parts)
+    assert both.params == {"a": None, "b": [1, 2]} and both.by == 0.8
+    assert mc._checked_parts({"a": better}).params is None
+
+
 def test_a_saved_answer_of_another_kind_is_refused():
     saved = {**not_proven().to_dict(), "maximum_exists": "yes"}
     with pytest.raises(ValueError, match="'maximum_exists' must be"):

@@ -2202,15 +2202,16 @@ class SerialisableMixin:
         """Try to prove that the fit is the best there is, by an argument
         that is too slow to make at every fit, and say what came of it.
 
-        The answer is one of: the best, within how much; at a peak, though
-        it is not known to be the highest or there is no highest; that there
-        is a best one, but not that the fit is it; beaten, with the better
-        parameters; that there is none; or not known, and why. Of a fit that
-        solves equations it is whether the fit is a root of them. Printed, it
-        says *proven* only with the written theorem that it rests on
-        (``theorem``), and *argued* where there is none yet. A fit that is
-        ``"verified"`` was checked when it was made, and is not again. The
-        model is not changed: to use better parameters, fit again from them.
+        The answer is one of: the best, within how much; at a peak, though it
+        is not known to be the highest or there is no highest; that there is a
+        best one, but not that the fit is it; beaten, with the better
+        parameters where they can be named; that there is none; or not known,
+        and why. Of a fit that solves equations it is whether the fit is a root
+        of them. Printed, it says *proven* only with the written theorem that
+        it rests on (``theorem``), and *argued* where there is none yet. A fit
+        that is ``"verified"`` was checked when it was made, and is not again.
+        The model is not changed: to use better parameters, fit again from
+        them.
 
         Returns
         -------
