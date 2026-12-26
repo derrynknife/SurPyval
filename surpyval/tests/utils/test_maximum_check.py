@@ -531,6 +531,36 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
         assert text.count(said) == 2 and "proven" not in text
 
 
+SHARE = "proofs/limited_share: Theorem"
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "dist, x, c, fit, there_is",
+    [
+        # failures and running units: Theorem 6; the condition by family
+        ("Normal", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", " 1"),
+        ("Rayleigh", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", " 3"),
+        ("Gamma", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", ""),
+        # shown by triangles, whose last step is not written out
+        ("Weibull", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, "", " 1"),
+        ("Normal", [4, 7, 9, 12, 20], [0, 0, 0, -1, 1], "", " 1"),
+        ("Weibull", [[1, 3], [4, 6], [20, 20]], [2, 2, 1], "", " 2"),
+        ("Exponential", [5, 10], [1, -1], "", " 4"),
+    ],
+)
+def test_a_limited_share_names_its_theorems(dist, x, c, fit, there_is):
+    model = getattr(sp, dist).fit(x, c=c, lfp=True)
+    answer = model.maximum_check()
+    assert answer.theorem == (SHARE + fit if fit else "") or (
+        answer.status == "exists"  # (whose theorem is of there being one)
+        and answer.theorem == SHARE + there_is
+    )
+    by = answer.exists_theorem
+    by = answer.theorem if by is None else by
+    assert by == (SHARE + there_is if there_is else "")
+
+
 def test_a_saved_model_does_not_deny_its_theorem():
     text = repr(sp.from_dict(sp.Weibull.fit(X).to_dict()).maximum_check())
     assert "saved without its data" in text and "not written out" not in text

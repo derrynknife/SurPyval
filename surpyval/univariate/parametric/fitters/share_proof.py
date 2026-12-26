@@ -1783,6 +1783,39 @@ def prove_shares(
         )
 
 
+def by_tangents(
+    dist: Any, data: Any, params: npt.ArrayLike, share: float
+) -> bool:
+    """Whether a fit with a limited ``share``, and no other option, is shown
+    to be the maximum by the tangents of an exponential family (Theorem 6 of
+    "Proofs: A Limited Share That Can Fail"), and not by triangles.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric.fitters.share_proof import (
+    ...     by_tangents,
+    ... )
+    >>> data = {"x": [3, 5, 8, 9, 20], "c": [0, 0, 0, 0, 1]}
+    >>> model = surv.LogNormal.fit(**data, lfp=True)
+    >>> by_tangents(model.dist, model.surv_data, model.params, model.lfp_p)
+    True
+    """
+    exact_and_running = data.x_o.size and data.x_r.size
+    if (
+        family_of(dist) not in _NATURAL_PARAMETERS
+        or not exact_and_running
+        or data.x_l.size
+        or data.x_il.size
+        or _windowed(dist, data)
+    ):
+        return False
+    with np.errstate(all="ignore"):
+        at = np.asarray(params, dtype=float)
+        short = _by_tangent(dist, data, at, float(share), {}, None)
+    return short is not None and short <= PROVEN_WITHIN
+
+
 def _windowed(dist: Any, data: Any) -> bool:
     """Whether a window opens after the start, or has an end."""
     low = dist.support[0]

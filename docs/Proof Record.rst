@@ -15,6 +15,8 @@ Four things are asked of each model, kind of data and measure. *Is there a best 
 
 Each answer is *proven*; *written, not read*; *argued*; or *open*. It is **proven** only by the written theorems that it names, whose proofs can be read with pencil and paper, and have been, by somebody who did not write them. Until then it is **written, not read**. It is **argued** where the reasoning is in the code's documentation or a chapter of the guide and has not been written out so. No number of samples makes any of them. *Open* is no sign of a fault in the fit. A known hazard ratio (``hr=``) is left out of every row.
 
+The theorems are about exact numbers, and a computer rounds. What a fit is told by, its ceiling, leaves room for that, and how much is an estimate of the rounding and no bound on it, but where the text under a table says that the numbers are enclosed.
+
 Totals
 ------
 
@@ -30,13 +32,13 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 11
-     - 4
+     - 15
+     - 0
      - 144
      - 137
    * - How many peaks?
-     - 11
-     - 3
+     - 14
+     - 0
      - 0
      - 282
    * - Does a climb with halved steps reach it?
@@ -45,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 285
    * - Is the fit in hand it?
-     - 0
      - 14
+     - 0
      - 126
      - 156
 
@@ -71,7 +73,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`
      - Yes, from any start, or, with only units found failed or still running, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
-     - At the fit, *written, not read*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Exponential, Rayleigh
      - Without windows, any censoring
@@ -238,9 +240,9 @@ One sample, by maximum likelihood
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (Without windows, any censoring)
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. A failure at the count 1, and an interval from the start of the support (0, or for the Normal, Logistic, Gumbel and GumbelLEV minus infinity), only say that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
   - *Just enough:* ``sp.Weibull.fit([4, 5])``, ``sp.Weibull.fit([5, 8], c=[0, 1])``, ``sp.Weibull.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
-  - *Just short:* ``sp.Weibull.fit([5, 5])``, ``sp.Weibull.fit([5, 3], c=[0, 1])``, ``sp.Weibull.fit([10, 20], c=[-1, 1])``, ``sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])``
+  - *Just short:* ``sp.Weibull.fit([5, 5])``, ``sp.Weibull.fit([5, 3], c=[0, 1])``, ``sp.Weibull.fit([10, 20], c=[-1, 1])``, ``sp.Weibull.fit([[0, 1], [3, 3]], c=[2, 1])``, ``sp.DiscreteWeibull.fit([1, 3], c=[0, 1])``, ``sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])``
 
 - **Exponential, Rayleigh** (Without windows, any censoring)
 
@@ -334,10 +336,10 @@ One sample, by maximum likelihood
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 
-  - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
-  - *There is none where:* (*argued*) One failure time explains every row; or no unit is known to have failed between two ages; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
-  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
-  - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``
+  - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
+  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``, ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
+  - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])``
 
 - **Gompertz** (With truncation)
 
@@ -345,7 +347,7 @@ One sample, by maximum likelihood
 
 - **Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families** (With truncation)
 
-  - *Still refused by a count:* every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian
+  - *Still refused by a count:* every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer
 
 One sample, with an option
 --------------------------
@@ -365,50 +367,66 @@ One sample, with an option
    * - With a limited share (``lfp=True``): Normal, LogNormal
      - Failures at known ages and units still running, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/limited_share>`
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Exponential, Rayleigh
      - Failures at known ages and units still running, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 3 </proofs/limited_share>`
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals
-     - Any other censoring, without windows
+     - Any other censoring with a failure at a known age, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/limited_share>`
      - Open
      - Open
-     - At the fit, *argued* (most data; the cover of the parameters by triangles can give up, more often with no failure at a known age)
+     - At the fit, *argued* (most data; the cover of the parameters by triangles can give up)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
+   * - With a limited share: the same seven families
+     - No failure at a known age, without windows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`
+     - Open
+     - Open
+     - At the fit, *argued* (many data; the cover of the parameters by triangles gives up more often than with a failure at a known age)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With a limited share: Exponential, Rayleigh, with units found failed or intervals
-     - Any other censoring, without windows
+     - Any other with a failure at a known age, or an interval that starts after 0, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 3 </proofs/limited_share>`, :doc:`Theorem 4 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/limited_share>`
      - Open
      - Open
      - At the fit, *argued* (most data; the search over the scale can give up, more often with no failure at a known age)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
+   * - With a limited share: Exponential, Rayleigh
+     - Units found failed and units still running alone, without windows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/limited_share>`
+     - Open
+     - Open
+     - At the fit, *argued* (most data)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With a limited share: Gamma, Beta
      - Failures at known ages and units still running, without windows
      - Likelihood
      - Exact condition, *argued*
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: InverseGaussian
      - Failures at known ages and units still running, without windows
      - Likelihood
      - Open
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals
      - Any other mix with a failure at a known age, without windows
@@ -432,7 +450,7 @@ One sample, with an option
      - Exact condition, *argued*
      - Open
      - Open
-     - At the fit, *argued* (any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; any censoring for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh)
+     - At the fit, *argued* (any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; with those the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh alone)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With both
      - No left censored row and no interval from 0
@@ -503,25 +521,39 @@ One sample, with an option
 
 - **With a limited share (lfp=True): Normal, LogNormal** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/limited_share>`) Failures at two different ages. The units still running have no say, as they may never fail.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/limited_share>`) Failures at two different ages. The units still running have no say, as they may never fail.
   - *Just enough:* ``sp.LogNormal.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.LogNormal.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
 - **With a limited share: Exponential, Rayleigh** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 3 </proofs/limited_share>`) One failure. The units still running have no say, as they may never fail.
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/limited_share>`) One failure. The units still running have no say, as they may never fail.
   - *Just enough:* ``sp.Exponential.fit([5, 20], c=[0, 1], lfp=True)``
   - *Just short:* ``sp.Exponential.fit([5, 20], c=[1, 1], lfp=True)``
 
-- **With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals** (Any other censoring, without windows)
+- **With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals** (Any other censoring with a failure at a known age, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`) With a failure at a known age: no single failure time explains every unit that failed. Those still running have no say, as they may never fail. With none, and also no single failure time that explains them: the same. With none, and one that does: some member is at least as likely as the best law whose units all fail at one age or never.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/limited_share>`) No single failure time explains every unit that failed. Those still running have no say, as they may never fail.
   - *Just enough:* ``sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)``, ``sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
-- **With a limited share: Exponential, Rayleigh, with units found failed or intervals** (Any other censoring, without windows)
+- **With a limited share: the same seven families** (No failure at a known age, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 3 </proofs/limited_share>`, :doc:`Theorem 4 </proofs/limited_share>`) A failure at a known age or in an interval that starts after 0; or, with units found failed and units still running alone, some member at least as likely as the same chance of failure at every age, as there is where the share found failed at the youngest age is below the share over all.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. An interval that starts after the start of the support is enough for it, where no single failure time explains every unit that failed. SurPyval refuses the data where it can be shown beforehand that no law of any kind is more likely than that one, and else asks it of the fit, which can fall short of it and say "no finite maximum".
+  - *There is none where:* (*written, not read*: :doc:`Theorem 9 </proofs/limited_share>`) No law of any kind, of the family or not, is more likely than the best one whose units all fail at one age or never, on data of three ages or more.
+  - *Just enough:* ``sp.Weibull.fit([[1, 3], [4, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
+  - *Just short:* ``sp.Weibull.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
+
+- **With a limited share: Exponential, Rayleigh, with units found failed or intervals** (Any other with a failure at a known age, or an interval that starts after 0, without windows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/limited_share>`) Nothing more: one such failure is enough.
+  - *Just enough:* ``sp.Exponential.fit([[4, 5], [20, 20]], c=[2, 1], lfp=True)``
+  - *Just short:* ``sp.Exponential.fit([[0, 5], [20, 20]], c=[2, 1], lfp=True)``
+
+- **With a limited share: Exponential, Rayleigh** (Units found failed and units still running alone, without windows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/limited_share>`) Some member is at least as likely as the same chance of failure at every age. There is one where the share found failed at the youngest age is below the share over all.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/limited_share>`) At every age, the share found failed among the units looked at up to it is at least the share over all; at two ages or more.
   - *Just enough:* ``sp.Exponential.fit([5, 10], c=[1, -1], lfp=True)``
   - *Just short:* ``sp.Exponential.fit([5, 10], c=[-1, 1], lfp=True)``
 
@@ -548,14 +580,14 @@ One sample, with an option
 - **With zeros (zi=True)** (Without windows, any censoring)
 
   - *Exactly when:* (*argued*) Where no row but the zeros can be a zero: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a left censored row or an interval from 0 can be one too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single failure time explains the rows that cannot.
-  - *Still refused by a count:* the discrete families, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4 and Uniform; with a left censored row every family but the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV
+  - *Still refused by a count:* the discrete families, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4 and Uniform; with a left censored row every family, but a Weibull, LogNormal or LogLogistic with an exact failure above 0
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5], zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 5], zi=True)``
 
 - **With both** (No left censored row and no interval from 0)
 
   - *Exactly when:* (*argued*) The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start.
-  - *Still refused by a count:* BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families
+  - *Still refused by a count:* InverseGaussian, BirnbaumSaunders, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)``
 
@@ -839,7 +871,7 @@ Parametric regression
 
 - **The other parametric additive hazards models** (Any)
 
-  - *There is none where:* (*argued*) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen.
+  - *There is none where:* (*argued*) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0.
   - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``
 
 - **WeibullPromotionTimeCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
@@ -913,9 +945,9 @@ Semi-parametric regression
 
 - **CoxPH, with any ties, strata, late entry and weights** (Any that it takes)
 
-  - *Exactly when:* (*argued*) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail have the largest value of all at risk (all the same value, with Breslow's or Efron's ties), and at one of them some other unit at risk has a smaller one. A group in which nobody failed is such a combination.
-  - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``
-  - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``
+  - *Exactly when:* (*argued*) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination.
+  - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1])``
+  - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1], tie_method='exact')``
 
 Frailty
 -------
@@ -1143,7 +1175,7 @@ Recurrent events
 
 - **JelinskiMoranda** (Any that it takes)
 
-  - *Exactly when:* (*argued*) The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test.
+  - *Exactly when:* (*argued*) The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test. (One failure alone is refused by a count, though it can meet this.)
   - *Just enough:* ``sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])``
   - *Just short:* ``sp.recurrent.JelinskiMoranda.fit([1, 8, 9, 10])``
 

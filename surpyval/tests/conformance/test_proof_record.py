@@ -63,8 +63,32 @@ KEYS = {
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
     *("on_request", "peaks", "peaks_on", "climb", "climb_on", "proofs"),
-    *("counted", "counted_fits"),
+    *("counted", "counted_fits", "rounding"),
 }
+
+
+def _theorems_in(text):
+    """The theorems of an answer, ``"page: Theorems 5 and 6"``, each by
+    itself as the record names it."""
+    found = set()
+    for page, numbers in re.findall(
+        r"(?:^|; |, )([^;,]+): Theorems? (\d+\w?(?:(?:, | and )\d+\w?)*)", text
+    ):
+        for number in re.findall(r"\d+\w?", numbers):
+            found.add(f"{page}: Theorem {number}")
+    return found
+
+
+def test_the_theorems_in_an_answer():
+    assert _theorems_in("a b: Theorems 5 and 6") == {
+        "a b: Theorem 5",
+        "a b: Theorem 6",
+    }
+    assert _theorems_in("of 'x', p/q: Theorem 1; of 'y', r: Theorem 4a") == {
+        "p/q: Theorem 1",
+        "r: Theorem 4a",
+    }
+    assert _theorems_in("") == set()
 
 
 def _held_to(model, row):
@@ -80,6 +104,12 @@ def _held_to(model, row):
     else:
         # (maximum is a word about the likelihood)
         verified = model.maximum_check().status in ("proven", "root")
+    if row["measure"] != "none":
+        # what the answer calls proven somebody has read
+        answer = model.maximum_check()
+        for by in (answer.theorem, answer.exists_theorem or ""):
+            assert bool(by) == bool(_theorems_in(by)), by
+            assert _theorems_in(by) <= set(READ), by
     if row["proven"] == "yes":
         assert verified, "proven by the record, and not by the fit"
     if row["proven"] == "no":
@@ -395,6 +425,7 @@ def test_a_row_is_whole(row):
     }
     for statement in proofs:
         assert claims_of[statement], f"a theorem on {statement}, and no claim"
+    assert row.get("rounding", "allowed for") in ("allowed for", "enclosed")
     # what the data need, and which half of it is proven
     assert ("needs" in row) == ("needs_is" in row)
     assert row.get("needs_is", "exact") in ("exact", "enough")

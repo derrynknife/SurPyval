@@ -17,9 +17,9 @@
      - Condition checked, fit argued. Counts over intervals: open
    * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, on failures at known times
      - The failures come early enough. For one system watched to :math:`T`: their mean time is below :math:`T / 2` (``GoelOkumoto``) or :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below :math:`T^2 / 2` (``RayleighDefects``). *Exact, argued.*
-     - Condition checked. Counts over intervals: open
+     - Condition checked. Counts over intervals: open, though data whose events were all counted in the first interval are refused (argued)
    * - ``JelinskiMoranda``
-     - The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.*
+     - The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.* (One failure alone is refused by a count.)
      - Condition checked, fit argued
    * - ``SplineNHPP`` without covariates, every system watched from 0
      - Not known in advance

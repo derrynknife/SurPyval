@@ -127,7 +127,10 @@ NEEDS = {"exact": "Exactly when", "enough": "Enough"}
 def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
     """What the data need, a row of the table at a time."""
     known = [
-        row for row in rows if {"needs", "none_where", "counted"} & row.keys()
+        row
+        for row in rows
+        if {"needs", "none_where", "counted"} & row.keys()
+        or row.get("rounding") == "enclosed"
     ]
     if not known:
         return
@@ -146,6 +149,11 @@ def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
         if "none_where" in row:
             said = _said(of_none, "*")
             add(f"  - *There is none where:* ({said}) {row['none_where']}")
+        if row.get("rounding") == "enclosed":
+            add(
+                "  - *Rounding:* the numbers that the fit's ceiling rests on "
+                "are enclosed by interval arithmetic."
+            )
         if "counted" in row:
             add(f"  - *Still refused by a count:* {row['counted']}")
         for key, words in (
@@ -285,6 +293,13 @@ def render() -> str:
         "written out so. No number of samples makes any of them. *Open* is no "
         "sign of a fault in the fit. A known hazard ratio (``hr=``) is left "
         "out of every row."
+    )
+    add("")
+    add(
+        "The theorems are about exact numbers, and a computer rounds. What a "
+        "fit is told by, its ceiling, leaves room for that, and how much is "
+        "an estimate of the rounding and no bound on it, but where the text "
+        "under a table says that the numbers are enclosed."
     )
     add("")
     _heading(add, "Totals", "-")
