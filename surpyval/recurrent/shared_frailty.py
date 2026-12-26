@@ -106,6 +106,7 @@ from surpyval.univariate.regression.frailty.families import (
     whole_counts,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.linalg import no_wald_at_an_end
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -2025,10 +2026,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             return aliased
         if method == "wald":
             self._check_inference()
+            if self.params[idx] == 0 and not self._estimated()[idx]:
+                # (a theta at the end of its range)
+                return no_wald_at_an_end(name, bound)
             if not self._estimated()[idx]:
-                return np.array(
-                    [np.nan, np.nan] if bound == "two-sided" else [np.nan]
-                )
+                return np.full(2 if bound == "two-sided" else 1, np.nan)
             return super().param_cb(name, alpha_ci, bound)
         if method == "lr":
             return profile_bounds(self._region(), name, alpha_ci, bound)

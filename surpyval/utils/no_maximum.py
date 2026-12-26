@@ -74,6 +74,13 @@ from surpyval.utils.warnings import caller_stacklevel
 #: of a maximum along that boundary in place of a zero gradient, and the
 #: model's ``held_at`` is the time of the observation
 #: (:func:`ordinary_maximum`).
+#:
+#: A parameter can also be best at an end of its range that it can take: a
+#: probability at 0 or 1, a rate at 0. That is a maximum, not a parameter
+#: running off: the likelihood is finite there, falls as the parameter
+#: comes off its end, and has a zero gradient in all the others. The
+#: model's ``_at_edge`` is then ``{name: end}``, and the fit and the printed
+#: model say so (:func:`warn_at_an_end`).
 #: - ``"unknown"``: restored from a dictionary saved without it.
 MAXIMUM_STATES = (
     "verified",
@@ -155,7 +162,7 @@ def ordinary_maximum(model: object) -> bool:
     gradient. An additive hazards fit held on the boundary of its support by
     an observation (``model.held_at``, of a model fitted in parts those of
     its parts) can be the highest point there is, and proven to be, and is
-    not one.
+    not one; nor is a fit with a parameter at an end of its range.
 
     Examples
     --------
@@ -337,6 +344,91 @@ def restored_held(model_dict: dict) -> "float | None":
     """
     held_at = model_dict.get("held_at")
     return None if held_at is None else float(held_at)
+
+
+def edge_entry(at_edge: "dict | None") -> dict:
+    """``{"_at_edge": at_edge}``, the ends of parameters by their names, or
+    nothing for ``None``.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import edge_entry
+    >>> edge_entry({"p": 1}), edge_entry(None)
+    ({'_at_edge': {'p': 1.0}}, {})
+    """
+    if not at_edge:
+        return {}
+    return {"_at_edge": {str(k): float(v) for k, v in at_edge.items()}}
+
+
+def restored_edge(model_dict: dict) -> "dict | None":
+    """The ``_at_edge`` a model's ``to_dict`` dictionary records, or ``None``
+    where it has none.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import restored_edge
+    >>> restored_edge({"maximum": "verified", "_at_edge": {"p": 1.0}})
+    {'p': 1.0}
+    """
+    return edge_entry(model_dict.get("_at_edge")).get("_at_edge")
+
+
+def edge_line(at_edge: dict) -> str:
+    """The printed model's line on parameters at an end of their range.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import edge_line
+    >>> print(edge_line({"theta": 0.0}))
+    At an end of its range, and taken as known by the Wald inference: theta = 0
+    """
+    return (
+        f"At an end of {'its' if len(at_edge) == 1 else 'their'} range, and "
+        "taken as known by the Wald inference: "
+        + ", ".join(f"{name} = {end:g}" for name, end in at_edge.items())
+    )
+
+
+def warn_at_an_end(ends: dict, why: str, lr: bool = True) -> None:
+    """The one warning of a fit whose maximum has parameters at an end of
+    their range (``ends``: ``{name: end}``): ``why`` is what in the data puts
+    them there, a clause, and ``lr`` whether the model has likelihood-ratio
+    bounds to name.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import warn_at_an_end
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_at_an_end({"p": 1.0}, "every unit failed")
+    >>> str(caught[0].message)[:62]
+    "The estimate of 'p' is 1, the end of its range: every unit fai"
+    """
+    if maximum_warnings_quiet():
+        return
+    one = len(ends) == 1
+    names = " and ".join(repr(name) for name in ends)
+    at = sorted({f"{end:g}" for end in ends.values()})
+    warnings.warn(
+        f"The estimate{'' if one else 's'} of {names} "
+        + (
+            f"is {at[0]}, the end of its range"
+            if one
+            else f"are {' and '.join(at)}, ends of their ranges"
+        )
+        + f": {why}. "
+        + ("It has" if one else "They have")
+        + " no standard error and no Wald bound (nan), and those of the "
+        f"other parameters take {'it' if one else 'them'} as known"
+        + (
+            "; use method='lr', whose interval starts at the end."
+            if lr
+            else "."
+        ),
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def restored_maximum(model_dict: dict, default: str = "unknown") -> str:

@@ -204,7 +204,9 @@ def Discretize(distribution: ParametricFitter) -> DiscretizedFitter:
     --------
     >>> from surpyval import Weibull, Discretize
     >>> DiscreteWeibull = Discretize(Weibull)
-    >>> model = DiscreteWeibull.fit([1, 2, 2, 3, 4, 5, 3, 2])  # doctest: +SKIP
+    >>> model = DiscreteWeibull.fit([1, 2, 2, 3, 4, 5, 3, 2])
+    >>> model.params.round(2)
+    array([2.54, 2.03])
     """
     require_distribution(distribution, "Discretize", "Discretize({})")
     return DiscretizedFitter(distribution)

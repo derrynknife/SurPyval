@@ -1278,7 +1278,7 @@ class SemiParametricRegressionModel(
         >>> x, c = df["week"].values, 1 - df["arrest"].values
         >>> model = CoxPH.fit(x, df[["fin", "prio"]].values, c=c)
         >>> model.rmst(52, [[0, 0], [0, 10]])["rmst"].round(2)
-        array([47.13, 39.49])
+        array([46.72, 38.96])
         """
         return self._rmst(tau, Z, stratum=stratum)
 

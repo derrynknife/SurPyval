@@ -90,6 +90,7 @@ from surpyval.univariate.trials_maximum import (
     warn_state,
 )
 from surpyval.utils.covariance_state import says_its_state
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.shapes import numeric_array
@@ -800,7 +801,7 @@ def _undetermined(
             total = np.bincount(at, weights=centred[:, j], minlength=design.q)
             centred[:, j] -= (total / size)[at]
     elif baseline == "log":
-        centred = centred - B @ np.linalg.lstsq(B, centred, rcond=None)[0]
+        centred = centred - B @ finite_lstsq(B, centred, rcond=None)[0]
     spread = np.sum((rows - rows.mean(axis=0)) ** 2, axis=0)
     return aliased_columns(
         centred.T @ centred,
@@ -2403,7 +2404,7 @@ def _held(
         try:
             sol = np.linalg.solve(K, rhs)
         except np.linalg.LinAlgError:
-            sol = np.linalg.lstsq(K, rhs, rcond=None)[0]
+            sol = finite_lstsq(K, rhs, rcond=None)[0]
         step, mu = sol[:p], sol[p]
         nu = float(mu)
         size = float(step @ info @ step)

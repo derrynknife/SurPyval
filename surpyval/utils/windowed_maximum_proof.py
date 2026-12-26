@@ -51,6 +51,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import erfcx
 
+from surpyval.utils.linalg import finite_svd
+
 from .no_maximum_proof import (
     Model,
     Proof,
@@ -362,7 +364,7 @@ def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
         corner = (np.abs(X @ k) < cut * unit) & ~P
         V = np.eye(size)
         if corner.any():
-            _, held, Vt = np.linalg.svd(X[corner])
+            _, held, Vt = finite_svd(X[corner])
             V = Vt[int(np.sum(held > 1e-9)) :].T
         if V.shape[1] == 0:
             continue

@@ -54,7 +54,7 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.linalg import fixed_order_dot
+from surpyval.utils.linalg import finite_svd, fixed_order_dot
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -692,7 +692,7 @@ class DistributionalFitter(
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._call("log_df", x, Z, params)
 
-    def log_window(
+    def _log_window(
         self,
         low: npt.NDArray,
         high: npt.NDArray,
@@ -713,14 +713,14 @@ class DistributionalFitter(
             return alone
         return from_latency(alone, low, high, *at)
 
-    def log_window_error(
+    def _log_window_error(
         self,
         low: npt.NDArray,
         high: npt.NDArray,
         Z: npt.NDArray,
         *params: float,
     ) -> npt.NDArray:
-        """How far off :meth:`log_window` can be by rounding: as far as the
+        """How far off :meth:`_log_window` can be by rounding: as far as the
         latency's window is, or less."""
         at = self._dist_params_at(Z, params)
         functions = self._latency_at_rows(at)
@@ -732,7 +732,7 @@ class DistributionalFitter(
 
     def _latency_at_rows(self, at: Any) -> Any:
         """The functions, by name and at the rows asked, of the
-        distribution that :meth:`log_window` is worked out with: the
+        distribution that :meth:`_log_window` is worked out with: the
         latency's of units that may never fail or fail at 0, else its
         own. ``at`` is its parameters at every row."""
         own = getattr(self.dist, "window_from_latency", None) is None
@@ -2270,7 +2270,7 @@ def _profile_walk(
 
     unit = e / np.linalg.norm(e / size)
     # The other directions, in units of each parameter's size
-    basis = np.linalg.svd((unit / size).reshape(1, -1))[2][1:].T
+    basis = finite_svd((unit / size).reshape(1, -1))[2][1:].T
     other = basis * size[:, None]
     y = np.zeros(other.shape[1])
     out: list[tuple[float, npt.NDArray]] = []

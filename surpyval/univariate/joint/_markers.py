@@ -35,7 +35,7 @@ from autograd import hessian, value_and_grad
 from scipy.linalg import block_diag
 from scipy.optimize import minimize
 
-from surpyval.utils.linalg import psd_floor
+from surpyval.utils.linalg import finite_lstsq, finite_pinv, psd_floor
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._likelihood import (
@@ -121,15 +121,15 @@ def pooled_spline_fits(
     for X, y in designs:
         A, B = X[:, V], X[:, C]
         # the residual maker of the item's varying columns
-        M = np.eye(len(y)) - A @ np.linalg.pinv(A)
+        M = np.eye(len(y)) - A @ finite_pinv(A)
         lhs += B.T @ M @ B
         rhs += B.T @ M @ y
-    common = np.linalg.lstsq(lhs, rhs, rcond=None)[0]
+    common = finite_lstsq(lhs, rhs, rcond=None)[0]
     fits, jacs = [], []
     rss, n_read = 0.0, 0
     for X, y in designs:
         A, B = X[:, V], X[:, C]
-        own = np.linalg.lstsq(A, y - B @ common, rcond=None)[0]
+        own = finite_lstsq(A, y - B @ common, rcond=None)[0]
         theta = np.zeros(P)
         theta[V], theta[C] = own, common
         r = y - X @ theta
@@ -175,7 +175,7 @@ def marker_start(
     for j in range(layout.P):
         cols = np.flatnonzero(layout.shifts[j])
         X = np.column_stack([np.ones(len(items)), Z[items][:, cols]])
-        coef, *_ = np.linalg.lstsq(
+        coef, *_ = finite_lstsq(
             X * weights[:, None], fits[:, j] * weights, rcond=None
         )
         mu[j] = coef[0]
@@ -277,7 +277,7 @@ def settled_marker_start(
             cols = np.flatnonzero(layout.shifts[j])
             X = np.column_stack([np.ones(len(w)), Z[:, cols]])
             root_w = np.sqrt(w)
-            coef, *_ = np.linalg.lstsq(
+            coef, *_ = finite_lstsq(
                 X * root_w[:, None], b[:, k] * root_w, rcond=None
             )
             new_mu[j] = coef[0]

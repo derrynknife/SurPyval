@@ -297,7 +297,10 @@ Estimation
 
     A share or an offset whose best value is the end of its range is
     returned exactly there, not where the search stopped short of it
-    (``univariate/parametric/test_ends_of_the_range.py``).
+    (``univariate/parametric/test_ends_of_the_range.py``). So is a panel
+    multi-state model's intensity or probability of 0, a maximum at the end
+    of the range and not a parameter that runs off
+    (``multistate/test_panel_at_an_end.py``).
 
 13. **Failure is never silent.** An optimiser that does not converge warns,
     and a fit never quietly returns its starting values.

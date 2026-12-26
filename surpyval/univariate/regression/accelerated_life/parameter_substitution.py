@@ -538,10 +538,10 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
     def Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.Hf_dist, x, Z, params)
 
-    def ages_in_range(
+    def _ages_in_range(
         self, x: npt.NDArray, Z: npt.NDArray, *params: float
     ) -> npt.NDArray:
-        """``RegressionFitter.ages_in_range``, with the life at each
+        """``RegressionFitter._ages_in_range``, with the life at each
         row's stress."""
         at = self._dist_params_by_row(self._stress_matrix(Z), params)
         return in_range(str(self.dist.name), x, [], at)
@@ -639,12 +639,12 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
     def hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.hf_dist, x, Z, params)
 
-    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """``log F`` where ``F`` is below the smallest numbers, the
         distribution's own (``_likelihood.log_window``)."""
         return self._at_rows(self.dist.log_ff, x, Z, params)
 
-    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """The log density there, the distribution's own."""
         return self._at_rows(self.dist.log_df, x, Z, params)
 

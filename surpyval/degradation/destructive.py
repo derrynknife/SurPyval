@@ -73,7 +73,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.linalg import finite_lstsq, percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
@@ -1007,7 +1007,7 @@ class DestructiveDegradation_(FitterRepr):
             else y.astype(float)
         )
         A = np.column_stack([np.ones_like(phi_t), phi_t])
-        coef, *_ = np.linalg.lstsq(A, resp, rcond=None)
+        coef, *_ = finite_lstsq(A, resp, rcond=None)
         resid = resp - A @ coef
         sigma0 = max(float(np.std(resid)), 1e-3)
         init = np.array([coef[0], coef[1], np.log(sigma0)])

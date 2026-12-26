@@ -423,8 +423,8 @@ it can matter, unless its entry says otherwise:
   those bounds with ``method="bootstrap"`` (#2100).
   A regression's region can also run along a long, narrow ridge, where a
   coefficient and the baseline run off together, or have a second one that the
-  search does not see from the first. A bound on a quantile, on the survival
-  (``cb`` on ``sf``, ``ff`` or ``Hf``), or on the baseline's shape (a
+  search does not see from the first. A bound on a quantile, of ``cb`` on
+  any function, or on the baseline's shape (a
   ``Weibull``'s ``beta``, a ``LogNormal``'s ``sigma``), of a proportional
   hazards or proportional odds regression, or of an accelerated failure time one
   on a log-time baseline, is therefore looked at again in coordinates in which
@@ -438,14 +438,11 @@ it can matter, unless its entry says otherwise:
   a hazard that starts at a threshold, just before the first failure, and the
   likelihood can then grow without limit. The region has no end that means
   anything there: the bound is the one near the estimate, with a warning.
-  A bound on ``hf`` or ``df`` can still be short. These regressions compare it
-  with the region as it looks in those coordinates, and warn where the region is
-  seen to go on past it: on 149 random fits, 96 of the 99 calls with a short
-  bound had a warning. Another bound of a regression on truncated data
-  (``mean_cb``, ``rmst_cb``, a coefficient, along a covariate path, a ``Gamma``
-  baseline) can stop short along such a ridge, often with no warning. Compare
-  these with ``method="bootstrap"``, or use ``quantile_cb`` or the survival
-  instead, where it matters.
+  Another bound of a regression on truncated data (``mean_cb``, ``rmst_cb``, a
+  coefficient, along a covariate path, a ``Gamma`` baseline) can stop short along
+  such a ridge, often with no warning. Compare these with
+  ``method="bootstrap"``, or use ``quantile_cb`` or ``cb`` instead, where it
+  matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007

@@ -203,7 +203,7 @@ def _reversed_hazard(functions: Functions) -> AtRows:
     """``f / F`` far down the lower tail: from the logs of both that the
     distribution has of its own there, where it has them."""
     try:
-        log_df, log_ff = functions("log_df_far"), functions("log_ff_far")
+        log_df, log_ff = functions("_log_df_far"), functions("_log_ff_far")
     except (AttributeError, KeyError):
         log_df, log_ff = functions("log_df"), _deep_log_ff(functions)
     return lambda x, rows: np.exp(log_df(x, rows) - log_ff(x, rows))
@@ -247,7 +247,7 @@ def _log_lower_window(
 
 #: A model's functions far down the lower tail, and the distribution's own
 #: that each is from.
-OWN_FORMS = {"log_ff_far": "log_ff", "log_df_far": "log_df"}
+OWN_FORMS = {"_log_ff_far": "log_ff", "_log_df_far": "log_df"}
 
 
 def has_own(dist: Any, name: str) -> bool:
@@ -260,16 +260,16 @@ def has_own(dist: Any, name: str) -> bool:
 
 def _has_far(functions: Functions) -> bool:
     """Whether the model has ``log F`` where ``F`` underflows, from its
-    distribution (``log_ff_far``)."""
+    distribution (``_log_ff_far``)."""
     try:
-        functions("log_ff_far")
+        functions("_log_ff_far")
     except (AttributeError, KeyError):
         return False
     return True
 
 
 def _deep_log_ff(functions: Functions) -> AtRows:
-    """``log F``, with the model's ``log_ff_far`` where it has one and ``F``
+    """``log F``, with the model's ``_log_ff_far`` where it has one and ``F``
     is below the normal range: its own ``log_ff``, a log taken of ``F``, has
     few digits there or is -inf.
 
@@ -280,7 +280,7 @@ def _deep_log_ff(functions: Functions) -> AtRows:
     log_ff = functions("log_ff")
     if not _has_far(functions):
         return log_ff
-    far = functions("log_ff_far")
+    far = functions("_log_ff_far")
 
     def value(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
         with onp.errstate(divide="ignore", invalid="ignore"):
@@ -385,9 +385,9 @@ def model_log_window(
 ) -> Boxable:
     """:func:`log_window` for a regression ``model`` at the rows of ``Z``.
     A model whose units may never fail, or fail at 0, has its own
-    (``model.log_window``): the share, or the mass at 0, takes the digits
+    (``model._log_window``): the share, or the mass at 0, takes the digits
     of a window that the distribution alone still has."""
-    own = getattr(model, "log_window", None)
+    own = getattr(model, "_log_window", None)
     if own is not None:
         return own(low, high, Z, *params)
     functions = _at_rows(model, Z, params)
@@ -417,12 +417,12 @@ def model_log_window_error(
 ) -> npt.NDArray:
     """:func:`log_window_error` of :func:`model_log_window`; a model with
     its own window has its own of this too."""
-    own = getattr(model, "log_window_error", None)
+    own = getattr(model, "_log_window_error", None)
     if own is not None:
         return own(low, high, Z, *params)
     functions = _at_rows(model, Z, params)
     off = log_window_error(low, high, functions, support_start(model))
-    in_range = getattr(model, "ages_in_range", None)
+    in_range = getattr(model, "_ages_in_range", None)
     if in_range is None:
         return off
     fits = in_range(low, Z, *params) & in_range(high, Z, *params)
@@ -586,7 +586,7 @@ def regression_neg_ll(
     ----------
     model : object
         Must provide ``log_df``, ``log_sf``, ``log_ff`` and ``ff``, each
-        taking ``(x, Z, *params)``; and may provide ``log_window(low,
+        taking ``(x, Z, *params)``; and may provide ``_log_window(low,
         high, Z, *params)`` (:func:`model_log_window`).
     data : SurpyvalData
         Data split into observation types with covariates attached via

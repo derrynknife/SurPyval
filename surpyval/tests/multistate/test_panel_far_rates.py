@@ -71,7 +71,8 @@ class _Reference:
             to = "entry" if d.kind[k] == 2 else d.labels[k]
             key = (d.labels[k - 1], to, round(float(d.x[k] - d.x[k - 1]), 10))
             self.visits[key] = self.visits.get(key, 0) + 1
-        self.at = np.log(model.params)
+        # (from a rate of 0, a search would not move back up)
+        self.at = np.log(np.maximum(model.params, 1e-9))
         self.least = self.nll(self.at)
 
     def nll(self, logq):
@@ -430,8 +431,8 @@ def test_a_bound_whose_profile_crosses_is_there(
 )
 def test_bounds_beside_an_intensity_at_0_reach_their_region(seed, dev):
     model = _fit(seed, 9, 3, PROGRESSIVE)
-    assert model.maximum == "no finite maximum"
-    at_zero = model._theta < pm._RUNAWAY_LOG_Q
+    assert model.maximum == "not proven"
+    at_zero = model.params == 0.0
     assert at_zero.any() and not at_zero.all()
     reference = _Reference(model)
     crit = _critical(0.05, "two-sided")
@@ -503,7 +504,8 @@ def test_an_intensity_the_data_say_nothing_about_is_unbounded():
             i=[1, 1, 2, 2, 2, 3, 3],
             transitions=[MOVES[0], MOVES[3], MOVES[1]],
         )
-    assert model.maximum == "no finite maximum"
+    # (the likelihood does not change with it: there is no one maximum)
+    assert model.maximum == "unverified"
     found = {
         name: _silent(lambda: model.param_cb(name, method="lr"))
         for name in model.parameter_names

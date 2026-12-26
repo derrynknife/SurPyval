@@ -121,6 +121,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     cb_link,
+    finite_lstsq,
     sf_link_bound,
     standard_errors_of,
     wald_bound_on_support,
@@ -709,7 +710,7 @@ class _Data:
             return
         each = np.eye(count)[which]
         size = np.maximum(np.max(np.abs(X), axis=0), 1e-300)
-        left = each - (X / size) @ np.linalg.lstsq(X / size, each, None)[0]
+        left = each - (X / size) @ finite_lstsq(X / size, each, None)[0]
         if np.max(np.abs(left)) > 1e-8:
             return
         raise ValueError(

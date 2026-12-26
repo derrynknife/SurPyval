@@ -72,6 +72,12 @@ _RIDGE_FALL = 5.0
 _RIDGE_MOVES = 40
 
 
+#: How much further on, in the log of the parameter, the profile of a side is
+#: solved at 50 digits where they reject its crossing, and how far the log of
+#: a double goes (``ParametricSearches._lr_level_to_the_edge``).
+_ON_BY, _LOG_RANGE = (7.0, 14.0), 745.0
+
+
 #: How much further out, relative to the bound, the end of a second range
 #: must be to count as past it.
 _SAME_END = 1e-6
@@ -784,6 +790,10 @@ class ParametricSearches(EstimateAtOneHalf):
         below ``crit`` at its ridge (``_lr_ridges``) goes on to the extreme
         observation, and is that."""
         value = super()._lr_param_side(idx, crit, direction)
+        if self._lr_level_to_the_edge(idx, crit, direction):
+            key = self._lr_key(idx, crit, direction)
+            for kept in ("_lr_open", "_lr_rejected"):
+                self.__dict__[kept].pop(key)
         if crit > 0 and idx in self._lr_reached_ends(crit):
             lo, hi = self._problem.support_limits()[idx]
             if (direction > 0) == bool(np.isfinite(hi)):
@@ -797,6 +807,51 @@ class ParametricSearches(EstimateAtOneHalf):
         if np.isfinite(value) and idx in self._lr_endless(crit):
             value = np.inf if direction > 0 else -np.inf
         return value
+
+    def _lr_level_to_the_edge(
+        self, idx: int, crit: float, direction: Any
+    ) -> bool:
+        """Whether a side that the engine left open, as the profile at 50
+        digits is below ``crit`` where the doubles read a crossing
+        (``_lr_check_root``), is shown to have no end: solved at 50 digits
+        twice more, further on, the profile is level enough to stay below
+        ``crit`` for as far as a double goes. The edge is then the bound. (A
+        Weibull's ``beta`` towards 0 on left-truncated data, whose ``alpha``
+        runs out of doubles on the way to a Pareto that ``crit`` allows.)"""
+        from surpyval._likelihood_ratio import precision
+
+        key = self._lr_key(idx, crit, direction)
+        rejected = self.__dict__.get("_lr_rejected", {}).get(key)
+        points = self.__dict__.get("_lr_points", {}).get(key)
+        if (
+            rejected is None
+            or not points
+            or key not in self.__dict__.get("_lr_open", {})
+            or key in self.__dict__.get("_lr_rejected_why", {})
+            or not rejected[1] < crit
+        ):
+            return False
+        neg_ll, _ = self._lr_mp_neg_ll()
+        coords, _ = self._lr_coords()
+        if neg_ll is None or coords[idx].kind not in ("log", "neglog"):
+            return False
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
+        at = coords[idx].to_u(rejected[0])
+        theta = np.array(
+            min(points, key=lambda v: abs(coords[idx].to_u(v[idx]) - at)),
+            dtype=float,
+        )
+        found = []
+        for by in _ON_BY:
+            theta[idx] = coords[idx].from_u(at + direction * by)
+            found.append(
+                precision.deviance_at(neg_ll, theta, self.params, free, coords)
+            )
+        if not np.all(np.isfinite(found)):
+            return False
+        rise = max(found[1] - found[0], 0.0) / (_ON_BY[1] - _ON_BY[0])
+        return bool(max(found) + rise * _LOG_RANGE < crit)
 
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float

@@ -84,7 +84,7 @@ from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.linalg import finite_pinv, wald_bound_on_support
 from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -459,7 +459,7 @@ class _Fit:
         # directions the likelihood sees.
         try:
             inner = (
-                np.linalg.pinv(Hdd, rcond=1e-10, hermitian=True) @ Hbd.T
+                finite_pinv(Hdd, rcond=1e-10, hermitian=True) @ Hbd.T
                 if free.any()
                 else 0.0
             )
@@ -512,7 +512,7 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
     try:
         cov = np.linalg.inv(info)
     except np.linalg.LinAlgError:
-        cov = np.linalg.pinv(info)
+        cov = finite_pinv(info)
     bad = ~(np.diag(cov) > 0)
     cov[bad, :] = np.nan
     cov[:, bad] = np.nan

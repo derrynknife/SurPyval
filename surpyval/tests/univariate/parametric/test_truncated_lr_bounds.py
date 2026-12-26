@@ -12,6 +12,7 @@ from scipy.special import log_ndtr
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio import precision
 from surpyval.univariate import _lr_one_half
 from surpyval.univariate._lr_outline import (
     RegionOutline,
@@ -157,7 +158,7 @@ def test_issue_2100_a_second_piece_on_sixty_lives():
     assert np.allclose(bound, [1.130551, 2.787356], rtol=1e-6)
 
 
-def test_issue_2100_a_shape_with_no_lower_end():
+def test_issue_2100_a_shape_with_no_lower_end(monkeypatch):
     # (0.00665, where alpha ran out of doubles: the profile is level at
     # 2.69 from there down)
     x = [67.2741, 67.2741, 67.2741, 66.71703, 62.71986, 67.2741, 59.69459]
@@ -166,6 +167,17 @@ def test_issue_2100_a_shape_with_no_lower_end():
     bound = silent(lambda: model.param_cb("beta", method="lr"))
     assert bound[0] == 0.0
     assert np.isclose(bound[1], 40.686736, rtol=1e-6)
+
+    # One whose profile still climbs at 50 digits is not known to be open:
+    # 2.69 where the doubles read a crossing, and 0.05 more for each unit of
+    # the log of beta from there
+    def climbs(neg_ll, theta, *args):
+        return 2.69 + 0.05 * (np.log(0.00637) - np.log(theta[1]))
+
+    monkeypatch.setattr(precision, "deviance_at", climbs)
+    model = sp.Weibull.fit(x, c=[1, 1, 1, 0, 0, 1, 0, 1, 1], tl=52.60166)
+    with pytest.warns(RuntimeWarning, match="'beta' has no lower end that"):
+        model.param_cb("beta", method="lr")
 
 
 def test_a_bound_does_not_depend_on_what_was_asked_before():

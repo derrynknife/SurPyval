@@ -21,7 +21,7 @@ from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.ways_out import MissingBound
 
 
-def _covariate_width(regression: Any) -> int:
+def covariate_width(regression: Any) -> int:
     """The number of covariate columns a row of ``regression`` has."""
     for name in ("_n_covariates", "_covariate_width"):
         width = getattr(regression, name, None)
@@ -49,7 +49,7 @@ def life_at_one_row(
             raise ValueError(
                 f"{takes}; got an array with {arr.ndim} dimensions."
             )
-        rows = covariate_rows(arr, _covariate_width(regression))
+        rows = covariate_rows(arr, covariate_width(regression))
         n_rows = rows.shape[0]
         row = rows[:1]
     if n_rows != 1:

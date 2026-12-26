@@ -99,7 +99,7 @@ from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.linalg import finite_pinv, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
@@ -2171,9 +2171,9 @@ def _inverse_information(S: npt.NDArray) -> npt.NDArray:
     try:
         cov = np.linalg.inv(S)
     except np.linalg.LinAlgError:
-        cov = np.linalg.pinv(S)
+        cov = finite_pinv(S)
     if np.any(np.diag(cov) <= 0):
-        cov = np.linalg.pinv(S)
+        cov = finite_pinv(S)
     bad = ~(np.diag(cov) > 0)
     cov[bad, :] = np.nan
     cov[:, bad] = np.nan

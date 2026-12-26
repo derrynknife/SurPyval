@@ -57,6 +57,7 @@ from surpyval.utils.covariates import (
     coefficient_names,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -88,9 +89,11 @@ from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._far_start import (
+    STARTS_INSIDE,
     FarStart,
     can_begin_below,
     far_start,
+    inside_starts,
     is_far,
     law_of,
     without_windows,
@@ -1224,6 +1227,15 @@ def prepare_regression_fit(
             )
             if found is not None:
                 return found
+        if (
+            kind is not None
+            and not fixed
+            and canonical_name(fitter.dist) in STARTS_INSIDE
+        ):
+            inside = inside_starts(kind, fitter.dist, data)
+            if inside:
+                data._inside = inside
+                return inside[0][0]
 
         # The regression warns of few effective units itself, once, and
         # says what its own search reached: the start's fit does not
@@ -1994,6 +2006,22 @@ def is_verified(
     return newton_gain(at, derivatives, keep, one_sided) <= within
 
 
+def _nothing_left(
+    res: Any,
+    derivatives: "tuple[npt.NDArray, npt.NDArray] | None",
+    held: "tuple[int, ...]",
+    one_sided: "tuple[int, ...]",
+) -> bool:
+    """Whether ``res`` has arrived: a maximum of its quadratic model, with
+    nothing left to gain (:func:`newton_gain`, within :func:`gain_tol`),
+    whatever the size of the gradient."""
+    if derivatives is None:
+        return False
+    moving = [i for i in range(np.size(res.x)) if i not in held]
+    gain = newton_gain(res.x, derivatives, moving, one_sided)
+    return gain <= gain_tol(res.fun)
+
+
 def judge_search(
     fun: Callable,
     res: Any,
@@ -2026,18 +2054,20 @@ def judge_search(
     :func:`optimise_ph` and :func:`optimise_nm_tnc` flag it with
     ``quiet=True``) is usually rescued that way; an ordinary fit is already
     verified and is not touched. An objective autograd cannot differentiate
-    keeps the optimiser's verdict: ``"unverified"`` if it stopped short,
-    else ``"unknown"``. ``floor`` is each component's least unit for the
-    check and the polish (:func:`coefficient_floor`), and ``one_sided``
-    the positions of the parameters with one bound
-    (:func:`one_sided_positions`), which the no-maximum check judges on the
-    log scale (:func:`runaways_in_units`). An answer still not verified
-    has the profiles of the baseline's parameters with one bound walked
+    keeps the optimiser's verdict: ``"unverified"`` if it stopped short, else
+    ``"unknown"``. One not verified by then that had stopped on a slope, where
+    a parameter seemed to run off, is taken on by Newton's method, and where
+    that ends decides (:func:`_taken_on`). ``floor`` is each component's least
+    unit for the check and the polish (:func:`coefficient_floor`), and
+    ``one_sided`` the positions of the parameters with one bound
+    (:func:`one_sided_positions`), which the no-maximum check judges on the log
+    scale (:func:`runaways_in_units`). An answer still not verified has the
+    profiles of the baseline's parameters with one bound walked
     (:func:`_walk_baseline`, #710), or, where ``walk`` is false, is judged by
     what is left to gain, with the derivatives that overflow there taken by
-    differences. An answer verified
-    here is taken the rest of the way to the maximum, to 1e-9 nats (1e-11 an
-    observation), by Newton's method (:func:`newton_finish`, #746)."""
+    differences. An answer verified here is taken the rest of the way to the
+    maximum, to 1e-9 nats (1e-11 an observation), by Newton's method
+    (:func:`newton_finish`, #746)."""
     if not (np.isfinite(res.fun) and np.all(np.isfinite(res.x))):
         # No answer to judge (``require_finite_fit`` refuses it)
         return SearchVerdict(res, "unverified", None, [])
@@ -2046,8 +2076,14 @@ def judge_search(
 
     # What seemed to run off from where a search stopped on its way up,
     # which says nothing of what is ahead (``at_rest``): the point, the
-    # coefficients' positions, and the names
+    # positions, and the names
     on_the_way: list = []
+
+    def out_by(js: list, x: npt.NDArray, before: npt.NDArray) -> float:
+        """How many units further out the parameters ``js`` are at ``x``."""
+        return _further_out(
+            before[js], x[js], unit[js], np.isin(js, one_sided)
+        )
 
     def running_off(res: Any, derivatives: Any) -> "SearchVerdict | None":
         runaway = runaways_in_units(
@@ -2072,7 +2108,11 @@ def judge_search(
                 for k in runaway
             )
         ):
-            js = [positions[k] for k in runaway if k < len(coefs)]
+            js = [
+                positions[k]
+                for k in runaway
+                if k < len(coefs) or positions[k] in one_sided
+            ]
             on_the_way[:] = [np.array(res.x, dtype=float), js, numbers, names]
             return None
         return SearchVerdict(
@@ -2103,19 +2143,52 @@ def judge_search(
                 # from a search that had stopped on its way
                 before = tuple(on_the_way)
                 off = running_off(res, derivatives)
-                if off is not None:
-                    return off
-                if before and not verified:
-                    # (it was followed a good way on, and rose all along)
-                    x, js, numbers, names = before
-                    if _went_on(x[js], np.asarray(res.x)[js], unit[js]):
-                        return SearchVerdict(
+                if off is None and before and not verified:
+                    # Stuck on a slope, not on its way: where Newton's method
+                    # arrives from there decides
+                    begun, *seen = before
+                    js, numbers, names = (
+                        # (what seemed to run off at either point)
+                        type(one)(dict.fromkeys([*one, *other]))
+                        for one, other in zip(seen, on_the_way[1:])
+                    )
+                    res, derivatives, verified = _taken_on(
+                        fun,
+                        res,
+                        derivatives,
+                        lambda x: out_by(js, x, begun) >= _FAR_ON,
+                        n_obs,
+                        held,
+                        floor,
+                        one_sided,
+                    )
+                    if not verified:
+                        off = running_off(res, derivatives)
+                    out = out_by(js, np.asarray(res.x), begun)
+                    if (
+                        off is None
+                        and not verified
+                        and out >= _WENT_ON
+                        and (
+                            out >= _FAR_ON
+                            or not _nothing_left(
+                                res, derivatives, held, one_sided
+                            )
+                        )
+                    ):
+                        # It rose all along and is a good way on: no finite
+                        # maximum, unless it has arrived where nothing is
+                        # left to gain, at a maximum too sharp for its
+                        # gradient to show it
+                        off = SearchVerdict(
                             res,
                             "no finite maximum",
                             derivatives,
                             numbers,
                             names,
                         )
+                if off is not None:
+                    return off
     if finish and verified and derivatives is not None:
         # The rest of the way to the maximum, where a flat direction
         # left the answer short of it (#746)
@@ -2126,10 +2199,7 @@ def judge_search(
         # (what is left to gain says it: a gradient that is large in units of
         # the parameters' sizes is next to nothing across so thin a ridge)
         there = filled_derivatives(fun, res.x, floor)
-        moving = [i for i in range(np.size(res.x)) if i not in held]
-        verified = there is not None and (
-            newton_gain(res.x, there, moving, one_sided) <= gain_tol(res.fun)
-        )
+        verified = _nothing_left(res, there, held, one_sided)
     if walk and not verified and derivatives is not None:
         # A baseline shape or scale on its way to a limit of the family,
         # or a fit stopped short of a maximum where the Hessian cannot be
@@ -2437,20 +2507,131 @@ def _walk_baseline(
     return None
 
 
-#: How many units further out a search has to take a coefficient that seemed
-#: to run off, for the likelihood to be seen to rise on (:func:`_went_on`): a
-#: factor of 20 in what it multiplies. The searches of the registry that were
-#: stopped short went on by half a unit at most.
+#: How many units further out a search has to take a parameter that seemed
+#: to run off, for the likelihood to be seen to rise on
+#: (:func:`_further_out`): a factor of 20 in what a coefficient multiplies,
+#: or in a shape or a scale. The searches of the registry that were stopped
+#: short went on by half a unit at most.
 _WENT_ON = 3.0
+#: Where a climb after one stops (:func:`_climbed`): a maximum this far on
+#: would have been a factor of 1e13 away.
+_FAR_ON = 30.0
+#: Past how many units a coefficient's way is measured by itself: with ages
+#: nearly on one law a proportional hazards model's are as large as the shape,
+#: which is in the thousands at a maximum that is there, and a unit is
+#: nothing. One that is far on is half as large again at least.
+_LARGE = 60.0
 
 
-def _went_on(
-    before: npt.NDArray, after: npt.NDArray, unit: npt.NDArray
-) -> bool:
-    """Whether a coefficient went on from ``before`` to ``after``, away from
-    0, by ``_WENT_ON`` of its ``unit``."""
-    out = (after - before) * np.sign(before) / unit
-    return bool(np.any(out >= _WENT_ON))
+def _further_out(
+    before: npt.NDArray,
+    after: npt.NDArray,
+    unit: npt.NDArray,
+    log: npt.NDArray,
+) -> float:
+    """How far the parameters went on from ``before`` to ``after``, the most
+    of any: away from 0 in its ``unit`` (of one past ``_LARGE`` of them, in
+    that part of itself), or, for one with one bound (``log``), in e-folds
+    either way (as :func:`runaways_in_units` measures them)."""
+
+    def folds(x: npt.NDArray) -> npt.NDArray:
+        return np.where(x >= 0.0, np.log1p(np.maximum(x, 0.0)), x)
+
+    way = np.where(before == 0.0, np.sign(after), np.sign(before))
+    out = np.where(
+        log,
+        np.abs(folds(after) - folds(before)),
+        (after - before) * way / np.maximum(unit, np.abs(before) / _LARGE),
+    )
+    return float(np.max(out, initial=0.0))
+
+
+#: The most steps of :func:`_climbed`.
+_CLIMB = 200
+
+
+def _climbed(
+    fun: Callable,
+    res: Any,
+    far: "Callable[[npt.NDArray], bool]",
+    floor: "float | npt.ArrayLike" = 1.0,
+) -> Any:
+    """``res`` taken on by Newton's method in every parameter together, the
+    directions in which the likelihood curves up turned round, for as long as
+    it rises and is not ``far`` on. A search that learns the curvature as it
+    goes stops on the side of a narrow ridge: with a shape of 54 a scale a
+    hundredth off its best is on a steep slope, and the rise along the ridge,
+    on which the shape runs off, is a thousandth of that. The derivatives are
+    taken at the points the climb comes to alone, as a step too long can have
+    none, and it ends at the last that has them."""
+    x, now = np.asarray(res.x, dtype=float), float(res.fun)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        found = search_derivatives(fun, x)
+        for _ in range(_CLIMB):
+            if found is None or not _usable(found):
+                break
+            H, g = found
+            size = np.sqrt(np.abs(np.diag(H)))
+            size = np.where(
+                size > 0, 1.0 / size, np.broadcast_to(floor, x.shape)
+            )
+            try:
+                bend, ways = np.linalg.eigh(H * np.outer(size, size))
+            except np.linalg.LinAlgError:
+                break
+            bent = np.maximum(np.abs(bend), 1e-12 * np.max(np.abs(bend)))
+            along = ways.T @ (g * size)
+            step = -size * (ways @ (along / bent))
+            if not float(np.sum(along**2 / bent)) > FINE_GAIN:
+                break
+            share, there = 1.0, float(fun(x + step))
+            while not there < now and share > 1e-9:
+                share *= 0.5
+                there = float(fun(x + share * step))
+            if not there < now:
+                break
+            found = search_derivatives(fun, x + share * step)
+            if found is None or not _usable(found):
+                break
+            x, now = x + share * step, there
+            if far(x):
+                break
+    if not now < res.fun:
+        return res
+    out = copy.copy(res)
+    out.x, out.fun = x, now
+    return out
+
+
+def _usable(derivatives: "tuple[npt.NDArray, npt.NDArray]") -> bool:
+    """Whether a Hessian and a gradient are all of numbers."""
+    return all(bool(np.all(np.isfinite(d))) for d in derivatives)
+
+
+def _taken_on(
+    fun: Callable,
+    res: Any,
+    derivatives: "tuple[npt.NDArray, npt.NDArray] | None",
+    far: "Callable[[npt.NDArray], bool]",
+    n_obs: float,
+    held: "tuple[int, ...]",
+    floor: "float | npt.ArrayLike" = 1.0,
+    one_sided: "tuple[int, ...]" = (),
+) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray] | None, bool]":
+    """``(res, derivatives, verified)`` after a climb from ``res``
+    (:func:`_climbed`) and, where that ends neither at a maximum nor
+    ``far`` on, a polish from there (:func:`_polish`: on a slope that turns,
+    the climb's steps can stay a few units long)."""
+    risen = _climbed(fun, res, far, floor)
+    if risen is res:
+        return res, derivatives, False
+    derivatives = search_derivatives(fun, risen.x)
+    verified = is_verified(
+        risen.x, derivatives, n_obs, held, floor, one_sided, FINISH_FROM
+    )
+    if verified or far(risen.x):
+        return risen, derivatives, verified
+    return _polish(fun, risen, derivatives, n_obs, held, floor, one_sided)
 
 
 def _polish(
@@ -2819,7 +3000,7 @@ def _still_at_origin(
     H_v = np.outer(d1, d1) * H + np.diag(g * d2)
     if not (np.all(np.isfinite(H_v)) and np.all(np.isfinite(g))):
         return set()
-    step = -np.linalg.pinv(H_v, hermitian=True) @ (d1 * g)
+    step = -finite_pinv(H_v, hermitian=True) @ (d1 * g)
     largest = float(np.max(np.abs(step)))
     if not (np.isfinite(largest) and largest > 0.0):
         return set()
@@ -3295,6 +3476,36 @@ def _by_newton(
     return best
 
 
+#: How far a fit may be below one of a family that it contains, as a limit.
+_NO_WORSE = 1e-6
+
+
+def _from_inside(
+    fun: Callable,
+    searched: Callable,
+    transform: Callable,
+    starts: "list[tuple[npt.NDArray, npt.NDArray]]",
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """The answer of a family that contains others, from their fits
+    (:func:`~._far_start.inside_starts`), and its start: searched from the
+    likeliest, and from any that the answer so far is below, so that it is no
+    worse than one of them."""
+    best: "tuple[SearchVerdict, npt.NDArray] | None" = None
+    for pair in starts:
+        there = float(fun(np.asarray(transform(pair[1]), dtype=float)))
+        for point in pair:
+            if best is not None and not (
+                there < float(best[0].res.fun) - _NO_WORSE
+            ):
+                break
+            start = np.asarray(transform(point), dtype=float)
+            verdict = searched(start)
+            if best is None or verdict.res.fun < best[0].res.fun:
+                best = verdict, start
+    assert best is not None
+    return best
+
+
 def _searched_again(
     fun: Callable,
     searched: Callable,
@@ -3538,7 +3749,11 @@ def fit_log_linear(
         def law() -> "FarStart | None":
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
-        verdict = searched(init_t)
+        inside = getattr(data, "_inside", None)
+        if inside is None:
+            verdict = searched(init_t)
+        else:
+            verdict, init_t = _from_inside(fun, searched, transform, inside)
         better = None
         odds = kind == PROPORTIONAL_ODDS
         below = log_linear and not fixed and can_begin_below(fitter.dist, data)
@@ -3564,7 +3779,7 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
-        if ridge and init is None:
+        if ridge and init is None and inside is None:
             far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(
