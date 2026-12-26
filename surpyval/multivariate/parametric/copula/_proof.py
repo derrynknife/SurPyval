@@ -238,8 +238,8 @@ class _Stopped(Exception):
 class _Work:
     """What is left of the work allowed on ``rows`` rows."""
 
-    def __init__(self, rows: int) -> None:
-        self.left = _WORK + _WORK_A_ROW * rows
+    def __init__(self, rows: int, times: float = 1.0) -> None:
+        self.left = times * (_WORK + _WORK_A_ROW * rows)
 
     def take(self, units: int) -> None:
         self.left -= units
@@ -371,6 +371,13 @@ class Problem:
                 self.m += float(n @ most)
             else:
                 self.d += float(n @ (most - least))
+
+    #: The cells a side of the fit gets first
+    first = _CELLS
+
+    def climb(self, *args: Any) -> tuple[float, float, float]:
+        """:func:`_climb`."""
+        return _climb(*args)
 
     # -- the log-likelihood -------------------------------------------------
     def parameter(self, t: float) -> float:
@@ -826,24 +833,23 @@ def _grid(
     if not (end - start) * (end - near) > 0:
         return np.array([end])
     if problem.gaussian:
-        return np.linspace(near, end, _CELLS)[1:]
+        return np.linspace(near, end, problem.first)[1:]
     if problem.name == "AMH":
         # (finer towards +-1, where D can come near 0)
         sign = np.sign(end - start)
         left = max(1.0 - sign * near, 1e-2)
-        out = sign * (1.0 - np.geomspace(left, 1e-2, _CELLS))[1:]
+        out = sign * (1.0 - np.geomspace(left, 1e-2, problem.first))[1:]
         return np.r_[out, end]
     low = problem.low
     a, b = near - low, end - low
     if b > a:
         if a < 0.02:
-            return (
-                low + np.r_[0.02, np.geomspace(0.02, max(b, 0.03), _CELLS)[1:]]
-            )
-        return low + np.geomspace(a, b, _CELLS)[1:]
+            steps = np.geomspace(0.02, max(b, 0.03), problem.first)
+            return low + np.r_[0.02, steps[1:]]
+        return low + np.geomspace(a, b, problem.first)[1:]
     if a <= 0.01:
         return np.array([end])
-    return np.r_[low + np.geomspace(a, 0.01, _CELLS)[1:], end]
+    return np.r_[low + np.geomspace(a, 0.01, problem.first)[1:], end]
 
 
 def _far_end(problem: Problem, t: float, side: int, value: float) -> float:
@@ -876,15 +882,23 @@ def prove(
     problem = Problem(family, dims, weights, mirrored)
     if not problem.known or not np.isfinite(theta):
         return Proof(theta, None)
-    if problem.gaussian:
-        t = float(np.arctanh(theta))
-    else:
-        t = -float(theta) if mirrored else float(theta)
     other = (
         Problem(family, dims, weights, not mirrored, problem.work)
         if base.name == "Frank"
         else None
     )
+    return prove_problem(problem, other, theta, within)
+
+
+def prove_problem(
+    problem: Problem, other: Problem | None, theta: float, within: float
+) -> Proof:
+    """:func:`prove`, for a problem that is set up; ``other`` is its mirror
+    image on the other side of 0, for a family that goes on there."""
+    if problem.gaussian:
+        t = float(np.arctanh(theta))
+    else:
+        t = -float(theta) if problem.mirrored else float(theta)
     likelier = False
     try:
         with np.errstate(all="ignore"):
@@ -1071,7 +1085,7 @@ def _prove_at(
     fall = (f[1][0] - f[2][0] + f[1][1] + f[2][1]) / on + 0.5 * beside * on
     top = f[1][0] + f[1][1]
     # Up from the middle point, and then down from it
-    up = _climb(
+    up = problem.climb(
         problem.value,
         lambda t: problem.bends(t, False),
         edges[j:],
@@ -1082,7 +1096,7 @@ def _prove_at(
         problem.snapped,
     )
     try:
-        down = _climb(
+        down = problem.climb(
             lambda s: problem.value(-s),
             lambda s: problem.bends(-s[::-1], False)[::-1],
             -edges[: j + 1][::-1],
