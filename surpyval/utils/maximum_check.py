@@ -263,9 +263,10 @@ def measure_of(model: Any) -> "str | None":
     own = getattr(model, "_optimises", None)
     if state != "not applicable":
         return own or "likelihood"
-    how = getattr(model, "method", None)
-    if isinstance(how, str) and how in MEASURES:
-        return how
+    for name in ("method", "how"):
+        how = getattr(model, name, None)
+        if isinstance(how, str) and how in MEASURES:
+            return how
     return own if own == "estimating equations" else None
 
 
