@@ -53,6 +53,15 @@ An arithmetic check, not evidence: gamma, `K = 3`, `R = 1e5`, `B = 14`, `e = 1e-
 digits: peaks near `theta` = 1e-12, 6e-8 and 0.003 (`peaks.py`).
 
 What it means: groups of very different sizes each see variances above one over their
-own number of failures, and can each ask for one of their own. No fixed number of
-starts over `theta` is enough for all data. Not shown: Weibull and Cox baselines, and the
+own number of failures, and can each ask for one of their own.
+
+**No set of starts over `theta` that is fixed before the data is enough**, for a climb on the
+best log-likelihood at `theta` that is continuous and never falls. (The proof is another
+reader's.) Take `K = 2`, `B` fixed, and `s_1 < s_2` at the two peaks of `F`. As `s_i` is of the
+order of `a_i`, `F(s_1) - F(s_2)` is `log R` and a number that stays bounded, so for a large `R`
+the first peak is the higher. Take `e` so small that every start is above `e s_2`. To get to the
+first peak a climb has to pass `e s_2` and then `e a_1 sqrt R`, where the function is lower: it
+would fall on the way. Starts placed by the data are another matter.
+
+Not shown: Weibull and Cox baselines, and the
 positive stable.
