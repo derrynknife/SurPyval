@@ -18,7 +18,7 @@ Pre-built instances: ``WeibullServiceAgeing``, ``LogNormalServiceAgeing``,
     :members: fit, fit_from_df, fit_timeline, fit_timeline_from_df, from_params, names
 
 .. autoclass:: surpyval.univariate.service_ageing.ServiceAgeingModel
-    :members: dist_params, rate_params, ageing_rate, ageing_rate_cb, sf, ff, df, hf, Hf, qf, mean, at_interval, with_services, sf_at_interval, ff_at_interval, hf_at_interval, qf_at_interval, mean_at_interval, interval_effect, interval_effect_cb, cb, cb_at_interval, quantile_cb_at_interval, param_cb, rate_lr_test, rate_score_test, covariance, standard_errors, random, reading, to_dict, from_dict
+    :members: dist_params, rate_params, ageing_rate, ageing_rate_cb, sf, ff, df, hf, Hf, qf, mean, at_interval, with_services, sf_at_interval, ff_at_interval, hf_at_interval, qf_at_interval, mean_at_interval, interval_effect, interval_effect_cb, cb, cb_at_interval, quantile_cb_at_interval, mean_cb_at_interval, param_cb, rate_lr_test, rate_score_test, covariance, standard_errors, random, reading, to_dict, from_dict
 
 .. autoclass:: surpyval.univariate.service_ageing.ServicedLife
-    :members: unit, effective_age, sf, ff, df, hf, Hf, qf, random, mean, rmst, cb, quantile_cb
+    :members: unit, effective_age, sf, ff, df, hf, Hf, qf, random, mean, rmst, cb, quantile_cb, mean_cb

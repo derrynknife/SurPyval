@@ -253,7 +253,9 @@ def refuse_unsupported_weights(
             takes = inspect.signature(fit).parameters
         except (TypeError, ValueError):
             pass
-    # (a fit with no counts of its own is not sent to them)
+    # (a fit with no counts of its own is not sent to them, nor one of
+    # events of units, whose counts are those of a range of time)
+    recurrent = "i" in takes and not {"s", "state", "y"} & set(takes)
     counts = " (identical units can be given as counts, n)"
     counts = counts if "n" in takes or not takes else ""
     if method != "fit" and fit is not None:
@@ -273,6 +275,13 @@ def refuse_unsupported_weights(
                 f"but {name}.fit does: pass the columns as arrays, "
                 f"{name}.fit(..., w=df[{argument}])."
             )
+    if recurrent:
+        return WeightedRefusal(
+            f"{name}.{method} does not take weights ({argument}) yet: no "
+            f"model of repeated events does. Fit it without {argument}, or "
+            "give the time to each unit's first event to a model of one life "
+            f"that takes w: {TAKES_WEIGHTS}."
+        )
     return WeightedRefusal(
         f"{name}.{method} does not take weights ({argument}) yet: weighted "
         f"fitting is not built for this model. Fit it without "
@@ -301,6 +310,28 @@ def refuse_lr(what: str = "A likelihood-ratio bound") -> WeightedRefusal:
 
 def refuse_bootstrap(what: str = "A bootstrap bound") -> WeightedRefusal:
     return refuse_weighted(what, BOOT_WHY, USE_WALD)
+
+
+def refuse_weighted_diagnosis(model: Any) -> None:
+    """Refuse the ``diagnose()`` of a model fitted with weights: its tests
+    compare the fit's likelihood with other fits', which a weighted
+    pseudo-likelihood does not allow (against refits without the weights,
+    each p value was 0). A model with no distribution has checks of its
+    own, which refuse the weights themselves."""
+    if not getattr(model, "weighted", False) or not (
+        hasattr(model, "distribution") or hasattr(model, "dist")
+    ):
+        return
+    regression = "Z" in inspect.signature(model.sf).parameters
+    form = " and the covariates' form" if regression else ""
+    raise refuse_weighted(
+        "diagnose()",
+        LR_WHY + ", and a weighted fit's AIC cannot be compared with another "
+        "model's",
+        "Use diagnose() on the fit without w to check the distribution"
+        f"{form}, as a guide only, and param_cb(name) (with the robust "
+        "covariance of the weighted fit) for the weighted estimates.",
+    )
 
 
 def refuse_information_criterion(name: str) -> WeightedRefusal:

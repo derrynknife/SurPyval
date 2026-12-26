@@ -21,6 +21,7 @@ from surpyval.multistate._base import (
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._jumps import BEFORE_ZERO, Jumps
 from surpyval.multistate._parameter_cb import TransitionParameterBounds
 from surpyval.multistate._support import (
     defined_start,
@@ -67,31 +68,6 @@ _UNVERIFIED = "did not reach a verified maximum of the likelihood"
 #: And what an additive hazards fit says where it is on the edge of its
 #: support
 _ON_THE_EDGE = "The additive hazards fit ended on the boundary"
-
-
-def _added(ties: Any, H: npt.NDArray, t: npt.NDArray) -> npt.NDArray:
-    """The cumulative hazards ``H`` (one column a way out of one state) at
-    the times ``t``, with the discrete hazards adding at the instants the
-    ways out share: there a unit leaves with probability
-    :math:`\\sum_k h_k`, for ``k`` in proportion to :math:`h_k`, so the
-    jumps of ``H`` are :math:`-\\log(1 - \\sum_k h_k)` in all (800 for
-    a sum of 1 or more, ``exp(-800)`` being 0), split the same way."""
-    with np.errstate(all="ignore"):
-        before = -np.log(ties.before)
-        at = -np.log(ties.after)
-        total = np.where(
-            ties.total < 1.0 - 1e-14, -np.log1p(-ties.total), 800.0
-        )
-        jump = total[:, None] * ties.proportion
-        previous = np.vstack([np.zeros(H.shape[1]), at[:-1]])
-        since = np.nan_to_num(np.maximum(before - previous, 0.0), posinf=0.0)
-        base = np.cumsum(since + jump, axis=0)
-        j = ties.upto(t)
-        past = j > 0
-        out = H.copy()
-        rest = np.maximum(H[past] - at[j[past] - 1], 0.0)
-        out[past] = base[j[past] - 1] + np.where(np.isnan(rest), 0.0, rest)
-    return out
 
 
 def _check_clock(clock: str) -> None:
@@ -347,6 +323,24 @@ def _check_left_start(x: Any, tl: Any, fitters: list) -> None:
         )
 
 
+def _refuse_truncated_counts(fitters: list, tm: TransitionMatrix) -> None:
+    """Refuse right truncation (``tr``) with a transition whose
+    distribution has its mass at instants: the likelihood of a move takes
+    a density, the hazard times the survival, which on counts is the
+    survival just before, so each move would count a factor ``1 - h`` too
+    many and the fit would be far off."""
+    for fitter, pair in zip(fitters, tm.transitions):
+        if getattr(fitter, "discrete", False) or getattr(
+            fitter, "_on_counts", False
+        ):
+            raise ValueError(
+                f"Right truncation (tr) is not fitted where a transition's "
+                f"distribution is discrete ({fitter.name}, {pair!r}). For "
+                "one transition use the distribution's own fit(x, tr=...); "
+                "otherwise use a continuous distribution."
+            )
+
+
 def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
     """``data`` with its right truncation (each row's cut-off ``tr``, the
     state ``reached`` that had to be entered by then), checked."""
@@ -440,6 +434,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             from surpyval.multistate import _truncation
 
             _truncation.check(data, np.asarray(Z, dtype=float), clock)
+            _refuse_truncated_counts(fitters, data.tm)
         if data.has_intervals or truncated:
             from surpyval.multistate import _interval, _joint
 
@@ -669,6 +664,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             return within.neg_ll(every)
 
         neg_ll = of_these
+        slope = None
         edge = None
         if any(is_additive(m) for m in starts):
 
@@ -688,6 +684,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             what = f"The fit of {cls.__name__} to right-truncated units"
             whole = cls._truncated(lik, data, Z, fitters)
             neg_ll = whole.neg_ll
+            # (an additive hazard below 0 is taken as it is, which the
+            # way back does not: by differences)
+            slope = None if any(map(is_additive, starts)) else whole.gradient
             # (the first-passage grids planned at the starting values, and
             # again at the estimate, the search going on from there where
             # they moved)
@@ -699,6 +698,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 covariance=False,
                 central=True,
                 units=units,
+                gradient=slope,
             ).models
             again = whole.plan(starts)
             if len(again) != len(nodes) or any(
@@ -711,6 +711,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                     covariance=False,
                     central=True,
                     units=units,
+                    gradient=slope,
                 ).models
         joint = _joint.fit(
             starts,
@@ -721,6 +722,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             units=units,
             gtol=1e-3 if gathers else 1e-5,
             edge=edge,
+            gradient=slope,
         )
         if not joint.neg_ll < _joint._BAD:
             refuse_undefined_fit(starts, names, what)
@@ -1163,9 +1165,10 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             block_diagonal,
         )
 
-        return block_diagonal(
-            [np.atleast_2d(m.covariance()) for m in self._models()]
-        )
+        covs = [np.atleast_2d(m.covariance()) for m in self._models()]
+        out = block_diagonal(covs)
+        self._add_shared(covs, out)
+        return out
 
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the parameter estimates, the square
@@ -1276,48 +1279,55 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         from: its start, or 0 for a path with a value at every time."""
         return float(path.start) if np.isfinite(path.start) else 0.0
 
-    def _tied(self, models: list, warn: bool = False) -> list:
-        """``(columns, ties)`` for each state with two or more ways out
-        that have mass at one instant (two transitions on counts, say):
-        the transitions' positions, and their
-        :class:`~surpyval.univariate.competing_risks._ties.Ties`."""
+    def _ties(self) -> list:
+        """``(columns, causes, ties)`` for each state whose ways out can be
+        taken at one instant (two on counts, say): the transitions'
+        positions, and as competing risks have them. Warns, once, where
+        their discrete hazards add to more than 1."""
         from surpyval.univariate.competing_risks._ties import (
             describe,
             find_ties,
         )
 
-        out = []
-        frm = self.transitions.from_index()
-        for a in range(self.transitions.n_states):
-            columns = np.flatnonzero(frm == a)
-            if columns.size < 2:
-                continue
-            causes = [describe(models[h]) for h in columns]
-            ties = find_ties(causes, warn=warn)
-            if ties is not None:
-                out.append((columns, ties))
-        return out
-
-    def _atoms(self, z: npt.NDArray, end: float) -> npt.NDArray:
-        """The instants up to ``end`` at which a transition out of a
-        state with shared instants has mass."""
-        from surpyval.univariate.competing_risks._ties import describe
-
-        key = ("atoms", end)
-        if key not in self._cache:
-            found = [np.empty(0)]
+        if "tied" not in self._cache:
+            out = []
             models = self._models()
-            for columns, ties in self._tied(models, warn=True):
-                found.append(ties.at)
-                for h in columns:
-                    cause = describe(models[h])
-                    found.append(cause.points)
-                    if cause.first is not None:
-                        last = min(cause.last, end, ties.at[-1])
-                        found.append(np.arange(cause.first, last + 1.0))
-            at = np.unique(np.concatenate(found))
-            self._cache[key] = at[at <= end]
-        return self._cache[key]
+            frm = self.transitions.from_index()
+            for a in range(self.transitions.n_states):
+                columns = np.flatnonzero(frm == a)
+                if columns.size < 2 or self.clock != "forward":
+                    continue
+                causes = [describe(models[h]) for h in columns]
+                ties = find_ties(causes)
+                if ties is not None:
+                    out.append((columns, causes, ties))
+            self._cache["tied"] = out
+        return self._cache["tied"]
+
+    def _add_shared(self, covs: list, out: npt.NDArray) -> None:
+        """Put in ``out``, the transitions' covariances on its diagonal,
+        those between the ways out of a state that share instants
+        (``cross_covariance``)."""
+        from surpyval.univariate.competing_risks._ties import cross_covariance
+
+        models = self._models()
+        ends = np.concatenate([[0], np.cumsum([c.shape[0] for c in covs])])
+        for columns, causes, ties in self._ties():
+            these = [models[h] for h in columns]
+            sizes = [covs[h].shape[0] for h in columns]
+            est = self._estimates()
+            for a, b, between in cross_covariance(
+                ties,
+                these,
+                causes,
+                [covs[h] for h in columns],
+                [est[ends[h] : ends[h] + n] for h, n in zip(columns, sizes)],
+                lambda j, v: these[j].with_params(v),
+            ):
+                rows = slice(ends[columns[a]], ends[columns[a] + 1])
+                cols = slice(ends[columns[b]], ends[columns[b] + 1])
+                out[rows, cols] = between
+                out[cols, rows] = between.T
 
     def _cumhaz(self, models: list, z: npt.NDArray) -> Any:
         """The transitions' cumulative hazards at ``t`` (their hazards
@@ -1327,41 +1337,57 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         is refused."""
         signed = not _tvc.is_path(z) and any(is_additive(m) for m in models)
 
+        jumps = None
+        if self.clock == "forward" and not _tvc.is_path(z):
+            tm = self.transitions
+            jumps = Jumps.of(
+                models, tm.from_index(), tm.to_index(), tm.n_states
+            )
+
         def at_row(t: npt.NDArray, rate: bool) -> npt.NDArray:
             out = np.empty((t.size, len(models)))
             with np.errstate(all="ignore"):
                 for h, m in enumerate(models):
-                    if is_additive(m):
+                    if jumps is not None and h in jumps.pure:
+                        out[:, h] = 0.0
+                    elif is_additive(m):
                         rows = np.repeat(z[None, :], t.size, axis=0)
                         out[:, h] = signed_hazard(m, t, rows, rate)
                     else:
                         out[:, h] = np.ravel(self._Hf(m, t, z, rate))
             return out
 
-        tied = [] if _tvc.is_path(z) else self._tied(models)
-
-        def adding(t: npt.NDArray, rate: bool) -> npt.NDArray:
-            out = at_row(t, rate)
-            if not rate:
-                for columns, ties in tied:
-                    out[:, columns] = _added(ties, out[:, columns], t)
-            return out
-
         return TransitionHazards(
             (
                 _tvc.path_cumhaz(models, z, self._path_origin(z))
                 if _tvc.is_path(z)
-                else (adding if tied else at_row)
+                else at_row
             ),
             models,
             self.transitions.transition_names(),
             reset=self.clock == "reset",
             signed=signed,
+            jumps=jumps,
         )
+
+    def _before_zero(self) -> float:
+        """The default start where the earliest entry is 0: just before it,
+        where some unit has no entry time (it was there before any move)
+        and a transition has a mass at 0, else 0 (units entered at 0 are
+        seen only after the moves at it)."""
+        if self.clock != "forward" or np.all(np.isfinite(self._data.tl)):
+            return 0.0
+        tm = self.transitions
+        jumps = Jumps.of(
+            self._models(), tm.from_index(), tm.to_index(), tm.n_states
+        )
+        if jumps is None or not jumps.at_zero():
+            return 0.0
+        return BEFORE_ZERO
 
     def _start(self, s: float | None) -> float:
         if s is None:
-            return self.start
+            return self._before_zero() if self.start == 0 else self.start
         s = float(s)
         if not np.isfinite(s):
             raise ValueError(
@@ -1387,9 +1413,8 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             )
         key = ("p0", s)
         if key not in self._cache:
-            first = (
-                float(self._t[0]) if s == self.start and self._t.size else None
-            )
+            default = s in (self.start, self._start(None))
+            first = float(self._t[0]) if default and self._t.size else None
             self._cache[key] = _core.at_risk_distribution(
                 self._data, s, first
             )[0]
@@ -1413,12 +1438,8 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         if key not in self._cache:
             tm = self.transitions
             breaks = self._breaks()
-            if times.size and not _tvc.is_path(z):
-                # (a node just before and at each instant where transitions
-                # share one or have mass beside it, so that a step holds at
-                # most one jump and the integral of P none)
-                at = self._atoms(z, float(np.max(times)))
-                breaks += np.nextafter(at, -np.inf).tolist() + at.tolist()
+            if not _tvc.is_path(z):
+                self._ties()
             if _tvc.is_path(z) and times.size:
                 # (grid nodes where the path jumps or bends)
                 breaks += _tvc.path_breaks(z, s, float(np.max(times)))
@@ -1866,6 +1887,22 @@ class ParametricMultiState(_ParametricMultiStateBase):
     it. The bounds on the state occupation probabilities come
     from the delta method over every transition's parameters.
 
+    A transition whose distribution has masses (on counts, such as
+    ``Geometric`` or ``Poisson``, a mass at 0 or an exact time) moves at
+    those instants with its discrete hazard :math:`h`. At one instant a
+    unit makes at most one move: :math:`P` is multiplied there by
+    :math:`I + dA`, :math:`dA` the matrix of the discrete hazards, so the
+    hazards out of one state add, as in competing risks and in
+    :class:`~surpyval.multistate.DiscreteTimeMultiState` (where they add to
+    more than 1, every unit in the state leaves, in proportion to them).
+    The continuous hazards act between the instants. A prediction is over
+    :math:`(s, t]`: from a given ``s``, 0 included, the moves at ``s`` are
+    done. Without ``s``, a move at time 0 (a Poisson count of 0, a mass at
+    0) is in it where some unit of the data has no entry time, as in
+    competing risks, and not where every unit entered at 0 or later, whose
+    fit is of what comes after. Predictions with ``clock="reset"`` are not
+    available for a transition on counts.
+
     A move found only at an inspection (``x`` as ``[xl, xr]``) is
     interval censored: the likelihood integrates over its unknown time
     (taking the move to be direct), which ties the transitions together,
@@ -2273,6 +2310,13 @@ class ParametricMultiState(_ParametricMultiStateBase):
         default the earliest entry); with ``clock="reset"``, for a unit
         that entered ``a`` at ``s``. NaN before ``s``.
 
+        A given ``s``, 0 included, is a unit in its state at ``s``, the
+        moves of that instant done: :math:`P(s, t)` is over :math:`(s, t]`.
+        Without ``s`` a unit is as the data's units are: just before 0
+        where some unit has no entry time (``tl``), so that a mass at 0
+        (a Poisson, a zero-inflated distribution) is in it, as in competing
+        risks, and at the earliest entry where every unit has one.
+
         Examples
         --------
         >>> from surpyval import Exponential
@@ -2447,7 +2491,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         dozen observed moves. With fewer (a rare state in about 100
         units, some 10 to 35 moves out of it) they are two to four
         points short of 90% and 95%, the band more often below the
-        truth than above it; ``'normal'`` is further short there. The
+        truth than above it; ``'plain'`` is further short there. The
         study is ``scripts/studies/multistate_occupancy`` in the
         repository.
 
@@ -2661,9 +2705,19 @@ class ParametricMultiState(_ParametricMultiStateBase):
         covariance). The reloaded model predicts, and bounds, exactly as
         the original.
         """
-        return stamp_schema(
-            {"model": "ParametricMultiState", **self._data_dict()}
-        )
+        out = {"model": "ParametricMultiState", **self._data_dict()}
+        if self._joint is None and self._ties():
+            from surpyval.univariate.competing_risks._ties import (
+                at_risk_table,
+            )
+
+            models = self._models()
+            out["at_risk"] = [
+                [int(h), at_risk_table(models[h])]
+                for columns, _, _ in self._ties()
+                for h in columns
+            ]
+        return stamp_schema(out)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> ParametricMultiState:
@@ -2675,7 +2729,10 @@ class ParametricMultiState(_ParametricMultiStateBase):
             "ParametricMultiState",
             "a parametric multi-state model",
         )
-        return cls._from_data_dict(model_dict, Parametric)
+        out = cls._from_data_dict(model_dict, Parametric)
+        for h, table in model_dict.get("at_risk", []):
+            out._models()[h]._at_risk_table = table
+        return out
 
     def __repr__(self) -> str:
         return "\n".join(

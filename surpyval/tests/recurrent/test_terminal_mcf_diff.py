@@ -310,3 +310,33 @@ def test_refusals():
         mcf_diff(a, b, n_perm=0)
     with pytest.raises(ValueError, match="'model_b' carries no per-item"):
         mcf_diff(a, TerminalMCF.from_dict(b.to_dict()))
+
+
+def test_diff_cb_of_two_terminal_mcf_ends_with_one_unit():
+    """Two TerminalMCF have no jackknife, so diff_cb's default falls to
+    the robust variance: from the first age with one unit alone it is
+    NaN all the same (its numbers stay only where variance='robust' is
+    asked for by name), and variance='jackknife' says why there is
+    none."""
+    x = [2, 5, 10, 3, 7, 9, 10, 1, 6, 8, 20, 25, 30, 40]
+    i = [1] * 3 + [2] * 4 + [3] * 7
+    c = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1]
+    a = TerminalMCF.fit(x, i=i, c=c, terminal=[0, 0, 1] + [0] * 11)
+    b = TerminalMCF.fit(
+        [4, 6, 30, 3, 12, 30],
+        i=[1, 1, 1, 2, 2, 2],
+        c=[0, 0, 1, 0, 0, 1],
+        terminal=[0] * 6,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = mcf_diff(a, b)
+    assert result.lone_from == 20
+    with pytest.warns(UserWarning, match="one item alone"):
+        bounds = result.diff_cb([5, 25, 30])
+    assert np.isfinite(bounds[0]).all() and np.isnan(bounds[1:]).all()
+    with pytest.warns(UserWarning, match="too narrow"):
+        kept = result.diff_cb([25, 30], variance="robust")
+    assert np.isfinite(kept).all()
+    with pytest.raises(ValueError, match="two TerminalMCF has none"):
+        result.diff_cb([5], variance="jackknife")

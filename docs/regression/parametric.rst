@@ -28,10 +28,11 @@ and column names or a formula) returns a
 whose ``params`` are the distribution parameters followed by the
 covariate coefficients.
 
-**A continuous baseline.** The families take a continuous distribution, and
-refuse a discrete one (``Geometric``, ``DiscreteWeibull``, ``Poisson``). For
-lives counted in whole periods, use :doc:`../Discrete-Time Hazard Regression`,
-or give each failure at count :math:`k` as the interval from :math:`k - 1` to
+**A continuous baseline.** AFT, AH and the accelerated life models take a
+continuous distribution, and refuse a discrete one (``Geometric``,
+``DiscreteWeibull``, ``Poisson``); PH and PO take either
+(``PH(DiscreteWeibull)``). For lives counted in whole periods you can also use
+:doc:`../Discrete-Time Hazard Regression`, or give each failure at count :math:`k` as the interval from :math:`k - 1` to
 :math:`k` (``c = 2``) with a continuous baseline.
 
 **Signs.** In PH, AFT and AH a positive coefficient shortens life; in PO
@@ -487,3 +488,9 @@ serialisation methods.
 
 .. autoclass:: surpyval.univariate.regression.parametric_regression_model.ParametricRegressionModel
     :members:
+
+``model.at(Z)`` binds one row of covariates and gives that unit's life as a plain
+life model:
+
+.. autoclass:: surpyval.LifeAtCovariates
+    :members: sf, ff, df, hf, qf, random, mean, rmst, cb, quantile_cb

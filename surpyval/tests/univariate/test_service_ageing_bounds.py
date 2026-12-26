@@ -101,6 +101,10 @@ def quantities(model):
             lambda **kw: model.quantile_cb_at_interval(0.2, 3.0, **kw),
             lambda q: at(q).qf_at_interval(0.2, 3.0),
         ),
+        "mean": (
+            lambda **kw: model.mean_cb_at_interval(3.0, **kw),
+            lambda q: at(q).mean_at_interval(3.0),
+        ),
         "effect on the mean": (
             lambda **kw: model.interval_effect_cb(1.0, than=4.0, **kw),
             lambda q: at(q).interval_effect(1.0, than=4.0),
@@ -201,6 +205,7 @@ def test_wald_bounds_on_the_survival_are_on_the_log_of_the_hazard(fitted):
     np.testing.assert_array_equal(
         life.quantile_cb(0.2), model.quantile_cb_at_interval(0.2, 3)
     )
+    np.testing.assert_array_equal(life.mean_cb(), model.mean_cb_at_interval(3))
 
 
 @pytest.mark.parametrize(
@@ -213,6 +218,7 @@ def test_wald_bounds_on_the_survival_are_on_the_log_of_the_hazard(fitted):
         "p",
         "ageing_rate",
         "quantile",
+        "mean",
         "effect on the mean",
         "effect on a quantile",
         "Hf",
@@ -313,6 +319,7 @@ def test_bootstrap_bounds_are_of_the_refits(data):
         warnings.simplefilter("ignore")
         interval = model.param_cb("b", **kw)
         wide = model.interval_effect_cb(1, than=4, **kw)
+        mean = model.mean_cb_at_interval(3, **kw)
         fits = refit_bounds(model).refits(40, 5).fits
     for fit in fits[:5]:
         drawn = np.repeat(np.arange(fit._data.x.size), fit._data.n.astype(int))
@@ -327,12 +334,35 @@ def test_bootstrap_bounds_are_of_the_refits(data):
     assert draws.min() <= interval[0] < model.params[-1] < interval[1]
     assert interval[1] <= draws.max()
     assert wide[0] < model.interval_effect(1, than=4) < wide[1]
+    means = [f.mean_at_interval(3) for f in fits]
+    assert min(means) <= mean[0] < model.mean_at_interval(3) < mean[1]
+    assert mean[1] <= max(means)
+
+
+def test_the_bounds_of_a_mean_that_can_be_infinite():
+    """A log-logistic life has no finite mean at a shape of 1 or less: the
+    mean has an upper bound where the data rule such a shape out (at 95%
+    here), and none where they do not (at 99.9%)."""
+    fitter = sp.ServiceAgeing(sp.LogLogistic)
+    every = np.repeat([1.0, 3.0], 20)
+    x = fitter.from_params([10, 1.4, 0.1]).random(40, every, random_state=4)
+    model = fitter.fit(x, [np.arange(e, d, e) for e, d in zip(every, x)])
+    mean = model.mean_at_interval(3)
+    with warnings.catch_warnings():
+        # (past the 99% that the bounds are tested to)
+        warnings.simplefilter("ignore")
+        for level, ruled_out in ((0.05, True), (0.001, False)):
+            of = {"method": "lr", "alpha_ci": level}
+            assert (model.param_cb("beta", **of)[0] > 1) == ruled_out
+            low, high = model.mean_cb_at_interval(3, **of)
+            assert 0 < low < mean < high
+            assert np.isfinite(high) == ruled_out
 
 
 def test_what_has_no_bound_says_what_to_use():
     days, changes = vases()
     model = WEIBULL.fit(days, changes)
-    with pytest.raises(MissingBound, match="interval_effect_cb"):
+    with pytest.raises(MissingBound, match="mean_cb_at_interval"):
         model.mean_cb()
     with pytest.raises(MissingBound, match="quantile_cb_at_interval"):
         model.quantile_cb(0.1)

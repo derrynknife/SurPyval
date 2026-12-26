@@ -80,7 +80,7 @@ class MissingBound(ValueError, AttributeError):
     """
 
 
-class _Missing:
+class Missing:
     """A bound that a class lacks: reading it raises. (A non-data
     descriptor: a subclass's own method of the name wins.)"""
 
@@ -203,6 +203,15 @@ _TREES = "no bound on the prediction of a tree or a forest is built"
 _BY_CAUSE = "models[event]"
 
 
+def _eventual(call: str) -> dict[str, Entry]:
+    """The bound on the chance of ever failing from a cause, which ``call``
+    gives."""
+    why = (
+        "the chance of ever failing from a cause is its incidence at infinity"
+    )
+    return {"probability_of_cause_cb": (why, call)}
+
+
 #: The bounds a Cox model with random effects does not have.
 _COX_FRAILTY: dict[str, Entry] = {
     "mean_cb": (_NO_MEAN, "quantile_cb(0.5, Z) for the median life"),
@@ -246,7 +255,8 @@ _MEDIAN = "quantile_cri(0.5) for the median life"
 _MEDIAN_AT_Z = "quantile_cri(0.5, Z) for the median life"
 
 #: For each model class (by name), the bounds it lacks among those that the
-#: package's models share: ``{class: {bound: (why, what to use)}}``. A
+#: package's models share: ``{class: {bound: (why, what to use)}}`` (or
+#: another method that its fellows have). A
 #: subclass has its parent's. ``conformance/test_missing_bounds.py`` finds a
 #: model without its entries, and an entry that names something that is not
 #: there or does not answer.
@@ -281,9 +291,8 @@ MISSING: dict[str, dict[str, Entry]] = {
             "quantile_cb_at_interval(p, interval)",
         ),
         "mean_cb": (
-            _not_built("the mean life alone"),
-            "interval_effect_cb(interval, than) for the ratio of two mean "
-            "lives, or quantile_cb_at_interval(0.5, interval) for a median",
+            "the bound of a mean is given for an interval between services",
+            "mean_cb_at_interval(interval)",
         ),
     },
     "RelativeSurvival": {
@@ -344,9 +353,9 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z, on='sf') for the survival to each count",
         ),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, Z, event) for the incidence itself",
+        **_eventual(
+            "cb(numpy.inf, Z, event) with a constant baseline, or with "
+            "another cb(x, Z, event) at a late count, which has bounds"
         ),
     },
     "ExcessHazard": {
@@ -389,6 +398,7 @@ MISSING: dict[str, dict[str, Entry]] = {
             f"{_BY_CAUSE}.param_cb(name)",
         ),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, event)"),
+        **_eventual("cb(numpy.inf, event)"),
     },
     "ParametricCompetingRisksRegression": {
         "param_cb": (
@@ -396,15 +406,12 @@ MISSING: dict[str, dict[str, Entry]] = {
             f"{_BY_CAUSE}.param_cb(name)",
         ),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        **_eventual("cb(numpy.inf, Z, event)"),
     },
     "CompetingRisksFrailty": {
-        "quantile_cb": _quantile("x, Z"),
-        "mean_cb": (_PATH, "cb(x, Z, on='sf') for the survival function"),
+        "mean_cb": (_PATH, "quantile_cb(0.5, Z) for the median life"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, Z, event) for the incidence itself",
-        ),
+        **_eventual("cb(numpy.inf, Z, event)"),
     },
     "CompetingRisksProportionalHazards": {
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
@@ -481,7 +488,15 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_recurrent("mcf_cb(x)"),
     },
     "GhoshLinModel": _recurrent("mcf_cb(x, Z)"),
-    "RecurrentCoxFrailtyModel": _recurrent("cif_cb(x, Z)"),
+    "RecurrentCoxFrailtyModel": {
+        **_recurrent("cif_cb(x, Z)"),
+        "random": (
+            "it draws no histories",
+            "cif(x, Z) for the expected number of events by a time, or "
+            "AndersenGill.fit(x, Z, i, c).time_terminated_simulation_data(T, "
+            "Z), which draws histories without a frailty",
+        ),
+    },
     "CauseSpecificFrailty": _recurrent("cif_cb(x, Z, event)"),
     "CauseSpecificPanelCountMCF": {
         "param_cb": (_NO_PARAMETERS, "mcf_cb(x, event)"),
@@ -577,11 +592,14 @@ MISSING: dict[str, dict[str, Entry]] = {
         },
     },
     "CopulaRegressionModel": {
-        "spearman_rho_cb": (
-            "its measure of the dependence with a bound is Kendall's tau, "
-            "which rises with Spearman's rho",
-            "kendall_tau_cb()",
-        ),
+        **{
+            name: (
+                "no bound on the survival of one life given the other's is "
+                "built",
+                "cb(x, Z) for the chance that both outlast their times",
+            )
+            for name in ("sf_given_failure_cb", "sf_given_survival_cb")
+        },
         **{
             name: (
                 "it is of the joint survival of two lives, not of one life",
@@ -640,6 +658,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     "BayesianCompetingRisks": _credible(
         cb="cri(x, on='sf')",
         cif_cb="cri(x, event)",
+        probability_of_cause_cb="cri(numpy.inf, event)",
         param_cb="param_cri(event, name)",
         quantile_cb="quantile_cri(p)",
         mean_cb=_MEDIAN,
@@ -647,6 +666,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     "BayesianCompetingRisksRegression": _credible(
         cb="cri(x, Z, on='sf')",
         cif_cb="cri(x, Z, event)",
+        probability_of_cause_cb="cri(numpy.inf, Z, event)",
         param_cb="param_cri(event, name)",
         quantile_cb="quantile_cri(p, Z)",
         mean_cb=_MEDIAN_AT_Z,
@@ -748,7 +768,7 @@ def _dir(self: Any) -> list[str]:
     return [
         name
         for name in object.__dir__(self)
-        if not isinstance(getattr_static(cls, name, None), _Missing)
+        if not isinstance(getattr_static(cls, name, None), Missing)
     ]
 
 
@@ -771,8 +791,8 @@ def names_its_missing_bounds(cls: type[T]) -> type[T]:
         # (a bound built since wins, the class's own or one it inherits, and
         # the conformance test asks for the entry to go)
         found = getattr_static(cls, name, None)
-        if found is None or isinstance(found, _Missing):
-            setattr(cls, name, _Missing(name, entry))
+        if found is None or isinstance(found, Missing):
+            setattr(cls, name, Missing(name, entry))
     setattr(cls, "__dir__", _dir)
     return cls
 
@@ -879,7 +899,8 @@ WHO_TAKES: dict[str, dict[str, str]] = {
         ),
         "n": "Give each unit sampled its own row.",
         "tr": (
-            "No fit to a sampled cohort takes it. With the whole cohort, "
+            "No fit to a sampled cohort takes right truncation (tr). With "
+            "the whole cohort, "
             "WeibullPH, WeibullAFT and CoxPH take right truncation (tr)."
         ),
         "e": (
@@ -981,8 +1002,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "truncation (tl)."
         ),
         "tr": (
-            "No competing risks fit without covariates takes it. With "
-            "covariates CoxPH does: fit(x, Z, c=c, e=e, tr=tr)."
+            "No competing risks fit without covariates takes right "
+            "truncation (tr). With covariates CoxPH does: "
+            "fit(x, Z, c=c, e=e, tr=tr)."
         ),
         "Z": (
             "CompetingRisksProportionalHazards, FineGray and "
@@ -1072,9 +1094,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "(tl)."
         ),
         "tr": (
-            "No cause-specific recurrent model takes it. Fitted to the "
-            f"events of every type together, {_INTENSITY} take right "
-            "truncation (tr)."
+            "No cause-specific recurrent model takes right truncation (tr). "
+            f"Fitted to the events of every type together, {_INTENSITY} "
+            "take it."
         ),
         "Z": (
             "CauseSpecificProportionalIntensity and "
@@ -1091,9 +1113,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "CauseSpecificProportionalIntensity takes left truncation (tl)."
         ),
         "tr": (
-            "No cause-specific recurrent model takes it. Fitted to the "
-            f"events of every type together, {_PROPORTIONAL} take right "
-            "truncation (tr)."
+            "No cause-specific recurrent model takes right truncation (tr). "
+            "Fitted to the events of every type together, "
+            f"{_PROPORTIONAL} take it."
         ),
     },
     "states": {
@@ -1208,6 +1230,82 @@ WHO_PENALISES: dict[str, str] = {
     "panel": "No fit to visits, the state seen at each, takes one.",
 }
 
+_WINDOWED = (
+    "HPP, CrowAMSAA and the other intensity models, and "
+    "NonParametricCounting, take windows"
+)
+#: Options that the fits of some models have -> what each is, and, by kind
+#: of model, who has it, for a fit that does not.
+OPTIONS: dict[str, tuple[str, dict[str, str]]] = {
+    "windows": (
+        "the stretches each unit was observed over",
+        {
+            "recurrent": f"{_WINDOWED}. Here, give a late entry as tl.",
+            "recurrent-regression": (
+                "ProportionalIntensityHPP, ProportionalIntensityNHPP and "
+                "AndersenGill take a unit seen in several stretches by "
+                "fit_tvc, a row for each."
+            ),
+            "recurrent-causes": (
+                f"{_WINDOWED}, given the x and i of the events of one type "
+                "alone. Here, give a late entry as tl."
+            ),
+            "recurrent-causes-regression": (
+                "CauseSpecificProportionalIntensity and "
+                "CauseSpecificAndersenGill take a unit seen in several "
+                "stretches by fit_tvc, a row for each."
+            ),
+        },
+    ),
+    "frailty": (
+        "a multiplier of each unit's or group's own",
+        {
+            "lifetime": (
+                "WeibullFrailty and the other frailty fits have one, with "
+                "the groups as groups."
+            ),
+            "recurrent": (
+                "CrowAMSAA, Duane and CoxLewis take one, "
+                "CrowAMSAA.fit(..., frailty='gamma')."
+            ),
+            "recurrent-regression": (
+                "ProportionalIntensityNHPP takes one, "
+                "ProportionalIntensityNHPP.fit(..., frailty='gamma'), and "
+                "RecurrentCoxFrailty has one."
+            ),
+            "recurrent-causes-regression": "CauseSpecificFrailty has one.",
+            "recurrent-causes": "CauseSpecificFrailty has one.",
+        },
+    ),
+}
+
+#: What to do with a letter that a ``fit_tvc`` does not take: its rows are
+#: the stretches of a unit, each from ``xl`` to ``xr``.
+TVC_WAYS: dict[str, str] = {
+    "tl": (
+        "A row is a stretch of a unit from xl to xr: a unit that entered "
+        "late has its first row start there."
+    ),
+    "tr": (
+        "No fit of covariates that change with time takes right truncation. "
+        "With each unit's covariates fixed, WeibullPH, WeibullAFT and CoxPH "
+        "take tr."
+    ),
+    "e": (
+        "Fit one cause at a time, c = 1 where another ended the unit; "
+        "DiscreteTimeCompetingRisks takes causes by its fit_tvc, and "
+        "CauseSpecificProportionalIntensity types of repeated events."
+    ),
+    "s": (
+        "ParametricMultiStateRegression takes states with covariates that "
+        "change (time_varying_covariates=)."
+    ),
+    "a": (
+        "The last row of a unit ends it, c = 0 for a failure there and 1 "
+        "for one still running: leave a out."
+    ),
+}
+
 #: The kind whose sentences answer for what a kind has none of its own.
 _CASE_OF = {
     "regression": "lifetime",
@@ -1312,6 +1410,56 @@ def refuse_penalty(where: str, given: list[str], kind: str) -> ValueError:
         + WHO_PENALISES[at or "regression"]
         + f" Leave {'it' if len(given) == 1 else 'them'} out here."
     )
+
+
+def refuse_option(where: str, option: str, kind: str) -> ValueError | None:
+    """The refusal by ``where``, a fit of a model of ``kind``, of an
+    ``option`` that it does not have and some fits do (:data:`OPTIONS`);
+    None where no model of such data has it."""
+    what, who = OPTIONS[option]
+    at: str | None = kind
+    while at is not None and at not in who:
+        at = _CASE_OF.get(at)
+    if at is None or (at == "lifetime" and kind.startswith("recurrent")):
+        return None
+    return ValueError(f"{where} does not take {option} ({what}). {who[at]}")
+
+
+def refuses_arguments(**said: str) -> Callable[[F], F]:
+    """A decorator: each argument named in ``said``, which the function
+    does not have, is refused with its sentence, in place of Python's
+    ``TypeError`` (principle 2).
+
+    Examples
+    --------
+    >>> from surpyval.utils.ways_out import refuses_arguments
+    >>> @refuses_arguments(w="Give identical rows as counts n.")
+    ... def table(x, n=None): ...
+    >>> table([1, 2], w=[1, 2])
+    Traceback (most recent call last):
+    ...
+    ValueError: table does not take w. Give identical rows as counts n.
+    """
+
+    def decorate(function: F) -> F:
+        name = function.__qualname__.rpartition("<locals>.")[2]
+        cls, _, method = name.rpartition(".")
+
+        @functools.wraps(function)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            for key, sentence in said.items():
+                if kwargs.get(key) is not None:
+                    owner = args[0] if cls and args else None
+                    where = f"{public_name(owner, name)}.{method}"
+                    raise ValueError(
+                        f"{where if cls else name} does not take {key}. "
+                        + sentence
+                    )
+            return function(*args, **kwargs)
+
+        return wrapper  # type: ignore[return-value]
+
+    return decorate
 
 
 def _joined(*sentences: str) -> str:
@@ -1489,6 +1637,9 @@ def _keywords(method: Callable[..., Any]) -> dict[str, str]:
         if any_keyword and method.__name__ == "fit":
             return {}
         out = {letter: letter for letter in MEANING}
+    elif method.__name__ == "fit_tvc":
+        out = {letter: letter for letter in TVC_WAYS}
+        out |= {"t": "tr", "state": "s"}
     elif method.__name__ in ("fit_from_df", "fit_bayes_from_df"):
         out = {f"{letter}_col": letter for letter in MEANING}
         out |= {f"{letter}_cols": letter for letter in MEANING}
@@ -1515,6 +1666,8 @@ def _letters_taken(method: Callable[..., Any], owner: Any) -> set[str]:
         if getattr(fit, "_ranges_are_pairs", False):
             # (which a fit that takes no interval is given too)
             names -= {"xl", "xr"}
+    if getattr(owner, "_refuses_right_truncation", False):
+        names.discard("tr")
     return names
 
 
@@ -1653,7 +1806,38 @@ def refuse_other_letters(
         and "max_depth" not in params  # (nor has a tree)
     )
 
+    options = (
+        [k for k in OPTIONS if k not in params]
+        if method.__name__ == "fit" and not any_keyword
+        else []
+    )
+    no_formula = method.__name__ == "fit_from_df" and "formula" not in params
+
     def check(args: tuple, kwargs: dict) -> None:
+        for option in options:
+            if kwargs.get(option) is not None:
+                owner = args[0] if args else None
+                refusal = refuse_option(
+                    f"{public_name(owner, method.__qualname__)}.fit",
+                    option,
+                    getattr(owner, "_data_kind", None)
+                    or kind_of(_letters_taken(method, owner)),
+                )
+                if refusal is not None:
+                    raise refusal
+        if no_formula and kwargs.get("formula") is not None:
+            owner = args[0] if args else None
+            raise ValueError(
+                f"{public_name(owner, method.__qualname__)}.fit_from_df does "
+                "not take formula. "
+                + (
+                    "Name the covariates' columns with Z_cols, a term's "
+                    "(a square, a category's 0/1 columns) added to the "
+                    "frame first."
+                    if "Z_cols" in params
+                    else who_takes("Z", kind_of(_letters_taken(method, owner)))
+                )
+            )
         if unpenalised:
             penalty = [k for k in PENALTY if k in kwargs and k not in params]
             if penalty:
@@ -1684,6 +1868,10 @@ def refuse_other_letters(
             f"{k} ({MEANING[letter]})" for k, letter in zip(given, letters)
         )
         message = f"{where}.{method.__name__} does not take {said}. "
+        if method.__name__ == "fit_tvc":
+            raise ValueError(
+                message + _joined(*(TVC_WAYS[letter] for letter in letters))
+            )
         taken = [letter for letter in letters if letter in names]
         if method.__name__.endswith("_from_df") and taken == letters:
             message += (

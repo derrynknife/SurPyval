@@ -87,15 +87,16 @@ reasons for every entry are given there.
      - none
      - none
      - offset, ``fixed``
-     -
+     - GeneralizedF
    * - MPP
      - fit a straight line on a probability plot
      - right with any heuristic; left and interval with ``'Turnbull'``
      - left with ``'Nelson-Aalen'``, ``'Kaplan-Meier'``,
        ``'Fleming-Harrington'`` or ``'Turnbull'``; right with ``'Turnbull'``
      - offset (no ``fixed``)
-     - Gamma, ExpoWeibull, Beta, Beta4, the discrete distributions,
-       custom distributions
+     - Gamma, GeneralizedGamma, GeneralizedF, ExpoWeibull, Gompertz,
+       BirnbaumSaunders, InverseGaussian, Beta, Beta4, the discrete
+       distributions, custom distributions
    * - MSE
      - minimise squared distance to the non-parametric CDF
      - right, left and interval
@@ -107,7 +108,7 @@ reasons for every entry are given there.
      - all
      - any, per observation
      - offset, ``fixed``, ``lfp``, ``zi``, Wald and likelihood-ratio bounds
-     -
+     - the Uniform with censored values
    * - MPS
      - maximise the geometric mean of the CDF spacings
      - right and left (no interval)
@@ -519,7 +520,7 @@ are the pivotal and bootstrap ones); and parameters cannot be fixed. Some distri
 straight-line transform at all. The Gamma's CDF is the regularised incomplete
 gamma function with the shape *inside* the special function, so the only
 linearising axis depends on the shape you are trying to estimate; the same is
-true of the exponentiated Weibull and of the Beta and four-parameter Beta.
+true of the other families that the table above says it is not available for.
 SurPyval refuses ``how='MPP'`` for those rather than guess an axis, and it
 refuses it for the discrete distributions too, whose step-shaped CDFs cannot be
 linearised. (A fitted Gamma can still be *drawn* on a probability plot, since
@@ -789,26 +790,10 @@ it:
   (not :math:`N - 1`).
 - **LogNormal**: the Normal solution applied to :math:`\ln x`.
 - **Uniform**: :math:`\hat{a} = \min(x)` and :math:`\hat{b} = \max(x)`, for
-  exactly observed data (truncated or not). With right- or left-censored
-  values it is no longer the MLE: a unit known to survive past :math:`r`
-  contributes :math:`(b - r)/(b - a)`, which grows with :math:`b`, so the
-  maximum of the likelihood can have :math:`b` well above the largest value
-  (and, for left censoring, :math:`a` below the smallest). There is no general
-  closed form then, but the likelihood vanishes the moment :math:`a` passes the
-  smallest exact or left-censored value or :math:`b` the largest exact or
-  right-censored one, and the maximum usually sits on one of those edges.
-  Without left censoring :math:`a` is on its edge (the likelihood only
-  improves as it rises), and :math:`b` is the root of the likelihood's
-  derivative beyond the largest value, or that value itself; without right
-  censoring, symmetrically; with both, :math:`b` is profiled out and the same
-  search is made for :math:`a`. That includes data whose largest value is
-  right censored: with :math:`N` units, :math:`k` of them censored at
-  :math:`r` above every failure and :math:`\hat{a}` the smallest failure,
-  :math:`\hat{b} = (N r - k \hat{a})/(N - k)`. It refuses interval-censored
-  data, data with no exactly observed value (any range containing the
-  censoring points then explains them equally well), and truncated data whose
-  censored values pull a bound to the truncation point, beyond which the
-  truncated likelihood is flat.
+  exactly observed data (truncated or not). Censored values are refused: the
+  estimates then sit on the edge of the data, where the likelihood says nothing
+  usable of their uncertainty. Use ``how='MPS'``, or ``how='MSE'`` where a row
+  is an interval.
 
 A request for an offset, a limited failure population, zero inflation or any
 fixed parameter adds structure that these formulas do not solve, so such fits
@@ -1270,9 +1255,7 @@ worth knowing what they are, because they explain the warnings you may see.
    ...") and returns the starting point, which for many distributions is the
    probability-plot fit; if the answer kept is not verifiably a maximum it
    warns ("did not reach a verified maximum", with the optimiser's loss of
-   precision as the reason where it reported one), as it can for the
-   four-parameter Beta, whose likelihood is unbounded as a shape below 1
-   meets an end point at the data's extreme. The optimiser that found the answer is recorded in
+   precision as the reason where it reported one). The optimiser that found the answer is recorded in
    ``model.optimizer`` (``'closed-form'`` for the exact solutions above),
    and what it reached in ``model.maximum``: ``'verified'`` (proven, or
    exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
@@ -1764,10 +1747,11 @@ space the optimiser searched and maps it back to the parameters with the
 with :math:`J` the Jacobian of :math:`g`. User-fixed parameters carry no
 variance, the offset :math:`\gamma` is held at its estimate (see above), and
 :math:`p` and :math:`f_{0}` are included. Only a likelihood fit has this
-curvature to measure, so **confidence bounds are available only for models fit
-by MLE** (including the closed forms). The Uniform is the exception that
-proves the rule: its MLE sits on the edge of the support rather than at the top
-of a bowl, so it has no covariance and SurPyval declines to give bounds.
+curvature to measure, so **Wald and likelihood-ratio bounds are available only
+for models fitted by MLE** (including the closed forms). A fit by any other
+method has the case bootstrap, and an MPP fit pivotal bounds too. The Uniform's
+MLE sits on the edge of the support rather than at the top of a bowl, so it has
+no covariance and no Wald bounds. Use ``method='lr'``.
 
 **Wald bounds on a parameter** (``param_cb``, the default ``method='wald'``)
 use the standard error :math:`se = \sqrt{\mathrm{Var}(\hat{\theta})}` and the
@@ -1929,7 +1913,7 @@ holds both peaks and a search can stop at the lower: every bound of an
 ExpoWeibull below its power law says that it can be short.
 
 The coverage of the Wald, likelihood-ratio and bootstrap bounds measured
-in the release run's calibration studies, by family, kind of data and
+in the weekly calibration studies, by family, kind of data and
 sample size, is tabulated in :doc:`Coverage`.
 
 .. _information-criteria:

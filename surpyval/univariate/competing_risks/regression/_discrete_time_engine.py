@@ -926,10 +926,12 @@ class Fit:
         bs: npt.NDArray | None = None,
         D: npt.NDArray | None = None,
         hessian: bool = True,
+        last: bool = False,
     ) -> tuple[float, npt.NDArray, npt.NDArray]:
-        """The cumulative incidence of ``cause`` over ``path``, or for
-        ``None`` the cumulative hazard of all, with its gradient and
-        Hessian in the coefficients ``bs`` (the fit's own by default)."""
+        """The cumulative incidence of ``cause`` over ``path`` (its step on
+        the ``last`` count alone, if asked), or for ``None`` the cumulative
+        hazard of all, with its gradient and Hessian in the coefficients
+        ``bs`` (the fit's own by default)."""
         fit = self
         if bs is not None:
             fit = Fit(self.d, self.link, bs, "verified")
@@ -955,6 +957,8 @@ class Fit:
             hess = quadratic(h2 - h1, h1) if hessian else none
             return float(np.sum(H)), dH.sum(axis=0), hess
         S = np.exp(-np.r_[0.0, np.cumsum(H)[:-1]])
+        if last:
+            S[:-1] = 0.0
         own = q[:, cause]
         p1 = h1 * np.exp(-np.where(moves, H, 0.0))
         p2 = np.exp(-np.where(moves, H, 0.0)) * (h2 - h1 * h1)

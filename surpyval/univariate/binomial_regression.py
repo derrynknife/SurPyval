@@ -70,7 +70,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -1336,6 +1336,18 @@ class BinomialRegression_:
     def __repr__(self) -> str:
         return "BinomialRegression: failures out of demands with covariates"
 
+    @refuses_arguments(
+        **dict.fromkeys(
+            ("c", "t", "tl", "tr", "xl", "xr", "e", "i", "s", "a"),
+            "Its data are failures out of demands, with no times. For times "
+            "to failure with covariates use WeibullPH, WeibullAFT or CoxPH.",
+        ),
+        x="Give the failures and the demands of each row, fit(failures, "
+        "demands, Z).",
+        n="The demands of a row are its count: fit(failures, demands, Z).",
+        penalizer="firth=True gives penalised estimates, finite where every "
+        "row is all failures or none.",
+    )
     def fit(
         self,
         failures: npt.ArrayLike,

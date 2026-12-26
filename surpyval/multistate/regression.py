@@ -33,7 +33,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
@@ -162,6 +162,11 @@ class MultiStateProportionalHazards(SerialisableMixin):
     # -- fitting ------------------------------------------------------------
 
     @classmethod
+    @refuses_arguments(
+        carry_on="A unit that carries on in a state is two rows here, a stay "
+        "each. ParametricMultiState, ParametricMultiStateRegression and "
+        "DiscreteTimeMultiState take carry_on."
+    )
     @takes_unit
     @other_name("s", "state")
     @multistate_data

@@ -2625,6 +2625,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             time_interaction=time_interaction,
         )
 
+    @refuses_other_letters()
     @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,

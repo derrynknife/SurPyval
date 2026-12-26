@@ -43,7 +43,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 #: The variance estimators of the non-parametric model.
 _VARIANCES = ("greenwood", "aalen", "robust")
@@ -137,6 +137,12 @@ class MultiState(SerialisableMixin):
     # -- fitting ------------------------------------------------------------
 
     @classmethod
+    @refuses_arguments(
+        clock="The Aalen-Johansen estimate is on the time since the start "
+        "(the forward clock). ParametricMultiState and "
+        "MultiStateProportionalHazards take clock='reset', the time in each "
+        "state."
+    )
     @takes_unit
     @other_name("s", "state")
     @multistate_data

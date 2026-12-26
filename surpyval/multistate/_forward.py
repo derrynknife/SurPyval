@@ -21,6 +21,11 @@ expansion,
 :math:`A(b) - A(a)` the matrix of the transitions' cumulative hazard
 increments (the integral of :math:`Q`, exactly), :math:`c_1, c_2` the
 two Gauss-Legendre points of the interval and :math:`[X, Y] = XY - YX`.
+Where a transition has masses of its own (the counts of a distribution
+on counts, a mass at 0, an exact time) the solution steps over each
+such instant with :math:`I + dA` (:mod:`surpyval.multistate._jumps`), and
+:math:`A` here is what is left between them.
+
 It is exact where the hazards are constant (or proportional to each
 other) on the interval, and otherwise in error by
 :math:`O(\delta^5)`. Working with cumulative hazards keeps every step
@@ -274,12 +279,15 @@ def _halves(
     return two, diff
 
 
-def _product(steps: npt.NDArray, k: int) -> npt.NDArray:
+def _product(
+    steps: npt.NDArray, k: int, first: npt.NDArray | None = None
+) -> npt.NDArray:
     """``(m, K, K)``: the running products of ``steps`` (``(m - 1, K,
-    K)``), starting from the identity."""
+    K)``), starting from ``first`` (the identity)."""
+    P = np.eye(k) if first is None else first
     out = np.empty((steps.shape[0] + 1, k, k))
-    out[0] = np.eye(k)
-    out[1:] = _prefixes(steps)
+    out[0] = P
+    out[1:] = P @ _prefixes(steps)
     return out
 
 
@@ -308,6 +316,7 @@ def _refine(
     to: npt.NDArray,
     k: int,
     floor: float = 0.0,
+    limit: int = MAX_NODES,
 ) -> npt.NDArray:
     """``nodes`` with every interval halved until its two halves agree
     with its one step to ``tol * length / scale`` (or to ``floor``, where
@@ -319,7 +328,7 @@ def _refine(
     :data:`MAX_NODES`: a warning says where they do not reach the
     accuracy."""
     nodes, left, worst = refine(
-        cumhaz, nodes, scale, tol, frm, to, k, floor, MAX_NODES
+        cumhaz, nodes, scale, tol, frm, to, k, floor, limit
     )
     if left > 0:
         from surpyval.utils.warnings import caller_stacklevel
@@ -378,12 +387,14 @@ class Plan:
     """Where the product integral is taken for :math:`P(s, t)` at some
     times: a grid from ``s`` (``nodes``), and for each time its last
     node at or before it and the nodes of the partial step from there
-    (``tails``, ``None`` where the time is a node)."""
+    (``tails``, ``None`` where the time is a node). ``atoms`` are the
+    nodes with a mass, stepped over with the hazards' ``jumps``."""
 
     nodes: npt.NDArray
     times: npt.NDArray
     last: npt.NDArray
     tails: list
+    atoms: npt.NDArray
 
 
 def plan(
@@ -430,7 +441,9 @@ def plan(
             for lo, hi in zip(reach[:-1], reach[1:])
         ]
     )
-    breaks = np.asarray(breaks, dtype=float).ravel()
+    jumps = getattr(cumhaz, "jumps", None)
+    atoms = np.empty(0) if jumps is None else jumps.times(s, end)
+    breaks = np.concatenate([np.asarray(breaks, dtype=float).ravel(), atoms])
     breaks = breaks[(breaks > s) & (breaks < start[-1])]
     nodes = _refine(
         cumhaz,
@@ -441,6 +454,7 @@ def plan(
         to,
         k,
         floor,
+        MAX_NODES + atoms.size,
     )
     last = np.searchsorted(nodes, times, side="right") - 1
     tails: list = []
@@ -460,7 +474,22 @@ def plan(
                     floor,
                 )
             )
-    return Plan(nodes=nodes, times=times, last=last, tails=tails)
+    return Plan(nodes=nodes, times=times, last=last, tails=tails, atoms=atoms)
+
+
+def _masses(
+    cumhaz: Hazards, grid: Plan, nodes: npt.NDArray, k: int
+) -> tuple[npt.NDArray, dict]:
+    """The matrix of the mass at the first of ``nodes`` (the identity
+    without one), and those of the later ones by the position of the node
+    in ``nodes``."""
+    jumps = getattr(cumhaz, "jumps", None)
+    atoms = grid.atoms[grid.atoms <= nodes[-1]]
+    if jumps is None or atoms.size == 0:
+        return np.eye(k), {}
+    at = np.searchsorted(nodes, atoms)
+    found = dict(zip(at.tolist(), jumps.matrices(atoms)))
+    return found.pop(0, np.eye(k)), found
 
 
 def evaluate(
@@ -482,7 +511,10 @@ def evaluate(
     # the hazards)
     pieces = [grid.nodes[:top]] + [t for t in grid.tails if t is not None]
     steps = _pieces_steps(cumhaz, pieces, frm, to, k)
-    P = _product(steps[0], k)
+    first, masses = _masses(cumhaz, grid, grid.nodes[:top], k)
+    for j, M in masses.items():
+        steps[0][j - 1] = steps[0][j - 1] @ M
+    P = _product(steps[0], k, first)
     tails = iter(steps[1:])
     for n, (j, tail) in enumerate(zip(grid.last, grid.tails)):
         out[n] = P[j] if tail is None else P[j] @ _chain(next(tails))
@@ -539,11 +571,13 @@ def _simpson(
     frm: npt.NDArray,
     to: npt.NDArray,
     k: int,
+    masses: dict | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """From :math:`P` at ``nodes[0]`` (``P0``): :math:`P` at every node
     and the integral of :math:`P` from ``nodes[0]`` to each, by
     Simpson's rule on each interval (its middle reached by the first
-    half of its step)."""
+    half of its step). ``masses`` are the matrices of the masses at the
+    nodes, taken after the interval ending there is integrated."""
     a, b = nodes[:-1], nodes[1:]
     mid = 0.5 * (a + b)
     H = _checked(cumhaz, nodes)
@@ -559,6 +593,8 @@ def _simpson(
         area[j + 1] = area[j] + (b[j] - a[j]) / 6.0 * (
             P[j] + 4.0 * Pm + P[j + 1]
         )
+        if masses and j + 1 in masses:
+            P[j + 1] = P[j + 1] @ masses[j + 1]
     return P, area
 
 
@@ -579,10 +615,11 @@ def integrate(
         return out
     top = int(grid.last.max()) + 1
     nodes = grid.nodes[:top]
+    first, masses = _masses(cumhaz, grid, nodes, k)
     if nodes.size > 1:
-        P, area = _simpson(cumhaz, nodes, np.eye(k), frm, to, k)
+        P, area = _simpson(cumhaz, nodes, first, frm, to, k, masses)
     else:
-        P, area = np.eye(k)[None], np.zeros((1, k, k))
+        P, area = first[None], np.zeros((1, k, k))
     for n, (j, tail) in enumerate(zip(grid.last, grid.tails)):
         if tail is None:
             out[n] = area[j]

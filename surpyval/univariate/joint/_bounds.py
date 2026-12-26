@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import copy
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from threading import get_ident
 from typing import TYPE_CHECKING, Any
@@ -201,6 +202,79 @@ class _LimitedSearch(_Search):
         return super()._checked(direction, bound)
 
 
+def _sizes(model: JointModel, estimate: npt.NDArray) -> tuple:
+    """The fit's covariance (``None`` where it has none), each parameter's
+    size, for the steps of a difference, and how far each may be from a
+    point's for another point to be next to it."""
+    try:
+        cov = model.covariance()
+    except ValueError:
+        cov = None
+    size = np.abs(estimate)
+    if cov is not None:
+        with np.errstate(invalid="ignore"):
+            se = np.sqrt(np.diag(cov))
+        size = np.maximum(size, np.where(np.isfinite(se), se, 0.0))
+    size[size == 0] = 1e-3
+
+    lows, highs = (
+        np.array([np.nan if v is None else float(v) for v in ends])
+        for ends in zip(*model.parameter_bounds)
+    )
+    # (a spread may come as close to 0 as it likes)
+    spreads = [f"sd_{name}" for name in model.varying]
+    lows[np.isin(model.parameter_names, spreads)] = np.nan
+
+    def room(theta: npt.NDArray) -> npt.NDArray:
+        """A hundredth of each parameter's size, and of its distance to an
+        end of its range."""
+        ends = np.stack([size, theta - lows, highs - theta])
+        return _NEAR * np.fmin.reduce(ends, axis=0)
+
+    return cov, size, room
+
+
+def _placer(
+    arrays: Any,
+    internal: Callable,
+    placement: Callable,
+    start_of: Callable,
+    room: Callable,
+) -> Callable:
+    """The function that places each item's nodes at a point: by
+    ``placement``, searched from ``start_of`` its model, or from the last
+    sure point where that is next to it (within its ``room``)."""
+    from ._likelihood import near_nodes, whitened_modes
+
+    # The last point whose nodes were held against others and stand all around
+    # it (``Placed.sure``), of each of the edges' models: where, how far
+    # around, and its split; and the modes of the last point next to it
+    beside: dict[bytes, tuple] = {}
+
+    def placed_at(lik: Any, mask: npt.NDArray, theta: npt.NDArray) -> tuple:
+        """:func:`placement` at ``theta``, from the last sure point if that is
+        next to it."""
+        key = mask.tobytes()
+        own = internal(lik, theta[mask])
+        kept = beside.get(key)
+        if kept is not None:
+            where, around, finer, modes = kept
+            if np.all(np.abs(theta - where) <= around):
+                near = near_nodes(own, lik, arrays, modes, finer)
+                if near is not None:
+                    _, found, placed = near
+                    modes = whitened_modes(own, lik, arrays, found)
+                    beside[key] = where, around, finer, modes
+                    return placed, found
+        placed, found = placement(lik, own, start_of(lik))
+        if placed.sure:
+            modes = whitened_modes(own, lik, arrays, found)
+            beside[key] = theta.copy(), room(theta), placed.finer, modes
+        return placed, found
+
+    return placed_at
+
+
 def region(model: JointModel) -> Any:
     """The likelihood-ratio region of the fit (kept while its parameters
     are as they are): the joint likelihood over ``parameter_names``,
@@ -212,12 +286,7 @@ def region(model: JointModel) -> Any:
     )
 
     from ._gradient import NoGradient, bounded_differences, neg_ll_gradient
-    from ._likelihood import (
-        near_nodes,
-        settled_nodes,
-        unsettled_searches,
-        whitened_modes,
-    )
+    from ._likelihood import settled_nodes, unsettled_searches
     from .joint_model import internal_theta
 
     if model.maximum == "no finite maximum":
@@ -284,62 +353,17 @@ def region(model: JointModel) -> Any:
             # (no likelihood there: every search fails, and warns)
             pass
 
-    try:
-        cov = model.covariance()
-    except ValueError:
-        cov = None
-
     bounds = list(model.parameter_bounds)
-    # Each parameter's size, for the steps of a difference
-    size = np.abs(estimate)
-    if cov is not None:
-        with np.errstate(invalid="ignore"):
-            se = np.sqrt(np.diag(cov))
-        size = np.maximum(size, np.where(np.isfinite(se), se, 0.0))
-    size[size == 0] = 1e-3
+    cov, size, room = _sizes(model, estimate)
     free = ~np.isnan(params)
 
-    lows, highs = (
-        np.array([np.nan if v is None else float(v) for v in ends])
-        for ends in zip(*bounds)
+    placed_at = _placer(
+        arrays,
+        internal,
+        placement,
+        lambda lik: at_fit if lik is fitted else at_prior,
+        room,
     )
-    # (a spread may come as close to 0 as it likes)
-    spreads = [f"sd_{name}" for name in model.varying]
-    lows[np.isin(model.parameter_names, spreads)] = np.nan
-
-    def room(theta: npt.NDArray) -> npt.NDArray:
-        """How far each parameter may be from ``theta``'s for the point to be
-        next to it: a hundredth of its size, and of its distance to an end of
-        its range."""
-        ends = np.stack([size, theta - lows, highs - theta])
-        return _NEAR * np.fmin.reduce(ends, axis=0)
-
-    # The last point whose nodes were held against others and stand all around
-    # it (``Placed.sure``), of each of the edges' models: where, how far
-    # around, and its split; and the modes of the last point next to it
-    beside: dict[bytes, tuple] = {}
-
-    def placed_at(lik: Any, mask: npt.NDArray, theta: npt.NDArray) -> tuple:
-        """:func:`placement` at ``theta``, from the last sure point if that is
-        next to it."""
-        key = mask.tobytes()
-        own = internal(lik, theta[mask])
-        kept = beside.get(key)
-        if kept is not None:
-            where, around, finer, modes = kept
-            if np.all(np.abs(theta - where) <= around):
-                near = near_nodes(own, lik, arrays, modes, finer)
-                if near is not None:
-                    _, found, placed = near
-                    modes = whitened_modes(own, lik, arrays, found)
-                    beside[key] = where, around, finer, modes
-                    return placed, found
-        start = at_fit if lik is fitted else at_prior
-        placed, found = placement(lik, own, start)
-        if placed.sure:
-            modes = whitened_modes(own, lik, arrays, found)
-            beside[key] = theta.copy(), room(theta), placed.finer, modes
-        return placed, found
 
     # The last point's modes, for its gradient, which a search asks for
     # next (one tuple, replaced whole: another thread's is another point's)

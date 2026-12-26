@@ -35,7 +35,9 @@ check the calibration of the predicted survival (#881). A few models have
 no checks yet, and their ``diagnose()`` refuses, saying what to check the
 model with meanwhile: ``BuckleyJames`` and ``RankAFT``, ``CoxAalen``,
 ``CoxMixedEffects``, ``IntervalCoxPH``, ``ParametricCompetingRisksRegression``
-and ``CompetingRisksFrailty``.
+and ``CompetingRisksFrailty``. The non-parametric estimates, mixtures,
+``RoystonParmar`` without covariates, ``QuantileRegression``, and the
+discrete-time, multi-state and joint models have no ``diagnose()``.
 Bayesian fits have theirs: see `Bayesian fits`_.
 
 Verdicts
@@ -43,10 +45,10 @@ Verdicts
 
 Each row of ``d.table`` is a test or a screen, with a verdict:
 
-- **fail**: a test whose p-value is below ``alpha``: evidence, at that
+- **fail**: a test whose p-value is below ``alpha_ci``: evidence, at that
   level, against the assumption;
-- **warn**: a test whose p-value is borderline, at least ``alpha`` but
-  below ``2 * alpha``, or that could not be computed on these data (its
+- **warn**: a test whose p-value is borderline, at least ``alpha_ci`` but
+  below twice it, or that could not be computed on these data (its
   ``p`` is ``nan`` and its ``detail`` says why); or a screen (influence,
   outliers) that found something worth a look;
 - **ok**: otherwise.
@@ -61,9 +63,9 @@ when its test rejects the simpler model and **warns** when it does not
 the AIC comparisons and the extrapolation screen are screens too.
 ``d.ok`` is True when no row failed, so warnings do not stop a
 pipeline. Every row is judged at
-``alpha`` on its own: with a dozen rows some fail by chance about
-``alpha`` of the time each, even when every assumption holds, so read a
-lone failure with a p-value near ``alpha`` with that in mind.
+``alpha_ci`` on its own: with a dozen rows some fail by chance about
+that share of the time each, even when every assumption holds, so read a
+lone failure with a p-value near ``alpha_ci`` with that in mind.
 
 Cox proportional hazards
 ------------------------
@@ -302,7 +304,7 @@ Choosing what to check
 ----------------------
 
 ``columns`` checks some covariates only, named as ``summary()`` names
-them; the joint tests still cover all of them. ``alpha`` sets the level:
+them; the joint tests still cover all of them. ``alpha_ci`` sets the level:
 
 .. jupyter-execute::
 
@@ -337,7 +339,7 @@ Adding a family
 
 Each family is one module in ``surpyval/diagnostics`` that lists its
 checks and the advice rules for their failures; the report, the verdicts,
-the advice engine, ``columns``, ``alpha`` and the plot layout are shared,
+the advice engine, ``columns``, ``alpha_ci`` and the plot layout are shared,
 and the models already have the method. The step-by-step guide is the
 docstring of :mod:`surpyval.diagnostics`, and
 ``surpyval/diagnostics/cox.py`` is the family to copy.
@@ -546,8 +548,8 @@ then sets the fitted baseline against the built-in ones). The martingale
 and deviance residuals are of the exact and right-censored rows that are
 not right truncated (the report says how many it left out); the tests use
 every row. A fit to time-varying covariates (``fit_tvc``) is checked too
-(below). ``diagnose()`` refuses, saying what to do: a ``fit_tvc`` model
-fitted with weights (``w=``), a model restored with ``from_dict``, one
+(below). ``diagnose()`` refuses, saying what to do: a model
+fitted with weights (``w=``), one restored with ``from_dict``, one
 with an aliased coefficient, and one whose fit is not a verified maximum
 (the tests compare it with larger models). A custom covariate link (any
 other than ``exp(beta'Z)``, such as a ``phi`` of your own given to
@@ -1410,7 +1412,7 @@ just before ``t``) and the ``rank`` scale, with GLOBAL rows; and the
 functional form, by the score test of a covariate's square. It is R's
 ``cox.zph`` on the weighted counting-process data whose weighted ``coxph``
 fit is the Fine-Gray fit, and agrees with it to 1e-6 (the score tests use
-the model-based information, as ``FineGray``'s standard errors do).
+the model-based information).
 Influence, outliers and overall fit are not checked for it.
 
 .. jupyter-execute::
@@ -2123,8 +2125,8 @@ The checks of a frailty model
 ``frailty_family`` (parametric)
     A screen: the AIC against the other frailty family (``family="gamma"``
     or ``"lognormal"``) refitted to the same rows; it warns when the
-    other's is more than 2 lower. ``CoxFrailty`` has the gamma frailty
-    only.
+    other's is more than 2 lower. A ``CoxFrailty`` report has no such row:
+    compare its families by ``aic()``.
 ``proportional_hazards`` (parametric)
     For each covariate, the likelihood-ratio test of a step in its
     coefficient, given the frailty, at the median failure time (1 df),
@@ -2157,8 +2159,8 @@ changes with time.
 What these checks support
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Both frailty families (gamma and log-normal), any baseline, counts
-(``n``), formulas and fits without covariates; for ``CoxFrailty`` both tie
+The gamma and the log-normal frailties (the inverse Gaussian and the
+positive stable are refused), any baseline, counts (``n``), formulas and fits without covariates; for ``CoxFrailty`` both tie
 methods. A ``CoxFrailty`` fit with ``theta=`` given has no variance to
 test, and the report says so. A ``CoxFrailtyModel`` does not keep which
 group each row is in, so its conditional model is not checked (only the

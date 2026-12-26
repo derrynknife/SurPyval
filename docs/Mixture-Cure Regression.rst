@@ -507,10 +507,10 @@ ExpoWeibull. Covariates on F0's parameters as well are given with
 ``covariates={"theta": [...], "alpha": [...]}``. The model shares
 everything else with the mixture model: the bounds (Wald,
 likelihood-ratio, bootstrap), ``follow_up()``, ``cure_given_survival``,
-``susceptible=True``, the warning when follow-up shows no plateau (then
-:math:`\theta` runs to infinity, the cure fraction to 0, and the fit is
-the uncured model's: a Weibull F0 gives ``WeibullPH``'s fit), and the
-saved form.
+``susceptible=True``, the refusal (or, where it cannot be proven, the
+warning) when follow-up shows no plateau (then :math:`\theta` runs to
+infinity and the cure fraction to 0, and the model to fit is the uncured
+one: ``WeibullPH`` for a Weibull F0), and the saved form.
 
 It is checked against a likelihood written out independently and
 maximised by a general optimiser, against ``WeibullPH`` in the limit of
