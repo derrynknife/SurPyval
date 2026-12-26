@@ -21,7 +21,7 @@
 #               "no"           there is none: other values are always better
 #               "not known"
 #   exists_on what "exists" leaves out, or is only true of (optional)
-#   proven    is the fit proven to be the best?
+#   proven    is the fit proven to be the best, where there is one?
 #               "yes", "some" (on the data named in on), or "no"
 #   on        the data on which it is, for "some"; else what to add (optional)
 #   where     the argument: modules (from the package's root) and pages of the

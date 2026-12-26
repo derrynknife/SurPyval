@@ -17,7 +17,7 @@ A model says the same of its own fit. ``model.maximum`` is ``'verified'`` where 
 - *No*: other values are always better.
 - *Not known*: no proof either way. It is no sign of a fault.
 
-*Is the fit proven to be it?* *Yes* is on all of the data that the row names. *No* does not say that the fit is wrong: it passed the checks where the search stopped, or it says that it did not.
+*Is the fit proven to be it?* *Yes* is on the data that the row names, wherever they have a best answer. *No* does not say that the fit is wrong: it passed the checks where the search stopped, or it says that it did not.
 
 Totals
 ------
