@@ -331,6 +331,25 @@ def _best_alpha(plane: GapPlane, x: NDArray) -> float:
     return plane.n / float(np.sum(np.log1p(x[2] * plane.t[seen] / m[seen])))
 
 
+def better_than_limits(gaps: Any) -> NDArray | None:
+    """``alpha`` and the two ends of ``psi`` of a model that is more likely on
+    ``gaps`` than every limit, so that there is a best one; ``None`` where the
+    cover comes upon none."""
+    plane = _plane(gaps)
+    value = plane.best_on_side(1)[0]
+    with np.errstate(all="ignore"):
+        if plane.open_end:
+            value = max(value, plane.best_on_side(2)[0])
+        if not np.isfinite(value):
+            return None
+        x = cover(plane, value, PROVEN_WITHIN, False).better
+        if x is None or not x[2] > 0:
+            return None
+        ends = x[:2] / x[2] * plane.unit
+        better = np.array([_best_alpha(plane, x), *ends])
+    return better if np.all(np.isfinite(better)) else None
+
+
 def no_best_gaps(gaps: Any) -> str | None:
     """What runs off where every model of ``gaps`` is proven to be less likely
     than a limit: ``"alpha"``, which grows without bound (the limit is of

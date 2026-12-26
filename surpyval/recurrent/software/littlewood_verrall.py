@@ -72,7 +72,12 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.ways_out import names_its_missing_bounds
 
-from ._gap_cover import best_limit_ends, no_best_gaps, prove_gaps
+from ._gap_cover import (
+    best_limit_ends,
+    better_than_limits,
+    no_best_gaps,
+    prove_gaps,
+)
 from .jelinski_moranda import _NO_BCA, _campaign, _from_data
 
 #: The forms of ``psi(i)``: the power of the failure number it is linear
@@ -575,7 +580,21 @@ class LittlewoodVerrall(FitterRepr):
                     raise _no_alpha(fitted, limit)
                 if runs == "psi":
                     raise NoFiniteMaximumError(_NO_PSI)
-            if at_limit:
+            start = better_than_limits(data) if at_limit else None
+            if start is not None:
+                # There is a best model, and the search stopped short of it
+                res, verified = verify_or_polish(
+                    objective,
+                    minimize(objective, np.log(start), method="Nelder-Mead"),
+                    float(data.n),
+                    numerical=True,
+                )
+                res, gap, again = _proven(data, res, objective)
+                verified = verified if again is None else again
+                state = reached(verified, proven=gap is not None)
+                if gap is None and not verified:
+                    warn_unverified("The Littlewood-Verrall fit")
+            elif at_limit:
                 # (not proven: no fit is refused for it)
                 state = "no finite maximum"
                 warn_no_maximum(
