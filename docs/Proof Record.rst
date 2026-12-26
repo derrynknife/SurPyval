@@ -653,7 +653,7 @@ Parametric regression
      - Any
      - Likelihood
      - Known where the fit is proven
-     - On some data: one interval and covariates that name groups; no covariates; no population rate at the events. By ``maximum_check()``: one covariate, any intervals
+     - On some data: one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals
      -
      - ``univariate/relative/_excess_proof.py``
 

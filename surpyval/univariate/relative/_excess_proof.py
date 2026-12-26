@@ -38,6 +38,19 @@ interval and every distinct row of covariates is at most 0, then so is every
 ``sum r_i (n_i / p_i - n_i D_ik)``, whatever the coefficients, and every rate
 is best at 0.
 
+**Concave data** (:func:`concave`, :func:`ceiling_of`). Where every event has
+``p = 0`` or ``p D >= 1``, each interval's part is concave in ``(log lambda_k,
+beta)`` together. Its highest value over ``log lambda_k`` is then concave in
+``beta``, the limit at a rate of 0 included, and the whole, with those rates at
+their best, is a concave function ``Q`` of the other log rates and ``beta``.
+An interval is best at 0 at a ``beta`` exactly where its slope there, ``sum n_i
+r_i / p_i - sum n_i D_ik r_i``, is not above 0; where that holds of every
+interval the fit has at 0, ``Q`` is the log-likelihood of the others and a
+constant. So its tangent planes at such points lie above ``Q`` everywhere, and
+give the ceiling. (That an interval is best at 0 at the fit alone proves
+nothing: its events have to be concave too. An interval best at 0 whatever the
+coefficients adds a constant to ``Q``, and its events are asked nothing.)
+
 **Covariates that separate** (:func:`separated`). Take the units of one row of
 covariates in one interval together. If their slope at a rate of 0 is not above
 0, their part of the log-likelihood falls as their excess hazard rises, from
@@ -83,6 +96,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import minimize_scalar
 
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import (
@@ -91,7 +105,7 @@ from surpyval.utils.maximum_proof import (
     inverse_root,
     not_below_rounding,
 )
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
 #: The rounding allowed for in a sum, as a share of its terms' sizes.
@@ -195,13 +209,17 @@ class Separate(NamedTuple):
     groups: "npt.NDArray | None"
 
     @property
-    def exists(self) -> bool:
-        """Whether there is a best answer. (Where a slope at a rate of 0 is
-        not told apart from 0 it is taken for the side on which there is
-        one.)"""
-        above = self.found.rates > 0
-        told = self.found.side < 0
-        return self.groups is None or not (above.any() and told.any())
+    def exists(self) -> "bool | None":
+        """Whether there is a best answer; ``None`` where some group has more
+        events than expected, and the slope of another at a rate of 0 is not
+        told apart from 0: at exactly 0 its best rate is 0, and there is
+        none."""
+        if self.groups is None:
+            return True
+        side = self.found.side
+        if not (side > 0).any():
+            return True
+        return None if (side == 0).any() else not (side < 0).any()
 
 
 def separate(problem: Any) -> "Separate | None":
@@ -322,17 +340,59 @@ def concave(problem: Any) -> bool:
     return bool(np.all((p == 0) | (p * D >= 1.0 + _ROUNDING)))
 
 
+def slopes_at_0(problem: Any, gamma: npt.NDArray) -> npt.NDArray:
+    """On which side of 0 the slope of the log-likelihood in each interval's
+    rate is at a rate of 0, at the coefficients ``gamma`` (of ``problem.Zs``):
+    -1, 0 (not told apart from 0) or 1."""
+    event = problem.event > 0
+    risk = problem.n * _shares(problem.Zs @ gamma)
+    return _slopes_at_0(
+        problem.lam_P[event], risk[event], problem.k[event], risk @ problem.D
+    )[1]
+
+
+def _shares(score: npt.NDArray) -> npt.NDArray:
+    """``exp(score)`` with the largest 1."""
+    return np.exp(score - np.max(score, initial=-np.inf))
+
+
 def ceiling_of(
-    neg_ll: Any, jac: Any, hess: Any, x: npt.NDArray
+    neg_ll: Any,
+    jac: Any,
+    hess: Any,
+    x: npt.NDArray,
+    inside: Any = lambda v: True,
 ) -> "float | None":
     """The most that a concave log-likelihood can be above its value at
-    ``x``."""
+    ``x``. ``inside`` says at which points ``neg_ll`` is minus that
+    log-likelihood: the planes are laid at such points alone."""
     with np.errstate(all="ignore"):
         S = inverse_root(hess(x))
         if S is None:
             return None
-        gap = ceiling(lambda v: -np.asarray(jac(v)), x, S, lambda v: True)
+        gap = ceiling(lambda v: -np.asarray(jac(v)), x, S, inside)
     return None if gap is None else not_below_rounding(gap, float(neg_ll(x)))
+
+
+def _best_rates(
+    p: npt.NDArray, a: npt.NDArray, n: npt.NDArray, T: npt.NDArray
+) -> npt.NDArray:
+    """Close to where ``sum n log(p + u a) - u T`` is highest over ``u >= 0``,
+    a row of ``a`` at a time."""
+    # Newton's method on the slope, kept where it is defined. In 1 / u the
+    # slope of a sum of n a / (p + u a) is nearly level: a few steps do
+    u = float(n.sum()) / T
+    with np.errstate(all="ignore"):
+        for _ in range(12):
+            part = a / (p + u[:, None] * a)
+            g = part @ n - T
+            step = g / (part**2 @ n)
+            new = np.where(step > -u, u + step, 0.25 * u)
+            still = np.abs(new - u) <= 1e-13 * u
+            u = np.where(np.isfinite(new), new, u)
+            if still.all():
+                break
+    return u
 
 
 def _highest(
@@ -353,20 +413,8 @@ def _highest(
     events = float(n.sum())
     if not events:
         return np.zeros(len(a))
-    # Newton's method on the slope, kept where it is defined. In 1 / u the
-    # slope of a sum of n a / (p + u a) is nearly level: a few steps do
-    u = events / T
+    u = _best_rates(p, a, n, T)
     with np.errstate(all="ignore"):
-        for _ in range(12):
-            c = p + u[:, None] * a
-            part = a / c
-            g = part @ n - T
-            step = g / (part**2 @ n)
-            new = np.where(step > -u, u + step, 0.25 * u)
-            still = np.abs(new - u) <= 1e-13 * u
-            u = np.where(np.isfinite(new), new, u)
-            if still.all():
-                break
         # (at 0 the c are the population's own rates, where they are above 0)
         u = np.where(u > 1e-300, u, 0.0)
         c = p + u[:, None] * a
@@ -389,6 +437,121 @@ class Verdict(NamedTuple):
     gap: "float | None"
     #: Why, or what is missing, in words.
     reason: str
+
+
+class Look(NamedTuple):
+    """The log-likelihood at some coefficients, its rates near their best."""
+
+    levels: npt.NDArray
+    #: The log rates in the units of ``problem.to_search``, ``-inf`` for one
+    #: best at 0: a row to each row of coefficients.
+    log_rates: npt.NDArray
+
+
+def look(problem: Any, gammas: npt.NDArray) -> Look:
+    """The log-likelihood at each row of ``gammas``, coefficients of
+    ``problem.Zs``. Each level is one that some rates have, so never above the
+    highest."""
+    event = problem.event > 0
+    levels = np.full(len(gammas), -float(problem.n @ problem.H_P))
+    rates = np.full((len(gammas), problem.K), -np.inf)
+    at_once = max(1, _LARGEST // max(1, problem.n.size))
+    for first in range(0, len(gammas), at_once):
+        now = slice(first, first + at_once)
+        score = gammas[now] @ problem.Zs.T
+        for k in range(problem.K):
+            here = event & (problem.k == k)
+            watched = problem.D[:, k] > 0
+            shift = score[:, watched].max(axis=1)
+            r = np.exp(score[:, watched] - shift[:, None])
+            T = r @ (problem.n * problem.D[:, k])[watched]
+            p, n = problem.lam_P[here], problem.n[here]
+            if not n.size:
+                continue
+            a = np.exp(score[:, here] - shift[:, None])
+            u = _best_rates(p, a, n, T)
+            with np.errstate(all="ignore"):
+                at_u = np.log(p + u[:, None] * a) @ n - u * T
+                at_0 = float(np.log(p) @ n)
+                better = at_u > at_0
+                levels[now] += np.where(better, at_u, at_0)
+                rates[now, k] = np.where(better, np.log(u) - shift, -np.inf)
+    return Look(levels, rates)
+
+
+#: How far off each coefficient is looked at, in units of its covariate's
+#: spread.
+_OFF = np.array(
+    [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 14.0, 32.0]
+)
+
+
+class Elsewhere(NamedTuple):
+    """Coefficients at which the log-likelihood is higher than at a fit."""
+
+    gamma: npt.NDArray
+    log_rates: npt.NDArray
+    level: float
+    #: Whether it is no peak, but where the look ended.
+    far: bool
+
+
+def elsewhere(
+    problem: Any, gamma: npt.NDArray, level: float
+) -> "Elsewhere | None":
+    """The highest peak found on a look along each coefficient, from the
+    coefficients ``gamma`` of a fit and from 0, where it is higher than the
+    fit's ``level``; else a higher point where the look ended (``far``), and
+    ``None`` where there is neither. It proves nothing: it is where to search
+    again."""
+    size = gamma.size
+    if not size:
+        return None
+    steps = np.concatenate([-_OFF[::-1], [0.0], _OFF])
+    lines = [np.zeros(size)]
+    if size > 1 and np.any(gamma != 0):
+        lines.append(gamma)
+    here = float(look(problem, gamma[None, :]).levels[0])
+    peak, end = (here, gamma), (-np.inf, gamma)
+    for middle in lines:
+        for j in range(size):
+            grid = np.tile(middle, (steps.size, 1))
+            grid[:, j] = steps
+            seen = look(problem, grid).levels
+
+            def fall(at: float, grid: Any = grid, j: int = j) -> float:
+                point = grid[0].copy()
+                point[j] = at
+                return -float(look(problem, point[None, :]).levels[0])
+
+            for i in range(steps.size):
+                before = seen[i - 1] if i else -np.inf
+                after = seen[i + 1] if i + 1 < steps.size else -np.inf
+                if seen[i] < before or seen[i] <= after:
+                    continue
+                if i in (0, steps.size - 1):
+                    if seen[i] > end[0]:
+                        end = (float(seen[i]), grid[i])
+                    continue
+                at, high = steps[i], float(seen[i])
+                found = minimize_scalar(
+                    fall,
+                    bounds=(steps[i - 1], steps[i + 1]),
+                    method="bounded",
+                    options={"xatol": 1e-4},
+                )
+                if -found.fun > high:
+                    at, high = float(found.x), -float(found.fun)
+                if high > peak[0]:
+                    point = middle.copy()
+                    point[j] = at
+                    peak = (high, point)
+    far = not peak[0] > level + PROVEN_WITHIN
+    high, point = end if far else peak
+    if not high > level + PROVEN_WITHIN:
+        return None
+    rates = look(problem, point[None, :]).log_rates[0]
+    return Elsewhere(point, rates, high, far)
 
 
 class OneCovariate:
@@ -609,7 +772,7 @@ def check(model: Any) -> Verdict:
 
     if model.maximum_gap is not None:
         return Verdict(True, model.maximum_gap, "")
-    if model.maximum not in PASSED_CHECKS:
+    if model.maximum not in AT_A_MAXIMUM:
         return Verdict(None, None, "the search did not end at a maximum")
     kept = np.setdiff1d(np.arange(model.coef.size), model.aliased)
     if kept.size != 1:

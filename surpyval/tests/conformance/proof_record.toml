@@ -1205,7 +1205,7 @@ needs = "With one interval and covariates that name groups: for each group, add 
 needs_is = "exact"
 none_where = "The covariates separate the groups with more events, in that sense, than the population's rates explain from the others."
 proven = "some"
-on = "one interval and covariates that name groups; no covariates; no population rate at the events. By ``maximum_check()``: one covariate, any intervals"
+on = "one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals"
 where = ["univariate/relative/_excess_proof.py"]
 cases = ["ExcessHazard"]
 

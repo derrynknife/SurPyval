@@ -96,6 +96,7 @@ from surpyval.utils.no_maximum import (
     edge_line,
     reached,
     warn_at_an_end,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -136,6 +137,9 @@ _NO_EXCESS = 1e-6
 #: per unit of log excess hazard has run off (an excess hazard ratio of
 #: e^30 between units a standard deviation apart).
 _RUNAWAY = 30.0
+
+#: The most times that a search is taken up again from a higher point.
+_CLIMBS = 5
 
 #: How data whose covariates separate the units are refused.
 _WORDS = NO_PENALTY._replace(
@@ -341,7 +345,9 @@ def _minimise(problem: _Problem, starts: list[npt.NDArray]) -> Any:
                     options={"gtol": 1e-9, "maxiter": 500},
                 )
             except (ValueError, np.linalg.LinAlgError, FloatingPointError):
-                continue
+                # (a step so long that the curvature there is no number: a
+                # search by the slope alone goes on)
+                res = minimize(fun, v0, jac=jac, method="L-BFGS-B")
         if not np.isfinite(res.fun):
             continue
         if best is None or res.fun < best.fun:
@@ -386,55 +392,152 @@ def _refuse_no_maximum(
         )
 
 
-def _search(
+class _Climb(NamedTuple):
+    """Where one search of the likelihood ended."""
+
+    #: The intervals at an excess hazard of 0, and the likelihood of the
+    #: others: ``None`` where there is none.
+    gone: npt.NDArray
+    rest: _Problem | None
+    res: Any
+    jac: Any
+    hess: Any
+    #: The parameters of ``res`` that have run off.
+    runaway: list
+    neg_ll: float
+
+    @property
+    def gamma(self) -> npt.NDArray:
+        """The coefficients, in the units of the search."""
+        return self.res.x[self.rest.K :]  # type: ignore[union-attr]
+
+    @property
+    def runs_off(self) -> bool:
+        """Whether a coefficient or a rate has run off."""
+        return bool(len(self.runaway)) or (
+            self.rest is not None
+            and bool(np.any(np.abs(self.gamma) > _RUNAWAY))
+        )
+
+
+def _climb(
     problem: _Problem,
     gone: npt.NDArray,
+    points: list[tuple[npt.NDArray, npt.NDArray]],
+    plain: bool = True,
+) -> _Climb:
+    """The likelihood searched from each of ``points`` (a log rate to each
+    interval and the coefficients, in the search's units), and with ``plain``
+    from the usual start, with the intervals ``gone`` at an excess hazard of 0
+    and any others that the search takes there."""
+    ran = None
+    while True:
+        if gone.all():
+            neg_ll = float(problem.n @ problem.without(gone).H_P)
+            return _Climb(gone, None, None, None, None, [], neg_ll)
+        rest = problem.without(gone) if gone.any() else problem
+        starts = [rest.start()] if plain else []
+        starts += [np.concatenate((v[~gone], g)) for v, g in points]
+        if ran is not None:
+            starts.append(ran)
+        res, jac, hess = _minimise(rest, starts)
+        with ignoring_warnings():
+            runaway = runaway_coefficients(
+                rest.nll, res.x, list(range(res.x.size)), starts[0]
+            )
+        more = _at_0(problem, gone, rest, res, runaway)
+        if more is None:
+            neg_ll = float(res.fun)
+            return _Climb(gone, rest, res, jac, hess, runaway, neg_ll)
+        ran = np.concatenate((res.x[: rest.K][~more[~gone]], res.x[rest.K :]))
+        gone = gone | more
+
+
+def _others(problem: _Problem, proven: npt.NDArray) -> _Problem:
+    """The likelihood without the intervals ``proven`` to be best at 0 at every
+    coefficient, which add the same everywhere."""
+    return problem.without(proven) if proven.any() else problem
+
+
+def _climb_from(
+    problem: _Problem, proven: npt.NDArray, at: _excess_proof.Elsewhere
+) -> _Climb:
+    rates = np.full(problem.K, -np.inf)
+    rates[~proven] = at.log_rates
+    return _climb(
+        problem, np.isneginf(rates), [(rates, at.gamma)], plain=False
+    )
+
+
+def _climb_on(
+    problem: _Problem, proven: npt.NDArray, found: _Climb
+) -> tuple[_Climb, bool]:
+    """``found``, or a higher peak where a look along the coefficients finds
+    one (``_excess_proof.elsewhere``); and whether the likelihood is known to
+    be higher than there, with no peak to give in its place."""
+    if found.runs_off or not problem.Zs.shape[1]:
+        return found, False
+    judged = _others(problem, proven)
+    for _ in range(_CLIMBS):
+        at = (
+            np.zeros(problem.Zs.shape[1])
+            if found.rest is None
+            else found.gamma
+        )
+        other = _excess_proof.elsewhere(judged, at, -found.neg_ll)
+        if other is None:
+            return found, False
+        if other.far:
+            return found, True
+        try:
+            higher = _climb_from(problem, proven, other)
+        except ValueError:
+            # (no search went anywhere from there)
+            return found, True
+        if higher.runs_off or not higher.neg_ll < found.neg_ll:
+            return found, True
+        found = higher
+    return found, False
+
+
+def _search(
+    problem: _Problem,
+    proven: npt.NDArray,
     apart: _excess_proof.Separate | None,
     start: tuple[npt.NDArray, npt.NDArray] | None,
     cuts: npt.NDArray,
 ) -> _Fit:
-    """The likelihood's highest point, with the intervals ``gone`` at an
-    excess hazard of 0, and any others that the search takes there; what is
-    known of it; and the one warning where it is not an ordinary maximum."""
-    proven = gone.copy()
-    ran = None
-    while True:
-        if gone.all():
-            return _none_at_all(problem, gone, proven, cuts)
-        rest = problem.without(gone) if gone.any() else problem
-        starts = [rest.start()]
-        if start is not None:
-            starts.append(rest.to_search(start[0][~gone], start[1]))
-        if ran is not None:
-            starts.append(ran)
-        res, jac, hess = _minimise(rest, starts)
-        res.start = starts[0]
-        with ignoring_warnings():
-            runaway = runaway_coefficients(
-                rest.nll, res.x, list(range(res.x.size)), res.start
-            )
-        more = _at_0(problem, gone, rest, res, runaway)
-        if more is None:
-            break
-        ran = np.concatenate(
-            (
-                res.x[: rest.K][~more[~gone]],
-                res.x[rest.K :],
-            )
-        )
-        gone = gone | more
+    """The likelihood's highest point, with the intervals ``proven`` to be
+    best at an excess hazard of 0, and any others that the search takes there;
+    what is known of it; and the one warning where it is not an ordinary
+    maximum."""
+    points = []
+    if start is not None:
+        given = problem.to_search(*start)
+        points.append((given[: problem.K], given[problem.K :]))
+    found = _climb(problem, proven, points)
+    higher = False
+    if not proven.all():
+        found, higher = _climb_on(problem, proven, found)
+    gone, rest, res = found.gone, found.rest, found.res
+    if rest is None:
+        return _none_at_all(problem, gone, proven, cuts, higher)
     best = _own_rates(rest, res, gone, apart)
     log_rates, beta = rest.to_natural(res.x)
-    maximum, gap = _judge(rest, res, jac, hess, runaway, gone, cuts)
+    maximum, gap = _judge(
+        rest, res, found.jac, found.hess, found.runaway, gone, cuts
+    )
     if maximum in PASSED_CHECKS:
         if best is not None:
             gap = not_below_rounding(best, res.fun)
-        elif _excess_proof.concave(rest):
-            gap = _excess_proof.ceiling_of(rest.nll, jac, hess, res.x)
+        elif not higher:
+            gap = _concave_gap(problem, proven, found)
         if gap is not None and gap <= PROVEN_WITHIN:
             maximum = reached(True, proven=True)
         else:
             gap = None
+            if higher:
+                maximum = _say_higher()
         if gone.any():
             _say_at_0(gone, cuts)
     return _Fit(
@@ -444,8 +547,48 @@ def _search(
         float(res.fun),
         maximum,
         gap,
-        _covariance_of(problem, rest, res, hess, gone, maximum),
+        _covariance_of(problem, rest, res, found.hess, gone, maximum),
     )
+
+
+def _concave_gap(
+    problem: _Problem, proven: npt.NDArray, found: _Climb
+) -> float | None:
+    """The most that the log-likelihood can be above its value where the
+    search ``found`` it, by its concavity (``_excess_proof``, "Concave
+    data"); ``None`` where that is not proven."""
+    # An interval that the search took to 0 is best there at the coefficients
+    # found, and need not be at others: its events count in what is concave,
+    # and the planes are laid only where it still is best at 0
+    judged = _others(problem, proven)
+    if not _excess_proof.concave(judged):
+        return None
+    rest, res = found.rest, found.res
+    assert rest is not None
+    at_0 = found.gone[~proven]
+
+    def still_at_0(v: npt.NDArray) -> bool:
+        side = _excess_proof.slopes_at_0(judged, v[rest.K :])
+        return bool(np.all(side[at_0] < 0))
+
+    return _excess_proof.ceiling_of(
+        rest.nll, found.jac, found.hess, res.x, still_at_0
+    )
+
+
+def _say_higher() -> str:
+    """The warning of a peak that the likelihood is known to rise above
+    elsewhere, and its word."""
+    warn_local_maximum(
+        "the likelihood is higher further off, as a coefficient runs off to "
+        "infinity (nearly all of the excess events are at one end of a "
+        "covariate)",
+        "The reported parameters, standard errors and bounds are of the "
+        "highest peak found",
+        "remove or regroup that covariate, or compare the likelihood-ratio "
+        "bounds",
+    )
+    return "local maximum"
 
 
 def _at_0(
@@ -498,6 +641,8 @@ def _own_rates(
     if apart is None or not apart.exists:
         return None
     rates = apart.found.rates
+    if apart.groups is None and np.any(rates[gone] > 0):
+        return None
     if apart.groups is None:
         natural = np.log(rates[~gone])
     else:
@@ -514,10 +659,12 @@ def _none_at_all(
     gone: npt.NDArray,
     proven: npt.NDArray,
     cuts: npt.NDArray,
+    higher: bool,
 ) -> _Fit:
     """The fit with no excess hazard anywhere: the population's rates alone,
     whatever the coefficients. It is the maximum where each interval is
-    ``proven`` to be best without."""
+    ``proven`` to be best without, and is not where the likelihood is
+    ``higher`` elsewhere."""
     neg_ll = float(problem.n @ problem.without(gone).H_P)
     _say_at_0(gone, cuts, bool(problem.Z.shape[1]))
     sure = bool(proven.all())
@@ -526,7 +673,7 @@ def _none_at_all(
         np.zeros(0),
         np.zeros(0),
         neg_ll,
-        reached(True, proven=sure),
+        _say_higher() if higher else reached(True, proven=sure),
         not_below_rounding(0.0, neg_ll) if sure else None,
         np.full((problem.K, problem.K), np.nan),
     )

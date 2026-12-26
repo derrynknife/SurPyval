@@ -108,8 +108,9 @@ def test_a_peak_with_a_higher_limit():
     p = np.array([0.02, 0.02, 0.002, 0.002, 1.0, 0.2])
     table = sp.RateTable([0.002, 0.02, 0.2, 1.0], ages=[0, 10, 20, 30])
     age = [10, 10, 0, 0, 30, 20]
-    model = sp.ExcessHazard.fit(x, z, c=c, rate_table=table, age=age)
-    assert model.maximum == "not proven"
+    with pytest.warns(UserWarning, match="A local maximum: the likelihood is"):
+        model = sp.ExcessHazard.fit(x, z, c=c, rate_table=table, age=age)
+    assert model.maximum == "local maximum"
     found = _excess_proof.check(model)
     assert found.gap is None and "runs off to infinity" in found.reason
 
@@ -288,3 +289,63 @@ def test_a_population_with_no_rates_leaves_a_concave_likelihood():
     table = sp.RateTable([0.0], ages=[0])
     model = sp.ExcessHazard.fit(x, Z, rate_table=table, age=50, breaks=2)
     assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+
+
+def test_an_interval_taken_to_0_by_the_search_is_in_the_proof():
+    # The first interval's events have no population rate, so its likelihood is
+    # concave, and holds the coefficient near 0. There the second interval is
+    # best at 0; with a coefficient of 5.4 it is not, and the likelihood is
+    # higher by 4.96. The fit stopped at the first, and was called verified.
+    table = sp.RateTable(
+        [0, 0.01, 0.03, 0.1, 0.2, 0.3, 0.5, 1.0], ages=np.arange(8) * 10
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.ExcessHazard.fit(
+            [0.5, 0.5, 8.3, 6.3, 3.3, 1.1],
+            [0, 1, 0, 0, 0, 1],
+            n=[2, 2, 6, 6, 1, 7],
+            c=[0, 0, 1, 1, 0, 0],
+            age=[0, 0, 50, 60, 30, 60],
+            breaks=[1.0],
+            rate_table=table,
+        )
+    assert -model._neg_ll == pytest.approx(-50.8828266, abs=1e-6)
+    np.testing.assert_allclose(
+        model.params, [0.00215589, 0.0281026, 5.43883], rtol=1e-4
+    )
+    assert model.maximum == "not proven"
+
+
+@pytest.mark.parametrize("events, exists", [(0.9, False), (1.0, None)])
+def test_a_group_at_the_edge_of_an_excess(events, exists):
+    # One event in 8 units of time at a population rate of 1/8: the slope at
+    # an excess of 0 is exactly 0, and that group is best at 0. Beside a group
+    # with an excess there is then no best answer; it isn't said that there is.
+    side = _excess_proof._slopes_at_0(
+        np.array([0.125, 0.125]),
+        np.array([events, 5.0]),
+        np.array([0, 1]),
+        np.array([8.0, 8.0]),
+    )[1]
+    found = _excess_proof.Cells(np.where(side > 0, 1.0, 0.0), side, 0.0)
+    apart = _excess_proof.Separate(found, np.array([[0.0], [1.0]]))
+    assert apart.exists is exists
+
+
+def test_a_search_that_breaks_down_still_says_where_it_ran():
+    # The likelihood rises for ever as the coefficient falls. The search took a
+    # step past the numbers there are, and blamed the rate table.
+    table = sp.RateTable(
+        [0, 0.002, 0.02, 0.1, 0.2, 0.5, 1.0, 4.0], ages=np.arange(8) * 10
+    )
+    with pytest.warns(UserWarning, match="No finite maximum: a coefficient"):
+        model = sp.ExcessHazard.fit(
+            [0.3, 0.3, 2.3, 0.2, 1.0, 0.4, 4.1],
+            [-0.56, -0.1, -0.34, -0.59, 1.28, 0.37, 1.19],
+            c=[0, 1, 0, 0, 1, 1, 0],
+            age=[50, 50, 30, 40, 10, 70, 40],
+            breaks=[0.2, 0.4],
+            rate_table=table,
+        )
+    assert model.maximum == "no finite maximum"
