@@ -15,3 +15,13 @@ Read at `6589835e` of `claude/proof-counts`, against `36012d42`.
 
 `gen.py` leaves the seeds as they were first set. The scripts are as they were
 run, and not tidied.
+
+Second reading, at `7f5ee225`:
+
+- `pt.py`: `PromotionTime` against a likelihood and a search of its own.
+  `slope.py`: the sign of the slope that decides it, against 60 digits.
+- `few.py`: fits with one or two different failures, which a count refused.
+- `three.py`, `z3.py`: three stages of a Hypoexponential, without zeros and
+  with them.
+- `ends.py`: the methods of a Geometric at `p = 1` and a Poisson at `mu = 0`.
+- `w0.py`: a failure with a weight of 0.
