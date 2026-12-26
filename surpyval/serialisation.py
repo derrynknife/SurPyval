@@ -2052,6 +2052,23 @@ PARAMETER_ATTRIBUTES = (
 )
 
 
+def _without_our_proofs(cls: type) -> None:
+    """Take the word of a proof back from a class of the user's own whose
+    ``maximum`` is made up of its parts': it can have another formula."""
+    for name, said in (("maximum", "not proven"), ("maximum_gap", None)):
+        made = inspect.getattr_static(cls, name, None)
+        if isinstance(made, property) and made.fget is not None:
+
+            def read(
+                self: Any, ours: Any = made.fget, said: Any = said
+            ) -> Any:
+                value = ours(self)
+                proof = value == "verified" or said is None
+                return said if proof else value
+
+            setattr(cls, name, property(read, doc=made.__doc__))
+
+
 class SerialisableMixin:
     """Shared ``to_json`` / ``from_json`` plumbing for serialisable
     models: every class keeps only its ``to_dict`` / ``from_dict``
@@ -2145,6 +2162,8 @@ class SerialisableMixin:
         super().__init_subclass__(**kwargs)
         if "_fields" in cls.__dict__:
             _declared_methods(cls)
+        if not f"{cls.__module__}.".startswith("surpyval."):
+            _without_our_proofs(cls)
         own = cls.__dict__.get("from_dict")
         if isinstance(own, classmethod):
             setattr(
@@ -2209,6 +2228,11 @@ class SerialisableMixin:
         tens of units, and seconds for a thousand. A Gamma or a Beta with few
         failures among many units still running, entered late, can take half
         a minute, and end in not known.
+
+        The proofs are about SurPyval's own formulas. A distribution, or a
+        class of fitter, of your own derived from one of ours gets none of
+        them; a class that writes its own ``fit`` answers for what that
+        returns.
 
         Returns
         -------
