@@ -182,3 +182,78 @@ def test_grouped_penalties_ask_the_same():
             penalty_groups=[0, 0],
         )
     assert model.maximum == "unverified"
+
+
+@pytest.mark.parametrize("apart", [1e-5, 1.5e-6])
+def test_two_covariates_that_differ_by_almost_nothing(apart):
+    # z and z + apart * d are the same model as z and d. The peak is real and
+    # its curvature apart ** 2 / 2, below what is asked elsewhere: a step to
+    # either side says that it is a peak
+    rng = np.random.default_rng([99, 0])
+    z, d = rng.normal(size=60), rng.normal(size=60)
+    t = np.exp(0.6 * rng.logistic(size=60) - 0.5 * z + 0.3 * d + 1)
+    for fitter in (sp.CoxPH, sp.WeibullPH, sp.WeibullAFT, sp.ProportionalOdds):
+        same = fitter.fit(t, np.column_stack([z, d]), penalizer=0.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            model = fitter.fit(
+                t, np.column_stack([z, z + apart * d]), penalizer=0.0
+            )
+        assert model.maximum == "not proven"
+        coefficient = np.ravel(model.params)[-1] * apart
+        assert coefficient == pytest.approx(
+            np.ravel(same.params)[-1], rel=1e-3
+        )
+
+
+def test_a_step_to_either_side_tells_a_peak_from_a_level_stretch():
+    one, small = np.array([True]), 1e-13
+
+    def bowl(step):
+        return 0.5 * small * float(step[0]) ** 2
+
+    def levels_off(step):
+        # exp(-b) from where it is 1e-13
+        return small * float(np.expm1(-step[0]))
+
+    H, g = np.array([[small]]), np.zeros(1)
+    assert not curves_at_a_peak(H, g, one)
+    assert curves_at_a_peak(H, g, one, rise=bowl)
+    with np.errstate(over="ignore"):
+        assert not curves_at_a_peak(H, g, one, rise=levels_off)
+        # and with a curvature that is large enough, and a step of 1
+        f = np.array([[np.exp(-10.0)]])
+        assert not curves_at_a_peak(
+            f, -f[0], one, rise=lambda s: f[0, 0] * float(np.expm1(-s[0]))
+        )
+
+
+LEVELS = [
+    ([7, 6, 4, 6], [0, 0, 0, 5], [[-1, -1], [0, -1], [0, 1], [0, 1]]),
+    (
+        [1, 5, 7, 1, 3],
+        [0, 0, 2, 0, 0],
+        [[1, 0], [-1, -1], [-1, -1], [1, -1], [1, -1]],
+    ),
+    (
+        [7, 3, 7, 2, 1],
+        [0, 0, 0, 1, 0],
+        [[1, 1], [-1, -1], [1, 1], [1, 0], [0, -1]],
+    ),
+    ([6, 6, 7, 1], [1, 0, 3, 0], [[-1, 1], [-1, 1], [0, 1], [-1, -1]]),
+]
+
+
+@pytest.mark.parametrize("x, tl, Z", LEVELS)
+def test_a_look_far_away_does_not_lose_the_baseline(x, tl, Z):
+    # The baseline of each point is solved from another's. From one far away
+    # it ended where the likelihood is lower by 100 and more
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.ProportionalOdds.fit(x, Z, tl=tl, penalizer=0.0)
+        plain = sp.ProportionalOdds.fit(x, Z, tl=tl)
+    assert model.maximum == "unverified"
+    # (both level off at the same height)
+    assert model.log_likelihood == pytest.approx(
+        plain.log_likelihood, abs=1e-6
+    )

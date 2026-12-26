@@ -1810,6 +1810,15 @@ class ProportionalOdds_(FitterRepr):
         maximum = reached(True)
         if kept.size:
             unit = np.sqrt(scale[kept] * float(n.sum() / lik.d.sum()))
+            deviation = unit / np.sqrt(n.sum())
+
+            def rise(step: npt.NDArray) -> float:
+                # (of minus the profile likelihood per row)
+                with np.errstate(all="ignore"):
+                    there = _inner(lik, gamma + step / deviation, u, inner_tol)
+                value = float(der["value"]) - float(there[1]["value"])
+                return value / float(n.sum())
+
             maximum = _check_maximum(
                 S,
                 scale[kept],
@@ -1820,6 +1829,7 @@ class ProportionalOdds_(FitterRepr):
                     S / np.outer(unit, unit),
                     der["grad_gamma"] / (unit * np.sqrt(n.sum())),
                     np.ones(kept.size, dtype=bool),
+                    rise=rise,
                 ),
             )
 
@@ -1986,12 +1996,26 @@ class ProportionalOdds_(FitterRepr):
             lik = _POLikelihood(x, c, n, tl, Zc / scale)
             last: dict[str, Any] = {"u": lik.start(x, n, tl), "b": None}
             baseline.append(last)
+            # The baselines at the points whose curvature was asked for, the
+            # answer among them: after a look far away the search goes on
+            # from the nearest, not from where it looked
+            marks: list[tuple[npt.NDArray, npt.NDArray]] = []
+
+            def nearest(b: npt.NDArray) -> npt.NDArray:
+                away = [np.max(np.abs(b - at)) for at, _ in marks]
+                if last["b"] is None or not away:
+                    return last["u"]
+                if np.max(np.abs(b - last["b"])) <= max(1.0, min(away)):
+                    return last["u"]
+                return marks[int(np.argmin(away))][1]
+
+            last["nearest"] = nearest
 
             def solved(b: npt.NDArray) -> dict:
                 b = np.asarray(b, dtype=float)
                 if last["b"] is None or not np.array_equal(b, last["b"]):
                     with np.errstate(all="ignore"):
-                        u, der = _inner(lik, -b, last["u"], inner_tol)
+                        u, der = _inner(lik, -b, nearest(b), inner_tol)
                     if np.all(np.isfinite(u)):
                         last["u"] = u
                     last.update(b=b.copy(), der=der, S=None)
@@ -2001,6 +2025,7 @@ class ProportionalOdds_(FitterRepr):
                 state = solved(b)
                 if state["S"] is None:
                     state["S"] = _safe_schur(lik, state["der"])
+                    marks.append((state["b"], last["u"]))
                 return state["S"] / N
 
             # The coefficients are beta = -gamma: the gradient of -pl/N in
@@ -2026,7 +2051,8 @@ class ProportionalOdds_(FitterRepr):
             u, der = _inner(lik, -beta, lik.start(x, n, tl), inner_tol)
             # Far out the usual start can end short of the baseline that the
             # search had, one coefficient step at a time
-            near = _inner(lik, -beta, baseline[-1]["u"], inner_tol)
+            beside = baseline[-1]["nearest"](np.asarray(res.x, dtype=float))
+            near = _inner(lik, -beta, beside, inner_tol)
             value = float(np.nan_to_num(der["value"], nan=-np.inf))
             if near[1]["value"] > value + 1e-9 * max(1.0, abs(value)):
                 u, der = near

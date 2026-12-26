@@ -414,12 +414,33 @@ _LEAST_BY_DIFFERENCES = 1e-9
 #: likelihood that levels off as ``exp(-b)`` it goes 1, however far out.
 _NEWTON_STEP = 0.1
 
+#: How much an objective per row is to rise over the step that asks whether a
+#: smaller curvature than that is one all the same.
+_RISE = 1e-6
+
+
+def _rise(
+    total: Callable[[npt.NDArray], float],
+    theta: npt.NDArray,
+    active: npt.NDArray,
+) -> Callable[[npt.NDArray], float]:
+    """How much higher ``total`` is than at ``theta`` a step of its
+    ``active`` entries away."""
+
+    def rise(step: npt.NDArray) -> float:
+        there = theta.copy()
+        there[active] += step
+        return float(total(there)) - float(total(theta))
+
+    return rise
+
 
 def curves_at_a_peak(
     H: npt.NDArray,
     g: npt.NDArray,
     coefficients: npt.NDArray,
     least: float = _LEAST_CURVATURE,
+    rise: "Callable[[npt.NDArray], float] | None" = None,
 ) -> bool:
     """Whether a minimum of an objective per row, with the Hessian ``H`` and
     the gradient ``g`` there, is one in its ``coefficients`` (a mask; those
@@ -427,6 +448,12 @@ def curves_at_a_peak(
     has levelled off as they run away: the curvature there is no more than
     ``least``, or a Newton step is long. There the gradient is 0 and the
     curvature above 0 or below it as the rounding falls.
+
+    Two covariates that are nearly the same have as small a curvature at a
+    real peak, and as long a step from rounding alone. ``rise``, how much
+    higher the objective is a step away (of all the parameters), tells the
+    two apart: a peak rises on either side as its curvature says, and a level
+    stretch does not on one.
 
     >>> import numpy as np
     >>> one = np.array([True])
@@ -456,10 +483,22 @@ def curves_at_a_peak(
         curvature = curvature - H[np.ix_(at, rest)] @ follow
         slope = slope - follow.T @ g[rest]
     values, axes = np.linalg.eigh(0.5 * (curvature + curvature.T))
-    if not values[0] > least:
+    if not values[0] > 0:
         return False
     step = (axes.T @ slope) / values
-    return bool(np.max(np.abs(step)) <= _NEWTON_STEP)
+    asked = (values <= least) | (np.abs(step) > _NEWTON_STEP)
+    if rise is None:
+        return not np.any(asked)
+    for value, axis in zip(values[asked], axes.T[asked]):
+        away = np.zeros(len(g))
+        away[at] = np.sqrt(2.0 * _RISE / value) * axis
+        if rest.size:
+            away[rest] = -follow @ away[at]
+        with np.errstate(all="ignore"):
+            rises = np.array([rise(away), rise(-away)]) / _RISE
+        if not np.all((rises > 0.5) & (rises < 2.0)):
+            return False
+    return True
 
 
 def _solve_once(
@@ -560,6 +599,7 @@ def _solve_once(
                     if hessian == "exact"
                     else _LEAST_BY_DIFFERENCES
                 ),
+                _rise(total, theta, active),
             )
             if active.size
             else True

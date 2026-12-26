@@ -54,7 +54,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
-from ._penalised import curves_at_a_peak
+from ._penalised import _rise, curves_at_a_peak
 
 _EPS = float(np.finfo(float).eps)
 
@@ -526,7 +526,10 @@ def solve_grouped(
         H = np.array(hess(theta), dtype=float)[at]
         A = H + P[at]
         minimum = not active.size or curves_at_a_peak(
-            A, slope[active], np.isin(active, pen)
+            A,
+            slope[active],
+            np.isin(active, pen),
+            rise=_rise(problem.total, theta, active),
         )
         try:
             df = float(np.trace(np.linalg.solve(A, H)))
