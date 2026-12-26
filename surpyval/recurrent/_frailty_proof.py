@@ -51,7 +51,7 @@ from surpyval.utils.frailty_proof import (
     prove,
     proves_none,
 )
-from surpyval.utils.intensity_proof import _process_of
+from surpyval.utils.intensity_proof import process_of
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 _LAWS: dict = {
@@ -76,7 +76,7 @@ def line_of(dist: Any, last: float, span: float) -> "Line | None":
     """The :class:`Line` of the baseline ``dist`` on data that end at the
     age ``last`` and cover ``span`` of it; ``None`` for one whose log
     intensity is not known to be a line."""
-    base = _process_of(dist)
+    base = process_of(dist)
     if base is None:
         return None
     if base.positive:
@@ -411,7 +411,7 @@ def _edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
     """The position ``slope`` of a power law's shape, where its likelihood
     does not fall away as the shape goes to 0: nothing was watched from age
     0 with it. Empty for any other."""
-    base = _process_of(dist)
+    base = process_of(dist)
     if base is None or not base.positive:
         return ()
     low = h.windows.low[h.windows.slope == slope]

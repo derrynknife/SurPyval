@@ -2,7 +2,6 @@
 the best log-likelihood at a variance, found by itself, and the terms of each
 frailty's law against quadrature at 30 digits. Seeds were fixed first."""
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -53,6 +52,7 @@ def lines(rng, G, late=False):
 
 def exact(law, n, A, theta):
     """``log E[u^n exp(-u A)]`` by quadrature over ``log u``."""
+    mp = pytest.importorskip("mpmath")
     mp.mp.dps = 30
     n, A, t = mp.mpf(int(n)), mp.mpf(float(A)), mp.mpf(float(theta))
 
