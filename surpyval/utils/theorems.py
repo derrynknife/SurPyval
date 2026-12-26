@@ -20,8 +20,8 @@ READ = frozenset(
     {
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
-        *(f"{_WINDOWS}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 8, 10)),
-        *(f"{_WINDOWS}: Theorem {k}" for k in ("4a", "8a", 11, 12, 19)),
+        *(f"{_WINDOWS}: Theorem {k}" for k in range(1, 22)),
+        *(f"{_WINDOWS}: Theorem {k}" for k in ("4a", "8a", "9a")),
     }
 )
 

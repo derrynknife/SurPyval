@@ -1143,7 +1143,7 @@ turnbull_estimator, hr
             told = {**results, "falling": bool(falling), "limit_fits": fits}
             told["without_share"] = bool(lfp) and results["lfp_p"] == 1
             if seeks and not (offset or zi or lfp or fixed):
-                self._refuse_by_proof(surv_data)
+                self._refuse_by_proof(surv_data, float(hr))
             self._warn_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False

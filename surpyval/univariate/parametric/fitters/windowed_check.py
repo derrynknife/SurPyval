@@ -22,6 +22,7 @@ from surpyval.utils.weights import mean_weight
 from ._truncated_maximum import (
     Limit,
     Rows,
+    _law_behind,
     _only_touch,
     at_own_end,
     best_limit,
@@ -35,9 +36,9 @@ from .windowed_gompertz import above_its_limits, gompertz_has_maximum
 from .windowed_proof import check_fit, check_fit_with_zeros, has_maximum
 
 #: Whether a user's own fit that found no finite maximum on truncated data is
-#: refused where a proof of some 0.05 s then shows that there is none
-#: (:func:`shown_to_have_none`). Off until the proof has been read by somebody
-#: who did not write it.
+#: refused where the slower proof then shows that there is none
+#: (:func:`shown_to_have_none`). Off: that takes from some hundredths of a
+#: second to 12 s, on 500 units that each entered at an age of their own.
 REFUSE_BY_PROOF = False
 
 #: The page of the proofs, by its path under ``docs``
@@ -244,7 +245,7 @@ def check_in_windows(model: Any) -> MaximumCheck:
         why = "a ceiling over all the parameter values, a region at a time"
         if cancels:
             why += f"; {_ANY_SHARE}"
-        named = "Theorem 12" if best_limit(dist, data) else "Theorem 18"
+        named = "Theorem 12" if _law_behind(dist) else "Theorem 18"
         if model.zi:
             named = named.replace("Theorem", "Theorems") + " and 19"
         gap = found.gap * mean_weight(data.n, data.w)

@@ -401,7 +401,7 @@ class FitInputsMixin:
         ll = -float(results.get("_neg_ll", np.nan))
         if limit is None or not np.isfinite(ll) or limit.beaten_by(ll):
             return False
-        self._refuse_by_proof(surv_data)
+        self._refuse_by_proof(surv_data, float(results.get("hr", 1.0)))
         warn_no_maximum(
             f"the {self.name} likelihood is no higher anywhere the search "
             f"went (log-likelihood {ll:.7g}) than in the limit where the "
@@ -412,13 +412,14 @@ class FitInputsMixin:
         )
         return True
 
-    def _refuse_by_proof(self, surv_data: SurpyvalData) -> None:
+    def _refuse_by_proof(self, surv_data: SurpyvalData, hr: float) -> None:
         """Refuse truncated data on which a plain fit found no finite
         maximum, where the slower proof shows that there is none
         (``windowed_check.shown_to_have_none``): for the user's own fit, not
-        for a bootstrap's refit or one asked for all the same. Switched off
+        for a bootstrap's refit or one asked for all the same, nor with a
+        known hazard ratio ``hr``, which the proof does not cover. Switched off
         (``windowed_check.REFUSE_BY_PROOF``)."""
-        if not windowed_check.REFUSE_BY_PROOF:
+        if not windowed_check.REFUSE_BY_PROOF or hr != 1:
             return
         if maximum_warnings_quiet() or fitted_anyway():
             return
