@@ -509,7 +509,7 @@ class LogLikelihood:
                     dist,
                     [v[of, 0] for v in dp],
                     d.c[row][k],
-                    ages,  # type: ignore[arg-type]
+                    ages,
                     is_alive,
                     self._lo,
                 ):
