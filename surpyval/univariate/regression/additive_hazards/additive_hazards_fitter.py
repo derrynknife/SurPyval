@@ -876,20 +876,28 @@ class AdditiveHazardsFitter(
             return None
         return functools.partial(self._rate_absorbs, center)
 
-    def _prepared(self, prepare: Callable, init: Any, given: tuple) -> tuple:
+    def _prepared(
+        self, prepare: Callable, init: Any, fixed: Any, given: tuple
+    ) -> tuple:
         """What ``prepare`` gives a fit from ``init``. Where it refuses the
         start of a Weibull for which every unit entered late, the search
         starts at the highest peak over the shapes, and the refusal stays only
         where there is none: the Weibull's own fit to the ages, where the
         search starts, can run off to a scale of 0 when the regression has a
-        highest point. ``given`` are the ages, covariates and windows."""
+        highest point. A start of the user's own, a parameter held and ages
+        between two ends keep the refusal as it is. ``given`` are the ages,
+        covariates and windows."""
         x, Z, t = given
         try:
             return prepare(init=init)
         except ValueError as error:
             if not (
                 "not finite at the initial" in str(error)
+                and init is None
+                and not fixed
                 and family_of(self.dist) == "Weibull_"
+                and np.ndim(x) == 1
+                and np.all(np.isfinite(np.asarray(x, dtype=float)))
                 and t is not None
                 and np.all(np.asarray(t, dtype=float)[:, 0] > 0)
             ):
@@ -897,7 +905,7 @@ class AdditiveHazardsFitter(
             refusal = f"{error} {_ONLY_A_LIMIT}"
         # (a level hazard and no coefficients: always a member)
         level = np.zeros(2 + (np.shape(Z)[1] if np.ndim(Z) == 2 else 1))
-        level[:2] = np.nanmean(np.asarray(x, dtype=float)), 1.0
+        level[:2] = np.mean(np.asarray(x, dtype=float)), 1.0
         data, prep = prepare(init=level)
         rows = _other_shapes.rows_from(self, data, prep[6])
         there = None
@@ -1367,6 +1375,7 @@ class AdditiveHazardsFitter(
                 absorbs=self._absorbs(center, fixed),
             ),
             init,
+            fixed,
             (x, Z, t),
         )
         # Centred only with center=True (no ``kind``): the additive term

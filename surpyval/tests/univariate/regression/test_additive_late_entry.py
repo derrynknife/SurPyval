@@ -304,6 +304,29 @@ def test_a_start_that_ran_off_does_not_refuse_data_with_a_best_answer(
     model = _fit(x, Z, c, tl)
     assert -model.neg_ll() == pytest.approx(LOWER[49][2], abs=1e-4)
     assert model.maximum_check().status == "proven"
-    # With a parameter held nothing is known of the shapes
-    with pytest.raises(ValueError, match="not finite at the initial"):
-        _fit(x, Z, c, tl, fixed={"coef_0": -0.15})
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"init": [0.0, 1.0, 0.0, 0.0]},
+        {"fixed": {"beta": 1.5}},
+        {"fixed": {"alpha": 2.0}},
+        {"fixed": {"coef_0": -0.15}},
+        {"xl": "ends"},
+    ],
+    ids=["init", "shape", "scale", "coefficient", "interval"],
+)
+def test_other_calls_keep_the_refusal_of_their_start(given, monkeypatch):
+    x, Z, c, tl = _data(49)
+    ran_off = SimpleNamespace(params=np.array([0.0, 0.0]))
+    monkeypatch.setattr(_fit_skeleton, "baseline_start", lambda *args: ran_off)
+    if "xl" in given:
+        # (one row known only to have failed after an age, by none)
+        x = np.column_stack([x, x])
+        x[0, 1], c = np.inf, None
+        given = {}
+    with pytest.raises(ValueError) as told:
+        _fit(x, Z, c, tl, **given)
+    assert "not finite at the initial" in str(told.value)
+    assert "limit of a shape" not in str(told.value)
