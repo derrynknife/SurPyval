@@ -1,7 +1,7 @@
 # Repair models: is there a best answer, and is the fit it?
 
-Working notes, in commits of their own. The arguments are in the docstrings of
-`surpyval/recurrent/renewal/`: `_repair_ceiling.py` (Kijima, ARA),
+Working notes, in commits of their own. The theorems are in
+`docs/proofs/repair.rst`; the code is in `surpyval/recurrent/renewal/`: `_repair_ceiling.py` (Kijima, ARA),
 `_repair_proof.py` (what it comes to), `_g1_proof.py`, `_ari_proof.py` and
 `_repair_boxes.py` (one covariate that is a number).
 
@@ -26,17 +26,22 @@ Working notes, in commits of their own. The arguments are in the docstrings of
 - **Kijima's q can run off across a valley.** As q grows and the shape goes to
   1 the likelihood nears that of gaps of constant rates (one for first gaps,
   one after repairs; Kijima II: a trend). That limit can be above every
-  ordinary peak, and the fit used to report the peak. With a life of shape 2
-  and 3 to 6 rows an item (`rate.py`, 180 data sets a line):
+  ordinary peak. With a life of shape 2 and 3 to 6 rows an item, seeds 1 and 2
+  (`ordinary_peaks.py`, 180 data sets a line):
 
-  | Items | Kijima I | Kijima II |
-  |---|---|---|
-  | 1 to 2 | 9 of 180 | 15 of 180 |
-  | 3 to 5 | 4 of 180 | 8 of 180 |
+  | Items | Kijima | No best answer | With an ordinary peak | The limit above it by |
+  |---|---|---|---|---|
+  | 1 to 2 | I | 9 | 9 | 0.01 to 1.05 |
+  | 1 to 2 | II | 15 | 15 | 0.10 to 1.00 |
+  | 3 to 5 | I | 2 | 2 | 0.29, 0.31 |
+  | 3 to 5 | II | 5 | 5 | 0.06 to 0.69 |
+  | 8 to 12 | I | 0 | | |
+  | 8 to 12 | II | 1 | 1 | 0.002 |
 
-  None of 30 with 8 to 12 items (the run was cut there). These data are now
-  refused. There can be an ordinary peak all the same, which the fit used to
-  give, so this is a change that users with a few items will see.
+  The fit is kept at the ordinary peak in all 32, as a "local maximum" with a
+  warning. In 24 of them the search went past the peak toward the limit (most
+  ended "unverified" before, at a q of 1e100 or more), so the peak is looked
+  for on a grid of q as well (`RepairProblem.ordinary_peak`).
 - **Two failures of an item at one time** leave the Weibull virtual-age
   likelihood without an upper limit, whatever else is in the data: a perfect
   repair takes the item to age 0, where a falling hazard is infinite. The fit
@@ -50,9 +55,9 @@ Working notes, in commits of their own. The arguments are in the docstrings of
 
 - Kijima with a failure at the same instant and a Rayleigh life, where the
   failures' places average to the highest place watched.
-- Kijima where the limit's rates have no trend, or the slope there is next to
-  0, and nothing found is above it: about 1 in 100 small data sets. The state
-  is then "not proven".
+- Kijima where the slope at the limit is so close to 0 that no q up to
+  exp(10000) settles which way the likelihood goes. The state is then "not
+  proven".
 - Kijima with a number as covariate, where items with a scale each beat the
   fit for every large q: the bound outside the box is too loose.
 - Two or more covariates that are numbers: four or more parameters to search.
