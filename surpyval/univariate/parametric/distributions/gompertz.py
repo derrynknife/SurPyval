@@ -233,14 +233,19 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
+        """The limit as the rate falls to 0 is told in words of its own; then
+        any other that truncated data have."""
+        return self._warn_if_below_the_limit_at_0(
+            surv_data, results
+        ) or self._warn_if_below_a_window_limit(surv_data, results)
+
+    def _warn_if_below_the_limit_at_0(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
         """Warn when the fit is a local maximum, and members next to the
         limit as the rate falls to 0 (``_alternative_base_starts``) are more
         likely: one in 1,500 of the fits to random right-truncated samples.
-        So too one to truncated data with a likelihood below that of a limit
-        of the family, whether or not the data prove that no member is the
-        best. The estimates stay as they are."""
-        if self._warn_if_below_a_window_limit(surv_data, results):
-            return True
+        The estimates stay as they are."""
         params = onp.asarray(results.get("params", []), dtype=float)
         neg_ll = results.get("_neg_ll", onp.nan)
         if (
