@@ -16,6 +16,10 @@ from surpyval.univariate.parametric._maximum_exists import (
     failure_ranges,
     read_data,
 )
+from surpyval.univariate.parametric.fitters.ordinary_peak import (
+    is_ordinary_peak,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 FAMILIES = ["Gamma", "Beta", "Gompertz"]
 #: Units looked at once each: at 9 and 15 some were found failed, others were
@@ -171,15 +175,68 @@ def test_other_families_are_not_refused_either(dist):
     assert -model.neg_ll() > -16.552 + 0.5
 
 
-def test_a_peak_below_the_limit_is_not_kept_over_a_more_likely_search():
-    """The search runs to a law with one step, at a log-likelihood of -44.74.
-    There is a peak without a share at -47.72: a peak is kept over a search
-    that runs off, as it is the best where there is one, but not this one."""
-    x = [3, 4, 5, 8, 19]
-    failed, running = [0, 1, 6, 2, 7], [12, 51, 29, 16, 26]
-    rows = [(a, -1, n) for a, n in zip(x, failed) if n]
-    rows += [(a, 1, n) for a, n in zip(x, running)]
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.Gompertz.fit(*zip(*rows), lfp=True)
-    assert model.maximum == "no finite maximum"
-    assert model.neg_ll() == pytest.approx(44.7444, abs=1e-3)
+def inspected(ages, failed, running):
+    """``x``, ``c`` and ``n`` of units each looked at once."""
+    rows = [(a, -1, n) for a, n in zip(ages, failed) if n]
+    rows += [(a, 1, n) for a, n in zip(ages, running) if n]
+    return tuple(np.array(column) for column in zip(*rows))
+
+
+def test_a_peak_below_the_limit_is_kept_as_a_local_maximum():
+    """There is a peak without a share, at -47.72, and a law with one step
+    that is more likely, at -44.74: no search that runs to it is given."""
+    ages, failed = [3, 4, 5, 8, 19], [0, 1, 6, 2, 7]
+    x, c, n = inspected(ages, failed, [12, 51, 29, 16, 26])
+    with pytest.warns(UserWarning, match="A local maximum: .* all come at 4"):
+        model = sp.Gompertz.fit(x, c, n, lfp=True)
+    assert model.maximum == "local maximum"
+    assert model.lfp_p == 1
+    assert model.neg_ll() == pytest.approx(47.7235, abs=1e-3)
+    # Nothing near it is more likely
+    data = model.surv_data
+    for shape in model.params[0] + np.linspace(-0.05, 0.05, 11):
+        for rate in model.params[1] * np.exp(np.linspace(-0.5, 0.5, 11)):
+            for p in (1, 0.999, 0.99, 0.9):
+                near = sp.Gompertz._neg_ll_func(data, shape, rate, 0, 0, p)
+                assert near > model.neg_ll() - 1e-9
+
+
+@pytest.mark.parametrize(
+    "ages, failed, running, shape",
+    [
+        ([5, 9, 10], [8, 9, 5], [32, 32, 21], -0.6209),
+        ([10, 14, 17], [21, 26, 4], [29, 24, 6], -0.1194),
+    ],
+)
+def test_data_without_a_maximum_are_fitted_at_an_ordinary_peak(
+    ages, failed, running, shape
+):
+    """A limit law is proven to be the best of any kind, and there is a peak
+    without a share, which the search is sent to before it is refused."""
+    data = inspected(ages, failed, running)
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = sp.Gompertz.fit(*data, lfp=True)
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is False
+    assert model.params[0] == pytest.approx(shape, abs=1e-3)
+
+
+@pytest.mark.parametrize("name", ["Gamma", "Beta", "Gompertz"])
+def test_data_without_a_maximum_or_a_peak_are_refused(name):
+    """The same share failed at every age: the likelihood only rises towards
+    that law, and a search that stops next to it is at no peak."""
+    x, c, n = inspected([12, 13, 16], [12, 6, 4], [16, 18, 10])
+    x = x / 20 if name == "Beta" else x
+    with pytest.raises(NoFiniteMaximumError, match="at every age"):
+        getattr(sp, name).fit(x, c, n, lfp=True)
+
+
+def test_a_plateau_is_no_peak():
+    """Every member whose failures all come between 2 and 14 is as likely."""
+    ages, failed = [2, 14, 15, 18], [0, 16, 8, 8]
+    data = sp.SurpyvalData(*inspected(ages, failed, [41, 43, 21, 19]))
+    params, p = np.array([1.4927, 4.483e-7]), 0.27826
+    at = sp.Gompertz._neg_ll_func(data, *params, 0, 0, p)
+    other = sp.Gompertz._neg_ll_func(data, 1.8, 1e-8, 0, 0, p)
+    assert other == pytest.approx(at, abs=1e-3)
+    assert not is_ordinary_peak(sp.Gompertz, data, params, 0.0, p, 0.015)

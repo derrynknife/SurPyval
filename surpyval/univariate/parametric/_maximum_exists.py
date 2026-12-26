@@ -267,6 +267,10 @@ class Answer(NamedTuple):
     #: Whether the data are refused though there is a best value, as a whole
     #: curve of parameters has it and the data cannot choose among them
     level: bool = False
+    #: Whether a fit that ends at an ordinary peak is kept where ``limit`` is
+    #: above it, as a local maximum. With a ``refusal`` the data are refused
+    #: after the search, where it ended at none
+    peak_stays: bool = False
 
 
 class Ranges(NamedTuple):
@@ -798,8 +802,9 @@ def _limited_share_inspected(
         "provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
+    peaks = type(dist).__name__ in _GATHER_OR_FLATTEN
     if not step.unbeaten:
-        return Answer(limit=limit)
+        return Answer(limit=limit, peak_stays=peaks)
     if step.ages < 3 and by < 1.0 and (step.ages == 1 or by < able < 1.0):
         # The family reaches it, for as many shapes as there are
         return Answer(
@@ -812,7 +817,9 @@ def _limited_share_inspected(
                 range_in_words(step.after, at, "time"),
                 family.spread,
                 _FAILED_OR_NEVER,
-            )
+            ),
+            limit=limit if peaks else None,
+            peak_stays=peaks,
         )
     why = edge_law_refusal(
         dist.name,
@@ -821,7 +828,7 @@ def _limited_share_inspected(
         "Provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
-    return Answer(refusal=why, limit=limit)
+    return Answer(refusal=why, limit=limit, peak_stays=peaks)
 
 
 def _limited_share_to_the_end(
@@ -855,7 +862,8 @@ def _limited_share_to_the_end(
         limits.append(flat)
     if not limits:
         return Answer()
-    return Answer(limit=max(limits, key=lambda law: law.log_likelihood))
+    best = max(limits, key=lambda law: law.log_likelihood)
+    return Answer(limit=best, peak_stays=True)
 
 
 def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:

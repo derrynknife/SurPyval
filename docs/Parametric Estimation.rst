@@ -987,6 +987,12 @@ worth knowing what they are, because they explain the warnings you may see.
    on lives past the start of a window it can stop at a lower peak beside
    the first failure. It then warns of "A local maximum" too.
 
+   So does a Gamma, a Beta or a Gompertz with a limited share and no exact
+   failure, at a peak that is lower than the best law whose units all fail at
+   one age or never, which none of them reaches. Data on which no law of any
+   kind is more likely than that one have no best fit. They are refused where
+   the search ends at no such peak.
+
    Truncated data are held to more. Inside its window a unit shows only a
    part of a distribution, so members far from the data can all look alike
    there. For a location and a scale, on the time (Normal, Logistic, Gumbel,

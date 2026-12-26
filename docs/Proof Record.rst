@@ -635,7 +635,7 @@ One sample, with an option
 
 - **With a limited share: Gamma, Beta, Gompertz** (No failure at a known age, without windows)
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. SurPyval refuses the data where it can be shown beforehand that no law of any kind is more likely than that one, and else asks it of the fit, which can fall short of it and say "no finite maximum". (Not for a Beta where some unit is only known to have failed after an age.)
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. A fit at an ordinary peak below that law is kept, and says "local maximum". One at no such peak is refused where it can be shown that no law of any kind is more likely than that one, and else says "no finite maximum". (Not for a Beta where some unit is only known to have failed after an age.)
   - *There is none where:* (*argued*) No law of any kind, of the family or not, is more likely than the best one whose units all fail at one age or never, on data of three ages or more.
   - *Just enough:* ``sp.Gamma.fit([[1, 3], [4, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
   - *Just short:* ``sp.Gamma.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
