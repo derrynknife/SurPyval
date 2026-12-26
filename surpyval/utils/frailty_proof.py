@@ -120,7 +120,8 @@ the fit: with the slope in the shape taken off, which can only raise it on that
 side, the ceilings are worked out again, and are below the fit.
 
 **Rounding** is as in :mod:`surpyval.utils.maximum_proof`: the slopes at the
-planes' points have to differ as the second derivative says. A ceiling is
+planes' points have to differ as the second derivative says, and the heights
+allow for slopes that are off (:func:`level_planes`). A ceiling is
 otherwise a sum of terms, and what rounding can take from it, by the sizes of
 its terms, is left free below the 1e-6 that is proven. Where that is a tenth of
 the 1e-6 (a log-likelihood of some 1e7) nothing is proven. The log-normal's
@@ -169,6 +170,15 @@ _ROUNDING = 32.0 * float(np.finfo(float).eps)
 _AT_ONCE = 2_000_000
 #: Where, between two variances, the ceilings of both are worked out.
 _BETWEEN = np.array([0.0, 0.04, 0.12, 0.25, 0.4, 0.55, 0.7, 0.83, 0.93, 1.0])
+
+
+#: The error that the heights of the planes allow for in a slope, as
+#: ``SLOPES_OFF`` of :mod:`surpyval.utils.maximum_proof`; the error, in
+#: standard errors, that the averages beside them do; and the most that the
+#: best ``log A`` of a cluster is taken to move from one variance to another.
+_SLOPES_OFF = 0.25
+_SLOPES_RIGHT = 1e-12
+_LOGS = 40.0
 
 
 class Windows(NamedTuple):
@@ -605,7 +615,15 @@ def level_planes(
 ) -> "tuple[NDArray, NDArray] | None":
     """:func:`surpyval.utils.maximum_proof.ceiling` at each row: the heights
     of the ceilings, and what ``slope`` gives beside each slope, averaged
-    with the weights that level the planes."""
+    with the weights that level the planes.
+
+    A height allows for slopes that are off by :data:`_SLOPES_OFF` of the
+    points' distance, over the number of coordinates, as there. The average is
+    with the weights that cancel the slopes as computed. Those that cancel the
+    true ones differ from them by ``4 d`` times the error of the slopes, over
+    the distance, at most; and the height has what that can move the average
+    by, for slopes right to :data:`_SLOPES_RIGHT` standard errors, times
+    :data:`_LOGS`."""
     K, d = phi.shape
     corners = _corners(d)
     g = np.einsum("kij,ki->kj", S, g)
@@ -632,16 +650,18 @@ def level_planes(
             right = np.zeros((done.size, d + 1, 1))
             right[:, d] = 1.0
             w = np.linalg.solve(level, right)[:, :, 0]
-            top = np.sum(
-                w * np.sum((g[done][:, None, :] - G[good]) * at[good], axis=2),
-                axis=1,
-            )
+            apart = np.linalg.norm(G[good] - g[done][:, None, :], axis=2)
+            apart += 2.0 * _SLOPES_OFF / d * size
+            top = np.max(apart * np.linalg.norm(at[good], axis=2), axis=1)
             beside = beside.reshape(todo.size, d + 1, -1)[good]
             if mixed is None:
                 mixed = np.empty((K, beside.shape[2]))
-            fine = (w.min(axis=1) > 0) & (top >= 0)
+            mean = np.einsum("kc,kcj->kj", w, beside)
+            spread = np.abs(beside - mean[:, None, :]).max(axis=1).sum(axis=1)
+            top += 4.0 * d * _SLOPES_RIGHT / size * _LOGS * spread
+            fine = w.min(axis=1) > 0
             height[done[fine]] = top[fine]
-            mixed[done[fine]] = np.einsum("kc,kcj->kj", w[fine], beside[fine])
+            mixed[done[fine]] = mean[fine]
             good[good] = fine
         todo = todo[~good]
         if not todo.size:
@@ -762,7 +782,9 @@ class Gamma(Family):
         near = z < 1e-3
         y = np.where(near, 1.0, z)
         whole = (np.log1p(y) - y / (1.0 + y)) / y**2
-        tail = np.where(near, 0.5 - 2.0 * z / 3.0 + 0.75 * z**2, whole)
+        tail = np.where(
+            near, 0.5 - 2.0 * z / 3.0 + 0.75 * z**2 - 0.8 * z**3, whole
+        )
         falling = self._steps(k / (1.0 + t * k)) + A**2 * tail
         value = self.psi(np.broadcast_to(A, (at.size, A.shape[-1])), t)
         return -highest_between(
