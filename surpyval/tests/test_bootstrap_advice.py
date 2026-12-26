@@ -255,6 +255,7 @@ def test_an_offset_fit_is_told_the_likelihood_ratio_can_be_nan():
     assert np.isnan(_quiet(model.cb, [12.0], method="lr")).all()
 
 
+@fit_anyway()
 def test_an_offset_fit_with_no_maximum_is_told_to_fix_the_offset():
     x = 5.0 + 10.0 * np.random.default_rng(0).weibull(1.3, 30)
     model = _quiet(sp.Weibull.fit, x, offset=True)

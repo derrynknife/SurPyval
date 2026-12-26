@@ -371,7 +371,7 @@ def test_a_fit_with_hr_is_the_familys_fit():
     x, c = _censored_sample()
     plain = sp.Weibull.fit(x, c)
     scaled = sp.Weibull.fit(x, c, hr=2.0)
-    assert scaled.hr == 2.0 and scaled.maximum == "not proven"
+    assert scaled.hr == 2.0 and scaled.maximum == "verified"
     alpha, beta = plain.params
     np.testing.assert_allclose(
         scaled.params, [alpha * 2 ** (1 / beta), beta], rtol=FIT_RTOL

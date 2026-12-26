@@ -46,9 +46,11 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
+    gap_entry,
     maximum_entry,
     quiet_maximum_warnings,
     reached,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -73,6 +75,7 @@ from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _mixture_bounds, _mixture_starts
+from ._mixture_proof import prove_mixture
 from ._residual_means import ResidualMeansMixin
 from .probability_plotting import (
     adjust_heuristic,
@@ -316,6 +319,9 @@ class MixtureModel(
         #: Hessian, but a component can shrink onto a failure whose time is
         #: known, where the likelihood grows without end), ``"not proven"``
         #: (the same, on data and of a family where none can),
+        #: ``"verified"`` (a mixture of Exponentials, Rayleighs, Geometrics or
+        #: Poissons that no other mixture, of any number of parts, is more
+        #: likely than: ``_mixture_proof``),
         #: ``"unverified"`` or ``"no finite maximum"`` (a component collapsed
         #: onto a point mass); ``"unknown"`` before a fit, or for a model
         #: restored from a dict saved without it.
@@ -323,6 +329,9 @@ class MixtureModel(
         #: Whether that is ``"local maximum"`` because the likelihood has no
         #: upper limit, whatever the data (``fitters.no_ceiling``)
         self._no_highest_point: bool = False
+        #: The most that the log-likelihood can be below its maximum, where
+        #: that is proven; else ``None``
+        self.maximum_gap: float | None = None
 
     # -- model comparison (#572) --------------------------------------------
 
@@ -403,6 +412,7 @@ class MixtureModel(
             "w": np.asarray(self.w, dtype=float).tolist(),
             **maximum_entry(self.maximum),
             **({"no_highest_point": True} if self._no_highest_point else {}),
+            **gap_entry(self.maximum_gap),
         }
         # What the information criteria need, as ``Parametric`` stores it
         if self._neg_ll is not None:
@@ -445,6 +455,7 @@ class MixtureModel(
         out.w = np.array(model_dict["w"], dtype=float)
         out.maximum = restored_maximum(model_dict)
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
+        out.maximum_gap = restored_gap(model_dict)
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out._ic_n = cls._restored_ic_n(model_dict)
@@ -1677,7 +1688,7 @@ class MixtureModel(
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
         self._no_highest_point = False
-        self.maximum = "unknown"
+        self.maximum, self.maximum_gap = "unknown", None
         for name in (
             "_aic",
             "_aic_c",
@@ -1714,7 +1725,14 @@ class MixtureModel(
         # finite maximum, which is also why its search was not verified.
         # Nor is a fit verified where a component's parameter is not
         # determined by the data, however level the likelihood is there.
-        if self._warn_if_point_mass() or self._warn_if_lfp_limit():
+        # (one whose part has run off is next to a limit that is no mixture,
+        # however near the slopes are to 0)
+        if self._warn_if_lfp_limit():
+            self.maximum = "no finite maximum"
+        elif self._is_proven():
+            self.maximum = reached(True, proven=True)
+            self._warn_if_barely_determined()
+        elif self._warn_if_point_mass():
             self.maximum = "no finite maximum"
         elif (unverified := unverified or self._undetermined()) is not None:
             self.maximum = "unverified"
@@ -1729,6 +1747,23 @@ class MixtureModel(
             self._warn_if_barely_determined()
         self._warn_if_unexplained_rows()
         return self
+
+    def _is_proven(self) -> bool:
+        """Whether the fit is proven to be the most likely of all mixtures of
+        its family (``_mixture_proof``): it is then at that maximum, to the
+        last step of Newton's method."""
+        found = prove_mixture(self.dist, self.data, self.w, self.params)
+        if found is None:
+            return False
+        params = found.params.reshape(self.m, self.dist.k)
+        with np.errstate(all="ignore"):
+            neg_ll = float(self.neg_ll_of(found.w, params))
+        if not neg_ll <= self._neg_ll + 1e-9 * max(1.0, abs(neg_ll)):
+            # (it is not of this likelihood)
+            return False
+        self.w, self.params, self._neg_ll = found.w, params, neg_ll
+        self.maximum_gap = found.short_by
+        return True
 
     def _warn_if_unexplained_rows(self) -> None:
         """Warn, with the count, where the fitted mixture gives some rows

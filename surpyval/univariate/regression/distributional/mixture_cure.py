@@ -62,7 +62,7 @@ from .._no_maximum import (
     baseline_start,
     refusal_wanted,
 )
-from . import _concave, _links, _one_shape, _ways_out
+from . import _by_univariate, _concave, _links, _one_shape, _ways_out
 from ._cure_bounds import CuredShareBounds
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
@@ -440,6 +440,11 @@ class MixtureCureFitter(DistributionalFitter):
 
     def _concave(self, data: SurpyvalData, held: dict) -> Any:
         return _concave.cure(self, data, held, mixture=True)
+
+    def _share_alone(
+        self, data: SurpyvalData, held: dict, at: npt.NDArray
+    ) -> Any:
+        return _by_univariate.share_alone(self, data, held, at)
 
     def _shapes(self, data: Any, held: dict) -> Any:
         return _one_shape.shapes_of(self, data, held, mixture=True)

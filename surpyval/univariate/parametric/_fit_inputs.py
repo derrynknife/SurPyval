@@ -54,6 +54,9 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.concave import family_of
+from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.offset_verdict import no_peak_refusal, offset_verdict
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .parametric import Parametric
 
@@ -399,6 +402,30 @@ class FitInputsMixin:
                 f"with `fixed=`, or choose a distribution with fewer "
                 f"parameters."
             )
+
+    def _leaves_a_peak(self, surv_data: SurpyvalData, hr: float) -> bool:
+        """Whether the likelihood with an offset is proven to have a peak
+        before the first failure (``fitters.offset_verdict``). Data proven to
+        leave none are refused. Asked of a Gamma, for which it takes a few
+        milliseconds, and else only of data with fewer distinct failures than
+        parameters: the proof takes longer than most fits, and data that leave
+        no peak are told after the search (``optimised_fit``)."""
+        if family_of(self) != "Gamma_" and (
+            too_few_distinct(surv_data, self.k + 1, plain=False) is None
+        ):
+            return False
+        if not offset_has_no_ceiling(self, surv_data, None, False):
+            return False
+        known = offset_verdict(self, surv_data, hr)
+        if known is None:
+            return False
+        if known.peaks:
+            return True
+        if not (maximum_warnings_quiet() or fitted_anyway()):
+            raise NoFiniteMaximumError(
+                no_peak_refusal(self, surv_data, known.rises)
+            )
+        return False
 
     def _refuse_without_maximum(
         self,
@@ -843,6 +870,14 @@ class FitInputsMixin:
         read = how == "MLE" and bool(
             covered(self, surv_data, offset, lfp, zi, fixed, hr)
             or windows_decide(self, surv_data, offset, lfp, zi, fixed)
+        )
+        # With an offset it is asked whether they leave a peak, where that is
+        # quickly known, and where the count would refuse them
+        read = read or (
+            how == "MLE"
+            and offset
+            and not (lfp or zi or fixed)
+            and self._leaves_a_peak(surv_data, hr)
         )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the

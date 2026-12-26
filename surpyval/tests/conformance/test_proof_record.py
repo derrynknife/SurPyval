@@ -162,9 +162,10 @@ def test_a_row_that_is_out_of_date_fails(wrong, why):
 
 
 def test_what_the_data_decide_is_held_to_the_fit():
-    row = ROW_OF["Weibull[offset]"]
-    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
-    model = sp.Weibull.fit(x, offset=True)
+    # (a family whose peak nothing proves)
+    row = next(r for r in ROWS if "offset: BirnbaumSaunders" in r["models"])
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 18.0]
+    model = sp.BirnbaumSaunders.fit(x, offset=True)
     assert model.maximum_exists is False
     _held_to(model, row)
     with pytest.raises(AssertionError, match="by the record alone"):

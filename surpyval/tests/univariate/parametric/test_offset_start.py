@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
@@ -99,7 +100,9 @@ def test_622_a_left_skewed_weibull_offset_fit_is_not_a_garbage_point():
     x = gamma + sp.Weibull.random(n, 10, beta, random_state=rng)
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
-        model = sp.Weibull.fit(x, offset=True)
+        # (refused, as it is proven to have no peak)
+        with fit_anyway():
+            model = sp.Weibull.fit(x, offset=True)
     gumbel = sp.Gumbel.fit(x)
     assert model.maximum == "no finite maximum"
     assert len(rec) == 1
@@ -167,7 +170,7 @@ def test_2238_a_truncated_exponentials_offset_is_at_its_maximum(
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             model = sp.Exponential.fit(x, c=c, tl=tl, offset=True)
-        assert model.maximum == "not proven"
+        assert model.maximum == "verified"
         # The search approaches the smallest value until the rise left is
         # below its tolerance, 1e-4 an observation (1e-6 on these data, as
         # on untruncated ones); where it stayed at its start it was 4e-4 to 0.1
@@ -182,11 +185,11 @@ def test_2238_a_start_where_the_offset_does_not_matter_is_not_verified():
     tl = 5 + 3 * rng.random(30)
     x = tl + rng.exponential(4.0, 30)
     model = sp.Exponential.fit(x, tl=tl, offset=True, init=[4.5, 0.25])
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.gamma == pytest.approx(x.min(), abs=1e-4)
     # An offset given is not searched, and the rate is at its maximum
     given = sp.Exponential.fit(x, tl=tl, offset=True, fixed={"gamma": 4.5})
-    assert given.maximum == "not proven"
+    assert given.maximum == "verified"
 
 
 @pytest.mark.parametrize("before", ["truncated", "one from the start"])
@@ -208,7 +211,7 @@ def test_2238_units_censored_before_the_first_failure(before):
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 model = sp.Exponential.fit(x, c=c, tl=tl, offset=True, **start)
-            assert model.maximum == "not proven"
+            assert model.maximum == "verified"
             assert 0 <= best + model.neg_ll() + 1e-9 < 1e-5 * len(x)
             assert model.gamma == pytest.approx(first, abs=1e-4)
 
@@ -222,7 +225,7 @@ def test_2238_most_units_censored_soon_after_their_entry():
     c = np.array([1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1])
     model = sp.Exponential.fit(x, c=c, tl=5.0, offset=True)
     # From 6.5 on: 2 failures in 0.9 + 0.5
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.gamma == pytest.approx(6.5, abs=1e-4)
     assert model.params[0] == pytest.approx(2 / 1.4, rel=1e-4)
 

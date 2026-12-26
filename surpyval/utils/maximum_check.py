@@ -146,6 +146,15 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
         check="surpyval.univariate.parametric._maximum_on_request:"
         "one_sample_check",
     ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric.fitters.offset_verdict:"
+        "check_offset",
+    ),
+    ProofEntry(
+        "MixtureModel",
+        check="surpyval.univariate.parametric._mixture_peak:check_mixture",
+    ),
 )
 
 # -- regression, parametric and semi-parametric

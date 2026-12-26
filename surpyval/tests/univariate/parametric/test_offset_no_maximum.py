@@ -20,8 +20,11 @@ import surpyval as sp
 from surpyval.univariate.parametric.optimised_fit import (
     _offset_is_out_of_sight,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
 
+#: Where it is proven that there is no peak at any offset the fit is refused
+PROVEN = "proven to have no peak"
 NO_MAXIMUM = "No finite maximum: the offset gamma"
 # The issue's sample: the 3-parameter Weibull profile likelihood rises all
 # the way to gamma = 55.
@@ -35,12 +38,25 @@ def _fit(dist, x=X, **kwargs):
     return model, rec
 
 
+def _anyway(dist, x=X, **kwargs):
+    """The search on data that a fit refuses, asked for all the same (as a
+    bootstrap's refits are)."""
+    with fit_anyway():
+        return _fit(dist, x, **kwargs)
+
+
+def _refused(dist, x=X, **kwargs):
+    with pytest.raises(NoFiniteMaximumError, match=PROVEN):
+        dist.fit(x, offset=True, **kwargs)
+
+
 @pytest.mark.parametrize("dist", [sp.Weibull, sp.Gamma, sp.LogLogistic])
 def test_an_offset_run_onto_the_first_failure_warns_once(dist):
     # Before: the Weibull warned "MLE Failed" and returned its start, the
     # Gamma "Precision was lost" at gamma = 55 with shape 0.027, and the
     # LogLogistic "MLE Failed" -- none said the likelihood is unbounded.
-    model, rec = _fit(dist)
+    _refused(dist)
+    model, rec = _anyway(dist)
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     message = str(rec[0].message)
     assert message.startswith(NO_MAXIMUM)
@@ -67,7 +83,8 @@ def test_no_raw_numpy_warning_escapes():
         warnings.simplefilter("error", RuntimeWarning)
         with warnings.catch_warnings(record=True) as rec:
             warnings.simplefilter("always", UserWarning)
-            sp.Weibull.fit(X, offset=True)
+            with fit_anyway():
+                sp.Weibull.fit(X, offset=True)
     assert [str(w.message)[:18] for w in rec] == ["No finite maximum:"]
 
 
@@ -146,7 +163,8 @@ def test_599_an_offset_running_to_the_normal_limit_warns_once(
     monkeypatch.setattr(mle, "_run_rung", counted)
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
-        model = dist.fit(X_599, C_599, N_599, offset=True)
+        with fit_anyway():
+            model = dist.fit(X_599, C_599, N_599, offset=True)
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     message = str(rec[0].message)
     assert message.startswith("No finite maximum: the " + dist.name)
@@ -192,7 +210,7 @@ def test_616_a_runaway_a_later_rung_reaches_is_found(dist, limit):
     # nothing the search reached fits better than the limit.
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
-        model, rec = _fit(dist, x=X_SEV)
+        model, rec = _anyway(dist, x=X_SEV)
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     message = str(rec[0].message)
     assert message.startswith("No finite maximum: the " + dist.name)
@@ -297,7 +315,7 @@ def test_622_a_run_into_the_first_failure_ends_quickly(dist, x, monkeypatch):
     # maximum", "unverified" or "MLE Failed" as the last rung happened to
     # stop. Now the search ends there, with one warning.
     calls = _count_evaluations(monkeypatch)
-    model, rec = _fit(dist, x=x)
+    model, rec = _anyway(dist, x=x)
     assert len(calls) < 500
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     assert str(rec[0].message).startswith(NO_MAXIMUM)
@@ -326,7 +344,7 @@ def test_622_a_later_rung_run_into_the_first_failure_ends_there(
     # "unverified", or "MLE Failed" returning its start.
     x = _lead_sample(seed)
     calls = _count_evaluations(monkeypatch)
-    model, rec = _fit(sp.Weibull, x=x)
+    model, rec = _anyway(sp.Weibull, x=x)
     assert len(calls) < 1500
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     assert str(rec[0].message).startswith(NO_MAXIMUM)
@@ -358,7 +376,7 @@ def test_627_a_left_skewed_loglogistic_runs_to_the_logistic_quickly(
     # fitting better than the limit.
     x = _location_sample(sp.Gumbel, seed)
     calls = _count_evaluations(monkeypatch)
-    model, rec = _fit(sp.LogLogistic, x=x)
+    model, rec = _anyway(sp.LogLogistic, x=x)
     assert len(calls) < 600
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     message = str(rec[0].message)
@@ -391,7 +409,7 @@ def test_627_a_runaway_still_runs_where_nothing_beats_the_limit():
     # The same family of samples where the profile rises all the way to
     # the Normal: still "No finite maximum", towards the Normal.
     x = _location_sample(sp.Normal, 0)
-    model, rec = _fit(sp.LogNormal, x=x)
+    model, rec = _anyway(sp.LogNormal, x=x)
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     assert "approaches a Normal distribution" in str(rec[0].message)
     assert model.maximum == "no finite maximum"
@@ -596,7 +614,10 @@ def test_2043_an_offset_fits_verdict_does_not_depend_on_where_0_is(dist, kind):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             fits.append(dist.fit(x + shift, offset=True, **moved))
-    assert [m.maximum for m in fits] == ["not proven"] * 2
+    # (a Rayleigh with late entry has no proof)
+    open_ = dist is sp.Rayleigh and kind == "truncated"
+    says = "not proven" if open_ else "verified"
+    assert [m.maximum for m in fits] == [says] * 2
     assert fits[1].gamma + 45 == pytest.approx(fits[0].gamma, abs=1e-4)
 
 

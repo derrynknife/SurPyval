@@ -382,6 +382,13 @@ class DistributionalFitter(
         log-likelihood (a Gamma's with few failures); else ``None``."""
         return _concave.gamma_gap(self, data, held, params, log_likelihood)
 
+    def _share_alone(
+        self, data: SurpyvalData, held: dict, at: npt.NDArray
+    ) -> Any:
+        """The maximum of a cure model without covariates, where that is
+        proven (:func:`._by_univariate.share_alone`)."""
+        return None
+
     def _start(
         self,
         data: SurpyvalData,
@@ -2094,6 +2101,23 @@ def _prove(
     shapes = bound._shapes(data, held)
     if shapes is not None:
         return _prove_shapes(shapes, fun, verdict, space)
+    free = np.array(space.free, dtype=int)
+    with np.errstate(all="ignore"):
+        at = np.asarray(space.to_natural(x), dtype=float)
+        found = bound._share_alone(data, held, at)
+    if found is not None:
+        res, derivatives = verdict.res, verdict.derivatives
+        if found.moved or derivatives is None:
+            full = np.array(space.values)
+            full[: found.params.size] = found.params
+            x = space.to_search(full)
+            res = copy.copy(res)
+            with np.errstate(all="ignore"):
+                res.x, res.fun, res.success = x, float(fun(x)), True
+                derivatives = search_derivatives(fun, x)
+        return SearchVerdict(
+            res, "verified", derivatives, [], (), found.short_by
+        )
     where = bound._concave(data, held)
     if where is None:
         if verdict.maximum in PASSED_CHECKS:
@@ -2106,7 +2130,6 @@ def _prove(
         if form is None or not form.quick:
             return verdict
         return _prove_form(form, fun, verdict, space)
-    free = np.array(space.free, dtype=int)
 
     def natural(v: Any) -> Any:
         return space.to_natural(v)[free]

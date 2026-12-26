@@ -30,6 +30,7 @@ from scipy.stats import norm
 import surpyval
 from surpyval import Exponential, Weibull
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.utils.no_maximum import fit_anyway
 
 X = np.array(
     [4.74, 1.3, 8.49, 3.92, 0.21, 3.05, 3.64, 4.46, 1.57, 16.35, 0.13,
@@ -80,6 +81,7 @@ def test_names_and_params(model):
     np.testing.assert_array_equal(model._estimates(), model.params)
 
 
+@fit_anyway()
 def test_extended_names_follow_each_cause():
     m = _extended()
     assert m.covariance_names == [
@@ -97,6 +99,7 @@ def test_extended_names_follow_each_cause():
 
 
 @pytest.mark.parametrize("build", ["fit", "extended"])
+@fit_anyway()
 def test_covariance_is_block_diagonal_of_the_causes(model, build):
     m = model if build == "fit" else _extended()
     cov = m.covariance()
@@ -147,6 +150,7 @@ def _predictions(m):
 
 
 @pytest.mark.parametrize("build", ["fit", "extended"])
+@fit_anyway()
 def test_with_params_of_estimates_reproduces_predictions(model, build):
     m = model if build == "fit" else _extended()
     before = _predictions(m)
@@ -170,6 +174,7 @@ def test_with_params_of_estimates_reproduces_predictions(model, build):
         assert rebuilt.models[k].extras == m.models[k].extras
 
 
+@fit_anyway()
 def test_with_params_wrong_length_raises(model):
     with pytest.raises(ValueError, match="4 values.*1: alpha"):
         model.with_params([1.0, 2.0, 3.0])
@@ -180,6 +185,7 @@ def test_with_params_wrong_length_raises(model):
         m.with_params(np.ones(3))
 
 
+@fit_anyway()
 def test_with_params_moves_the_given_values_and_keeps_the_rest():
     m = _extended()
     values = m._estimates().copy()
@@ -262,6 +268,7 @@ def test_exponential_cif_bound_against_its_analytic_gradient():
         np.testing.assert_allclose(m.cb(t, "a"), expected, rtol=1e-6)
 
 
+@fit_anyway()
 def test_all_cause_variance_is_the_sum_of_the_causes(model):
     from surpyval.univariate.competing_risks._assembly import (
         central_differences,

@@ -184,6 +184,11 @@ def first_search_alone(monkeypatch):
     monkeypatch.setattr(
         mle, "_at_the_ends", lambda model, fun, search: (search, ())
     )
+    monkeypatch.setattr(
+        mle,
+        "_prove_the_offset",
+        lambda model, fun, search, on_an_end: (search, None, on_an_end),
+    )
 
 
 def test_from_the_first_failure_itself_the_first_search_gets_there(
