@@ -168,14 +168,16 @@ def test_a_gompertz_that_a_law_of_entry_explains_has_no_best_answer():
 def test_a_law_of_the_users_own_is_not_held_to_the_limits_of_a_gompertz():
     data = sp.SurpyvalData([5, 7, 2], c=[0, 1, -1], tl=0, tr=[9, 9, 6])
     kind = type(sp.Gompertz)
-    mine = type("Gompertz_", (kind,), {"__module__": "mine"})("Gompertz")
+    own = {"__module__": "mine", "Hf": lambda s, x, *p: sp.Gompertz.Hf(x, *p)}
+    mine = type("Gompertz_", (kind,), own)("Gompertz")
     assert tm.limit_to_beat(sp.Gompertz, data) is not None
     assert tm.limit_to_beat(mine, data) is None
 
 
 def _own(name):
-    law = type(getattr(sp, name))
-    return type("Mine", (law,), {"__module__": "mine"})(name)
+    ours = getattr(sp, name)
+    own = {"__module__": "mine", "Hf": lambda s, x, *p: ours.Hf(x, *p)}
+    return type("Mine", (type(ours),), own)(name)
 
 
 @pytest.mark.parametrize("tl", [None, [0, 1, 1]])
@@ -183,7 +185,7 @@ def _own(name):
 def test_a_law_of_the_users_own_that_stops_at_the_spike_is_told(name, tl):
     """The ranges only touch at 5, and the search ran up to that limit."""
     ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2], "tl": tl}
-    with pytest.warns(UserWarning, match="intervals that abut there"):
+    with pytest.warns(UserWarning, match=f"limit where SurPyval's {name} "):
         model = _own(name).fit(**ranges)
     assert model.maximum == "no finite maximum"
 

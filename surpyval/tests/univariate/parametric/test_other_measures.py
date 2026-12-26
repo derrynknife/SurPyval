@@ -230,8 +230,10 @@ def test_two_theorems_ask_for_two_ages_or_for_none():
 def test_a_law_of_the_users_own_has_no_proof_by_its_name(name, how):
     # A class of the user's own that is named as one of the package's: its
     # chances can be anything, and no theorem is about them
-    kind = type(getattr(sp, name))
-    mine = type(kind.__name__, (kind,), {})(name)
+    ours = getattr(sp, name)
+    kind = type(ours)
+    own = {"Hf": lambda s, x, *p: ours.Hf(x, *p)}
+    mine = type(kind.__name__, (kind,), own)(name)
     assert type(mine).__name__ == kind.__name__
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

@@ -508,6 +508,9 @@ def best_exists(
         return None, "no rule is proven for this fit"
     if answer.limit is None and answer.refusal is None:
         return True, ""
+    if answer.level:
+        # (refused as a fit, for having no single best answer)
+        return True, _MANY
     law = "" if answer.limit is None else answer.limit.what
     if answer.refusal is None:
         return None, f"it has to beat {law}"

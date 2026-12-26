@@ -241,7 +241,8 @@ def test_data_with_no_best_answer_are_refused(rows):
 
 def test_a_class_of_the_users_own_is_not_the_packages():
     class BetaGeometric_(type(sp.BetaGeometric)):
-        pass
+        def Hf(self, x, *params):
+            return sp.BetaGeometric.Hf(x, *params)
 
     from surpyval.univariate.parametric._maximum_exists import covered
 
