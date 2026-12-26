@@ -404,14 +404,21 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
 
     Not for a ``GumbelLEV`` with an exact failure at the end of its own
     window (:func:`at_own_end`)."""
+    best = max(limits_of(rows, logs), key=lambda limit: limit.log_likelihood)
+    return best._replace(rounding=_ROUNDING * float(np.sum(rows.n)))
+
+
+def limits_of(rows: Rows, logs: bool) -> list[Limit]:
+    """The limits that :func:`number_to_beat` is the best of, one of minus
+    infinity among them."""
     if not len(rows.n):
-        return Limit(-np.inf)
+        return [Limit(-np.inf)]
     exact, n = rows.exact, rows.n
     found = [Limit(-np.inf)]
     latest, earliest = _shared_age(rows)
     if latest <= earliest:
         if exact.any():
-            return Limit(np.inf, "one age")
+            return [Limit(np.inf, "one age")]
         ends = float(np.sum(n[(rows.end < rows.tr) & (rows.end == earliest)]))
         at_start = (rows.start > rows.tl) & (rows.start == latest)
         starts = float(np.sum(n[at_start]))
@@ -422,7 +429,7 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
             found.append(Limit(_shares(ends, starts), "one age", 0, share))
     scaled, spans, _, wide, density = _scaled(rows, logs)
     if not wide > 0:
-        return max(found)
+        return found
     start, end, tl, tr = scaled[:4]
     ran, failed = np.isfinite(start), np.isfinite(end)
     no_start, no_end = np.isinf(tl), np.isinf(tr)
@@ -438,8 +445,7 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
     for side in (1, -1):
         value, h = _power_law(scaled, spans, side)
         found.append(Limit(value + density, "power", side, h))
-    best = max(found, key=lambda limit: limit.log_likelihood)
-    return best._replace(rounding=_ROUNDING * float(np.sum(n)))
+    return found
 
 
 def at_own_end(rows: Rows) -> bool:
@@ -1189,7 +1195,13 @@ def failures_came(rows: Rows, logs: bool) -> str:
 #: as they gather with any share of the failures before the time. Nothing else
 #: is proven here of their truncated data, which are fitted, and the search
 #: says what it finds.
-_GATHER = ("BirnbaumSaunders_", "InverseGaussian_", "Gamma_", "Beta_")
+_GATHER = (
+    "BirnbaumSaunders_",
+    "InverseGaussian_",
+    "Gamma_",
+    "Beta_",
+    "Gompertz_",
+)
 
 
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
@@ -1399,6 +1411,34 @@ def _why_level(dist: Any, rows: Rows) -> str | None:
     if type(dist).__name__ == "BetaGeometric_" and np.isfinite(window[1]):
         return None
     return one_age_refusal(dist.name, at, _share_before(rows), spread, window)
+
+
+def share_not_seen(
+    dist: Any, data: Any, fixed: dict[str, float] | None, hr: float
+) -> str | None:
+    """What the refusal of ``data`` says for a limited share (``lfp``), where
+    every unit's window has an end; ``None`` elsewhere.
+
+    A unit is then in the data only because it failed inside its window. The
+    chance to fail in any stretch is ``p`` times the family's own, and so is
+    that of the window, so ``p`` cancels in every row: the likelihood is the
+    same at every ``p``. With zeros too it depends on ``f0 / p``, which every
+    ``p`` can have, unless ``f0`` is held. (A known hazard ratio raises the
+    survival function to a power, which leaves ``p`` in.)"""
+    held = {"lfp_p", "f0"} & set(fixed or {})
+    counted = np.asarray(data._likelihood_counts(), dtype=float) > 0
+    ends = np.asarray(data.tr, dtype=float)[counted]
+    if held or hr != 1 or not ends.size or not np.isfinite(ends).all():
+        return None
+    return no_maximum_refusal(
+        dist.name,
+        "every unit was only seen because it failed inside its truncation "
+        "window (each has a tr), so nothing tells how many never fail, and "
+        "every share `lfp_p` explains the data equally well",
+        "Fit without `lfp=True`, or add units that were followed whether "
+        "they failed or not (without a tr)",
+        wrong="with a limited share has no single best answer",
+    )
 
 
 def best_limit(dist: Any, data: Any) -> Limit | None:

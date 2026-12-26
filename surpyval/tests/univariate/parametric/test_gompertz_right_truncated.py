@@ -176,13 +176,18 @@ def test_random_samples_against_the_likelihood_itself():
         assert (model.maximum in PASSED_CHECKS) == there_is_one, seed
 
 
-def test_a_failure_in_a_window_without_end_leaves_the_fit_as_it_was():
-    """There is then no such limit, and no second start is made."""
+def test_a_failure_in_a_window_without_end_leaves_no_such_limit():
+    """The second start is made all the same: a hazard that falls can still
+    be a higher peak (``test_windowed_proof``). Without a window that ends
+    there is none."""
     x, tr = (np.array(LOST[k]) for k in ("x", "tr"))
     tr[3] = np.inf
     model = Gompertz.fit(x=x, tr=tr)
     assert model.maximum in PASSED_CHECKS
-    assert Gompertz._alternative_base_starts(model.surv_data, False) == []
+    assert not Gompertz._has_limit_at_0(model.surv_data)
+    assert len(Gompertz._alternative_base_starts(model.surv_data, False)) == 1
+    without = SurpyvalData(x=x, c=np.r_[1, 0 * x[1:]])
+    assert Gompertz._alternative_base_starts(without, False) == []
     # (a unit still running in one has a chance of 1 there, so the limit
     # stands)
     x, tr, c = np.r_[x, 9.0], np.r_[tr, np.inf], np.r_[0 * x, 1]

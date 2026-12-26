@@ -486,7 +486,7 @@ def shares(law: Law, units: Units, a: Array, b: Array) -> Shares:
     in_ends = [np.reshape(v, size) for v in slopes]
     in_a = sum(v * y for v, y in zip(in_ends, ends))
     in_a = in_a + np.where(units.exact, 1.0 / a, 0.0)
-    in_b = sum(in_ends)
+    in_b = np.sum(in_ends, axis=0)
     total = sum(np.abs(v) for v in in_ends)
     digits = np.reshape(digits, size)
     value = np.reshape(value, size)

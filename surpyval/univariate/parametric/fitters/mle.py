@@ -1509,6 +1509,9 @@ def _verified_beside(
 #: a verified answer that is left where it is (:func:`_to_the_top`).
 _ON_THE_TOP = 1e-5
 
+#: The least gain in log-likelihood that a truncated fit is moved for.
+_WORTH_A_MOVE = 1e-7
+
 #: The most steps :func:`_to_the_top` takes. From where a search stops it
 #: takes 2 to 10, the last ones each squaring what is left.
 _TOP_STEPS = 25
@@ -1523,7 +1526,8 @@ def _to_the_top(
 ) -> _Search:
     """``search`` with its verified answer taken by Newton's method to where
     the gradient is 0, for a family whose likelihood can be nearly level at
-    its maximum (``dist._can_be_level``).
+    its maximum (``dist._can_be_level``), or one of a place and a spread on
+    truncated data.
 
     A search stops where the likelihood is within 1e-7 of the top. On a
     level stretch that is some way from it, and the curvature is not the
@@ -1532,9 +1536,17 @@ def _to_the_top(
     kept where the steps do not settle, or end lower, or at no maximum; and
     where the first is below ``_ON_THE_TOP``, so that a fit the data
     determine does not move. A bootstrap's refits, of which only the
-    estimates are used, are left as they are."""
+    estimates are used, are left as they are.
+
+    On truncated data a place and a spread can run far out together, with the
+    likelihood nearly level on the way: four of 2,000 random fits stopped 1e-6
+    to 3e-5 short of the top, with a parameter up to 14% off. There the answer
+    is only moved for a gain of ``_WORTH_A_MOVE`` or more."""
+    level = getattr(model.dist, "_can_be_level", False)
+    windowed = not level and not (model.offset or model.lfp or model.zi)
+    windowed = windowed and best_limit(model.dist, model.surv_data) is not None
     if (
-        not getattr(model.dist, "_can_be_level", False)
+        not (level or windowed)
         or not search.verified
         or search.runaway
         or search.falling
@@ -1554,6 +1566,10 @@ def _to_the_top(
         except (ValueError, np.linalg.LinAlgError):
             return search
         size = float(np.max(np.abs(step) / np.maximum(np.abs(x), floor)))
+        if windowed and not taken:
+            # (half the step along the slope is what a parabola gains)
+            if not float(step @ H @ step) / 2.0 > _WORTH_A_MOVE:
+                return search
         # (a step as long as the parameter is on its way to a limit)
         if not size < 0.5:
             return search
@@ -1568,10 +1584,10 @@ def _to_the_top(
     x = x - step
     f = float(fun(x, *args))
     n = float(np.sum(model.data["n"]))
-    if not (
-        f <= before + 1e-12 * max(abs(before), 1.0)
-        and is_local_minimum(fun, jac, hess, x, args, floor, n)
-    ):
+    most = before + 1e-12 * max(abs(before), 1.0)
+    if windowed:
+        most = before - _WORTH_A_MOVE / 2.0
+    if not (f <= most and is_local_minimum(fun, jac, hess, x, args, floor, n)):
         return search
     res = OptimizeResult(search.res)
     res.x, res.fun = x, f

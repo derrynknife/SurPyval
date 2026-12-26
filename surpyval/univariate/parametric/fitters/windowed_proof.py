@@ -148,6 +148,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import log_ndtr
 
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
 from ._truncated_maximum import (
     _FAMILIES,
     Rows,
@@ -159,6 +161,7 @@ from ._truncated_maximum import (
     member_above,
     number_to_beat,
     place_and_spread,
+    settled,
     truncated_rows,
     windows_prove_none,
 )
@@ -173,6 +176,7 @@ from ._windowed_laws import (
     log1mexp,
     shares,
 )
+from .share_proof import split_zeros, zero_share
 
 #: The rounding allowed for, in units of the last digit of what
 #: ``_windowed_laws.Shares`` says: some six times the most that was found
@@ -370,10 +374,10 @@ def _plane(p: _Problem, boxes: Array, c: float) -> _Bounds:
         (u.l, always),
         (u.r, ~always),
     ):
-        ends = np.where(np.isfinite(v), v, 0.0)
-        by = law.bend_below(b1 + 0.0 * ends)
-        by = np.where(starts, law.bend_above(b2 + a2 * ends), by)
-        other = other + ends * (ends * ra + rb) * by
+        place = np.where(np.isfinite(v), v, 0.0)
+        by = law.bend_below(b1 + 0.0 * place)
+        by = np.where(starts, law.bend_above(b2 + a2 * place), by)
+        other = other + place * (place * ra + rb) * by
     most = s.in_a + np.where(p.closed, more, other)
     down = _down(p, None, most, s.slope_off) < 0
     return bounds._replace(down=down & (boxes[:, 0] == 0))
@@ -523,22 +527,24 @@ def _tail_by_rate(p: _Problem, boxes: Array) -> _Bounds:
         return bounds
     # The slope down from the exponential laws (in a), and in h, for the
     # corner that is the flat laws
-    f = ra * slope + grown * rh
-    in_a = values[2] + reach * (y * grown * rh + h2 * y**2 * grown * ra)
-    in_a = in_a + np.where(
+    bent = ra * slope + grown * rh
+    down_a = values[2] + reach * (y * grown * rh + h2 * y**2 * grown * ra)
+    down_a = down_a + np.where(
         to_end,
-        reach**2 * slope * f / 2.0,
-        across**2 * slope * f / 4.0,
+        reach**2 * slope * bent / 2.0,
+        across**2 * slope * bent / 4.0,
     )
     lost = h1 * late * (v.p + v.l) / 2.0
-    in_a = np.where(running, -lost, in_a)
+    down_a = np.where(running, -lost, down_a)
     off = np.where(running, 0.0, values[5])
-    fall = _down(p, keep, in_a, off)
+    fall = _down(p, keep, down_a, off)
     down = (fall < 0) & (boxes[:, 2] == 0)
     if (running | to_end).all():
-        in_h = values[1] + reach * y * grown * ra + reach**2 * grown * f / 2.0
-        in_h = np.where(running, -late, in_h)
-        along = _down(p, keep, in_h, np.where(running, 0.0, values[4]))
+        along_h = (
+            values[1] + reach * y * grown * ra + reach**2 * grown * bent / 2.0
+        )
+        along_h = np.where(running, -late, along_h)
+        along = _down(p, keep, along_h, np.where(running, 0.0, values[4]))
         along = along + np.maximum(fall, 0.0) * float(np.exp(-p.up)) * _MORE
         down |= (along < 0) & (boxes[:, 0] == 0) & (boxes[:, 2] == 0)
     return bounds._replace(down=down)
@@ -809,15 +815,15 @@ def _open_cells(
     cuts: Array,
     without: "tuple[float, float] | None",
     whole: bool,
-) -> "Array | None":
+) -> Array:
     """The stretches of the mode whose ceiling is not under ``below``, small
-    as they were cut; with ``whole`` ``None`` as soon as one stays."""
+    as they were cut; with ``whole`` some of them as soon as one stays."""
     cells = np.column_stack([cuts[:-1], cuts[1:]])
     if without is not None:
-        x, y = without
-        edges = np.unique(np.r_[cuts, x, y])
+        edges = np.unique(np.r_[cuts, without])
         cells = np.column_stack([edges[:-1], edges[1:]])
-        cells = cells[(cells[:, 1] <= x) | (cells[:, 0] >= y)]
+        apart = (cells[:, 1] <= without[0]) | (cells[:, 0] >= without[1])
+        cells = cells[apart]
     kept: "list[Array]" = []
     each = max(_AT_ONCE // max(p.units.p.size, 1), 1)
     least = 0.02 / A if whole else 0.25 / A
@@ -836,7 +842,7 @@ def _open_cells(
         small = (y - x < least) | (np.isinf(x) & (y < -far))
         small |= np.isinf(y) & (x > far)
         if whole and (small.any() or count > 3000):
-            return None
+            return cells
         kept.append(cells[small])
         x, y = x[~small], y[~small]
         with np.errstate(invalid="ignore"):
@@ -1101,8 +1107,7 @@ def below_everywhere(
     def settled(A: float) -> bool:
         if touching is not None and not touching.beyond(p, A) < below:
             return False
-        cells = _open_cells(p, A, below, False, cuts, without, True)
-        return cells is not None
+        return not len(_open_cells(p, A, below, False, cuts, without, True))
 
     # Beyond a = A
     A = 8.0
@@ -1137,7 +1142,7 @@ def below_everywhere(
         near = np.linspace(-up / a - 1e-9, 1.0 + low / a + 1e-9, 17)
         open_ = _open_cells(p, a, below, True, near, without, False)
         if without is not None:
-            open_ = np.vstack([open_, without])
+            open_ = np.vstack([open_, np.array([without])])
         outside = out(c)
 
         def apart(boxes: Array, open_: Array = open_) -> Array:
@@ -1171,13 +1176,7 @@ def below_everywhere(
         if q.law is SMALLEST:
             _tail_with_rate(q, A, cover)
             continue
-        e2 = float(np.exp(-q.up)) * _MORE
-        cover.run(
-            _in_steps(ends, lambda _, e2=e2: e2),
-            lambda t, q=q: _tail_by_slope(q, t),
-            lambda t: np.zeros(len(t), bool),
-            _back(q is m, lambda a, e: (a, -np.log(e))),
-        )
+        _slope_tail(q, ends, cover, q is m)
     return cover.count
 
 
@@ -1201,6 +1200,18 @@ def _rate_beyond(p: _Problem, A: float, below: float) -> float:
     return H
 
 
+def _slope_tail(
+    p: _Problem, ends: "list[float]", cover: _Cover, mirrored: bool
+) -> None:
+    e2 = float(np.exp(-p.up)) * _MORE
+    cover.run(
+        _in_steps(ends, lambda _: e2),
+        lambda t: _tail_by_slope(p, t),
+        lambda t: np.zeros(len(t), bool),
+        _back(mirrored, lambda a, e: (a, -np.log(e))),
+    )
+
+
 def _normal_tail(p: _Problem, A: float, cover: _Cover, mirrored: bool) -> None:
     H, Z = _rate_beyond(p, A, cover.below), p.up
     cover.run(
@@ -1220,8 +1231,7 @@ def _tail_with_rate(p: _Problem, A: float, cover: _Cover) -> None:
     cuts = np.r_[-np.inf, -p.up / (2.0 * A)]
     while A > 8.0:
         cuts = np.r_[-np.inf, -p.up / A]
-        done = _open_cells(p, A / 2.0, cover.below, True, cuts, None, True)
-        if done is None:
+        if len(_open_cells(p, A / 2.0, cover.below, True, cuts, None, True)):
             break
         A /= 2.0
     H = _rate_beyond(p, A, cover.below)
@@ -1353,6 +1363,11 @@ def none_reaches(behind: str, rows: Rows, budget: int = 200_000) -> bool:
     return True
 
 
+#: Why there is a maximum
+_NO_LIMIT = "the rows leave no limit that is as likely"
+_BEATEN = "some parameters are more likely than every limit"
+
+
 class Verdict(NamedTuple):
     """What :func:`check_fit` found of a fit."""
 
@@ -1367,7 +1382,7 @@ class Verdict(NamedTuple):
 
 def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     """Whether ``params`` maximise the likelihood of ``dist``, one of the
-    families of a place and a spread, on truncated ``data`` (a
+    families of a place and a spread or a Gompertz, on truncated ``data`` (a
     ``SurpyvalData``), over every parameter value there is.
 
     Examples
@@ -1386,6 +1401,10 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     >>> check_fit(Logistic, data, [9.91526, 0.4195386]).gap
     5e-07
     """
+    if type(dist).__name__ == "Gompertz_":
+        from .windowed_gompertz import check_gompertz
+
+        return check_gompertz(data, params)
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
@@ -1402,10 +1421,83 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     return Verdict(found.gap, higher, found.why)
 
 
-def has_maximum(dist: Any, data: Any) -> "tuple[bool | None, str]":
-    """Whether the likelihood of ``dist``, one of the families of a place and
-    a spread, has a maximum on truncated ``data``, and why; ``None`` where it
-    is not known. No fit is asked for.
+def check_fit_with_zeros(
+    dist: Any, data: Any, params: npt.ArrayLike, f0: float
+) -> Verdict:
+    """:func:`check_fit` for a fit with a share ``f0`` of zeros (``zi=True``),
+    where those split off the likelihood (``share_proof.split_zeros``): no
+    unit was only found failed by some age, and no window from the start has
+    an end. A unit that entered late then has the share that it has without
+    zeros, and the zeros' own best share is known.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval import LogLogistic, SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.windowed_proof import (
+    ...     check_fit_with_zeros,
+    ... )
+    >>> data = SurpyvalData(
+    ...     [0, 3, 5, 6, 9], c=[0, 0, 0, 0, 1], n=[2, 1, 2, 1, 1],
+    ...     tl=[-np.inf, 0, 2, 3, 0],
+    ... )
+    >>> model = LogLogistic.fit(data, zi=True)
+    >>> found = check_fit_with_zeros(
+    ...     LogLogistic, data, model.params, model.f0
+    ... )
+    >>> found.gap is not None and found.gap < 1e-6
+    True
+    """
+    split = split_zeros(data)
+    if split is None or not 0.0 <= f0 < 1.0:
+        return Verdict(None, None, "the zeros do not split off")
+    short = zero_share(split, f0)[1]
+    found = check_fit(dist, split.rest, params)
+    if found.gap is None:
+        return found
+    if not found.gap + short <= PROVEN_WITHIN:
+        return Verdict(None, None, "another share of zeros is better")
+    return found._replace(gap=found.gap + short)
+
+
+#: The families beside those of a place and a spread whose limits the four
+#: conditions of ``_truncated_maximum.settled`` rule out as well.
+_SETTLED_TOO = ("Gamma_", "Beta_")
+
+
+def has_maximum(
+    dist: Any, data: Any, params: "npt.ArrayLike | None" = None
+) -> "tuple[bool | None, str]":
+    r"""Whether the likelihood of ``dist`` has a maximum on truncated
+    ``data``, and why; ``None`` where it is not known. For the families of a
+    place and a spread no fit is asked for. ``params`` is one, where there is
+    one, which a Gompertz's limits are held to.
+
+    *Gamma and Beta.* Let ``k`` be the Gamma's shape and ``v`` its rate, so
+    that its density is ``x^(k - 1) e^(-v x)``. As they run off, the law
+    inside the windows can only tend to these:
+
+    - ``k`` or ``v`` without end: failures at one age, which may be before or
+      after all of them. The log density in ``log x`` is ``k`` times a fixed
+      concave function of the distance from the mode, or falls with ``v x``.
+      So where no age explains every row, some row loses a multiple of ``k``
+      (or ``v``), and each exact failure gains a multiple of its log only;
+    - ``k = 0``: ``e^(-v x) / x``. Nearly every failure is before all ages, so
+      a unit seen from the start that was running at some age rules it out;
+    - ``v = 0``: ``x^(k - 1)``, with nearly every failure after all ages: a
+      unit in a window without an end that failed by some age does;
+    - both 0: ``1 / x``, with any split of the others between the two sides.
+      A unit that was running at one age and failed by another, in a window
+      open on one side, does: the chance of its range falls with ``k``.
+
+    Those are the four conditions of ``_truncated_maximum.settled``. The Beta
+    has the same limits, its second shape in the place of ``v`` and 1 in the
+    place of infinity.
+
+    *BirnbaumSaunders and InverseGaussian.* Not known, but for data that one
+    age explains or that only touch at one: as ``alpha`` grows, or the mean
+    does, they tend to laws that give every kind of row some probability, so
+    no rows rule those out.
 
     Examples
     --------
@@ -1420,18 +1512,27 @@ def has_maximum(dist: Any, data: Any) -> "tuple[bool | None, str]":
     >>> has_maximum(Logistic, data)[0]
     False
     """
-    limit = best_limit(dist, data)
-    if limit is None:
+    rows, limit = truncated_rows(dist, data), best_limit(dist, data)
+    if rows is None:
         return None, "not such data"
     refused = windows_prove_none(dist, data)
     if refused is not None:
         return False, str(refused.refusal)
+    name = type(dist).__name__
+    if name in _SETTLED_TOO and settled(rows):
+        return True, _NO_LIMIT
+    if name == "Gompertz_":
+        from .windowed_gompertz import gompertz_has_maximum
+
+        return gompertz_has_maximum(data, params)
+    if limit is None:
+        return None, ""
     if not limits_bound(dist, data):
         return None, "a failure at the end of its own window"
     if limit.passed or limit.log_likelihood == -np.inf:
-        return True, "the rows leave no limit that is as likely"
+        return True, _NO_LIMIT
     if member_above(dist, data, limit=limit) is not None:
-        return True, "some parameters are more likely than every limit"
-    if none_reaches(_law_behind(dist), truncated_rows(dist, data)):
+        return True, _BEATEN
+    if none_reaches(_law_behind(dist), rows):
         return False, "no parameters are as likely as the best limit"
     return None, ""

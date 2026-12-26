@@ -170,8 +170,14 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         maximum, and from that member the search only rises above the limit.
         Of 200 random samples 20 were said to have none, and two stopped at
         a lower peak near the edge. With the best :math:`a` positive no
-        exponential fits the data best, and there is no such start."""
-        if offset or not self._has_limit_at_0(data):
+        exponential fits the data best, and there is no such start.
+
+        Where only some of the windows end there is no such limit, but there
+        can still be two peaks, the higher with a hazard that falls: of 200
+        random samples with a few such windows the search from a growing
+        hazard stopped at the lower in two, and this start finds the higher
+        in one of them, by 0.44."""
+        if offset or not onp.isfinite(data.tr).any():
             return []
         from surpyval.univariate.parametric import Exponential
 

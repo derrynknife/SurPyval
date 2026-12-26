@@ -45,6 +45,7 @@ from .fitters._truncated_maximum import (
     best_limit,
     likelihood_at,
     own_end_proves_none,
+    share_not_seen,
     windows_decide,
     windows_prove_none,
 )
@@ -772,6 +773,10 @@ class FitInputsMixin:
 
         if how == "MPS":
             _check_mps_data(surv_data)
+        if how == "MLE" and lfp:
+            unseen = share_not_seen(self, surv_data, fixed, hr)
+            if unseen is not None:
+                raise NoFiniteMaximumError(unseen)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
         elif how == "MLE" and not (zi or fixed):

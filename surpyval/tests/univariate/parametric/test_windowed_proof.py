@@ -15,6 +15,7 @@ from scipy.optimize import minimize
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
+from surpyval.univariate.parametric.fitters import windowed_gompertz as wg
 from surpyval.univariate.parametric.fitters import windowed_proof as wp
 from surpyval.univariate.parametric.fitters._windowed_laws import (
     LAWS,
@@ -582,3 +583,273 @@ def test_the_logistic_law_is_its_own_mirror_image():
         assert_allclose(
             log_likelihoods(p, a, b), log_likelihoods(m, a, -a - b), rtol=1e-11
         )
+
+
+# The Gompertz
+# ------------
+
+
+def gompertz(data):
+    """The rows of ``data`` from 0, scaled, as a proof looks at them."""
+    rows = wg.rows_from_0(data)
+    if not len(rows.n):
+        return None
+    scaled = tm._scaled(rows, False)
+    if not scaled.wide > 0:
+        return None
+    return wp._Problem(SMALLEST, wp._units(scaled), 0.0)
+
+
+def test_the_gompertz_shares_are_those_of_the_family():
+    rng = np.random.default_rng([20261226, 5])
+    done = 0
+    while done < 60:
+        data = sample(rng)
+        rows = wg.rows_from_0(data)
+        p = gompertz(data)
+        if p is None:
+            continue
+        scaled = tm._scaled(rows, False)
+        first = scaled.middle - scaled.wide / 2.0
+        h, a = np.exp(rng.normal()), 6.0 * rng.normal()
+        value, in_h, in_a, *_ = (
+            v[0] @ p.units.n
+            for v in wg._shares(p.units, np.array([[h]]), np.array([[a]]))
+        )
+        params = wg._params(h, a, first, scaled.wide)
+        with np.errstate(all="ignore"):
+            right = -sp.Gompertz._neg_ll_func(data, *params, 0.0, 0.0, 1.0)
+        assert_allclose(value + scaled.density, right, rtol=1e-8, atol=1e-8)
+        step = 1e-5
+        for k, slope in ((0, in_h), (1, in_a)):
+            ends = [
+                wg._shares(
+                    p.units,
+                    np.array([[h * (1 + (k == 0) * s)]]),
+                    np.array([[a + (k == 1) * s]]),
+                )[0][0]
+                @ p.units.n
+                for s in (-step, step)
+            ]
+            by = 2 * step * (h if k == 0 else 1.0)
+            near = (ends[1] - ends[0]) / by
+            assert_allclose(slope, near, rtol=1e-5, atol=1e-4)
+        done += 1
+
+
+def test_no_gompertz_is_above_a_ceiling():
+    """With a hazard that falls: boxes, and what lies beyond them."""
+    rng = np.random.default_rng([20261226, 6])
+    count = 0
+
+    def under(p, h, a, top):
+        value, _, _, off, _ = wg._shares(p.units, h[:, None], a[:, None])
+        value = (value - wp._ROUNDING * off) @ p.units.n
+        known = np.isfinite(value)
+        assert (value <= np.broadcast_to(top, value.shape))[known].all()
+        return int(known.sum())
+
+    with np.errstate(all="ignore"):
+        for _ in range(250):
+            p = gompertz(sample(rng))
+            if p is None:
+                continue
+            u = p.units
+            h1 = 60.0 * rng.random(SIZE) ** 3 * (rng.random(SIZE) > 0.2)
+            h2 = h1 + np.exp(rng.uniform(-6, 2, SIZE))
+            a2 = -15.0 * rng.random(SIZE) ** 2 * (rng.random(SIZE) > 0.2)
+            a1 = a2 - np.exp(rng.uniform(-6, 1, SIZE))
+            boxes = np.column_stack([h1, h2, a1, a2])
+            h, a = inside(rng, boxes)
+            count += under(p, h, a, wg._box_bounds(p, boxes).top)
+            A = float(np.exp(rng.uniform(0, 4)))
+            ends = (np.isfinite(u.q) | np.isfinite(u.r)) & (u.late > 0)
+            a = -A * np.exp(rng.exponential(0.5, SIZE))
+            h = np.exp(rng.uniform(-6, 9, SIZE))
+            count += under(p, h, a, wg._beyond(u, A, ends))
+            H = float(np.exp(rng.uniform(0, 6)))
+            ages = np.where(np.isfinite(u.p), u.p, 0.0)
+            top = wg._beyond(u, H * np.exp(-A * ages), u.late > 0)
+            h = H * np.exp(rng.exponential(0.5, SIZE))
+            count += under(p, h, -A * rng.random(SIZE), top)
+    assert count > 30_000
+
+
+def test_a_gompertz_is_proven_or_a_better_one_found():
+    """Against a search of many starts, on the package's likelihood."""
+    rng = np.random.default_rng([20261226, 7])
+    seen = {"proven": 0, "not": 0}
+    for _ in range(30):
+        data = sample(rng, most=6)
+        try:
+            model = fitted(sp.Gompertz, data)
+        except NoFiniteMaximumError:
+            continue
+        found = wp.check_fit(sp.Gompertz, data, model.params)
+        if found.gap is None:
+            seen["not"] += 1
+            assert model.maximum == "no finite maximum" or found.why
+            continue
+        seen["proven"] += 1
+
+        def neg_ll(u):
+            params = u[0] / 9.0, np.exp(u[1]) / 9.0
+            with np.errstate(all="ignore"):
+                value = sp.Gompertz._neg_ll_func(data, *params, 0.0, 0.0, 1.0)
+            return float(np.nan_to_num(value, nan=1e300, posinf=1e300))
+
+        best = min(
+            minimize(
+                neg_ll,
+                rng.normal(size=2) * [4.0, 2.0],
+                method="Nelder-Mead",
+                options={"maxfev": 300, "fatol": 1e-10},
+            ).fun
+            for _ in range(8)
+        )
+        assert best >= model.neg_ll() - found.gap
+    assert seen["proven"] > 12, seen
+
+
+def test_the_higher_of_two_gompertz_peaks():
+    """Windows that end for some units only: the search from a growing hazard
+    stopped 0.44 below the peak with a falling one."""
+    data = sp.SurpyvalData(
+        [[5, 5], [3, 3], [5, 5], [4, 4], [2, 6], [1, 1], [5, 5]],
+        c=[0, 0, 1, 0, 2, 0, 1],
+        n=[2, 3, 2, 3, 1, 1, 1],
+        tl=[2, 2, -INF, 2, 2, -INF, 0],
+        tr=[9, 9, INF, 5, INF, 5, INF],
+    )
+    model = fitted(sp.Gompertz, data)
+    assert_allclose(model.neg_ll(), 16.0394976, atol=1e-6)
+    assert model.params[0] < 0
+    assert wp.check_fit(sp.Gompertz, data, model.params).gap is not None
+    lower = wp.check_fit(sp.Gompertz, data, [0.59463842, 0.03476467])
+    assert lower.gap is None and lower.higher is not None
+
+
+def test_a_gompertz_whose_units_hardly_ever_fail_is_no_maximum():
+    """Units still running late, in windows without an end, are the more
+    likely the lower the rate, and the failures are in windows that end."""
+    data = sp.SurpyvalData(
+        [3, 5, 3, 3], c=[0, 1, -1, 0], n=[3, 3, 1, 1],
+        tl=[1, 4, 0, 1], tr=[4, INF, 9, 5],
+    )  # fmt: skip
+    model = fitted(sp.Gompertz, data)
+    assert model.maximum == "no finite maximum"
+    found = wp.check_fit(sp.Gompertz, data, model.params)
+    assert found.gap is None and found.why == "no higher than a limit"
+
+
+def test_a_gompertz_on_failures_that_one_age_explains_is_refused():
+    data = sp.SurpyvalData([4, 4, 2], c=[0, -1, 1], tl=[1, 2, 0])
+    with pytest.raises(NoFiniteMaximumError):
+        sp.Gompertz.fit(data)
+
+
+def test_whether_a_gompertz_has_a_maximum():
+    data = sp.SurpyvalData([2, 5, 4], c=[0, 0, 1], tl=[0, 1, 0])
+    assert wp.has_maximum(sp.Gompertz, data)[0] is True
+    data = sp.SurpyvalData([2, 5, 4], tl=[0, 1, 0], tr=[9, 7, 8])
+    assert wp.has_maximum(sp.Gompertz, data) == (None, "")
+    model = fitted(sp.Gompertz, data)
+    known = wp.has_maximum(sp.Gompertz, data, model.params)[0]
+    assert known is (None if model.maximum == "no finite maximum" else True)
+
+
+# Other families, and zeros
+# -------------------------
+
+
+@pytest.mark.parametrize("name", ["Gamma", "Beta"])
+def test_rows_that_leave_a_gamma_or_a_beta_with_a_maximum(name):
+    """Where the rows rule every limit out, no member far out in any
+    direction is as likely as the best one near the data."""
+    rng = np.random.default_rng([20261226, 8, len(name)])
+    dist, unit = getattr(sp, name), 0.1 if name == "Beta" else 1.0
+    done = 0
+
+    def values(data, u):
+        with np.errstate(all="ignore"):
+            out = [
+                -float(dist._neg_ll_func(data, *np.exp(v), 0.0, 0.0, 1.0))
+                for v in u
+            ]
+        return np.array(out)
+
+    while done < 25:
+        drawn = sample(rng)
+        data = sp.SurpyvalData(
+            x=drawn.x * unit,
+            c=drawn.c,
+            n=drawn.n,
+            tl=drawn.tl * unit,
+            tr=drawn.tr * unit,
+        )
+        known = wp.has_maximum(dist, data)[0]
+        if known is not True:
+            continue
+        done += 1
+        near = values(data, rng.normal(size=(150, 2)) * 1.5)
+        best = np.nanmax(near)
+        # one or both shapes next to 0, the other anywhere
+        for far in ([-14.0, 0.0], [0.0, -14.0], [-14.0, -14.0]):
+            at = np.tile(far, (25, 1))
+            free = np.array(far) == 0
+            at[:, free] = rng.uniform(-3, 3, (25, int(free.sum())))
+            there = values(data, at)
+            assert not (there[np.isfinite(there)] > best).any()
+    assert done == 25
+
+
+def test_a_fit_with_zeros_is_proven_without_them():
+    x = [0, 3, 5, 6, 9, 8]
+    data = sp.SurpyvalData(
+        x, c=[0, 0, 0, 0, 1, 0], n=[2, 1, 2, 1, 1, 1],
+        tl=[-INF, 0, 2, 3, 0, 1], tr=[INF, INF, 9, INF, INF, 12],
+    )  # fmt: skip
+    model = sp.LogLogistic.fit(data, zi=True)
+    found = wp.check_fit_with_zeros(
+        sp.LogLogistic, data, model.params, model.f0
+    )
+    assert found.gap is not None and found.gap <= 1e-6
+    # another share of zeros is not the best
+    other = wp.check_fit_with_zeros(
+        sp.LogLogistic, data, model.params, model.f0 + 0.05
+    )
+    assert other.gap is None
+    # a unit found failed by some age may be a zero
+    data = sp.SurpyvalData([0, 3, 5], c=[0, 0, -1], tl=[-INF, 1, -INF])
+    found = wp.check_fit_with_zeros(sp.LogLogistic, data, [3, 2], 0.3)
+    assert found.gap is None and "split" in found.why
+
+
+@pytest.mark.parametrize("options", [{"lfp": True}, {"lfp": True, "zi": True}])
+def test_a_limited_share_that_no_window_shows_is_refused(options):
+    """Where every window has an end the likelihood is the same at every
+    share: it was reported as 0.6."""
+    x, tl = [2, 3.5, 4, 6, 7.5, 5], [0, 1, 1, 2, 0, 3]
+    tr = [9, 9, 8, 12, 9, 9]
+    if "zi" in options:
+        x, tl, tr = [*x, 0], [*tl, -INF], [*tr, 9]
+    data = sp.SurpyvalData(x, tl=tl, tr=tr)
+    at = [
+        float(sp.Weibull._neg_ll_func(data, 6.0, 2.0, 0.0, f0 * p, p))
+        for f0 in ([0.2] if "zi" in options else [0.0])
+        for p in (0.01, 0.3, 1.0)
+    ]
+    assert_allclose(at, at[0], rtol=1e-12)
+    with pytest.raises(NoFiniteMaximumError, match="every share `lfp_p`"):
+        sp.Weibull.fit(data, **options)
+    # one unit that was followed whether it failed or not is enough
+    more = sp.SurpyvalData(
+        [*x, 9], c=[0] * len(x) + [1], tl=[*tl, 1], tr=[*tr, INF]
+    )
+    assert 0 < fitted_with(sp.Weibull, more, options).lfp_p <= 1
+
+
+def fitted_with(dist, data, options):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return dist.fit(data, **options)

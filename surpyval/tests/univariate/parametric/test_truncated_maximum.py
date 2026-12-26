@@ -2019,10 +2019,8 @@ def test_another_window_or_age_is_not_level():
     x, c = [5.0, 5.0, 5.0], [-1, 1, 1]
     # A unit that entered earlier lasted longer than that share has it: no
     # member does as well as failures ever closer to 5
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.Weibull.fit(x, c=c, tl=[2.0, 1.0, 2.0])
-    assert model.maximum == "no finite maximum"
-    assert -model.neg_ll() < np.log(1 / 3) + 2 * np.log(2 / 3)
+    with pytest.raises(NoFiniteMaximumError, match="concentrated at 5"):
+        sp.Weibull.fit(x, c=c, tl=[2.0, 1.0, 2.0])
     # The one that failed entered first: some members are above that, and a
     # power law, with that failure before 2, above them all
     with pytest.warns(UserWarning, match="No finite maximum"):
