@@ -4,12 +4,15 @@ r"""Rows of data that say nothing about a life, left out of a likelihood.
 parameters. Then the likelihood of a unit still running at* ``start`` *is 1 at
 every value, and so is that of a unit known to fail after* ``start``.
 
-*Proof.* The first is ``1 - F(start)``, the second ``F(infinity) - F(start)``.
+*Proof.* The first is ``1 - F(start)``. The second is the same event: the unit
+is known to have outlived ``start``, and nothing of when it fails, or whether
+it does where only a share of units ever fail.
 
 So a fit without the row has the same likelihood, to the last digit, and the
 same best parameters. The law has to be one of which that is known:
 the package's own whose support starts at a number, and which are not
-discrete. A law of the user's own can have a mass at its start (``H(x) = a + b
+discrete: in the formula of each the cumulative hazard is 0 there, whatever
+the parameters. A law of the user's own can have a mass at its start (``H(x) = a + b
 x``), of which such a row tells, so its rows are all left in.
 
 A unit that is still running at age 0 has a chance of 1 under every law of
