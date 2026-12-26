@@ -103,6 +103,7 @@ from surpyval.utils.no_maximum import (
     warn_unverified,
 )
 from surpyval.utils.rng import as_generator
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -366,7 +367,10 @@ class AdditiveHazardsFitter(
         times (where only the cumulative hazard is checked: a window may
         open where the hazard of a protective row is still negative, as
         at 0), an interval's bound that is one of them included
-        (:mod:`._window_ends`)."""
+        (:mod:`._window_ends`). A row that says nothing, a unit still
+        running at 0, was not watched at any age, and asks for nothing
+        (``utils.silent_rows``)."""
+        data = telling(data, self)
         points = [
             (data.x_o, data.Z_o, True),
             (data.x_r, data.Z_r, True),
@@ -1260,6 +1264,8 @@ class AdditiveHazardsFitter(
         # baseline plus a constant leaves the baseline's family (#463).
         init, bounds, pmap, transform, inv_trans, const, fixed = prep[:7]
         centring = prep[7]
+        # (the rows that say nothing left out of the search and its proof)
+        given, data = data, telling(data, self)
         bounded = False
         if family_of(self.dist) == "Exponential_" and refusal_wanted():
             Z_raw = np.asarray((centring.raw if centring else data).Z)
@@ -1428,7 +1434,7 @@ class AdditiveHazardsFitter(
             self,
             ADDITIVE_HAZARD,
             reg_model,
-            data,
+            given,
             res,
             params,
             bounds,

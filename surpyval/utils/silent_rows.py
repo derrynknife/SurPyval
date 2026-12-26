@@ -1,0 +1,128 @@
+"""Rows of data that say nothing about a life, left out of a likelihood.
+
+A unit that is still running at age 0 has a chance of 1 under every law of
+lives that start at 0, and so has one that is only known to fail at some time
+after 0. With late entry, or a window that ends, a row says nothing where all
+it tells is what the window says already: a unit still running at the age at
+which it entered. The log-likelihood of such a row is 0 whatever the
+parameters, but the derivatives of a formula at the end of the support need
+not be (a Weibull's ``x ** beta`` at 0 with a shape below 1), and a proof that
+holds for some kinds of rows has no use for one more kind.
+
+:func:`telling` gives the data to a likelihood without them. Only what the
+likelihood reads is changed (the rows by the kind of observation, ``x_o``,
+``x_r``, ``x_l``, ``x_il``, the windows and their covariates): the rows
+themselves, their counts and their weights stay, so that whatever a fit
+counts, it counts as before.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils.numeric import unique_pairs
+
+
+def _start_of(dist: Any) -> float:
+    """The start of the support, or minus infinity where it has none or
+    moves with the parameters."""
+    start = float(getattr(dist, "support", (-np.inf, np.inf))[0])
+    return -np.inf if np.isnan(start) else start
+
+
+def silent_rows(
+    data: Any, dist: Any, offset: bool = False, zi: bool = False
+) -> npt.NDArray:
+    """Which rows of ``data`` (a ``SurpyvalData``) say nothing about the
+    parameters of ``dist``.
+
+    The support decides, not the number 0: a unit still running at 0 does
+    tell of a Normal life. With an ``offset`` the support starts where the
+    fit puts it, so only a row that fills its own window says nothing. With
+    zeros (``zi``) a unit running at 0 did not fail at 0, which tells of
+    their share. A discrete law can have a chance of its first value, and a
+    unit running at that is one that did not take it.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.utils.silent_rows import silent_rows
+    >>> data = sp.SurpyvalData([0, 2, 5], c=[1, 0, 1])
+    >>> silent_rows(data, sp.Weibull)
+    array([ True, False, False])
+    >>> silent_rows(data, sp.Normal).any()
+    np.False_
+    """
+    x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
+    entry, closes = np.asarray(data.t, dtype=float).T
+    lead = x if x.ndim == 1 else x[:, 0]
+    trail = x if x.ndim == 1 else x[:, -1]
+    low = np.where(c == -1, -np.inf, lead)
+    high = np.where(c == 1, np.inf, np.where(c == -1, lead, trail))
+    start = -np.inf if offset else _start_of(dist)
+    # (a regression's is its baseline's)
+    law = getattr(dist, "dist", dist)
+    if getattr(law, "discrete", False):
+        from_start = (low < start) | (low == -np.inf)
+        # (what an interval says of its own lower end is not relied on)
+        filled = from_start | ((low <= entry) & (c != 2))
+    else:
+        from_start = low <= start
+        filled = from_start | (low <= entry)
+    if zi:
+        filled = filled & ~((c == 1) & (low == 0))
+    return (c != 0) & (low < high) & filled & (high >= closes)
+
+
+def telling(
+    data: Any, dist: Any, offset: bool = False, zi: bool = False
+) -> Any:
+    """``data`` for the likelihood of ``dist``, without the rows that say
+    nothing (:func:`silent_rows`): ``data`` itself where there are none, or
+    nothing but such rows.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.utils.silent_rows import telling
+    >>> data = sp.SurpyvalData([0, 2, 5], c=[1, 0, 1])
+    >>> read = telling(data, sp.Weibull)
+    >>> read.x_r, read.x
+    (array([5.]), array([0., 2., 5.]))
+    >>> telling(data, sp.Normal) is data
+    True
+    """
+    silent = silent_rows(data, dist, offset, zi)
+    if not np.any(silent) or np.all(silent):
+        return data
+    out = copy.copy(data)
+    has_Z = getattr(data, "Z", None) is not None
+    for kind, times in (("r", ("x_r",)), ("l", ("x_l",)), ("i", _INTERVAL)):
+        mask = getattr(data, f"mask_{kind}")
+        keep = ~silent[mask]
+        setattr(out, f"mask_{kind}", mask & ~silent)
+        for name in (*times, f"n_{kind}"):
+            setattr(out, name, getattr(data, name)[keep])
+        if has_Z:
+            setattr(out, f"Z_{kind}", getattr(data, f"Z_{kind}")[keep])
+    keep = ~silent[data.truncated_mask]
+    out.truncated_mask = data.truncated_mask & ~silent
+    for name in ("x_tl", "x_tr", "n_t"):
+        setattr(out, name, getattr(data, name)[keep])
+    if has_Z:
+        out.Z_t = data.Z_t[keep]
+    if out.x_tl.size:
+        out.tl_unique, out.tr_unique, inverse = unique_pairs(
+            out.x_tl, out.x_tr
+        )
+        out.n_t_unique = np.bincount(inverse, weights=out.n_t)
+    else:
+        out.tl_unique = out.tr_unique = out.n_t_unique = np.array([])
+    return out
+
+
+_INTERVAL = ("x_il", "x_ir")

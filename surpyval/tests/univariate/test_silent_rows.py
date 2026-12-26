@@ -1,0 +1,250 @@
+"""A row that says nothing about the life, a unit still running at age 0 or
+known only to fail at some time after it, changes neither what a fit reached,
+nor its warnings, nor (but for the search's own rounding) its estimates
+(#2346). What a model counts still has it."""
+
+import pickle
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.regression.accelerated_life import (
+    AcceleratedLife,
+    InversePower,
+)
+from surpyval.utils.silent_rows import silent_rows, telling
+
+KINDS = ("running", "open")
+FROM_0 = [
+    "BirnbaumSaunders",
+    "Exponential",
+    "Gamma",
+    "Gompertz",
+    "InverseGaussian",
+    "LogLogistic",
+    "LogNormal",
+    "Rayleigh",
+    "Weibull",
+]
+WHOLE_LINE = ["Gumbel", "GumbelLEV", "Logistic", "Normal"]
+
+
+def _lives(seed, shape=0.7, n=60):
+    rng = np.random.default_rng([2346, seed])
+    x = 5.0 * rng.weibull(shape, n) + 1e-3
+    return np.minimum(x, 8.0), (x > 8.0).astype(int), rng
+
+
+def _with_row(x, c, kind):
+    if kind is None:
+        return {"x": x, "c": c}
+    if kind == "running":
+        return {"x": np.r_[x, 0.0], "c": np.r_[c, 1]}
+    pairs = np.r_[np.c_[x, x], [[0.0, np.inf]]]
+    return {"x": pairs, "c": np.r_[c, 2]}
+
+
+def _fit(fit, **data):
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model = fit(**data)
+    return model, [str(w.message)[:80] for w in said]
+
+
+def _values(model):
+    more = [getattr(model, name, 0.0) for name in ("gamma", "p", "theta")]
+    return np.r_[np.ravel(model.params), [float(v or 0.0) for v in more]]
+
+
+def _same(fit, x, c, kind, more=None, extra=None):
+    """``more`` the other arguments by row, ``extra`` those of the row."""
+    more, extra = more or {}, extra or {}
+    whole = {k: v for k, v in more.items() if k not in extra}
+    rows = {k: v for k, v in more.items() if k in extra}
+    without, said = _fit(fit, **_with_row(x, c, None), **rows, **whole)
+    rows = {k: np.concatenate([v, extra[k]]) for k, v in rows.items()}
+    model, also = _fit(fit, **_with_row(x, c, kind), **rows, **whole)
+    assert model.maximum == without.maximum
+    assert also == said
+    np.testing.assert_allclose(
+        _values(model), _values(without), rtol=1e-4, atol=1e-6
+    )
+    return without, model
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("censored", [False, True])
+@pytest.mark.parametrize("name", FROM_0)
+def test_one_sample(name, censored, kind):
+    x, c, _ = _lives(1)
+    if name in ("Gompertz", "InverseGaussian"):
+        # (lives drawn with a shape of 0.7 and cut off give these no maximum)
+        x = _lives(1, shape=2.0)[0]
+    without, model = _same(getattr(sp, name).fit, x, c * censored, kind)
+    assert without.maximum in ("verified", "not proven")
+    assert model.neg_ll() == pytest.approx(without.neg_ll(), abs=1e-6)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_issues_example(kind):
+    x = np.array([1.0, 1, 2, 3, 3, 6, 9, 9, 9])
+    c = np.array([0, 0, 0, 0, 0, 0, 1, 1, 1])
+    without, _ = _same(sp.Weibull.fit, x, c, kind)
+    assert without.maximum == "verified"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("name", WHOLE_LINE)
+def test_a_life_on_the_whole_line_learns_from_it(name, kind):
+    x, c, _ = _lives(2)
+    fit = getattr(sp, name).fit
+    without, _ = _fit(fit, **_with_row(x, c, None))
+    model, _ = _fit(fit, **_with_row(x, c, kind))
+    assert model.neg_ll() - without.neg_ll() > 1e-3
+    assert not np.allclose(model.params, without.params, rtol=1e-4)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("name", ["Weibull", "Gamma"])
+@pytest.mark.parametrize("option", ["lfp", "offset", "MPS", "weights"])
+def test_options(name, option, kind):
+    x, c, rng = _lives(3, shape=1.6 if option == "offset" else 0.7)
+    fit = getattr(sp, name).fit
+    if option == "lfp":
+        out = rng.uniform(size=x.size) < 0.4
+        x, c = np.where(out, 8.0, x), np.where(out, 1, c)
+        _same(fit, x, c, kind, {"lfp": True})
+    elif option == "offset":
+        _same(fit, x + 3.0, c, kind, {"offset": True})
+    elif option == "MPS":
+        if kind == "open":
+            pytest.skip("MPS takes no intervals")
+        _same(fit, x, c, kind, {"how": "MPS"})
+    else:
+        w = rng.uniform(0.5, 2.0, x.size)
+        _same(fit, x, c, kind, {"w": w}, {"w": [1.3]})
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gamma", "LogNormal"])
+def test_with_zeros_a_unit_running_at_0_tells_of_their_share(name):
+    """It did not fail at 0; and it costs the fit nothing of its label."""
+    x, c, _ = _lives(4)
+    x, c = np.r_[np.zeros(4), x], np.r_[np.zeros(4, int), c]
+    fit = getattr(sp, name).fit
+    without, said = _fit(fit, **_with_row(x, c, None), zi=True)
+    model, also = _fit(fit, **_with_row(x, c, "running"), zi=True)
+    assert (model.maximum, also) == (without.maximum, said)
+    assert without.f0 == pytest.approx(4 / 64, rel=1e-4)
+    assert model.f0 == pytest.approx(4 / 65, rel=1e-4)
+    np.testing.assert_allclose(model.params, without.params, rtol=1e-4)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_mixture(kind):
+    x = np.r_[_lives(5, shape=3.0)[0], _lives(6, shape=0.6)[0] / 20.0]
+    c = np.zeros(x.size, dtype=int)
+
+    def fit(**data):
+        model = sp.MixtureModel(dist=sp.Weibull, m=2)
+        model.fit(**data)
+        return model
+
+    _same(fit, x, c, kind)
+
+
+REGRESSIONS = [
+    *(f"{d}PH" for d in ("Exponential", "Weibull", "Gamma", "LogNormal")),
+    *(f"{d}AFT" for d in ("Exponential", "Weibull", "Gamma", "LogNormal")),
+    *(f"{d}PO" for d in ("Exponential", "Weibull", "Gamma", "LogNormal")),
+    *(f"{d}AH" for d in ("Exponential", "Weibull", "LogNormal")),
+    *(f"{d}Distributional" for d in ("Weibull", "Gamma", "LogNormal")),
+    *(f"{d}Frailty" for d in ("Weibull", "Gamma")),
+    "WeibullMixtureCure",
+]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("name", REGRESSIONS)
+def test_regressions(name, kind):
+    rng = np.random.default_rng([2346, 7])
+    Z = rng.normal(size=(60, 2))
+    x = 5.0 * np.exp(0.4 * Z[:, 0]) * rng.weibull(0.7, 60) + 1e-3
+    if name.endswith("Cure"):
+        x[rng.uniform(size=60) < 0.4] = 99.0
+    c = (x > 8.0).astype(int)
+    more, extra = {"Z": Z}, {"Z": [[0.3, -0.2]]}
+    if name.endswith("Frailty"):
+        more["groups"], extra["groups"] = np.arange(60) // 5, [3]
+    _same(getattr(sp, name).fit, np.minimum(x, 8.0), c, kind, more, extra)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_accelerated_life(kind):
+    x, _, _ = _lives(8)
+    Z = np.repeat([1.0, 2.0, 3.0], 20)
+    fit = AcceleratedLife(sp.Weibull, InversePower).fit
+    c = np.zeros(60, dtype=int)
+    _same(fit, x / Z, c, kind, {"Z": Z}, {"Z": [2.0]})
+
+
+def test_what_is_counted_still_has_the_row():
+    x, c, rng = _lives(9)
+    without = sp.Weibull.fit(x, c=c)
+    model = sp.Weibull.fit(np.r_[x, 0.0], c=np.r_[c, 1])
+    # (equal ages share a row, with their count)
+    assert model.surv_data.x.size == without.surv_data.x.size + 1
+    assert model.surv_data.n.sum() == 61
+    assert model.surv_data.x_r.size == without.surv_data.x_r.size + 1
+    assert model.data["n"].sum() == 61
+    back = pickle.loads(pickle.dumps(model))
+    np.testing.assert_array_equal(back.data["x"], model.data["x"])
+    Z = rng.normal(size=(61, 1))
+    ph = sp.WeibullPH.fit(np.r_[x, 0.0], Z, c=np.r_[c, 1])
+    assert ph.data.n.sum() == 61 and ph.data.n_r.sum() == c.sum() + 1
+    ah = sp.WeibullAH.fit(np.r_[x, 0.0], Z, c=np.r_[c, 1])
+    assert ah.data.n.sum() == 61
+
+
+def test_which_rows_say_nothing():
+    data = sp.SurpyvalData(
+        x=[[0, 0], [0, np.inf], [0, 3], [2, 2], [4, np.inf], [-1, np.inf]],
+        c=[1, 2, 2, 0, 2, 2],
+        group_and_sort=False,
+    )
+    x = data.x if data.x.ndim == 1 else data.x[:, 0]
+    from_0 = np.isin(x, (0, -1)) & (np.asarray(data.c) == 1)
+    from_0 |= (data.x[:, 0] <= 0) & np.isinf(data.x[:, 1])
+    np.testing.assert_array_equal(silent_rows(data, sp.Weibull), from_0)
+    assert from_0.sum() == 3
+    assert not silent_rows(data, sp.Normal).any()
+    assert not silent_rows(data, sp.Weibull, offset=True).any()
+    # A discrete law can have a chance of its first value
+    counts = sp.SurpyvalData([0, 1, 3], c=[1, 0, 0])
+    assert not silent_rows(counts, sp.Poisson).any()
+
+
+def test_the_data_for_the_likelihood():
+    """Windows, weights and covariates go with the rows that stay."""
+    data = sp.SurpyvalData(
+        [5.0, 0.0, 6.0, 7.0, 3.0],
+        c=[1, 1, 0, 1, 0],
+        n=[1, 4, 2, 1, 3],
+        t=[[2, 9], [-np.inf, np.inf], [1, np.inf], [2, 9], [2, 9]],
+        w=[1.0, 2.0, 1.0, 1.0, 3.0],
+        Z=np.arange(5.0)[:, None],
+    )
+    read = telling(data, sp.Weibull)
+    assert read is not data and read.x_r.size == 0
+    np.testing.assert_array_equal(read.x_il, [5, 7])
+    np.testing.assert_array_equal(read.Z_i[:, 0], [0, 3])
+    np.testing.assert_array_equal(read.n_i, data.n_i)
+    np.testing.assert_array_equal(read.n_t_unique, data.n_t_unique)
+    np.testing.assert_array_equal(data.x_r, [0])
+    params = (4.0, 0.8, 0.0, 0.0, 1.0)
+    assert sp.Weibull._neg_ll_func(read, *params) == pytest.approx(
+        sp.Weibull._neg_ll_func(data, *params), rel=1e-14
+    )
+    only = sp.SurpyvalData([0.0, 0.0], c=[1, 1])
+    assert telling(only, sp.Weibull) is only
