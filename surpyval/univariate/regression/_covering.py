@@ -269,7 +269,8 @@ def _share(link: str, A: Array, zero: Array, n: Array, at: Array) -> _Share:
 def _on_the_life(model: Any) -> "_Terms | None":
     """The terms of a distributional regression with covariates on the life
     alone, or of a zero-inflated one with others on the share."""
-    from .distributional import _links
+    from .distributional._links import default_link
+    from .distributional._links import link as link_of
     from .distributional.zero_inflated import ZeroInflatedFitter, row_kinds
 
     zeros = isinstance(model.model, ZeroInflatedFitter)
@@ -288,7 +289,7 @@ def _on_the_life(model: Any) -> "_Terms | None":
     ]
     if (link is None and spread) or any(others):
         return None
-    if model.links[0] != _links.default_link(model.distribution.bounds[0]):
+    if model.links[0] != default_link(model.distribution.bounds[0]):
         return None
     params, data = np.asarray(model.params, dtype=float), model.data
     Z = np.asarray(data.Z, dtype=float)
@@ -308,7 +309,7 @@ def _on_the_life(model: Any) -> "_Terms | None":
         if not asked.any():
             return None
         of_f0 = np.asarray(model.covariate_positions[k - 1], dtype=int)
-        first = float(_links.link(model.links[-1], params[k - 1]))
+        first = float(link_of(model.links[-1], params[k - 1]))
         share = _share(
             model.links[-1],
             np.column_stack([np.ones(int(asked.sum())), Z[asked][:, of_f0]]),
