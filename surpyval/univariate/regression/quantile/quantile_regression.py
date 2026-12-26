@@ -298,6 +298,8 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
     array([21.4, 29.5])
     """
 
+    _optimises = "estimating equations"
+
     #: The name a refusal of a bound gives this model: the fitter that
     #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
     _bound_label = "QuantileRegression"
