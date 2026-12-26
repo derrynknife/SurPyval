@@ -125,6 +125,11 @@ _BELOW = 1e-9
 #: What a slope has to be above 0 by, as a share of its terms; and how many
 #: directions it is tried along.
 _SURE, _WAYS = 1e-9, 4
+#: How small a group's part of a direction that is a sum of rounded numbers
+#: may be, as a share of the largest, and be taken to have its sign.
+_CLEAR = 1e-5
+#: The rounding of ``x'd``, as a share of the sizes of its terms.
+_ROUNDED = 1e-14
 
 
 class Cover(NamedTuple):
@@ -201,15 +206,16 @@ class _Fit(NamedTuple):
 def _around(law: Law, at: Array, value: float, spread: bool) -> _Fit:
     """``at`` with its ellipsoid (``R`` is 0 where none is proven)."""
     size = at.size if spread else at.size - 1
-    value -= float(law.noise(at)[0])
+    lost = float(law.noise(at)[0])
+    value -= lost
     try:
         root = np.linalg.cholesky(-law.bend(at)[:size, :size])
         S = np.vstack(
             [np.linalg.inv(root).T, np.zeros((at.size - size, size))]
         )
+        inverse = np.linalg.inv(S[:size])
     except np.linalg.LinAlgError:
         return _Fit(at, value, None, 0.0, value)
-    inverse = np.linalg.inv(S[:size])
     R = 8.0
     for _ in range(80):
         worst = law.above(at, S, R)
@@ -231,7 +237,8 @@ def _around(law: Law, at: Array, value: float, spread: bool) -> _Fit:
     )
     if gap is None or gap > TOLERANCE / 2:
         return _Fit(at, value, S, 0.0, value)
-    return _Fit(at, value, S, R, value + gap)
+    # (above what rounding can have taken from the value, too)
+    return _Fit(at, value, S, R, value + 2 * lost + gap)
 
 
 class _Cells:
@@ -335,11 +342,13 @@ def _positive(c: Array, x: Array) -> bool:
         return False
     while True:
         # (each term over that of the group at the end)
-        out = [
-            c[k] + np.sum(np.minimum(c, 0) * np.exp(-np.abs(v - v[k]) * edge))
+        falls = [
+            np.sum(np.minimum(c, 0) * np.exp(-np.abs(v - v[k]) * edge))
             for k in (low, high)
         ]
-        if min(out) > 0:
+        if all(
+            c[k] + x > _SURE * (c[k] - x) for k, x in zip((low, high), falls)
+        ):
             break
         edge *= 2
         if edge * np.ptp(v) > 500:
@@ -381,18 +390,28 @@ def _zones(law: Law, at: Array, G: "Array | None") -> list[_Zone]:
     ``d``, are far enough out, and ``b`` is in the range."""
 
     rows = law.G if G is None else G.astype(float)
-    mu = rows @ at[:-1]
-    constant = np.full(len(mu), -1.0 if np.sum(mu) < 0 else 1.0)
-    ways = [constant, mu]
-    for row in rows:
-        ways.append(mu - rows @ row * (row @ at[:-1]) / (row @ row))
+    exact = [[Fraction(x) for x in row] for row in (law.G if G is None else G)]
+    k = [Fraction(x) for x in at[:-1].tolist()]
+
+    def times(row: list[Fraction], d: list[Fraction]) -> Fraction:
+        return sum((x * y for x, y in zip(row, d)), Fraction(0))
+
+    # the directions in fractions: which groups stand still is exact
+    side_of = -1 if np.sum(rows @ at[:-1]) < 0 else 1
+    ways = [[Fraction(side_of)] + [Fraction(0)] * (len(k) - 1), k]
+    for row in exact:
+        share = times(row, k) / times(row, row)
+        ways.append([x - share * y for x, y in zip(k, row)])
     zones: list[_Zone] = []
     seen: set[tuple[float, ...]] = set()
     b = float(at[-1])
-    for way in ways:
-        way = way / max(float(np.max(np.abs(way))), 1e-300)
-        way = np.where(np.abs(way) < 1e-9, 0.0, way)
-        side = np.sign(way)
+    for d in ways:
+        moved = [times(row, d) for row in exact]
+        longest = max(abs(x) for x in moved)
+        if longest == 0:
+            continue
+        way = np.array([float(x / longest) for x in moved])
+        side = np.array([float((x > 0) - (x < 0)) for x in moved])
         key = tuple(np.round(way, 9))
         if key in seen:
             continue
@@ -465,9 +484,13 @@ class _Search:
         D, across = np.eye(p), float(f[-1])
         if self.fit.S is not None and not self.none:
             S = self.fit.S
-            inside = np.linalg.inv(S[: self.size] @ S[: self.size].T)
-            D = np.linalg.inv(np.linalg.cholesky(inside[:p, :p])).T
-            across = float(np.linalg.norm(S[-1]))
+            try:
+                inside = np.linalg.inv(S[: self.size] @ S[: self.size].T)
+                D = np.linalg.inv(np.linalg.cholesky(inside[:p, :p])).T
+                across = float(np.linalg.norm(S[-1]))
+            except np.linalg.LinAlgError:
+                # (any box will do)
+                pass
 
         def short(x: float) -> Fraction:
             return Fraction(round(x * 64), 64)
@@ -847,8 +870,17 @@ class _Search:
             np.broadcast_to(ways[k], own.shape)
             for k in np.argsort(-turn)[:_WAYS]
         ]
-        for way in tried:
+        for i, way in enumerate(tried):
             rest = ~done & inside
+            if i < 2:
+                # sums of rounded numbers: only where no group's part of the
+                # direction is lost in the rounding
+                size = np.abs(way)
+                # (a direction's own part is right to the last digit, and 0
+                # only where it is; a point's is not)
+                still = (fin[..., None] | (some.mg == 0)).all(1) & (i == 0)
+                least = _CLEAR * size.max(1, keepdims=True)
+                rest &= (still | (size > least)).all(1)
             if not rest.any():
                 break
             done[rest] |= self._runs(
@@ -888,8 +920,15 @@ class _Search:
             if not self.spread:
                 c = 0 * up
             m = w @ law.X.T
-            least = np.where(m > 0, m * ranges[0], m * ranges[1])
-            least = np.where(m == 0, 0.0, least)
+            # (what rounding can hide in it: a slope without a bound counts
+            # even against that)
+            lost = _ROUNDED * (np.abs(w) @ np.abs(law.X.T))
+            ends = [
+                np.where(x == 0, 0.0, x * r)
+                for x in (m - lost, m + lost)
+                for r in ranges[:2]
+            ]
+            least = np.minimum.reduce(ends)
             side = c[:, None]
             part = np.where(side > 0, side * ranges[2], side * ranges[3])
             part = np.where(side == 0, 0.0, part)

@@ -197,3 +197,15 @@ def test_the_logistic_likelihood_in_exact_numbers():
     assert survives[0] == pytest.approx(float(Fraction(1, 3)))
     chance = (survives[0] - survives[1]) / (survives[0] - survives[2])
     assert law.value(at)[0] == pytest.approx(np.log(chance), abs=1e-14)
+
+
+def test_slopes_have_no_bound_where_the_spread_goes_on_for_ever():
+    # watched from the start: the hazard grows without end with b
+    row = [np.array([v]) for v in (-INF, 0.1011, 0.1011, 0.6281)]
+    M = LAWS["cloglog"](np.ones((1, 1)), *row, np.ones(1))
+    low, high = np.array([[-2.14]]), np.array([[INF]])
+    with np.errstate(all="ignore"):
+        ends = M.slope_ranges(low, high, np.array([1.299]), np.array([INF]))
+        slopes = M.slopes(np.array([[10.806]]), np.array([[3.639]]))
+    for x, least, most in zip(slopes, ends[::2], ends[1::2]):
+        assert least <= x <= most

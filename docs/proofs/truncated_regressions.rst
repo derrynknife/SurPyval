@@ -585,15 +585,17 @@ The slope is above 0 at every point of a cell if
 Rounding
 --------
 
-- *What is exact.* The covariates are taken as the fractions that the numbers in memory are, and so are the directions.
-  So the sign of each :math:`x_g' d` is exact, and a row's slope along a direction with :math:`b` still that is a whole number
+- *What is exact.* The covariates are taken as the fractions that the numbers in memory are, and so are the directions of the cells.
+  So the sign of each :math:`x_g' d` is exact for these, and a row's slope along a direction with :math:`b` still that is a whole number
   times it is exactly 0 where it should be. The points are rounded, once for each corner.
 - *What is an estimate.* Every other plane is raised by :math:`1000 \cdot 2^{-52}` times the sum of the sizes of its terms, and
   :math:`\hat\ell` lowered by as much. This is an allowance, not a bound worked out step by step. It also stands for the
   points' rounding, by which two cells can miss each other by one part in :math:`10^{16}`, for the special functions
   (:math:`\Phi`, ``erfcx``), for the normal's hazard :math:`h = z + K` beyond 5, from 60 terms of :math:`K = 1/(z + 2/(z + 3/(z + \ldots)))`, and for the sums over 48 nodes that give the tangent of :math:`-I_{lr}`. *That it is enough is not proven.*
 - "There is no highest point" needs in Theorem 5 a ceiling that is :math:`10^{-9}` below :math:`\ell(\theta_1)`, or a slope above
-  :math:`10^{-9}` times the sum of the sizes of its terms, beyond that allowance. No refusal of data rests on it: it is
+  :math:`10^{-9}` times the sum of the sizes of its terms, beyond that allowance. The directions that it is tried along are fractions as well, or a sum of a cell's own directions, or of its points, in
+  rounded numbers. Of such a sum nothing is concluded where some :math:`x_g' d` is below :math:`10^{-5}` of the largest, unless each direction in it leaves the group still exactly. And where a row's slope has no bound, an :math:`x_i' d` that rounding cannot tell from 0
+  counts as not 0. No refusal of data rests on it: it is
   said of a fit, on request.
 
 When there is a best answer

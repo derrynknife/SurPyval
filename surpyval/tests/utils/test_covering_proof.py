@@ -1,5 +1,7 @@
 """The cover of ``covering_proof``."""
 
+from fractions import Fraction
+
 import numpy as np
 import pytest
 
@@ -9,6 +11,7 @@ from surpyval.utils.covering_proof import (
     _far,
     _positive,
     _Search,
+    _zones,
     cover,
 )
 
@@ -84,3 +87,54 @@ def test_far_is_told_from_near():
     assert not _far(M, found.at, True)
     out = found.at + 200 * np.array([1.0, 0.0, 0.0])
     assert _far(M, out, True)
+
+
+def test_no_cell_with_the_best_point_has_a_slope_nowhere_0():
+    # ages watched from the start and one from 0.4: the cells that go on for
+    # ever in b next to the best answer, where the bounds once gave way
+    inf, y = np.inf, np.array([0.152, 0.287, 0.967])
+    entry = np.array([-inf, -inf, 0.4])
+    law = LAWS["cloglog"](
+        np.ones((3, 1)), entry, y, y, np.full(3, inf), np.ones(3)
+    )
+    best = cover(law, [0.0, 2.0])
+    assert best.proven
+    search = _Search(law, best.at, True, 4000, None, True)
+    store = search.cells
+    for eps in (0.01, 0.05, 0.2):
+        for way in ((0, 1), (1, 3), (-1, 3)):
+            below = best.at - eps * np.array([w / 3 for w in way])
+            left, right = below - [eps, 0], below + [eps, 0]
+            corners = [
+                store.point(left),
+                store.point(right),
+                store.way((Fraction(way[0]), Fraction(way[1]))),
+            ]
+            with np.errstate(all="ignore"):
+                _, look = search.settle(np.array([corners]))
+                assert not search._level(look, np.ones(1, dtype=bool))[0]
+
+
+def test_a_group_that_all_but_stands_still_is_not_taken_to():
+    # covariates that are equal but for rounding: a direction that moves one
+    # and not the other moves it by next to nothing, and moves it
+    law, _ = rows(1, "logit", "late")
+    X = np.c_[np.ones(8), np.where(np.arange(8) % 2, 0.3, 0.1 + 0.2)]
+    law = LAWS["logit"](X, law.l, law.s, law.e, law.r, law.n)
+    for zone in _zones(law, np.array([30.0, -100.0, 2.0]), None):
+        exact = [Fraction(x) for x in law.G[:, 1].tolist()]
+        assert exact[0] != exact[1]
+        assert np.all(zone.side != 0) or np.sum(zone.side == 0) == 1
+
+
+def test_a_point_without_a_second_derivative_is_no_error():
+    inf, y = np.inf, np.array([0.176, 0.679, 0.761])
+    law = LAWS["cloglog"](
+        np.ones((3, 1)),
+        np.array([0.075, -inf, -inf]),
+        y,
+        np.array([inf, inf, 0.761]),
+        np.full(3, inf),
+        np.ones(3),
+    )
+    assert not cover(law, [0.0, 2.0], True, 500).proven

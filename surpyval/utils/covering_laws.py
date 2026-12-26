@@ -695,6 +695,8 @@ class Hazard(Law):
         ``(A, B)`` is: it rises with ``b``, or from the start it is
         :math:`e^{b B}/b`, least at ``b = 1/B``."""
         ends = [np.exp(_stretch(A, B, b)[0]) for b in (b0, b1)]
+        # (as b grows for ever: without end, or at the age 0 to nothing)
+        ends[1] = np.where(np.isinf(b1), np.where(B > 0, np.inf, 0.0), ends[1])
         turn = np.clip(1 / np.maximum(B, 1e-300), b0, b1)
         least = np.exp(turn * B) / turn
         known = np.isfinite(A)
@@ -722,16 +724,19 @@ class Hazard(Law):
             if not on.any():
                 continue
             I0, I1 = self._integrals(A, B, lo, hi)
-            H0, H1 = e[0] * I0, np.where(e[1] > 0, e[1] * I1, 0.0)
+            H0, H1 = e[0] * I0, e[1] * I1
+            # (0 times infinity: anything)
+            H0 = np.where(np.isnan(H0), 0.0, H0)
+            H1 = np.where(np.isnan(H1), np.inf, H1)
             if sign:
                 H0, H1 = _failing(H1), _failing(H0)
                 H0 = np.where(np.isnan(H0), 0.0, H0)
                 H1 = np.where(np.isnan(H1), 1.0, H1)
             means = _stretch(A, B, lo)[1], _stretch(A, B, hi)[1]
             sides = [x * m for x in (H0, H1) for m in means]
-            sides = [np.where(np.isnan(x), np.inf, x) for x in sides]
-            m0 = np.minimum.reduce(sides)
-            m1 = np.maximum.reduce(sides)
+            none = np.logical_or.reduce([np.isnan(x) for x in sides])
+            m0 = np.where(none, -np.inf, np.minimum.reduce(sides))
+            m1 = np.where(none, np.inf, np.maximum.reduce(sides))
             if sign <= 0:
                 H0, H1, m0, m1 = -H1, -H0, -m1, -m0
             for k, x in enumerate((H0, H1, m0, m1)):
