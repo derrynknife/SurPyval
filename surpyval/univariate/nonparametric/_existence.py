@@ -36,11 +36,14 @@ def _verdict(model: Any) -> "str | None":
     npmle = getattr(model, "npmle", None)
     if npmle is not None:
         return str(npmle)
-    saved = getattr(model, "_saved_existence", None)
-    exists = {"verified": True, "no finite maximum": False}.get(
-        model.maximum, saved[0] if saved else None
-    )
-    return {True: EXISTS, False: DOES_NOT_EXIST}.get(exists)
+    if model.maximum in ("verified", "no finite maximum"):
+        exists = model.maximum == "verified"
+    else:
+        saved = getattr(model, "_saved_existence", None)
+        if saved is None or saved[0] is None:
+            return None
+        exists = bool(saved[0])
+    return EXISTS if exists else DOES_NOT_EXIST
 
 
 def curve_exists(model: Any) -> Existence:
