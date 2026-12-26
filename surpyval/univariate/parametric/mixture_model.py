@@ -1725,10 +1725,14 @@ class MixtureModel(
         # finite maximum, which is also why its search was not verified.
         # Nor is a fit verified where a component's parameter is not
         # determined by the data, however level the likelihood is there.
-        if self._is_proven():
+        # (one whose part has run off is next to a limit that is no mixture,
+        # however near the slopes are to 0)
+        if self._warn_if_lfp_limit():
+            self.maximum = "no finite maximum"
+        elif self._is_proven():
             self.maximum = reached(True, proven=True)
             self._warn_if_barely_determined()
-        elif self._warn_if_point_mass() or self._warn_if_lfp_limit():
+        elif self._warn_if_point_mass():
             self.maximum = "no finite maximum"
         elif (unverified := unverified or self._undetermined()) is not None:
             self.maximum = "unverified"

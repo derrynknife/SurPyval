@@ -25,6 +25,30 @@ mixture. The fit can still be the best with its number of parts, but nothing is
 proven of it, and it need not be: with a given number of parts the likelihood
 can have several peaks.
 
+That a most likely mixture exists
+---------------------------------
+A part can run to an end of the parameter's range, where the limit is no
+member: a rate of 0, at which no unit fails, or an infinite one, at which every
+unit fails at once. The limit of a mixture is then a law with a limited share,
+or one with a share of zeros, and can be above every mixture. That ``D`` is at
+most some small ``s`` everywhere at the fit ``M`` does not rule it out, as the
+fit can be next to such a limit. This does.
+
+Each ``f_i`` is continuous on the closed range, the two ends included, so some
+mixture ``G`` of at most ``m`` members and ends is the most likely of those.
+With ``a_i = G_i / M_i`` the bound above says ``sum n_i (a_i - 1) <= s``, and
+``sum n_i log a_i >= 0``. So ``sum n_i (a_i - 1 - log a_i) <= s``, of which
+every term is at least 0 and at least ``n_i (1 - a_i)^2 / 2`` where ``a_i <
+1``. Hence ``1 - a_i <= e = sqrt(2 s / min n_i)`` and, for an end with the
+likelihoods ``f_i``, by Cauchy and Schwarz,
+
+    ``D_G(end) <= D(end) + sum n_i (f_i / M_i) (1 / a_i - 1)^+``
+    ``         <= D(end) + sqrt(2 s sum n_i (f_i / M_i)^2) / (1 - e)``.
+
+A part of ``G`` with some weight has ``D_G = 0``, as moving weight between the
+parts is no gain. So where the right side is below 0 at both ends, ``G`` has no
+part at one: it is a mixture of members, and the most likely of them.
+
 Bounds on ``D``
 ---------------
 With ``u = log r``, each ``f_i`` is a sum of one or two terms ``C t^k e^-t``
@@ -304,6 +328,25 @@ def _most(terms: _Terms, u: _Array, slack: float) -> "float | None":
     return most
 
 
+def _none_at_an_end(terms: _Terms, short: float) -> bool:
+    """Whether the most likely mixture is proven to have no part at an end of
+    the parameter's range, for a fit that is ``short`` of it at most."""
+    rows, n = terms.rows, terms.rows.n
+    share = np.exp(terms.log_n)
+    closed = np.isfinite(rows.until)
+    e = float(np.sqrt(2.0 * short / np.min(n)))
+    if not e < 0.5:
+        return False
+    # Where nothing fails, and where everything does at once
+    for of in (~closed & (rows.k == 0), closed & (rows.x == 0)):
+        at = share[of]
+        most = float(np.sum(at)) - terms.units
+        most += float(np.sqrt(2.0 * short * np.sum(at**2 / n[of]))) / (1 - e)
+        if not most < -_ROUNDING * terms.units:
+            return False
+    return True
+
+
 def _polished(
     rows: _Rows, w: _Array, u: _Array
 ) -> "tuple[_Array, _Array] | None":
@@ -391,8 +434,9 @@ def prove_mixture(
     """The weights and parameters of a mixture of ``dist`` proven to be the
     most likely of all mixtures of ``dist`` on ``data``: those given, or the
     peak next to them. ``None`` where there is no proof: a further part would
-    be a gain, or two of the parts are one, or the data or the family are not
-    those of the module.
+    be a gain, or two of the parts are one, or a part can run to an end of the
+    parameter's range, where there may be no most likely mixture, or the data
+    or the family are not those of the module.
 
     Examples
     --------
@@ -423,12 +467,15 @@ def prove_mixture(
         apart = np.diff(np.sort(u))
         if np.any(apart < 1e-6):
             return None
-        short = _most(_terms_of(rows, np.log(w), u), u, _SLACK)
-    if short is None:
-        return None
-    lost = _ROUNDING * float(np.sum(rows.n))
-    if short + lost > PROVEN_WITHIN:
-        return None
+        terms = _terms_of(rows, np.log(w), u)
+        short = _most(terms, u, _SLACK)
+        if short is None:
+            return None
+        lost = _ROUNDING * float(np.sum(rows.n))
+        if short + lost > PROVEN_WITHIN:
+            return None
+        if not _none_at_an_end(terms, short + lost):
+            return None
     return MixtureProof(w, np.asarray(rows.to(u), dtype=float), short + lost)
 
 

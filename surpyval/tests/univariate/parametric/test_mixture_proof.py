@@ -2,6 +2,7 @@
 (``_mixture_proof``)."""
 
 import json
+import warnings
 
 import numpy as np
 import pytest
@@ -161,3 +162,81 @@ def test_what_is_not_covered():
     assert prove_mixture(surv.Weibull, data, *args) is None
     assert mixing_gains(surv.Weibull, data, 1.0) is None
     assert prove_mixture(surv.Exponential, data, [1.0, 0.0], args[1]) is None
+
+
+# -- a part at an end of the parameter's range --------------------------------
+
+
+#: Ages, codes, the family, and a part near the end that the best law has
+ENDS = [
+    (
+        [1, 2, 3, 4, 5, 6] + [100] * 10,
+        [0] * 6 + [1] * 10,
+        "Exponential",
+        1e-13,
+    ),
+    ([1, 2, 3, 4, 5, 6] + [100] * 10, [0] * 6 + [1] * 10, "Rayleigh", 1e9),
+    ([1, 2, 3, 4, 5, 6] + [100] * 10, [0] * 6 + [1] * 10, "Geometric", 1e-13),
+    ([1] * 4 + [20, 30, 40, 50], [-1] * 4 + [0] * 4, "Exponential", 1e2),
+    ([1] * 10 + [11, 20, 25, 30, 40], [0] * 15, "Geometric", 1 - 1e-13),
+    ([0] * 10 + [4, 5, 6, 7, 8, 9], [0] * 16, "Poisson", 1e-13),
+]
+
+
+@pytest.mark.parametrize("x, c, name, end", ENDS)
+def test_nothing_is_proven_next_to_an_end(x, c, name, end):
+    """The best law has a share that never fails, or fails at once: no
+    mixture reaches it, however near the fit."""
+    dist = getattr(surv, name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.MixtureModel.fit(x, c=c, dist=dist, m=2)
+    assert model.maximum != "verified" and model.maximum_gap is None
+    # Nor for the point next to it that has the other part's best
+    data = surv.SurpyvalData(x, c, group_and_sort=False)
+
+    def neg_ll(t):
+        params = np.array([[start * np.exp(t[0])], [end]])
+        w = 1 / (1 + np.exp(t[1]))
+        return float(model.neg_ll_of(np.array([w, 1 - w]), params))
+
+    at = np.asarray(model.params, dtype=float).ravel()
+    start = float(at[np.argmax(np.abs(np.log(at / end)))])
+    with np.errstate(all="ignore"):
+        best = minimize(neg_ll, [0.0, 0.0], method="Nelder-Mead").x
+    w = 1 / (1 + np.exp(best[1]))
+    params = [start * np.exp(best[0]), end]
+    assert prove_mixture(dist, data, [w, 1 - w], params) is None
+
+
+def test_a_share_that_never_fails_is_named():
+    x, c = ENDS[0][:2]
+    with pytest.warns(UserWarning, match="lfp=True"):
+        model = surv.MixtureModel.fit(x, c=c, dist=surv.Exponential, m=2)
+    assert model.maximum == "no finite maximum"
+
+
+def test_units_still_running_leave_a_proof():
+    """Where the failures go on for as long as the units still running."""
+    proven = 0
+    for seed in range(8):
+        rng = np.random.default_rng(seed)
+        t = np.where(rng.random(80) < 0.5, 1.0, 40.0)
+        t = t * rng.exponential(size=80)
+        x, c = np.minimum(t, 90.0), (t > 90).astype(int)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = surv.MixtureModel.fit(x, c=c, dist=surv.Exponential, m=2)
+        if model.maximum != "verified" or not c.any():
+            continue
+        proven += 1
+        # The likelihood falls well before a rate of 0
+        most = float(np.max(model.params))
+        for rate in (1e-4, 1e-6, 1e-9):
+            params = np.array([[most], [rate]])
+            best = min(
+                float(model.neg_ll_of(np.array([v, 1 - v]), params))
+                for v in np.linspace(0.02, 0.98, 49)
+            )
+            assert best > model.neg_ll()
+    assert proven
