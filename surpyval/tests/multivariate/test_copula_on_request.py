@@ -103,3 +103,35 @@ def test_a_regression(family):
         # (a Clayton's coefficients may run off to independence)
         assert found.exists is None and found.short_by is None
     assert check(CopulaRegression.fit(x, **options)).exists is None
+
+
+# -- what the model says of itself --------------------------------------------
+def test_the_two_answers_of_a_model():
+    x, c = sample(Clayton, 2.0, 3, 40, stop=20.0)
+    model = Clayton.fit(x, c=c, margins=[W] * 3)
+    assert model.maximum == "not proven" and model.maximum_exists is True
+    found = model.maximum_check()
+    assert found.status == "proven" and found.gap < 5 * PROVEN_WITHIN
+    assert "given the fitted margins" in found.why
+    # fitted together: one exists, and no more is said
+    model = Clayton.fit(x[:, :2], margins=[W, W], how="MLE")
+    assert model.maximum_exists is True
+    assert model.maximum_check().status == "exists"
+    # not a fit to a maximum of their own, or not known
+    student = StudentT.fit(x[:, :2], margins=[W, W])
+    assert student.maximum_check().status in ("exists", "not known")
+    load = np.random.default_rng(2).normal(size=(40, 1))
+    options = {"copula": Gaussian, "margins": [W, W], "how": "IFM"}
+    follows = CopulaRegression.fit(x[:, :2], Z_dependence=load, **options)
+    assert follows.maximum_exists is True
+    assert follows.maximum_check().status == "proven"
+
+
+def test_a_better_parameter_is_reported():
+    x, _ = sample(Gumbel, 1.8, 2, 60)
+    model = Gumbel.fit(x, margins=[W, W])
+    model.maximum, model.maximum_gap = "not proven", None
+    best, model.params = model.params, np.array([1.1])
+    found = model.maximum_check()
+    assert found.status == "beaten" and found.by > 1
+    assert found.params == pytest.approx(best, rel=1e-3)

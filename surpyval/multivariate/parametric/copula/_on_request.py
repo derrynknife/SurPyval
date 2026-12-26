@@ -15,6 +15,9 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.maximum_check import maximum_check as check_of
+from surpyval.utils.maximum_check import measure_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from . import (
@@ -150,22 +153,12 @@ def _against_the_fit(
 
 def _regression(model: Any) -> Checked:
     """The same for a ``CopulaRegression``."""
-    dep, data = model._dependence, model.data
-    if data is None:
-        return Checked(None, None, None, "the model was not fitted")
-    if model.method != "IFM":
-        return Checked(
-            None, None, None, "margins and dependence together: not known"
-        )
-    layout = model._parameter_layout()
-    parts = layout.build(layout.values)
-    params = np.asarray(model.params, dtype=float)[: layout.n_cop]
-    if parts is None or not np.isfinite(params).all():
+    if model.data is None or model.method != "IFM":
+        return Checked(None, None, None, "margins and dependence together")
+    dep, n = model._dependence, model.data.n
+    family, dims, params, W = _existence.regression_rows(model)
+    if not np.isfinite(params).all():
         return Checked(None, None, None, "the fit has no parameters")
-    dims = [m.prepare(*data.dimension(d)) for d, m in enumerate(parts[1])]
-    for d in dims:
-        d["logf"] = np.zeros_like(d["logf"])
-    family, n = dep.family, data.n
     if not params.size:
         return Checked(True, 0.0, None, "the copula has no parameter")
 
@@ -173,7 +166,7 @@ def _regression(model: Any) -> Checked:
         return -float(dep.neg_ll(p, dims, n))
 
     with np.errstate(all="ignore"):
-        if dep.W is None:
+        if W is None:
             exists, why = _existence.copula_stage(family, dims, n, params)
             if exists is False or not _proof.covers(family):
                 return Checked(exists, None, None, why)
@@ -183,19 +176,72 @@ def _regression(model: Any) -> Checked:
                 value, params, at, one.short_by, exists, why
             )
         theta = np.broadcast_to(dep.theta(params), n.shape)
-        gap = _proof_dependence.by_group(family, dims, n, dep.W, theta)
+        gap = _proof_dependence.by_group(family, dims, n, W, theta)
         if gap is not None:
             return Checked(True, gap, None, "each group has its own")
-        found = _proof_dependence.prove(family, dims, n, dep.W, params)
+        found = _proof_dependence.prove(family, dims, n, W, params)
+        why = (
+            "the likelihood falls without bound far out"
+            if found.exists
+            else "coefficients without end are not ruled out"
+        )
         return _against_the_fit(
             value,
             params,
             found.entries,
             found.short_by,
             found.exists or None,
-            (
-                "the likelihood falls far out"
-                if found.exists
-                else "coefficients without end are not ruled out"
-            ),
+            why,
         )
+
+
+def maximum_check(model: Any) -> MaximumCheck:
+    """``model.maximum_check()`` of a copula model or a ``CopulaRegression``,
+    for ``surpyval.utils.maximum_check``: :func:`check`, and of each margin
+    that was fitted what it says of itself."""
+    exists, why = _existence.exists(model)
+    if exists is False:
+        return MaximumCheck.none(why)
+    found = check(model)
+    given = "" if model.method == "MLE" else " given the fitted margins"
+    if found.likelier is not None:
+        value = _fitted_value(model)
+        return MaximumCheck.beaten(
+            found.likelier,
+            value(found.likelier) - value(np.asarray(model.params)),
+            f"another copula of the family is likelier{given}",
+            exists=exists,
+        )
+    if found.short_by is None:
+        return (
+            MaximumCheck.exists(why)
+            if exists
+            else MaximumCheck.not_known(why or found.why)
+        )
+    gap = found.short_by
+    for margin in model.margins if model.method == "IFM" else ():
+        if not hasattr(margin, "maximum") or measure_of(margin) is None:
+            continue  # (given, or with no likelihood of its own)
+        own = check_of(margin)
+        if own.status != "proven" or own.gap is None:
+            return MaximumCheck.not_known(
+                "the copula is proven to be the best given the margins; "
+                f"of a margin: {own.why}"
+            )
+        gap += own.gap
+    return MaximumCheck.proven(
+        gap, f"the best{given}: no other copula of the family is likelier"
+    )
+
+
+def _fitted_value(model: Any) -> Any:
+    """The copula's log-likelihood at the fitted margins."""
+    if hasattr(model, "_dependence"):
+        family, dims, params, _ = _existence.regression_rows(model)
+        target, k = model._dependence, params.size
+    else:
+        target = model.copula
+        dims = target._prepared(model.margins, model.data)
+        k = len(np.asarray(model.params))
+    n = model.data.n
+    return lambda p: -float(target.neg_ll(np.asarray(p)[:k], dims, n))

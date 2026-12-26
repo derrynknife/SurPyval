@@ -446,14 +446,42 @@ def prove(
         return _prove(problem, entries, within, most)
 
 
+def far_out(
+    family: Any,
+    dims: list,
+    weights: Any,
+    W: npt.NDArray,
+    entries: npt.NDArray,
+) -> bool:
+    """Whether the log-likelihood is proven to be below its value at
+    ``entries`` everywhere outside some box, so that it has a maximum."""
+    if family.name not in ("Frank", "Gaussian") or not _proof.covers(family):
+        return False
+    if not np.isfinite(entries).all():
+        return False
+    problem = _Problem(family, dims, weights, W)
+    with np.errstate(all="ignore"):
+        here, error = problem.value(entries)
+        return bool(
+            problem.known
+            and np.isfinite(here)
+            and problem.reach(_units(problem), here - error) is not None
+        )
+
+
+def _units(problem: _Problem) -> npt.NDArray:
+    """Coordinates in which the design is square to itself."""
+    root = np.linalg.cholesky(problem.W.T @ problem.W)
+    return np.asarray(np.linalg.inv(root)).T
+
+
 def _prove(
     problem: _Problem, at: npt.NDArray, within: float, most: int
 ) -> Found:
     here, error = problem.value(at)
     if not np.isfinite(here):
         return Found(at, None, False)
-    S = np.linalg.inv(np.linalg.cholesky(problem.W.T @ problem.W)).T
-    exists = problem.reach(S, here - error) is not None
+    exists = problem.reach(_units(problem), here - error) is not None
     if not exists or any(r.wide for r in problem.sides[0] or []):
         return Found(at, None, exists)
     for _ in range(4):

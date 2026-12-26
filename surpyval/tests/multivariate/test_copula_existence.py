@@ -83,6 +83,45 @@ def test_rows_that_like_the_limit_have_none():
             assert maximum_exists(model).exists is False
 
 
+ORDER = np.array([0.2, 0.4, 0.6, 0.8])
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("family", [Clayton, Gumbel, Joe, Frank, Gaussian])
+def test_one_row_that_the_limit_rules_out_is_enough(family, rotation):
+    """All pairs at one probability but for a row, seen in one series, which
+    says that the other is not there; and without it."""
+    if rotation:
+        if not family.rotatable:
+            pytest.skip("not rotated")
+        family = family.rotated(rotation)
+    other = 1.0 - ORDER if rotation in (90, 270) else ORDER
+    # (exact, so that 1 - u is)
+    u = np.column_stack([ORDER, other])
+    u = np.round(u * 64) / 64
+    c = np.zeros(u.shape, int)
+    turned = rotation in (90, 270)
+    dims, n = _dims(family, u, c), np.ones(4)
+    stage = _existence.copula_stage
+    start = np.array([0.5 if family.bounds[0][1] else 2.0])
+    assert stage(family, dims, n, start).exists is False
+    # the last at least a little higher, or lower where they are opposite
+    u[-1, 1] += -0.125 if turned else 0.125
+    c[-1, 1] = -1 if turned else 1
+    dims = _dims(family, u, c)
+    found = stage(family, dims, n, start)
+    assert found.exists is True
+    values = [-family.neg_ll([t], dims, n) for t in _towards(family, turned)]
+    assert np.all(np.diff(values) < 0)
+
+
+def _towards(family, turned):
+    if family.bounds[0][1] is not None:
+        gap = np.array([1e-3, 1e-4, 1e-5])
+        return (gap - 1.0) if turned else (1.0 - gap)
+    return [50.0, 100.0, 200.0]
+
+
 # -- the Student-t ------------------------------------------------------------
 @pytest.mark.parametrize("turned", [False, True])
 def test_a_student_t_with_mostly_tied_rows_is_refused(turned):
@@ -163,7 +202,9 @@ def test_the_most_on_a_line():
     assert 100 <= most < 200
 
 
-@pytest.mark.parametrize("family", [Clayton, Gumbel, Joe, AMH])
+@pytest.mark.parametrize(
+    "family", [Clayton, Gumbel, Joe, AMH], ids=lambda f: f.name
+)
 def test_margins_fitted_with_the_copula_have_a_maximum(family):
     x = Clayton.from_params([0.8], MARGINS[:2]).random(25, random_state=4)
     c = np.zeros(x.shape, int)

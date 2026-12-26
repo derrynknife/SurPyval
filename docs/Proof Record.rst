@@ -40,14 +40,14 @@ The models of the conformance suite, by the two answers for the data that each i
      - Models
    * - Tested before the fit
      - 54
-     - 14
+     - 29
      - 8
-     - 76
+     - 91
    * - Known where the fit is proven
      - 17
-     - 55
+     - 44
      - 0
-     - 72
+     - 61
    * - The data decide it
      - 0
      - 0
@@ -56,8 +56,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 134
+     - 134
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -1069,19 +1069,54 @@ Copulas and other multivariate models
    * - The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Known where the fit is proven
+     - Tested before the fit: but where no row is seen in both series and the rows do not all point one way (one series below an age and the other above, or an interval), or there is a window: there the values decide, and the model says what is known
      - On some data: most data, where the fits of the margins are proven too
      -
-     - ``multivariate/parametric/copula/_proof.py``, :doc:`Parametric Estimation`
-   * - The Gaussian copula of more series, and a ``Vine`` whose later trees are independence
+     - ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
+   * - The Clayton, Gumbel, Frank and Joe copulas of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Known where the fit is proven
-     - On some data: every row observed in every series, where the fits of the margins are proven too
+     - Tested before the fit: but where no row is seen in two series and the rows do not all point one way, or there is a window: there the values decide, and the model says what is known
+     - On some data: up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are proven too; other data with ``maximum_check()``, most of them for three series
      -
-     - ``multivariate/parametric/copula/_proof.py``, :doc:`Parametric Estimation`
-   * - The other copulas, and ``CopulaRegression``
-     - Any that they take
+     - ``multivariate/parametric/copula/_proof_nd.py``, ``multivariate/parametric/copula/_curvature_nd.py``
+   * - The Gaussian copula of more series
+     - ``how="IFM"``, given the fitted margins
+     - Likelihood
+     - Tested before the fit: where needs holds and there is no window: that is asked of the data when the model is, not before the fit
+     - On some data: every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are proven too
+     -
+     - ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
+   * - ``CopulaRegression``
+     - ``how="IFM"``, given the fitted regressions: one dependence for every row
+     - Likelihood
+     - Tested before the fit: with the exceptions of the copulas of two series
+     - On some data: most data, where the fits of the regressions are proven too. A dependence that follows covariates: where they only name groups; for the Frank and the Gaussian also with ``maximum_check()``
+     -
+     - ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, ``multivariate/parametric/copula/_proof_dependence.py``
+   * - The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third
+     - ``how="MLE"``, margins and copula fitted together; any censoring
+     - Likelihood
+     - Tested before the fit: where needs holds: that is asked of the data when the model is, not before the fit
+     - No: the likelihood is concave in no coordinates, and no ceiling is known
+     -
+     - ``multivariate/parametric/copula/_existence.py``
+   * - The Student-t copula
+     - ``how="IFM"``, given the fitted margins
+     - Likelihood
+     - Not known
+     - No: of two series, one is proven to exist where a Student-t copula is likelier than every Gaussian: the rows must show joint extremes. Else the fit runs to the Gaussian, its limit, which is then the best that was found and not proven to be
+     -
+     - ``multivariate/parametric/copula/_existence.py``
+   * - ``Vine``
+     - ``how="IFM"``, given the fitted margins
+     - Likelihood
+     - Not known
+     - No: but where every tree after the first is independence and every row is seen in every series: there the vine is proven where each of its pairs is
+     -
+     - ``multivariate/parametric/copula/_proof.py``
+   * - ``CopulaRegression``, and the copulas that no row above has
+     - ``how="MLE"``, margins and dependence fitted together
      - Likelihood
      - Not known
      - No
@@ -1099,7 +1134,32 @@ Copulas and other multivariate models
 
 - **The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series** (``how="IFM"``, given the fitted margins)
 
-  - *There is none where:* Every row is seen in both series and is at the same fitted probability in both; or every row is likeliest at perfect dependence, which no member of the family reaches.
+  - *Exactly when:* One row that perfect dependence rules out. Turn each age into its fitted probability: the two series may not agree, in every row, with being at one and the same probability. A row seen in both at two different probabilities is enough, and so is one seen at 0.9 in one series whose other is known to be below 0.5. The Frank and the Gaussian, which reach perfect opposites too, need also a row that rules out probabilities that add up to 1. A rotation turns the one into the other. The AMH and the independence copula need nothing.
+  - *Just enough:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Gumbel.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Frank.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)``
+  - *Just short:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Gumbel.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Frank.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)``
+
+- **The Clayton, Gumbel, Frank and Joe copulas of more series** (``how="IFM"``, given the fitted margins)
+
+  - *Exactly when:* One row that perfect dependence rules out: the series may not agree, in every row, with being all at one and the same fitted probability. A row seen in two series at two different probabilities is enough.
+  - *Just enough:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 3)``
+  - *Just short:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 3)``
+
+- **The Gaussian copula of more series** (``how="IFM"``, given the fitted margins)
+
+  - *Enough:* As many rows seen in every series as there are series, whose normal scores do not all lie in one plane through the origin (with parametric margins, any that many different rows).
+
+- **CopulaRegression** (``how="IFM"``, given the fitted regressions: one dependence for every row)
+
+  - *Exactly when:* As for the copulas of two series, each age at its row's own covariates.
+
+- **The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third** (``how="MLE"``, margins and copula fitted together; any censoring)
+
+  - *Enough:* Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are.
+  - *There is none where:* Two rows, which margins can put at one probability in both series.
+
+- **The Student-t copula** (``how="IFM"``, given the fitted margins)
+
+  - *There is none where:* Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused.
 
 Degradation and joint models
 ----------------------------

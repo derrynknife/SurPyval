@@ -11,7 +11,10 @@ arguments in full are in ``research/best_answer/copulas/more_series.md``.
 *One number* (the families of two series, and the Clayton, Gumbel, Frank and
 Joe of more): the log-likelihood is continuous, so it has a highest point where
 some parameter is above its limit at each end that is not a copula of the
-family (``_proof``, ``_proof_nd``).
+family (``_proof``, ``_proof_nd``). At such an end the series are perfectly
+dependent, and one row that cannot be there is enough (:func:`rules_out`).
+Without one, and with a row that sees two series, there is none; with neither,
+every row may be likeliest there, and then there is none, or the values decide.
 
 *The Gaussian of more series*: where the scores of the rows observed in every
 series are not all in one plane through the origin (``_proof_gaussian``).
@@ -46,20 +49,63 @@ none: of three rows, two are on one line.
 
 from __future__ import annotations
 
-from typing import Any, NamedTuple
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from . import _proof, _proof_gaussian, _proof_nd
+from surpyval.utils.maximum_check import Existence, existence, measure_of
+
+from . import _proof, _proof_dependence, _proof_gaussian, _proof_nd
 
 
-class Existence(NamedTuple):
-    """``exists``: whether a maximum is proven to exist (``True``), or not to
-    (``False``), or neither (``None``), and ``why``."""
+def rules_out(dims: list, weights: Any, turned: tuple = ()) -> bool:
+    """Whether some row cannot be where all series are at one probability (the
+    series of ``turned`` seen from their other end): what it says of the series
+    leaves none that they could share. Never where a window leaves none
+    either, as its mass divides.
 
-    exists: bool | None
-    why: str
+    The likelihood then falls without bound as a family of one number tends to
+    that perfect dependence: such a row falls as ``e^(-theta d)`` (for the
+    Gaussian faster), ``d`` its distance from there, while the others rise as
+    powers of ``theta`` at most.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.multivariate.parametric.copula._existence import (
+    ...     rules_out,
+    ... )
+    >>> u, v = np.array([0.2, 0.5]), np.array([0.2, 0.6])
+    >>> dims = [
+    ...     {"c": np.zeros(2), "u": p, "ulo": p, "uhi": p, "ul": 0 * p,
+    ...      "ur": 0 * p + 1, "has_trunc": False}
+    ...     for p in (u, v)
+    ... ]
+    >>> rules_out(dims, [1, 1]), rules_out(dims, [1, 0])
+    (True, False)
+    """
+    n = np.asarray(weights, dtype=float)
+    ends: list = [[], [], [], []]
+    for d, dim in enumerate(dims):
+        c, u = np.asarray(dim["c"]), np.asarray(dim["u"], dtype=float)
+        low = np.where(c == -1, 0.0, np.where(c == 2, dim["ulo"], u))
+        high = np.where(c == 1, 1.0, np.where(c == 2, dim["uhi"], u))
+        ul, ur = np.asarray(dim["ul"], float), np.asarray(dim["ur"], float)
+        if d in turned:
+            low, high, ul, ur = 1.0 - high, 1.0 - low, 1.0 - ur, 1.0 - ul
+        for kept, value in zip(ends, (low, high, ul, ur)):
+            kept.append(value)
+    low, high, ul, ur = (np.stack(e) for e in ends)
+    apart = low.max(axis=0) - high.min(axis=0)
+    shared = ur.min(axis=0) - ul.max(axis=0)
+    counted = n > 0
+    if (
+        any(d["has_trunc"] for d in dims)
+        and not (shared[counted] > _proof._APART).all()
+    ):
+        return False
+    return bool((apart[counted] > _proof._APART).any())
 
 
 def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
@@ -70,6 +116,21 @@ def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
     base = getattr(family, "base", family)
     if base.name == "AMH":
         return Existence(True, "the parameter's range is closed")
+    # Each end of the family that is no copula of it, by a row that it rules
+    # out, or else by values
+    rotation = family.rotation
+    open_ = []
+    for sign in base.dependence_limits:
+        turned = (rotation in (90, 180)), (rotation in (180, 270)) != (
+            sign < 0
+        )
+        own = tuple(d for d in (0, 1) if turned[d])
+        if not rules_out(dims, weights, own):
+            open_.append(sign)
+    if not open_:
+        return Existence(
+            True, "some row cannot be where the dependence is perfect"
+        )
     mirrored = base.name == "Frank" and theta < 0
     problem = _proof.Problem(family, dims, weights, mirrored)
     problem.work.left = np.inf
@@ -80,14 +141,16 @@ def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
         here, error = problem.value(t)
         level = here - error
         try:
-            _proof._far_end(problem, t, 1, level)
-            if problem.gaussian:
-                _proof._far_end(problem, t, -1, level)
-            elif base.name == "Frank":
-                other = _proof.Problem(
-                    family, dims, weights, not mirrored, problem.work
-                )
-                _proof._far_end(other, 0.0, 1, level)
+            for sign in open_:
+                if problem.gaussian:
+                    _proof._far_end(problem, t, sign, level)
+                elif (sign < 0) == mirrored:
+                    _proof._far_end(problem, t, 1, level)
+                else:
+                    other = _proof.Problem(
+                        family, dims, weights, not mirrored, problem.work
+                    )
+                    _proof._far_end(other, 0.0, 1, level)
         except _proof._Stopped:
             return Existence(None, "no value is shown to be above the limit")
     return Existence(True, "the likelihood is lower towards every end")
@@ -281,6 +344,64 @@ def joint(family: Any, margins: list, data: Any) -> Existence:
 
 
 # -- a fitted model ----------------------------------------------------------
+def exists(model: Any) -> tuple[bool | None, str]:
+    """``maximum_exists`` of a copula model or a ``CopulaRegression``, for
+    ``surpyval.utils.maximum_check``: of a two-step fit, whether each step has
+    a best answer, the copula's given the fitted margins."""
+    if model.maximum == "no finite maximum":
+        found = _stage(model)
+        if found.exists:
+            # (two series at one probability but for the accuracy of a fit)
+            return (
+                None,
+                "the fit ran off, and its rows are too near to say why",
+            )
+        return found
+    if model.method == "IFM":
+        for margin in model.margins:
+            if not hasattr(margin, "maximum"):
+                continue  # (it has no likelihood of its own)
+            if measure_of(margin) is None:
+                continue  # (it was given)
+            own = existence(margin)
+            if own.exists is not True:
+                return own.exists, f"of a margin: {own.why}"
+    found = _stage(model)
+    if model.method == "IFM" and found.exists is not None:
+        return found.exists, f"given the fitted margins, {found.why}"
+    return found
+
+
+def _stage(model: Any) -> Existence:
+    if not hasattr(model, "_dependence"):
+        return maximum_exists(model)
+    if model.data is None or model.method != "IFM":
+        return Existence(
+            None, "regressions and dependence together: not known"
+        )
+    family, dims, params, W = regression_rows(model)
+    if W is None:
+        return copula_stage(family, dims, model.data.n, params)
+    if _proof_dependence.far_out(family, dims, model.data.n, W, params):
+        return Existence(True, "the likelihood falls without bound far out")
+    return Existence(None, "coefficients without end are not ruled out")
+
+
+def regression_rows(model: Any) -> tuple:
+    """``(family, dims, params, W)`` of a ``CopulaRegression``'s dependence:
+    its rows at the fitted margins, without their densities."""
+    layout, data = model._parameter_layout(), model.data
+    parts = layout.build(layout.values)
+    params = np.asarray(model.params, dtype=float)[: layout.n_cop]
+    dep = model._dependence
+    if parts is None:
+        return dep.family, [], np.full(params.shape, np.nan), dep.W
+    dims = [m.prepare(*data.dimension(d)) for d, m in enumerate(parts[1])]
+    for d in dims:
+        d["logf"] = np.zeros_like(d["logf"])
+    return dep.family, dims, params, dep.W
+
+
 def maximum_exists(model: Any) -> Existence:
     """Whether the likelihood that ``model``'s fit maximised is proven to have
     a maximum, or to have none (the module's docstring).
@@ -298,7 +419,7 @@ def maximum_exists(model: Any) -> Existence:
     True
     """
     family, data = model.copula, model.data
-    if data is None:
+    if data is None or model.method not in ("IFM", "MLE"):
         return Existence(None, "the model was not fitted")
     if model.method == "MLE":
         return joint(family, model.margins, data)
@@ -322,6 +443,8 @@ def copula_stage(
         return _ends(family, dims, weights, float(params[0]))
     if _proof_nd.covers(family):
         found = _proof_nd.exists(family, dims, weights, float(params[0]))
+        if found is None and rules_out(dims, weights):
+            found = True
         return Existence(
             found,
             {
