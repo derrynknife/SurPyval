@@ -17,3 +17,5 @@ and in the code.
   40 digits.
 - `ewpk.py`: two ExpoWeibull samples walked at 90 digits, with two peaks each.
   `peaks3.py`: which of the peaks the fit ends at.
+- `ewN.py`: the ExpoWeibull's ceilings between shapes with and without the
+  factor `N` on the known function. The code at `dd76d51e` left it out.

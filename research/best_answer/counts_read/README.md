@@ -25,3 +25,10 @@ Second reading, at `7f5ee225`:
   with them.
 - `ends.py`: the methods of a Geometric at `p = 1` and a Poisson at `mu = 0`.
 - `w0.py`: a failure with a weight of 0.
+
+The NegativeBinomial in windows, at `b60fa51d`:
+
+- `nbw.py`: the proof against a search and a likelihood of its own.
+- `nbe.py`: the best law at each edge against a longer search along it.
+- `nbx2.py`, `nbmp.py`: data whose best law is on the log-series edge, nearer
+  to `q = 1` than `edges` looks, and the same in 60 digits.
