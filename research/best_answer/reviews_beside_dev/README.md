@@ -20,4 +20,7 @@ Recurrent events with every event at the end of its cluster's watch (Theorem
 - `noT20.py`: the tests with the theorem's code taken out.
 - `guide_blocks.py ROOT PATTERN PAGE`: runs a page's code blocks and lists
   those that raise.
+- `mc.py`, `mc2.py`, `eq.py`, `tim.py`: the check on request by the number of
+  clusters, events at the end of all that was watched, and the time of a fit.
+- `cv2.py`: which competing risks models warn at a covariance.
 - `law/`: a user's own law that is a changed copy of one of the package's.
