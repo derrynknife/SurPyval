@@ -249,6 +249,8 @@ class BuckleyJamesModel(ResidualAFTModel):
     array([0.9444, 0.8113])
     """
 
+    _optimises = "estimating equations"
+
     #: The name a refusal of a bound gives this model: the fitter that
     #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
     _bound_label = "BuckleyJames"
