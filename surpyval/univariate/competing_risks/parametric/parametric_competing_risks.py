@@ -2968,6 +2968,14 @@ class ParametricCompetingRisks(
             "ParametricCompetingRisks.fit",
             ADVICE,
         )
+        found = joint.told_of_run_offs(
+            causes,
+            dists,
+            data,
+            found,
+            x,
+            at_a_limit(x, c, n, e, t[:, 0], begins, found.neg_ll, 1e-6),
+        )
         fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
         state, gap = found.maximum, None
         if rows is not None and state == reached(True):

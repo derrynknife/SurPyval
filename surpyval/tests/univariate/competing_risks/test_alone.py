@@ -442,3 +442,56 @@ def test_the_limit_of_the_shares_with_causes_not_known():
     assert not _alone.at_a_limit(*args, -most + 1e-3)
     with pytest.raises(NoFiniteMaximumError, match="is not known"):
         ParametricCompetingRisks.fit(x, causes, c=[2] * 4, n=n)
+
+
+RUN_OFF = [[0, 1], [1, 2], [1, 2], [2, 3]]
+
+
+def test_a_law_that_gathers_where_two_windows_touch():
+    """Told of, with the cause and the age (#2383)."""
+    with pytest.warns(UserWarning, match="cause 'b' gathers at the one age 2"):
+        model = ParametricCompetingRisks.fit(
+            RUN_OFF, list("aabb"), c=[2] * 4, dist=surv.LogLogistic
+        )
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(4 * np.log(4), abs=1e-6)
+
+
+@pytest.mark.parametrize("dist", [W, L, surv.LogLogistic, surv.Normal])
+def test_a_steeper_law_with_a_chance_held(dist):
+    p = dist.fit([3.0, 4.0, 6.0]).params
+    for times in (10.0, 0.5):
+        q = _alone._steeper(dist.name, p, 4.0, times)
+        assert float(dist.ff(4.0, *q)) == pytest.approx(
+            float(dist.ff(4.0, *p)), rel=1e-9
+        )
+        ends = [
+            float(np.diff(dist.qf(np.array([0.3, 0.6]), *v))[0] > 0)
+            for v in (p, q)
+        ]
+        assert ends == [1.0, 1.0]
+        wide = [np.ptp(dist.qf(np.array([0.45, 0.55]), *v)) for v in (p, q)]
+        assert (wide[1] < wide[0]) == (times > 1)
+
+
+def test_laws_that_run_off_together():
+    """Both gather where the two windows of every unit touch, and neither
+    alone does better by it."""
+    windows = [[0, 4], [0, 4], [4, 8], [4, 8], [4, 8], [0, 4]]
+    with pytest.warns(UserWarning, match="the laws run off together"):
+        model = ParametricCompetingRisks.fit(
+            windows, list("abbaab"), c=[2] * 6, dist=surv.LogLogistic
+        )
+    assert model.maximum == "no finite maximum"
+
+
+def test_a_narrow_law_that_is_a_peak_is_none_of_these():
+    """Failures at known ages hold the spread."""
+    # (that of "a" are before, and leave it alone)
+    x = [[4.0, 4.0], [4.01, 4.01], [3.99, 3.99], [1, 2], [2, 3], [3, 5]]
+    with ignoring_warnings():
+        model = ParametricCompetingRisks.fit(
+            x, list("bbbaab"), c=[0, 0, 0, 2, 2, 2]
+        )
+    assert model.models["b"].params[1] > 100
+    assert model.maximum == "not proven"

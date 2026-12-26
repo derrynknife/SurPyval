@@ -39,7 +39,7 @@ estimate.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import autograd.numpy as anp
@@ -51,6 +51,7 @@ from scipy.optimize import minimize
 from surpyval.univariate.competing_risks._alone import (
     lacks,
     refusal,
+    runs_off_to,
     seen_by,
     spread_out,
 )
@@ -60,10 +61,12 @@ from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
     reached,
+    warn_no_maximum,
     warn_unverified,
 )
 from surpyval.utils.warnings import ignoring_warnings
@@ -632,6 +635,59 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
         k=int(theta.size),
         n_ic=data.n_ic,
     )
+
+
+def told_of_run_offs(
+    causes: list,
+    dists: list,
+    data: JointData,
+    found: JointFit,
+    x: Any,
+    together: bool,
+) -> JointFit:
+    """The joint fit ``found``, its ``maximum`` ``"no finite maximum"`` with a
+    warning that names the cause and the age where one cause's law has run off
+    to a single age (:func:`.._alone.runs_off_to`), or that says that the
+    laws have ``together`` (:func:`.._alone.at_a_limit`). It is as flat there
+    as a peak."""
+    if found.maximum not in PASSED_CHECKS:
+        return found
+    ages = np.unique(np.asarray(x, dtype=float))
+    ages = ages[np.isfinite(ages)]
+
+    def value(theta: npt.NDArray) -> float:
+        with np.errstate(all="ignore"), ignoring_warnings():
+            data.adapt(theta)
+            return float(neg_ll(theta, data))
+
+    try:
+        gone = runs_off_to(dists, found.params, ages, value)
+    finally:
+        data.adapt(found.theta)
+    if not gone and not together:
+        return found
+    if not gone:
+        warn_no_maximum(
+            "the chances of the windows and causes seen come to their shares "
+            "in the data, the most that there is, which no laws reach: the "
+            "laws run off together",
+            "The estimates, their standard errors and bounds mean nothing",
+            "provide failures at known ages, or units still running, or fit "
+            "the causes a distribution of one parameter (Exponential)",
+        )
+        return replace(found, maximum="no finite maximum")
+    warn_no_maximum(
+        "; ".join(
+            f"the {dists[k].name} of cause {causes[k]!r} gathers at the one "
+            f"age {at:g}"
+            for k, at in gone
+        )
+        + ": the likelihood is no lower the more it does",
+        "Its estimates, standard errors and bounds mean nothing",
+        "provide failures of that cause at known ages, or in more windows, "
+        "or fit it a distribution of one parameter (Exponential)",
+    )
+    return replace(found, maximum="no finite maximum")
 
 
 def start(

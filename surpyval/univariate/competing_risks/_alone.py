@@ -61,6 +61,7 @@ The theorems are in ``docs/proofs/multistate.rst``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -384,6 +385,58 @@ def gathered(
     return False
 
 
+def runs_off_to(
+    dists: list,
+    params: list,
+    ages: npt.NDArray,
+    neg_ll: Callable[[npt.NDArray], float],
+) -> "list[tuple[int, float]]":
+    """The laws of a fit that have run off to a single age, by position, each
+    with the age: laws of a location and a slope that lie, but for a
+    thousandth, within a hundredth of an age (or of the spread of the
+    ``ages`` of the data), and by which the likelihood is no lower when they
+    are ten and a hundred times as steep, the chance to fail by that age held.
+    ``neg_ll`` is of all the parameters together."""
+    found = []
+    level = neg_ll(np.concatenate(params))
+    for k, (dist, p) in enumerate(zip(dists, params)):
+        axis = _SCALES.get(own_name(dist))
+        if axis is None:
+            continue
+        low, middle, high = np.ravel(
+            dist.qf(np.array([5e-4, 0.5, 0.9995]), *p)
+        )
+        size = middle if axis == "log" else float(np.ptp(ages))
+        if not 0 < high - low < 0.01 * size:
+            continue
+        # (the age of the data that it gathers about, if there is one)
+        near = float(ages[np.argmin(np.abs(ages - middle))])
+        at = near if low <= near <= high else float(middle)
+        steeper = [
+            _steeper(own_name(dist), p, at, times) for times in (10.0, 100.0)
+        ]
+        ends = [
+            neg_ll(np.concatenate([*params[:k], q, *params[k + 1 :]]))
+            for q in steeper
+        ]
+        if all(end <= level + 1e-6 for end in ends):
+            found.append((k, at))
+    return found
+
+
+def _steeper(
+    name: str, p: npt.NDArray, at: float, times: float
+) -> npt.NDArray:
+    """The parameters of the family's law with a slope ``times`` as high and
+    the same chance to fail by the age ``at``."""
+    one, two = float(p[0]), float(p[1])
+    if name in ("Weibull", "LogLogistic"):
+        # z = two (log at - log one)
+        return np.array([at * (one / at) ** (1.0 / times), two * times])
+    y = np.log(at) if name == "LogNormal" else at
+    return np.array([y - (y - one) / times, two / times])
+
+
 def _ends(x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
     x = np.asarray(x, dtype=float)
     return (x, x) if x.ndim == 1 else (x[:, 0], x[:, 1])
@@ -397,12 +450,13 @@ def at_a_limit(
     entry: npt.NDArray,
     start: float,
     neg_ll: float,
+    near: float = 1e-5,
 ) -> bool:
-    """Whether a fit with ``neg_ll`` has come to the most that there is for
-    these windows, which no laws reach: every unit was found failed, in
-    windows that are the same or apart, and none entered after the
-    ``start``. (The chances of the windows then have a sum below 1, and a
-    window's own is shared by the causes.)"""
+    """Whether a fit with ``neg_ll`` has come (as ``near`` as that, for each
+    unit) to the most that there is for these windows, which no laws reach:
+    every unit was found failed, in windows that are the same or apart, and
+    none entered after the ``start``. (The chances of the windows then have a
+    sum below 1, and a window's own is shared by the causes.)"""
     c, n = np.asarray(c), np.asarray(n, dtype=float)
     low, high = _ends(x)
     if not np.all((c == 2) & np.isfinite(high)):
@@ -422,7 +476,7 @@ def at_a_limit(
             count[k] = count.get(k, 0.0) + units
         of = np.array(list(count.values()))
         most += float(np.sum(of * np.log(of / of.sum())))
-    return bool(-neg_ll > most - 1e-5 * max(1.0, n.sum()))
+    return bool(-neg_ll > most - near * max(1.0, n.sum()))
 
 
 #: What to do about data that :func:`lacks` speaks of.
