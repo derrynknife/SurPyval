@@ -782,6 +782,19 @@ Brouwer is the same for :math:`F_0` as for :math:`F_1`. That of :math:`F_1 = x -
 zeros of the sign of the determinant of :math:`-\nabla^2 L`, which is :math:`(-1)^k`: each eigenvalue of
 :math:`\nabla^2 L` above 0 is one of :math:`-\nabla^2 L` below 0. :math:`\blacksquare`
 
+*From the region to the whole parameter space.* The count is that of all peaks inside the parameter space if the author of the
+model shows this one line:
+
+.. math::
+
+    \text{at every } \theta \text{ inside } \Theta \text{ but outside } R, \text{ some } i \text{ has } \;
+    \partial L / \partial \theta_i \ne 0 .
+
+It is enough to do it one parameter at a time: with :math:`R = \{a_i \le \theta_i \le b_i\}`, that the slope in
+:math:`\theta_i` is above 0 wherever :math:`\theta_i < a_i`, and below 0 wherever :math:`\theta_i > b_i`, whatever the others are.
+If that holds on the faces too, it is also the hypothesis of Theorem 8 (where a parameter space ends at a face, only that face
+is to be shown).
+
 The sum comes with the count, and costs nothing. Where the hypothesis on the faces holds and it is not 1, there is a mistake. That
 it is 1 is no proof that the count is right: a peak and a saddle that were both missed would not show.
 

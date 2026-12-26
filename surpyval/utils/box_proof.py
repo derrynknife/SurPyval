@@ -371,7 +371,8 @@ def peak(
     assert here.slope is not None
     # (the norm of the slope at the fit, in units of standard errors)
     size = float(np.linalg.norm(here.slope.size[0, free]))
-    size *= 1.0 + 64.0 * _EPS
+    # (squares below 1e-324 are lost in it)
+    size = size * (1.0 + 64.0 * _EPS) + 1e-150
     value = float(here.value.hi[0])
     if not np.isfinite(value):
         return None

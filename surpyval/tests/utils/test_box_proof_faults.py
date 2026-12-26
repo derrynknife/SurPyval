@@ -327,3 +327,11 @@ def test_a_parameter_held_where_there_is_no_ceiling():
 
     here = [0.0, 0.0]
     assert bp.local_maximum(terms, here, lower=[-np.inf, 0.0]) is None
+
+
+@pytest.mark.parametrize("at", [1e-150, 1e-162, 1e-170, 1e-300])
+def test_a_slope_whose_square_is_lost(at):
+    """The peak is at 0; the square of the slope at 1e-170 is less than any
+    double, and the peak was said to be at the fit exactly."""
+    found = bp.local_maximum(lambda p: -p[0].square(), [at])
+    assert found is not None and at <= found.within[0] < 1e-148
