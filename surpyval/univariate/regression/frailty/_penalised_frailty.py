@@ -190,7 +190,7 @@ def fit_frailty_penalised(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
-    model.maximum = reached(verified)
+    model.maximum = fitter._checked_run_off(params, data, p, reached(verified))
     model.penalty = penalty
     model._fit_data = data
     model.entry_selects = rows.entry_selects

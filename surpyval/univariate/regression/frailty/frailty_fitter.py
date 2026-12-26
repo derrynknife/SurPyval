@@ -96,6 +96,7 @@ from ._entry_interval import (
     EntryIntervalRows,
     check_entry_selects,
     check_interval_family,
+    told_of_run_off,
 )
 from .families import (
     LAPLACE_FAMILIES,
@@ -814,6 +815,23 @@ class FrailtyFitter(FitterRepr):
         params = nat[: self.k_dist]
         return self.dist, params, eta, theta, self.family, term, ops
 
+    def _checked_run_off(
+        self,
+        nat: npt.NDArray,
+        data: Mapping[str, Any],
+        n_beta: int,
+        maximum: str,
+    ) -> str:
+        """The ``maximum`` of a fit at ``nat``, whose hazards may have run
+        off where every group entered late (``told_of_run_off``)."""
+        rows = data.get("rows")
+        if rows is None:
+            return maximum
+        with np.errstate(all="ignore"):
+            model = self._model_of(nat, data, n_beta)
+            at_entry = rows.cumulative(*model[:3], _NUMPY)[1]
+        return told_of_run_off(at_entry, maximum)
+
     def _posterior_frailties(
         self, nat: npt.NDArray, data: Mapping[str, Any], n_beta: int
     ) -> npt.NDArray:
@@ -1207,7 +1225,9 @@ class FrailtyFitter(FitterRepr):
         model.n_obs_weighted = float(w.sum())
         model.n_groups = n_groups
         model._neg_ll = float(res.fun)
-        model.maximum = verdict.maximum
+        model.maximum = self._checked_run_off(
+            nat, data, n_beta, verdict.maximum
+        )
         # (the frailty's variance, or the baseline, is no covariate's: with
         # it nothing is known to be still)
         model._ran_off = frozenset(

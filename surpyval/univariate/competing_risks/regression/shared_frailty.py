@@ -92,12 +92,14 @@ from surpyval.univariate.regression._no_maximum import (
 from surpyval.univariate.regression._prediction import quantiles_by_inversion
 from surpyval.univariate.regression.frailty._entry_interval import (
     ENTRY_SELECTS,
+    told_of_run_off,
 )
 from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     AUTOGRAD_OPS,
+    NUMPY_OPS,
     at_zero_variance,
     grouped_rows,
     held_covariance,
@@ -2010,7 +2012,9 @@ def _fit_rows(
     model.k = int(free.size)
     model._neg_ll = found_at["neg_ll"]
     model._ic_n = float(np.sum(rows.n[rows.cause >= 0]))
-    model.maximum = found_at["maximum"]
+    with np.errstate(all="ignore"):
+        at_entry = lik._cumulative(at, NUMPY_OPS)[2]
+    model.maximum = told_of_run_off(at_entry, found_at["maximum"])
     model._lik = lik
     return model
 

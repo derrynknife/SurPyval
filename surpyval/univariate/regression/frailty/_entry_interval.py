@@ -44,7 +44,13 @@ import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import warn_no_maximum
+
 from ._interval_integral import DENSITY_FAMILIES, interval_log_integral
+
+#: The cumulative hazard at its units' entries, for a frailty of 1, past which
+#: a group could only have lived to them with a frailty next to 0.
+RAN_OFF = 1e4
 
 #: What survival to entry selected (``fit``'s ``entry_selects``), and how a
 #: model says so.
@@ -75,6 +81,31 @@ def check_entry_selects(entry_selects: Any, tl: Any) -> "str | None":
             "leave entry_selects out."
         )
     return entry_selects
+
+
+def told_of_run_off(at_entry: npt.NDArray, maximum: str) -> str:
+    """A fit's ``maximum``, and a warning where its search ran off (#2362):
+    every group's cumulative hazard at its units' entries, ``at_entry``, is
+    above :data:`RAN_OFF` for a frailty of 1. (It is 0 for a group with no
+    unit that entered late, and for ``entry_selects="units"``.)
+
+    With ``entry_selects="groups"`` a group's likelihood is divided by its
+    chance of living to its entries. Where every group entered late it then
+    tends to a limit, not to 0, as the hazards grow without end, the groups
+    being those of ever smaller frailties, and it can rise all the way."""
+    if maximum == "no finite maximum" or np.any(at_entry <= RAN_OFF):
+        return maximum
+    warn_no_maximum(
+        "every group entered late (tl), and the search ran off to ever "
+        "larger hazards, with the groups taken for those of ever smaller "
+        "frailties: their cumulative hazards at entry are "
+        f"{np.min(at_entry):.3g} or more for a frailty of 1",
+        "The reported parameters, their standard errors and bounds are "
+        "meaningless",
+        "use entry_selects='units' if the units were picked among those "
+        "alive at tl, or else a model without a frailty",
+    )
+    return "no finite maximum"
 
 
 def check_interval_family(family: str) -> None:
