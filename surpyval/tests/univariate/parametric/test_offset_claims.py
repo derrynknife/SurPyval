@@ -159,3 +159,20 @@ def test_the_corners_range_of_an_age_just_below_the_last():
             y = e * np.log(d[1:] + np.exp(-1.0 / e))
             assert np.all(ages.y.lo[0, 1:] <= y + 1e-16)
             assert np.all(y <= ages.y.hi[0, 1:] + 1e-16)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gamma", "InverseGaussian"])
+@pytest.mark.parametrize("code", [0, 1])
+def test_an_age_at_infinity_is_not_read(name, code):
+    data = surv.SurpyvalData([1.0, 2, 3, 4, np.inf], c=[0, 0, 0, 0, code])
+    assert offset_verdict(getattr(surv, name), data) is None
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_nor_is_one_in_a_mixture(code):
+    data = surv.SurpyvalData([1.0, 2, 3, 40, np.inf], c=[0, 0, 0, 0, code])
+    for name in ("Exponential", "Rayleigh", "Geometric"):
+        found = prove_mixture(
+            getattr(surv, name), data, [0.5, 0.5], [0.5, 0.05]
+        )
+        assert found is None

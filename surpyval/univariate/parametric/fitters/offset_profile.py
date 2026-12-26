@@ -238,7 +238,7 @@ def _read(dist: Any, data: Any, hr: float) -> "_Data | None":
     d = x - first
     kinds_ = np.repeat(kind, [v.size for v in ages])
     unit = float(np.max(d))
-    if not unit > 0 or np.any(d[kinds_ == -1] <= 0):
+    if not 0 < unit < np.inf or np.any(d[kinds_ == -1] <= 0):
         return None
     # One failure age that explains every row, as those still running stopped
     # by it: a law can gather there, whatever the offset

@@ -306,7 +306,7 @@ def _ages_of(dist: Any, data: Any) -> "tuple[_Ages, float, Iv] | None":
     x = np.asarray(data.x_o, dtype=float)
     n = np.asarray(data.n_o, dtype=float)
     first = float(np.min(x))
-    if not np.max(x) > first:
+    if not (np.all(np.isfinite(x)) and np.max(x) > first):
         return None
     share = Iv(n) / Iv(n).sum()
     after = Iv(x) - first
