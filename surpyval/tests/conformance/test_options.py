@@ -3379,6 +3379,11 @@ def test_bounds_contain_the_estimate(case, spec):
         # survival above 1, documented) cannot be inside a bound that
         # respects the range.
         check = np.isfinite(p) & (p >= lo_ok - 1e-12) & (p <= hi_ok + 1e-12)
+        # (one at an end of its range, a frailty's theta of 0, has no Wald
+        # bound: nan, with a warning)
+        ends = getattr(shared_fit(case), "_at_edge", None) or {}
+        if spec.kwargs.get("method", "wald") == "wald":
+            check &= ~np.isin(p, list(ends.values()))
         tol = _tol(spec, p)
         for alpha in ALPHAS:
             sides = SIDES if spec.sides else ("two-sided",)
@@ -4542,7 +4547,7 @@ def test_issue_1693_followup_a_restored_model_lists_what_it_runs(fitter):
     restored = type(model).from_dict(model.to_dict())
     # (a pickled restored model is the same)
     restored = pickle.loads(pickle.dumps(restored))
-    # (it runs; a frailty variance at 0 has the Wald interval [0, inf])
+    # (it runs; a frailty variance at 0 has the Wald interval nan)
     assert np.shape(restored.param_cb(name, method="wald")) == (2,)
     assert _refusal(
         lambda: restored.param_cb(name, method="nonsense")
@@ -4564,8 +4569,10 @@ def test_issue_1693_followup_a_restored_model_lists_what_it_runs(fitter):
         bare.append(model.with_params(model.params))
     if fitter == "WeibullFrailty":
         # (a frailty fit restored from a dict that had no covariance)
+        # (nor the record of which of its entries are nan)
         saved = model.to_dict()
         saved.pop("covariance")
+        saved.pop("non_finite", None)
         bare.append(type(model).from_dict(saved))
     for each in bare:
         for method in ("wald", "lr", "nonsense"):

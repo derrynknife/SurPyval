@@ -1001,6 +1001,10 @@ class CoxFrailtyFitter(FitterRepr):
             log_u = np.zeros(n_groups)
             loglik = no_frailty
             cov_beta = em.beta_covariance(1e-12, beta, log_u)
+            if theta is None and maximum in PASSED_CHECKS:
+                from ._cox_laplace import warn_cox_boundary
+
+                warn_cox_boundary("gamma", n_groups)
         if em.not_converged and maximum in PASSED_CHECKS:
             maximum = "unverified"
             warn_unverified(
@@ -1459,7 +1463,7 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
                     self.log_likelihood, self.log_likelihood_no_frailty
                 )
             )
-            return out
+            return out + self._edge_printout()
         out += (
             "\nFrailty variance    : profile-likelihood standard error; "
             "Wald 95% interval\n"
@@ -1470,7 +1474,7 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
                 self.log_likelihood, self.log_likelihood_no_frailty
             )
         )
-        return out
+        return out + self._edge_printout()
 
     def to_dict(self) -> dict:
         """Serialise to a plain, JSON-serialisable ``dict``: the
