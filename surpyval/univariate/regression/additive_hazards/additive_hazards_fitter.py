@@ -1441,8 +1441,7 @@ class AdditiveHazardsFitter(
         def shown(ridge: Ridge) -> bool:
             # (measured from their means the covariates are rounded; and a
             # user's own class or law can have any likelihood)
-            ours = f"{type(self).__module__}.".startswith("surpyval.")
-            if given or center or not (ours and is_own(self.dist)):
+            if given or center or not is_own(self):
                 return False
             start = float(self.dist.support[0])
             return gathers_last(data, start, ridge, moved)

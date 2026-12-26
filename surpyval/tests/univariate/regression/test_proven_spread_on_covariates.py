@@ -14,6 +14,7 @@ from scipy.optimize import minimize, minimize_scalar
 
 import surpyval as sp
 from surpyval.univariate.regression.distributional import (
+    _by_groups,
     _normal_spread,
     _spread_lines,
 )
@@ -505,3 +506,13 @@ def test_the_start_of_a_higher_ordinary_peak_is_told(center):
     gain = model.neg_ll() - again.neg_ll()
     assert gain == pytest.approx(rise, rel=0.01)
     assert gain == pytest.approx(found.by, abs=1e-5)
+
+
+def test_a_class_of_the_users_own_is_not_refused_by_our_theorems():
+    # A group whose failures are all at one age has no best answer with ours
+    ours = type(sp.WeibullDistributional)
+    own = type("Own", (ours,), {"__module__": "mine"})(sp.Weibull)
+    data = sp.SurpyvalData([4, 7, 5, 5], Z=np.array([[0.0], [0], [1], [1]]))
+    with pytest.raises(NoFiniteMaximumError):
+        _by_groups.refuse(sp.WeibullDistributional, data, {})
+    _by_groups.refuse(own, data, {})
