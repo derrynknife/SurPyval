@@ -1041,6 +1041,134 @@ there and one step :math:`h \le 0.12` times the value at the end, at most
 K)` of the integral to the bound above. The factor grows
 without end as :math:`\nu \to 0`, where Theorem 10 (a) takes over from the rule.
 
+**Units inspected: next to a variance of 0, and the integral.** What follows is
+for a Weibull or an Exponential baseline with one cause, some of the units inspected
+(Theorems 15 to 18). No code rests on it yet. Let
+:math:`\mathcal{L}(u)` be a group's likelihood given its frailty at some
+:math:`\phi`, a product with a factor :math:`u H_f e^{-u H_f}` for each failure (times
+:math:`b / x_f`, left out), :math:`e^{-u H}` for each running unit and
+:math:`e^{-u H_L} - e^{-u H_R}` for each unit inspected.
+
+**Theorem 19.** *(Next to a variance of 0, units inspected.)* *For the gamma and the
+inverse Gaussian let* :math:`M` *be at least* :math:`|\mathcal{L}^{(4)}|` *on*
+:math:`u \ge 0`. *Then*
+
+.. math::
+
+    E[\mathcal{L}(u)] \le \mathcal{L}(1) + \frac{\theta}{2} \mathcal{L}''(1) +
+    \frac{\mu_3}{6} \mathcal{L}^{(3)}(1) + \frac{\mu_4}{24} M ,
+
+*with* :math:`\mu_3 = 2 \theta^2`, :math:`\mu_4 = 3 \theta^2 + 6 \theta^3` *for the
+gamma and* :math:`\mu_3 = 3 \theta^2`, :math:`\mu_4 = 3 \theta^2 + 15 \theta^3` *for
+the inverse Gaussian. For the lognormal let the derivatives be those of* :math:`w
+\mapsto \mathcal{L}(e^w)`, *at 0, and* :math:`M` *at least the size of its fourth:
+then the same holds with* :math:`\mu_3 = 0`, :math:`\mu_4 = 3 \theta^2`. *With*
+:math:`-M` *in place of* :math:`M` *the right side is a lower bound.*
+
+*Proof.* Taylor's formula at 1 (at 0 for :math:`w`) with the remainder of the fourth
+order, and the central moments of the laws: the mean is 1 (0) and the variance
+:math:`\theta`. :math:`\blacksquare`
+
+*The numbers* :math:`M`. The derivatives of a product are sums over its factors by
+Leibniz's rule, so :math:`M` is 24 times the coefficient of :math:`t^4` in the product
+of :math:`\sum_j c_j t^j / j!`, :math:`c_j` at least the size of the factor's derivative
+of order :math:`j`. In :math:`u`: :math:`c_j = H^j` for a running unit,
+:math:`H_f^j (e^{-1} + j)` for a failure, and :math:`H_R^j` for a unit inspected, whose
+derivative lies between :math:`-H_R^j` and :math:`H_L^j`, but for the sign. In
+:math:`w` a derivative turns :math:`z^k e^{-z}`, :math:`z = u H`, into :math:`(k z^k -
+z^{k+1}) e^{-z}`, and :math:`z^k e^{-z} \le (k / e)^k`: numbers that do not depend on
+:math:`\phi`, twice those of a running unit for a unit inspected with :math:`j \ge 1`,
+and 1 for :math:`j = 0`.
+
+*The slope at 0.* Given :math:`u = 1`, let :math:`\tau_i` be an exponential variable of
+mean 1 known to lie between the :math:`H_L` and the :math:`H_R` of the unit
+:math:`i` inspected. As :math:`e^{-u A} - e^{-u B} = u \int_A^B e^{-u t} dt`, the log of
+that factor has the first derivative :math:`-E[\tau_i] + 1` and the second
+:math:`\mathrm{Var}(\tau_i) - 1` at :math:`u = 1`. With :math:`m` the failures and the
+units inspected of the group, and :math:`X` the sum of the :math:`H` of its failures
+and running units,
+
+.. math::
+
+    \frac{\mathcal{L}''(1)}{\mathcal{L}(1)} = \Big( m - X - \sum_i E[\tau_i] \Big)^2
+    - m + \sum_i \mathrm{Var}(\tau_i) ,
+
+and for the lognormal :math:`m - X - \sum_i E[\tau_i]` is added. Without a unit
+inspected these are the slopes of Theorem 10 (b).
+
+*How it is used.* As :math:`\log(1 + t) \le t`, on a set :math:`B` of :math:`\phi`
+and for :math:`\theta \le \theta_1` the log-likelihood is at most :math:`\ell_0(\phi) +
+\theta F`, with :math:`F` the largest over :math:`B` of the sum over the groups of what
+Theorem 19 adds, at :math:`\theta_1` where it grows with it, divided by :math:`\theta
+\mathcal{L}(1)`; and a number :math:`q` comes from the lower bound in the same way. The
+proof of Theorem 10 (b) needs no more than these two and the concavity in
+:math:`\phi`, which is Theorem 15. For :math:`B`, take :math:`d + 1` tangent planes of
+:math:`\ell_0` whose slopes have 0 inside their simplex, and the points where all of
+them are at least a level :math:`\lambda`: a simplex, whose corners are known, and
+outside it :math:`\ell_0 < \lambda`. So with :math:`\lambda \le \ell_0(\phi_0) -
+\theta_1 \max(F + q, 0)` the condition of Theorem 10 (b) holds on the edge of every
+larger simplex of the kind.
+
+**Lemma 5.** *(The integral, units inspected.)* *Let* :math:`f(w) = \mathcal{L}(e^w)
+e^{\nu (w - e^w)}` *for the gamma, or* :math:`\mathcal{L}(e^w) e^{-\nu w^2 / 2}` *for the
+lognormal, let* :math:`w_0` *be its highest point, and put*
+
+.. math::
+
+    K = m + \nu \quad \text{(gamma)}, \qquad K = m + \nu + \nu \max(-w_0, 0) +
+    \sqrt \nu \quad \text{(lognormal)}, \qquad h \le \min(0.33 / \sqrt K, 0.12) .
+
+*The trapezoid rule with the step* :math:`h` *over the whole line is off by less than*
+:math:`3 e^{-45}` *of the integral. Cut off on each side where* :math:`f` *has fallen
+to* :math:`e^{-45}` *of its highest value or less, at the distance* :math:`T`, *it
+loses at most* :math:`1.01 \, e^{-45} (1 + 45 h / T)` *of the integral on each.*
+
+*Proof.* Let :math:`0 < d \le 1`, :math:`z = e^{w \pm i d}`, :math:`u = |z|` and
+:math:`\delta = -\log \cos d`. For a unit inspected
+
+.. math::
+
+    \left| e^{-z A} - e^{-z B} \right| = \Big| z \int_A^B e^{-z t} dt \Big|
+    \le u \int_A^B e^{-u t \cos d} dt = \frac{e^{-u A \cos d} - e^{-u B \cos d}}
+    {\cos d} ,
+
+and for a failure :math:`|z e^{-z H}| = (\cos d)^{-1} (u \cos d) e^{-u H \cos d}`. So
+:math:`|\mathcal{L}(z)| \le (\cos d)^{-m} \mathcal{L}(e^{w - \delta})`. Put
+:math:`w = x + \delta` in the integral of :math:`|f(w \pm i d)|`.
+
+- *Gamma.* The size of :math:`e^{\nu (w \pm i d - z)}` is :math:`e^{\nu (w - e^w \cos
+  d)} = e^{\nu \delta} e^{\nu (x - e^x)}`. So the integral is at most :math:`(\cos
+  d)^{-(m + \nu)}` times :math:`I`, that of :math:`f`.
+- *Lognormal.* The size of the density is :math:`e^{\nu d^2 / 2 - \nu (x +
+  \delta)^2 / 2}`, so the integral is at most :math:`(\cos d)^{-m} e^{\nu d^2 / 2 - \nu
+  \delta^2 / 2} E[e^{-\nu \delta x}] \, I`, the mean under :math:`f / I`. As
+  :math:`-(\log f)'' \ge \nu`, the variance of :math:`x` is at most :math:`1 / \nu`
+  under that law and under it times any :math:`e^{s x}` (Brascamp and Lieb), so
+  :math:`E[e^{-\nu \delta (x - E x)}] \le e^{\nu \delta^2 / 2}`. And
+  :math:`E[x] \ge w_0 - \nu^{-1/2}`, as in the proof of Lemma 4. What is left is at
+  most :math:`(\cos d)^{-m} \exp(\nu d^2 / 2 + \nu \delta (\max(-w_0, 0) +
+  \nu^{-1/2}))`.
+
+As :math:`\delta \le 0.62 \, d^2`, both are at most :math:`\exp(0.62 \, d^2 K)`.
+The error is at most :math:`2 / (e^{2 \pi d / h} - 1)` times this and :math:`I`
+(Trefethen and Weideman). If :math:`\sqrt K \ge 6` take :math:`d = 6 / \sqrt K`: the
+exponents leave :math:`114 - 0.62 \cdot 36 > 45`. If not, :math:`d = 1`:
+:math:`\max(19 \sqrt K, 52.3) - 0.62 K \ge 45` for :math:`\sqrt K \le 6`.
+
+*The ends.* :math:`\log f` is concave (proof of Theorem 15). Let it have fallen by
+:math:`\Delta \ge 45` at the distance :math:`T`. Up to there :math:`f` is at least
+:math:`f(w_0) e^{-\Delta t / T}`, so :math:`I \ge f(w_0) (1 - e^{-\Delta}) T /
+\Delta`. Past it :math:`f` is at most :math:`f(w_0) e^{-\Delta t / T}`, whose integral
+is :math:`f(w_0) e^{-\Delta} T / \Delta`; the sum has at most one step times
+:math:`f(w_0) e^{-\Delta}` more. Divide, and note that :math:`\Delta e^{-\Delta}` falls.
+:math:`\blacksquare`
+
+The slopes in :math:`\phi` are integrals of the same kind: a factor
+:math:`e^{-u A} - e^{-u B}` becomes :math:`u A e^{-u A}` or :math:`u B e^{-u B}`, a
+running unit's :math:`e^{-u H}` becomes :math:`u H e^{-u H}`, and a failure's a power of
+:math:`u` more. Each adds at most 1 to :math:`m`, and is log-concave. The inverse
+Gaussian's integral with units inspected is *not covered* by this lemma.
+
 **The Cox fit with a gamma frailty.** It has as many parameters as failure times,
 and with Efron's ties it is not a likelihood of the form above. ``CoxFrailty``
 maximises the *integrated* likelihood of Therneau, Grambsch and Pankratz (2003),
@@ -1253,8 +1381,9 @@ What is not proven here
 - *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
   so at each variance a climb has one height to reach, and a ceiling over all
   variances can be had. Theorems 16 to 18 say on which data there is a best answer;
-  with a gathering direction it is not known. A bound next to a variance of 0, and
-  the integrals' error, are not written out, and nothing is claimed of a fit.
+  with a gathering direction it is not known. Theorem 19 is what a bound next to a
+  variance of 0 needs, and Lemma 5 bounds the integrals' error for the gamma and the
+  lognormal. No code rests on them yet, and nothing is claimed of a fit.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
   exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
 - *How many peaks* there can be over the variance, but for the Exponential of
