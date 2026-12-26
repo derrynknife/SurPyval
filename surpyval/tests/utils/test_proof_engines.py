@@ -34,7 +34,10 @@ def test_a_function_that_rises_for_ever_has_no_ceiling(d, off):
     the other: concave, with no top. Its slopes are as close to those of a
     parabola with one as they can be. With the error that is allowed for in
     each (a quarter of the points' distance, 1e-5, over ``d``), put where it
-    hides the most, they are closer still."""
+    hides the most, they are closer still.
+
+    The fault: ``SLOPES_AGREE`` nearer to 1, not divided by the number of
+    parameters, or asked of the mean of the points and not of the worst."""
     w = -_corners(d)[0]
 
     def slope(t):
@@ -50,12 +53,16 @@ def test_a_function_that_rises_for_ever_has_no_ceiling(d, off):
 def test_the_ceiling_at_the_top_of_a_parabola(d):
     """At its top the points are 1e-4 away and the slopes as long. An error
     of a quarter of that over ``d`` in each of the two that are compared makes
-    ``1e-4 (1e-4 + 2 / 4d 1e-4)``."""
+    ``1e-4 (1e-4 + 2 / 4d 1e-4)``.
+
+    The fault: ``SLOPES_OFF`` of 0, or allowed for once, or taken off."""
     short = ceiling(lambda t: -t, np.zeros(d), np.eye(d), everywhere)
     assert short == pytest.approx(1e-8 * (1 + 0.5 / d), rel=1e-9, abs=0)
 
 
 def test_a_gap_above_the_limit_is_no_proof():
+    """The fault: a ceiling is found, and not compared with 1e-6, in
+    ``Proof.holds`` or in ``concave_state``."""
     assert Proof(np.zeros(1), 1e-6, False).holds
     assert not Proof(np.zeros(1), 1.01e-6, False).holds
     assert not Proof(np.zeros(1), None, False).holds
@@ -68,6 +75,8 @@ def test_a_gap_above_the_limit_is_no_proof():
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_a_penalty_on_some_covariates_is_a_penalty():
+    """The fault: a 0 among the penalties is read as none, and the proofs of
+    the fit without a penalty are asked."""
     Z = np.random.default_rng(1).normal(size=(6, 2))
     for penalizer in ([0.0, 5.0], [5.0, 0.0]):
         for fitter in (sp.CoxPH, sp.WeibullPH):
@@ -77,7 +86,10 @@ def test_a_penalty_on_some_covariates_is_a_penalty():
 
 @pytest.mark.parametrize("by", [1e-6, -1e-9])
 def test_parameters_changed_by_a_hair_are_changed(by):
-    """On a million units a millionth can cost more than the gap says."""
+    """On a million units a millionth can cost more than the gap says.
+
+    The fault: parameters that are close count as the same, and keep the
+    proof."""
     model = sp.Weibull.fit(X)
     assert model.maximum_check().status == "proven"
     model.params = np.array(model.params) * (1 + by)
@@ -85,8 +97,9 @@ def test_parameters_changed_by_a_hair_are_changed(by):
 
 
 def test_parts_by_two_measures_are_not_the_best_of_one():
-    """Two proofs, of a likelihood and of spacings, whose gaps cannot be
-    added."""
+    """Two proofs, of a likelihood and of spacings.
+
+    The fault: their gaps are added, and the whole is called proven."""
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     mixed = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
     other = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull, how="MPS")
