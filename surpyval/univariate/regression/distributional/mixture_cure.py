@@ -40,7 +40,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import called, canonical_name, name_here
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
@@ -55,7 +55,6 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
 from .._fit_skeleton import optimise_ph
-from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -273,12 +272,12 @@ def _check_latency(latency: Any) -> None:
             "MixtureCure takes the latency's distribution (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if name_of_ours(latency) not in LATENCIES:
+    if name_here(latency, LATENCIES) is None:
         raise ValueError(
             "Mixture-cure regression is not available with a {} latency: "
             "the time to failure of the susceptible units is one of {} "
             "(lifetimes on the positive half-line).".format(
-                shown_name(latency), ", ".join(LATENCIES)
+                called(latency), ", ".join(LATENCIES)
             )
         )
 
@@ -1368,4 +1367,8 @@ def MixtureCure(
             "give incidence only."
         )
     given[INCIDENCE] = incidence
-    return MixtureCureFitter(_cured(latency.name), covariates, given)
+    return MixtureCureFitter(
+        _cured(name_here(latency, LATENCIES) or latency.name),
+        covariates,
+        given,
+    )

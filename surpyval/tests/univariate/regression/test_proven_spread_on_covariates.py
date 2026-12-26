@@ -421,8 +421,9 @@ def test_nothing_is_said_of_a_law_that_only_has_the_name():
     law = type(base.__name__, (base,), own)("LogNormal")
     x = np.array([2.0, 5, 6, 8, 3, 4, 9, 14])
     Z = np.tile([-1.0, 1.0], 4)[:, None]
-    with pytest.raises(ValueError, match=r"LogNormal \(changed\)"):
-        sp.Distributional(law).fit(x, Z=Z)
+    model = sp.Distributional(law).fit(x, Z=Z)
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
 
 
 def test_a_higher_peak_with_no_spread_is_told_and_not_taken():

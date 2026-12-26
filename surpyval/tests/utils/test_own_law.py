@@ -893,3 +893,50 @@ def test_a_process_made_of_a_changed_one_is_not_ours():
     changed = type("Changed", (PowerLaw,), {"cif": lambda self, x, *p: x})()
     assert not is_own(ChangePoint(changed))
     assert is_own(ChangePoint(_same_law(CrowAMSAA)()))
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("called", ["Weibull", "Mine"])
+def test_a_changed_law_with_covariates_is_searched_as_it_is(called):
+    # Under the name of ours it was fitted, under another refused
+    law = type(on_a_background("Weibull"))(called)
+    assert not is_own(law)
+    rng = onp.random.default_rng([2360, 1])
+    z = rng.normal(size=80)
+    x = 8 * rng.weibull(1.8, 80) * onp.exp(-0.4 * z)
+    c = (rng.random(80) < 0.2).astype(int)
+    model = sp.Distributional(law).fit(x, z[:, None], c=c)
+
+    def neg_ll(q):
+        a, b = onp.exp(q[0] + q[1] * z), onp.exp(q[2] + q[3] * z)
+        h = b / a * (x / a) ** (b - 1) + BACKGROUND
+        H = (x / a) ** b + BACKGROUND * x
+        return -onp.sum((c == 0) * onp.log(h) - H)
+
+    options = dict(maxiter=20000, maxfev=20000, xatol=1e-8, fatol=1e-10)
+    best = optimize.minimize(
+        neg_ll, [2, 0, 0.5, 0], method="Nelder-Mead", options=options
+    )
+    assert model.neg_ll() == pytest.approx(best.fun, abs=1e-6)
+    # (SurPyval's sign: a positive one on the scale is a shorter life)
+    assert model.params[2] == pytest.approx(-best.x[1], abs=1e-4)
+    assert model.maximum == "not proven" and model.maximum_exists is None
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize(
+    "build", [sp.MixtureCure, sp.PromotionTimeCure, sp.ZeroInflated]
+)
+def test_a_model_made_of_our_law_takes_no_changed_one(build):
+    ours, same = build(sp.Weibull), build(_same_law(sp.Weibull)("Life"))
+    assert repr(same) == repr(ours)
+    # One changed after it was made still has the name: the plain Weibull
+    # was fitted in its place
+    later = copy.copy(sp.Weibull)
+    later.Hf = lambda x, *p: sp.Weibull.Hf(x, *p) * 1.5
+    for law in (later, on_a_background("Weibull")):
+        with pytest.raises(ValueError, match="not available with a"):
+            build(law)
+    with pytest.raises(ValueError, match=r"a Weibull \(changed\)"):
+        build(later)
+    assert repr(build(sp.Galton)).startswith("Galton")
