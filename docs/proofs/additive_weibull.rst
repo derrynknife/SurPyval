@@ -450,7 +450,7 @@ For the last claim take one failure for :math:`J`, :math:`B = B_f`, and for :mat
 
     G_i \ge - \Delta_i c_i = v \left[ \frac{x_i^s - e_i^s}{s} - \Delta_i x_i^{s - 1} \right] .
 
-(i) *For a unit with* :math:`e_i = 0` it is :math:`v x_i^s (1 - s) / s`. So :math:`\ell \le C + n_f \log v - v / (C s)` for :math:`s \le 1/2`, which is at most :math:`C + n_f \log s`. That is (a).
+(i) *For a unit with* :math:`e_i = 0` it is :math:`v x_i^s (1 - s) / s`. Half of it is left if the unit is a failure of which (b) used the other half. So :math:`\ell \le C + n_f \log v - v / (C s)` for :math:`s \le 1/2`, which is at most :math:`C + n_f \log s`. That is (a).
 
 (ii) *For* :math:`e_i > 0` it tends to :math:`v [\log(x_i / e_i) - 1 + e_i / x_i]`, evenly for bounded :math:`v`, and the bracket is above 0. So :math:`\ell \le C + n_f \log v - v / C` for small :math:`s`, and :math:`\ell_0` has the same bound. Take members with :math:`s \to 0` along which :math:`\ell` tends to its
 upper limit :math:`L`. If :math:`L > - \infty`, :math:`v` stays between two numbers above 0. The part of :math:`\beta` that the data see is bounded: :math:`\beta' Z_i \ge - C`, and if :math:`\beta' Z_i \to \infty` for some unit its part of :math:`\ell` goes to :math:`- \infty`, with the others bounded above. So on a part of the
@@ -468,7 +468,7 @@ same :math:`v` and :math:`\beta`), and :math:`\ell` tends to :math:`\ell_0` at e
 (c) *If every unit entered late, a Weibull baseline has one if and only if some member has* :math:`\ell \ge \ell^*`.
 
 *Proof.* Take members along which :math:`\ell` tends to its least upper bound :math:`\sigma`. By Theorem 12, and for the Gompertz Theorem 13, the shape is bounded above, and below for the Gompertz. If the Weibull's does not tend to 0 on a part of the sequence, the shape is in a closed interval inside the range of shapes. Let it be so. There
-:math:`h_f \le C t` for a failure in :math:`J`, :math:`\sum_B n_i' G_i \ge t / C` by (c) of Theorem 12, whose terms are above 0 at every shape, and (b) leaves the others at most :math:`C + \max(0, \log t)`. So :math:`t` stays between two numbers above 0. :math:`\beta` is bounded as in Theorem 5: :math:`\beta' Z_i \ge - C t` as
+:math:`h_f \le C t` for a failure in :math:`J`, :math:`\sum_B n_i' G_i \ge t / C` by (c) of Theorem 12, whose terms are above 0 at every shape, and (b) leaves the others at most :math:`C + \max(0, \log t)` (where the hazard falls, at most :math:`C`, as :math:`c_i \le 0` by Lemma 2). So :math:`t` stays between two numbers above 0. :math:`\beta` is bounded as in Theorem 5: :math:`\beta' Z_i \ge - C t` as
 :math:`h_i \ge 0`, and a :math:`\beta' Z_i \to \infty` costs :math:`\Delta_i \beta' Z_i`. So the sequence gathers at a point of the support, which is closed, and there :math:`\ell = \sigma`.
 
 That is (a). In (b) the shape cannot tend to 0, by Theorem 14(a). In (c), if it does, :math:`\sigma \le \ell^*`, and as :math:`\ell^*` is a limit of members :math:`\sigma = \ell^*`. If some member has :math:`\ell \ge \ell^*`, it is a highest point. If none has, :math:`\sigma = \ell^*` is not reached. :math:`\blacksquare`
@@ -488,10 +488,14 @@ last unit is balanced and the failures are balances by themselves. If one of the
 
 (a) *If no unit was seen after* :math:`A`, :math:`\ell` *has no upper limit, for a Weibull and for a Gompertz, whatever the entries are.*
 
-(b) *If units were seen after* :math:`A`, *Theorem 15 decides, with* :math:`J` *early if some failure's covariates are 0 or balanced by units seen last before* :math:`x_k`. *The entries matter only through* :math:`e_i = 0`: *it makes no difference whether some unit entered before another, or after* :math:`A`.
+(b) *If units were seen after* :math:`A`, *Theorem 15 decides, with* :math:`J` *early if some failure's covariates are 0 or balanced by units seen last before* :math:`x_k`. *Whether its (a) or (b) gives a highest point is seen from the last ages, the covariates and which* :math:`e_i` *are 0: there it makes no difference whether some unit entered before another, or after*
+:math:`A`. *Where every unit entered late and the baseline is a Weibull,* (c) *asks for* :math:`\ell^*`, *and the entries decide with the rest.*
 
-*Proof.* (a) Take :math:`\beta = 0`, :math:`H_0(A) = 1`, and let the shape go to :math:`\infty`. :math:`G_i = H_0(x_i) - H_0(e_i) \le 1` for every unit, as :math:`x_i \le A`. :math:`h_0(A)` is :math:`s / A` for the Weibull and at least :math:`a` for the Gompertz. So :math:`\ell \ge \sum_F n_i \log h_0(A) - \sum n_i \to \infty`. (b) is Theorem 15: its conditions
-name the last ages, the covariates, and :math:`e_i = 0`. :math:`\blacksquare`
+*Proof.* (a) Take :math:`\beta = 0`, :math:`H_0(A) = 1`, and let the shape go to :math:`\infty`. :math:`G_i = H_0(x_i) - H_0(e_i) \le 1` for every unit, as :math:`x_i \le A`. :math:`h_0(A)` is :math:`s / A` for the Weibull and at least :math:`a` for the Gompertz. So :math:`\ell \ge \sum_F n_i \log h_0(A) - \sum n_i \to \infty`. (b) The conditions of Theorem 15, but for
+that on :math:`\ell^*`, name the last ages, the covariates, and :math:`e_i = 0`. :math:`\blacksquare`
+
+In the example above the entry at 1/2 matters. With :math:`e` in its place :math:`D(s) = 2 (1 - e^s) / s + 2 (10^s - 1) / s`, whose slope at 0 is :math:`(\log 10)^2 - (\log e)^2`. For :math:`e = 0.01` it is below 0, so that some members are above :math:`\ell^*`, and there is
+a highest point.
 
 What is not proven here
 -----------------------
