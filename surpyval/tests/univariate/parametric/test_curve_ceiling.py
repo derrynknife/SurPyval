@@ -1,0 +1,242 @@
+"""The ceiling on the one curve of peaks (``fitters/_curve_ceiling``, #2390),
+by the theorems of ``docs/proofs/counting_peaks.rst``."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.tests.univariate.parametric.test_every_peak import THREE, _built
+from surpyval.univariate.parametric.fitters import _curve_ceiling as cc
+from surpyval.univariate.parametric.fitters import _one_curve as oc
+from surpyval.utils.enclosures import Iv, trusted
+
+mp = pytest.importorskip("mpmath")
+
+inf = np.inf
+LAWS = ["Weibull", "Gumbel", "GumbelLEV", "Gompertz"]
+
+pytestmark = pytest.mark.skipif(
+    not trusted(), reason="numpy is less exact here than a proof needs"
+)
+
+
+def _sample(name, seed):
+    """Rows of every kind in windows of every kind; a quarter of the samples
+    are failures alone, all truncated at one age."""
+    rng = np.random.default_rng([2390, 5, seed])
+    n, many = int(rng.integers(6, 40)), 160
+    if name in ("Weibull", "Gompertz"):
+        x = 10 * rng.weibull(rng.choice([0.7, 1.5, 4]), many) + 0.01
+    else:
+        x = rng.normal(size=many) * rng.choice([1, 5]) + rng.choice([0, 20])
+    low = np.quantile(x, rng.uniform(0, 0.5, many))
+    high = np.quantile(x, rng.uniform(0.5, 1, many))
+    tl = np.where(rng.random(many) < 0.5, low, -inf)
+    tr = np.where(rng.random(many) < 0.6, high, inf)
+    if seed % 4 == 0:
+        tr[:] = np.quantile(x, 0.7)
+    seen = (x > tl) & (x < tr)
+    x, tl, tr = x[seen][:n], tl[seen][:n], tr[seen][:n]
+    c = np.zeros(len(x), dtype=int)
+    if seed % 4:
+        shares = [[0.6, 0.4, 0, 0], [0.2, 0.3, 0.3, 0.2], [0, 0.5, 0.5, 0]]
+        c = rng.choice([0, 1, -1, 2], len(x), p=shares[seed % 4 - 1])
+    wide = 0.3 * np.std(x) * np.abs(rng.normal(size=len(x)))
+    left = np.maximum(x - wide, np.where(tl > -inf, tl, x - wide))
+    right = np.minimum(x + wide, tr)
+    if name in ("Weibull", "Gompertz"):
+        left = np.maximum(left, 1e-3)
+    c = np.where((c == 2) & (left >= right), 0, c)
+    x = np.where((c == 2)[:, None], np.c_[left, right], np.c_[x, x])
+    return {"x": x, "c": c, "tl": tl, "tr": tr}
+
+
+def _curve(name, data):
+    return oc.curve_of(getattr(sp, name), sp.SurpyvalData(**data))
+
+
+@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("seed", range(8))
+def test_nothing_on_a_strip_is_above_its_ceiling(name, seed):
+    curve = _curve(name, _sample(name, seed))
+    rng = np.random.default_rng([2390, 6, seed])
+    for sign in (1, -1) if name == "Gompertz" else (1,):
+        side = cc.side_of(curve, sign)
+        lo = np.exp(rng.uniform(np.log(0.02), np.log(200.0), 24))
+        hi = lo * (1.0 + np.exp(rng.uniform(np.log(1e-4), np.log(0.5), 24)))
+        top = cc.over_strips(side, lo, hi)
+        best = np.max(
+            [
+                oc.follow(curve, sign * (lo + share * (hi - lo))).value
+                for share in np.linspace(0, 1, 11)
+            ],
+            axis=0,
+        )
+        assert np.all(top >= best)
+        # and it is close where the strip is short: as the cube of its length
+        short = hi < 1.002 * lo
+        assert np.all((top - best)[short] < 1e-3 * np.sum(curve.n))
+
+
+@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("seed", range(4))
+def test_nothing_beyond_an_end_is_above_its_bound(name, seed):
+    curve = _curve(name, _sample(name, seed))
+    side = cc.side_of(curve)
+    shown = 0
+    for b in (6.0, 60.0, 900.0):
+        bounds = [(cc._above(side, b), np.geomspace(b, 300 * b, 40))]
+        if name == "Gompertz":
+            low = cc._falling(cc.side_of(curve, -1), b)
+            bounds.append((low, -np.geomspace(b, 300 * b, 40)))
+        else:
+            v = 3.0 / b
+            bounds.append((cc._below(side, v), np.geomspace(1e-7 * v, v, 40)))
+        for bound, at in bounds:
+            shown += np.isfinite(bound)
+            assert bound >= np.max(oc.follow(curve, at).value)
+    assert shown >= 3
+
+
+def test_what_a_better_k_adds_is_by_the_curvature_in_k():
+    # against 40 digits: -x^2 times the second derivative in x = k / k0
+    curve = _curve("Weibull", _sample("Weibull", 2))
+    side, b, c = cc.side_of(curve), 2.0, 0.3
+    kinds = (side.before, side.across, side.window)
+    at = [cc._known_at(one, np.array([[b]])) for one in kinds]
+    sizes = [cc._sizes(one.log + Iv(np.array([[c]]))) for one in at]
+    for far in (1e-3, 0.3, 1.0):
+        least = cc._bend_in_k(side, sizes, np.array([far]))[0]
+        with mp.workdps(40):
+            _, v1, v2 = ([mp.mpf(float(v)) for v in z.mid[0]] for z in sizes)
+
+            def value(x):
+                total = mp.mpf(0)
+                for i, n in enumerate(curve.n):
+                    part = mp.mpf(0)
+                    if side.exact[i]:
+                        part += mp.log(x)
+                    if side.across.there[i]:
+                        part += mp.log(-mp.expm1(-x * v1[i]))
+                    if side.window.there[i]:
+                        part -= mp.log(-mp.expm1(-x * v2[i]))
+                    total += float(n) * part
+                return total
+
+            for share in (-0.999, -0.5, 0.0, 0.5, 1.0):
+                bend = -mp.diff(value, mp.mpf(1 + share * far), 2)
+                assert float(bend) >= least * (1 - 1e-9) - 1e-9
+        if far == 1e-3:
+            with mp.workdps(40):
+                assert least == pytest.approx(
+                    float(-mp.diff(value, mp.mpf(1), 2)), rel=0.05
+                )
+
+
+def test_chi_between_its_two_numbers():
+    v = np.array([0.0, 1e-12, 1e-3, 0.0999, 0.1001, 1.0, 7.0, 60.0, 900.0])
+    low, high = cc._chi(v)
+    with mp.workdps(50):
+        for x, a, b in zip(v, low, high):
+            y = mp.mpf(float(x)) / 2
+            exact = 1 - (y / mp.sinh(y)) ** 2 if x else mp.mpf(0)
+            assert mp.mpf(float(a)) <= exact <= mp.mpf(float(b))
+            assert float(b - a) <= 1e-3 * float(exact) + 1e-300
+
+
+@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("seed", range(6))
+def test_a_fit_to_truncated_data_is_proven(name, seed):
+    dist, data = getattr(sp, name), _sample(name, seed)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = dist.fit(**data)
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    # (a proof that fits nothing would hold of a worse answer too)
+    curve = _curve(name, data)
+    b, _ = oc.member_at(curve, model.params)
+    assert cc.prove(curve, -model.neg_ll() - 1e-3, b).gap is None
+
+
+@pytest.mark.parametrize("args", [None, (3, 40, 2000), (7, 20, 9000)])
+def test_the_highest_of_many_peaks_is_proven_and_the_others_are_not(args):
+    data = THREE if args is None else _built(*args)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Weibull.fit(**data)
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    found = model.maximum_check()
+    assert found.status == "proven" and found.maximum_exists is True
+    assert found.theorem == "proofs/counting_peaks: Theorems 10a and 11"
+    curve = _curve("Weibull", data)
+    for peak in model.other_peaks:
+        b, log_k = oc.member_at(curve, peak.params)
+        level = float(oc.likelihood(curve, b, log_k)[0])
+        assert cc.prove(curve, level, b, most=20_000).gap is None
+
+
+def test_no_proof_where_there_is_no_best():
+    # Failures whose power law in the windows is the best of all
+    x = np.array([5.0, 6.0, 7.0, 7.5, 8.0, 8.2])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Gompertz.fit(x, tr=8.3)
+    curve = _curve("Gompertz", {"x": x, "tr": np.full(6, 8.3)})
+    if model.maximum == "no finite maximum":
+        for b in (0.1, 1.0, 10.0):
+            level = float(np.max(oc.follow(curve, [b]).value))
+            assert cc.prove(curve, level, b, most=20_000).gap is None
+
+
+def test_the_work_is_limited_and_more_is_done_on_request():
+    rng = np.random.default_rng(2390)
+    x = 10 * rng.weibull(1.5, 500)
+    x = x[x < 12][:300]
+    model = sp.Weibull.fit(x, tr=12.0)
+    assert model.maximum == "not proven" and model.maximum_gap is None
+    found = model.maximum_check()
+    assert found.status == "proven" and 0 <= found.gap <= 1e-6
+    # (that there is a best one is known by other means)
+    assert found.maximum_exists is True
+    assert "Theorems 10a and 11" in found.theorem
+    curve = _curve("Weibull", {"x": x, "tr": np.full(300, 12.0)})
+    proof = cc.prove(curve, -model.neg_ll(), 2.0, most=13_000)
+    assert proof.gap is None and "work" in proof.why
+
+
+@pytest.mark.parametrize("w", [0.25, 8.0])
+def test_the_gap_is_in_the_units_of_the_weights(w):
+    data = _sample("Weibull", 1)
+    n = len(data["c"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Weibull.fit(**data)
+        weighted = sp.Weibull.fit(**data, w=np.full(n, w))
+    assert weighted.maximum == "verified"
+    assert weighted.maximum_gap <= 1e-6 * w
+    assert weighted.maximum_gap == pytest.approx(
+        w * model.maximum_gap, abs=2e-7 * w
+    )
+
+
+def test_nothing_is_proven_where_numpy_is_off(monkeypatch):
+    monkeypatch.setattr(cc, "trusted", lambda: False)
+    model = sp.Weibull.fit([1.0, 2, 3, 4, 6], tr=30)
+    assert model.maximum == "not proven"
+
+
+@pytest.mark.parametrize("name", [*LAWS, "Normal", "LogNormal"])
+def test_a_member_there_and_back(name):
+    curve = _curve(
+        name,
+        (
+            _sample(name, 1)
+            if name in LAWS
+            else {"x": [1.0, 2, 3, 5], "tr": np.full(4, 9.0)}
+        ),
+    )
+    for b, second in ((0.4, -1.0), (3.0, 0.7), (40.0, 2.0)):
+        back = oc.member_at(curve, oc.params_at(curve, b, second))
+        np.testing.assert_allclose(back, (b, second), rtol=1e-9, atol=1e-9)

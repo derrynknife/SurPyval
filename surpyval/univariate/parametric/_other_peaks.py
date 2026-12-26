@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.stats import chi2
+from scipy.special import chdtri
 
 from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -89,7 +89,7 @@ def warn_of_a_near_one(model: Any) -> None:
     if not model.other_peaks or maximum_warnings_quiet():
         return
     names = model.dist.parameter_names
-    region = float(chi2.ppf(_LEVEL, len(names)))
+    region = float(chdtri(len(names), 1.0 - _LEVEL))
     near = [p for p in model.other_peaks if 2.0 * p.below < region]
     if not near:
         return
@@ -133,7 +133,7 @@ def warn_if_left_out(
     tail = alpha_ci if bound == "two-sided" else 2.0 * alpha_ci
     if not 0 < tail < 1:
         return
-    region = float(chi2.ppf(1.0 - tail, 1))
+    region = float(chdtri(1, tail))
     ends = np.asarray(bounds, dtype=float)
     pair = bound == "two-sided"
     ends = ends.reshape(-1, 2 if pair else 1)

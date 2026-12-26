@@ -207,7 +207,7 @@ def _slopes(log_v: Array) -> "tuple[Array, Array]":
     return one, np.where(v < 1e-5, -0.5 * v, one * (1.0 - v - one))
 
 
-def likelihood(curve: Curve, b: Array, log_k: Array) -> Array:
+def likelihood(curve: Curve, b: npt.ArrayLike, log_k: npt.ArrayLike) -> Array:
     """The log-likelihood at each ``b`` and ``k``: with a ``k`` of 0 its
     limit there."""
     b, c = np.broadcast_arrays(np.atleast_1d(b), np.atleast_1d(log_k))
@@ -478,7 +478,7 @@ def _grid(curve: Curve) -> Array:
 
 def _humps(value: Array, known: Array) -> "list[int]":
     """Where ``value`` is above both its neighbours, a dip that is no more
-    than rounding left out, and there is a best ``k``."""
+    than rounding left out, and there is a best ``k`` there or next to it."""
     size = _LEVEL * np.maximum(1.0, np.abs(np.nan_to_num(value, neginf=0.0)))
     found: "list[int]" = []
     for i in range(1, len(value) - 1):
@@ -492,7 +492,8 @@ def _humps(value: Array, known: Array) -> "list[int]":
                     found[-1] = i
                 continue
         found.append(i)
-    return [i for i in found if known[i]]
+    # (its top can be over a neighbour that has one)
+    return [i for i in found if np.any(known[i - 1 : i + 2])]
 
 
 def params_at(curve: Curve, b: float, log_k: float) -> Array:
@@ -512,6 +513,23 @@ def params_at(curve: Curve, b: float, log_k: float) -> Array:
     return np.array([place, 1.0 / slope])
 
 
+def member_at(curve: Curve, params: npt.ArrayLike) -> "tuple[float, float]":
+    """``b`` and the log of ``k`` of the member with the family's own
+    ``params``: :func:`params_at` the other way."""
+    first, second = (float(v) for v in np.asarray(params, dtype=float))
+    if curve.family == "Gompertz_":
+        level = np.log(second) + np.log(curve.wide) + first * curve.middle
+        return first * curve.wide, float(level)
+    if curve.family == "Weibull_":
+        place, b = float(np.log(first)), second * curve.wide
+    else:
+        place, b = first, curve.wide / second
+    away = (place - curve.middle) / curve.wide
+    if curve.family in _NORMAL:
+        return b, float(b * away)
+    return b, float(np.log(b) - b * (-away if curve.turned else away))
+
+
 def every_peak(curve: Curve) -> "list[Top]":
     """The peaks that are found, the highest first. One alone is given as the
     grid has it, near its top: a search from there, or the one that a fit has
@@ -524,7 +542,7 @@ def every_peak(curve: Curve) -> "list[Top]":
     if not at:
         return []
     tops, log_k, value = b[at], along.log_k[at], along.value[at]
-    if len(at) > 1 or not (known[at[0] - 1] and known[at[0] + 1]):
+    if len(at) > 1 or not np.all(known[at[0] - 1 : at[0] + 2]):
         low, high = b[[i - 1 for i in at]], b[[i + 1 for i in at]]
         each, part = np.arange(len(at)), np.linspace(0.0, 1.0, _ACROSS)
         for _ in range(_ROUNDS):

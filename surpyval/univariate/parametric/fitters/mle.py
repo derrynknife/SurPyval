@@ -21,6 +21,9 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     search_floor,
 )
+from surpyval.univariate.parametric.fitters._curve_ceiling import (
+    ceiling_above,
+)
 from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
@@ -2414,6 +2417,42 @@ def _over_an_entry(
     return start if limit is None or higher(value, limit) else None
 
 
+#: The most work, in strips times rows, that a fit does for the proof that its
+#: answer is the best (``_curve_ceiling``): about a fifth of a second. More is
+#: for ``maximum_check()``.
+_WORK_AT_FIT = 8_000
+
+
+def _ceiling_on_the_curve(
+    model: "Parametric", search: _Search
+) -> float | None:
+    """:func:`_family_ceiling` for a family whose peaks are those of one curve
+    (``_one_curve``), on truncated data, at the highest of those found."""
+    x = np.asarray(search.res.x, dtype=float)
+    neg_ll = float(search.res.fun)
+    if (
+        estimates_only_active()
+        or not _is_plain(model)
+        or search.runaway
+        or not np.all(np.isfinite(x))
+        or not np.isfinite(neg_ll)
+    ):
+        return None
+    peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
+    if not peaks or higher(-peaks[0].log_likelihood, neg_ll):
+        return None
+    info = model.fitting_info
+    params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
+    # (a maximum far short of the checks can still be shown, and one that has
+    # passed them be a lower peak)
+    proof = ceiling_above(
+        model.dist, model.surv_data, params, neg_ll, _WORK_AT_FIT
+    )
+    if proof.gap is None or proof.gap > PROVEN_WITHIN:
+        return None
+    return proof.gap
+
+
 def _higher_on_the_curve(
     model: "Parametric",
     search: _Search,
@@ -2504,6 +2543,8 @@ def mle(model: "Parametric") -> Any:
         if not proven and not on_an_end:
             search = _to_the_top(model, fun, (jac, hess_kept), args, search)
             ceiling = _family_ceiling(model, search)
+            if ceiling is None:
+                ceiling = _ceiling_on_the_curve(model, search)
             if ceiling is not None:
                 res = OptimizeResult(search.res)
                 res.success = True
@@ -2577,7 +2618,8 @@ def mle(model: "Parametric") -> Any:
             else _over_an_entry(model, search, fun, args, u_full, neg_ll_val)
         )
         # (a family whose peaks can all be found)
-        results["_peaks"] = []
+        # (looked for already where the proof is of the highest of them)
+        results["_peaks"] = (_ONE_FIT.get() or {}).get("peaks", [])
         if not proven and _is_plain(model):
             peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
             results["_peaks"] = peaks

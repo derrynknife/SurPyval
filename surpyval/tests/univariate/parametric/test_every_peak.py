@@ -4,12 +4,13 @@ the first (``fitters/_one_curve``, ``Parametric.other_peaks``, #2390)."""
 import json
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import _one_curve as oc
+
+mp = pytest.importorskip("mpmath")
 
 inf = np.inf
 
@@ -256,6 +257,20 @@ def test_no_best_value_is_no_peak():
     assert edge.any() and np.isfinite(along.value[edge]).all()
     for top in oc.every_peak(curve):
         assert np.all(np.isfinite(top.params))
+
+
+def test_a_peak_right_beside_the_shapes_without_a_best_scale():
+    # The highest point of the grid is over there, the top is not
+    data = {"x": [3.5, 4.1, 5.0, 5.6, 6.4, 7.7, 7.9], "tr": np.full(7, 8.0)}
+    curve = oc.curve_of(sp.Gumbel, sp.SurpyvalData(**data))
+    b = np.logspace(-1, 1.5, 400)
+    along = oc.follow(curve, b)
+    best = int(
+        np.argmax(np.where(np.isfinite(along.log_k), along.value, -inf))
+    )
+    inside = np.isfinite(along.log_k[best - 1 : best + 2]).all()
+    found = oc.every_peak(curve)
+    assert bool(found) == bool(inside)
 
 
 def test_lr_bounds_that_leave_a_piece_out():
