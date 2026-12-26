@@ -276,7 +276,10 @@ def in_age_units(
     of which ``dist``'s are the first.
 
     With a floor of 1 a frailty fit to ages of 10,000, whose shape is near
-    1e-5, stopped where it began (#2373).
+    1e-5, stopped where it began (#2373). Where all but a tenth of the ages
+    are above three quarters of the greatest, ``floor`` is returned as it
+    is: among ages from 300 to 315 a shape of 0.3 is ordinary, and a search
+    in units of 1 / 315 could run off (#2374).
 
     Examples
     --------
@@ -296,11 +299,14 @@ def in_age_units(
         and roles[i] == "rate"
         and tuple(dist.bounds[i]) == (None, None)
     ]
-    if not rates:
-        return floor
     ages = np.asarray(x, dtype=float).ravel()
-    ages = np.r_[0.0, ages[np.isfinite(ages)]]
-    return floor * coefficient_floor(len(floor), rates, ages)
+    # (one of 0, as those of a zero-inflated law, says nothing of the shape)
+    ages = ages[np.isfinite(ages) & (ages > 0.0)]
+    if not rates or ages.size == 0:
+        return floor
+    if np.quantile(ages, 0.1) > 0.75 * np.max(ages):
+        return floor
+    return floor * coefficient_floor(len(floor), rates, np.r_[0.0, ages])
 
 
 def coefficient_names(

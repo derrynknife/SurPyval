@@ -8,6 +8,7 @@ import surpyval as sp
 from surpyval.univariate.competing_risks import (
     ParametricCompetingRisksRegression,
 )
+from surpyval.utils.covariates import in_age_units
 
 UNITS = (100.0, 1e3, 1e4, 1e5)
 
@@ -101,3 +102,25 @@ def test_causes_found_at_inspections(unit):
     one, other = fit(1.0), fit(unit)
     assert other.maximum == one.maximum == "not proven"
     assert other.neg_ll() == pytest.approx(one.neg_ll(), abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "ages, unit",
+    [
+        # lives of 60 to 100 years in days
+        (np.linspace(60, 100, 50) * 365.25, 1 / 36525),
+        # one long after the others, one long before them
+        (np.r_[np.linspace(1, 40, 50), 900.0], 1 / 900),
+        (np.r_[5.0, np.linspace(300, 315, 49)], 1.0),
+        # far from 0, where a shape is of the size of 1 over their range
+        (np.linspace(300, 315, 50), 1.0),
+        (np.r_[0.0, 0.0, np.linspace(300, 315, 50)], 1.0),
+        (np.full(5, 7000.0), 1.0),
+        # of ordinary size
+        (np.linspace(1, 100, 50), 1.0),
+        (np.r_[np.linspace(0.1, 0.5, 5), np.inf], 2.0),
+    ],
+)
+def test_the_unit_of_the_shape(ages, unit):
+    floor = in_age_units(np.ones(3), sp.Gompertz, range(3), ages)
+    np.testing.assert_allclose(floor, [unit, 1.0, 1.0])
