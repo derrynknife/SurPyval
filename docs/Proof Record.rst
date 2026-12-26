@@ -45,19 +45,19 @@ The models of the conformance suite, by the two answers for the data that each i
      - 77
    * - Known where the fit is proven
      - 17
-     - 54
+     - 57
      - 0
-     - 71
+     - 74
    * - The data decide it
      - 0
      - 0
-     - 10
-     - 10
+     - 18
+     - 18
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 127
+     - 127
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -558,6 +558,41 @@ Parametric regression
      - On some data: where the fitted spline rises everywhere; on the hazard scale with ``df=1`` also failures and right censored rows with left truncation
      -
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``PH(Rayleigh)``, ``AFT(Rayleigh)``, ``PO(LogLogistic)``
+     - Any censoring
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``univariate/regression/_no_maximum.py``, ``univariate/parametric/fitters/concave.py``
+   * - ``PH(Gompertz)``
+     - Failures and right censored rows
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``univariate/regression/_no_maximum.py``, ``univariate/parametric/fitters/concave.py``
+   * - ``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``
+     - Any censoring
+     - Likelihood
+     - Known where the fit is proven
+     - On some data: covariates that only name groups
+     -
+     - ``univariate/regression/_grouped_ages.py``
+   * - ``WeibullPO``, ``LogNormalPO``, ``ExponentialPO``, ``NormalPO``, ``GumbelPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``
+     - Any censoring, with a failure at a known age
+     - Likelihood
+     - The data decide it: data proven to have none are refused; where the data do not say, ``model.maximum_check()`` can
+     - No: ``model.maximum_check()`` proves most fits, but for covariates far from 0 (coded 30 and 31, say)
+     - No
+     - ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
+   * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
+     - Any censoring, with a failure at a known age
+     - Likelihood
+     - The data decide it: where the data do not say, ``model.maximum_check()`` can
+     - No: ``model.maximum_check()`` proves most fits, but for covariates far from 0 (coded 30 and 31, say)
+     - No
+     - ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
      - Likelihood
@@ -692,10 +727,42 @@ Parametric regression
   - *There is none where:* There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], [1]], c=[0, 0, 0, 0, 1])``
 
+- **PH(Rayleigh), AFT(Rayleigh), PO(LogLogistic)** (Any censoring)
+
+  - *Exactly when:* No mix of a constant and the covariates (for ``PO(LogLogistic)`` of the log age too, with a factor not below 0) is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed, but one that is 0 at every row. (A unit that failed between two ages counts as running at the first and found failed by the second.) A group in which nobody failed breaks it. For ``PO(LogLogistic)`` with every unit looked at once, the chance of having failed has to rise with age once the covariates are allowed for.
+  - *Just enough:* ``sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]])``, ``sp.PO(sp.LogLogistic).fit([4, 7, 9], Z=[[0], [0], [1]])``
+  - *Just short:* ``sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]], c=[0, 1])``, ``sp.PO(sp.LogLogistic).fit([7, 4], Z=[[0], [1]])``
+
+- **PH(Gompertz)** (Failures and right censored rows)
+
+  - *Exactly when:* No mix of a constant, the age (with a factor not below 0) and the covariates is 0 at every failure and at most 0 at every unit still running, but one that is 0 at every row. One failure age in each group breaks it, and so does a group in which nobody failed.
+  - *Just enough:* ``sp.PH(sp.Gompertz).fit([4, 7, 9], Z=[[0], [0], [1]])``
+  - *Just short:* ``sp.PH(sp.Gompertz).fit([7, 4], Z=[[0], [1]])``
+
+- **NormalAFT, LogisticAFT, GumbelAFT, AFT(GumbelLEV)** (Any censoring)
+
+  - *Exactly when:* With covariates that only name groups, and a failure at a known age in each: the rows are not all explained by one age in each group, these ages all above 0 or all below it; and no group is explained by the age 0. (An age explains a group if every failure is at it, nobody ran beyond it and nobody was found failed before it.) With a covariate that is a measurement nothing is known.
+  - *Just enough:* ``sp.NormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]])``
+  - *Just short:* ``sp.NormalAFT.fit([7, 4], Z=[[0], [1]])``
+
+- **WeibullPO, LogNormalPO, ExponentialPO, NormalPO, GumbelPO, PO(Rayleigh), PO(GumbelLEV)** (Any censoring, with a failure at a known age)
+
+  - *Enough:* Two different ages, no covariate that is a mix of a constant and the others, and no way out: no function of the age that never falls, together with a mix of the covariates, is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed. (A unit that failed between two ages is both; one still running before anything failed is left out, and so is one found failed after all else.) A failure among the units with every covariate at 0, and ages of the groups that overlap, go far towards it.
+  - *There is none where:* The function of the age is a constant or 0: the covariates alone separate the units.
+  - *Just enough:* ``sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [1], [0]])``
+  - *Just short:* ``sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
+
+- **LogNormalPH, NormalPH, LogisticPH, PH(LogLogistic), PH(GumbelLEV)** (Any censoring, with a failure at a known age)
+
+  - *Enough:* What the odds models above need, and that the units which failed at the first age are not set apart by their covariates. In numbers: take the mix of the covariates that comes nearest to -1 at every later unit, never above it at a failure or a unit still running; the sum of what the failures miss it by, times 2 for a Normal or LogNormal baseline and 1 for the others, is more than the number of failures at the first age.
+  - *There is none where:* That sum is less than the number of failures at the first age: the likelihood then has no upper limit, as the baseline tightens about that age. Or the covariates alone separate the units.
+  - *Just enough:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [1], [0]])``
+  - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.LogisticPH.fit([1, 5, 6, 7, 8], Z=[[0], [1], [1.1], [1], [1.1]])``
+
 - **The other proportional hazards, accelerated failure time and proportional odds models** (Any)
 
   - *There is none where:* There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
-  - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
+  - *Just short:* ``sp.GammaPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
 
 - **The other parametric additive hazards models** (Any)
 

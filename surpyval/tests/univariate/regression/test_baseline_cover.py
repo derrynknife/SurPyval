@@ -18,10 +18,7 @@ from surpyval.univariate.regression._baseline_cover import (
     Problem,
 )
 from surpyval.univariate.regression._baseline_curves import curve_of
-from surpyval.univariate.regression._covered import (
-    check_maximum,
-    cover_proof,
-)
+from surpyval.univariate.regression._covered import cover_proof
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 LAWS = {
@@ -237,12 +234,12 @@ def test_no_search_goes_above_a_proven_fit(name):
         given = np.c_[since, x] if np.any(c == 2) else x
         m = quiet_fit(fitter, given, Z, c=c)
         assert m.maximum == "not proven"
-        found = check_maximum(m)
+        found = m.maximum_check()
         if found.gap is None:
-            assert found.reason
+            assert found.why
             continue
         proven += 1
-        assert found.exists and 0 < found.gap <= PROVEN_WITHIN
+        assert found.maximum_exists and 0 < found.gap <= PROVEN_WITHIN
         y = np.log(x) if log else x
         kind = np.choose(c + 1, [FAILED, EXACT, RUNNING, BETWEEN])
         first = np.log(since) if log else since
@@ -288,17 +285,17 @@ def test_with_parameters_held(name, fixed):
     rng = np.random.default_rng([20261226, 4])
     x, Z, c = _sample(rng, 1)
     m = quiet_fit(MODELS[name][0], x, Z, c=c, fixed=fixed)
-    found = check_maximum(m)
-    assert found.exists and found.gap <= PROVEN_WITHIN
+    found = m.maximum_check()
+    assert found.maximum_exists and found.gap <= PROVEN_WITHIN
 
 
 def test_centred_and_weighted():
     rng = np.random.default_rng([20261226, 5])
     x, Z, c = _sample(rng, 1)
     m = quiet_fit(surv.LogNormalPH, x, Z + 40.0, c=c, center=True)
-    assert check_maximum(m).gap <= PROVEN_WITHIN
+    assert m.maximum_check().gap <= PROVEN_WITHIN
     m = quiet_fit(surv.LogNormalPH, x, Z, c=c, w=np.full(len(x), 1e4))
-    assert 0 < check_maximum(m).gap <= 1e4 * PROVEN_WITHIN
+    assert 0 < m.maximum_check().gap <= 1e4 * PROVEN_WITHIN
 
 
 #: Failures of two groups of six, the covariate coded 30 and 31.
@@ -337,8 +334,74 @@ def test_what_is_not_covered_says_so():
     rng = np.random.default_rng([20261226, 7])
     x, Z, c = _sample(rng, 0)
     m = quiet_fit(surv.LogNormalPH, x, Z, c=c, tl=np.zeros(len(x)) + 0.5)
-    found = check_maximum(m)
-    assert found.gap is None and "truncated" in found.reason
+    found = m.maximum_check()
+    assert found.gap is None and "truncated" in found.why
     # a verified fit keeps its own proof
     m = quiet_fit(surv.WeibullPH, x, Z, c=c)
-    assert check_maximum(m).gap == m.maximum_gap
+    assert m.maximum_check().gap == m.maximum_gap
+
+
+#: The first failure has the covariate at 0 and every later one at about 1.
+APART = [1.0, 5.0, 6.0, 7.0, 8.0], [0.0, 1.0, 1.1, 1.0, 1.1]
+
+
+@pytest.mark.parametrize("name, grows", [("LogisticPH", 1), ("NormalPH", 2)])
+def test_a_first_failure_set_apart_leaves_no_upper_limit(name, grows):
+    """The baseline tightens about it, and the coefficient keeps the later
+    units' hazard where it was."""
+    x, Z = np.array(APART[0]), np.array(APART[1])
+    m = quiet_fit(MODELS[name][0], x, Z)
+    assert m.maximum_exists is False
+    assert m.maximum_check().status == "none"
+    kind, law = np.zeros(5, dtype=int), MODELS[name][2]
+    values = [
+        log_likelihood(
+            "hazard", law, (-b, b), -grows * np.log(b) * Z, x, kind, np.ones(5)
+        )
+        for b in (1e2, 1e3, 1e4, 1e5)
+    ]
+    assert np.all(np.diff(values) > 1.0)
+    # one later unit with the covariate at 0 holds it down
+    m = quiet_fit(MODELS[name][0], np.r_[x, 6.5], np.r_[Z, 0.0])
+    assert m.maximum_exists is not False
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_what_the_data_say_agrees_with_the_cover(name):
+    rng = np.random.default_rng([20261226, 8, list(MODELS).index(name)])
+    said = 0
+    for _ in range(12):
+        n = int(rng.integers(5, 12))
+        Z = rng.integers(0, 2, n).astype(float)
+        x, c = rng.integers(1, 9, n).astype(float), rng.integers(0, 2, n)
+        try:
+            m = quiet_fit(MODELS[name][0], x, Z, c=c)
+        except ValueError:
+            continue
+        check = m.maximum_check()
+        if m.maximum_exists is False:
+            assert check.status == "none"
+        elif m.maximum_exists:
+            said += 1
+            assert check.status in ("proven", "exists", "beaten")
+    assert said >= 2
+
+
+def test_groups_explained_by_one_age_each():
+    """Ages of one sign, or the age 0 in one group."""
+    from surpyval.univariate.regression._grouped_ages import grouped_ages_say
+
+    def said(x, Z, c):
+        data = surv.SurpyvalData(
+            np.array(x, float), np.array(c), group_and_sort=False
+        )
+        return grouped_ages_say(data, np.array(Z, float)[:, None])
+
+    assert said([4, 4, 9], [0, 0, 1], [0, 0, 0]) is False
+    assert said([-4, -4, -9], [0, 0, 1], [0, 0, 0]) is False
+    assert said([-4, 9], [0, 1], [0, 0]) is True
+    assert said([0, 9, 7], [0, 1, 1], [0, 0, 0]) is False
+    assert said([4, 5, 9], [0, 0, 1], [0, 1, 0]) is True
+    assert said([4, 3, 9], [0, 0, 1], [0, 1, 0]) is False
+    assert said([4, 3, 9], [0, 0, 1], [0, -1, 0]) is True
+    assert said([4, 5, 9], [0, 1, 1], [0, 1, 1]) is None

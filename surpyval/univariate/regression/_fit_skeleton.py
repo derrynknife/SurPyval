@@ -99,7 +99,7 @@ from ._far_start import (
     law_of,
     without_windows,
 )
-from ._grouped_ages import grouped_coordinates
+from ._grouped_ages import grouped_coordinates, lost_quietly
 from ._likelihood import tail_is_known
 from ._no_maximum import (
     COVARIATES,
@@ -2324,6 +2324,7 @@ def prove_verdict(
     data: SurpyvalData,
     maps: "tuple[Callable, Callable]",
     free: "list[int]",
+    quiet: bool = False,
 ) -> SearchVerdict:
     """``verdict``, with its answer proven to be the maximum of the
     likelihood, over every parameter value there is, where the likelihood of
@@ -2338,9 +2339,10 @@ def prove_verdict(
     more than 1e-6 short is taken there by Newton's method, whatever the
     search said of it, and one without a proof is ``"unverified"`` where it
     passed the checks. A bootstrap's refit that passes them is left at
-    that: only its estimates are used. Where a row is so far down the lower
-    tail that its probability is not known, nothing is proven, and the
-    answer has passed no check worth the name: ``"unverified"``."""
+    that: only its estimates are used. With ``quiet`` one that passed the
+    checks stays what they say where the proof is lost. Where a row is so far
+    down the lower tail that its probability is not known, nothing is proven,
+    and the answer has passed no check worth the name: ``"unverified"``."""
     if verdict.reason == _LEVEL:
         # (one of many with the highest likelihood there is)
         return verdict
@@ -2374,7 +2376,7 @@ def prove_verdict(
         covariance,
     )
     if proven is None or not proven[0].holds:
-        if verdict.maximum not in PASSED_CHECKS:
+        if verdict.maximum not in PASSED_CHECKS or quiet:
             return verdict
         return verdict._replace(maximum="unverified", reason=UNPROVEN)
     proof, values = proven
@@ -3869,6 +3871,7 @@ def fit_log_linear(
                 data,
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
+                quiet=lost_quietly(kind, fitter.dist),
             )
         if (
             ridge

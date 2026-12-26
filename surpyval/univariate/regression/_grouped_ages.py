@@ -59,6 +59,60 @@ _WHOLE_LINE = ("Normal_", "Logistic_", "Gumbel_", "GumbelLEV_")
 _CONDITION = 1e8
 
 
+#: The regressions whose proof is no part of the checks of a fit: where
+#: rounding loses it, a fit that passes those is "not proven".
+_LOST_QUIETLY = {
+    ("Proportional Hazard", "Gompertz_"),
+    ("Proportional Hazard", "Rayleigh_"),
+    ("Proportional Odds", "LogLogistic_"),
+    ("Accelerated Failure Time", "Rayleigh_"),
+    *((ACCELERATED_FAILURE_TIME, name) for name in _WHOLE_LINE),
+}
+
+
+def lost_quietly(kind: str, dist: Any) -> bool:
+    """Whether a fit of ``kind`` with the baseline ``dist`` that passes its
+    checks and is without a proof is "not proven", and not "unverified"."""
+    return (kind, family_of(dist)) in _LOST_QUIETLY
+
+
+def grouped_ages_say(data: Any, Z: npt.NDArray) -> "bool | None":
+    """Whether there is a maximum, for a regression of this module with
+    nothing held on units watched from the start: ``None`` unless the
+    covariates ``Z`` only name groups, in each of which a unit failed at a
+    known age.
+
+    The log-likelihood is concave and goes to minus infinity where some
+    ``r`` goes to 0, by the ``log r`` of that group's failures. So there is a
+    maximum unless some direction ``(r', m')``, no ``r'`` below 0, never
+    lowers a row: ``r' x = m'`` at every failure, at most that at each unit
+    still running and at least that at each one found failed. With ``m'``
+    above 0 every group's failures are then at one age above 0, with none
+    known to have run beyond it and none known to have failed before it; with
+    ``m'`` below 0 the same with ages below 0; and with ``m' = 0`` it is so of
+    some one group, at the age 0. Along each of these the law tightens and
+    the likelihood rises without limit."""
+    groups, of = np.unique(Z, axis=0, return_inverse=True)
+    of = np.ravel(of)
+    X = np.column_stack([np.ones(len(groups)), groups])
+    if len(groups) != X.shape[1] or np.linalg.matrix_rank(X) < len(groups):
+        return None
+    signs = []
+    for g in range(len(groups)):
+        here = of == g
+        ages = np.unique(np.asarray(data.x_o, float)[here[data.mask_o]])
+        if not ages.size:
+            return None
+        low = np.r_[data.x_r[here[data.mask_r]], data.x_il[here[data.mask_i]]]
+        high = np.r_[data.x_l[here[data.mask_l]], data.x_ir[here[data.mask_i]]]
+        one = ages.size == 1
+        one = one and np.all(low <= ages[0]) and np.all(high >= ages[0])
+        signs.append(np.sign(ages[0]) if one else None)
+    if 0 in signs:
+        return False
+    return not (all(s == 1 for s in signs) or all(s == -1 for s in signs))
+
+
 def grouped_coordinates(
     kind: str,
     dist: Any,

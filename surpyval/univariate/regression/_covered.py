@@ -18,12 +18,19 @@ from surpyval.univariate.parametric.fitters.concave import (
 from surpyval.univariate.parametric.fitters.share_proof import (
     POSITION_AND_SPREAD,
 )
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.weights import as_weighted
 
 from ._baseline_cover import BETWEEN, EXACT, FAILED, RUNNING, Problem, cover
+from ._baseline_exists import data_say
 from ._baseline_scan import best_of_all
-from .kinds import PROPORTIONAL_HAZARD, PROPORTIONAL_ODDS
+from ._grouped_ages import grouped_ages_say, lost_quietly
+from .kinds import (
+    ACCELERATED_FAILURE_TIME,
+    PROPORTIONAL_HAZARD,
+    PROPORTIONAL_ODDS,
+)
 
 _Array = npt.NDArray
 
@@ -42,21 +49,6 @@ class CoverProof(NamedTuple):
     higher: "_Array | None" = None
     #: Why nothing is proven.
     why: str = ""
-
-
-class Check(NamedTuple):
-    """What :func:`check_maximum` finds of a fitted model."""
-
-    #: Whether the data have a maximum under the model: ``True`` and
-    #: ``False`` on a proof, ``None`` where it is not known.
-    exists: "bool | None"
-    #: The most that the log-likelihood can be higher than the fit's anywhere,
-    #: in the units of ``neg_ll()``; ``None`` where that is not proven.
-    gap: "float | None"
-    #: Parameters with a higher log-likelihood, where some were met.
-    higher: "_Array | None"
-    #: Why there is none, or what is missing.
-    reason: str
 
 
 class _Terms(NamedTuple):
@@ -259,58 +251,117 @@ _MISSING = {
     "cells": "the search over every baseline was given up",
     "coefficients": "the data hardly determine the coefficients, or not",
     "too many rows": "there are too many different rows",
-    "higher": "the likelihood is higher at other parameters",
 }
-_NOT_COVERED = (
-    "no proof is known for this model with these rows (truncated ones, say, "
-    "or none that failed at a known age)"
-)
+_WHY = "no baseline does better, at any coefficients"
 
 
-def check_maximum(model: Any) -> Check:
-    """Whether the data of a fitted parametric regression have a maximum, and
-    whether the fit is it, by every proof there is: that of the fit, and
-    :func:`cover_proof`, which takes about a third of the time of a fit and
+def _held(model: Any) -> "tuple[int, ...]":
+    """The parameters held, by position."""
+    k = len(model.distribution_param_map)
+    names = dict(model.distribution_param_map)
+    names.update({key: k + j for key, j in model.phi_param_map.items()})
+    return tuple(sorted(names[key] for key in model.fixed if key in names))
+
+
+def _data_of(model: Any) -> Any:
+    """The data, with the covariates from where the fit has them."""
+    center = np.asarray(model.center, dtype=float)
+    if not np.any(center != 0):
+        return model.data
+    data = copy.copy(model.data)
+    data.add_covariates(np.asarray(data.Z, dtype=float) - center)
+    return data
+
+
+def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":
+    """Whether the data of a fitted regression have a maximum under it, where
+    the data alone say (:mod:`._baseline_exists`, and
+    :func:`._grouped_ages.grouped_ages_say`), for ``model.maximum_exists``.
+
+    Examples
+    --------
+    >>> from surpyval import LogNormalPO
+    >>> from surpyval.univariate.regression._covered import baseline_exists
+    >>> x = [3.0, 5.0, 6.0, 8.0, 9.0, 12.0, 14.0, 20.0]
+    >>> baseline_exists(LogNormalPO.fit(x, [0, 1, 0, 1, 0, 1, 1, 0]))
+    True
+    """
+    kind = getattr(model, "kind", None)
+    if kind not in (*_LINKS, ACCELERATED_FAILURE_TIME) or model.fixed:
+        return None
+    data = _data_of(model)
+    if kind == ACCELERATED_FAILURE_TIME:
+        if not lost_quietly(kind, model.distribution):
+            return None
+        kinds = kinds_of_data(data, model.distribution.support)
+        if family_of(model.distribution) == "Rayleigh_" or not (
+            kinds <= ANY_CENSORING
+        ):
+            return None
+        said = grouped_ages_say(data, np.asarray(data.Z, dtype=float))
+        if said is False:
+            return False, (
+                "one age in each group explains every row, so that the "
+                "likelihood rises without limit as the law tightens there"
+            )
+        return said
+    params = np.asarray(model.params, dtype=float)
+    if not np.all(np.isfinite(params)):
+        params = np.ones(params.size)
+    terms = _terms_of(kind, model.distribution, data, params, ())
+    if terms is None:
+        return None
+    law = POSITION_AND_SPREAD[family_of(model.distribution)][0]
+    say = data_say(terms.problem, law)
+    return say.exists if say.exists else (say.exists, say.why)
+
+
+def check_maximum(model: Any) -> MaximumCheck:
+    """:func:`cover_proof` of a fitted regression, for
+    ``model.maximum_check()``: it takes about a third of the time of a fit, and
     is not part of one.
 
     Examples
     --------
     >>> from surpyval import LogNormalPH
-    >>> from surpyval.univariate.regression._covered import check_maximum
     >>> x = [3.0, 5.0, 6.0, 8.0, 9.0, 12.0, 14.0, 20.0]
     >>> model = LogNormalPH.fit(x, [0, 1, 0, 1, 0, 1, 1, 0])
     >>> model.maximum
     'not proven'
-    >>> found = check_maximum(model)
-    >>> found.exists, found.gap < 1e-6
-    (True, True)
+    >>> found = model.maximum_check()
+    >>> found.status, found.gap < 1e-6
+    ('proven', True)
     """
-    if model.maximum == "verified" and model.maximum_gap is not None:
-        return Check(True, float(model.maximum_gap), None, "")
-    data = model.data
-    center = np.asarray(model.center, dtype=float)
-    if np.any(center != 0):
-        data = copy.copy(data)
-        data.add_covariates(np.asarray(data.Z, dtype=float) - center)
-    names = {**model.distribution_param_map}
-    k = len(names)
-    names.update({key: k + j for key, j in model.phi_param_map.items()})
-    held = tuple(sorted(names[key] for key in model.fixed if key in names))
+    if getattr(model, "kind", None) not in _LINKS:
+        return MaximumCheck.not_known("no proof is known for this model")
+    data = _data_of(model)
+    said = baseline_exists(model)
+    if isinstance(said, tuple) and said[0] is False:
+        return MaximumCheck.none(said[1])
     weight = as_weighted(1.0, data.n, data.w)
     proof = cover_proof(
         model.kind,
         model.distribution,
         data,
         model.params,
-        held,
+        _held(model),
         -float(model.neg_ll()) / weight,
     )
-    answer = getattr(model.data, "_answer", None)
-    exists = True if answer is not None and answer.exists else None
     if proof is None:
-        return Check(exists, None, None, _NOT_COVERED)
+        return MaximumCheck.not_known(
+            "no proof is known for this model with these rows (truncated "
+            "ones, say, or none that failed at a known age)"
+        )
     if proof.gap is not None:
-        return Check(True, proof.gap * weight, None, "")
+        return MaximumCheck.proven(proof.gap * weight, _WHY)
     if proof.higher is not None:
-        return Check(exists, None, proof.higher, _MISSING["higher"])
-    return Check(exists, None, None, _MISSING.get(proof.why, proof.why))
+        by = float(model.neg_ll())
+        by -= float(model.model.neg_ll(data, *proof.higher)) * weight
+        if by > 0:
+            return MaximumCheck.beaten(
+                proof.higher, by, "met in a search over every baseline"
+            )
+    why = _MISSING.get(proof.why, proof.why)
+    if said is True:
+        return MaximumCheck.exists(why)
+    return MaximumCheck.not_known(why)

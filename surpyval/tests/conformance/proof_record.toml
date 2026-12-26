@@ -920,6 +920,116 @@ just_short = ["sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], 
 
 [[row]]
 section = "Parametric regression"
+models = "``PH(Rayleigh)``, ``AFT(Rayleigh)``, ``PO(LogLogistic)``"
+data = "Any censoring"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_no_maximum.py",
+    "univariate/parametric/fitters/concave.py",
+]
+examples = [
+    "sp.PH(sp.Rayleigh).fit(X, Z=Z, c=C)",
+    "sp.AFT(sp.Rayleigh).fit(X, Z=Z, c=C)",
+    "sp.PO(sp.LogLogistic).fit(X, Z=Z, c=C)",
+]
+needs = "No mix of a constant and the covariates (for ``PO(LogLogistic)`` of the log age too, with a factor not below 0) is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed, but one that is 0 at every row. (A unit that failed between two ages counts as running at the first and found failed by the second.) A group in which nobody failed breaks it. For ``PO(LogLogistic)`` with every unit looked at once, the chance of having failed has to rise with age once the covariates are allowed for."
+needs_is = "exact"
+just_enough = [
+    "sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]])",
+    "sp.PO(sp.LogLogistic).fit([4, 7, 9], Z=[[0], [0], [1]])",
+]
+just_short = [
+    "sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]], c=[0, 1])",
+    "sp.PO(sp.LogLogistic).fit([7, 4], Z=[[0], [1]])",
+]
+
+[[row]]
+section = "Parametric regression"
+models = "``PH(Gompertz)``"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_no_maximum.py",
+    "univariate/parametric/fitters/concave.py",
+]
+examples = ["sp.PH(sp.Gompertz).fit(X, Z=Z, c=C)"]
+needs = "No mix of a constant, the age (with a factor not below 0) and the covariates is 0 at every failure and at most 0 at every unit still running, but one that is 0 at every row. One failure age in each group breaks it, and so does a group in which nobody failed."
+needs_is = "exact"
+just_enough = ["sp.PH(sp.Gompertz).fit([4, 7, 9], Z=[[0], [0], [1]])"]
+just_short = ["sp.PH(sp.Gompertz).fit([7, 4], Z=[[0], [1]])"]
+
+[[row]]
+section = "Parametric regression"
+models = "``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``"
+data = "Any censoring"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "covariates that only name groups"
+where = ["univariate/regression/_grouped_ages.py"]
+cases = ["NormalAFT", "GumbelAFT", "LogisticAFT"]
+examples = [
+    "sp.NormalAFT.fit([-4, 7, 9, 3], Z=[[0], [0], [1], [1]])",
+    "sp.AFT(sp.GumbelLEV).fit([4, 7, 9, 3], Z=[[0], [0], [1], [1]], c=[0, 0, 0, -1])",
+]
+needs = "With covariates that only name groups, and a failure at a known age in each: the rows are not all explained by one age in each group, these ages all above 0 or all below it; and no group is explained by the age 0. (An age explains a group if every failure is at it, nobody ran beyond it and nobody was found failed before it.) With a covariate that is a measurement nothing is known."
+needs_is = "exact"
+just_enough = ["sp.NormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]])"]
+just_short = ["sp.NormalAFT.fit([7, 4], Z=[[0], [1]])"]
+
+[[row]]
+section = "Parametric regression"
+models = "``WeibullPO``, ``LogNormalPO``, ``ExponentialPO``, ``NormalPO``, ``GumbelPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``"
+data = "Any censoring, with a failure at a known age"
+measure = "likelihood"
+exists = "depends"
+exists_on = "data proven to have none are refused; where the data do not say, ``model.maximum_check()`` can"
+proven = "no"
+on = "``model.maximum_check()`` proves most fits, but for covariates far from 0 (coded 30 and 31, say)"
+peak = "no"
+where = [
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/_baseline_cover.py",
+    "univariate/regression/_no_maximum.py",
+]
+cases = ["WeibullPO", "LogNormalPO", "ExponentialPO", "NormalPO", "GumbelPO"]
+needs = "Two different ages, no covariate that is a mix of a constant and the others, and no way out: no function of the age that never falls, together with a mix of the covariates, is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed. (A unit that failed between two ages is both; one still running before anything failed is left out, and so is one found failed after all else.) A failure among the units with every covariate at 0, and ages of the groups that overlap, go far towards it."
+needs_is = "enough"
+none_where = "The function of the age is a constant or 0: the covariates alone separate the units."
+just_enough = ["sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [1], [0]])"]
+just_short = ["sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+
+[[row]]
+section = "Parametric regression"
+models = "``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``"
+data = "Any censoring, with a failure at a known age"
+measure = "likelihood"
+exists = "depends"
+exists_on = "where the data do not say, ``model.maximum_check()`` can"
+proven = "no"
+on = "``model.maximum_check()`` proves most fits, but for covariates far from 0 (coded 30 and 31, say)"
+peak = "no"
+where = [
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/_baseline_cover.py",
+    "univariate/regression/_no_maximum.py",
+]
+cases = ["LogNormalPH", "NormalPH", "LogisticPH"]
+needs = "What the odds models above need, and that the units which failed at the first age are not set apart by their covariates. In numbers: take the mix of the covariates that comes nearest to -1 at every later unit, never above it at a failure or a unit still running; the sum of what the failures miss it by, times 2 for a Normal or LogNormal baseline and 1 for the others, is more than the number of failures at the first age."
+needs_is = "enough"
+none_where = "That sum is less than the number of failures at the first age: the likelihood then has no upper limit, as the baseline tightens about that age. Or the covariates alone separate the units."
+just_enough = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [1], [0]])"]
+just_short = [
+    "sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
+    "sp.LogisticPH.fit([1, 5, 6, 7, 8], Z=[[0], [1], [1.1], [1], [1.1]])",
+]
+
+[[row]]
+section = "Parametric regression"
 models = "The other proportional hazards, accelerated failure time and proportional odds models"
 data = "Any"
 measure = "likelihood"
@@ -928,23 +1038,12 @@ exists_on = "data proven to have none are refused"
 proven = "no"
 where = ["univariate/regression/_no_maximum.py"]
 cases = [
-    "LogNormalPH",
     "GammaPH",
-    "NormalPH",
-    "LogisticPH",
-    "NormalAFT",
-    "GumbelAFT",
-    "LogisticAFT",
-    "WeibullPO",
-    "LogNormalPO",
-    "ExponentialPO",
     "GammaPO",
-    "NormalPO",
-    "GumbelPO",
     "PO[DiscreteWeibull]",
 ]
 none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
-just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+just_short = ["sp.GammaPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"
