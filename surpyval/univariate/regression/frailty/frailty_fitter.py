@@ -285,11 +285,11 @@ _EPS = float(np.finfo(float).eps)
 
 #: ``theta`` on the search's scale where every group's term is that of no
 #: frailty (``theta`` of 1e-26).
-_NO_FRAILTY = -60.0
+NO_FRAILTY = -60.0
 #: The variance from which the peak at, or next to, no frailty is searched.
-_BESIDE_NONE = 1e-3
+BESIDE_NONE = 1e-3
 #: And one so near it that a search that cannot go up from there ends at none.
-_NEXT_TO_NONE = 1e-8
+NEXT_TO_NONE = 1e-8
 
 #: Each group's frailty term, under the name other packages import (the
 #: Bayesian fit's group log-likelihoods, :mod:`surpyval.bayes.frailty`).
@@ -944,7 +944,7 @@ class _Search:
         near = np.asarray(res.x, dtype=float)[:-1]
 
         def held_at_0(v: npt.NDArray) -> Any:
-            return self.traced(anp.append(v, _NO_FRAILTY))
+            return self.traced(anp.append(v, NO_FRAILTY))
 
         with np.errstate(all="ignore"):
             if _gradient(held_at_0, near) is None:
@@ -954,8 +954,8 @@ class _Search:
             )
         if not none.fun < res.fun - 1e-6:
             return None
-        nat = self.to_nat(np.r_[none.x, _NO_FRAILTY], self.n_beta)
-        return np.r_[nat[:-1], _BESIDE_NONE]
+        nat = self.to_nat(np.r_[none.x, NO_FRAILTY], self.n_beta)
+        return np.r_[nat[:-1], BESIDE_NONE]
 
     def highest(self, u0: npt.NDArray) -> "tuple[Any, tuple, Ceiling]":
         """:meth:`start_from` ``u0``, and what is proven of it. The likelihood
@@ -965,7 +965,7 @@ class _Search:
         verdict, held = self.start_from(u0, say=False)
         if verdict.maximum == "unverified":
             # It may have stopped far below the fit without a frailty (#2368)
-            for theta in (_BESIDE_NONE, _NEXT_TO_NONE):
+            for theta in (BESIDE_NONE, NEXT_TO_NONE):
                 there = self.without(verdict.res)
                 if there is None:
                     break
@@ -986,7 +986,7 @@ class _Search:
         there = None
         if proof.better is not None:
             t, [(params, beta)], _ = proof.better
-            there = np.r_[params, beta, max(t, _BESIDE_NONE)]
+            there = np.r_[params, beta, max(t, BESIDE_NONE)]
         elif proof.reason in NOT_COMPARED and not held:
             there = self.without(verdict.res)
         elif held and proof.gap is None:
