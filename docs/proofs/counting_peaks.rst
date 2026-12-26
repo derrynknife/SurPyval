@@ -9,9 +9,17 @@ the landscape has a ridge, the ridge is a curve in one number, and the hills of 
 humps of the curve. A curve can be followed from end to end. So for *one* set of data the peaks can be
 counted, and the count can be proven.
 
-This page says when that is so (Theorem 1), for which families and rows (Theorem 2 and the table),
-and how a count is proven (Theorems 4 and 5), with a script that does it for one kind of data. It says
-nothing of how many peaks a family can have on all data: that is on the page on the number of peaks.
+*Is there an expression for the number of peaks?*
+
+- For failures at known ages and units still running, with late entry or without, a Weibull and a Gumbel have **one peak or none**, and
+  an inequality between two means says which. It is given after Theorem 8.
+- For data in general the number is an **integral** over the ridge (Theorem 6). It is exact, but it has the best second parameter at each value of the
+  first in it, so it is worked out by following the ridge from end to end.
+- There is **no number that holds for all data**: for every :math:`K` there are data on which a Weibull has :math:`K` peaks (Theorem 8). An example with
+  three is in Theorem 7.
+
+The page says when there is a ridge (Theorem 1), for which families and rows (Theorem 2 and the table), and how a count is proven for one set of
+data (Theorems 4 and 5), with a script that does it for failures and running units.
 
 Other pages are named here by their files in ``docs/proofs``. Not all of them are merged at the
 time of writing.
@@ -369,6 +377,215 @@ the logs of the ages, as the computer has them, are taken for the data.
 peak more or less. The count is a search of its own over the whole range of :math:`b`, and not something that is known before one. "Before any optimisation" it says how many
 peaks there are only in the sense that it does not need a fit.
 
+The count as an integral
+------------------------
+
+**Theorem 6.** *Let* :math:`[s_0, s_1]` *be a stretch of* :math:`R`, *in any smooth variable* :math:`s` *in the place of* :math:`b`, *and*
+:math:`G(s)` *the slope of* :math:`\ell^*` *there, analytic and not 0 at the two ends. The number of its different zeros between them is*
+
+.. math::
+
+    N = \frac{1}{\pi} \left\{ \left[ \arctan \frac{G'}{G} \right]_{s_0}^{s_1} + \int_{s_0}^{s_1} \frac{G'^2 - G \, G''}{G^2 + G'^2} \, ds
+    \right\} .
+
+*If all zeros are simple the number of peaks on the stretch is*
+
+.. math:: \tfrac12 \left( N + [G(s_0) > 0] - [G(s_1) > 0] \right) ,
+
+*with 1 for what is true and 0 for what is not. So it is* :math:`(N + 1) / 2` *where* :math:`G > 0` *at the left end and* :math:`G < 0` *at the right.*
+
+*Proof.* Between two zeros :math:`\arctan(G' / G)` is smooth, with the slope :math:`(G G'' - G'^2) / (G^2 + G'^2)`. At a zero :math:`z` of the order
+:math:`k`, :math:`G = \gamma (s - z)^k (1 + \ldots)`, so :math:`G' / G = k / (s - z) + O(1)`: the arc tangent goes to :math:`- \pi / 2` from the left and to
+:math:`\pi / 2` from the right. The fraction under the integral tends to :math:`1 / k` there, so it is bounded. Adding up over the pieces between the zeros, the integral of the slope is the
+difference at the two ends less :math:`\pi` for each zero. That is the formula. At a simple zero the sign of :math:`G` changes. So zeros of falling and of rising sign take turns, the
+first is a falling one if :math:`G(s_0) > 0`, and the last one if :math:`G(s_1) < 0`. Those at which :math:`G` falls are the peaks. :math:`\blacksquare`
+
+- *At a double zero* :math:`N` still counts it once, but it is no peak and no pass that a search would see: :math:`G` does not change its sign, and the second formula is wrong by a half.
+- *The ends.* For the data of Theorem 4 take :math:`[b_0, b_1]`, or each piece of it on which there is a best :math:`\theta`. Beyond the ends there is no zero. Where there is no best
+  :math:`\theta` the curve is not a part of the likelihood, and :math:`G` is not its slope. A piece that begins where :math:`c = 0` has to have :math:`G \ne 0` there.
+- *As a proof* the integral has to be known to within :math:`\pi / 2`, *with a bound of the error*. The steps of Theorem 5 are the easier way to that. The arc tangent
+  is what makes the count one expression, and not something that can be read off from the data: :math:`G` holds the best :math:`\theta` at each :math:`b`.
+- *Without the ridge.* Zeros of a pair :math:`(\ell_b, \ell_a)` in a region can be counted by an integral over its edge, but each with the sign of :math:`\ell_{aa}
+  \ell_{bb} - \ell_{ab}^2`: that gives peaks less passes (Kronecker). Picard's third function, :math:`\zeta (\ell_{aa} \ell_{bb} - \ell_{ab}^2)` with a third variable
+  :math:`\zeta`, makes all signs :math:`+`, and the integral is then over the edge of a region in three dimensions. It is in the rows alone. *Quoted, not proven here.*
+
+A Weibull with three peaks
+--------------------------
+
+**Theorem 7.** *The likelihood of a Weibull has at least three peaks on these 200 units:*
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 40 20
+
+   * - What is known
+     - In the data only because
+     - Units
+   * - failed by 5
+     - it failed by 600
+     - 2
+   * - failed by 10
+     - it failed by 30
+     - 20
+   * - failed by 10
+     - it failed by 600
+     - 4
+   * - failed by 150
+     - it failed by 600
+     - 60
+   * - failed between 5 and 250
+     - it failed by 600
+     - 12
+   * - failed between 5 and 250
+     - it was alive at 2
+     - 7
+   * - running at 5
+     - it was alive at 2
+     - 65
+   * - running at 10
+     - it was alive at 2
+     - 30
+
+*Proof.* **This proof rests on a computation.** At a given shape :math:`b` the log-likelihood is strictly concave in the rate, so it is below each of its tangents. Two rates close together with slopes of
+different signs give a ceiling over the whole line. With the ages in units of 20:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - The line at the shape 0.02
+     - below
+     - -59.16
+   * - a point at the shape 0.1289
+     - above
+     - -42.43
+   * - the line at 0.385
+     - below
+     - -46.43
+   * - a point at 0.9037
+     - above
+     - -41.74
+   * - the line at 2
+     - below
+     - -49.53
+   * - a point at 4.572
+     - above
+     - -46.56
+   * - the line at 15
+     - below
+     - -58.87
+
+(``more_examples.py``, with intervals rounded outwards.) In the strip between two lines the log-likelihood goes to :math:`- \infty` as the rate goes to 0, by the units known to have failed by 250 without
+an upper end to their window, and as it goes to infinity, by those still running; evenly in :math:`b`, which is bounded there. So it has a highest value on the closed strip. That is above both lines, so it is inside. The
+curve :math:`\ell^*` is analytic on the strip and not level, so its highest point is a peak. Theorem 1. :math:`\blacksquare`
+
+That there are *no more* than three is **not proven**: Theorem 4 has no ends for these rows.
+
+No limit
+--------
+
+**Theorem 8.** *For every* :math:`K` *there are data on which the likelihood of a Weibull has at least* :math:`K` *peaks. The same is true of the Gumbel, the GumbelLEV, the Normal and the LogNormal. For the
+Logistic and the LogLogistic there are data with* :math:`K` *strips of the half-plane that do not meet, each with a point inside that is as high as any in the closed strip, and higher than its edges. The rows are units
+found failed and units still running, some of them in windows shut at both ends, with whole counts.*
+
+*Proof.* Let :math:`y` be the log of the age for the Weibull, the LogNormal and the LogLogistic, and the age for the others. The law is :math:`\Phi(a y + b)`, :math:`a > 0`, with a density :math:`\varphi` that is continuous and above
+0. (For the Weibull :math:`a` is the shape and :math:`\Phi(b) = 1 - e^{-\theta}`.) Take :math:`c, d > 0`, :math:`q_0 = c / (c + d)`, fractions :math:`p_0 \ne q_0` in (0, 1) and
+:math:`p` strictly between the two.
+
+*The data.* (i) :math:`N` units looked at once, at :math:`y = 0`: :math:`N p_0` found failed, the others running. (ii) For :math:`j = 1, \ldots, K`, with :math:`s_j = \rho^{-j}`: :math:`n` units that are in the data only because they failed in the
+window from :math:`- c s_j` to :math:`d s_j`, also looked at once at :math:`y = 0`: :math:`n p` found failed, the others not yet.
+
+*The line* :math:`b = \beta_0`. (i) adds :math:`N k(b)`, :math:`k = p_0 \log \Phi(b) + (1 - p_0) \log(1 - \Phi(b))`, *whatever* :math:`a` *is*. It is strictly highest at the :math:`\beta_0` with :math:`\Phi(\beta_0) = p_0`, and goes to
+:math:`- \infty` as :math:`b \to \pm \infty`. At :math:`b = \beta_0` the group :math:`j` adds :math:`\Psi(a s_j)`,
+
+.. math::
+
+    \Psi(\tau) = n \left[ p \log q(\tau) + (1 - p) \log (1 - q(\tau)) \right] , \qquad q(\tau) = \frac{\Phi(\beta_0) - \Phi(\beta_0 - c
+    \tau)}{\Phi(\beta_0 + d \tau) - \Phi(\beta_0 - c \tau)} .
+
+:math:`q` is continuous on :math:`\tau > 0`. It tends to :math:`q_0` as :math:`\tau \to 0`, as the density at :math:`\beta_0` is above 0, and to :math:`p_0` as :math:`\tau \to \infty`. So :math:`q(\tau^*) = p` for some :math:`\tau^*`. There
+:math:`\Psi` has the value :math:`\Psi^*`, above both its limits :math:`\Psi_0` and :math:`\Psi_\infty` at 0 and infinity, as :math:`p \log q + (1 - p) \log(1 - q)` is strictly highest at :math:`q = p`.
+
+*Points and separating lines.* Let :math:`a_j = \tau^* \rho^j` and :math:`e_j = \rho^{j + 1/2}`, :math:`j = 0, \ldots, K` for the second. For a large :math:`\rho`, :math:`e_{j-1} < a_j < e_j`. As :math:`\rho \to \infty`, :math:`a_j s_i` tends to infinity for
+:math:`i < j`, is :math:`\tau^*` for :math:`i = j` and tends to 0 for :math:`i > j`; and :math:`e_j s_i` tends to infinity for :math:`i \le j` and to 0 for :math:`i > j`. So the sum :math:`g(a)` of the :math:`K` groups on the line
+:math:`b = \beta_0` tends
+
+- at :math:`a_j` to :math:`(j - 1) \Psi_\infty + \Psi^* + (K - j) \Psi_0`,
+- at :math:`e_j` to :math:`j \Psi_\infty + (K - j) \Psi_0`.
+
+The first is above the second at :math:`j` by :math:`\Psi^* - \Psi_\infty` and above that at :math:`j - 1` by :math:`\Psi^* - \Psi_0`. Fix a :math:`\rho` so large that :math:`g(a_j)` is above :math:`g(e_{j-1})` and :math:`g(e_j)` for every :math:`j`.
+
+*All places.* At :math:`a = e_j` the groups add to :math:`N k(b)` a function of :math:`b` that is continuous and at most 0, and :math:`g(e_j)` at :math:`\beta_0`. So as :math:`N \to \infty` the highest value over :math:`b`, less :math:`N k(\beta_0)`, tends to
+:math:`g(e_j)`: away from :math:`\beta_0`, :math:`N (k(b) - k(\beta_0))` goes to :math:`- \infty` evenly. So for a large :math:`N`, which can be chosen with :math:`N p_0` whole, the value :math:`N k(\beta_0) + g(a_j)` at :math:`(a_j, \beta_0)` is
+above everything on the two lines :math:`a = e_{j-1}` and :math:`a = e_j`.
+
+*The strips.* On the closed strip between these lines the log-likelihood is at most :math:`N k(b)`, so it goes to :math:`- \infty` as :math:`b \to \pm \infty`, evenly in :math:`a`, and it has a highest value there. It is reached inside. The strips
+of :math:`j = 1, \ldots, K` have no inner point in common. For the five families first named (H) holds for all rows by Theorem 2, at each :math:`a` there is a best value of the other parameter, as the log-likelihood goes to :math:`- \infty` both ways, and it is
+analytic. So the ridge runs through the whole strip, analytic and not level, and its highest point there is a peak (Theorem 1). :math:`\blacksquare`
+
+The two parameters of a row are all that is needed: a window around the age 1 on each of :math:`K` scales, so narrow or so wide that only one of them has a say at a given spread. It takes units found failed, units still
+running, *and* windows shut at both ends. The page ``truncated`` has the like for the Logistic with exact failures through windows (its Theorem 10).
+
+**What is known by the kinds of rows,** for the Weibull:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 62 38
+
+   * - Rows
+     - Peaks, at most
+   * - all kinds, without windows
+     - 1 (the first page)
+   * - failures at known ages and running units, with late entry
+     - 1 (``truncated``, Theorem 7)
+   * - the same with units found failed
+     - 2 or more: there are data with two (``truncated``, Theorem 9a)
+   * - failures at known ages, all truncated at one age
+     - **not known**; one at most among those with :math:`c \ge 3` (Theorem 9)
+   * - failures at known ages, windows of other kinds
+     - **not known**
+   * - units found failed and running, some in windows shut at both ends
+     - no limit (Theorem 8)
+
+For a given number of rows there is a limit (the page on the number of peaks), but no useful number is known for it. The data of Theorem 8 have :math:`2 K + 2` different rows for :math:`K` peaks.
+
+*Where the count is a plain formula.* For failures at known ages and running units, on :math:`y` the log of the age for a Weibull and the age for a Gumbel, ``truncated``, Theorem 7, gives it. Unless one time explains every
+row there is one peak if some unit was watched from the start. If all entered late, at :math:`l_i`, and were last seen at :math:`p_i`, there is
+
+.. math::
+
+    \text{one peak if} \quad \bar y > \frac{\sum n_i (p_i^2 - l_i^2)}{2 \sum n_i (p_i - l_i)} , \quad \text{and none if not,}
+
+:math:`\bar y` being the mean of the failures.
+
+One right truncation
+--------------------
+
+**Theorem 9.** *Let failures at* :math:`0 < x_i \le T`, *two of them different, all be in the data because they failed by* :math:`T`, *for a Weibull. Then* :math:`c`, *the cumulative hazard at* :math:`T`, *rises with the shape along the ridge, and
+where* :math:`c \ge 3` *the slope* :math:`g` *falls at each of its zeros. So at most one peak has* :math:`c \ge 3`, *that is a chance of at least* :math:`1 - e^{-3} = 0.95` *to fail by* :math:`T`, *and there is exactly one if* :math:`g > 0` *where*
+:math:`c = 3`.
+
+*Proof.* Put :math:`v_i = b \log(T / x_i) \ge 0`, :math:`u_i = e^{-v_i} = (x_i / T)^b`, and a bar for the mean over the failures. :math:`c = \theta T^b`, and with :math:`M = \bar u`,
+
+.. math:: \frac{\ell}{n} = \log b - \bar v + \log \frac{c}{1 - e^{-c}} - c M
+
+but for a constant. So :math:`m(-c) = M` on the ridge. :math:`M` falls strictly in :math:`b`, so :math:`c` rises. With :math:`M_1 = \overline{v e^{-v}}` and :math:`M_2 = \overline{v^2 e^{-v}}`, :math:`b \, dM / db = - M_1`, :math:`b \, dM_1 / db = M_1 - M_2` and
+:math:`b \, dc / db = M_1 / m'(c)`. So
+
+.. math::
+
+    \frac{b g}{n} = 1 - \bar v + c M_1 , \qquad \frac{b}{n} \frac{d (b g)}{db} = - \bar v + c (M_1 - M_2) + \frac{M_1^2}{m'(c)} = -1 - c M_2 +
+    \frac{M_1^2}{m'(c)} \quad \text{at } g = 0 .
+
+By the inequality of Cauchy and Schwarz :math:`M_1^2 \le M M_2`, and as :math:`- u \log u` is concave :math:`M_1 \le - M \log M`. So this is at most
+
+.. math:: -1 + (M \log M)^2 \left( \frac{1}{m'(c)} - \frac{c}{M} \right) , \qquad M = m(-c) ,
+
+a function of :math:`c` alone (the bracket is above 0, as :math:`\chi < \psi`). It is below 0 for :math:`3 \le c \le 20` *by enclosures* (``more_examples.py``). Beyond, :math:`M \le 1 / c`, and the second term is at most :math:`1.1 \, c^2 e^{-c} \log^2 c < 10^{-4}`. Two zeros of
+falling sign in a row are not possible, and :math:`g < 0` in the end (Theorem 4 (b)). :math:`\blacksquare`
+
+For :math:`c < 3` the bound is not enough, and :math:`g` can rise at a zero there. Whether two peaks are possible is **not known**.
+
 What is open
 ------------
 
@@ -376,7 +593,9 @@ What is open
   and ends :math:`b_0, b_1` are **not proven**.
 - *The Normal, the LogNormal and the Gamma.* Theorems 1 and 2 hold, and steps can be checked in the same way with Theorem 1 (c). What is missing is the like of Theorem 4 (b): a proven end on each
   side beyond which the curve has no zero.
-- Whether a Weibull can have two peaks on failures with right truncation: **not known**.
+- Whether a Weibull can have two peaks on failures with one right truncation, or on failures through any windows: **not known**.
+- A useful upper limit for a given number of rows.
+- A limited share, or a share of units that failed at 0: not looked at.
 - The Logistic and the LogLogistic with several ages of entry or shut windows. With the spread held it fails (Theorem 3); with
   the place held it is not known.
 - The Gamma with a shape below 1 held, and the Beta with one below 1 held, for rows that are not exact, in windows. For the Gamma
