@@ -58,10 +58,9 @@ form keeps the hazard positive by construction, is the safer choice.
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
@@ -178,25 +177,11 @@ _TO_A_CONSTANT = {
 }
 
 
-#: Why a Weibull's own fit to the ages can have run off, and left no start.
+#: Why a fit has no start (:meth:`AdditiveHazardsFitter._prepared`).
 _ONLY_A_LIMIT = (
     "Every unit entered late: a Weibull's likelihood can then be highest only "
     "in the limit of a shape of 0, which is no Weibull."
 )
-
-
-@contextlib.contextmanager
-def _saying_a_limit(dist: Any, t: Any) -> Iterator[None]:
-    """Add :data:`_ONLY_A_LIMIT` to the refusal of a fit that has no start,
-    where every unit entered late and the baseline is a Weibull."""
-    try:
-        yield
-    except ValueError as error:
-        late = t is not None and np.all(np.asarray(t, dtype=float)[:, 0] > 0)
-        start = "not finite at the initial" in str(error)
-        if not (start and late and family_of(dist) == "Weibull_"):
-            raise
-        raise ValueError(f"{error} {_ONLY_A_LIMIT}") from None
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -884,6 +869,44 @@ class AdditiveHazardsFitter(
         # tiny beside 1)
         return climbed(res)
 
+    def _absorbs(self, center: bool, fixed: Any) -> "Callable | None":
+        """:meth:`_rate_absorbs` where a level hazard is searched."""
+        free = self.dist.parameter_names[0] not in (fixed or {})
+        if baseline_kind(self.dist) != "Exponential" or not free:
+            return None
+        return functools.partial(self._rate_absorbs, center)
+
+    def _prepared(self, prepare: Callable, init: Any, given: tuple) -> tuple:
+        """What ``prepare`` gives a fit from ``init``. Where it refuses the
+        start of a Weibull for which every unit entered late, the search
+        starts at the highest peak over the shapes, and the refusal stays only
+        where there is none: the Weibull's own fit to the ages, where the
+        search starts, can run off to a scale of 0 when the regression has a
+        highest point. ``given`` are the ages, covariates and windows."""
+        x, Z, t = given
+        try:
+            return prepare(init=init)
+        except ValueError as error:
+            if not (
+                "not finite at the initial" in str(error)
+                and family_of(self.dist) == "Weibull_"
+                and t is not None
+                and np.all(np.asarray(t, dtype=float)[:, 0] > 0)
+            ):
+                raise
+            refusal = f"{error} {_ONLY_A_LIMIT}"
+        # (a level hazard and no coefficients: always a member)
+        level = np.zeros(2 + (np.shape(Z)[1] if np.ndim(Z) == 2 else 1))
+        level[:2] = np.nanmean(np.asarray(x, dtype=float)), 1.0
+        data, prep = prepare(init=level)
+        rows = _other_shapes.rows_from(self, data, prep[6])
+        there = None
+        if rows is not None:
+            there = _other_shapes.higher_peak(rows, level, -np.inf)
+        if there is None:
+            raise ValueError(refusal)
+        return data, (prep[3](there), *prep[1:])
+
     def _at_another_shape(
         self,
         data: SurpyvalData,
@@ -1327,27 +1350,25 @@ class AdditiveHazardsFitter(
         array([9.332, 1.851, 0.086])
         """
         t = truncation_window(x, t, tl, tr)
-        with _saying_a_limit(self.dist, t):
-            data, prep = prepare_regression_fit(
+        data, prep = self._prepared(
+            functools.partial(
+                prepare_regression_fit,
                 self,
                 x,
                 Z,
                 c,
                 n,
                 t,
-                init,
-                fixed,
-                LogLinearPhi.phi_bounds,
-                LogLinearPhi.make_param_map,
+                fixed=fixed,
+                phi_bounds=LogLinearPhi.phi_bounds,
+                phi_param_map=LogLinearPhi.make_param_map,
                 center=center,
                 w=w,
-                absorbs=(
-                    functools.partial(self._rate_absorbs, center)
-                    if baseline_kind(self.dist) == "Exponential"
-                    and self.dist.parameter_names[0] not in (fixed or {})
-                    else None
-                ),
-            )
+                absorbs=self._absorbs(center, fixed),
+            ),
+            init,
+            (x, Z, t),
+        )
         # Centred only with center=True (no ``kind``): the additive term
         # beta'Z does not reparameterise away from its origin, as the
         # baseline plus a constant leaves the baseline's family (#463).

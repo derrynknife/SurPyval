@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.regression import _fit_skeleton
 from surpyval.univariate.regression.additive_hazards import (
     _other_shapes,
     _peak,
@@ -75,6 +76,9 @@ def test_the_search_goes_on_to_the_higher_peak(seed, w, monkeypatch):
     with estimates_only():
         again = _fit(x, Z, c, tl, w=w)
     np.testing.assert_allclose(again.params, model.params, rtol=1e-9)
+    if seed == 49:
+        # (where the first search ends hangs on a start that runs off: below)
+        return
     # Without the look at the other shapes the search ends lower
     monkeypatch.setattr(_other_shapes, "rows_from", lambda *args: None)
     before = _fit(x, Z, c, tl, w=w)
@@ -287,3 +291,19 @@ def test_many_units_are_given_fewer_ranges():
         )
 
     assert _shape_ceiling.RANGES > most(10) > most(1000) >= most(10_000) > 150
+
+
+def test_a_start_that_ran_off_does_not_refuse_data_with_a_best_answer(
+    monkeypatch,
+):
+    # (the Weibull's own fit to the ages can end at a scale of 0, and does on
+    # some versions of the search)
+    x, Z, c, tl = _data(49)
+    ran_off = SimpleNamespace(params=np.array([0.0, 0.009]))
+    monkeypatch.setattr(_fit_skeleton, "baseline_start", lambda *args: ran_off)
+    model = _fit(x, Z, c, tl)
+    assert -model.neg_ll() == pytest.approx(LOWER[49][2], abs=1e-4)
+    assert model.maximum_check().status == "proven"
+    # With a parameter held nothing is known of the shapes
+    with pytest.raises(ValueError, match="not finite at the initial"):
+        _fit(x, Z, c, tl, fixed={"coef_0": -0.15})
