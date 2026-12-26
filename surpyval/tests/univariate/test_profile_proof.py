@@ -958,7 +958,7 @@ def test_a_theorem_is_named_only_for_the_data_it_covers():
 
 
 # -- what a claim is about: each hypothesis that is not met -------------------
-class _Another(type(sp.Weibull)):
+class _Another(type(sp.Weibull)):  # type: ignore[misc]
     """A life with a density of its own, by the name of Weibull: with a
     constant hazard beside the Weibull's, so not one of the theorems'."""
 

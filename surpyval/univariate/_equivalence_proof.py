@@ -1018,9 +1018,9 @@ def model_check(model: Any) -> MaximumCheck:
         value = _log_lik(
             model.dist, d, list(there[:m]), there[m], there[m + 1 :]
         )
-        by = float(value) + float(model.neg_ll())
-        if by > 0:
-            return MaximumCheck.beaten(there, by)
+        rise = float(value) + float(model.neg_ll())
+        if rise > 0:
+            return MaximumCheck.beaten(there, rise)
     return MaximumCheck.not_known(
         NO_PATH if is_own(model.dist) else OTHER_LIFE
     )

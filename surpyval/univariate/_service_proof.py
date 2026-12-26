@@ -717,8 +717,10 @@ class ByPower(Exponentially):
         # (log(1 + e^x) is at most x above 0 and falls to it from log 2)
         falls = (most_of - slope[0, : self.rows.exact]) @ self.n
         rise = np.fmin(pull[0] * slope[0], pull[0] * self.steepest)
-        size = float(max(np.max(np.abs(slope)), np.max(self.steepest)))
-        steady = bool(np.all(np.sum(rise, axis=-1) >= nodes.loose[0] * size))
+        largest = float(max(np.max(np.abs(slope)), np.max(self.steepest)))
+        steady = bool(
+            np.all(np.sum(rise, axis=-1) >= nodes.loose[0] * largest)
+        )
         if not (steady and falls <= 0):
             return none
         S, size = as_it_is(pull, y)
@@ -1187,9 +1189,9 @@ def model_check(model: Any) -> MaximumCheck:
         value = log_lik(
             model.dist, d, list(there[:size]), model.rate_shape, core
         )
-        by = float(value) + float(model.neg_ll())
-        if by > 0:
-            return MaximumCheck.beaten(there, by)
+        rise = float(value) + float(model.neg_ll())
+        if rise > 0:
+            return MaximumCheck.beaten(there, rise)
     return MaximumCheck.not_known(
         NO_PATH if is_own(model.dist) else OTHER_LIFE
     )

@@ -77,6 +77,7 @@ import numpy.typing as npt
 from scipy import special
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     not_below_rounding,
@@ -417,7 +418,7 @@ def _newton(
     try:
         step = np.linalg.solve(scaled, rhs[:, :, None])[:, :, 0] / unit
     except np.linalg.LinAlgError:
-        step = (np.linalg.pinv(scaled) @ rhs[:, :, None])[:, :, 0] / unit
+        step = (finite_pinv(scaled) @ rhs[:, :, None])[:, :, 0] / unit
     bad = ~np.all(np.isfinite(g), axis=1)
     step[bad] = np.inf
     return step, g, H
@@ -430,9 +431,7 @@ def _alone(H: _Array) -> _Array:
     try:
         taken = np.linalg.solve(rest, side[:, :, None])[:, :, 0]
     except np.linalg.LinAlgError:
-        taken = (np.linalg.pinv(np.nan_to_num(rest)) @ side[:, :, None])[
-            :, :, 0
-        ]
+        taken = (finite_pinv(np.nan_to_num(rest)) @ side[:, :, None])[:, :, 0]
     return last - np.sum(taken * side, axis=1)
 
 
