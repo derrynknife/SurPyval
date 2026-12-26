@@ -2,12 +2,18 @@
 likelihood is the theorem's: for each hypothesis a fit that breaks it, and the
 claim is not made."""
 
+import copy as copy_module
+import pickle
+
 import autograd.numpy as anp
 import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.univariate.regression.frailty import _on_request
+from surpyval.univariate.regression.frailty._variance_proof import (
+    proven_name,
+)
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.theorems import is_read
 
@@ -145,3 +151,33 @@ def test_weights_that_are_not_counts_are_not_taken(fitter):
     """The theorems count units whole, and so do the fits."""
     with pytest.raises(ValueError, match="integer"):
         fitter.fit(**ROWS, n=np.full(24, 0.5))
+
+
+def test_a_pickled_model_says_the_same():
+    """Its baseline is a copy, and mixed effects are without their engine."""
+    fits = (
+        sp.WeibullFrailty.fit(**ROWS),
+        sp.ExponentialFrailty.fit(**ROWS),
+        _causes(),
+        sp.CoxFrailty.fit(**ROWS),
+        sp.CoxMixedEffects.fit(**ROWS),
+    )
+    for model in fits:
+        copy = pickle.loads(pickle.dumps(model))
+        assert model.maximum_exists is True
+        assert copy.maximum_exists is True
+        assert copy.maximum_check() == model.maximum_check()
+    # a law of the user's own is not known by its name, or by its class
+    assert proven_name(copy_of := pickle.loads(pickle.dumps(sp.Weibull)))
+    assert copy_of is not sp.Weibull
+    assert not proven_name(OTHER)
+
+    class Mine(type(sp.Weibull)):
+        pass
+
+    assert not proven_name(Mine("Weibull"))
+    # nor is a copy with another hazard put on it
+    changed = copy_module.copy(sp.Weibull)
+    assert proven_name(changed) == "Weibull"
+    changed.hf = lambda x, *params: sp.Weibull.hf(x, *params) + (x > 6)
+    assert not proven_name(changed)
