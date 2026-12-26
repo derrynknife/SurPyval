@@ -125,10 +125,10 @@ from surpyval.univariate.regression.frailty._variance_proof import (
     watched,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
-    _BESIDE_NONE,
-    _NEXT_TO_NONE,
-    _NO_FRAILTY,
     AUTOGRAD_OPS,
+    BESIDE_NONE,
+    NEXT_TO_NONE,
+    NO_FRAILTY,
     NUMPY_OPS,
     at_zero_variance,
     grouped_rows,
@@ -2237,7 +2237,7 @@ def _on_scale(lik: Likelihood, at: npt.NDArray) -> npt.NDArray:
     with np.errstate(divide="ignore"):
         out[positive] = np.log(out[positive])
     # (a variance of 0)
-    out[-1] = max(out[-1], _NO_FRAILTY)
+    out[-1] = max(out[-1], NO_FRAILTY)
     return out
 
 
@@ -2271,7 +2271,7 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
     is not left below the fit without a frailty (#2368)."""
     found = _climb(lik, start, rows)
     if found["maximum"] == "unverified":
-        for theta in (_BESIDE_NONE, _NEXT_TO_NONE):
+        for theta in (BESIDE_NONE, NEXT_TO_NONE):
             there = _without(lik, found, rows)
             if there is None:
                 break
@@ -2295,7 +2295,7 @@ def _without(lik: Likelihood, found: dict, rows: Rows) -> "npt.NDArray | None":
     near[positive] = np.log(near[positive])
     with np.errstate(all="ignore"):
         none = optimise_ph(
-            lambda v: traced(anp.append(v, _NO_FRAILTY)),
+            lambda v: traced(anp.append(v, NO_FRAILTY)),
             near,
             quiet=True,
             floor=np.broadcast_to(_floor(lik, rows), lik.size)[:-1],
