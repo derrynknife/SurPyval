@@ -1,6 +1,7 @@
-"""Distributional fits of one covariate whose likelihood has no upper limit
-say that they are at a local maximum, and only where it is shown."""
+"""Distributional fits whose likelihood has no upper limit say so, or that they
+are at a local maximum, and only where it is shown."""
 
+import itertools
 import json
 import pickle
 import warnings
@@ -9,10 +10,12 @@ from fractions import Fraction
 import numpy as np
 import pytest
 from scipy import stats
+from scipy.optimize import linprog
 
 import surpyval as sp
 from surpyval.univariate.regression.distributional._no_ceiling import (
     _a_line_serves,
+    _planes,
     has_no_ceiling,
 )
 from surpyval.utils.no_maximum import state_of_checks
@@ -45,7 +48,10 @@ def _claimed(name, y, z, c, n, on=(True, True), tl=None):
     x = np.exp(y) if LAWS[name][1] else y
     data = sp.SurpyvalData(x, c, n, Z=z[:, None], tl=tl)
     first = "log" if name in ("Weibull", "LogLogistic") else "identity"
-    return has_no_ceiling(getattr(sp, name), (first, "log"), on, data)
+    columns = tuple(np.arange(int(acts)) for acts in on)
+    return has_no_ceiling(
+        getattr(sp, name), (first, "log"), columns, data, np.ones(1)
+    )
 
 
 def _way_up(y, z, c, w, slopes=True):
@@ -126,7 +132,9 @@ def test_it_is_claimed_where_the_likelihood_rises_without_end(name):
         way = _way_up(y, z, c, n)
         if way == "edge":
             continue
-        assert _claimed(name, y, z, c, n) == (way is not None), seed
+        told = np.unique(z[c == 0]).size > 1  # (else only that there is none)
+        want = True if way is not None else False if told else None
+        assert _claimed(name, y, z, c, n) is want, seed
         if way is not None:
             claims += 1
             steps = [_along(name, way, k, y, z, c, n) for k in (30, 50, 70)]
@@ -144,7 +152,7 @@ def test_with_the_covariate_on_the_scale_alone():
         if way == "edge":
             continue
         claim = _claimed("Normal", y, z, c, n, on=(False, True))
-        assert claim == (way is not None), seed
+        assert claim is (True if way is not None else None), seed
         if claim:
             claims += 1
             steps = [_along("Normal", way, k, y, z, c, n) for k in (30, 70)]
@@ -240,7 +248,91 @@ def test_nothing_is_said_of_other_fits():
     assert _claimed("LogNormal", level, Z, c, n, on=(False, True))
     two = sp.SurpyvalData(X, c, n, Z=np.c_[Z, Z**2])
     links = ("identity", "log")
-    assert not has_no_ceiling(sp.LogNormal, links, (True, True), two)
+    on, at = (np.arange(2), np.arange(1)), np.ones(1)
+    assert has_no_ceiling(sp.LogNormal, links, on, two, at)
+    # (with one unit still running, nothing is said of two covariates)
+    some = sp.SurpyvalData(X, np.r_[c[1:], 1], n, Z=np.c_[Z, Z**2])
+    assert has_no_ceiling(sp.LogNormal, links, on, some, at) is None
     # Entries change nothing; intervals are not known
     assert _claimed("LogNormal", np.log(X), Z, c, n, tl=X / 2)
     assert not _claimed("LogNormal", np.log(X), Z, np.r_[-1, c[1:]], n)
+
+
+def _some_planes_serve(Z, w):
+    """Whether any choice of three failures for the plane of the locations
+    leaves a way up: the log of the scale negative at no other failure, and
+    its sum over them all negative. (All there is, of failures in general
+    position.)"""
+    A = np.column_stack([np.ones(len(Z)), (Z - Z.mean(0)) / Z.std(0)])
+    for served in itertools.combinations(range(len(Z)), 3):
+        rest = np.delete(A, served, axis=0)
+        found = linprog(
+            w @ A / w.sum(),
+            A_ub=-rest,
+            b_ub=np.zeros(len(rest)),
+            bounds=[(-1, 1)] * 3,
+        )
+        if found.status == 0 and found.fun < -1e-7:
+            return True
+    return False
+
+
+def test_the_planes_show_it_only_where_it_is_so():
+    shown, some = 0, 0
+    for seed in range(60):
+        rng = np.random.default_rng([74, seed])
+        n = int(rng.integers(6, 12))
+        Z = rng.normal(size=(n, 2)).round(2)
+        w = np.ones(n)
+        w[int(rng.integers(n))] = int(10 ** rng.uniform(0, 4))
+        so = _some_planes_serve(Z, w)
+        some += so
+        # (from the slopes of a search, near a spike or not)
+        for slopes in rng.normal(size=(4, 2)):
+            if _planes(Z, Z, w, slopes):
+                shown += 1
+                assert so, seed
+    assert some >= 30 and shown >= 30
+
+
+def _two(seed):
+    rng = np.random.default_rng([81, seed, 2])
+    n = int(rng.integers(8, 25))
+    Z = rng.normal(size=(n, 2)).round(2)
+    x = (20 + 2 * Z[:, 0] + 3 * rng.normal(size=n)).round(3)
+    count = np.ones(n, dtype=int)
+    count[int(rng.integers(n))] = int(10 ** rng.uniform(0, 6))
+    return x, Z, count
+
+
+def test_fits_of_two_covariates():
+    said = {"no finite maximum": 0, "local maximum": 0, "not proven": 0}
+    for seed in range(0, 60, 5):
+        x, Z, count = _two(seed)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.Distributional(sp.Gumbel).fit(x, Z, n=count)
+        said[model.maximum] = said.get(model.maximum, 0) + 1
+        if model.maximum in ("no finite maximum", "local maximum"):
+            assert _some_planes_serve(Z, count), seed
+    assert min(said["no finite maximum"], said["not proven"]) >= 1
+
+
+@pytest.mark.parametrize(
+    "name, seed", [("Logistic", [52, 277]), ("Logistic", [61, 382])]
+)
+def test_a_search_lost_to_rounding_is_unverified(name, seed):
+    # One row of many units: the curvature at the top is lost to rounding, and
+    # the search does not arrive, but there is a maximum
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(5, 15))
+    z = rng.normal(size=n).round(2)
+    x = (20 + 2 * z + rng.normal(size=n) * 3).round(3)
+    count = np.ones(n, dtype=int)
+    count[int(rng.integers(n))] = int(10 ** rng.uniform(0, 6))
+    assert _way_up(x, z, np.zeros(n, dtype=int), count) is None
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = sp.Distributional(getattr(sp, name)).fit(
+            x, z[:, None], n=count
+        )
+    assert model.maximum == "unverified"
