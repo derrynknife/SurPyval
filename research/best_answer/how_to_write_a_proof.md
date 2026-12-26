@@ -61,6 +61,10 @@ Test each bound by itself: take a region, take members inside it, and see that n
 is above the bound. A fit that is right cannot show that a ceiling is wrong, so
 samples of whole fits say little about it.
 
+The same for each other statement that a proof leans on, above all "it only falls
+from here on": test it alone. One such line was wrong, and a test of the ceiling and that
+line together had passed.
+
 ## Is it the theorem's likelihood?
 
 A theorem speaks of one likelihood: a law, a link, a set of rows, coefficients that
