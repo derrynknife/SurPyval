@@ -70,6 +70,7 @@ from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._frailty_proof import (
     no_best_shape,
+    ordinary_peak,
     prove_shared,
 )
 from surpyval.recurrent.inference import (
@@ -122,6 +123,7 @@ from surpyval.utils.no_maximum import (
     reached,
     restored_gap,
     restored_maximum,
+    warn_local_maximum,
     warn_unverified,
 )
 from surpyval.utils.recurrent_data import notes_text
@@ -707,11 +709,17 @@ def _settled(
     best answer) come to: the parameters, whether ``theta`` is at its
     boundary 0, whether they pass the checks of a maximum, and the gap that
     is proven (``None`` for none). The proof is not made where only the
-    estimates are used."""
+    estimates are used.
+
+    A proof that finds a better point moves the fit there only where the data
+    are proven to have a maximum, or where the fit is then proven itself:
+    otherwise the likelihood may rise without end that way, and the search's
+    own answer stays."""
     (search, best), (null, res0) = full, without
     k = search.k
     null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
     ll_null = -float(res0.fun)
+    own = None
     for _ in range(3):
         std = null_nat.copy()
         ll_full = -np.inf
@@ -727,17 +735,33 @@ def _settled(
             std[k] = 0.0
             verified = _is_maximum(null, res0.x, n_obs)
         if ran_off or (verified and estimates_only_active()):
-            return std, boundary, verified, None
-        gap, better, *_ = prove(std)
+            return own or (std, boundary, verified, None)
+        told = prove(std)
+        gap, better = told.gap, told.better
+        if own is not None and gap is not None:
+            own = None
         if better is None or not better[1] > 0:
             break
+        if own is None and not told.exists:
+            own = std, boundary, verified, None
         # A better fit turned up on the way: the search goes on from there
         with np.errstate(all="ignore"):
             res = minimise(search, search.search(better[0]))
         if not res.fun < -max(ll_full, ll_null) - PROVEN_WITHIN:
             break
         best = res
-    return std, boundary, verified, gap
+    return (std, boundary, verified, gap) if own is None else own
+
+
+def warn_no_highest(why: str, what: str) -> None:
+    """Say that a frailty fit is at a peak of a likelihood that has no
+    maximum, for the reason ``why`` of the refusal of one without a peak."""
+    reason, advice = why.split("no maximum: ", 1)[-1].split(". ", 1)
+    warn_local_maximum(
+        f"{what} is at a peak, and not at the highest point: {reason}",
+        "It is the ordinary estimate, where nothing runs off",
+        advice[0].lower() + advice[1:].rstrip("."),
+    )
 
 
 def fit_shared_frailty(
@@ -838,9 +862,17 @@ def fit_shared_frailty(
     # Each coefficient searched in its covariate's own scale
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
-    ran_off = ran_off or refuse_or_flag(
-        no_best_shape(dist, layout, Zk / sd, family, _part)
+    # Without a maximum, is there an ordinary peak? It is the answer then
+    why = (
+        None
+        if ran_off
+        else no_best_shape(dist, layout, Zk / sd, family, _part)
     )
+    peak = (
+        None if why is None else ordinary_peak(dist, layout, Zk / sd, family)
+    )
+    if peak is None:
+        ran_off = ran_off or refuse_or_flag(why)
     lik_s = _Likelihood(dist, layout, Zk / sd, family)
     units = (
         np.asarray(dist._search_units(data), dtype=float)
@@ -907,6 +939,8 @@ def fit_shared_frailty(
             )
         s = np.r_[given[: k + 1], given[k + 1 :][kept] * sd]
         starts.insert(0, s)
+    if peak is not None:
+        starts = [peak[0]] if peak[1] > 0 else []
     search = _Search(lik_s, bounds, units)
     best = None
     for s in starts:
@@ -925,7 +959,7 @@ def fit_shared_frailty(
         # that follows the likelihood out would only take the start too far)
         lambda at: (
             Verdict(None, None, "an end of a nested frailty")
-            if _part
+            if _part or peak is not None
             else prove_shared(
                 dist,
                 layout,
@@ -938,6 +972,11 @@ def fit_shared_frailty(
         ),
         ran_off,
     )
+    if peak is not None and not (
+        verified and np.isclose(std[k], peak[1], rtol=0.5, atol=1e-3)
+    ):
+        # (the search did not stay at it)
+        peak, ran_off = None, refuse_or_flag(why)
     if boundary:
         warnings.warn(
             "The frailty variance theta is estimated at its boundary 0: "
@@ -969,6 +1008,10 @@ def fit_shared_frailty(
         "no finite maximum" if ran_off else reached(verified, gap is not None)
     )
     out.maximum_gap = None if ran_off else gap
+    if peak is not None:
+        out.maximum = "local maximum"
+        out._peak_only = why
+        warn_no_highest(str(why), "The shared-frailty fit")
     if not verified and not ran_off:
         warn_unverified("The shared-frailty fit")
     lik = _Likelihood(dist, layout, layout.Z, family)
@@ -1085,6 +1128,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     feature_names: list | None
     maximum: str
     maximum_gap: float | None = None
+    #: Why the likelihood of a fit at an ordinary peak has no highest point
+    _peak_only: "str | None" = None
     how: str
     #: The fitted histories as a SurpyvalData with units i
     #: (``_event_data`` keeps what the fits work on).

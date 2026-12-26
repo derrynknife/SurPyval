@@ -142,12 +142,13 @@ def test_two_types_are_not_one():
 def test_an_end_of_the_nested_model_does_not_refuse_it():
     """One failure at the end of each item's watch. With a variance for each
     item alone no point reaches the limit that the likelihood has, and the
-    shared fit is refused. That says nothing of two variances. Two failures at
-    the end of one item's watch leave no bound at one end, and so none."""
+    shared fit is a local maximum. That says nothing of two variances. Two
+    failures at the end of one item's watch leave no bound at one end, and so
+    none."""
     x, items = [10.0, 14, 30, 55], [1, 2, 3, 4]
     site = {1: 1, 2: 1, 3: 2, 4: 2}
-    with pytest.raises(NoFiniteMaximumError, match="rises to a limit"):
-        quiet(lambda: CrowAMSAA.fit(x, items, frailty="gamma"))
+    alone = quiet(lambda: CrowAMSAA.fit(x, items, frailty="gamma"))
+    assert alone.maximum == "local maximum" and alone.maximum_exists is False
     model = quiet(
         lambda: CrowAMSAA.fit(
             x, items, frailty="gamma", cluster=site, nested=True
