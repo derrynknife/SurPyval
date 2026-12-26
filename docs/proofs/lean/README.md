@@ -15,6 +15,25 @@ theorem says what it should: its statement and the definitions in it.
   window without an end, which adds a straight line (`sample_strict_rate`). If some row says something, the log-likelihood
   rises strictly up to one best rate and falls strictly from there on, or it is strictly monotone (`rate_shape`). It does not
   say which, nor anything on two shapes.
+- `SurpyvalProofs/Ridge.lean`: Theorem 1 (a) and (b) of `counting_peaks.rst`, for any function of two numbers. Where the
+  second number has at most one best value at each value of the first, the peaks are one to one with those of the curve of
+  the best values (`isPeak_iff`, `peaks_bijOn`; `isTop_iff` for tops).
+- `SurpyvalProofs/Strip.lean`: a point higher than all of two lines, and between them, gives a peak between them
+  (`Concave2.exists_peak`), for a function that is analytic and strictly concave in the second number with a highest value in it.
+- `SurpyvalProofs/Between.lean`: the same for the log-likelihood of a Weibull on any data (`exists_peak_between`).
+- `SurpyvalProofs/OneCurve.lean`, `peaks_of_curve`: **the peaks of a Weibull are those of one curve.** Take the highest
+  log-likelihood that each shape can have, over all scales. That is a curve in the shape alone. For any data that make sense and say
+  something, with any censoring and any windows, the peaks of the likelihood in scale and shape are one to one with the peaks of
+  that curve, each at its shape. So a search along the shape alone misses no peak and finds none that is not there. The curve
+  is looked at where a best scale exists. A peak of it need not be the best answer: the likelihood can be higher still towards
+  an edge, where it is not reached.
+- `SurpyvalProofs/ManyPeaks.lean`, `many_peaks`: Theorem 8 of `counting_peaks.rst` for the Weibull. For every `K` there are data,
+  whole numbers of units found failed and units still running, on which the likelihood has at least `K` peaks: `K` different
+  points, each higher than every other point near it.
+- `SurpyvalProofs/ThreePeaks.lean`, `three_peaks`: Theorem 7 of `counting_peaks.rst`. On the 200 units of its table the likelihood
+  of a Weibull has at least three peaks, with shapes between 1/20 and 2/5, between 2/5 and 2, and between 2 and 8. The numbers are
+  enclosed by interval arithmetic that Lean checks (`dyadic_interval`), so nothing rests on a program outside it. That there are
+  no more than three is not proven.
 - `SurpyvalProofs/NoWindows.lean`: a Weibull without truncation, any mix of failures, running units, units found failed and
   ranges. If a failure has a known age, or the ranges have two different ends, two tops are the same point
   (`one_top_no_windows`), and a top is higher than every other Weibull (`top_is_best_no_windows`). It does not say that there is
@@ -28,6 +47,21 @@ theorem says what it should: its statement and the definitions in it.
   starts after the age 0, exactly if no one age explains every row (`best_iff_no_windows`). If every unit was only found failed
   or still running, there is a single best answer exactly if, besides, the units found failed have the higher mean log age
   (`best_iff_only_censored`).
+- `SurpyvalProofs/RidgeConcave.lean`: Theorem 1 (a) and (b) of `ph_one_curve.rst`. As `Ridge.lean`, but the second number is any
+  number of numbers, and the function is strictly concave in them (`isPeak_iff_highCurve`, `peaks_bijOn_highCurve`).
+- `SurpyvalProofs/LogRate.lean`, `row_log_rate`: a row in a window without an end is concave in the log of its rate, and strictly
+  if it says something.
+- `SurpyvalProofs/Covariates.lean`: rows with covariates and the log-likelihood of `WeibullPH`, to compare with the package.
+- `SurpyvalProofs/OneCurvePH.lean`, `ph_peaks_of_curve`: **the peaks of a Weibull regression are those of one curve,** for any number
+  of covariates. Take the highest log-likelihood that each shape can have, over all scales and coefficients. The peaks in scale, shape
+  and coefficients are one to one with the peaks of that curve. It holds for failures, running units, units found failed and
+  ranges, with late entry or without. It does not hold for right truncation in general, and the covariates have to have full rank.
+  It does not say how many peaks there are, nor that a peak is the best answer.
+- `SurpyvalProofs/OnePeakPH.lean`: Weibull regressions with one peak at most, for any number of covariates of full rank. The data are
+  failures at known ages and units still running, with late entry (`ph_one_top_followed`), or rows of any kind without windows,
+  with a failure at a known age or enough different ends (`ph_one_top_no_windows`). A top is higher than every other
+  regression, and so is a point at which all slopes are 0 (`ph_top_is_best_followed`, `ph_flat_is_best_followed`, and the same
+  with `no_windows`). It does not say that there is one.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
