@@ -365,8 +365,9 @@ def inside_starts(
     from (a little away from a limit of the family) and as it is. ``data``
     keeps the fits."""
     out = []
-    data._contained_fits = contained_fits(kind, dist, data)
-    for one in data._contained_fits or []:
+    found = contained_fits(kind, dist, data)
+    vars(data)["_contained_fits"] = found
+    for one in found or []:
         if one.params is not None:
             near = one.params.copy()
             near[3] = max(near[3], _OFF_THE_LIMIT)
