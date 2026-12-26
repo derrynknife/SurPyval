@@ -455,3 +455,7 @@ What is not proven here
   that no climb is sure to find the highest, and Theorem 4 fails with it. There
   the first and the last of the four statements are what can be had: a condition
   on the data, and a ceiling over every parameter value for the fit in hand.
+
+How many peaks can there be? :doc:`proofs/number_of_peaks` proves that for most
+models the number is limited for data of a given size, whatever the data, and
+names a model for which three units can give infinitely many.

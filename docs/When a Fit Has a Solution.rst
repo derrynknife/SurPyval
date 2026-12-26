@@ -63,6 +63,7 @@ There can be more than one solution:
 *A lower peak* is not a solution, though a search can stop there. A fit whose
 ``maximum`` is ``"verified"`` is proven to be a solution: no parameters are more
 likely (by more than :math:`10^{-6}` in the log-likelihood).
+:doc:`proofs/number_of_peaks` says how many peaks there can be.
 
 One description for all data
 ----------------------------
