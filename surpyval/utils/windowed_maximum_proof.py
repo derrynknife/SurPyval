@@ -71,8 +71,11 @@ _MARGIN = 1e-10
 #: The least that a likelihood has to bend in each direction at a point taken
 #: for its top, as a share of what it bends in all (:func:`_top`).
 _LEAST_BEND = 1e-14
-#: The margin there is with covariates, at the least: the rounding of ``x'k``
-#: can move such a top by a few 1e-9 of its size.
+#: The most that a step from there may still promise, as a share of the value.
+#: (Of 10,000 climbs none was left with more than 2e-19.)
+_LEFT = 1e-17
+#: The margin there is with covariates, at the least: what is left, and the
+#: rounding of ``x'k``, can each move a slope by a few 1e-9 of its size.
 _BLURRED = 1e-8
 #: A rate this small beside the largest is at the corner of ``max(x'k, 0)``.
 _CORNER = 1e-7
@@ -231,11 +234,16 @@ def _top(f: Concave, k: Array) -> Array | None:
     that agree to 1e-11), its steps along it are cut to nothing and it stops,
     though ``f`` still rises that way. So the curvature has to be
     ``_LEAST_BEND`` of its trace in each direction, as much as is added: a
-    step is then half of the whole one at least, and so is what it promises,
-    and little promised is little missing. And ``|k|`` is at most
-    ``_LEAST_BEND ** -0.5`` times what the curvature makes of it, so that the
-    rounding of ``x'k`` moves the top by a few 1e-9 of its size, which
-    ``_BLURRED`` allows for: no top is so far out that the sums keep no digit.
+    step is then half of the whole one at least. (The least eigenvalue is off
+    by 3e-16 of the trace at the most, as exactly singular ones show.)
+
+    What the whole step still promises there, ``missing``, is the square of
+    the distance to the top as the curvature measures it. A slope taken at
+    this point is off by that distance times its own size in the same measure,
+    so by 3e-9 of its terms where ``missing`` is ``_LEFT``. And ``|k|`` is at
+    most ``_LEAST_BEND ** -0.5`` times what the curvature makes of it, so that
+    the rounding of ``x'k`` adds a few 1e-9: ``_BLURRED`` allows for both, and
+    no top is so far out that the sums keep no digit.
 
     (The regressions leave out a column that the others give to 1e-7, so no
     fit is known that was answered wrongly without this.)"""
@@ -244,11 +252,14 @@ def _top(f: Concave, k: Array) -> Array | None:
         # (one number: far out the terms cannot cancel, and the damping is a
         # share of the only curvature there is)
         return k_top
-    bend = -f(k_top)[2]
+    value, slope, bend = f(k_top)
     if not bend.size or not np.all(np.isfinite(bend)):
         return None
-    least = float(np.linalg.eigvalsh(bend)[0])
-    return k_top if least >= _LEAST_BEND * float(np.trace(bend)) else None
+    least = float(np.linalg.eigvalsh(-bend)[0])
+    if least < _LEAST_BEND * float(np.trace(-bend)):
+        return None
+    missing = float(slope @ np.linalg.solve(-bend, slope))
+    return k_top if missing <= _LEFT * (1.0 + abs(value)) else None
 
 
 def _log_certain(x: Array) -> Array:
