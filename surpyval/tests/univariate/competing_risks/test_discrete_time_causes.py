@@ -379,6 +379,74 @@ def test_the_derivatives_of_an_incidence(link, baseline):
         assert_allclose(value, target, rtol=1e-12)
 
 
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("baseline", BASELINES)
+def test_the_derivatives_of_an_incidence_s_last_step(link, baseline):
+    model = _fit(link, baseline)
+    fit, zs = model._curve, model._design.scaled(np.array([1.0, 0.5]))
+    path = fit.path(4.0, zs)
+    if baseline == "constant":
+        path = type(path)(np.ones(2), np.array([zs, zs]), np.array([3.0, 1.0]))
+
+    def last(b):
+        return fit.functional(path, 1, b, last=True)
+
+    value, grad, hess = last(fit.bs)
+    assert_allclose(value, model.iif(4, [1.0, 0.5], "b"), rtol=1e-12)
+    eye = 1e-5 * np.eye(model._design.size)
+    near = [(last(fit.bs + v), last(fit.bs - v)) for v in eye]
+    want = [(up[0] - down[0]) / 2e-5 for up, down in near]
+    assert_allclose(grad, want, atol=1e-9)
+    want = [(up[1] - down[1]) / 2e-5 for up, down in near]
+    assert_allclose(hess, want, atol=1e-9)
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_bounds_of_a_saturated_model_s_rate_are_a_proportion_s(link):
+    """With a free baseline, no covariates and nothing censored before the
+    last count, the chance of failing on a count from a cause is a share of
+    the units, and its bounds are those of a binomial proportion."""
+    x = np.repeat([1, 1, 2, 2, 3, 3, 3], [6, 9, 5, 4, 9, 7, 20])
+    e = np.repeat(
+        np.array(["a", "b", "a", "b", "a", "b", None]), [6, 9, 5, 4, 9, 7, 20]
+    )
+    model = DiscreteTimeCompetingRisks.fit(x, None, e, link=link)
+    N = x.size
+    for k, failed in ((1, 6), (2, 5), (3, 9)):
+        q = failed / N
+        half = stats.norm.ppf(0.975) / np.sqrt(N * q * (1 - q))
+        want = 1 / (1 + (1 - q) / q * np.exp([half, -half]))
+        assert_allclose(model.iif_cb(k, None, "a"), want, rtol=1e-10)
+
+        def over(p, failed=failed, q=q):
+            gone = failed * np.log(q / p)
+            return 2 * (gone + (N - failed) * np.log((1 - q) / (1 - p))) - CRIT
+
+        want = [
+            optimize.brentq(over, low, high, xtol=1e-15)
+            for low, high in ((1e-9, q), (q, 1 - 1e-9))
+        ]
+        got = model.iif_cb(k, None, "a", method="lr")
+        assert_allclose(got, want, rtol=1e-8)
+        # (one side of it, and the bootstrap's refits)
+        upper = model.iif_cb(k, None, "a", alpha_ci=0.025, bound="upper")
+        assert_allclose(upper, model.iif_cb(k, None, "a")[1], rtol=1e-12)
+        ask = {"n_boot": 40, "random_state": 3}
+        for method in ("bootstrap", "bca"):
+            low, high = model.iif_cb(k, None, "a", method=method, **ask)
+            assert low < q < high
+
+
+def test_a_rate_is_0_off_the_whole_counts():
+    model = _fit("cloglog", "constant")
+    z = DATA["Z"][0]
+    for method in ("wald", "lr"):
+        got = model.iif_cb([0, 2.5, np.inf, np.nan], z, "a", method=method)
+        assert_allclose(got, [[0, 0], [0, 0], [0, 0], [np.nan, np.nan]])
+    with pytest.raises(ValueError, match="event"):
+        model.iif_cb(2, z)
+
+
 def _extremes(nll, value, theta, top):
     """The least and the greatest ``value`` where ``nll <= top``, by SLSQP
     from the maximum and from other points, with no use of the model."""
@@ -435,6 +503,14 @@ def test_likelihood_ratio_bounds_are_the_regions_extremes(link, baseline):
         assert_allclose(got, want, atol=2e-5)
     want = _extremes(nll, lambda t: logit(curves(t)[1][1]), model.params, top)
     got = logit(model.cb(4, z, "b", on="hf", **ask))
+    assert_allclose(got, want, atol=2e-5)
+
+    def on_4(theta):  # (the chance of failing on it from b)
+        _, h, S = curves(theta)
+        return logit(S / (1 - h.sum()) * h[1])
+
+    want = _extremes(nll, on_4, model.params, top)
+    got = logit(model.iif_cb(4, z, "b", **ask))
     assert_allclose(got, want, atol=2e-5)
     want = _extremes(nll, lambda t: logit(curves(t)[2]), model.params, top)
     assert_allclose(logit(model.cb(4, z, on="sf", **ask)), want, atol=2e-5)

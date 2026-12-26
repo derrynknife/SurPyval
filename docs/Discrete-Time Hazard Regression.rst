@@ -365,7 +365,8 @@ of wear leaves fewer tyres to be cut. A coefficient of a cause therefore
 says how its hazard moves, and ``cif`` what comes of it. The bounds
 (``cb``, ``param_cb``) are of the same four kinds as the single-cause
 model's, on the incidence and the hazard of a cause and on the survival of
-all. ``fit_tvc`` takes covariates that change from count to count, with the
+all, and ``iif_cb`` has them on the chance of failing from a cause on one
+count, ``iif``. ``fit_tvc`` takes covariates that change from count to count, with the
 cause on the row that ends at the failure, and ``cif_tvc``, ``sf_tvc`` and
 ``cb_tvc`` predict along a path.
 

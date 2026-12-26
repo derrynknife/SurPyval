@@ -162,6 +162,7 @@ from .._assembly import (
 from ..labels import label_from_native, label_mask, ordered_labels
 from ..parametric._bounds import lr_curve
 from ._no_maximum import WORDS, refuse_separated_cause
+from ._shared_frailty_bounds import SharedFrailtyLifeBoundsMixin
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
 
 #: The steps on the way to hazards without bound, in the log hazard: at
@@ -254,6 +255,7 @@ class _Refit:
 )
 @names_its_missing_bounds
 class CompetingRisksFrailty(
+    SharedFrailtyLifeBoundsMixin,
     InformationCriteriaMixin,
     ParameterBoundsMixin,
     DiagnoseMixin,
@@ -903,14 +905,7 @@ class CompetingRisksFrailty(
             self._cause(event)
         else:
             self._any_cause(on, event)
-        if group is not None:
-            raise ValueError(
-                "cb has no bound for a fitted group (group=): the group's "
-                "frailty is itself estimated, from its own few units, and a "
-                "bound that took it as known would be too narrow. Leave "
-                "group out for the population's curve, or give frailty= to "
-                "bound the curve at a value of the frailty."
-            )
+        self._refuse_group_bound("cb", "curve", group)
         self._mix(None, frailty)
         warn_past_tested(alpha_ci, method)
         flat, restore = flatten_query(x)
@@ -1200,19 +1195,10 @@ class CompetingRisksFrailty(
         cumulative hazard has no upper bound, its lower one is searched
         for, and an incidence, whose extreme is somewhere on the way to
         that limit or in it, has none (``nan``)."""
-        warnings.warn(
-            "The likelihood-ratio region at this level has no end: every "
-            "group has a row with delayed entry, and with "
-            "entry_selects='groups' the data do not rule out hazards of any "
-            f"size (their deviance tends to {self._limit_deviance():.3f}). "
-            + (
-                "The bounds on the incidence are nan."
-                if on == "cif"
-                else "The failure probability has no upper bound short of 1."
-            )
-            + " Use a lower level, or method='bootstrap'.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
+        self._warn_open_region(
+            "The bounds on the incidence are nan."
+            if on == "cif"
+            else "The failure probability has no upper bound short of 1."
         )
         certain = (est == 0) | (est == (1.0 if on == "cif" else np.inf))
         two = bound == "two-sided"
@@ -1324,9 +1310,11 @@ class CompetingRisksFrailty(
         n_boot: Any,
         random_state: Any,
         names: list | None = None,
+        points: list | None = None,
     ) -> npt.NDArray:
         """The ``method`` interval of ``value(refit)`` over the cluster
-        bootstrap's refits, with its warnings."""
+        bootstrap's refits, with its warnings: of the parameters ``names``,
+        or of a function at the ``points`` a warning names."""
         rb = self._cluster_bootstrap()
         fits = rb.refits(n_boot, random_state)
         fits.warn(
@@ -1357,7 +1345,7 @@ class CompetingRisksFrailty(
                 n_boot,
                 random_state,
                 fits,
-                names=names,
+                names=points if names is None else names,
             ),
             dtype=float,
         )

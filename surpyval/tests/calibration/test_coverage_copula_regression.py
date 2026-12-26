@@ -6,10 +6,11 @@ series right-censored at a time of its own drawn uniformly (about a
 quarter of each series): the first series on a normal covariate, the
 second on it and on a group of its own. The 95% Wald ``param_cb``
 interval of every parameter, the dependence's, the baselines' and the
-coefficients', and the 95% ``cb`` interval of the joint survival at one
-point, n = 200, 200 replications, for the joint fit of a Clayton and a
-Frank, the two-stage (IFM) fit of the Clayton, and the joint fit of a
-Clayton whose dependence follows the group.
+coefficients', the 95% ``kendall_tau_cb`` and ``spearman_rho_cb`` intervals
+(at a group of 1 where the dependence follows it), and the 95% ``cb``
+interval of the joint survival at one point, n = 200, 200 replications, for
+the joint fit of a Clayton and a Frank, the two-stage (IFM) fit of the
+Clayton, and the joint fit of a Clayton whose dependence follows the group.
 
 One more study is of the registry's case with covariates on the dependence:
 the joint fit of a Frank whose parameter follows the first covariate, with
@@ -53,7 +54,7 @@ COVERS = (
     covers(
         "test_copula_regression_bound_coverage[Clayton (MLE)]",
         "CopulaRegression",
-        ("param_cb", "cb:sf"),
+        ("param_cb", "cb:sf", "kendall_tau_cb", "spearman_rho_cb"),
         "wald",
     ),
     covers(
@@ -117,7 +118,7 @@ def test_copula_regression_bound_coverage(study):
     truth = np.array(entries + MARGINS)
     rng = np.random.default_rng(seed)
     cb = np.empty((REPS, truth.size, 2))
-    joint = np.empty((REPS, 2))
+    joint, tau, rho = np.empty((3, REPS, 2))
     at = [1.0] if follows else None
     for r in range(REPS):
         x, c, Z, group = _draw(family, entries, follows, rng)
@@ -134,7 +135,14 @@ def test_copula_regression_bound_coverage(study):
             )
             cb[r] = [model.param_cb(p) for p in model.parameter_names]
             joint[r] = model.cb(*POINT, at)
+            tau[r] = model.kendall_tau_cb(at)
+            rho[r] = model.spearman_rho_cb(at)
             known = model.with_params(truth)
+    for measure, ends in (("kendall_tau", tau), ("spearman_rho", rho)):
+        value = getattr(known, measure)(at)
+        check_coverage(
+            ends[:, 0], ends[:, 1], value, 0.95, f"{study} {measure}"
+        )
     _check(study, model, cb, joint, truth, float(known.sf(*POINT, at)))
 
 
