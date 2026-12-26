@@ -1,6 +1,8 @@
 """The slower proofs of a fitted copula, on request
 (``copula._on_request.check``)."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -154,3 +156,18 @@ def test_an_answer_names_its_theorems():
     # and margins and copula together
     found = Clayton.fit(x, margins=[surv.Weibull] * 2, how="MLE")
     assert found.maximum_check().theorem == "proofs/copulas: Theorem 14"
+
+
+def test_a_margin_that_was_given_is_known():
+    # Its own fit has no best answer (a shift can run up to the first age),
+    # which says nothing of the copula given it
+    margins = [surv.Weibull.from_params([10 * (d + 1), 2]) for d in (0, 1)]
+    x = Clayton.from_params([1.5], margins).random(40, random_state=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        shifted = surv.Weibull.fit(x[:, 0], offset=True)
+    assert shifted.maximum_exists is False
+    model = Clayton.fit(x, margins=[shifted, surv.Weibull])
+    assert model.maximum == "verified" and model.maximum_exists is True
+    found = model.maximum_check()
+    assert found.status == "proven" and "margin 1" not in found.theorem

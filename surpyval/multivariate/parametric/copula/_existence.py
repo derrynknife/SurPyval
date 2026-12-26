@@ -364,6 +364,19 @@ def joint(family: Any, margins: list, data: Any) -> Existence:
 
 
 # -- a fitted model ----------------------------------------------------------
+def own_margins(model: Any) -> list:
+    """``(which, margin)`` for the margins that ``model``'s fit estimated by
+    a criterion of theirs. One that was given to it, fitted or not, is known
+    to it, and a non-parametric one has no such criterion."""
+    margins = list(model.margins)
+    here = getattr(model, "_margins_estimated", None) or [True] * len(margins)
+    return [
+        (d, m)
+        for d, (m, estimated) in enumerate(zip(margins, here))
+        if estimated and hasattr(m, "maximum") and measure_of(m) is not None
+    ]
+
+
 def exists(model: Any) -> Existence:
     """``maximum_exists`` of a copula model or a ``CopulaRegression``, for
     ``surpyval.utils.maximum_check``: of a two-step fit, whether each step has
@@ -378,11 +391,7 @@ def exists(model: Any) -> Existence:
         return found
     theorems = {}
     if model.method == "IFM":
-        for d, margin in enumerate(model.margins):
-            if not hasattr(margin, "maximum"):
-                continue  # (it has no likelihood of its own)
-            if measure_of(margin) is None:
-                continue  # (it was given)
+        for d, margin in own_margins(model):
             own = existence(margin)
             if own.exists is not True:
                 return own._replace(why=f"of a margin: {own.why}")

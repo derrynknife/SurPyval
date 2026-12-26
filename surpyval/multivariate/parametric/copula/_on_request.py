@@ -226,9 +226,8 @@ def maximum_check(model: Any) -> MaximumCheck:
     gap, named = found.short_by, {}
     if np.size(model.params):  # (else the copula has nothing to prove)
         named["the copula"] = _theorem_of(model, found.why)
-    for d, margin in enumerate(model.margins if model.method == "IFM" else ()):
-        if not hasattr(margin, "maximum") or measure_of(margin) is None:
-            continue  # (given, or with no likelihood of its own)
+    own_margins = _existence.own_margins(model)
+    for d, margin in own_margins if model.method == "IFM" else ():
         own = check_of(margin)
         if own.status != "proven" or own.gap is None:
             return MaximumCheck.not_known(
@@ -250,10 +249,8 @@ def theorems(model: Any) -> str:
     """The theorems by which a fit that was found to be the best is it: the
     copula's, and those of the margins that were fitted."""
     named = {"the copula": _theorem_of(model)} if np.size(model.params) else {}
-    for d, margin in enumerate(model.margins):
-        measure = measure_of(margin) if hasattr(margin, "maximum") else None
-        if measure is not None:
-            named[f"margin {d + 1}"] = shared._theorem(margin, measure)
+    for d, margin in _existence.own_margins(model):
+        named[f"margin {d + 1}"] = shared._theorem(margin, measure_of(margin))
     return shared._of_every_part(named) if named else ""
 
 
