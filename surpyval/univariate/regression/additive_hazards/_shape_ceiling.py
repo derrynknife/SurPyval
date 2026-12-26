@@ -964,8 +964,9 @@ def rows_of(model: Any) -> "Rows | str":
 
 def check_shapes(model: Any, within: float = 1e-6) -> Ceiling:
     """The ceiling of an additive hazards fit with a Weibull or a Gompertz
-    baseline, over every shape, scale and coefficient. ``within`` is in units of a mean
-    weight of 1, and the gap in the model's own, as its ``maximum_gap``.
+    baseline, over every shape, scale and coefficient. ``within`` is in units
+    of a mean weight of 1, and the gap in the model's own, as its
+    ``maximum_gap``.
 
     Examples
     --------
