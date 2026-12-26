@@ -436,7 +436,7 @@ term :math:`\min(n, r) \, \alpha` and the section were seen quoted; the rest, an
 **Not yet done:** to compare all six with the originals.
 
 *What rests on them.* Theorem 1 rests on (K1), and with Theorem 2 on (K2) to (K4); Theorem 3 on (K1) and (K5). Theorem 4 rests on none of
-them. Nothing else on this page rests on (K6). Two theorems on other pages do: Theorem 27 on recurrent events with a
+them. Nothing on this page rests on (K6). Two theorems on other pages do: Theorem 27 on recurrent events with a
 frailty, whose number is (K6) with two variables, and Theorem 3 on copulas, which uses it with one variable and without the
 number. So do the remarks on
 ``MusaOkumoto`` and ``InflectionS`` on the page on growth models.
