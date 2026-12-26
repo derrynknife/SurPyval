@@ -331,9 +331,9 @@ class CauseSpecificMCF(SerialisableMixin):
         ``event``; ``kwargs`` are those of
         ``NonParametricCounting.mcf_cb``, and so is ``method``:
         ``'wald'`` (the default) is its Wald interval, by default with the
-        cause's jackknife variance and Student's t on the items less one
-        (``variance='robust'``: the Lawless-Nadeau variance with the
-        normal quantile); ``'bootstrap'``
+        cause's jackknife variance and Student's t on its count, from the
+        risk sets and the cause's own steps (``variance='robust'``: the
+        Lawless-Nadeau variance with the normal quantile); ``'bootstrap'``
         the case bootstrap's percentile interval, the items (with all
         their rows, of every cause) drawn with replacement and the
         cause's MCF refitted to each resample (Cook and Lawless 2007,

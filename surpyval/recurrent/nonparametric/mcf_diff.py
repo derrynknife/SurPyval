@@ -1845,7 +1845,7 @@ def mcf_diff(
     flat = without_spread(var, height)
     var[flat] = np.nan
     # The jackknife variances, with Satterthwaite's degrees of freedom on
-    # each group's items less one: diff_cb's default bounds.
+    # each group's own count at each age: diff_cb's default bounds.
     var_jk, df = _jackknife_of_the_difference(model_a, model_b, x, flat)
 
     n_items, n_events = [a.n_items, b.n_items], [a.n_events, b.n_events]

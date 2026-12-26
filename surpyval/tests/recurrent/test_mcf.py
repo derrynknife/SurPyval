@@ -75,10 +75,12 @@ def test_mcf_normal_bounds_are_estimate_plus_minus_z_se():
     assert upper == pytest.approx(model.mcf_hat[k] + 1.959964 * se)
 
 
-def test_mcf_default_bounds_are_jackknife_with_t_on_the_items_less_one():
+def test_mcf_default_bounds_are_jackknife_with_t_on_its_count():
     """Every item watched to the same end: the jackknife variance is
-    ``n / (n - 1)`` times the Lawless-Nadeau one, and the bounds take
-    Student's t on ``n - 1`` degrees of freedom (``df_jackknife``)."""
+    ``n / (n - 1)`` times the Lawless-Nadeau one, and Bell and
+    McCaffrey's count (``df_jackknife``), a number of the risk sets
+    alone, is ``n - 1`` exactly, whatever the events: the bounds take
+    Student's t on 5 degrees of freedom."""
     from scipy.stats import t as student
 
     rng = np.random.default_rng(1233)
@@ -91,8 +93,10 @@ def test_mcf_default_bounds_are_jackknife_with_t_on_the_items_less_one():
     model = NonParametricCounting.fit(x, i=i, c=c)
     assert model.n_items == 6 and model.lone_from is None
     np.testing.assert_allclose(model.var_jackknife, model.var * 6 / 5)
-    known = np.isfinite(model.df_jackknife)
-    np.testing.assert_allclose(model.df_jackknife[known], 5.0)
+    # (1, unread, before the first event, where the bounds are [0, 0])
+    counted = model.x >= model.x[np.flatnonzero(model.d > 0)[0]]
+    np.testing.assert_allclose(model.df_jackknife[counted], 5.0)
+    np.testing.assert_allclose(model.df_jackknife[~counted], 1.0)
     k = np.searchsorted(model.x, 5.0, side="right") - 1
     q = student.ppf(0.975, 5)
     se = np.sqrt(model.var_jackknife[k])
@@ -253,6 +257,77 @@ def _long_stretch(seed, n=10, k=2, rate=0.4):
         i += [item] * (events.size + 1)
         c += [0] * events.size + [1]
     return x, i, c
+
+
+def test_the_count_is_bell_and_mccaffrey_s_from_the_risk_sets():
+    """Two stretches, all ``n`` items to 10 and ``k`` of them on to 50:
+    with ``A`` and ``B`` the sums of the MCF's steps over ``(Y - 1)^2`` in
+    each, the count is ``(A (n - 1) + B (k - 1))^2 / (A^2 (n - 1) + 2 A B
+    (k - 1) + B^2 (k - 1))``, whatever the items' own counts."""
+    x, i, c = _long_stretch(1240, n=10, k=3)
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    step = np.diff(np.r_[0.0, model.mcf_hat])
+    for t in (5.0, 12.0, 30.0, 49.0):
+        A = np.sum(step[model.x <= min(t, 10)]) / 9**2
+        B = np.sum(step[(model.x > 10) & (model.x <= t)]) / 2**2
+        want = (9 * A + 2 * B) ** 2 / (9 * A**2 + 4 * A * B + 2 * B**2)
+        j = np.searchsorted(model.x, t, side="right") - 1
+        assert model.df_jackknife[j] == pytest.approx(want, rel=1e-12)
+
+
+def _dense_count(model, windows, n):
+    """``tr(Omega)^2 / tr(Omega^2)`` with ``Omega`` built item by item."""
+    out = np.full(model.x.size, np.nan)
+    omega = np.zeros((n, n))
+    for j, s in enumerate(model.x):
+        risk = np.array([any(a < s <= b for a, b in w) for w in windows])
+        Y = risk.sum()
+        if model.d[j] > 0:
+            if Y < 2:
+                break
+            P = np.diag(risk.astype(float)) - np.outer(risk, risk) / Y
+            omega += model.d[j] / model.r[j] / (Y - 1) ** 2 * P
+        if np.trace(omega) > 0:
+            out[j] = max(np.trace(omega) ** 2 / np.trace(omega @ omega), 1)
+    return out
+
+
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("seed", range(4))
+def test_the_count_carries_the_overlaps_with_late_entry_and_windows(
+    seed, late
+):
+    """Items entering late (one window each: a sweep over the entries and
+    exits), or watched in windows with gaps: the count takes the items at
+    risk at both of two events, as the dense ``tr(Omega)^2 /
+    tr(Omega^2)`` does, item by item; 1, unread, where there is none."""
+    rng = np.random.default_rng(1250 + seed)
+    n = 8 if not late else 30
+    x, i, windows = [], [], {}
+    for item in range(n):
+        # (half from 0 to past 20, half in one or two windows anywhere)
+        cuts = np.sort(rng.uniform(0, 50, 2 * int(rng.integers(1, 3))))
+        if item < n // 2:
+            cuts = np.array([0.0, rng.uniform(20, 50)])
+        elif late:
+            cuts = np.sort(rng.uniform(0, 50, 2))
+        windows[item] = [
+            (float(cuts[2 * j]), float(cuts[2 * j + 1]))
+            for j in range(cuts.size // 2)
+        ]
+        for a, b in windows[item]:
+            events = np.sort(rng.uniform(a, b, rng.poisson(0.4 * (b - a))))
+            if seed % 2:
+                events = np.ceil(events)
+                events = events[(events > a) & (events <= b)]
+            x += list(events)
+            i += [item] * events.size
+    model = NonParametricCounting.fit(x, i=i, windows=windows)
+    want = _dense_count(model, list(windows.values()), n)
+    known = np.isfinite(want)
+    assert known.any()
+    np.testing.assert_allclose(model.df_jackknife[known], want[known], 1e-12)
+    np.testing.assert_array_equal(model.df_jackknife[~known], 1.0)
 
 
 def test_the_bounds_end_where_one_item_alone_is_watched():

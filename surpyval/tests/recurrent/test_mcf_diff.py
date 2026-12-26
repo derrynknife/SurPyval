@@ -572,24 +572,27 @@ def _stretch(seed, n, k):
 
 def test_diff_cb_takes_each_group_s_count_and_ends_with_one_item():
     """The default's t combines each group's count at the age (its
-    ``df_jackknife``), not its items less one; and from the first age at
-    which either group is down to one item at an event its bounds are
-    NaN, with a warning, the robust ones kept with one of their own."""
-    a, b = _stretch(1250, 10, 3), _stretch(1251, 10, 1)
+    ``df_jackknife``, under ``n - 1`` over a stretch watched by a few),
+    not its items less one; and from the first age at which either group
+    is down to one item at an event its bounds are NaN, with a warning,
+    the robust ones kept with one of their own."""
+    a, b = _stretch(1250, 10, 3), _stretch(1251, 10, 2)
     result = _quietly(a, b, method="t")
-    assert result.lone_from == b.lone_from
+    assert result.lone_from is None
     t = 30.0
-    parts = [
-        float(m.var_jackknife[np.searchsorted(m.x, t, side="right") - 1])
-        for m in (a, b)
-    ]
-    counts = [
-        float(m.df_jackknife[np.searchsorted(m.x, t, side="right") - 1])
-        for m in (a, b)
-    ]
+
+    def at(m, values):
+        return float(values[np.searchsorted(m.x, t, side="right") - 1])
+
+    parts = [at(m, m.var_jackknife) for m in (a, b)]
+    counts = [at(m, m.df_jackknife) for m in (a, b)]
+    assert max(counts) < 9
     want = sum(parts) ** 2 / sum(p**2 / k for p, k in zip(parts, counts))
     j = np.searchsorted(result.x, t, side="right") - 1
     assert result.df[j] == pytest.approx(want, rel=1e-12)
+    c = _stretch(1252, 10, 1)
+    result = _quietly(a, c, method="t")
+    assert result.lone_from == c.lone_from
     with pytest.warns(UserWarning, match="one item alone"):
         bounds = result.diff_cb([5.0, t])
     assert np.isfinite(bounds[0]).all() == (result.lone_from > 5.0)

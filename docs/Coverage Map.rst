@@ -2625,7 +2625,9 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - WeibullEquivalence: ``mean_cb_at_usage`` (bootstrap)
 
 ``test_coverage_mcf_few_items``
-   - NonParametricCounting: ``mcf_cb:mcf`` (wald); 3 to 30 items, and ages where few are still watched; the default (jackknife, t) and variance='robust'
+   - NonParametricCounting: ``mcf_cb:mcf`` (wald); 3 to 30 items, and ages where few are still watched; the default (jackknife, t on its count), (B), (H) and variance='robust'
+   - NonParametricCounting: ``mcf_cb:mcf`` (wald); a long stretch watched by 2 to 5 of 5 to 30 items
+   - NonParametricCounting: ``mcf_cb:mcf`` (wald); 10 or 30 items with staggered ends, gamma rates of variance 0.5 and 2
 
 ``test_coverage_mixture_cure``
    - WeibullMixtureCure: ``cb:sf``, ``param_cb`` (wald)
