@@ -115,39 +115,13 @@ class _GeneralizedGamma(Law):
 _LAW = _GeneralizedGamma()
 
 
-class _GeneralizedGamma(Law):
-    """The law of ``w = (log x - mu) / sigma``; the shape is ``Q``."""
-
-    #: About three times the worst found (:func:`_tails`): 1.2e-13 of the log
-    #: of a chance, against 40 digits, for ``|Q|`` from 0.02 to 100
-    tail = 4e-13
-
-    def log_g(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
-        return _log_g(w, shape)
-
-    def tails(self, w: npt.NDArray, shape: npt.NDArray) -> tuple:
-        return _tails(w, shape)
-
-    def slope(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
-        return _slope(w, shape)
-
-    def curve(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
-        return -np.exp(shape * w)
-
-    def exponents(self, shape: npt.NDArray) -> list[tuple]:
-        return [(shape, np.zeros(len(shape)))]
-
-
-_LAW = _GeneralizedGamma()
-
-
 def _log_g(w: npt.NDArray, Q: npt.NDArray) -> npt.NDArray:
     """The log density of the standardised log time (as the family's own
     ``_log_g``, which carries derivatives)."""
     s = Q * w
     small = np.abs(s) < 0.5
     near = np.where(small, s, 0.0)
-    fall = 1.0 / 355687428096000.0
+    fall: Any = 1.0 / 355687428096000.0
     for j in range(16, 1, -1):
         fall = 1.0 / _FACTORIAL[j] + near * fall
     if small.all():
@@ -486,7 +460,7 @@ def ceiling(
     )
     r = float(np.clip(0.3 * np.sqrt(max(within, 0.0)), 1e-5, RADIUS))
     Q_fit = float(start[0])
-    best = [-np.inf, (np.nan, np.nan, np.nan)]
+    best: list[Any] = [-np.inf, (np.nan, np.nan, np.nan)]
     used = 0
 
     def note(low: npt.NDArray, Q: Any, rho: Any, a: Any) -> None:
