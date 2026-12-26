@@ -52,6 +52,7 @@ from surpyval.univariate.parametric.fitters import bounds_convert
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils.covariates import (
     coefficient_floor,
@@ -341,6 +342,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit the accelerated failure time model to start-stop
@@ -364,7 +366,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         i, xl, xr, c, Z, n : array_like
             As for :meth:`fit_tvc` (each subject's rows tile its follow-up
             from 0).
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for ``fit_penalised``.
         w : None
             Weights are refused: :meth:`fit_tvc` takes none either.
@@ -414,6 +416,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             l1_ratio,
             standardise,
             tol,
+            penalty_groups,
         )
         mark_tvc_fit(model, start_stop_rows(ident, tl, x, c_a, Z_a, n_a))
         return model
@@ -436,6 +439,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -447,7 +451,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for :meth:`fit_tvc_penalised`.
 
         Returns
@@ -470,6 +474,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             standardise=standardise,
             tol=tol,
             w=w,
+            penalty_groups=penalty_groups,
         )
 
     @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
@@ -496,6 +501,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             i2, xl, xr, c2, Z2, n=n2, fixed=fixed, center=center
         )
 
+    @penalty_from_df
     def fit_tvc_from_df(
         self,
         df: Any,
@@ -517,6 +523,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         ``formula`` and its encoding) are recorded on the model, so it
         predicts from a DataFrame with the same design. ``fixed`` and
         ``center`` are as for :meth:`fit_tvc`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
@@ -532,6 +540,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             center=center,
         )
 
+    @penalty_from_df
     def fit_tvc_timeline_from_df(
         self,
         df: Any,
@@ -556,6 +565,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         the ``formula`` and its encoding). ``fixed`` and ``center`` are as
         for :meth:`fit_tvc`. The timeline is the same data as its
         start-stop rows, so the fit is that of :meth:`fit_tvc_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
 
         Examples
         --------
@@ -607,6 +618,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         l1_ratio: Any,
         standardise: Any,
         tol: float,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """The penalised fit of :meth:`fit_tvc_penalised` on the rows
         ``handle_tvc`` checked."""
@@ -688,6 +700,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
                 l1_ratio,
                 standardise,
                 tol,
+                penalty_groups,
             )
         res, scale = fit.result, fit.penalty.scale
         params = numpy.array(inv_trans(const(res.x)), dtype=float)

@@ -11,6 +11,7 @@ from scipy.optimize import minimize
 
 from surpyval import Weibull
 from surpyval.recurrent.inference import bic_sample_size
+from surpyval.recurrent.renewal._bayes_fit import RenewalBayesMixin
 from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
@@ -28,7 +29,6 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.fitter import singleton_fitter
-from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
@@ -46,13 +46,7 @@ from surpyval.utils.units import takes_unit
 
 
 @singleton_fitter
-@refuses_fit_bayes(
-    "GeneralizedOneRenewal",
-    NO_TARGET,
-    "Use GeneralizedRenewal.fit_bayes, another model of imperfect repair, "
-    "or fit and its bounds.",
-)
-class GeneralizedOneRenewal(RenewalFitMixin):
+class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
     """
     A class to handle the G1 renewal process of Kaminskiy and Krivtsov, in
     which the jth interarrival time is the underlying lifetime distribution
@@ -85,10 +79,10 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     any ``q``. With ``q < 0`` the gaps shrink so fast that infinitely many fit
     in a finite time, so the expected count itself is infinite (at every time
     after 0, for a lifetime that can be arbitrarily short): ``mcf`` then
-    averages simulated histories, cut short once their gaps are tiny, and
-    ``infinite_count_test`` says how sure the data are that ``q < 0``. The
-    model can also simulate recurrence data, fitted to a
-    ``NonParametricCounting`` model.
+    gives ``inf`` with a warning, ``asymptote`` the time by which a unit's
+    gaps have shrunk to nothing, and ``infinite_count_test`` says how sure the
+    data are that ``q < 0``. The model can also simulate recurrence data,
+    fitted to a ``NonParametricCounting`` model.
 
     Examples
     --------
@@ -134,6 +128,9 @@ class GeneralizedOneRenewal(RenewalFitMixin):
         if state is not None:
             return GeneralizedOneRenewal._state_sampler(model, state)
         base_params = model.model.params
+        # (A life with a hazard ratio, an item's covariates', has a
+        # quantile function of its own.)
+        scaled_hazard = getattr(model.model, "hr", 1.0) != 1.0
         q = model.q
         j = np.zeros(n)
 
@@ -143,7 +140,11 @@ class GeneralizedOneRenewal(RenewalFitMixin):
             # factor.
             scale = (1.0 + q) ** j[idx]
             j[idx] += 1
-            base = model.model.dist.qf(u, *base_params)
+            base = (
+                model.model.qf(u)
+                if scaled_hazard
+                else model.model.dist.qf(u, *base_params)
+            )
             return scale * np.asarray(base, dtype=float)
 
         return step

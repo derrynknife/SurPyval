@@ -127,6 +127,15 @@ def log_outlives(
     return out
 
 
+def _clocks(theta: dict, model: Model) -> list[dict]:
+    """The parameters of each of the clocks a path is followed on: an
+    accelerated model's failure modes each have one, whose ages used up do
+    not add up as their hazards do; the modes' hazards are followed as one."""
+    if model.layout.survival == "AFT":
+        return cause_thetas(theta, model.layout)
+    return [theta]
+
+
 def _log_rate(
     theta: dict,
     model: Model,
@@ -136,7 +145,8 @@ def _log_rate(
     v: npt.NDArray,
 ) -> npt.NDArray:
     """The log of the hazard (AFT: of the rate of ageing) per unit of log
-    age, at the ages ``t exp(v)``: ``(N, K, A)``."""
+    age, at the ages ``t exp(v)``: ``(N, K, A)``. ``theta``: one of
+    :func:`_clocks`."""
     s = t[:, None] * np.exp(v)
     path, c = model.path, model.centre
     total = np.full(params.shape[:2] + v.shape, -np.inf)
@@ -158,6 +168,20 @@ def _outlives(
     params: npt.NDArray,
     t: npt.NDArray,
 ) -> npt.NDArray:
+    out = np.zeros(params.shape[:2])
+    for clock in _clocks(theta, model):
+        out = out + _outlives_one(clock, model, arrays, params, t)
+    return out
+
+
+def _outlives_one(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    params: npt.NDArray,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    """:func:`log_outlives` by one of :func:`_clocks`."""
     aft = model.layout.survival == "AFT"
     far = _log_rate(theta, model, arrays, params, t, FURTHER)
     # falling still at the last ages, or gone: the integral has a limit
@@ -260,27 +284,47 @@ class Running:
         t = np.array([self.start])
         ahead = np.append(FURTHER[FURTHER < v[-1]], v[-1])
         out = np.empty((2, len(v)))
+        clocks = _clocks(self.theta, self.model)
         with np.errstate(all="ignore"):
-            slow = self._over_paths(
-                lambda some: _log_rate(
-                    self.theta, self.model, self.item, some, t, ahead
-                )[0].max(axis=-1)
-                > NOTHING,
-                params,
-                len(ahead),
-            )
-            left = np.zeros(len(self.log_p))
+            slow = [self._slow(clock, params, t, ahead) for clock in clocks]
+            left = [np.zeros(len(self.log_p)) for _ in clocks]
             size = max(1, 10 * PART // len(self.log_p))
             before = 0.0
             for lo in range(0, len(v), size):
                 ends = v[lo : lo + size]
-                left, out[:, lo : lo + size] = self._to(
-                    ends, before, left, slow, params, t
+                each = [
+                    self._to(ends, before, *one, params, t)
+                    for one in zip(clocks, left, slow)
+                ]
+                left = [so_far for so_far, _, _ in each]
+                H = sum(more for _, more, _ in each)
+                log_h = np.logaddexp.reduce([own for _, _, own in each])
+                still = self.log_p[:, None] - H
+                log_ever = logsumexp(still, axis=0)
+                out[0, lo : lo + size] = self.log_sf + log_ever
+                out[1, lo : lo + size] = (
+                    logsumexp(still + log_h, axis=0) - log_ever
                 )
                 before = ends[-1]
         back = np.empty_like(out)
         back[:, order] = out
         return back[0], back[1]
+
+    def _slow(
+        self,
+        theta: dict,
+        params: npt.NDArray,
+        t: npt.NDArray,
+        ahead: npt.NDArray,
+    ) -> npt.NDArray:
+        """Which paths' rate by the clock ``theta`` is not nothing at the
+        ages ``ahead``."""
+
+        def most(some: npt.NDArray) -> npt.NDArray:
+            rate = _log_rate(theta, self.model, self.item, some, t, ahead)
+            return rate[0].max(axis=-1)
+
+        return self._over_paths(most, params, len(ahead)) > NOTHING
 
     def _over_paths(
         self, f: Callable[[Any], Any], params: npt.NDArray, each: int
@@ -299,15 +343,17 @@ class Running:
         self,
         ends: npt.NDArray,
         before: float,
+        theta: dict,
         left: npt.NDArray,
         slow: npt.NDArray,
         params: npt.NDArray,
         t: npt.NDArray,
-    ) -> tuple[npt.NDArray, npt.NDArray]:
-        """The hazard (AFT: the ageing) of each path from ``start`` to the
-        last of ``ends``, logs of age past ``start``, with ``left`` of it to
-        ``before``; and the logs of the survival and of the hazard at each."""
-        theta, model, item = self.theta, self.model, self.item
+    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+        """By the clock ``theta`` (:func:`_clocks`), the hazard (AFT: the
+        ageing) of each path from ``start`` to the last of ``ends``, logs of
+        age past ``start``, with ``left`` of it to ``before``; and at each
+        the cumulative hazard since ``start`` and the log of the hazard."""
+        model, item = self.model, self.item
         inside = np.arange(
             np.floor(before / PIECE) + 1.0, np.ceil(ends[-1] / PIECE)
         )
@@ -348,14 +394,7 @@ class Running:
             )
             log_a = np.logaddexp(np.asarray(used)[0][:, None], np.log(at))
             log_h = np.asarray(_aft._log_h0(log_a, theta)) + log_h
-        still = self.log_p[:, None] - H
-        log_ever = logsumexp(still, axis=0)
-        return so_far[:, -1], np.stack(
-            [
-                self.log_sf + log_ever,
-                logsumexp(still + log_h, axis=0) - log_ever,
-            ]
-        )
+        return so_far[:, -1], H, log_h
 
 
 @dataclasses.dataclass

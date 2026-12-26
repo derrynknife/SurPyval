@@ -37,7 +37,6 @@ from surpyval.serialisation import (
 )
 from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_maximum import (
-    NoFiniteMaximumError,
     quiet_maximum_warnings,
     reached,
     warn_unverified,
@@ -45,6 +44,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import who_takes
 
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
 from ._sampled_curves import (
@@ -87,7 +87,8 @@ class _Sample:
         if x.ndim != 1:
             raise ValueError(
                 "x must be one time per unit sampled: a case-cohort fit "
-                "takes exact and right-censored times only (no intervals)."
+                "takes exact and right-censored times only (no intervals). "
+                + who_takes("range", "sampled")
             )
         k = x.shape[0]
         if k == 0:
@@ -107,10 +108,11 @@ class _Sample:
             raise ValueError(
                 "c must be 0 (the event) or 1 (right censored), one per "
                 "value of x: a case-cohort fit has no term for left- or "
-                "interval-censored rows."
+                "interval-censored rows. " + who_takes("inspected", "sampled")
             )
         tl = np.zeros(k) if tl is None else numeric_array(tl, "tl")
         tl = np.broadcast_to(tl, (k,)).astype(float)
+        tl = np.where(np.isneginf(tl), 0.0, tl)  # (no late entry, as None)
         for name, arr in (("x", x), ("Z", Z), ("tl", tl)):
             if not np.all(np.isfinite(arr)):
                 raise ValueError(
@@ -472,13 +474,13 @@ def _why_singular(
         if np.any(lik.rho == 0)
         else ""
     )
-    return NoFiniteMaximumError(
-        f"{what} has no estimate that can be computed: its "
-        "pseudo-likelihood still rises at coefficients "
+    return ValueError(
+        f"{what} has no estimate that can be computed: at coefficients of "
         f"{np.array2string(beta, precision=3)}, which put two units a "
-        f"hazard ratio of e^{apart:.0f} apart. The covariates all but "
-        "separate the cases from the units they are compared with. Leave "
-        f"out or coarsen the covariate{own}."
+        f"hazard ratio of e^{apart:.0f} apart, its pseudo-likelihood is "
+        "level to rounding, and may have its maximum further out or "
+        "nowhere. The covariates all but separate the cases from the units "
+        f"they are compared with. Leave out or coarsen the covariate{own}."
     )
 
 
@@ -850,14 +852,37 @@ class _DesignRefusals:
         self._baseline_arrays(stratum)  # type: ignore[attr-defined]
         return self._sampled_parts
 
-    def _check_cb_method(self, method: Any) -> str:
+    def _check_cb_method(self, method: Any, name: str = "cb") -> str:
         return check_bound_method(
             self,
-            "cb",
+            name,
             method,
             ("wald",),
             lr="the baseline has no likelihood of its own to profile (the "
             "partial likelihood does not hold it)",
+            bootstrap=(
+                "a resample of the cohort needs the units that were not "
+                "sampled, which the data do not hold",
+                "method='wald' (the default), which has the variance due "
+                "to the sampling",
+            ),
+        )
+
+    def _check_param_method(self, method: Any) -> str:
+        """``param_cb``'s ``method``: the Wald bound, on the design's
+        variance."""
+        return check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald",),
+            lr=(
+                "the units at risk are a sample, so the likelihood it would "
+                "profile is not the cohort's, and its ratio is not held to "
+                "the chi-squared law here",
+                "method='wald' (the default), which has the variance due "
+                "to the sampling",
+            ),
             bootstrap=(
                 "a resample of the cohort needs the units that were not "
                 "sampled, which the data do not hold",

@@ -45,6 +45,7 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
     ParametricRecurrenceModel,
 )
+from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
 from surpyval.recurrent.regression.hpp_proportional_intensity import (
     ProportionalIntensityHPP,
 )
@@ -115,7 +116,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 _NAME = "CauseSpecificProportionalIntensity"
 
@@ -211,6 +212,7 @@ def _fitter(baseline: Any) -> tuple[Any, dict]:
     the baseline to it."""
     if isinstance(baseline, type(HPP)):
         return ProportionalIntensityHPP, {}
+    refuse_spline(baseline, "CauseSpecificProportionalIntensity")
     if not isinstance(baseline, CountingProcess):
         raise ValueError(
             "baseline must be an intensity model from surpyval.recurrent "
@@ -481,7 +483,8 @@ class CauseSpecificProportionalIntensity(
         if unsupported:
             raise ValueError(
                 f"{_NAME} takes exact events (c=0) and end-of-observation "
-                f"rows (c=1) only; c has the code(s) {unsupported}."
+                f"rows (c=1) only; c has the code(s) {unsupported}. "
+                + who_takes("inspected", "recurrent-causes-regression")
             )
         refuse_no_cause(data, baseline)
         windows = {

@@ -34,8 +34,10 @@ from surpyval.tests.conformance.registry_fixtures import (
     case_cohort_data,
     cr_data,
     discrete_data,
+    entry_grouped_reg_data,
     grouped_reg_data,
     ic_reg_data,
+    interval_grouped_reg_data,
     nested_case_control_data,
     reg_data,
     stratified_reg_data,
@@ -310,6 +312,7 @@ DIFFERENTIATED = frozenset(
         "surpyval.univariate.regression.ParametricRegressionModel",
         "surpyval.univariate.regression.DistributionalRegressionModel",
         "surpyval.univariate.regression.FrailtyModel",
+        "surpyval.CompetingRisksFrailty",
         "surpyval.univariate.regression.SemiParametricRegressionModel",
         "surpyval.univariate.competing_risks.regression.fine_gray"
         ".FineGrayModel",
@@ -346,6 +349,7 @@ NOT_DIFFERENTIATED = {
             "CrowAMSAA",
             "Duane",
             "CoxLewis",
+            "SplineNHPP",
             "GoelOkumoto",
             "YamadaDelayedS",
             "InflectionS",
@@ -413,10 +417,21 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     "surpyval.recurrent.CauseSpecificMCF": (
         "the non-parametric mean cumulative function of each cause"
     ),
+    "surpyval.recurrent.TerminalMCF": (
+        "the non-parametric mean cumulative function with a terminal event"
+    ),
     "surpyval.recurrent.PanelCountMCF": (
         "a maximum of a working likelihood (Poisson, or the "
         "pseudo-likelihood) over step functions, with no AIC; its "
         "convergence is a Karush-Kuhn-Tucker check"
+    ),
+    "surpyval.recurrent.CauseSpecificPanelCountMCF": (
+        "PanelCountMCF's maximum of a working likelihood for each cause, "
+        "with no AIC"
+    ),
+    "surpyval.recurrent.CauseSpecificPanelCountRegression": (
+        "PanelCountRegression's maximum of a working likelihood for each "
+        "cause, with no AIC"
     ),
     "surpyval.recurrent.PanelCountRegression": (
         "a maximum of a working likelihood (Poisson, or the "
@@ -424,9 +439,10 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
         "its convergence is a check of the gradient"
     ),
     "surpyval.degradation.DegradationModel": (
-        "two stages: each unit's path by least squares (or a mixed model), "
-        "then a fit of the pseudo-failure times, whose own maximum is a "
-        "univariate one"
+        "two stages: each unit's path by least squares, or a mixed model "
+        "whose maximum degradation/test_population_maximum.py checks, then a "
+        "fit of the pseudo-failure times, whose own maximum is a univariate "
+        "one"
     ),
     "surpyval.degradation.InducedFailureDistribution": (
         "a Monte Carlo of a fitted degradation model"
@@ -485,6 +501,21 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
             ".BayesianCompetingRisksRegression",
             "surpyval.multistate.bayes.BayesianMultiState",
             "surpyval.multistate.bayes.BayesianMultiStateRegression",
+        )
+    },
+    **{
+        _path: (
+            "a posterior, not a maximum: the Laplace engine's checks "
+            "against the exact posterior, or the grid's of its own "
+            "accuracy, take the place of a verified maximum"
+        )
+        for _path in (
+            "surpyval.multistate.panel_bayes.BayesianPanelMultiState",
+            "surpyval.multistate.panel_bayes"
+            ".BayesianPanelMultiStateRegression",
+            "surpyval.recurrent.software.bayes.BayesianJelinskiMoranda",
+            "surpyval.recurrent.software.bayes.BayesianLittlewoodVerrall",
+            "surpyval.degradation.path_bayes.BayesianDegradation",
         )
     },
     "surpyval.recurrent.renewal.bayes.BayesianRenewal": (
@@ -797,7 +828,8 @@ def tvc_path(case):
             np.arange(n.sum()),
             np.zeros(n.sum()),
             np.repeat(d["x"], n),
-            np.repeat(d["c"], n),
+            # (a competing-risks fit takes the cause in the flag's place)
+            np.repeat(d["c"] if "c" in d else d["e"], n),
             np.repeat(d["Z"], n, axis=0),
         )
 
@@ -1233,6 +1265,55 @@ def _frailty_family():
                 exclude={"random_sf": NO_RANDOM},
             )
         )
+    # Rows with delayed entry and left-censored ones, whose likelihood is
+    # its own code: an integral over the frailty, given survival to entry.
+    out.append(
+        replace(
+            out[0],
+            name="WeibullFrailty[entry]",
+            fitters=(),
+            data=entry_grouped_reg_data,
+            rows=(*out[0].rows, "tl"),
+            times=("x", "tl"),
+            paths={
+                "fit_from_df": lambda d: sp.WeibullFrailty.fit_from_df(
+                    pd.DataFrame(d["Z"], columns=["z0", "z1"]).assign(
+                        **{k: d[k] for k in ("x", "c", "n", "tl", "groups")}
+                    ),
+                    x_col="x",
+                    group_col="groups",
+                    Z_cols=["z0", "z1"],
+                    c_col="c",
+                    n_col="n",
+                    tl_col="tl",
+                )
+            },
+        )
+    )
+    # ... and interval-censored ones, their ends in two columns.
+    out.append(
+        replace(
+            out[0],
+            name="WeibullFrailty[interval]",
+            fitters=(),
+            data=interval_grouped_reg_data,
+            paths={
+                "fit_from_df": lambda d: sp.WeibullFrailty.fit_from_df(
+                    pd.DataFrame(d["Z"], columns=["z0", "z1"]).assign(
+                        lo=d["x"][:, 0],
+                        hi=d["x"][:, 1],
+                        **{k: d[k] for k in ("c", "n", "groups")},
+                    ),
+                    group_col="groups",
+                    Z_cols=["z0", "z1"],
+                    c_col="c",
+                    n_col="n",
+                    xl_col="lo",
+                    xr_col="hi",
+                )
+            },
+        )
+    )
     # The log-normal frailty (#343), whose group integral is by quadrature.
     lognormal = sp.Frailty(sp.Weibull, family="lognormal")
     out.append(

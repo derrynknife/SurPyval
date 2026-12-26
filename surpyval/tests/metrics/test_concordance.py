@@ -227,9 +227,18 @@ def _data(n=120, seed=3):
         (sp.WeibullAFT, 1.0),
         (sp.WeibullPO, -1.0),
         (sp.AdditiveHazards, 1.0),
-        (sp.BuckleyJames, -1.0),
+        (sp.BuckleyJames, 1.0),
+        (sp.RankAFT, 1.0),
     ],
-    ids=["CoxPH", "WeibullPH", "WeibullAFT", "WeibullPO", "Lin-Ying", "BJ"],
+    ids=[
+        "CoxPH",
+        "WeibullPH",
+        "WeibullAFT",
+        "WeibullPO",
+        "Lin-Ying",
+        "BJ",
+        "Rank",
+    ],
 )
 def test_model_concordance_is_that_of_its_linear_predictor(fitter, sign):
     # The documented risk score of each family ranks as +-beta'Z.
@@ -247,6 +256,72 @@ def test_model_concordance_is_that_of_its_linear_predictor(fitter, sign):
     x2, c2, z2 = _data(60, seed=9)
     expected = concordance_index(x2, c2, sign * z2 @ beta)
     assert model.concordance(x2, c2, z2) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "AalenAdditive",
+        "AdditiveHazards",
+        "BuckleyJames",
+        "CoxAalen",
+        "CoxPH",
+        "IntervalCoxPH",
+        "ProportionalOdds",
+        "RankAFT",
+        "RoystonParmarPH",
+        "RoystonParmarPO",
+        "WeibullAFT",
+        "WeibullAH",
+        "WeibullDistributional",
+        "WeibullMixtureCure",
+        "WeibullPH",
+        "WeibullPO",
+        "WeibullPromotionTimeCure",
+    ],
+)
+def test_a_model_ranks_the_units_as_its_own_survival_does(name):
+    # With one strong covariate every family ranks alike, and as the
+    # survival it predicts at the median time. Before 0.36 BuckleyJames and
+    # RankAFT ranked by minus the risk, 0.17 for 0.83 (and the test above
+    # asked for that sign), and AalenAdditive by its curves at the last
+    # failure alone, 0.17 too on this sample.
+    rng = np.random.default_rng(5)
+    z = rng.normal(size=(200, 1))
+    t = np.exp(-0.8 * z[:, 0]) * rng.weibull(2, 200) * 10
+    end = rng.exponential(25, 200)
+    c = (end < t).astype(int)
+    x = np.minimum(t, end)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, name).fit(x, z, c=c)
+        survival = np.array(
+            [float(np.ravel(model.sf(6.0, row))[0]) for row in z]
+        )
+    # (an additive hazard is below 0 for one of the rows: no survival)
+    k = np.isfinite(survival)
+    assert k.sum() >= 199
+    own = concordance_index(x[k], c[k], -survival[k])
+    assert own > 0.8
+    assert model.concordance(x[k], c[k], z[k]) == pytest.approx(own, abs=0.005)
+    assert model.concordance() == pytest.approx(own, abs=0.01)
+
+
+@pytest.mark.parametrize("fitter", [sp.AalenAdditive, sp.CoxAalen], ids=str)
+def test_the_additive_models_do_not_rank_by_the_last_failure(fitter):
+    # The curves' last jumps are of the last few units at risk. Ranked by
+    # the curves there, 18 of 180 such samples scored under 0.5.
+    scores = []
+    for seed in range(1000, 1020):
+        rng = np.random.default_rng(seed)
+        z = rng.normal(size=(150, 1))
+        t = np.exp(-0.8 * z[:, 0]) * rng.weibull(2, 150) * 10
+        end = rng.exponential(25, 150)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = fitter.fit(np.minimum(t, end), z, c=(end < t).astype(int))
+        scores.append(float(model.concordance()))
+    assert min(scores) > 0.7
 
 
 def test_model_concordance_counts_repeat_rows():

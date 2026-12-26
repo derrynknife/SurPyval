@@ -8,11 +8,11 @@ distribution (``model``, a :doc:`Parametric <../univariate/parametric_class>`
 model; for ``ARI`` the baseline intensity model) and the restoration
 parameter (``q`` or ``rho``), and provides the expected number of events
 (``mcf`` and ``plot``: these processes have no closed-form intensity, so it is
-calculated numerically, or simulated for ``ARA`` and ``ARI`` with a finite
-memory of 2 or more and where it is infinite), the probability of
-each number of events (``count``: ``GeneralizedOneRenewal``, Kijima I, and
-``ARA`` and ``ARI`` with ``m = 1``), for a ``GeneralizedOneRenewal`` the test of
-whether the expected number is infinite (``infinite_count_test``), the
+calculated numerically), the probability of
+each number of events (``count``), the time past which the expected number is
+infinite (``infinite_from``), the time at which a unit's failures pile up
+(``asymptote``), for a ``GeneralizedOneRenewal`` the test of
+whether it is (``infinite_count_test``), the
 simulations (``count_terminated_simulation``,
 ``time_terminated_simulation``), inference (``standard_errors``,
 ``param_cb``) and diagnostic (``residuals``, ``trend_test``,

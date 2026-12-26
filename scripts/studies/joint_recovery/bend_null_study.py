@@ -56,6 +56,8 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.no_maximum import PASSED_CHECKS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
@@ -170,7 +172,7 @@ def summarise(results: Any) -> Any:
             aic_prefers_varying_share=prefers / n if n else None,
             varying_short_of_common=short,
             varying_verified=sum(
-                r["varying"]["maximum"] == "verified" for r in good
+                r["varying"]["maximum"] in PASSED_CHECKS for r in good
             ),
             sd_s1_median=(
                 float(np.median([r["varying"]["sd_s1"] for r in good]))

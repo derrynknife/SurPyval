@@ -44,6 +44,7 @@ from surpyval.utils.linalg import (
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    quiet_maximum_warnings,
     reached,
     restored_maximum,
     warn_no_maximum,
@@ -66,9 +67,8 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
 
-from . import _mixture_bounds
+from . import _mixture_bounds, _mixture_starts
 from .probability_plotting import (
     adjust_heuristic,
     draw_probability_plot,
@@ -84,6 +84,12 @@ if TYPE_CHECKING:
 # ``MixtureModel._component_log_likelihood``).
 LOG_FLOOR = -1e4
 
+#: The curvature of the likelihood along its flattest direction, as a share
+#: of that along its steepest, below which a mixture's fit says that the
+#: data barely determine a component. Of 200 ordinary mixtures of two
+#: (Weibull, Normal and Gumbel, 200 units) none was below it.
+_BARELY = 1e-6
+
 
 #: The printout's line for a fit whose likelihood has no upper limit,
 #: whatever the data (``fitters.no_ceiling``).
@@ -92,6 +98,10 @@ _NO_HIGHEST_POINT = (
     "\n                      point. These are the sensible estimates, and"
     "\n                      nothing is wrong with your data."
 )
+
+#: Past this cumulative hazard the rounding of ``H`` itself shows in the
+#: components' shares of the survivors (``_component_hazards``).
+_DEEP_HAZARD = 1e6
 
 #: The values of ``MixtureModel.fit``'s ``em`` option.
 EM_METHODS = ("plain", "squarem")
@@ -202,7 +212,6 @@ def _stack(values: list, n: int) -> npt.NDArray:
     return out
 
 
-@names_its_missing_bounds
 class MixtureModel(
     ParameterBoundsMixin,
     InformationCriteriaMixin,
@@ -1661,6 +1670,7 @@ class MixtureModel(
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
         self._no_highest_point = False
+        self.maximum = "unknown"
         for name in (
             "_aic",
             "_aic_c",
@@ -1709,6 +1719,7 @@ class MixtureModel(
             self.maximum = (
                 "local maximum" if self._no_highest_point else reached(True)
             )
+            self._warn_if_barely_determined()
         self._warn_if_unexplained_rows()
         return self
 
@@ -1882,6 +1893,10 @@ class MixtureModel(
         itself can pass for a maximum, and the fit would lose its warning
         with its likelihood. An end that is on its way to that edge
         (:meth:`_runs_off`) is not verified.
+
+        Two components that would end unverified, or barely determined, are
+        climbed from the best pairs of a grid laid over the data too
+        (:meth:`_from_the_grid`).
         """
         margin = 1e-6 * float(np.sum(self.data.n))
         start = (self.w, self.params)
@@ -1910,6 +1925,58 @@ class MixtureModel(
             if other is not None and not np.allclose(other[1], start[1]):
                 try_from(*other)
         (verified, self._neg_ll, _), self.w, self.params = best
+        if self.m == 2 and not (
+            verified
+            and self._undetermined() is None
+            and self._least_curved() is None
+        ):
+            verified = self._from_the_grid(verified, margin)
+        return verified
+
+    #: How many pairs of the grid's components are climbed from.
+    _GRID_STARTS = 2
+
+    def _from_the_grid(self, verified: bool, margin: float) -> bool:
+        """Climb from the best pairs of a grid of components laid over the
+        data (``_mixture_starts``), for a truncated mixture of two whose
+        own starts end "unverified" or where the data barely determine a
+        component, and keep an end that is higher than the model's (by
+        ``margin`` where that is verified, so that the same peak reached
+        again changes nothing); whether the model is then at a verified
+        maximum (``verified`` where nothing better was found).
+
+        Both of the other starts are cuts of the lives, and on 223 lives
+        in bins, 169 of them in the first, they stopped 1.51 below a
+        maximum that the best pair leads to (#2043). The likelihood is so
+        level where they stopped that whether it is "verified" depends on
+        the processor and the unit of time; that it is level does not. An
+        end is taken only where it is verified, its parameters are
+        determined, and no component has collapsed onto a point or narrowed
+        to a needle on a few exact lives (``_mixture_starts.narrow``), where
+        the likelihood has no upper limit.
+
+        It is not a search for the highest peak. A fit that is verified at
+        an ordinary lower one stays there, as "local maximum" allows, so
+        other mixtures take no longer."""
+        best = (verified, self._neg_ll, self.w, self.params)
+        starts = _mixture_starts.two_component_starts(self, self._GRID_STARTS)
+        for self.w, self.params in starts:
+            with np.errstate(all="ignore"):
+                self._neg_ll = float(self.neg_ll_of(self.w, self.params))
+            most = best[1] - margin if best[0] else best[1]
+            if not self._polish() or not self._neg_ll < most:
+                continue
+            with quiet_maximum_warnings():
+                if (
+                    _mixture_starts.narrow(self)
+                    or self._runs_off()
+                    or self._undetermined() is not None
+                    or self._warn_if_point_mass()
+                ):
+                    continue
+            best = (True, self._neg_ll, self.w, self.params)
+        verified, self._neg_ll, self.w, self.params = best
+        self.__dict__.pop("_theta_cov", None)  # (of the fit before)
         return verified
 
     def _runs_off(self) -> bool:
@@ -2010,6 +2077,74 @@ class MixtureModel(
                             "inspection interval that its failures fall in"
                         )
         return None
+
+    def _curvatures(self) -> tuple[npt.NDArray, npt.NDArray] | None:
+        """The eigenvalues (least first) and eigenvectors of the observed
+        information at the fit, in the coordinates of :meth:`_pack` with a
+        location in units of its component's scale: the others are logs,
+        so none depends on the unit of time. ``None`` where the fit has no
+        covariance."""
+        try:
+            cov = self._theta_covariance()
+        except ValueError:
+            return None  # (asking for the covariance says why)
+        unit = self._location_units(self.params)
+        with np.errstate(all="ignore"):
+            info = safe_inv(cov / unit[:, None] / unit[None, :])
+        if not np.all(np.isfinite(info)):
+            return None
+        values, vectors = np.linalg.eigh((info + info.T) / 2)
+        return values, vectors
+
+    def _least_curved(self) -> npt.NDArray | None:
+        """The direction along which the likelihood is nearly level, its
+        curvature below ``_BARELY`` of the greatest; ``None`` where there is
+        none, or no covariance to tell by."""
+        found = self._curvatures()
+        if found is None:
+            return None
+        values, directions = found
+        if values[-1] <= 0 or values[0] >= _BARELY * values[-1]:
+            return None
+        return directions[:, 0]
+
+    def _warn_if_barely_determined(self) -> None:
+        """Warn where the likelihood has a highest point but is nearly
+        level along some direction through it: its curvature there is
+        below ``_BARELY`` of the greatest, in the coordinates of
+        :meth:`_curvatures`, which do not depend on the unit of time. It
+        names the parameters that move and their component.
+
+        :meth:`_undetermined` asks of a scale on its own, all else held. A
+        Gumbel component of scale 0.08 among inspections 2 apart can have
+        its best place and be 0.04 lower in log-likelihood at a scale of
+        0.01, once its location moves too: the standard error of the 0.08
+        is 42, and nothing said so."""
+        level = self._least_curved()
+        if level is None:
+            return
+        # The coordinates: the m - 1 log-ratios of the weights, then each
+        # component's parameters
+        along = np.abs(level)[self.m - 1 :]
+        moves = along.reshape(self.m, -1)
+        i = int(np.argmax(np.max(moves, axis=1)))
+        params = np.asarray(self.params, dtype=float)
+        which = " and ".join(
+            f"{name} ({params[i, j]:.4g})"
+            for j, name in enumerate(self.dist.parameter_names)
+            if moves[i, j] > 0.1 * np.max(moves[i])
+        )
+        warnings.warn(
+            f"The data barely determine {which} of mixture component {i} "
+            f"(weight {np.asarray(self.w)[i]:.3g}): the likelihood is "
+            "nearly level along them, so quite other values fit almost as "
+            "well and their standard errors mean little, as for a component "
+            "narrower than the inspection interval that its failures fall "
+            "in. Read the mixture's functions (sf, qf) rather than those "
+            "parameters, or fit fewer components.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _long_moves(self, params_i: npt.NDArray) -> list:
         """The ways a component can run off, each as the parameters to
@@ -2256,6 +2391,11 @@ class MixtureModel(
                 return H, None
             h_i = _stack([dist.hf(x, *row) for row in self.params], n)
             share = w * onp.exp(H - H_i)
+            deep = H > _DEEP_HAZARD
+            if deep.any():
+                # (H is good to a part in 1e16 of itself: the shares are
+                # out by that much of H, unless they are made to add to 1)
+                share[:, deep] /= onp.sum(share[:, deep], axis=0)
             h = onp.sum(onp.where(share > 0, share * h_i, 0.0), axis=0)
             h = onp.where(onp.isnan(H), onp.nan, h)
         return H, h
@@ -3205,6 +3345,121 @@ class MixtureModel(
             else:
                 out = t[:, None] + k * sd[:, None]
         return out if bound == "two-sided" else out[:, 0]
+
+    @keeps_query_shape
+    def cs_cb(
+        self,
+        x: npt.ArrayLike,
+        given: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        on: str = "sf",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the conditional survival :meth:`cs`: the
+        chance that a unit that has reached the age ``given`` survives a
+        further ``x`` (``on="ff"`` for the chance that it fails first,
+        ``"Hf"`` for the cumulative hazard between the two ages, on whose
+        log all three are bounded).
+
+        Parameters
+        ----------
+        x : array like or scalar
+            The further times.
+        given : array like or scalar
+            The ages reached, one for every ``x`` or one for each.
+        alpha_ci : float, optional
+            The significance level: 0.05 (the default) gives a 95% bound.
+        bound : ('two-sided', 'upper', 'lower'), optional
+            Defaults to two-sided.
+        on : ('sf', 'ff', 'Hf'), optional
+            What to bound (``'R'`` and ``'F'`` are accepted for ``'sf'``
+            and ``'ff'``). Defaults to ``'sf'``.
+        method : ('wald', 'lr', 'bootstrap', 'bca'), optional
+            The kinds of :meth:`quantile_cb`. Defaults to ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Defaults to 1000.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
+
+        Returns
+        -------
+        numpy array
+            The bound(s), shaped as ``x``; a two-sided bound adds a last
+            ``[lower, upper]`` axis.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+        >>> wmm.cs(5, 8).round(4)
+        np.float64(0.7479)
+        >>> wmm.cs_cb(5, 8).round(4)
+        array([0.3568, 0.9214])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._bound_method("cs_cb", method, bound)
+        on = {"R": "sf", "F": "ff"}.get(on, on)
+        check_option("on", on, ("sf", "ff", "Hf"))
+        warn_past_tested(alpha_ci, method)
+        more, age = np.broadcast_arrays(
+            np.asarray(x, dtype=float), np.asarray(given, dtype=float)
+        )
+        return _mixture_bounds.cs_cb(
+            self,
+            np.ravel(more),
+            np.ravel(age),
+            on,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
+
+    def mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on the :meth:`mean` life of the mixture, on its
+        log (on the mean itself for a distribution on the whole line). The
+        arguments are those of :meth:`quantile_cb`.
+
+        A mean that is infinite (a component whose survival falls no faster
+        than ``1 / t``) can be finite over part of the parameters:
+        ``"lr"`` and the bootstraps then give its lower bound, and the Wald
+        bounds are ``nan``, with a warning.
+
+        Returns
+        -------
+        numpy array or float
+            ``[lower, upper]``, or the one bound asked for.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+        >>> wmm.mean_cb().round(2)
+        array([ 7.35, 13.14])
+        >>> wmm.mean_cb(bound="lower", method="lr").round(2)
+        np.float64(7.52)
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._bound_method("mean_cb", method, bound)
+        warn_past_tested(alpha_ci, method)
+        return _mixture_bounds.mean_cb(
+            self, method, alpha_ci, bound, n_boot, random_state
+        )[0]
 
     def _require_fit_data(self, what: str) -> None:
         # The likelihood pieces also run mid-fit, before ``params`` is

@@ -25,13 +25,14 @@ from surpyval import (
     WeibullJointPH,
 )
 from surpyval.degradation import LinearPath, SplinePath
-from surpyval.tests._helpers import quietly
+from surpyval.tests._helpers import no_warnings, quietly
 from surpyval.tests.univariate.joint._fleet import simulate_causes
 from surpyval.tests.univariate.joint.test_joint_causes import (
     _model,
     _simpson,
     _with_params,
 )
+from surpyval.univariate.joint import joint_model
 from surpyval.univariate.joint._likelihood import (
     _path_params,
     cause_thetas,
@@ -205,17 +206,65 @@ def _level_cif(shapes, effects, u, x):
 def test_the_split_between_the_modes_with_a_large_shape(model, shape, u, x):
     # All the failures by such a mode come in a narrow peak, which the 15
     # ages of a whole piece passed by: 0.14 for 0.33 at a shape of 50
-    values = dict.fromkeys(model.parameter_names, 0.0)
-    values.update({"a": model.marker_reference, "sd_a": 0.5, "sd_b": 1e-9})
-    values.update({"sd_noise": 0.3, "bearing: alpha": 1000.0})
-    values.update({"seal: alpha": 1000.0, "seal: beta": 1.5})
-    values.update({"bearing: beta": shape, "bearing: marker_effect": 0.8})
-    values["seal: marker_effect"] = 0.5
-    moved = model.with_params([values[n] for n in model.parameter_names])
+    moved = _two_modes(model, shape, 1.5)
     prediction = moved.predict(given=u)
     expected = _level_cif((shape, 1.5), (0.8, 0.5), u, x)
     for mode, chances in zip(("bearing", "seal"), expected):
         np.testing.assert_allclose(prediction.cif(x, mode), chances, atol=2e-6)
+
+
+def _two_modes(model, bearing, seal):
+    """``model`` with a level marker and modes of the shapes ``bearing`` and
+    ``seal``, both of scale 1,000."""
+    values = dict.fromkeys(model.parameter_names, 0.0)
+    values |= {"a": model.marker_reference, "sd_a": 0.5, "sd_b": 1e-9}
+    values |= {"sd_noise": 0.3, "bearing: alpha": 1000.0}
+    values |= {"seal: alpha": 1000.0, "seal: beta": seal}
+    values |= {"bearing: beta": bearing, "bearing: marker_effect": 0.8}
+    values |= {"seal: marker_effect": 0.5}
+    return model.with_params([values[n] for n in model.parameter_names])
+
+
+def test_ages_together_with_a_large_shape_share_their_pieces(
+    model, monkeypatch
+):
+    # Each age had pieces of its own about the one peak: 50 ages took ten
+    # times as long as with ordinary shapes
+    moved = _two_modes(model, 20.0, 1.5)
+    x = np.linspace(30.0, 1500.0, 50)
+    rows = []
+    fails = joint_model.log_each_cause_fails_between
+
+    def counted(thetas, path, params, arrays, lo, hi, *rest):
+        rows.append(len(lo))
+        return fails(thetas, path, params, arrays, lo, hi, *rest)
+
+    monkeypatch.setattr(joint_model, "log_each_cause_fails_between", counted)
+    prediction = moved.predict()
+    chances = prediction.cif(x, "bearing")
+    assert sum(rows) < 2 * len(x)
+    expected = _level_cif((20.0, 1.5), (0.8, 0.5), 0.0, x)[0]
+    np.testing.assert_allclose(chances, expected, atol=2e-6)
+    apart = [prediction.cif(age, "bearing") for age in x[::7]]
+    np.testing.assert_allclose(chances[::7], apart, atol=2e-6)
+
+
+@pytest.mark.parametrize("shapes", [(8.0, 6.0), (15.0, 12.0), (45.0, 220.0)])
+def test_ages_before_any_failure(model, shapes):
+    # The hazard so far was lost to rounding, and each mode's share 0 / 0: nan
+    moved = _two_modes(model, *shapes)
+    prediction = moved.predict()
+    x = np.array([1e-3, 1.0, 5.0, 50.0, 300.0, 600.0])
+    ff = no_warnings(prediction.ff, x)
+    assert np.all((ff >= 0.0) & (prediction.sf(x) <= 1.0))
+    each = [no_warnings(prediction.cif, x, mode) for mode in moved.causes]
+    assert np.all(np.isfinite(each)) and np.all(np.asarray(each) >= 0.0)
+    np.testing.assert_allclose(np.sum(each, axis=0), ff, atol=1e-14)
+    # few have failed: a mode's chance is its hazard so far, on average
+    for shape, effect, chance in zip(shapes, (0.8, 0.5), each):
+        hazard = (x / 1000.0) ** shape * np.exp((0.5 * effect) ** 2 / 2)
+        few = ff < 1e-3
+        np.testing.assert_allclose(chance[few], hazard[few], 2e-3, 1e-13)
 
 
 def _dense_cif(model, x, step=0.05):

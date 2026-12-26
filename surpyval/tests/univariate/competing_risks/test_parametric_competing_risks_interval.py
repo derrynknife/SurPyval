@@ -637,14 +637,10 @@ def test_refuses_an_infinite_upper_end():
         lambda x, Z, e, c: sp.CompetingRisksProportionalHazards.fit(
             x, Z, e, c=c
         ),
-        lambda x, Z, e, c: sp.ParametricCompetingRisksRegression.fit(
-            x, Z, e, c=c
-        ),
     ],
     ids=[
         "FineGray",
         "CompetingRisksProportionalHazards",
-        "ParametricCompetingRisksRegression",
     ],
 )
 def test_regressions_refuse_windows_saying_what_to_use(fit):

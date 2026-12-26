@@ -279,6 +279,21 @@ _LAZY = {
         ),
         "surpyval.univariate.equivalence",
     ),
+    # A life that ages faster the longer since its last service
+    **dict.fromkeys(
+        (
+            "ExponentialServiceAgeing",
+            "GammaServiceAgeing",
+            "LogLogisticServiceAgeing",
+            "LogNormalServiceAgeing",
+            "ServiceAgeing",
+            "ServiceAgeingFitter",
+            "ServiceAgeingModel",
+            "ServicedLife",
+            "WeibullServiceAgeing",
+        ),
+        "surpyval.univariate.service_ageing",
+    ),
     # Relative survival: net survival and excess hazards beyond a
     # population's own rates (a rate table)
     **dict.fromkeys(
@@ -291,7 +306,10 @@ _LAZY = {
     **dict.fromkeys(
         (
             "CompetingRisks",
+            "CompetingRisksFrailty",
             "CompetingRisksProportionalHazards",
+            "DiscreteTimeCompetingRisks",
+            "DiscreteTimeCompetingRisksModel",
             "FineGray",
             "ParametricCompetingRisks",
             "ParametricCompetingRisksRegression",
@@ -302,6 +320,7 @@ _LAZY = {
     ),
     **dict.fromkeys(
         (
+            "DiscreteTimeMultiState",
             "MultiState",
             "MultiStateProportionalHazards",
             "PanelMultiState",
@@ -320,8 +339,11 @@ _LAZY = {
             "ARI",
             "AndersenGill",
             "CauseSpecificAndersenGill",
+            "CauseSpecificFrailty",
             "CauseSpecificMCF",
             "CauseSpecificNHPP",
+            "CauseSpecificPanelCountMCF",
+            "CauseSpecificPanelCountRegression",
             "CauseSpecificProportionalIntensity",
             "ChangePoint",
             "CoxLewis",
@@ -330,6 +352,7 @@ _LAZY = {
             "EffortClock",
             "GeneralizedOneRenewal",
             "GeneralizedRenewal",
+            "GhoshLin",
             "GoelOkumoto",
             "HPP",
             "InflectionS",
@@ -341,9 +364,15 @@ _LAZY = {
             "PanelCountMCF",
             "PanelCountRegression",
             "PrenticeWilliamsPeterson",
+            "ProportionalIntensityARA",
+            "ProportionalIntensityARI",
+            "ProportionalIntensityG1Renewal",
             "ProportionalIntensityHPP",
             "ProportionalIntensityNHPP",
+            "ProportionalIntensityRenewal",
             "RayleighDefects",
+            "RecurrentCoxFrailty",
+            "TerminalMCF",
             "WeiLinWeissfeld",
             "YamadaDelayedS",
         ),
@@ -552,6 +581,7 @@ if TYPE_CHECKING:
         survival_probability,
     )
     from surpyval.multistate import (
+        DiscreteTimeMultiState,
         MultiState,
         MultiStateProportionalHazards,
         PanelMultiState,
@@ -568,8 +598,11 @@ if TYPE_CHECKING:
         HPP,
         AndersenGill,
         CauseSpecificAndersenGill,
+        CauseSpecificFrailty,
         CauseSpecificMCF,
         CauseSpecificNHPP,
+        CauseSpecificPanelCountMCF,
+        CauseSpecificPanelCountRegression,
         CauseSpecificProportionalIntensity,
         ChangePoint,
         CoxLewis,
@@ -578,6 +611,7 @@ if TYPE_CHECKING:
         EffortClock,
         GeneralizedOneRenewal,
         GeneralizedRenewal,
+        GhoshLin,
         GoelOkumoto,
         InflectionS,
         JelinskiMoranda,
@@ -588,9 +622,15 @@ if TYPE_CHECKING:
         PanelCountMCF,
         PanelCountRegression,
         PrenticeWilliamsPeterson,
+        ProportionalIntensityARA,
+        ProportionalIntensityARI,
+        ProportionalIntensityG1Renewal,
         ProportionalIntensityHPP,
         ProportionalIntensityNHPP,
+        ProportionalIntensityRenewal,
         RayleighDefects,
+        RecurrentCoxFrailty,
+        TerminalMCF,
         WeiLinWeissfeld,
         YamadaDelayedS,
     )
@@ -605,7 +645,10 @@ if TYPE_CHECKING:
     )
     from surpyval.univariate.competing_risks import (
         CompetingRisks,
+        CompetingRisksFrailty,
         CompetingRisksProportionalHazards,
+        DiscreteTimeCompetingRisks,
+        DiscreteTimeCompetingRisksModel,
         FineGray,
         ParametricCompetingRisks,
         ParametricCompetingRisksRegression,
@@ -681,6 +724,17 @@ if TYPE_CHECKING:
         ExcessHazard,
         RateTable,
         RelativeSurvival,
+    )
+    from surpyval.univariate.service_ageing import (
+        ExponentialServiceAgeing,
+        GammaServiceAgeing,
+        LogLogisticServiceAgeing,
+        LogNormalServiceAgeing,
+        ServiceAgeing,
+        ServiceAgeingFitter,
+        ServiceAgeingModel,
+        ServicedLife,
+        WeibullServiceAgeing,
     )
 
 # The subpackages ``import surpyval`` used to import, so that
@@ -795,6 +849,46 @@ _MOVED = {
     ),
 }
 
+#: The public subpackages a name that is not here is looked for in, so
+#: that the error says where it is.
+_HOMES = (
+    "surpyval.multivariate",
+    "surpyval.recurrent",
+    "surpyval.multistate",
+    "surpyval.degradation",
+    "surpyval.test_planning",
+    "surpyval.univariate.regression",
+    "surpyval.univariate.competing_risks",
+    "surpyval.univariate.joint",
+    "surpyval.univariate.nonparametric",
+    "surpyval.univariate.parametric",
+    "surpyval.datasets",
+)
+
+
+def _home_of(name: str) -> str | None:
+    """The first of ``_HOMES`` with ``name`` among its public names
+    (``__all__``, or without one what it has of SurPyval's own), or
+    ``None``."""
+    from importlib import import_module
+    from types import ModuleType
+
+    if name.startswith("_"):
+        return None
+    for home in _HOMES:
+        module = import_module(home)
+        value = getattr(module, name, None)
+        if value is None or isinstance(value, ModuleType):
+            continue
+        made = getattr(value, "__module__", type(value).__module__)
+        if name in getattr(module, "__all__", ()) or (
+            not hasattr(module, "__all__")
+            and str(made).startswith("surpyval.")
+        ):
+            return home
+    return None
+
+
 if not TYPE_CHECKING:  # keep the type checker's view of the module exact
 
     def __getattr__(name: str) -> Any:
@@ -831,6 +925,11 @@ if not TYPE_CHECKING:  # keep the type checker's view of the module exact
             message = (
                 "module 'surpyval' has no attribute {n!r}: it is in "
                 "{m} (from {m} import {n})".format(n=name, m=_ELSEWHERE[name])
+            )
+        elif (home := _home_of(name)) is not None:
+            message = (
+                f"module 'surpyval' has no attribute {name!r}: it is in "
+                f"{home} (from {home} import {name})"
             )
         else:
             raise AttributeError(

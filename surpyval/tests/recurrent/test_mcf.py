@@ -70,9 +70,61 @@ def test_mcf_normal_bounds_are_estimate_plus_minus_z_se():
     t = np.array([5.0])
     k = np.searchsorted(model.x, 5.0, side="right") - 1
     se = np.sqrt(model.var[k])
-    lower, upper = model.mcf_cb(t, bound_type="plain")[0]
+    lower, upper = model.mcf_cb(t, bound_type="plain", variance="robust")[0]
     assert lower == pytest.approx(model.mcf_hat[k] - 1.959964 * se)
     assert upper == pytest.approx(model.mcf_hat[k] + 1.959964 * se)
+
+
+def test_mcf_default_bounds_are_jackknife_with_t_on_the_items_less_one():
+    """Every item watched to the same end: the jackknife variance is
+    ``n / (n - 1)`` times the Lawless-Nadeau one, and the bounds take
+    Student's t on ``n - 1`` degrees of freedom."""
+    from scipy.stats import t as student
+
+    rng = np.random.default_rng(1233)
+    x, i, c = [], [], []
+    for item in range(6):
+        times = np.sort(rng.uniform(0, 10, rng.poisson(4)))
+        x += [*times, 10.0]
+        i += [item] * (times.size + 1)
+        c += [0] * times.size + [1]
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    assert model.n_items == 6
+    np.testing.assert_allclose(model.var_jackknife, model.var * 6 / 5)
+    k = np.searchsorted(model.x, 5.0, side="right") - 1
+    q = student.ppf(0.975, 5)
+    se = np.sqrt(model.var_jackknife[k])
+    lower, upper = model.mcf_cb([5.0], bound_type="plain")[0]
+    assert lower == pytest.approx(model.mcf_hat[k] - q * se)
+    assert upper == pytest.approx(model.mcf_hat[k] + q * se)
+    # z with the jackknife variance, asked for
+    lower, upper = model.mcf_cb([5.0], bound_type="plain", dist="z")[0]
+    assert upper == pytest.approx(model.mcf_hat[k] + 1.959964 * se)
+    # kept by to_dict, and a dict without it reads as robust
+    again = type(model).from_dict(model.to_dict())
+    np.testing.assert_allclose(again.mcf_cb([5.0]), model.mcf_cb([5.0]))
+    old = model.to_dict()
+    del old["var_jackknife"], old["n_items"]
+    older = type(model).from_dict(old)
+    np.testing.assert_allclose(
+        older.mcf_cb([5.0]), model.mcf_cb([5.0], variance="robust")
+    )
+    with pytest.raises(ValueError, match="variance='robust'"):
+        older.mcf_cb([5.0], variance="jackknife")
+
+
+def test_a_model_from_counts_keeps_its_own_variance_and_z():
+    model = NonParametricCounting.from_xrd([1.0, 2.0], [3, 3], [1, 2])
+    assert model.var_jackknife is None
+    np.testing.assert_allclose(
+        model.mcf_cb([1.5]), model.mcf_cb([1.5], variance="robust")
+    )
+    with pytest.raises(ValueError, match="per-item data"):
+        model.mcf_cb([1.5], variance="jackknife")
+    with pytest.raises(ValueError, match="method='bootstrap'"):
+        NonParametricCounting.fit(
+            [1, 3, 5, 2, 4, 5], i=[1, 1, 1, 2, 2, 2], c=[0, 0, 1, 0, 0, 1]
+        ).mcf_cb([3.0], method="bootstrap", variance="robust")
 
 
 def test_mcf_variance_is_robust_to_heterogeneous_items():

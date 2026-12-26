@@ -287,6 +287,7 @@ class GrowthAnswersMixin:
         array([63.21, 23.25])
         """
         lo, hi = self._stretch(start, end)
+        self.dist._warn_beyond(hi)
         return np.asarray(self.cif(hi), dtype=float) - np.asarray(
             self.cif(lo), dtype=float
         )
@@ -367,6 +368,7 @@ class GrowthAnswersMixin:
         method = self._bound_kind("expected_events_cb", method, ("wald",))
         warn_past_tested(alpha_ci, method)
         lo, hi = self._stretch(start, end)
+        self.dist._warn_beyond(hi)
         cb = self._gained_cb(
             lo.reshape(-1),
             (hi - lo).reshape(-1),
@@ -619,6 +621,13 @@ class GrowthAnswersMixin:
         """A time of the model's own size, whatever its unit: when it
         expects its first failure (or half of all it expects, if that is
         fewer than two)."""
+        if self.dist.name == "Spline NHPP":
+            raise ValueError(
+                "The time to a target is not worked out for SplineNHPP: its "
+                "intensity can fall and rise again, so it can pass a target "
+                "more than once. Read the times off iif(x), or off iif_cb(x) "
+                "for its bounds."
+            )
         total = self._total()
         count = 1.0 if not total < 2.0 else 0.5 * total
         with np.errstate(all="ignore"):

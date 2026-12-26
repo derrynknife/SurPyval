@@ -791,11 +791,11 @@ class ParametricSearches(EstimateAtOneHalf):
                 self.__dict__["_lr_sides"][
                     self._lr_key(idx, crit, direction)
                 ] = value
-        if idx == 0 and self.__dict__.get("_lr_reported"):
-            theirs = [
-                r for p in self._lr_on_limits(crit) for r in p.ranges_of_mu
-            ]
+        if idx in (0, 1) and self.__dict__.get("_lr_reported"):
+            theirs = self._lr_ranges_on_limits(idx, crit)
             value = _joined(value, 1 if direction > 0 else 0, theirs)
+        if np.isfinite(value) and idx in self._lr_endless(crit):
+            value = np.inf if direction > 0 else -np.inf
         return value
 
     def _lr_side_warnings(
@@ -1111,6 +1111,49 @@ class ParametricSearches(EstimateAtOneHalf):
         params = np.asarray(self.params, dtype=float)
         key = (params.tobytes(), id(self.surv_data), float(crit))
         kept = self.__dict__.setdefault("_lr_on_limits_kept", {})
+        if key not in kept:
+            with np.errstate(all="ignore"):
+                kept[key] = find(
+                    self._lr_raw_neg_ll,
+                    self._lr_reference_nll() + crit / 2.0,
+                    params,
+                    self.surv_data,
+                )
+        return kept[key]
+
+    def _lr_ranges_on_limits(
+        self, idx: int, crit: float
+    ) -> list[tuple[float, float]]:
+        """The ranges of the first (``idx`` 0) or second parameter over the
+        parts of the region on limits of the family (``_lr_on_limits``).
+        Kept, as each side of a bound asks for them."""
+        pieces = self._lr_on_limits(crit)
+        if idx == 0:
+            return [r for p in pieces for r in p.ranges_of_mu]
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_ranges_on_limits_kept", {})
+        if key not in kept:
+            with np.errstate(all="ignore"):
+                kept[key] = [
+                    r
+                    for p in pieces
+                    for r in p.ranges(lambda theta: float(theta[1]))
+                ]
+        return kept[key]
+
+    def _lr_endless(self, crit: float) -> tuple[int, ...]:
+        """The parameters of which the level ``crit`` allows every value, in
+        a limit of the family (``dist._lr_endless``): a side of one has no
+        end, though a search from the fit can stop where the others are not
+        in that limit. Kept for each level. No other family than the
+        GeneralizedF has one."""
+        find = getattr(self.dist, "_lr_endless", None)
+        if find is None or not crit > 0 or len(self._user_fixed_idx()):
+            return ()
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_endless_kept", {})
         if key not in kept:
             with np.errstate(all="ignore"):
                 kept[key] = find(

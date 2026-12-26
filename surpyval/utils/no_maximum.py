@@ -40,7 +40,9 @@ from surpyval.utils.warnings import caller_stacklevel
 #: - ``"verified"``: proven. No parameter values have a log-likelihood more
 #:   than 1e-6 above the fit's (``maximum_gap`` is the most they can be
 #:   above it: ``utils.maximum_proof``), or the answer is an exact closed
-#:   form.
+#:   form. With weights ``w`` that is so with the weights at a mean of 1,
+#:   and ``maximum_gap`` is of the log-likelihood that the model reports,
+#:   with the weights as given (``utils.weights.as_weighted``).
 #: - ``"not proven"``: the answer passes every check made at the fit (a
 #:   zero gradient, and a log-likelihood that curves down in every
 #:   direction), as any peak does. SurPyval has no proof, for this model
@@ -54,7 +56,9 @@ from surpyval.utils.warnings import caller_stacklevel
 #:   failure, for an offset that can close on the first failure, for a
 #:   mixture with a component that can shrink onto one failure, and for a
 #:   change of rate at an unknown time that can be a burst at one failure
-#:   (some ``ChangePoint`` models), which the printout says; a limit of the
+#:   (some ``ChangePoint`` models), and for a spread that can fall to 0 at
+#:   one end of a covariate (some ``Distributional`` fits), which the
+#:   printout says; a limit of the
 #:   family fits better than an ExpoWeibull that has stopped below its power
 #:   law, which the fit warns of (:func:`warn_local_maximum`).
 #: - ``"unverified"``: the search did not end at a point that passes the
@@ -92,6 +96,14 @@ AT_A_MAXIMUM = ("verified", "not proven", "local maximum")
 #: Code that asks whether a fit reached its maximum asks for these, not
 #: for ``"verified"``.
 PASSED_CHECKS = ("verified", "not proven")
+
+
+#: What is said of an answer that the checks at it take for a maximum,
+#: where the likelihood is concave and the proof of one fails.
+UNPROVEN = (
+    "for this model and these data a maximum can be proven where there is "
+    "one, and here it could not be"
+)
 
 
 def reached(passed: bool, proven: bool = False) -> str:
@@ -566,6 +578,7 @@ def warn_unverified(
     what: str,
     reason: "str | None" = None,
     advice: str = "check the fit, or try another `init`",
+    known: "str | None" = None,
 ) -> None:
     """Warn that a fit's search did not reach a verified maximum.
 
@@ -589,6 +602,9 @@ def warn_unverified(
     advice : str, optional
         What to do instead. Default ``"check the fit, or try another
         `init`"``.
+    known : str, optional
+        What the data prove of the maximum, where they do: said in place of
+        what may have gone wrong.
 
     Examples
     --------
@@ -608,13 +624,31 @@ def warn_unverified(
     if _QUIET.get():
         return
     stalled = f"stalled ({reason})" if reason else "stalled"
+    because = known or (
+        "The likelihood may have no maximum -- a parameter running off to a "
+        f"limit of its range -- or the search may have {stalled}"
+    )
     warnings.warn(
         "{} did not reach a verified maximum of the likelihood (a point "
         "where the gradient is zero and the log-likelihood curves down in "
         "every direction); the parameters returned are the best point it "
-        "found. The likelihood may have no maximum -- a parameter running "
-        "off to a limit of its range -- or the search may have {}: "
-        "{}.".format(what, stalled, advice),
+        "found. {}: {}.".format(what, because, advice),
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def warn_nearly_level(what: str, known: str, advice: str) -> None:
+    """Warn that ``what``, a search, passes the checks of a maximum at a
+    point far from the one that the data are ``known`` to have, as the
+    likelihood is nearly level from there to it, and ``advice``. Nothing is
+    said inside :func:`quiet_maximum_warnings`."""
+    if _QUIET.get():
+        return
+    warnings.warn(
+        f"{what} ended where the likelihood is nearly level: from there to "
+        "its maximum it hardly rises, but the parameters can change by far. "
+        f"{known}: {advice}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -847,6 +881,10 @@ def zeros_alone_refusal(name: str) -> str:
 #: reported (:func:`warn_bootstrap_refits`).
 FAILED_SHARE = 0.02
 
+#: The share of a bootstrap's refits that failed and were left out above
+#: which the warning says that what is left is a selection.
+SELECTED_SHARE = 0.1
+
 
 class BootstrapRefitWarning(UserWarning):
     """Some of a bootstrap's refits reached no verified maximum of the
@@ -976,7 +1014,8 @@ def warn_bootstrap_refits(
     its message, with its count, as
     :func:`describe_causes` says them). ``what`` names
     what the refits make (the bounds, the refits' spread, the p-values)
-    and ``advice`` what to do.
+    and ``advice`` what to do. Where more than :data:`SELECTED_SHARE`
+    failed, the warning says that the rest are a selection.
 
     Examples
     --------
@@ -991,6 +1030,12 @@ def warn_bootstrap_refits(
     bad = no_maximum + no_estimate + unverified + failed + held
     if not (no_maximum or no_estimate) and bad <= FAILED_SHARE * n_boot:
         return
+    if failed > SELECTED_SHARE * n_boot:
+        advice = (
+            f"the {what} come only from the resamples it could be fitted to, "
+            "a selection that can make them too narrow or too wide by an "
+            f"amount that has not been measured; {advice}"
+        )
     parts = []
     if no_maximum:
         moved = no_maximum if at_limit is True else int(at_limit)

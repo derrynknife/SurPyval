@@ -280,10 +280,11 @@ class GrowthNHPPFitter(NHPPFitter):
         init: Any = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         fit = super()._fit_from_recurrent_data
-        if frailty is not None or cluster is not None:
-            return fit(data, how, init, frailty, cluster)
+        if frailty is not None or cluster is not None or nested:
+            return fit(data, how, init, frailty, cluster, nested)
         return fit_against_limits(self, data, how, init, fit)
 
     _fit_from_recurrent_data.__doc__ = (

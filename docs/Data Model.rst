@@ -175,7 +175,11 @@ row                                   read as                         c
 
 Passing only ``x``, or only ``xl`` and ``xr``, works as it always has. In
 ``x`` alone, an interval may also be written as a pair ``[lower, upper]``
-with ``c = 2``.
+with ``c = 2``. Every ``fit`` and ``fit_bayes`` of rows with a time takes
+either spelling: ``WeibullPH.fit(Z=Z, xl=lower, xr=upper)`` is
+``WeibullPH.fit(x=pairs, Z=Z)``, ``pairs`` having the columns ``lower`` and
+``upper``, and ``fit_from_df`` reads them from the columns ``xl_col`` and
+``xr_col``. A model that takes no interval refuses both alike.
 
 .. jupyter-execute::
 
@@ -391,8 +395,8 @@ since the previous one.
 ``a`` was not given, so it was read: the events before a unit's last row are
 0, and unit 1's last event is 1. The recurrent models in
 ``surpyval.recurrent`` take this data and say in their notes how they read
-it. Apart from :class:`~surpyval.JointFrailty`, which models the terminal
-event, they fit a terminal event as an event followed by the end of the
+it. Apart from :class:`~surpyval.JointFrailty`,
+:class:`~surpyval.TerminalMCF` and ``GhoshLin``, which model the terminal event, they fit a terminal event as an event followed by the end of the
 unit's observation:
 
 .. jupyter-execute::
@@ -608,19 +612,24 @@ What it does with each letter:
        and ``e`` where the model has them; ``a`` read as the end of the
        unit's observation, with a note
      - data without ``i``; ``s``; ``m``; ``w``; the panel-count models
-       (``PanelCountMCF``, ``PanelCountRegression``) refuse a
+       (``PanelCountMCF``, ``PanelCountRegression`` and their
+       ``CauseSpecific`` forms) refuse a
        ``SurpyvalData`` altogether, since their rows are inspections with
        the count found, 0 included
-   * - Joint frailty model (``JointFrailty``)
+   * - Models of a terminal event (``JointFrailty``, ``TerminalMCF``,
+       ``GhoshLin``)
      - recurrent events with ``a``: ``a = 0`` a recurrent event, ``a = 1``
-       the terminal event; ``Z``, ``tl``
+       the terminal event; ``tl`` (not ``GhoshLin``); ``Z`` for
+       ``JointFrailty`` and ``GhoshLin``
      - ranges, left or interval censoring, counts, gaps, covariates that
        change within a unit, ``e``, ``s``, ``m``
    * - Multi-state models (:doc:`Multi-State Models`)
      - ``x``, ``s``, ``e``, ``tl``, ``i``, ``n``; ``Z`` for the two
        regressions; ``a`` is ignored (the transitions say which states
        absorb)
-     - ``c`` of -1 or 2, right truncation, covariates that change, ``m``;
+     - ``c`` of -1 or 2 and right truncation, except in the parametric
+       models, which take them; covariates that change, except in
+       ``ParametricMultiStateRegression``; ``m``;
        several rows per unit without ``s``. The panel multi-state models
        take arrays of visits only
    * - Degradation models: ``WienerProcess``, ``GammaProcess``,
@@ -638,10 +647,30 @@ What it does with each letter:
        (:doc:`Landmark Analysis`)
      - ``x``, ``c``, ``n``, ``tl``, ``i``, ``Z`` (fixed, or as stretches),
        ``m``
-     - repeated events; gaps between a unit's rows
+     - repeated events; gaps between a unit's rows; rows in more than one
+       state, ``s``; ``e``; ``w``; left or interval censoring and right
+       truncation (the regressions without landmarks)
 
 Every refusal is a ``ValueError`` (a ``TypeError`` where an argument is
 given beside the data that holds it, or a model takes no ``SurpyvalData``)
 that names what the data holds and what to do, so the table above is
 also what the error messages say. A fit is never handed part of the data
-silently.
+silently. The same holds for the letters given as arguments: a ``fit`` that
+has no argument for one says which models take it.
+
+.. jupyter-execute::
+
+    try:
+        surv.BuckleyJames.fit([3, 5, 8], [[0], [1], [0]], tl=[0, 1, 2])
+    except ValueError as error:
+        print(error)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    try:
+        surv.BuckleyJames.fit([3, 5, 8], [[0], [1], [0]], tl=[0, 1, 2])
+        raise AssertionError("BuckleyJames took tl")
+    except ValueError as error:
+        assert "CoxPH take left truncation" in str(error)

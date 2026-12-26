@@ -45,6 +45,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import (
     check_alpha_ci,
+    check_option,
     warn_outside_unit_interval,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -2820,29 +2821,94 @@ class Comparison2:
 
 class PriorCheck:
     """What a prior implies before any data (from ``prior.check``):
-    ``table`` holds ``{quantity: (median, lower, upper)}`` at 90%, and
-    ``model`` is the prior as a model."""
+    ``table`` holds ``{quantity: (median, lower, upper)}`` at 90%,
+    :meth:`rows` the same as plain rows at any level, and ``model`` is the
+    prior as a model."""
 
     def __init__(self, model: BayesianParametric, alpha_ci: float = 0.1):
         self.model = model
         self.alpha_ci = alpha_ci
-        table: dict[str, tuple[float, float, float]] = {}
-        for p, lab in ((0.01, "B1"), (0.1, "B10"), (0.5, "B50")):
-            med = float(model.quantile_cri(p, point=True))
-            lo, hi = model.quantile_cri(p, alpha_ci=alpha_ci)
-            table[lab] = (med, float(lo), float(hi))
+        levels = [0.5, alpha_ci / 2, 1 - alpha_ci / 2]
+        self.table: dict[str, tuple[float, float, float]] = {
+            name: (med, lo, hi)
+            for name, _, (med, lo, hi) in self._quantiles(levels)
+        }
+
+    def _quantiles(self, levels: list[float]) -> list[tuple[str, str, list]]:
+        """``(quantity, kind, its prior quantiles at levels)`` of each
+        life quantity and then each free parameter."""
+        model = self.model
+        out: list[tuple[str, str, list]] = []
+        for p, name in ((0.01, "B1"), (0.1, "B10"), (0.5, "B50")):
+            values = [
+                float(
+                    model.quantile_cri(p, point=True)
+                    if q == 0.5
+                    else model.quantile_cri(p, alpha_ci=q, bound="lower")
+                )
+                for q in levels
+            ]
+            out.append((name, "life", values))
         if not model.dist.discrete:
-            lo, med, hi = model.posterior.wquantile(
-                model._component_means(),
-                [alpha_ci / 2, 0.5, 1 - alpha_ci / 2],
-            )
-            table["mean"] = (float(med), float(lo), float(hi))
+            mean = model.posterior.wquantile(model._component_means(), levels)
+            out.append(("mean", "life", [float(v) for v in mean]))
         for name in model.posterior.free_names:
-            lo, med, hi = model.posterior.quantile(
-                name, [alpha_ci / 2, 0.5, 1 - alpha_ci / 2]
+            values = [float(v) for v in model.posterior.quantile(name, levels)]
+            out.append((name, "parameter", values))
+        return out
+
+    def rows(
+        self, alpha_ci: float = 0.1, bound: str = "two-sided"
+    ) -> list[dict[str, Any]]:
+        """
+        The check as plain rows, one a quantity: the B1, B10 and B50
+        lives and the mean, then each free parameter.
+
+        Nothing is drawn at random: the same prior gives the same rows.
+
+        Parameters
+        ----------
+        alpha_ci : float, optional
+            1 minus the level of the prior interval. Default 0.1.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            ``'lower'`` and ``'upper'`` give the one end that the
+            quantity is beyond with probability ``1 - alpha_ci``, and
+            ``None`` for the other. Default ``'two-sided'``.
+
+        Returns
+        -------
+        list of dict
+            Each with ``"quantity"``, ``"kind"`` (``"life"`` or
+            ``"parameter"``), ``"median"``, ``"lower"`` and ``"upper"``:
+            what ``pandas.DataFrame`` takes.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> check = sp.prior.check(
+        ...     sp.Exponential,
+        ...     {"failure_rate": sp.Gamma.from_params([3, 300])})
+        >>> [row["quantity"] for row in check.rows()]
+        ['B1', 'B10', 'B50', 'mean', 'failure_rate']
+        >>> row = check.rows(alpha_ci=0.05, bound="upper")[-1]
+        >>> row["kind"], row["lower"], round(row["upper"], 5)
+        ('parameter', None, 0.02099)
+        """
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, _SIDES)
+        tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+        return [
+            {
+                "quantity": name,
+                "kind": kind,
+                "median": med,
+                "lower": None if bound == "upper" else lo,
+                "upper": None if bound == "lower" else hi,
+            }
+            for name, kind, (med, lo, hi) in self._quantiles(
+                [0.5, tail, 1 - tail]
             )
-            table[name] = (float(med), float(lo), float(hi))
-        self.table = table
+        ]
 
     def plot(self, ax: Any = None, k: int = 50, random_state: Any = 0) -> Any:
         """``k`` curves drawn from the prior on a probability plot."""
@@ -3022,6 +3088,8 @@ def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
 
 def _how_computed(model: Any) -> str:
     d = model.diagnostics
+    if d.get("how"):
+        return str(d["how"])
     if model.method == "conjugate":
         return f"Computed exactly in closed form ({d.get('case', '')})."
     if model.method == "grid":
@@ -3046,6 +3114,17 @@ def _how_computed(model: Any) -> str:
             if d.get("importance")
             else f"{d.get('draws')} draws"
         )
+        if "second_pareto_k" in d:
+            # (a strict target's: the draws kept are the second set)
+            return (
+                f"By {d.get('draws')} draws from a Student t, reweighted "
+                "towards the exact posterior (Pareto k "
+                f"{float(d['second_pareto_k']):.2f}; above 0.7 is refused). "
+                "They agree to "
+                f"{float(d['draws_apart']):.1%} of an interval's width with "
+                "a first set, from the normal at the posterior's peak "
+                f"(Laplace; Pareto k {float(k):.2f})."
+            )
         return (
             "Approximated by a normal at the posterior's peak (Laplace), "
             f"{how}; checked against the exact posterior: Pareto k "

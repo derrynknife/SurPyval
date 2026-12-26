@@ -116,43 +116,32 @@ def censoring_factors(
         n = np.ones(x.size)
     # A nan time is at risk at no time (every comparison with it is false).
     n = np.where(np.isnan(x), 0.0, np.asarray(n, dtype=float))
-    # The counts at each distinct time, and those at or after it as a
-    # suffix sum: O(N log N), where a sum over the rows at each time was
-    # O(N x times), a minute at 1e5 rows (#517). Exact for integer counts,
-    # so G is unchanged.
+    # The counts of those who stay at each distinct time, and are not
+    # censored there: those of the later times as a suffix sum, O(N log N),
+    # where a sum over the rows at each time was O(N x times), a minute at
+    # 1e5 rows (#517), and of them only the rows that have entered.
     times, inv = np.unique(x, return_inverse=True)
     cens_here = np.bincount(inv, np.where(censored, n, 0.0), times.size)
-    at_or_after = np.cumsum(np.bincount(inv, n, times.size)[::-1])[::-1]
-    if ties == "events_first":
-        after = np.append(at_or_after[1:], 0.0)
-        at_risk = after + cens_here
+    if tl is None:
+        here = np.bincount(inv, n, times.size)
+        stay = np.append(np.cumsum(here[::-1])[::-1][1:], 0.0)
     else:
-        at_risk = at_or_after
-    if tl is not None:
-        # Only the rows that have entered by each time
         first = np.searchsorted(times, np.asarray(tl, float), side="right")
-        rows = np.where(n > 0, 1.0, 0.0)
-        rows_censored = np.bincount(
-            inv, np.where(censored, rows, 0.0), times.size
+        stay = at_risk_counts(first, inv, n, times.size)
+    if ties == "censoring_first":
+        stay = stay + np.bincount(inv, np.where(censored, 0.0, n), times.size)
+    at_risk = stay + cens_here
+    whole = bool(np.all(n == np.floor(n)))
+    with np.errstate(invalid="ignore"):
+        # (as one less a share it is rounding where those censored weigh by
+        # far the most; of whole counts it else keeps the bits it always had)
+        factor = np.where(
+            whole & (stay > 1e-3 * at_risk),
+            1.0 - cens_here / at_risk,
+            stay / at_risk,
         )
-        if ties == "events_first":
-            at_risk, rows_at_risk = (
-                at_risk_counts(first, inv, counts, times.size) + here
-                for counts, here in ((n, cens_here), (rows, rows_censored))
-            )
-        else:
-            at_risk, rows_at_risk = (
-                at_risk_counts(first, inv + 1, counts, times.size)
-                for counts in (n, rows)
-            )
-        emptied = (rows_censored > 0) & (rows_censored == rows_at_risk)
     # A time nobody is at risk at leaves G as it is.
-    factor = 1.0 - np.divide(
-        cens_here, at_risk, out=np.zeros(times.size), where=at_risk > 0
-    )
-    if tl is not None:
-        factor = np.where(emptied, 0.0, factor)
-    return times, factor
+    return times, np.where(at_risk > 0, factor, 1.0)
 
 
 def entry_distribution(

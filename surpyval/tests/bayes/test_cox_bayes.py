@@ -1250,8 +1250,10 @@ def test_data_refused_with_what_to_use():
         sp.CoxPH.fit_bayes_from_df(
             df, x_col="x", Z_cols=["load"], c_col="c", w_col="w"
         )
+    df["later"] = df["x"] + 1.0
+    ends = dict(xl_col="x", xr_col="later", Z_cols=["load"])
     with pytest.raises(ValueError, match=r"IntervalCoxPH\.fit"):
-        sp.CoxPH.fit_bayes_from_df(df, xl_col="x", xr_col="x", Z_cols=["load"])
+        sp.CoxPH.fit_bayes_from_df(df, **ends)
     with pytest.raises(ValueError, match="does not take colour_col"):
         sp.CoxPH.fit_bayes_from_df(
             df, x_col="x", Z_cols=["load"], colour_col="c"
@@ -1568,3 +1570,29 @@ def test_strata_with_the_same_rows_do_not_share_their_draws():
     # the first of them has the stream it has alone
     alone = quietly(sp.CoxPH.fit_bayes, x, Z[:n], c)
     assert alone.target.strata[0].stream == first.stream
+
+
+def test_a_group_that_enters_late_can_have_any_risk():
+    """Units watched from 15 on, whose covariate is 20 higher: a hazard
+    1e13 times that of the first group, with which they share no time. The
+    time at risk was a difference of sums, all rounding for the first
+    group, and the fit refused the posterior."""
+    r = np.random.default_rng(7)
+    entry, z = np.repeat([0.0, 15.0], 20), r.normal(size=40)
+    life = r.exponential(np.exp(-1.2 * z))
+    x, c = np.minimum(life, 8) + entry + 0.001, (life > 8).astype(int)
+    fits = [
+        sp.CoxPH.fit_bayes(
+            x,
+            (z + shift * (entry > 0))[:, None],
+            c=c,
+            tl=entry,
+            priors={"coef_0": sp.Normal.from_params([0, 2])},
+        )
+        for shift in (0.0, 20.0)
+    ]
+    near, far = (
+        [v for v in str(fit.summary()).split("\n") if "coef_0 " in v][-1]
+        for fit in fits
+    )
+    assert near == far

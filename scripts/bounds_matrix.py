@@ -250,8 +250,10 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         x = T._query(case, spec)
         if spec.on:
             kw["on"] = fname
-        if "stratum" in case.call_kwargs:
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        kw = {**T._given(case, model, spec.method), **kw}
+        # (a copula regression's covariates are one set a series)
+        if "Z_dependence" in case.call_kwargs:
+            kw.setdefault("Z_dependence", case.call_kwargs["Z_dependence"])
         x = np.asarray(x)
         k = len(x) // 2
         args = [x if whole else x[k]]
@@ -275,6 +277,7 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         if hasattr(out, "select_dtypes"):  # a table of bounds
             return out.select_dtypes("number").to_numpy(dtype=float)
         return out
+    kw = {**T._given(case, model, spec.method), **kw}
     out = method(*spec.query[0], **kw)
     if spec.kind == "rul":
         return out.rul_interval
@@ -1307,10 +1310,14 @@ FAMILIES = (
 )
 FAMILY = {
     "EquivalenceModel": "parametric univariate",
+    "ServiceAgeingModel": "parametric univariate",
     "InstantlyOccurs": "parametric univariate",
     "MixtureModel": "parametric univariate",
     "NeverOccurs": "parametric univariate",
     "Parametric": "parametric univariate",
+    "CompetingRisksFrailty": "multistate / competing risks",
+    "DiscreteTimeCompetingRisksModel": "multistate / competing risks",
+    "DiscreteTimeMultiState": "multistate / competing risks",
     "DiscreteTimeRegressionModel": "regression",
     "DistributionalRegressionModel": "regression",
     "ExcessHazard": "regression",
@@ -1335,20 +1342,28 @@ FAMILY = {
     "CaseCohortModel": "semi-parametric",
     "NestedCaseControlModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
+    "CauseSpecificFrailty": "recurrent",
     "CauseSpecificMCF": "recurrent",
+    "CauseSpecificPanelCountMCF": "recurrent",
+    "CauseSpecificPanelCountRegression": "recurrent",
     "CauseSpecificNHPP": "recurrent",
     "CauseSpecificProportionalIntensity": "recurrent",
     "JelinskiMorandaModel": "recurrent",
+    "GhoshLinModel": "recurrent",
     "JointFrailtyModel": "recurrent",
     "LittlewoodVerrallModel": "recurrent",
+    "NestedFrailtyModel": "recurrent",
     "NonParametricCounting": "recurrent",
     "PanelCountMCF": "recurrent",
     "PanelCountRegression": "recurrent",
     "ParametricRecurrenceModel": "recurrent",
     "ProportionalIntensityModel": "recurrent",
+    "RecurrentCoxFrailtyModel": "recurrent",
     "RecurrentCoxModel": "recurrent",
     "RenewalModel": "recurrent",
+    "RenewalRegressionModel": "recurrent",
     "SharedFrailtyModel": "recurrent",
+    "TerminalMCF": "recurrent",
     "CompetingRisks": "multistate / competing risks",
     "CompetingRisksProportionalHazards": "multistate / competing risks",
     "FineGrayModel": "multistate / competing risks",
@@ -1363,7 +1378,9 @@ FAMILY = {
     "ParametricPanelMultiState": "multistate / competing risks",
     "ParametricPanelMultiStateRegression": "multistate / competing risks",
     "BivariateNonParametric": "copulas / multivariate",
+    "BivariateTurnbullModel": "copulas / multivariate",
     "CopulaModel": "copulas / multivariate",
+    "CopulaRegressionModel": "copulas / multivariate",
     "DegradationModel": "degradation",
     "DestructiveDegradationModel": "degradation",
     "GammaProcessModel": "degradation",
@@ -1374,9 +1391,13 @@ FAMILY = {
     "BayesianCompetingRisksRegression": "Bayesian",
     "BayesianCox": "Bayesian",
     "BayesianFrailty": "Bayesian",
+    "BayesianJelinskiMoranda": "Bayesian",
+    "BayesianLittlewoodVerrall": "Bayesian",
     "BayesianMixtureCure": "Bayesian",
     "BayesianMultiState": "Bayesian",
     "BayesianMultiStateRegression": "Bayesian",
+    "BayesianPanelMultiState": "Bayesian",
+    "BayesianPanelMultiStateRegression": "Bayesian",
     "BayesianParametric": "Bayesian",
     "BayesianProportionalIntensity": "Bayesian",
     "BayesianRecurrence": "Bayesian",
@@ -1409,12 +1430,18 @@ NOT_PARAMETRIC = {
     "CompetingRisks": "non-parametric",
     "MultiState": "non-parametric",
     "CauseSpecificMCF": "non-parametric",
+    "CauseSpecificPanelCountMCF": "non-parametric",
     "NonParametricCounting": "non-parametric",
+    "TerminalMCF": "non-parametric",
     "PanelCountMCF": "non-parametric",
     "BivariateNonParametric": "non-parametric",
+    "BivariateTurnbullModel": "non-parametric",
     "RelativeSurvival": "non-parametric",
     "CauseSpecificAndersenGill": "semi-parametric",
+    "RecurrentCoxFrailtyModel": "semi-parametric",
+    "CauseSpecificPanelCountRegression": "semi-parametric",
     "RecurrentCoxModel": "semi-parametric",
+    "GhoshLinModel": "semi-parametric",
     "PanelCountRegression": "semi-parametric",
     "FineGrayModel": "semi-parametric",
     "MultiStateProportionalHazards": "semi-parametric",
@@ -1669,6 +1696,18 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         )
         for case in ("StudentTCopula", "StudentTCopula[D=3]")
     },
+    # a free baseline at counts where no unit was at risk of a move
+    **{
+        ("DiscreteTimeMultiState[free]", fn, "lr"): (
+            "DiscreteTimeMultiState.cb's docstring (with a free baseline, a "
+            "probability that relies on a count on which no unit was at risk "
+            "of a move has no bound of any kind: nan, with a warning)",
+            r"\d+ of the \d+ predictions \(from count \d+\) give a chance of "
+            r"up to \S+ to a state on a count where no unit was at risk of "
+            r"leaving it",
+        )
+        for fn in ("cb", "length_of_stay_cb", "probability_of_reaching_cb")
+    },
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
     ("ARA", "param_cb", "wald"): (
@@ -1687,6 +1726,38 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
+    **{
+        (name, "param_cb", "wald"): (_RESTORATION_DOC, _WALD_PD.format(name=q))
+        for name, q in (
+            ("ProportionalIntensityRenewal", "q"),
+            ("ProportionalIntensityRenewal[kijima ii]", "q"),
+            ("ProportionalIntensityARA", "rho"),
+            ("ProportionalIntensityARI", "rho"),
+        )
+    },
+    # and so has the next failure of a unit that has failed: its state
+    # depends on that parameter
+    **{
+        (case, function, "wald"): (
+            "docs/Recurrent Event Modelling with SurPyval.rst (where the "
+            "restoration parameter is on the edge of its range the Wald "
+            "bound is nan, with a warning: use method='lr')",
+            r"The Wald bound of \d+ of \d+ values .*is undefined, and nan: "
+            r"the variance of the estimate, from the inverse of the "
+            r"information, is not positive there",
+        )
+        for case in (
+            "ARA",
+            "ARI",
+            "GeneralizedRenewal",
+            "GeneralizedRenewal[kijima ii]",
+            "ProportionalIntensityRenewal",
+            "ProportionalIntensityRenewal[kijima ii]",
+            "ProportionalIntensityARA",
+            "ProportionalIntensityARI",
+        )
+        for function in ("next_failure_sf_cb", "next_failure_qf_cb")
+    },
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
     ("Gamma[offset]", "*", "lr"): _OFFSET_LR,
 }

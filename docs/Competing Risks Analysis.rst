@@ -479,7 +479,9 @@ the same as fitting each cause's distribution with them and combining the
 fits with ``ParametricCompetingRisks.from_fitted``, and the how-to page shows
 it. (Interval censoring does *not* factorise in this way, because the
 probability of a cause-:math:`k` failure inside an interval involves every
-cause's survival across the interval.)
+cause's survival across the interval. With such rows
+``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` fit
+every cause's parameters together.)
 
 Computing the model's quantities
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -594,6 +596,11 @@ incidence of cause :math:`k` depends on *every* cause's coefficients through
 :math:`\hat{S}(t \mid Z)`. A covariate can raise the hazard of cause :math:`k`
 (:math:`\beta_k > 0`) and yet lower its incidence, if it raises a competing
 cause's hazard even more.
+
+The same dependence is why the incidence's bounds are not one cause's: ``cb``
+of ``CompetingRisksProportionalHazards`` resamples the units and refits every
+cause to each resample. A coefficient's bounds (``param_cb``), and those of one
+cause's net curves, are its own Cox model's.
 
 Each step is the Aalen-Johansen step with the transition probabilities of the
 matrix exponential of that step's hazards, which is how R's ``survival``

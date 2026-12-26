@@ -10,6 +10,7 @@ from surpyval.utils.data_formats import (
     format_truncation,
     refuse_boolean_censoring,
 )
+from surpyval.utils.ways_out import who_takes
 
 from .event_history_data import EventHistoryData
 
@@ -160,16 +161,17 @@ def reject_unsupported_nonparametric(
     front rather than silently returning a wrong MCF.
     """
     refuse_right_truncation(data, model_name)
+    kind = "recurrent" if data.e is None else "recurrent-causes"
     c = np.asarray(data.c)
     if np.any(c == -1):
         raise ValueError(
             "{} does not support left-censored (c=-1) observations "
-            "yet.".format(model_name)
+            "yet. {}".format(model_name, who_takes("inspected", kind))
         )
     if np.any(c == 2):
         raise ValueError(
             "{} does not support interval-censored (c=2) observations "
-            "yet.".format(model_name)
+            "yet. {}".format(model_name, who_takes("inspected", kind))
         )
 
 
@@ -238,7 +240,9 @@ def validate_renewal_censoring(c: npt.ArrayLike, model_name: str) -> None:
             "{} only supports exact (c=0) and right-censored (c=1) "
             "observations; received unsupported censoring code(s) {}. "
             "Interval (c=2) and left (c=-1) censoring are not "
-            "supported.".format(model_name, unsupported)
+            "supported. {}".format(
+                model_name, unsupported, who_takes("inspected", "recurrent")
+            )
         )
 
 
@@ -1308,7 +1312,9 @@ def _check_static_covariates(
                 "rows; covariates are per item (static) and must be "
                 "the same on every row of an item. For covariates that "
                 "change over time, give the item's history as start-stop "
-                "rows to fit_tvc (or as a timeline to fit_tvc_timeline)."
+                "rows to fit_tvc (or as a timeline to fit_tvc_timeline) "
+                "of ProportionalIntensityHPP, ProportionalIntensityNHPP "
+                "or AndersenGill."
             )
 
 

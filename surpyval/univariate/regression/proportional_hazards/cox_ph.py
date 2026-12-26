@@ -35,6 +35,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils import (
     check_covariate_rows,
@@ -56,8 +57,10 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters
 
 from .._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     covariate_columns,
@@ -173,7 +176,7 @@ def _cox_aliased(
         relative = np.diag(info) / spread
     flat = ~(relative > max(p, Z.shape[0]) * np.finfo(float).eps)
     return aliased_columns(
-        info, Z.shape[0], constant_columns(Z, strata) | flat, spread
+        info, Rows(Z, strata), constant_columns(Z, strata) | flat, spread
     )
 
 
@@ -391,12 +394,16 @@ def prove_partial_maximum(
     Z: npt.NDArray,
     ties: "tuple[str, float]",
     n_events: float,
+    weight: float = 1.0,
 ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray, float | None]":
     """``(beta, score, information, gap)``: the coefficients that maximise
     a partial likelihood, and the most that it can be below its maximum
     over every value of them, in log-likelihood, where that is proven to
     be within ``PROVEN_WITHIN``; ``gap`` is ``None``, and the rest as
-    given, where it is not (no finite maximum, above all).
+    given, where it is not (no finite maximum, above all). For sampling
+    weights ``weight`` is their mean: it is within ``PROVEN_WITHIN`` with
+    the weights at a mean of 1, whatever their size, and ``gap`` is of the
+    likelihood given.
 
     ``jac(beta)`` gives the score and information of the negative log
     partial likelihood, ``at`` is ``(beta, score, information)`` where the
@@ -422,13 +429,16 @@ def prove_partial_maximum(
     def shortfall(
         beta: npt.NDArray, score: npt.NDArray, info: npt.NDArray
     ) -> "float | None":
+        score, info = score / weight, info / weight
         if not planes:
-            return log_sum_exp_shortfall(score, info, wide * Z, n_events)
+            return log_sum_exp_shortfall(
+                score, info, wide * Z, n_events / weight
+            )
         S = inverse_root(info)
         if S is None:
             return None
         return ceiling(
-            lambda b: -np.atleast_1d(jac(b)[0]),
+            lambda b: -np.atleast_1d(jac(b)[0]) / weight,
             beta,
             S,
             lambda _: True,
@@ -439,7 +449,7 @@ def prove_partial_maximum(
         for _ in range(_PROOF_STEPS + 1):
             gap = shortfall(beta, score, info)
             if gap is not None and gap <= PROVEN_WITHIN:
-                return beta, score, info, gap
+                return beta, score, info, gap * weight
             try:
                 beta = beta - np.linalg.solve(info, score)
             except np.linalg.LinAlgError:
@@ -1000,9 +1010,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
     (R's ``basehaz(fit, centered = FALSE)``), or, with ``center=True``, at
     the means, stored as the model's ``center``. Supports right censoring, left
     truncation (delayed entry), stratification and time-varying
-    covariates in start-stop form; left- and interval-censored data are
-    refused, as the partial likelihood has no term for them (use
-    ``IntervalCoxPH``, or a parametric regression model).
+    covariates in start-stop form. Left- and interval-censored rows and
+    right truncation, which the partial likelihood has no term for, are
+    fitted by the full likelihood with a non-parametric baseline
+    (:meth:`fit` says which options that takes).
     ``CoxPH`` is an instance of this class; its fit methods return a
     :class:`~surpyval.univariate.regression.semi_parametric_regression_model.SemiParametricRegressionModel`.
     """
@@ -1126,6 +1137,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                     h0[t] = np.exp(-log_r[t]) * np.sum(1.0 / steps)
         return unique_x, r, d, h0
 
+    @refuses_other_letters("e", "t", "tr")
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -1290,6 +1303,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             **options,
         )
 
+    @refuses_other_letters("e", "t", "tr", "xl", "xr")
     def fit_bayes_from_df(
         self,
         df: Any,
@@ -1371,6 +1385,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             **options,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_case_cohort(
         self,
@@ -1427,6 +1442,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tol=tol,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_nested_case_control(
         self,
@@ -1532,12 +1548,9 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         c: array-like, optional
             The censoring indicator. 0 if observed (event),
             1 if right-censored. Defaults to all observed. An exactly
-            observed time must be finite. Left-censored
-            (-1) and interval-censored (2) rows raise a ``ValueError``: the
-            partial likelihood has no term for them, so fit such data with
-            ``IntervalCoxPH`` (the Cox model with a non-parametric
-            baseline on the Turnbull intervals) or a parametric
-            regression model (e.g. ``WeibullPH``) instead.
+            observed time must be finite. Left-censored (-1) and
+            interval-censored (2) rows are fitted by the full likelihood,
+            as said above.
         n: array-like, optional
             The number of observations at each time point.
         tl: array-like, optional
@@ -1865,7 +1878,13 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
 
         for name, value, instead in (
             ("strata", strata, "put the stratum in Z"),
-            ("w", w, "weights are not built for this route"),
+            (
+                "w",
+                w,
+                "weights are not built for this route, but the parametric "
+                "regressions (WeibullPH, WeibullAFT) take them with every "
+                "kind of censoring and truncation",
+            ),
             (
                 "time_interaction",
                 time_interaction,
@@ -2082,6 +2101,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         w: npt.ArrayLike | float | None = None,
         tr: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         Fit the Cox model with a ridge, lasso or elastic-net penalty on the
@@ -2172,10 +2192,15 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         tr, t : array_like, optional
             Refused when they truncate on the right (a finite upper
             bound): the partial likelihood has no term for right
-            truncation, as for :meth:`fit`. The parametric penalised fits
+            truncation (:meth:`fit` without a penalty takes it, by the full
+            likelihood). The parametric penalised fits
             (``WeibullPH.fit_penalised`` and the other PH, AFT and PO
             families) take it. A ``t`` with no upper bounds gives the left
             truncation ``tl``.
+        penalty_groups : array_like or dict, optional
+            Groups of columns that enter or leave together: see
+            ``penalty_groups`` of :meth:`fit`, and
+            :mod:`~surpyval.univariate.regression._group_penalty`.
 
         Returns
         -------
@@ -2216,6 +2241,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             w,
             tr,
             t,
+            penalty_groups=penalty_groups,
         )
 
     fit_firth = penalised_entry(
@@ -2350,6 +2376,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             self, x, Z, c, n, tl, strata, alpha_ci, profile, center, tol
         )
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -2731,6 +2758,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             )
         return _as_tvc(model, ident, row_order)
 
+    @penalty_from_df
     def fit_tvc_from_df(
         self,
         df: pd.DataFrame,
@@ -2757,6 +2785,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         (e.g. ``"yes"`` / ``"no"``) columns. ``strata_col`` names the
         column of each row's stratum, for a stratified fit, and ``w_col``
         that of each row's weight (``w`` of :meth:`fit_tvc`).
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
@@ -2867,6 +2897,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         center: bool = False,
         strata: npt.ArrayLike | None = None,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         Fit a Cox model with time-varying covariates in start-stop format
@@ -2893,7 +2924,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ----------
         i, xl, xr, c, Z, n, strata : array_like
             As for :meth:`fit_tvc`.
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for :meth:`fit_penalised`.
         w : array_like, optional
             Sampling weights, one per row (or one for every row), as for
@@ -2947,6 +2978,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                 strata=strata_arr,
                 w=w_rows,
                 units=_subject_covariates(x, tl, Z_arr, n_arr, ident, w_rows),
+                penalty_groups=penalty_groups,
             )
         return _as_tvc(model, ident, row_order)
 
@@ -2970,6 +3002,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         tol: float = 1e-10,
         center: bool = False,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -2981,7 +3014,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tie_method, tol, center
+        penalizer, l1_ratio, standardise, penalty_groups, tie_method, tol, \
+center
             As for :meth:`fit_tvc_penalised`.
         w : None
             Refused, as :meth:`fit_tvc_timeline` takes no weights: give
@@ -3009,8 +3043,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tie_method=tie_method,
             tol=tol,
             center=center,
+            penalty_groups=penalty_groups,
         )
 
+    @penalty_from_df
     def fit_tvc_timeline_from_df(
         self,
         df: pd.DataFrame,
@@ -3032,6 +3068,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ``tie_method`` and ``center`` are as for :meth:`fit`. Instead of
         ``Z_cols`` (pass ``None``), ``formula`` gives the covariates as a
         ``formulaic`` formula, as in :meth:`fit_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 

@@ -1,477 +1,594 @@
-r"""The group lasso: covariates kept or dropped together.
+"""The group penalty of a penalised regression (``penalty_groups=``): the
+columns of a group, such as the dummy columns of one categorical covariate,
+enter the model or leave it together (Yuan and Lin 2006).
 
-A category of several levels enters a regression as several columns, and a
-lasso, which penalises each column by itself, can keep one level and drop
-another; which one depends on the level taken as the reference. The group
-lasso (Yuan and Lin 2006; Kim, Kim and Kim 2006 for likelihoods) penalises
-the size of a group's coefficients together. With groups :math:`g` of
-:math:`p_g` columns the penalty of ``_penalised`` becomes
+The penalised fit minimises
 
 .. math::
-    \sum_g \lambda_g \sqrt{p_g}\, \lVert b_g \rVert_g,
+    \\frac{1}{N} \\ell(\\theta) + \\sum_g \\lambda_g \\left(
+        \\frac{1 - a}{2} \\lVert\\gamma_g\\rVert^2
+        + a \\sqrt{p_g} \\, \\lVert\\gamma_g\\rVert \\right),
 
-:math:`\lambda_g` the ``penalizer`` (the same for a group's columns). The
-factor :math:`\sqrt{p_g}` keeps a group from being favoured for its number
-of columns (Yuan and Lin's choice). A group of one column has the lasso's
-own penalty. There is no ``l1_ratio``: neither a ridge part nor a lasso
-within the groups (the sparse group lasso) is built.
+with :math:`p_g` the number of columns of the group and
+:math:`\\lVert\\cdot\\rVert` the Euclidean norm (not squared, so a group's
+coefficients are all 0 or, in general, none of them is). With groups of one
+column it is the objective of
+:mod:`surpyval.univariate.regression._penalised`, term by term.
 
-**The size of a group.** With ``standardise=True`` it is
-:math:`\lVert b_g \rVert_g = \sqrt{b_g' S_g b_g}`, :math:`S_g` the
-covariance matrix of the group's columns (weighted by the counts, divisor
-:math:`N`): the standard deviation of the group's part of the linear
-predictor over the units. This is Yuan and Lin's penalty, whose columns are
-orthonormal within a group. It depends on the group's columns only through
-what they span, so another reference level of a category, or another
-coding, gives the same fit, where the model's baseline takes up a constant
-in the linear predictor (Cox and most of the parametric families: a scale
-that a constant moves; not a proportional odds model on a Weibull
-baseline, whose unpenalised fit depends on the reference too); for one
-column it is :math:`|b| s`, the
-lasso's. With ``standardise=False`` it is the plain length of
-:math:`b_g`, which depends on the coding.
+**Standardisation within a group.** There are two in use and they give
+different answers: dividing each column by its standard deviation, and
+orthonormalising the group. ``standardise=True`` is the second here:
+:math:`\\gamma_g` are the coefficients of the group's columns made
+uncorrelated with variance 1 over the units, so
+:math:`\\lVert\\gamma_g\\rVert` is the standard deviation, over the units, of
+what the group adds to the linear predictor,
+:math:`\\operatorname{sd}(Z_g \\beta_g)` (Simon and Tibshirani 2012: the
+penalty on the group's fit). The answer then does not depend on how the
+group is coded: the reference level of a categorical covariate, or any
+other invertible recoding of the group's columns, changes the coefficients
+and not the predictions. (So long as the unpenalised fit has that property:
+the baseline must take up a constant in the linear predictor, as Cox's, a
+Weibull's hazard, a scale parameter of an AFT model and a Royston-Parmar
+spline do. A Weibull baseline of a proportional *odds* model does not, and
+its unpenalised fit depends on the reference level too.) For one column it is
+the division by the standard deviation. It needs the group's columns to be
+linearly independent.
+``standardise=False`` takes :math:`\\gamma_g = \\beta_g`; the first kind is
+that, on covariates divided by their standard deviations beforehand.
 
-**The minimum.** It is where (the Karush-Kuhn-Tucker conditions), in
-coefficients :math:`u_g` whose plain length is the group's size, with
-:math:`f` the negative log-likelihood over :math:`N`,
-
-.. math::
-    \nabla_g f + \lambda_g \sqrt{p_g}\, \frac{u_g}{\lVert u_g \rVert} = 0
-        \text{ where } u_g \ne 0, \qquad
-    \lVert \nabla_g f \rVert \le \lambda_g \sqrt{p_g}
-        \text{ where } u_g = 0.
-
-**The degrees of freedom** that AIC and BIC count are :math:`\operatorname{tr}
-[H (H + P)^{-1}]` over what is not at 0, :math:`H` the likelihood's second
-derivatives and :math:`P` the penalty's (Vaiter, Deledalle and Peyré
-2012). On an orthonormal design that is Yuan and Lin's: one for each group
-kept, and :math:`(p_g - 1) \lVert b_g \rVert / \lVert b_g^{0} \rVert`,
-:math:`b^{0}` the unpenalised estimates; and it needs no unpenalised fit,
-which more covariates than the data support do not have.
-
-:func:`solve_grouped` starts with every group at 0, and lets the groups
-in that break the second condition, the worst first. The coefficients let
-in are found by Newton's method, on which the penalty is smooth, and a group
-goes back to 0 as soon as the second condition holds with it there. The
-answer is checked against both conditions.
+The solver is a proximal Newton search: at each point the smooth part is
+replaced by its quadratic model, whose minimum with the penalty is found by
+block coordinate descent (each group's own problem solved exactly, by its
+secular equation) and Newton steps on the groups not at 0, and a line search
+keeps the objective falling. It ends on the optimality conditions, which are
+then checked as for the lasso: the gradient of a group at 0 no longer than
+its weight, and 0 elsewhere.
 """
 
 from __future__ import annotations
 
-import contextlib
-from collections.abc import Callable, Hashable, Iterator, Sequence
-from contextvars import ContextVar
-from typing import Any
+from collections.abc import Callable, Mapping
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize
+from scipy.optimize import brentq
 
-_GROUPS: ContextVar[tuple | None] = ContextVar(
-    "surpyval_penalty_groups", default=None
+_EPS = float(np.finfo(float).eps)
+
+#: The fits that take ``penalty_groups``, for a refusal's advice.
+CARRIED_BY = (
+    "It is built for CoxPH and for the parametric proportional hazards, "
+    "accelerated failure time and proportional odds families (WeibullPH, "
+    "WeibullAFT, WeibullPO and the others, and RoystonParmarPH and "
+    "RoystonParmarPO), their fit, fit_tvc and fit_tvc_timeline"
 )
 
 
-@contextlib.contextmanager
-def grouped_columns(labels: tuple | None) -> Iterator[None]:
-    """Inside, a penalised fit penalises the columns with the same label
-    together (``None``: each by itself). How ``fit(..., groups=)`` reaches
-    the one function every penalised fit goes through."""
-    token = _GROUPS.set(labels)
-    try:
-        yield
-    finally:
-        _GROUPS.reset(token)
+def resolve_groups(
+    penalty_groups: Any,
+    p: int,
+    names: list[str] | None = None,
+    terms: dict[str, list[str]] | None = None,
+) -> tuple:
+    """``penalty_groups`` as one label (a string or an integer) per column
+    of ``Z``, ``None`` for a column on its own, or a ``ValueError``.
 
+    It is given so, or as a mapping of each group's name to its columns, by
+    their positions or their ``names`` (those of a DataFrame ``Z``); the
+    columns it leaves out are on their own.
 
-def current_groups() -> tuple | None:
-    """The labels :func:`grouped_columns` gives, one per column."""
-    return _GROUPS.get()
-
-
-def _plain(label: Any) -> Any:
-    return label.item() if isinstance(label, np.generic) else label
-
-
-def group_labels(groups: Any, names: Sequence | None) -> tuple:
-    """``groups`` as given to a fit as one label per column: a sequence of
-    them (columns with the same label are one group), or a dict ``{label:
-    its columns}`` by name (``names``, the columns' names, where ``Z`` has
-    them) or position, the columns in none each a group of their own."""
-    if isinstance(groups, str) or not (
-        isinstance(groups, dict) or np.ndim(groups) == 1
+    With a formula (``terms``, the names of each term's columns) a mapping
+    may name a term for all its columns, the columns that it leaves out are
+    grouped by their term, and ``"terms"`` groups every column so."""
+    if isinstance(penalty_groups, str) and penalty_groups == "terms":
+        if terms is None:
+            raise ValueError(
+                "penalty_groups='terms' makes a group of each term of a "
+                "formula, and this fit has none: give the covariates to "
+                "fit_from_df as `formula`, or `penalty_groups` as a dict of "
+                "each group's name to its columns."
+            )
+        penalty_groups = {}
+    if isinstance(penalty_groups, Mapping):
+        labels = _labels_of_mapping(penalty_groups, p, names, terms or {})
+        return _with_terms(labels, names, terms or {})
+    if isinstance(penalty_groups, (str, bytes)) or not hasattr(
+        penalty_groups, "__len__"
     ):
         raise ValueError(
-            "`groups` must give one label per covariate column, or be a "
-            "dict {{label: [its columns]}}; got {!r}.".format(groups)
+            "`penalty_groups` must be one label per covariate column, or a "
+            "dict of each group's name to its columns (or 'terms', with a "
+            "formula); got {!r}.".format(penalty_groups)
         )
-    if not isinstance(groups, dict):
-        labels = tuple(_plain(g) for g in groups)
-        missing = [i for i, g in enumerate(labels) if g is None or g != g]
-        if missing:
-            raise ValueError(
-                "`groups` has no label for the column(s) {}: give every "
-                "column one, a label of its own for a column on its "
-                "own.".format(missing)
-            )
+    given = list(penalty_groups)
+    if len(given) != p:
+        raise ValueError(
+            "`penalty_groups` must have one label per covariate column ({}); "
+            "got {}. Give None for a column on its own, or a dict of each "
+            "group's name to its columns.".format(p, len(given))
+        )
+    return tuple(_label(v) for v in given)
+
+
+def _label(value: Any) -> Any:
+    """A group's label as a plain string or integer (or ``None``)."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return str(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    raise ValueError(
+        "A label in `penalty_groups` must be a string or a whole number (or "
+        "None for a column on its own); got {!r}.".format(value)
+    )
+
+
+def _with_terms(
+    labels: tuple, names: list[str] | None, terms: dict[str, list[str]]
+) -> tuple:
+    """``labels`` with the columns in no group, of a term of several columns,
+    in a group of their term's name (which no group has yet)."""
+    if names is None:
         return labels
+    out = list(labels)
+    for term, columns in terms.items():
+        left = [
+            j
+            for j, name in enumerate(names)
+            if labels[j] is None and name in columns
+        ]
+        if len(left) > 1:
+            label = term
+            while label in labels:
+                label += " (the rest)"
+            for j in left:
+                out[j] = label
+    return tuple(out)
+
+
+def _labels_of_mapping(
+    groups: Mapping,
+    p: int,
+    names: list[str] | None,
+    terms: dict[str, list[str]],
+) -> tuple:
+    labels: list = [None] * p
+    for key, columns in groups.items():
+        label = _label(key)
+        if label is None:
+            raise ValueError(
+                "A group in `penalty_groups` needs a name; got None."
+            )
+        if isinstance(columns, (str, int, np.integer)):
+            columns = [columns]
+        columns = list(columns)
+        if not columns:
+            raise ValueError(
+                "The group {!r} of `penalty_groups` has no columns; leave "
+                "it out.".format(key)
+            )
+        # (a term stands for its columns, unless a column has its name)
+        columns = [
+            column
+            for given in columns
+            for column in (
+                terms[given]
+                if given in terms and given not in (names or [])
+                else [given]
+            )
+        ]
+        for column in columns:
+            j = _position(column, p, names, terms)
+            if labels[j] is not None:
+                raise ValueError(
+                    "Column {!r} is given twice in `penalty_groups` (in {!r} "
+                    "and {!r}); a column belongs to one group.".format(
+                        column, labels[j], label
+                    )
+                )
+            labels[j] = label
+    return tuple(labels)
+
+
+def _position(
+    column: Any,
+    p: int,
+    names: list[str] | None,
+    terms: dict[str, list[str]],
+) -> int:
+    """The position in ``Z`` of a column named, or numbered, in a group."""
+    if isinstance(column, (int, np.integer)):
+        if not 0 <= column < p:
+            raise ValueError(
+                "`penalty_groups` names column {} of a Z with columns 0 to "
+                "{}.".format(column, p - 1)
+            )
+        return int(column)
     if names is None:
         raise ValueError(
-            "`groups` as a dict needs the columns' names: give `Z` as a "
-            "DataFrame, or `groups` as one label per column."
+            "`penalty_groups` names the column {!r}, but Z has no column "
+            "names: give Z as a DataFrame to `fit`, or the column's "
+            "position (from 0).".format(column)
         )
-    known = [str(v) for v in names]
-    found: dict[int, Hashable] = {}
-    for label, members in groups.items():
-        if isinstance(members, str) or np.ndim(members) != 1:
-            members = [members]
-        for member in members:
-            if isinstance(member, str) and member in known:
-                j = known.index(member)
-            elif not isinstance(member, str) and 0 <= int(member) < len(known):
-                j = int(member)
-            else:
-                raise ValueError(
-                    "`groups` names the column {!r} in {!r}, which is not a "
-                    "column of `Z`: {}.".format(member, label, known)
-                )
-            if j in found:
-                raise ValueError(
-                    "`groups` puts the column {!r} in both {!r} and {!r}: "
-                    "a column has one group.".format(known[j], found[j], label)
-                )
-            found[j] = _plain(label)
-    # (a column on its own under its name, unless a group has that name)
-    own = [v if v not in groups else ("column", v) for v in known]
-    return tuple(found.get(j, own[j]) for j in range(len(known)))
-
-
-def members(labels: Sequence) -> list[npt.NDArray]:
-    """The columns of each group, in the order of their first column."""
-    order: dict = {}
-    for j, label in enumerate(labels):
-        order.setdefault(label, []).append(j)
-    return [np.array(v, dtype=int) for v in order.values()]
-
-
-def check_groups(labels: tuple, penalizer: npt.NDArray) -> list[npt.NDArray]:
-    """The groups' columns, checked against the ``penalizer`` (one value
-    per column)."""
-    p = penalizer.size
-    if len(labels) != p:
+    at = [j for j, name in enumerate(names) if name == str(column)]
+    if len(at) != 1:
         raise ValueError(
-            "`groups` must have one label per covariate column ({}); got "
-            "{}.".format(p, len(labels))
+            "`penalty_groups` names the column {!r}, which is {} of Z "
+            "({}){}.".format(
+                column,
+                "not a column" if not at else "the name of several columns",
+                ", ".join(names),
+                (
+                    f", nor a term of the formula ({', '.join(terms)})"
+                    if terms and not at
+                    else ""
+                ),
+            )
         )
-    groups = members(labels)
-    for g in groups:
-        if np.ptp(penalizer[g]) > 0:
+    return at[0]
+
+
+def group_columns(labels: tuple) -> list[npt.NDArray]:
+    """The columns of each group, in the order of their first columns; a
+    column with the label ``None`` is a group of its own."""
+    found: dict = {}
+    for j, label in enumerate(labels):
+        key = ("alone", j) if label is None else ("group", label)
+        found.setdefault(key, []).append(j)
+    return [np.array(v, dtype=int) for v in found.values()]
+
+
+def check_grouped_penalty(
+    pen: npt.NDArray, l1_ratio: float, labels: tuple
+) -> None:
+    """Refuse a penalty that has no group part, or that differs between the
+    columns of one group."""
+    if l1_ratio == 0.0 and np.any(pen > 0):
+        raise ValueError(
+            "`penalty_groups` has no effect with l1_ratio=0, a ridge "
+            "penalty, which sets no coefficient to 0: leave l1_ratio out for "
+            "the group lasso (or give a value between 0 and 1, for a ridge "
+            "part beside it), or leave `penalty_groups` out."
+        )
+    for columns in group_columns(labels):
+        if np.any(pen[columns] != pen[columns[0]]):
             raise ValueError(
-                "The columns {} are one group ({!r}) with different "
-                "penalties {}: a group is penalised as a whole, so give its "
-                "columns one `penalizer` (or `penalty_factor`).".format(
-                    g.tolist(), labels[g[0]], penalizer[g].tolist()
+                "The columns of one group take one penalty: `penalizer` is "
+                "{} for the columns {} of the group {!r}. Give them the "
+                "same value.".format(
+                    pen[columns].tolist(),
+                    columns.tolist(),
+                    labels[columns[0]],
                 )
             )
-    return groups
 
 
-def group_roots(
+def group_transform(
     Z: npt.NDArray,
     weights: npt.NDArray,
     scale: npt.NDArray,
-    groups: list[npt.NDArray],
+    labels: tuple,
     standardise: bool,
-) -> list[npt.NDArray]:
-    """For each group the matrix ``A`` with ``b = A u``: ``b`` the
-    coefficients of the columns divided by ``scale``, ``u`` those whose
-    plain length is the group's size (see the module's docstring). Refuses
-    a group whose columns are linearly dependent, which has directions of
-    size 0 that no penalty would hold."""
-    out = []
+) -> npt.NDArray:
+    """The matrix :math:`T` of :math:`b = T \\gamma`: ``b`` the coefficients
+    of the columns divided by ``scale``, ``gamma`` those of the
+    orthonormalised groups. It is the identity without standardisation and
+    on the groups of one column."""
+    from surpyval.univariate.regression._aliasing import (
+        aliased_columns,
+        constant_columns,
+        describe_columns,
+    )
+
+    p = Z.shape[1]
+    T = np.eye(p)
+    if not standardise:
+        return T
     w = np.asarray(weights, dtype=float)
-    for g in groups:
-        if g.size == 1 or not standardise:
-            out.append(np.eye(g.size))
+    for columns in group_columns(labels):
+        if columns.size == 1:
             continue
-        X = Z[:, g] / scale[g]
-        X = X - w @ X / w.sum()
-        S = (X * w[:, None]).T @ X / w.sum()
-        values = np.linalg.eigvalsh(S)
-        if values[0] <= 1e-10 * max(values[-1], 1e-300):
+        Zg = Z[:, columns]
+        centred = (Zg - w @ Zg / w.sum()) / scale[columns]
+        C = (w[:, None] * centred).T @ centred / w.sum()
+        bad = aliased_columns(C, Zg, constant_columns(Zg))
+        if bad.size:
             raise ValueError(
-                "The columns {} are one group and are linearly dependent (a "
-                "column for every level of a category, or a constant one): "
-                "leave one out, the reference level. Which one makes no "
-                "difference to the fit.".format(g.tolist())
+                "The columns of the group {!r} of `penalty_groups` are not "
+                "linearly independent over the units: column(s) {} of Z are "
+                "constant, or combinations of the others with a constant, "
+                "and standardise=True makes the group's columns "
+                "uncorrelated, which needs them independent. Leave the "
+                "column(s) out of Z (for the dummy columns of a categorical "
+                "covariate, the reference level's and any level with no "
+                "rows), or give standardise=False.".format(
+                    labels[columns[0]], describe_columns(columns[bad])
+                )
             )
-        out.append(np.linalg.inv(np.linalg.cholesky(S)).T)
-    return out
+        # C = L L', so |L'b| is sd(Z_g b) and b = L'^-1 gamma
+        L = np.linalg.cholesky(C)
+        T[np.ix_(columns, columns)] = np.linalg.inv(L).T
+    return T
 
 
-def _newton(
-    total: Callable,
-    slope: Callable,
-    curvature: Callable,
-    phi: npt.NDArray,
-    free: npt.NDArray,
-    to_zero: Callable,
-    tol: float,
-) -> tuple[npt.NDArray, bool]:
-    """Minimise ``total`` over the entries ``free`` from ``phi`` by damped
-    Newton steps, until none of its ``slope`` is above ``tol``. After each
-    step ``to_zero(phi)`` may put a group at 0: then stop, and say so."""
-    f = total(phi)
-    for _ in range(200):
-        g = slope(phi)[free]
-        if not g.size or np.max(np.abs(g)) <= tol:
-            break
-        H = curvature(phi)[np.ix_(free, free)]
-        step = None
-        if np.all(np.isfinite(H)):
-            lift = 0.0
-            size = max(float(np.max(np.abs(np.diag(H)))), 1e-12)
-            for _ in range(40):
-                try:
-                    L = np.linalg.cholesky(H + lift * np.eye(free.size))
-                    step = -np.linalg.solve(L.T, np.linalg.solve(L, g))
-                    break
-                except np.linalg.LinAlgError:
-                    lift = max(2 * lift, 1e-10 * size) * 5
-        if step is None:
-            step = -g
-        t, moved = 1.0, False
-        slack = 1e-15 * max(1.0, abs(f))
-        for _ in range(60):
-            new = phi.copy()
-            new[free] += t * step
-            f_new = total(new)
-            if (
-                np.isfinite(f_new)
-                and f_new <= f + min(1e-4 * t * float(g @ step), 0.0) + slack
-            ):
-                moved = True
-                break
-            t /= 2
-        if not moved:
-            break
-        near = np.max(np.abs(slope(new)[free])) >= np.max(np.abs(g))
-        if f_new >= f - slack and near:
-            break  # (at the rounding of the value, and no nearer)
-        phi, f = new, f_new
-        emptied = to_zero(phi)
-        if emptied is not None:
-            return emptied, True
-    return phi, False
+class GroupedSolution(NamedTuple):
+    """The solver's answer in ``theta``; the fields are those of
+    :class:`~surpyval.univariate.regression._penalised.PenalisedResult`."""
+
+    x: npt.NDArray
+    fun: float
+    verified: bool
+    violation: float
+    effective_df: float
 
 
-class _Problem:
-    """The penalised objective in the coefficients whose plain length is
-    each group's size, ``theta = T phi``, its derivatives and its search;
-    :func:`solve_grouped` has the arguments."""
+class _Problem(NamedTuple):
+    """The smooth part with its derivatives, the ``blocks`` (the entries of
+    ``theta`` of each penalised group) with the ``weights`` of their norms,
+    and the ``free`` entries."""
 
-    def __init__(
-        self,
-        fun: Callable,
-        grad: Callable,
-        hess: Callable,
-        k: int,
-        index: npt.NDArray,
-        groups: list[npt.NDArray],
-        roots: list[npt.NDArray],
-        l1: npt.NDArray,
-        tol: float,
-    ) -> None:
-        self.fun, self.grad, self.hess, self.tol = fun, grad, hess, tol
-        self.T = np.eye(k)
-        always = np.ones(k, dtype=bool)
-        # The groups that can be 0: (their entries, their weight)
-        self.held: list[tuple[npt.NDArray, float]] = []
-        for g, A, weight in zip(groups, roots, l1):
-            rows = index[g]
-            self.T[np.ix_(rows, rows)] = A
-            if weight > 0:
-                self.held.append((rows, float(weight)))
-                always[rows] = False
-        self.always = always
-        self.peak = np.zeros(len(self.held))
+    fun: Callable[[npt.NDArray], float]
+    grad: Callable[[npt.NDArray], npt.NDArray]
+    hess: Callable[[npt.NDArray], npt.NDArray]
+    blocks: list[npt.NDArray]
+    weights: npt.NDArray
+    free: npt.NDArray
 
-    def smooth_slope(self, phi: npt.NDArray) -> npt.NDArray:
-        slope = np.asarray(self.grad(self.T @ phi), dtype=float)
-        return np.asarray(self.T.T @ slope, dtype=float)
+    def norms(self, theta: npt.NDArray) -> npt.NDArray:
+        return np.array([np.linalg.norm(theta[b]) for b in self.blocks])
 
-    def total(self, phi: npt.NDArray) -> float:
-        return float(self.fun(self.T @ phi)) + sum(
-            float(weight * np.linalg.norm(phi[rows]))
-            for rows, weight in self.held
+    def total(self, theta: npt.NDArray) -> float:
+        return float(self.fun(theta)) + float(
+            np.sum(self.weights * self.norms(theta))
         )
 
-    def slope(self, phi: npt.NDArray) -> npt.NDArray:
-        g = self.smooth_slope(phi)
-        for rows, weight in self.held:
-            size = np.linalg.norm(phi[rows])
+    def breaches(
+        self, theta: npt.NDArray, g: npt.NDArray
+    ) -> tuple[float, float]:
+        """How far ``theta`` is from optimal, ``g`` the smooth part's
+        gradient there: the largest entry of the objective's gradient over
+        the free entries and the groups not at 0, and the largest excess of
+        a gradient's length over the weight among the groups at 0."""
+        moving = [np.abs(g[self.free])]
+        at_zero = [0.0]
+        for b, w in zip(self.blocks, self.weights):
+            size = float(np.linalg.norm(theta[b]))
             if size > 0:
-                g[rows] += weight * phi[rows] / size
-        return g
+                moving.append(np.abs(g[b] + w * theta[b] / size))
+            else:
+                at_zero.append(float(np.linalg.norm(g[b])) - w)
+        entries = np.concatenate(moving)
+        return (float(np.max(entries)) if entries.size else 0.0), max(at_zero)
 
-    def bend(self, phi: npt.NDArray) -> npt.NDArray:
-        """The penalty's own second derivatives."""
-        P = np.zeros((phi.size, phi.size))
-        for rows, weight in self.held:
-            u = phi[rows]
-            size = np.linalg.norm(u)
-            if size > 0:
-                round_it = np.eye(u.size) - np.outer(u, u) / size**2
-                P[np.ix_(rows, rows)] += weight * round_it / size
-        return P
 
-    def likelihood_bend(self, phi: npt.NDArray) -> npt.NDArray:
-        H = np.asarray(self.hess(self.T @ phi), dtype=float)
-        return np.asarray(self.T.T @ H @ self.T)
+def _norm_curvature(b: npt.NDArray, w: float) -> npt.NDArray:
+    """The Hessian of ``w |b|`` at ``b`` not 0 (0 for one entry)."""
+    size = float(np.linalg.norm(b))
+    u = b / size
+    if b.size == 1:
+        return np.zeros((1, 1))
+    return (w / size) * (np.eye(b.size) - np.outer(u, u))
 
-    def curvature(self, phi: npt.NDArray) -> npt.NDArray:
-        return self.likelihood_bend(phi) + self.bend(phi)
 
-    def inside(self, phi: npt.NDArray) -> npt.NDArray:
-        """The entries not held at 0."""
-        out = self.always.copy()
-        for rows, _ in self.held:
-            out[rows] = phi[rows].any()
-        return np.flatnonzero(out)
+def solve_block(
+    d: npt.NDArray, U: npt.NDArray, v: npt.NDArray, w: float
+) -> npt.NDArray:
+    """The ``b`` that minimises ``b'Qb / 2 - v'b + w |b|``, with
+    ``Q = U diag(d) U'`` positive definite: 0 where ``|v| <= w``, and
+    otherwise ``(Q + (w / s) I)^-1 v`` with ``s = |b|`` the root of
+    ``sum((U'v)^2 / (d s + w)^2) = 1``."""
+    length = float(np.linalg.norm(v))
+    if length <= w:
+        return np.zeros_like(v)
+    if v.size == 1:
+        return np.sign(v) * (length - w) / d
+    r = U.T @ v
 
-    def breach(self, phi: npt.NDArray) -> tuple[float, int]:
-        """The worst breach of optimality of the groups at 0, and whose."""
-        g = self.smooth_slope(phi)
-        out = [
-            (float(np.linalg.norm(g[rows]) - weight), i)
-            for i, (rows, weight) in enumerate(self.held)
-            if not phi[rows].any()
-        ]
-        return max(out, default=(-np.inf, -1))
+    def secular(s: float) -> float:
+        return float(np.sum((r / (d * s + w)) ** 2)) - 1.0
 
-    def to_zero(self, phi: npt.NDArray) -> npt.NDArray | None:
-        """``phi`` with a group at 0 where that is its best place, the
-        others as they are; ``None`` where no group's is. Looked at once a
-        group is half the size it had been, as the look costs a gradient."""
-        for i, (rows, weight) in enumerate(self.held):
-            size = float(np.linalg.norm(phi[rows]))
-            if size == 0 or size > 0.5 * self.peak[i]:
-                self.peak[i] = max(self.peak[i], size)
-                continue
-            without = phi.copy()
-            without[rows] = 0.0
-            if np.linalg.norm(self.smooth_slope(without)[rows]) <= weight:
-                return without
-        return None
+    low, high = (length - w) / d.max(), (length - w) / d.min()
+    if secular(low) <= 0:
+        s = low
+    elif secular(high) >= 0:
+        s = high
+    else:
+        s = brentq(secular, low, high, xtol=1e-300, rtol=4 * _EPS)
+    return U @ (r * s / (d * s + w))
 
-    def let_in(self, phi: npt.NDArray, i: int) -> npt.NDArray | None:
-        """``phi`` with the group ``i`` let in along its own slope, as far
-        as lowers the objective; ``None`` where nothing does."""
-        rows = self.held[i][0]
-        g = self.smooth_slope(phi)[rows]
-        way, f, t = -g / np.linalg.norm(g), self.total(phi), 1.0
-        for _ in range(60):
-            new = phi.copy()
-            new[rows] = t * way
-            value = self.total(new)
-            if np.isfinite(value) and value < f:
-                self.peak[i] = t
-                return new
-            t /= 2
-        return None
 
-    def search(self, phi: npt.NDArray) -> npt.NDArray:
-        self.peak = np.array(
-            [float(np.linalg.norm(phi[rows])) for rows, _ in self.held]
-        )
-        for _ in range(50 + 20 * len(self.held)):
-            phi, emptied = _newton(
-                self.total,
-                self.slope,
-                self.curvature,
-                phi,
-                self.inside(phi),
-                self.to_zero,
-                self.tol,
-            )
-            if emptied:
-                continue
-            worst, i = self.breach(phi)
-            new = self.let_in(phi, i) if worst > self.tol else None
-            if new is None:
-                break
-            phi = new
-        return phi
+def _quadratic_minimum(
+    problem: _Problem, H: npt.NDArray, r: npt.NDArray, z: npt.NDArray
+) -> npt.NDArray:
+    """The minimum of ``z'Hz / 2 + r'z + sum(w |z_g|)``, ``H`` positive
+    definite, from ``z``: block coordinate descent, and once the groups at 0
+    settle, Newton steps on the others (kept if they reach the minimum)."""
+    z = z.copy()
+    free, blocks = problem.free, problem.blocks
+    eigen = [np.linalg.eigh(H[np.ix_(b, b)]) for b in blocks]
+    zero = problem.norms(z) == 0
+    for _ in range(1000):
+        before = z.copy()
+        if free.size:
+            H_ff = H[np.ix_(free, free)]
+            v = -(r[free] + H[free] @ z - H_ff @ z[free])
+            z[free] = np.linalg.solve(H_ff, v)
+        for b, w, (d, U) in zip(blocks, problem.weights, eigen):
+            v = -(r[b] + H[b] @ z - H[np.ix_(b, b)] @ z[b])
+            z[b] = solve_block(d, U, v, w)
+        now = problem.norms(z) == 0
+        if np.array_equal(now, zero):
+            polished = _quadratic_newton(problem, H, r, z)
+            if polished is not None:
+                return polished
+        zero = now
+        if np.max(np.abs(z - before)) <= 1e-14 * max(1.0, np.max(np.abs(z))):
+            break
+    return z
 
-    def judged(self, phi: npt.NDArray, hessian: str) -> Any:
-        """The answer ``phi`` with its check and degrees of freedom."""
-        from ._penalised import PenalisedResult
 
-        value, active = self.total(phi), self.inside(phi)
-        allowed = 1e3 * self.tol * max(1.0, abs(value))
-        block = np.ix_(active, active)
-        H, P = self.likelihood_bend(phi)[block], self.bend(phi)[block]
-        worst = max(self.breach(phi)[0], 0.0)
-        steepest = float(np.max(np.abs(self.slope(phi)[active]), initial=0.0))
-        verified, df = False, 0.0 if not active.size else float("nan")
-        if np.isfinite(value) and np.all(np.isfinite(H)):
-            lowest = np.min(np.linalg.eigvalsh(H + P), initial=np.inf)
-            verified = bool(
-                worst <= allowed and steepest <= allowed and lowest > 0
-            )
-            if active.size and lowest != 0:
-                df = float(np.trace(np.linalg.solve(H + P, H)))
-        return PenalisedResult(
-            self.T @ phi, value, verified, worst, df, hessian
-        )
+def _quadratic_newton(
+    problem: _Problem, H: npt.NDArray, r: npt.NDArray, z: npt.NDArray
+) -> npt.NDArray | None:
+    """Newton steps for :func:`_quadratic_minimum` on the free entries and
+    the groups not at 0; ``None`` where they do not reach its minimum."""
+    z = z.copy()
+    norms = problem.norms(z)
+    moving = [
+        (b, w) for b, w, s in zip(problem.blocks, problem.weights, norms) if s
+    ]
+    active = np.concatenate([problem.free, *(b for b, _ in moving)])
+    active = active.astype(int)
+    size = max(1.0, float(np.max(np.abs(r))))
+    for _ in range(12):
+        g = H @ z + r
+        stationary, excess = problem.breaches(z, g)
+        if stationary <= 1e-14 * size:
+            return z if excess <= 1e-14 * size else None
+        if active.size == 0:
+            return None
+        A = H.copy()
+        for b, w in moving:
+            length = float(np.linalg.norm(z[b]))
+            if length == 0 or not np.isfinite(length):
+                return None
+            g[b] += w * z[b] / length
+            A[np.ix_(b, b)] += _norm_curvature(z[b], w)
+        z[active] -= np.linalg.solve(A[np.ix_(active, active)], g[active])
+    return None
 
 
 def solve_grouped(
     fun: Callable[[npt.NDArray], float],
     grad: Callable[[npt.NDArray], npt.NDArray],
-    hess: Callable[[npt.NDArray], npt.NDArray] | None,
+    hess: Callable[[npt.NDArray], npt.NDArray],
     start: npt.NDArray,
-    index: npt.NDArray,
+    penalised: npt.NDArray,
+    l2: npt.NDArray,
     groups: list[npt.NDArray],
-    roots: list[npt.NDArray],
-    l1: npt.NDArray,
-    tol: float = 1e-9,
-) -> Any:
-    r"""Minimise ``fun(theta)`` plus the penalty of the module's docstring,
-    ``l1`` (:math:`\lambda_g \sqrt{p_g}`) one value per group, on the
-    entries ``index`` of ``theta``:
-    a ``PenalisedResult``. The other arguments are ``solve_penalised``'s;
-    as there, a search whose answer fails the check is run again from the
-    unpenalised fit, and the better answer kept."""
-    from ._penalised import finite_difference_hessian
+    weights: npt.NDArray,
+    tol: float,
+) -> GroupedSolution:
+    """Minimise ``fun(theta) + sum(l2 * b**2) / 2 + sum(weights * |b_g|)``,
+    ``b = theta[penalised]`` and ``b_g`` its entries ``groups[g]``, by one
+    search from ``start`` (the module's docstring says how), and check the
+    optimality conditions."""
+    pen = np.asarray(penalised, dtype=int)
+    k = np.asarray(start).size
 
-    how = "exact"
-    if hess is None:
-        hess, how = finite_difference_hessian(grad), "finite differences"
-    start = np.asarray(start, dtype=float)
+    def smooth(theta: npt.NDArray) -> float:
+        return float(fun(theta)) + 0.5 * float(np.sum(l2 * theta[pen] ** 2))
+
+    def smooth_grad(theta: npt.NDArray) -> npt.NDArray:
+        g = np.array(grad(theta), dtype=float)
+        g[pen] += l2 * theta[pen]
+        return g
+
+    def smooth_hess(theta: npt.NDArray) -> npt.NDArray:
+        H = np.array(hess(theta), dtype=float)
+        H[pen, pen] += l2
+        return 0.5 * (H + H.T)
+
+    kept = [i for i, w in enumerate(weights) if w > 0]
+    blocks = [pen[groups[i]] for i in kept]
+    in_block = np.zeros(k, dtype=bool)
+    for b in blocks:
+        in_block[b] = True
     problem = _Problem(
-        fun, grad, hess, start.size, index, groups, roots, l1, tol
+        smooth,
+        smooth_grad,
+        smooth_hess,
+        blocks,
+        np.asarray(weights, dtype=float)[kept],
+        np.flatnonzero(~in_block),
     )
-    back = np.linalg.inv(problem.T)
-    empty = np.where(problem.always, back @ start, 0.0)
-    first = problem.judged(problem.search(empty), how)
-    if first.verified:
-        return first
-    try:
-        whole = minimize(
-            lambda th: float(fun(th)),
-            start,
-            jac=lambda th: np.asarray(grad(th), dtype=float),
-            method="BFGS",
+    with np.errstate(all="ignore"):
+        theta = _proximal_newton(problem, np.array(start, dtype=float), tol)
+        value = problem.total(theta)
+        stationary, violation = problem.breaches(theta, smooth_grad(theta))
+        # The curvature of the objective over the entries that move
+        moving = np.zeros(k, dtype=bool)
+        moving[problem.free] = True
+        P = np.zeros((k, k))
+        P[pen, pen] = l2
+        for b, w in zip(blocks, problem.weights):
+            if np.any(theta[b] != 0):
+                moving[b] = True
+                P[np.ix_(b, b)] += _norm_curvature(theta[b], w)
+        active = np.flatnonzero(moving)
+        at = np.ix_(active, active)
+        H = np.array(hess(theta), dtype=float)[at]
+        A = H + P[at]
+        minimum = not active.size or bool(
+            np.all(np.isfinite(A))
+            and np.all(np.linalg.eigvalsh(0.5 * (A + A.T)) > 0)
         )
-        if not np.all(np.isfinite(whole.x)):
-            return first
-        second = problem.judged(problem.search(back @ whole.x), how)
-    except (ValueError, FloatingPointError, np.linalg.LinAlgError):
-        return first
-    better = np.isfinite(second.fun) and (
-        not np.isfinite(first.fun)
-        or second.fun < first.fun
-        or (second.verified and second.fun <= first.fun + 1e-15)
+        try:
+            df = float(np.trace(np.linalg.solve(A, H)))
+        except np.linalg.LinAlgError:
+            df = float("nan")
+    limit = 1e3 * tol * max(1.0, abs(value))
+    verified = (
+        bool(np.isfinite(value))
+        and minimum
+        and stationary <= limit
+        and violation <= limit
     )
-    return second if better else first
+    return GroupedSolution(theta, value, verified, violation, df)
+
+
+def _proximal_newton(
+    problem: _Problem, theta: npt.NDArray, tol: float
+) -> npt.NDArray:
+    """The search of :func:`solve_grouped`. As in the lasso's polish, a step
+    that leaves the value within its rounding is kept only where it brings
+    the point closer to optimal."""
+    value = problem.total(theta)
+    g = problem.grad(theta)
+    breach = max(problem.breaches(theta, g))
+    for _ in range(500):
+        if breach <= 1e-3 * tol:
+            break
+        H = problem.hess(theta)
+        if not (np.all(np.isfinite(H)) and np.all(np.isfinite(g))):
+            break
+        # A model that is not convex here, or is flat, is lifted until it is
+        # curved: this changes the step, not where the search ends.
+        eig = np.linalg.eigvalsh(H)
+        floor = 1e-10 * max(float(np.max(np.abs(eig))), _EPS)
+        if eig[0] < floor:
+            H = H + (abs(float(eig[0])) + floor) * np.eye(theta.size)
+        try:
+            target = _quadratic_minimum(problem, H, g - H @ theta, theta)
+        except (np.linalg.LinAlgError, ValueError):
+            break
+        step = target - theta
+        fall = float(g @ step) + float(
+            np.sum(
+                problem.weights
+                * (problem.norms(target) - problem.norms(theta))
+            )
+        )
+        if not np.all(np.isfinite(step)) or not np.any(step):
+            break
+        slack = 1e-15 * max(1.0, abs(value))
+        t, found = 1.0, False
+        while t > 1e-12:
+            new = target if t == 1.0 else theta + t * step
+            new_value = problem.total(new)
+            if np.isfinite(new_value) and new_value <= value + (
+                1e-4 * t * min(fall, 0.0) + slack
+            ):
+                found = True
+                break
+            t /= 2
+        if not found:
+            break
+        new_g = problem.grad(new)
+        new_breach = max(problem.breaches(new, new_g))
+        if new_value >= value - slack and not new_breach < breach:
+            break
+        theta, value, g, breach = new, min(value, new_value), new_g, new_breach
+    return theta

@@ -24,6 +24,10 @@ _NONE = 1e-20
 _PLACES = ((0.3, 1.0, 2.0, 4.0, 8.0), (-0.3, -1.0, -2.0, -4.0, -8.0))
 _STARTS = 3
 
+#: How much more likely than the most likely law a law can be: what it says
+#: beyond that is not its likelihood.
+_NO_BETTER = 1.0
+
 
 class GammaEdge:
     """The generalised gammas with a negative log-likelihood of ``most`` or
@@ -39,6 +43,7 @@ class GammaEdge:
         self.neg_ll, self.most = neg_ll, most
         mu, sigma, Q = (float(v) for v in best)
         self.at = np.array([mu, np.log(sigma), Q])
+        self.least = float(neg_ll(self.member(self.at))) - _NO_BETTER
         #: Laws in it: the best at some Q, and where it ends in a parameter
         self.places = [self.at]
         self.places += [
@@ -79,8 +84,14 @@ class GammaEdge:
         return np.array([u[0], np.exp(u[1]), u[2], _NONE])
 
     def _room(self, u: npt.NDArray) -> float:
-        value = self.most - float(self.neg_ll(self.member(u)))
-        return value if np.isfinite(value) else -1e3
+        """How far inside the region the law ``u`` is. One that is more
+        likely than the best, whose likelihood has lost its digits, is
+        outside: the climbs follow a function as far as it goes, and one
+        went to a sigma of 1e-152, where the log-likelihood of 14 lives was
+        3060."""
+        neg_ll = float(self.neg_ll(self.member(u)))
+        value = self.most - neg_ll
+        return value if np.isfinite(value) and neg_ll > self.least else -1e3
 
     def _size(self, k: int) -> npt.NDArray:
         """How far the region goes from the ``k``-th of the places in each

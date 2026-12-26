@@ -9,6 +9,7 @@ below in log-likelihood, with a shape up to 40% off.
 """
 
 import warnings
+from types import SimpleNamespace
 
 import autograd.numpy as anp
 import numpy as np
@@ -18,7 +19,10 @@ from scipy.optimize import OptimizeResult, minimize
 from scipy.special import gammainc, gammaincc
 
 from surpyval import Gamma, Uniform
-from surpyval.univariate.parametric.fitters.mle import _verified_beside
+from surpyval.univariate.parametric.fitters.mle import (
+    _verified_beside,
+    _where_none_verified,
+)
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 
@@ -88,6 +92,60 @@ def test_a_uniform_keeps_its_answer():
     model = Uniform.fit(x, w=w)
     np.testing.assert_allclose(model.params, [1, 9], atol=1e-3)
     assert model.optimizer == "Nelder-Mead"
+
+
+@pytest.mark.parametrize(
+    "gain, limits, answer",
+    [
+        # As likely a limit, and a gain of no account or not
+        (5e-6, {(0, 1.0): 100.0}, 0.0),
+        (0.05, {(0, 1.0): 100.0}, 12.0),
+        # A limit that is less likely, none on these data, and a family that
+        # declares none: there can be a maximum, and the best point is nearer
+        (5e-6, {(0, 1.0): 100.1}, 12.0),
+        (5e-6, {}, 12.0),
+        (5e-6, None, 12.0),
+    ],
+)
+def test_the_first_success_is_left_unless_a_limit_is_as_likely(
+    gain, limits, answer
+):
+    """On the way to a limit, as ``u`` grows, the best point is the furthest
+    out, wherever that is."""
+
+    def fun(u):
+        return gain * anp.exp(-u[0]) + 100.0
+
+    first, best = (
+        OptimizeResult(x=np.array([u]), fun=float(fun([u])), success=ok)
+        for u, ok in ((0.0, True), (12.0, False))
+    )
+    dist = SimpleNamespace(support=(0, np.inf))
+    if limits is not None:
+        dist._lr_limit_nlls = lambda neg_ll, params, data: limits
+    same = {"inv_trans": lambda u: u, "const": lambda u: u, "fixed_idx": []}
+    model = SimpleNamespace(
+        dist=dist,
+        hr=1.0,
+        offset=False,
+        lfp=False,
+        zi=False,
+        fitting_info=same,
+        surv_data=SimpleNamespace(t=np.array([[0.0, np.inf]])),
+    )
+    derivatives = grad(fun), hessian(fun)
+    found, method, verified = _where_none_verified(
+        model,
+        fun,
+        derivatives,
+        (best, "BFGS"),
+        (first, "TNC"),
+        (),
+        np.ones(1),
+        1.0,
+    )
+    assert found.x[0] == answer and not verified and found.success
+    assert method == ("TNC" if answer == 0.0 else "BFGS")
 
 
 # The step to the top itself
