@@ -26,7 +26,8 @@ that G1 uses, are in :doc:`../Proofs That a Fit Has a Solution`.
      - Every fit (Theorem 2)
    * - ARA, any memory: Weibull, Rayleigh; any covariates
      - Exactly when (Theorem 3)
-     - Weibull: more than one, the most not known (Theorem 6). Rayleigh, memory
+     - Weibull: more than one (Theorem 6); a bound for each number of rows, of no
+       practical use, without covariates (Theorem 19). Rayleigh, memory
        1, no covariates: one (Theorem 7)
      - No covariates, or groups: Theorems 8 and 11. One number: with
        boxes (Theorem 13)
@@ -610,8 +611,8 @@ minimal repair the failures are at 1, 2, 7 and 12, :math:`\sum_F \log u_r = \log
 168 = 5.12`, and the second term is :math:`4 (\log 16 - 1) = 7.09`:
 :math:`S(1) = -1.97`. No :math:`q` puts the first two failures, at 1 and :math:`1
 + q`, at one age but 0, and there the third is at 5. So a search can stop at the
-lower of two peaks. The most that there can be, and whether two can be equally
-good, are not known.
+lower of two peaks. How many there can be is not known but for the bound of
+Theorem 19, nor whether two can be equally good.
 
 *Published data that have them.* A repair as good as new, :math:`q = 0`, can be a peak
 of its own beside one inside the range. By Lemma 5 the slope of :math:`p` there is,
@@ -658,6 +659,94 @@ In :math:`-g' = \sum (\beta - \alpha_r) / (q + \alpha_r)^2` the terms above 0 ha
 
 For a Rayleigh life with Kijima II, a longer memory or covariates the number of
 peaks is not known.
+
+**Theorem 19.** (there is a bound on the peaks). *Take Kijima I or II, or ARA with
+any memory, with a Weibull life, no covariates and no tied failure. The number of
+strict peaks of the likelihood is at most a number that depends only on how many rows
+there are, whatever their times.*
+
+(A strict peak is a point that is higher than every other near it. The number is far
+too large to be of use to a search: it says that the peaks are finitely many, and not
+that they are few. No code uses this theorem or the next.)
+
+*Quoted from memory of* Khovanskii, *Fewnomials* (1991), and not compared with it; the
+proof needs only that the number depends on nothing but :math:`m`, :math:`\ell` and
+the degrees. On
+:math:`\mathbb R^m` let :math:`f_1, \dots, f_\ell` be a *Pfaffian chain* of degree
+:math:`\alpha`: smooth functions of which each slope :math:`\partial f_i / \partial
+x_j` is a polynomial of degree at most :math:`\alpha` in :math:`x` and :math:`f_1,
+\dots, f_i`. Let :math:`g_1, \dots, g_m` be polynomials in :math:`x` and the chain, of
+degrees :math:`\beta_1, \dots, \beta_m`. Then :math:`g_1 = \dots = g_m = 0` has at most
+:math:`2^{\ell (\ell - 1) / 2} \beta_1 \cdots \beta_m (\min(m, \ell) \alpha + \sum
+\beta_j - m + 1)^\ell` solutions at which the matrix of the slopes :math:`\partial g_i
+/ \partial x_j` can be inverted.
+
+*Proof.* *The chain.* Let :math:`n` be the number of rows. Put :math:`q = e^s` and
+:math:`b = e^t`, with :math:`(s, t)` in :math:`\mathbb R^2`. Take first :math:`q` and
+:math:`b`; then for each :math:`y` among the :math:`u_r`, and the :math:`v_r` that are
+not 0 throughout, :math:`1 / y`, :math:`\log y` and :math:`y^b`. These :math:`y` are
+polynomials in :math:`q` of degree at most :math:`n`, above 0 by Lemma 1. The slopes in
+:math:`s` are :math:`q`, 0, :math:`-q y' (1/y)^2`, :math:`q y' (1/y)` and :math:`b q y'
+(1/y) y^b`, and those in :math:`t` are 0, :math:`b`, 0, 0 and :math:`b \log y \, y^b`.
+So this is a Pfaffian chain, whose length is at most :math:`6 n + 2` and whose degree
+is at most a number that depends on :math:`n` alone.
+
+*The slopes.* With :math:`M = \sum_r (u_r^b - v_r^b) > 0`,
+
+.. math::
+
+    M \, \partial_s P = q (b - 1) M \sum_F \frac{u_r'}{u_r} - N \, \partial_s M ,
+    \qquad
+    M \, \partial_t P = b M \sum_F \log u_r - N \, \partial_t M + N M .
+
+Both are polynomials in the chain, with degrees that depend on :math:`n` alone. For
+any numbers :math:`c_1, c_2` so are :math:`g_1 = M (\partial_s P + c_1)` and
+:math:`g_2 = M (\partial_t P + c_2)`, and their degrees are at most numbers that do
+not depend on :math:`c_1, c_2`.
+
+*From peaks to solutions.* A strict peak of :math:`L` is one of :math:`P`: at its
+:math:`(q, b)` the :math:`a` is the best, as :math:`L` is strictly concave in it, and
+near by the best :math:`a` is near too (it is continuous in :math:`q` and :math:`b`),
+so that :math:`P` is lower there. Take any :math:`k` strict peaks with :math:`q > 0` (for ARA
+also :math:`q < 1`). Around each take a closed disc, so small that no two meet and that
+:math:`P` is lower on its edge than at its centre: by at least some :math:`\delta > 0`,
+the same for all. If :math:`c_1, c_2` are small enough, :math:`P + c_1 s + c_2 t` is
+still lower on every edge than at the centre, so that it has a highest point inside
+each disc, where its slopes are 0. By Sard's theorem, for almost all :math:`(c_1,
+c_2)` the matrix of the second derivatives of :math:`P` can be inverted at every point
+at which the slopes of :math:`P` are :math:`(-c_1, -c_2)`. Take such a pair. At a common
+zero of :math:`g_1` and :math:`g_2` the matrix of their slopes is :math:`M` times that
+matrix, so it can be inverted too. So there are at least :math:`k` solutions of the kind
+that the quoted theorem counts, and :math:`k` is at most its number.
+
+*The edges.* At :math:`q = 0`, and for ARA at :math:`q = 1`, :math:`P` is strictly
+concave in :math:`b` (Lemma 3), and a peak there is one along the edge too. So each
+edge has at most one. :math:`\blacksquare`
+
+**Theorem 20.** (the valleys at a constant rate). *Take Kijima I, or ARA with memory
+1, with a Weibull life, no covariates and no tied failure. Let* :math:`k` *be the number
+of rows after a failure. Then the best shape* :math:`\hat b(q)` *is 1 at no more than*
+:math:`2 k + 1` *values of* :math:`q > 0`.
+
+(There :math:`p` has the least value it can have, :math:`H`, that of a constant rate
+(Theorem 6). So this bounds the valleys that go down to :math:`H`. It is no bound on
+the peaks: between two such values there can be more than one, as far as is known.)
+
+*Proof.* By Theorem 6 :math:`\hat b(q) - 1` has the sign of :math:`S(q)`. In a row after
+a failure :math:`v_r = q T_r` and :math:`u_r = T_r (q + a_r)`, with :math:`a_r = x_r /
+T_r > 0` (a row of length 0 is a tied failure, or is left out). With :math:`X = \sum_r x_r`
+
+.. math::
+
+    S''(q) = - \sum_{\text{later failures}} \frac{1}{(q + a_r)^2} +
+    \frac{N}{X} \sum_{\text{later rows}} \frac{x_r}{q (q + a_r)} .
+
+Over the denominator :math:`q \prod (q + a_r)^2`, of degree :math:`2 k + 1`, each term
+has a numerator of degree at most :math:`2 k - 1`. The sum is not 0 throughout: as
+:math:`q \to -a_r` for a later failure it goes to :math:`-\infty` like :math:`-1 / (q +
+a_r)^2`, and without a later failure it is above 0 for :math:`q > 0`. So :math:`S''` has
+at most :math:`2 k - 1` zeros with :math:`q > 0`, and by Rolle's theorem, twice,
+:math:`S` has at most :math:`2 k + 1`. :math:`\blacksquare`
 
 **Convergence.** With two peaks a climb does not reach the best from every start.
 Nor is it proven here that it reaches one: for :math:`b < 2` the likelihood is not
@@ -1159,7 +1248,8 @@ What is open
 - Lives other than the Weibull, Rayleigh and Exponential in the Kijima and ARA
   models: that there is a best answer (Theorems 16 and 17 give data with none),
   peaks and ceiling.
-- The most peaks that a likelihood of this page can have, but for G1 and Theorem 7.
+- The most peaks that a likelihood of this page can have, but for G1 and Theorem 7:
+  Theorem 19 gives a bound for the Weibull without covariates, too large to be of use.
 - Condition 4 of Theorem 4 as a statement about the data alone, where
   :math:`c^* \Delta \le 0`.
 - A ceiling with two or more covariates that are numbers, and for Kijima with one
