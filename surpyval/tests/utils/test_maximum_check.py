@@ -1195,13 +1195,28 @@ def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
     assert model.neg_ll() < stopped.neg_ll() - 1e-4
 
 
+def test_a_likelihood_that_is_rounding_is_no_better_answer():
+    """Seen through a window far from it, a narrow Gumbel's chance is 0 / 0
+    in doubles, and its log-likelihood came out at 0: it is -297."""
+    ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
+    with pytest.warns(UserWarning, match="no better than a limit"):
+        model = sp.Gumbel.fit(**ages, n=[11, 33, 13, 11])
+    assert model.maximum == "unverified"
+    assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
+
+
 def test_a_higher_fit_that_fails_its_checks_says_that_it_stopped_short(
     monkeypatch,
 ):
     monkeypatch.setattr(optimised_fit, "PASSED_CHECKS", ())
-    with pytest.warns(UserWarning, match="this fit stopped short of it"):
+    with pytest.warns(UserWarning, match="this fit stopped short") as said:
         model = sp.BetaGeometric.fit(**SHORT)
     assert model.maximum == "unverified"
+    named = str(said[0].message).partition("near init=")[2].rstrip(".")
+    monkeypatch.undo()
+    better = sp.BetaGeometric.fit(**SHORT, init=json.loads(named))
+    assert better.maximum == "not proven"
+    assert better.neg_ll() < model.neg_ll() - 1e-4
     assert model.to_dict()["stopped_short"] == "short"
     assert "stopped short of it" in model.maximum_check().why
 

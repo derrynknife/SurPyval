@@ -45,7 +45,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from ._fit_inputs import FitInputsMixin, normalise_how
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
-from .fitters._truncated_maximum import far_out
+from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import closed_form_results
 from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
@@ -1209,17 +1209,24 @@ turnbull_estimator, hr
         # Where a best answer is shown to exist all the same, it is looked
         # for from other starts, and nobody is told that there is none
         if maximum == "no finite maximum" and exists.known:
-            higher = self._from_elsewhere(
+            looked, higher = self._from_elsewhere(
                 surv_data, results, (offset, zi, lfp), fixed, heuristic, hr
             )
-            if higher is not None:
+            if higher is not None and higher.maximum in PASSED_CHECKS:
                 return higher
-            model._stopped_short = "level"
+            advice = "a simpler distribution may say as much"
+            if higher is not None:
+                start = ", ".join(f"{v:.6g}" for v in higher._start_again)
+                advice = f"a higher point is near init=[{start}]"
+            elif not looked:
+                advice = "try another `init`"
+            level = looked and higher is None
+            model._stopped_short = "level" if level else "short"
             maximum = "unverified"
             warn_unverified(
                 "The maximum-likelihood search",
-                known=STOPPED_SHORT["level"],
-                advice="a simpler distribution may say as much",
+                known=STOPPED_SHORT[model._stopped_short],
+                advice=advice,
             )
         # A maximum the search verified can be a lower one, with a limit
         # of the family above it.
@@ -1368,11 +1375,15 @@ turnbull_estimator, hr
         fixed: dict[str, float] | None,
         heuristic: str,
         hr: float,
-    ) -> Parametric | None:
-        """The fit from another start than that of ``results``, which ended
-        at a limit of the family though there is shown to be a best answer:
-        the highest that is higher than it, or ``None``. One that does not
-        pass its checks either says that it stopped short of the best."""
+    ) -> tuple[bool, Parametric | None]:
+        """Whether a better one was looked for, and the best that was found:
+        a fit from another start than that of ``results``, which ended at a
+        limit of the family though there is shown to be a best answer. It is
+        higher than that, and has the ``init`` that is at it as
+        ``_start_again``. (Seen through windows the likelihood of a law far
+        from the data can be rounding alone. It is worked out with care,
+        ``_truncated_maximum.likelihood_at``, and nothing is looked for where
+        that does not know the family.)"""
         offset, zi, lfp = options
         fit = functools.partial(
             self._fit_from_surpyval_data,
@@ -1388,25 +1399,32 @@ turnbull_estimator, hr
         params = np.atleast_1d(np.asarray(results["params"], dtype=float))
         before = [results["gamma"]] if offset else []
         after = [results["lfp_p"]] * lfp + [results["f0"]] * zi
-        best, found = results["_neg_ll"], None
-        best -= 1e-7 * max(1.0, abs(best))
+
+        plain = not (offset or zi or lfp)
+        windows = bool(np.any(np.isfinite(surv_data.t)))
+
+        def height(params: Any, neg_ll: float) -> float:
+            if not windows:
+                return -neg_ll
+            return likelihood_at(self, surv_data, params, hr)
+
+        best, found = height(params, results["_neg_ll"]), None
+        if windows and not (plain and np.isfinite(best)):
+            return False, None
+        best += 1e-7 * max(1.0, abs(best))
         with ignoring_warnings(), quiet_maximum_warnings():
             for start in _starts_elsewhere(params, self.bounds, surv_data.x):
                 try:
                     other = fit(init=[*before, *start, *after])
                 except (ValueError, ArithmeticError):
                     continue
-                if other._neg_ll < best:
-                    best, found = other._neg_ll, other
-        if found is None or found.maximum in PASSED_CHECKS:
-            return found
-        found._stopped_short, found.maximum = "short", "unverified"
-        warn_unverified(
-            "The maximum-likelihood search",
-            known=STOPPED_SHORT["short"],
-            advice="try another `init`, further from these parameters",
-        )
-        return found
+                ended = height(other.params, other._neg_ll)
+                if ended > best:
+                    best, found = ended, other
+                    at = [other.gamma] * offset + [*other.params]
+                    at += [other.lfp_p] * lfp + [other.f0] * zi
+                    found._start_again = at
+        return True, found
 
     def _from_above(
         self,
