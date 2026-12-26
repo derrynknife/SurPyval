@@ -77,8 +77,9 @@ other way off the failures at 0 lose as before.
 
 *For a Weibull* less is enough, and that is enough for a Gompertz: a unit seen
 as late as the last failure is in a balance, of units of any age, and a failure
-is in one whose units were all seen before it (:func:`_by_last_unit`). The proof is that of a ceiling for large
-shapes (``docs/proofs/additive_weibull.rst``, Theorems 5 and 10).
+is in one whose units were all seen before it (:func:`_by_last_unit`). The
+proof is that of a ceiling for large shapes
+(``docs/proofs/additive_weibull.rst``, Theorems 5 and 10).
 
 Were all the units of a group seen at one age, their baseline could be
 cancelled there. That can leave no highest point even with two failures at 0:
