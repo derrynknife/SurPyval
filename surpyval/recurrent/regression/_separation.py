@@ -215,12 +215,19 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     too where that is not solved well enough to tell."""
     start, end, Z, events, Z_events = watched[:5]
     last = end.max()
-    w, y = np.log(start / last), np.log(end / last)
-    span = y - w
-    found = slope_from(
-        np.log(events / last), span, 0.5 * span * (y + w), Z, Z_events
-    )
-    return found is None or found[0] + found[1] > found[2]
+
+    def log(t: npt.NDArray) -> npt.NDArray:
+        # (of its place in what was watched, however late that was)
+        return np.log1p((t - last) / last)
+
+    w, y, span = log(start), log(end), np.log1p((end - start) / start)
+    found = slope_from(log(events), span, 0.5 * span * (y + w), Z, Z_events)
+    if found is None:
+        return True
+    slope, error, tie = found
+    # The last digits of the times, which move their logs by as much
+    lost = 4.0 * float(np.finfo(float).eps) * events.size
+    return slope + error > (tie if lost < tie else -lost)
 
 
 def no_maximum(

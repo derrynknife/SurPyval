@@ -2,7 +2,10 @@
 there is a best fit, or the likelihood rises to the model's limit (#2355)."""
 
 import warnings
+from fractions import Fraction
+from typing import Any
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -11,14 +14,17 @@ import surpyval.recurrent as rc
 from surpyval.recurrent import ProportionalIntensityNHPP
 from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 from surpyval.recurrent.regression._growth_limit import (
+    _earlier_than_the_limit,
     _no_less_late,
     rises_from_the_limit,
     settled,
 )
 from surpyval.recurrent.regression._separation import (
+    _rises_from_reciprocal,
     no_maximum,
     watched_of,
 )
+from surpyval.tests.recurrent.test_covariates_no_maximum import growth_slope
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
 
@@ -377,3 +383,109 @@ def test_counts_all_in_the_first_interval_are_refused(name):
             [5, 0, 0, 7, 0, 0],
             baseline=getattr(rc, name),
         )
+
+
+def late_systems(rng, base):
+    """Systems with random windows 3 to 8 long that begin about ``base``, in
+    exact fractions, and as the columns of a fit."""
+    systems, rows = [], []
+    for i in range(int(rng.integers(2, 5))):
+        a = base + float(rng.uniform(0, 2))
+        b = a + float(rng.uniform(3, 8))
+        times = np.sort(rng.uniform(a, b, int(rng.integers(1, 4)))).tolist()
+        exact = [Fraction(t) for t in times]
+        systems.append((Fraction(a), Fraction(b), exact, i % 2))
+        rows += [(t, i, 0, a, i % 2) for t in times] + [(b, i, 1, a, i % 2)]
+    x, i, c, tl, z = (np.array(v, dtype=float) for v in zip(*rows))
+    return systems, dict(x=x, i=i, c=c.astype(int), tl=tl, Z=z[:, None])
+
+
+@pytest.mark.parametrize("base", [0.0, 1e3, 1e6, 1e8, 2.4e8, 1e12])
+@pytest.mark.parametrize(
+    "name, p, m",
+    [
+        ("GoelOkumoto", 1, 1),
+        ("YamadaDelayedS", 2, 1),
+        ("RayleighDefects", 2, 2),
+    ],
+)
+def test_the_sign_is_right_however_late_the_windows(name, p, m, base):
+    # The digits of a window of 8 at 2.4e8 were lost in the difference of two
+    # powers of the times: good fits were refused
+    rng = np.random.default_rng([2355, 7])
+    told = 0
+    for _ in range(60):
+        systems, columns = late_systems(rng, base)
+        data = handle_xicn(**columns, as_recurrent_data=True)
+        rises = rises_from_the_limit(getattr(rc, name), watched_of(data))
+        if rises is not None:
+            told += 1
+            assert rises == (growth_slope(systems, p, m) > 0)
+        # and with the covariates left out, of the mean times
+        alone = growth_slope([(*q[:3], 0) for q in systems], p, m)
+        earlier = _earlier_than_the_limit(
+            data.split_for_nhpp_likelihood(), p, m
+        )
+        assert earlier is None or earlier == (alone > 0)
+    assert told > 55
+
+
+def test_a_tie_of_late_windows_is_not_told():
+    # One failure half a unit in the last place from the middle
+    a, b = 2.4e8, 2.4e8 + 8.0
+    x = [a + 4.0 + 2.0**-25, b, a + 4.0, b]
+    data = handle_xicn(
+        x,
+        [1, 1, 2, 2],
+        [0, 1, 0, 1],
+        tl=[a] * 4,
+        Z=[[0.0], [0.0], [1.0], [1.0]],
+        as_recurrent_data=True,
+    )
+    assert rises_from_the_limit(rc.GoelOkumoto, watched_of(data)) is None
+
+
+def test_a_rate_that_falls_as_1_over_t_in_late_windows():
+    # A power law on two groups watched late: the same as 1 to 9, moved
+    base = 2.4e8
+    good = dict(
+        x=[base + v for v in (1.0, 2.0, 7.0, 9.0, 1.5, 6.0, 8.0, 9.0)],
+        i=[1] * 4 + [2] * 4,
+        c=[0, 0, 0, 1] * 2,
+        tl=[base] * 8,
+        Z=[[0.0]] * 4 + [[1.0]] * 4,
+    )
+    watched = watched_of(handle_xicn(**good, as_recurrent_data=True))
+    logs = [np.log1p((v - base) / base) for v in good["x"]]
+    del logs[3], logs[-1]
+    middle = 0.5 * np.log1p(9.0 / base)
+    # The mean of the logs is before the middle: it does not rise
+    assert (np.mean(logs) > middle) == _rises_from_reciprocal(watched)
+
+
+# (for the type checker, which takes no computed class as a base)
+GoelOkumoto_: Any = type(rc.GoelOkumoto)
+
+
+class Own(GoelOkumoto_):
+    """``a (exp(b t) - 1)``: the failures come faster and faster."""
+
+    def cif(self, x, a, b):
+        return a * anp.expm1(b * x)
+
+    def iif(self, x, a, b):
+        return a * b * anp.exp(b * x)
+
+    def log_iif(self, x, a, b):
+        return anp.log(a) + anp.log(b) + b * x
+
+
+def test_a_law_of_the_users_own_is_not_the_familys():
+    # The theorems are about Goel and Okumoto's rate, which has no best fit
+    # on these data; this one has, far above the constant rate's
+    for baseline in (Own(), rc.EffortClock(Own(), ([20.0], [20.0]))):
+        model = ProportionalIntensityNHPP.fit(**WORSE, baseline=baseline)
+        level = rc.ProportionalIntensityHPP.fit(**WORSE)
+        assert model.log_likelihood > level.log_likelihood + 1
+        data = handle_xicn(**WORSE, as_recurrent_data=True)
+        assert settled(baseline, watched_of(data)) is None

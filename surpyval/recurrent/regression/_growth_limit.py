@@ -23,7 +23,7 @@ says so with a warning, which is what the search found and no proof.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -32,7 +32,6 @@ from surpyval.recurrent.parametric._no_best_fit import (
     LIMIT_MARGIN,
     exact_history,
 )
-from surpyval.recurrent.parametric.software_growth import limit_centroids
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.no_maximum import warn_no_maximum
 
@@ -40,6 +39,8 @@ from surpyval.utils.no_maximum import warn_no_maximum
 #: of what the shape multiplies, that is a tie: the rounding of the times
 #: (and of their logs). A maximum so near the edge has a shape of that order.
 _TIE = 1e-13
+#: The last digit of a time, which its place in a narrow window has lost
+_DIGIT = float(np.finfo(float).eps)
 #: The ends of what was watched, in a data split
 _ENDS = ("x_o", "x_right", "x_left", "x_i_r")
 
@@ -53,8 +54,8 @@ def slope_from(
 ) -> tuple[float, float, float] | None:
     """The slope of the log-likelihood in ``s`` at ``s = 0``, for the rate
     ``h(t) exp(alpha + s z(t) + beta'Z)`` with the best ``alpha`` and ``beta``
-    there; what is left of its error; and how large a slope is a tie, by the
-    rounding of the times. ``v`` is ``z`` at the events, and ``span`` and
+    there; what is left of its error; and how large a slope is a tie, on the
+    scale of ``z``. ``v`` is ``z`` at the events, and ``span`` and
     ``moment`` are the integrals of ``h`` and of ``h z`` over each stretch. At
     ``s = 0`` that is a Poisson regression of the events on the spans; ``None``
     where it is not solved."""
@@ -96,6 +97,63 @@ def slope_from(
     return slope, error, _TIE * v.size * widest
 
 
+def _of_the_package(dist: Any) -> bool:
+    """Whether ``dist`` (on an ``EffortClock``, its base) is a model of the
+    package: a subclass of the user's own can have another law, of which the
+    theorems say nothing."""
+    ours = "surpyval.recurrent.parametric."
+    return all(
+        type(each).__module__.startswith(ours)
+        for each in (dist, getattr(dist, "base", dist))
+    )
+
+
+class _Places(NamedTuple):
+    """The rate ``t**(p - 1)`` and ``z = first**m - t**m`` over stretches
+    of time, from the first time that anything was watched. What a constant
+    adds to ``z`` the best scale takes back. So the digits that are left
+    are those of a time's place in what was watched, however late that was:
+    no two powers of the times are subtracted, only times, which is exact
+    to the last digit of the difference."""
+
+    first: float
+    p: int
+    m: int
+
+    def z(self, t: npt.NDArray) -> npt.NDArray:
+        after = t - self.first
+        return -after if self.m == 1 else -after * (t + self.first)
+
+    def over(
+        self, start: npt.NDArray, end: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The integral of the rate over each stretch, and the mean of ``z``
+        under the rate."""
+        w, y = start - self.first, end - self.first
+        middle = 0.5 * (y + w)
+        if self.p == 1:
+            return end - start, -middle
+        level = self.first + middle
+        span = (end - start) * level
+        if self.m == 2:
+            return span, 0.5 * (self.z(start) + self.z(end))
+        square = (y * y + y * w + w * w) / 3.0
+        rising = self.first * middle + square
+        return span, -rising / np.where(level > 0, level, 1.0)
+
+    def digits(self, last: float) -> float:
+        """How far the last digit of a time moves ``z``."""
+        return 4.0 * _DIGIT * self.m * last**self.m
+
+
+def _in_units(*times: npt.NDArray) -> list[npt.NDArray]:
+    """The times over a power of 2 near the last of them, which loses no
+    digit."""
+    last = max(float(np.max(t, initial=0.0)) for t in times)
+    unit = 2.0 ** np.floor(np.log2(last)) if last > 0 else 1.0
+    return [np.asarray(t, dtype=float) / unit for t in times]
+
+
 def _sign(slope: float, allowed: float) -> bool | None:
     """Whether ``slope`` is above 0; ``None`` where it is within ``allowed`` of
     it, or no number."""
@@ -118,15 +176,41 @@ def rises_from_the_limit(dist: Any, watched: Any) -> bool | None:
     some = end > start
     if not some.any():
         return None
-    start, end = start[some], end[some]
-    last = float(end.max())
-    w, y, x = start / last, end / last, events / last
-    span = (y**p - w**p) / p
-    moment = -(y ** (p + m) - w ** (p + m)) / (p + m)
+    start, end, events = _in_units(start[some], end[some], events)
+    places = _Places(float(start.min()), p, m)
+    span, mean = places.over(start, end)
     found = slope_from(
-        -(x**m), span, moment, watched.Z[some], watched.Z_events
+        places.z(events), span, span * mean, watched.Z[some], watched.Z_events
     )
-    return None if found is None else _sign(found[0], found[1] + found[2])
+    if found is None:
+        return None
+    slope, error, tie = found
+    lost = events.size * places.digits(float(end.max()))
+    return _sign(slope, error + tie + lost)
+
+
+def _earlier_than_the_limit(s: dict, p: int, m: int) -> bool | None:
+    """Whether the events of the data split ``s``, of items watched alike, are
+    earlier in the mean of ``t**m`` than the limiting process ``c t**p`` puts
+    them (``software_growth.limit_centroids``, but for the digits); ``None``
+    for a tie."""
+    counted = (("x_left_prev", "x_left", "n_left"), ("x_i_l", "x_i_r", "n_i"))
+    names = [("x_o_prev", "x_o"), ("x_right_prev", "x_right")]
+    names += [(a, b) for a, b, _ in counted]
+    times = _in_units(*(s[k] for pair in names for k in pair))
+    starts, ends = times[::2], times[1::2]
+    start, end = np.concatenate(starts), np.concatenate(ends)
+    places = _Places(float(start.min()), p, m)
+    span, mean = places.over(start, end)
+    limit = float(span @ mean / span.sum())
+    total, moment = float(ends[0].size), float(places.z(ends[0]).sum())
+    for k, (_, _, n) in enumerate(counted, start=2):
+        many = np.asarray(s[n], dtype=float)
+        total += float(many.sum())
+        moment += float(many @ places.over(starts[k], ends[k])[1])
+    allowed = _TIE * float(np.max(np.abs(mean)))
+    allowed += places.digits(float(end.max()))
+    return _sign(moment / total - limit, allowed)
 
 
 def settled(dist: Any, watched: Any) -> str | None:
@@ -135,7 +219,9 @@ def settled(dist: Any, watched: Any) -> str | None:
     fit; ``"limit"``, there is none, as the likelihood rises to the limit of
     the growth model; or ``"first"``, there is none, as every event was
     counted in the first interval watched. ``None`` where they do not tell
-    (of any other baseline too)."""
+    (of any other baseline too, a subclass of the user's own among them)."""
+    if not _of_the_package(dist):
+        return None
     line = bool(
         getattr(dist, "_mean_time_decides", False)
         and getattr(dist, "_limit_power", None) is not None
@@ -150,10 +236,9 @@ def settled(dist: Any, watched: Any) -> str | None:
     if dist._likelihood_edge(s) == "first":
         return "first"
     if line:
-        m = dist._limit_moment
-        seen, limit = limit_centroids(s, dist._limit_power, m)
-        last = max(float(np.max(s[k], initial=0.0)) for k in _ENDS)
-        return said[_sign(limit - seen, _TIE * last**m)]
+        return said[
+            _earlier_than_the_limit(s, dist._limit_power, dist._limit_moment)
+        ]
     history = exact_history(s)
     if getattr(dist, "_excess_decides", False) and history is not None:
         start, end, events = history
@@ -165,6 +250,7 @@ def settled(dist: Any, watched: Any) -> str | None:
 def _no_less_late(x: npt.NDArray, a: float, b: float) -> bool:
     """The condition of Theorem 3, for failures at ``x`` of items watched from
     ``a`` to ``b``."""
+    lost = 4.0 * _DIGIT * b / (b - a)
     x = (np.sort(x) - a) / (b - a)
     N = x.size
     low, high = x, np.append(x[1:], 1.0)
@@ -173,7 +259,7 @@ def _no_less_late(x: npt.NDArray, a: float, b: float) -> bool:
     y = np.clip(before / N, low, high)
     excess = (before * y - np.cumsum(x)) / N - 0.5 * y**2
     # (a tie is not told from the rounding of the times)
-    return bool(np.all(excess < -_TIE))
+    return bool(np.all(excess < -_TIE - lost))
 
 
 def stopped_at_a_limit(
@@ -194,7 +280,7 @@ def stopped_at_a_limit(
     if watched is not None and settled(dist, watched) == "best":
         return False
     near = getattr(dist, "_near_limits", None)
-    if near is None:
+    if near is None or not _of_the_package(dist):
         return False
     k = len(dist.parameter_names)
     start, end = _ends_watched(data)

@@ -163,8 +163,10 @@ What the code does
 
 The best limiting process is a Poisson regression, solved by Newton's method. The sign of
 :math:`D`, and the comparisons of Theorems 2 and 3, are taken as known where they are beyond an
-allowance for rounding, :math:`10^{-13}` an event on the scale of the longest time, and for what is
-left of the score. **That this bounds the error is not proven.** Within it nothing is decided.
+allowance for rounding, :math:`10^{-13}` an event on the scale of the time that was watched, for the
+last digit of the times themselves, and for what is left of the score. Times are measured from the
+first that was watched, so that windows that are late and narrow keep their digits. The theorems are
+asked of the package's own models alone: a subclass of a user's can have another rate. **That this bounds the error is not proven.** Within it nothing is decided.
 
 Where nothing is decided the fit is made, and compared with the limit after. Where it is no likelier,
 to within :math:`10^{-6}` in log-likelihood, the model says so with a warning. That is what the search
