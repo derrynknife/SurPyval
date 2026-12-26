@@ -425,6 +425,12 @@ class LinearLikelihood:
         if base.logged and np.size(data.x_o):
             self.jacobian = float(np.sum(data.n_o * s(data.x_o)))
         self.size = int(sum(z.shape[0] for z in self.Z))
+        #: The unit that each covariate is in here, so that they all spread
+        #: alike whatever they are given in (a power of 2: no digits are lost)
+        spread = np.std(np.concatenate(self.Z), axis=0)
+        spread = np.where(spread > 0, spread, 1.0)
+        self.unit = np.exp2(np.round(np.log2(spread)))
+        self.Z = [z / self.unit for z in self.Z]
 
     @classmethod
     def of(cls, search: Any) -> LinearLikelihood | None:
@@ -603,7 +609,7 @@ class LinearLikelihood:
     def split(self, theta: Array) -> tuple[float, float, Array]:
         """``(mu, lam, g)`` of the parameters ``theta``."""
         mu, inverse = self.base.of(*theta[: self.k])
-        g = self.sign * np.asarray(theta[self.k :], dtype=float)
+        g = self.sign * np.asarray(theta[self.k :], dtype=float) * self.unit
         if self.kind == ACCELERATED_FAILURE_TIME:
             g = g * inverse
         return float(mu), float(np.log(inverse)), g
@@ -873,7 +879,7 @@ class LinearRegion:
         self.free = np.array(
             [j for j in range(self.g.size) if k + j not in held], dtype=int
         )
-        self.beta = likelihood.sign * params[k:]
+        self.beta = likelihood.sign * params[k:] * likelihood.unit
         rows = np.concatenate(likelihood.Z)
         times = np.concatenate([np.mean(s, axis=0) for s in likelihood.s])
         ends = np.concatenate([s.ravel() for s in likelihood.s])
@@ -915,20 +921,20 @@ class LinearRegion:
     def quantile(self, p: float, z0: Array, at: float) -> _Held:
         """The quantile at ``p`` and the covariates ``z0``, as a value of
         ``LinearLikelihood.time``; ``at`` at the estimate."""
-        return _Quantile(self, self.f.level(p), z0, at)
+        return _Quantile(self, self.f.level(p), z0 / self.f.unit, at)
 
     def level(self, time: float, z0: Array, on: str) -> _Held:
         """The level at the covariates ``z0`` and at ``time``, a value of
         ``LinearLikelihood.time``: from it, the survival there (``on``
         ``"sf"``), and what is one less it or its log (``"ff"``, ``"Hf"``)."""
-        return _Level(self, time, z0, on)
+        return _Level(self, time, z0 / self.f.unit, on)
 
     def rate(self, on: str, time: float, z0: Array) -> _Held:
         """The log of the hazard rate (``on`` ``"hf"``) or of the density
         (``"df"``) at the covariates ``z0`` and at ``time``, a value of
         ``LinearLikelihood.time``."""
         kind = _RateByPlace if self.sloped else _RateAtSlope
-        return kind(self, on, time, z0)
+        return kind(self, on, time, z0 / self.f.unit)
 
     def slope(self) -> _Held | None:
         """The log of 1 / sigma, or ``None`` where it does not move."""

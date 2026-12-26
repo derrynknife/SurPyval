@@ -508,7 +508,7 @@ def test_the_likelihood_keeps_its_digits_far_out(name, slope, W0, g):
         np.array([2.0 if its_own.base.logged else 6.0]),
         np.array([level]),
         np.array([slope], dtype=float),
-        np.array([[g]], dtype=float),
+        g * its_own.unit[None, :],
         np.zeros(1),
     )[0]
     assert found == pytest.approx(right, rel=1e-6)
@@ -545,7 +545,7 @@ def test_a_slope_without_end_is_a_threshold(name, slope):
         np.array([2.0 if its_own.base.logged else 6.0]),
         np.array([level]),
         np.array([slope]),
-        np.array([[g]]),
+        g * its_own.unit[None, :],
         np.zeros(1),
     )[0]
     assert found == pytest.approx(right, rel=1e-9)
@@ -960,6 +960,18 @@ def test_a_valley_that_several_rows_hold(fitter, i, on, alpha, bound, right):
     data, z, t = _many_covariates([2043, 86, i, 5])
     found = _survival(fitter, data, z, t, alpha, bound, on)
     assert np.ravel(found) == pytest.approx(right, rel=5e-6)
+
+
+def test_a_bound_is_the_same_in_any_units():
+    # The first covariate in 1/10,000 of its unit, the third in thousands: a
+    # look that did not allow for that ended at 0.742450, with no warning
+    data, z, t = _many_covariates([2043, 86, 33, 5])
+    units = np.array([1e4, 1, 1e-3, 1])
+    data["Z"] = data["Z"] * units
+    found = _survival(
+        sp.LogNormalPO, data, z * units, t, 0.01, "two-sided", "hf"
+    )
+    assert found == pytest.approx([0, 0.824276], rel=5e-6)
 
 
 def test_the_starts_are_not_all_on_one_plateau():
