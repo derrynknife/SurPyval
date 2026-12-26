@@ -115,8 +115,8 @@ def no_peak_refusal(dist: Any, data: Any, rises: bool) -> str:
         f"({first:g}): it is proven to have no peak at any offset",
         f"Fit a {far}, the law that the {dist.name} tends to as gamma falls: "
         f"surpyval.{far}.fit(...), with the same data and without `offset`. "
-        f"Or {held}, or fit without `offset=True`. For the search's own answer "
-        "all the same, and likelihood-ratio bounds measured from that law, "
+        f"Or {held}, or fit without `offset=True`. For the search's own "
+        "answer all the same, and likelihood-ratio bounds measured from that law, "
         "`from surpyval.utils.no_maximum import fit_anyway` and fit inside "
         "`with fit_anyway():`",
     )

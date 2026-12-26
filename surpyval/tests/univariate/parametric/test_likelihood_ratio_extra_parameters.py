@@ -20,7 +20,7 @@ from scipy.special import ndtri
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import mle as mle_module
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import fit_anyway, quiet_maximum_warnings
 
 CRIT = ndtri(0.975) ** 2  # two-sided 95%
 
@@ -666,6 +666,7 @@ def _near_normal(seed):
     return 20.0 + 2.0 * rng.standard_normal(40)
 
 
+@fit_anyway()
 def test_a_lognormal_offset_profile_falls_to_its_better_normal_limit():
     # The reference for the next test, in closed form: with the offset
     # held, a LogNormal's maximum-likelihood mu and sigma are the mean
@@ -704,6 +705,7 @@ def test_a_lognormal_offset_profile_falls_to_its_better_normal_limit():
         ("LogLogistic", 4, 0.0006),
     ],
 )
+@fit_anyway()
 def test_an_offset_fit_beaten_by_its_limit_has_a_lower_bound_of_minus_inf(
     family, seed, limit
 ):
@@ -789,6 +791,7 @@ _LIMIT = {
 
 
 @pytest.mark.parametrize("family", ["LogNormal", "Gamma", "LogLogistic"])
+@fit_anyway()
 def test_an_offset_fit_beaten_by_its_limit_says_so_at_fit_time(family):
     # The fit stops at a point that is not a maximum (a LogNormal at
     # gamma = -68.1): it warns that the data do not support an offset,
@@ -815,6 +818,7 @@ def test_an_offset_fit_beaten_by_its_limit_says_so_at_fit_time(family):
         ("LogLogistic", 1, 7.3489, 0.00262),
     ],
 )
+@fit_anyway()
 def test_an_offset_fit_beaten_by_its_limit_is_bounded_from_the_limit(
     family, seed, upper, d_hat
 ):
@@ -851,6 +855,7 @@ def test_an_offset_fit_beaten_by_its_limit_is_bounded_from_the_limit(
     )
 
 
+@fit_anyway()
 def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     # Measured from the fit (not a maximum), mu's upper and sigma's lower
     # bounds were nan with a warning, the profile too flat out along the
@@ -879,6 +884,7 @@ def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     )
 
 
+@fit_anyway()
 def test_a_band_takes_no_start_from_a_walk_on_its_limit():
     # #1690: mu's upper and sigma's lower walks stop on reaching the
     # Normal (``"limit"``), a limit fitted as a model, which the band
@@ -916,6 +922,7 @@ def test_a_supported_offset_is_bounded_from_its_own_fit():
     assert searches._lr_reference_deviance() == 0.0
 
 
+@fit_anyway()
 def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
     # At 60% one-sided (critical value 0.064) the LogNormal fit, 0.375
     # from the Normal's, is outside the region itself: there is no
@@ -931,6 +938,7 @@ def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
 
 
 @pytest.mark.parametrize("alpha_ci", [0.4, 0.5])
+@fit_anyway()
 def test_a_functions_bound_whose_level_excludes_the_fit_is_nan(alpha_ci):
     # The same fit is outside the region at every one-sided level near one
     # half, and at 0.5 itself (#1998), where the region of a fit that is
@@ -1000,6 +1008,7 @@ def _offset_fit(family, x):
     ],
     ids=["param_cb", "cb", "quantile_cb"],
 )
+@fit_anyway()
 def test_an_offset_fit_with_an_unbounded_likelihood_refuses_lr(family, call):
     # The deviance falls without bound as the offset approaches the first
     # failure (Weibull: 8.0 at 1e-8 below it, 1.3 at 1e-10, -5.5 at 1e-12;
@@ -1024,6 +1033,7 @@ def test_the_refusals_route_gives_a_bound(family):
     assert np.all(np.isfinite(got)) and got[0] < mps.gamma
 
 
+@fit_anyway()
 def test_the_unbounded_offset_is_detected_from_the_deviance_at_half_the_gap():
     # The deviance with the offset moved half its gap to the first
     # failure, the rest held, is below 0: the likelihood still rises
@@ -1071,6 +1081,7 @@ def test_an_offset_fit_with_a_bounded_likelihood_keeps_its_lr_bounds():
     assert got[1] == pytest.approx(7.411)
 
 
+@fit_anyway()
 def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
     # A Weibull shape above 1 has density 0 at its origin: an offset fit
     # whose likelihood rises towards the first failure, and turns down
@@ -1096,6 +1107,7 @@ def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
         _offset_fit("LogNormal", _UNBOUNDED_X).param_cb("gamma", method="lr")
 
 
+@fit_anyway()
 def test_a_lognormal_offset_fit_on_the_first_failure_is_always_unbounded():
     # The 3-parameter LogNormal's likelihood is unbounded for every
     # sample, along a path to the first failure (Hill 1963). With mu and

@@ -24,6 +24,7 @@ from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.univariate.parametric import _bound_check, _function_check
 from surpyval.univariate.regression._likelihood import model_log_window
+from surpyval.utils.no_maximum import fit_anyway
 
 X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
 C = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 1])
@@ -184,6 +185,7 @@ def test_an_offset_exponentials_short_bounds(
     "on, x, returned, reaches",
     [("quantile", 0.5, 14.8458, 15.2447), ("hf", 11.57, 0.16273, 0.16601)],
 )
+@fit_anyway()
 def test_an_offset_running_off_to_infinity(
     on, x, returned, reaches, monkeypatch
 ):
