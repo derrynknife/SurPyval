@@ -543,7 +543,7 @@ models = "Hypoexponential, three stages"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
-exists_on = "where the best two stages are shown to be that; the fit has to beat them"
+exists_on = "where the best two stages are shown to be that; the fit has to beat them. Fewer different failures than stages are refused by a count of them, before the search"
 proven = "no"
 where = [
     "univariate/parametric/_maximum_exists.py",
@@ -561,8 +561,6 @@ just_enough = [
 just_short = [
     "sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=3)",
 ]
-counted = "all"
-counted_fits = ["sp.Hypoexponential.fit([4, 2, 6, 9], c=[0, 1, 1, 1], stages=3)"]
 
 [row.proofs]
 existence = ["proofs/counts: Theorem 9"]

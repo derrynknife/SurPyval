@@ -308,6 +308,22 @@ class FitInputsMixin:
             return None
         return np.array([self._law_at_end])
 
+    #: The fits that a count of the failures refuses only after a search that
+    #: ran to no peak (:meth:`_refuse_few_without_a_peak`): ``"all"``, or
+    #: those with ``"zi"``, as of every discrete family
+    _counted_after: str = ""
+
+    def _refuse_few_without_a_peak(
+        self, surv_data: SurpyvalData, how: str, maximum: str, options: tuple
+    ) -> None:
+        """Refuse data with too few failures of which nothing was known
+        before the fit, and whose search ran to no peak: such a fit has no
+        meaning, and says no more than the count."""
+        after = self._counted_after or ("zi" if self.discrete else "")
+        asked = after == "all" or (after == "zi" and options[2])
+        if asked and how == "MLE" and maximum == "no finite maximum":
+            self._check_identifiable(surv_data, *options)
+
     def _check_identifiable(
         self,
         surv_data: SurpyvalData,

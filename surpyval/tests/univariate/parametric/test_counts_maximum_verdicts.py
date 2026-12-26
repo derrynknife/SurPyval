@@ -74,6 +74,9 @@ def test_the_count_is_not_asked_where_the_data_are_read():
         lambda: sp.PromotionTime(sp.Weibull).fit([4, 9], [0, 1], tl=1),
         lambda: sp.PromotionTime(sp.LogLogistic).fit([3, 5, 9], [0, 0, 1]),
         lambda: sp.Hypoexponential.fit([4, 9], [0, 1], tl=1, stages=2),
+        # (read for a maximum, and nothing settled before the search)
+        lambda: quiet_fit(sp.BetaGeometric, [2, 2, 0], None, zi=True),
+        lambda: quiet_fit(sp.PromotionTime(sp.LogNormal), [4.1, 6.2], None),
         # (three stages: only a search can say whether they beat two)
         lambda: sp.Hypoexponential.fit([4, 9], [0, 1], stages=3),
         lambda: quiet_fit(

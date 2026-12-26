@@ -10,6 +10,7 @@ from scipy import stats
 from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters import promotion_time_proof
 from surpyval.univariate.parametric.fitters.promotion_time_proof import (
     edge_of,
     promotion_coordinates,
@@ -261,3 +262,37 @@ def test_what_is_not_proven_is_said_to_be_so():
     assert quiet_fit("Gamma", x, left).maximum == "not proven"
     fixed = {"alpha": 2.0}
     assert quiet_fit("Gamma", x, c, fixed=fixed).maximum == "not proven"
+
+
+@pytest.mark.parametrize(
+    "x, n, slope, shape, above",
+    [
+        ([2.35, 4.73, 5.15], [20, 297, 150], -0.0050, 20.96, 6.576),
+        ([3, 4, 79, 104], [3, 5, 159, 176], -0.0086, 6.36, 5.015),
+        (
+            [1.004, 1.008, 1.892, 2.067],
+            [8, 22, 403, 125],
+            -0.0016,
+            21.15,
+            8.376,
+        ),
+    ],
+)
+def test_a_weibull_can_have_its_best_answer_at_another_shape(
+    x, n, slope, shape, above
+):
+    """A few early failures and many late ones: from the best Weibull the
+    likelihood does not rise, and at the shape of the late ones there is a
+    maximum far above it. The last ages are of units still running."""
+    x, n = np.array(x), np.array(n, dtype=float)
+    failed = np.arange(x.size) < x.size - 1
+    law = sp.PromotionTime(sp.Weibull)
+    edge = promotion_time_proof.edge_of(law, x, failed, n)
+    assert edge.slope == pytest.approx(slope, abs=1e-4)
+    assert not promotion_time_proof.weibull_has_none(x, failed, n)
+    model = law.fit(x, (~failed).astype(int), n.astype(int))
+    assert model.maximum == "verified"
+    assert model.params[1] == pytest.approx(shape, abs=0.01)
+    assert -model.neg_ll() - edge.log_likelihood == pytest.approx(
+        above, abs=1e-3
+    )

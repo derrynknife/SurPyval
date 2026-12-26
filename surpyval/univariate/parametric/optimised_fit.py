@@ -1168,6 +1168,9 @@ turnbull_estimator, hr
             and offset_has_no_ceiling(self, surv_data, fixed, zi)
         )
         maximum = "local maximum" if model._no_highest_point else maximum
+        self._refuse_few_without_a_peak(
+            surv_data, how, maximum, (offset, lfp, zi, fixed)
+        )
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
         plain = seeks and not (offset or zi or lfp or fixed)

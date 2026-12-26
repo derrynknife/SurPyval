@@ -401,7 +401,6 @@ One sample, by maximum likelihood
 - **Hypoexponential, three stages** (Without windows, any censoring)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 9 </proofs/counts>`) Some three rates are at least as likely as the best two, the laws that three stages run to as one takes no time. There can be a peak of three that is not. (Of more stages the same holds, with the best of one fewer, which is not itself known to be that.)
-  - *Still refused by a count:* all
   - *Just enough:* ``sp.Hypoexponential.fit([3, 4, 5, 8], c=[0, 0, 0, 1], stages=3)``
   - *Just short:* ``sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=3)``
 
