@@ -1382,9 +1382,9 @@ class Verdict(NamedTuple):
 
 def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     """Whether ``params`` maximise the likelihood of ``dist``, one of the
-    families of a place and a spread, a Gompertz, Gamma, Beta or
-    InverseGaussian, on truncated ``data`` (a ``SurpyvalData``), over every
-    parameter value there is.
+    families of a place and a spread, a Gompertz, Gamma, Beta,
+    InverseGaussian or BirnbaumSaunders, on truncated ``data`` (a
+    ``SurpyvalData``), over every parameter value there is.
 
     Examples
     --------
@@ -1410,6 +1410,10 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
         from .windowed_natural import check_natural
 
         return check_natural(dist, data, params)
+    if type(dist).__name__ == "BirnbaumSaunders_":
+        from .windowed_birnbaum_saunders import check_birnbaum_saunders
+
+        return check_birnbaum_saunders(dist, data, params)
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
@@ -1501,9 +1505,8 @@ def has_maximum(
 
     *BirnbaumSaunders and InverseGaussian.* As ``alpha`` grows, or the mean
     does, they tend to laws that give every kind of row some probability, so
-    no rows rule those out. An InverseGaussian is known to have a maximum
-    where a fit is proven to be it (:func:`check_fit`), and a BirnbaumSaunders
-    is not known to have one.
+    no rows rule those out. They are known to have a maximum where a fit is
+    proven to be it (:func:`check_fit`).
 
     Examples
     --------

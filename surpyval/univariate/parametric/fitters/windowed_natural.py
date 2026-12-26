@@ -846,7 +846,7 @@ def check_natural(
 
 
 def _touching(
-    f: _Family, rows: Rows, units: _Units, unit: float, age: float
+    f: "_Family | None", rows: Rows, units: _Units, unit: float, age: float
 ) -> "tuple[float, float, float]":
     """For :func:`below_everywhere`: the age on ``y``, the nearest other, and
     the best split of the units whose ranges touch there."""
@@ -854,7 +854,7 @@ def _touching(
     after = (rows.start > rows.tl) & (rows.start == age)
     split = _shares(float(rows.n[before].sum()), float(rows.n[after].sum()))
     c = float(np.log(age / unit))
-    if f.name == "Beta_":
+    if f is not None and f.name == "Beta_":
         c -= float(np.log1p(-age))
     ages = np.concatenate(units[:4])
     ages = ages[np.isfinite(ages)]

@@ -1,5 +1,6 @@
-"""A ceiling on the truncated likelihood of a Gamma, Beta or InverseGaussian
-over every member (``fitters.windowed_natural``): the integrals against 30
+"""A ceiling on the truncated likelihood of a Gamma, Beta, InverseGaussian or
+BirnbaumSaunders over every member (``fitters.windowed_natural`` and
+``windowed_birnbaum_saunders``): the integrals against 30
 digits, each bound against random members, and what is proven against a
 separate search.
 
@@ -18,6 +19,9 @@ from surpyval.tests.univariate.parametric.test_windowed_proof import (
     sample,
 )
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
+from surpyval.univariate.parametric.fitters import (
+    windowed_birnbaum_saunders as bs,
+)
 from surpyval.univariate.parametric.fitters import windowed_natural as wn
 from surpyval.univariate.parametric.fitters import windowed_proof as wp
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -164,9 +168,10 @@ def test_no_member_is_above_a_ceiling(name):
 # --------------
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", [*NAMES, "BirnbaumSaunders"])
 def test_what_is_proven_agrees_with_a_search(name):
-    rng = np.random.default_rng([20261226, 11, NAMES.index(name)])
+    names = [*NAMES, "BirnbaumSaunders"]
+    rng = np.random.default_rng([20261226, 11, names.index(name)])
     dist = getattr(sp, name)
     proven = 0
     for _ in range(25):
@@ -223,7 +228,7 @@ def test_ranges_that_touch():
         [[1, 3], [3, 9], [2, 5]], c=[2, 2, 2], n=[3, 1, 1],
         tl=[1, 0, 0], tr=[4, 9, 12],
     )  # fmt: skip
-    for name in ("Gamma", "InverseGaussian"):
+    for name in ("Gamma", "InverseGaussian", "BirnbaumSaunders"):
         dist = getattr(sp, name)
         try:
             model = fitted(dist, data)
@@ -232,3 +237,76 @@ def test_ranges_that_touch():
         found = wp.check_fit(dist, data, model.params)
         above = -model.neg_ll() > 3 * np.log(0.75) + np.log(0.25) + 1e-9
         assert above or found.gap is None
+
+
+# The BirnbaumSaunders
+# --------------------
+
+
+def test_the_birnbaum_saunders_shares_are_those_of_the_family():
+    rng = np.random.default_rng([20261226, 12])
+    done = 0
+    while done < 40:
+        data = sample(rng)
+        rows = tm.truncated_rows(sp.BirnbaumSaunders, data)
+        if rows is None or not len(rows.n):
+            continue
+        units, unit = bs._units(rows)
+        alpha, beta = np.exp(rng.normal(size=2))
+        root = np.sqrt(beta / unit)
+        with np.errstate(all="ignore"):
+            found = bs._Look(units).value(1 / (alpha * root), root / alpha)[0]
+            right = -sp.BirnbaumSaunders._neg_ll_func(
+                data, alpha, beta, 0.0, 0.0, 1.0
+            )
+        # (a failure's density is of the age in its unit here)
+        found -= float(np.sum(rows.n[rows.exact])) * np.log(unit)
+        assert_allclose(found, right, rtol=1e-9, atol=1e-9)
+        done += 1
+
+
+def test_no_birnbaum_saunders_is_above_a_ceiling():
+    rng = np.random.default_rng([20261226, 13])
+    size = 60
+    counts = np.zeros(3, int)
+
+    def under(look, u, v, top):
+        at = u[:, None], v[:, None]
+        part = look._parts(*at)
+        whole = look._mass(*at, look.u.l, look.u.r)
+        value = (part - whole) @ look.u.n - look.off(part, whole)
+        known = np.isfinite(value) & ~np.isnan(top)
+        assert (value <= top)[known].all()
+        return int(np.sum(known & np.isfinite(top)))
+
+    with np.errstate(all="ignore"):
+        for _ in range(150):
+            rows = tm.truncated_rows(sp.BirnbaumSaunders, sample(rng))
+            if rows is None or not len(rows.n):
+                continue
+            both = bs._Look(bs._units(rows)[0])
+            for look in (both, both.mirrored()):
+                corners = 8.0 * rng.random((size, 1, 2)) ** 2
+                corners = corners + rng.random((size, 3, 2)) * np.exp(
+                    rng.uniform(-5, 1, (size, 1, 1))
+                )
+                on = rng.random((size, 1, 2)) < 0.15
+                corners[:, :2] = np.where(on, 0.0, corners[:, :2])
+                at = rng.dirichlet(np.ones(3), size)
+                members = np.einsum("ki,kij->kj", at, corners)
+                top = look.ceilings(corners)[0]
+                counts[0] += under(look, *members.T, top)
+                # The corner, by the ratio of the two
+                t = float(np.exp(rng.uniform(-6, 0)))
+                low = rng.random(size)
+                cells = np.column_stack([low, low + (1 - low) * rng.random()])
+                s = low + (cells[:, 1] - low) * rng.random(size)
+                far = t * rng.random(size) / np.maximum(s, 1 - s)
+                top = look.corner(t, cells)
+                counts[1] += under(look, far * (1 - s), far * s, top)
+                # Far out, with the ratio at most 1
+                first = float(np.exp(rng.uniform(0, 6)))
+                top = look.steep(first, cells)
+                u = first * np.exp(rng.exponential(0.4, size))
+                counts[2] += under(look, u, u * s, top)
+    assert (counts > [5000, 5000, 3000]).all(), counts
