@@ -23,3 +23,16 @@ At b1cd1bac8:
   A1 and A11 as written ask more than the code does (true all the same).
 - `baseline_paths.py`: conditions (i) to (iii) of "More baselines" on every
   path of `RIDGE_PATHS`.
+
+Later scripts, for the check in fractions of the ridge at the last failure:
+
+- `seen_at_age_0.py`: units seen at age 0 with a baseline that starts below 0.
+  The check says that there is no highest point.
+- `seen_at_age_0_ceiling.py`: the same data have a ceiling. The hazard rises, so
+  with `K = H_0(8) + 8 a >= 0` and the hazard above 0 at age 0 for `Z = (1, 1)`,
+  `b >= (H_0(8) - K) / 8 - h_0(0)`. With `h_0(0) <= H_0(5) / 5` and
+  `H_0(8) >= H_0(5) + 3 h_0(5)` the cumulative hazards add to at least
+  `2.7 h_0(5) + 0.1 K + 2.8 max(b, 0)`, and the logs of the hazards are of numbers
+  linear in these.
+- `none_with_dead_times.py`: where the check says "none", the likelihood along the
+  path of Theorem A11, in 1200 digits.
