@@ -279,3 +279,15 @@ def test_a_weibull_needs_only_the_last_unit_late():
     model = sp.WeibullAH.fit(x, Z)
     theorem = "proofs/additive_weibull: Theorem 5"
     assert exists(model) == (True, exists(model).why, theorem)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel"])
+def test_a_late_balance_need_not_be_of_zeros(name):
+    # Theorem A3 of docs/proofs/additive_distributional.rst: the failure at 2
+    # is a balance, and those at 4 and 9 are one that is later throughout and
+    # holds the last failure
+    x, Z = [2, 3, 4, 5, 6, 9], np.array([[0.0], [0], [-1], [1], [0], [1]])
+    data = sp.SurpyvalData(x, [0] * 6, Z=Z)
+    found = has_highest_point(getattr(sp, name), data, data.Z)
+    theorem = "proofs/additive_distributional: Theorems A3 and A4"
+    assert found[0] is True and found[2] == theorem
