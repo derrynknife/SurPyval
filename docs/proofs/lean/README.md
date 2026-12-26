@@ -61,7 +61,8 @@ theorem says what it should: its statement and the definitions in it.
   failures at known ages and units still running, with late entry (`ph_one_top_followed`), or rows of any kind without windows,
   with a failure at a known age or enough different ends (`ph_one_top_no_windows`). A top is higher than every other
   regression, and so is a point at which all slopes are 0 (`ph_top_is_best_followed`, `ph_flat_is_best_followed`, and the same
-  with `no_windows`). It does not say that there is one.
+  with `no_windows`). It does not say that there is one. For one sample, without covariates, the last is
+  `flat_is_best_followed` and `flat_is_best_no_windows`.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.

@@ -400,6 +400,88 @@ theorem ph_one_top_no_windows {a b a' b' : ℝ} {g g' : Fin p → ℝ} (ht : IsP
 
 end
 
+/-! ## One sample: a regression without covariates -/
+
+/-- A *flat point* of a sample's log-likelihood: both slopes are 0 there. -/
+def IsFlat (rows : List Row) (alpha beta : ℝ) : Prop :=
+  0 < alpha ∧ 0 < beta ∧ HasFDerivAt (fun q : ℝ × ℝ => logLik rows q.1 q.2)
+    (0 : ℝ × ℝ →L[ℝ] ℝ) (alpha, beta)
+
+/-- the sample as a regression without covariates -/
+def plain (rows : List Row) : List (PHRow 0) := rows.map fun row => ⟨row, 0⟩
+
+lemma phLogLik_plain (rows : List Row) (a b : ℝ) (g : Fin 0 → ℝ) :
+    phLogLik (plain rows) a b g = logLik rows a b := by
+  have e : ∀ row : Row, row.logLik (phScale a b g (0 : Fin 0 → ℝ)) b = row.logLik a b := fun row => by
+    rw [phScale, dotProduct_zero, neg_zero, zero_div, exp_zero, mul_one]
+  unfold phLogLik plain logLik
+  rw [List.map_map]
+  exact congrArg List.sum (List.map_congr_left fun row _ => e row)
+
+lemma flat_plain {rows : List Row} {alpha beta : ℝ} (h : IsFlat rows alpha beta) :
+    IsPHFlat (plain rows) alpha beta 0 := by
+  refine ⟨h.1, h.2.1, ?_⟩
+  have e : (fun q : ℝ × ℝ × (Fin 0 → ℝ) => phLogLik (plain rows) q.1 q.2.1 q.2.2) =
+      (fun q : ℝ × ℝ => logLik rows q.1 q.2) ∘ fun q : ℝ × ℝ × (Fin 0 → ℝ) => (q.1, q.2.1) :=
+    funext fun q => phLogLik_plain rows q.1 q.2.1 q.2.2
+  rw [e]
+  have h1 : DifferentiableAt ℝ (fun q : ℝ × ℝ × (Fin 0 → ℝ) => (q.1, q.2.1)) (alpha, beta, 0) :=
+    differentiableAt_fst.prodMk differentiableAt_snd.fst
+  have h2 : HasFDerivAt (fun q : ℝ × ℝ => logLik rows q.1 q.2) (0 : ℝ × ℝ →L[ℝ] ℝ)
+      ((fun q : ℝ × ℝ × (Fin 0 → ℝ) => (q.1, q.2.1)) (alpha, beta, 0)) := h.2.2
+  have k := h2.comp (alpha, beta, (0 : Fin 0 → ℝ)) h1.hasFDerivAt
+  rwa [ContinuousLinearMap.zero_comp] at k
+
+lemma best_plain {rows : List Row} {alpha beta : ℝ}
+    (h : IsPHStrictlyBest (plain rows) alpha beta 0) (a b : ℝ) (ha : 0 < a) (hb : 0 < b)
+    (hne : (a, b) ≠ (alpha, beta)) : logLik rows a b < logLik rows alpha beta := by
+  have k := h a b 0 ha hb fun e => hne (by
+    have e1 := (Prod.mk.inj e).1
+    have e2 := (Prod.mk.inj (Prod.mk.inj e).2).1
+    rw [e1, e2])
+  rwa [phLogLik_plain, phLogLik_plain] at k
+
+lemma mem_plain {rows : List Row} {P : Row → Prop} (h : ∀ row ∈ rows, P row) :
+    ∀ r ∈ plain rows, P r.row := by
+  intro r hr
+  obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hr
+  exact h row hrow
+
+/-- **Failures and running units with late entry:** a point where both slopes are 0 is strictly the best, so
+there is one at most. -/
+theorem flat_is_best_followed {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hf : ∀ row ∈ rows, row.Followed) (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x)
+    {alpha beta : ℝ} (ht : IsFlat rows alpha beta) :
+    ∀ a b : ℝ, 0 < a → 0 < b → (a, b) ≠ (alpha, beta) → logLik rows a b < logLik rows alpha beta := by
+  obtain ⟨row, hrow, -, hs⟩ := one_says h hf hd
+  refine best_plain (ph_flat_is_best_followed (mem_plain h) (mem_plain hf) ?_ (flat_plain ht))
+  intro c kappa hk
+  have := hk ⟨row, 0⟩ (List.mem_map_of_mem hrow) hs
+  rw [dotProduct_zero, add_zero] at this
+  exact ⟨this, Subsingleton.elim _ _⟩
+
+/-- **No windows:** the same. -/
+theorem flat_is_best_no_windows {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hw : ∀ row ∈ rows, row.NoWindow) (h2 : TwoAges rows) {alpha beta : ℝ}
+    (ht : IsFlat rows alpha beta) :
+    ∀ a b : ℝ, 0 < a → 0 < b → (a, b) ≠ (alpha, beta) → logLik rows a b < logLik rows alpha beta := by
+  refine best_plain (ph_flat_is_best_no_windows (mem_plain h) (mem_plain hw) ?_ (flat_plain ht))
+  rcases h2 with ⟨row, hrow, x, hx⟩ | ⟨e, e', hee, ⟨row, hrow, he⟩, row', hrow', he'⟩
+  · refine Or.inl ⟨⟨_, List.mem_map_of_mem hrow, x, hx⟩, fun c kappa hk => ?_⟩
+    have := hk ⟨row, 0⟩ (List.mem_map_of_mem hrow) (by simp [Row.Says, hx])
+    rw [dotProduct_zero, add_zero] at this
+    exact ⟨this, Subsingleton.elim _ _⟩
+  · refine Or.inr fun c kappa d hk => ?_
+    have k1 := hk ⟨row, 0⟩ (List.mem_map_of_mem hrow) e he
+    have k2 := hk ⟨row', 0⟩ (List.mem_map_of_mem hrow') e' he'
+    rw [dotProduct_zero, add_zero] at k1 k2
+    have hl : log e - log e' ≠ 0 := sub_ne_zero.mpr fun hl => hee (log_injOn_pos he.1 he'.1 hl)
+    have hd : d = 0 := by
+      have : d * (log e - log e') = 0 := by linarith
+      exact (mul_eq_zero.mp this).resolve_right hl
+    rw [hd, zero_mul, add_zero] at k1
+    exact ⟨k1, Subsingleton.elim _ _, hd⟩
+
 end Surpyval
 
 #print axioms Surpyval.ph_top_is_best_followed
@@ -408,3 +490,5 @@ end Surpyval
 #print axioms Surpyval.ph_top_is_best_no_windows
 #print axioms Surpyval.ph_flat_is_best_no_windows
 #print axioms Surpyval.ph_one_top_no_windows
+#print axioms Surpyval.flat_is_best_followed
+#print axioms Surpyval.flat_is_best_no_windows
