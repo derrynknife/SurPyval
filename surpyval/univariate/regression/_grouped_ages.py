@@ -106,7 +106,7 @@ def grouped_ages_say(data: Any, Z: npt.NDArray) -> "bool | None":
         low = np.r_[data.x_r[here[data.mask_r]], data.x_il[here[data.mask_i]]]
         high = np.r_[data.x_l[here[data.mask_l]], data.x_ir[here[data.mask_i]]]
         one = ages.size == 1
-        one = one and np.all(low <= ages[0]) and np.all(high >= ages[0])
+        one = one and bool(np.all(low <= ages[0]) and np.all(high >= ages[0]))
         signs.append(np.sign(ages[0]) if one else None)
     if 0 in signs:
         return False

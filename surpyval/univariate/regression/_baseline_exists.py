@@ -37,8 +37,9 @@ order of ``-b``, which costs more than any ``log b``.)
 
 A unit still running before any other row's age, and one found failed after
 all of them, add at most 0 and nothing else depends on their ages: they are
-left out of all this. (The first is a unit that says only that nothing had
-failed yet.)
+left out for a maximum. For no upper limit only the first is (its ``u`` falls
+as ``-b``, so it loses nothing); one found failed late counts in ``Lambda``,
+as the coefficients can cost it.
 
 Nothing is said where the two are equal, of units seen through windows, of a
 parameter held, or without a failure at a known age.
@@ -99,14 +100,23 @@ class _Told(NamedTuple):
     begins: _Array
 
     @classmethod
-    def of(cls, p: Problem) -> "_Told":
+    def of(cls, p: Problem, late: bool = False) -> "_Told":
+        """The rows of ``p``, with those found failed after every other row's
+        age only if ``late``."""
         first = np.min(p.y[p.kind != RUNNING])
         last = np.max(p.y[p.kind != FAILED])
-        keep = (p.y >= first) & (p.y <= last)
+        keep = (p.y >= first) & (late | (p.y <= last))
         y = p.y[keep]
         begins = np.flatnonzero(np.diff(y, prepend=-np.inf))
-        rows = (part[keep] for part in (p.kind, p.Z, p.n, p.exact))
-        return cls(p.link, y, *rows, begins)
+        return cls(
+            p.link,
+            y,
+            p.kind[keep],
+            p.Z[keep],
+            p.n[keep],
+            p.exact[keep],
+            begins,
+        )
 
 
 def data_say(every: Problem, law: str) -> DataSay:
@@ -117,7 +127,7 @@ def data_say(every: Problem, law: str) -> DataSay:
     if problem.begins.size < 2:
         return DataSay(None)
     if problem.link == "hazard":
-        if _no_upper_limit(problem, _KAPPA[law]):
+        if _no_upper_limit(_Told.of(every, late=True), _KAPPA[law]):
             return DataSay(False, TIGHTENS)
     if _bounded(problem, law):
         return DataSay(True)

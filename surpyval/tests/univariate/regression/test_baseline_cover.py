@@ -366,6 +366,16 @@ def test_a_first_failure_set_apart_leaves_no_upper_limit(name, grows):
     assert m.maximum_exists is not False
 
 
+def test_a_unit_found_failed_late_can_keep_an_upper_limit():
+    """Coefficients that set the first failure apart can cost a unit found
+    failed after every other age more than the first failure gains."""
+    x, c = [1, 5, 6, 7, 8, 9], [0, 0, 0, 0, 0, -1]
+    for late, exists in [(1.05, False), (5.0, True)]:
+        Z = np.array([[0, 1, 1.1, 1, 1.1, late]]).T
+        found = surv.LogisticPH.fit(x, Z=Z, c=c).maximum_check()
+        assert found.maximum_exists is exists
+
+
 @pytest.mark.parametrize("name", MODELS)
 def test_what_the_data_say_agrees_with_the_cover(name):
     rng = np.random.default_rng([20261226, 8, list(MODELS).index(name)])
