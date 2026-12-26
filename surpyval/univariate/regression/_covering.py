@@ -463,6 +463,17 @@ def _scaled(model: Any, terms: _Terms) -> "_Scaled | str":
     return _Scaled(law, G, at, shift, back)
 
 
+def _bounded(model: Any) -> bool:
+    """Whether a proportional hazards fitter of the user's own bounds the
+    coefficients: the highest point may then lie beyond a bound."""
+    if model.kind != PROPORTIONAL_HAZARD:
+        return False
+    bounds = getattr(model.model, "phi_bounds", ())
+    if callable(bounds):
+        bounds = bounds(np.asarray(model.data.Z, dtype=float))
+    return any(end is not None for pair in bounds for end in pair)
+
+
 def maximum_of(model: Any, work: float = WORK) -> Maximum:
     """Whether the likelihood that ``model`` was fitted by has a maximum, and
     whether the fit is it.
@@ -492,6 +503,8 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     if model.kind == ACCELERATED_LIFE:
         # (the place of the life among the law's parameters)
         held.discard(model.model.life_parameter)
+    if _bounded(model):
+        return _unknown("the coefficients have bounds of the user's own")
     options = options_of(model) - {"fixed"}
     if options:
         # (the theorems are about the likelihood of the rows alone)
@@ -605,7 +618,9 @@ def exists(model: Any) -> "tuple[bool | None, str, str] | None":
         return None
     data = model.data
     terms = _log_linear(model)
-    if terms is None or options_of(model) or data.w is not None:
+    if terms is None or data.w is not None:
+        return None
+    if options_of(model) or _bounded(model):
         return None
     Z = np.asarray(data.Z, dtype=float)
     rows = read_rows(data, Z, model.distribution.support)

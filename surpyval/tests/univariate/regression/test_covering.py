@@ -4,6 +4,7 @@ say it of."""
 
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 
@@ -225,9 +226,26 @@ def _another_law():
     return sp.PH(Mine("Weibull"))
 
 
+def _another_link(phi, bounds):
+    return sp.ProportionalHazardsFitter(
+        "Mine",
+        sp.Weibull,
+        phi,
+        "mine",
+        phi_bounds=lambda Z: (bounds,) * Z.shape[1],
+        phi_param_map=lambda Z: {f"b{i}": i for i in range(Z.shape[1])},
+    )
+
+
+def _square(Z, *params):
+    return 1.0 + anp.dot(Z, anp.array(params)) ** 2
+
+
 @pytest.mark.parametrize(
     "model, options, word",
     [
+        (_another_link(_square, (None, None)), {}, "link of the user's own"),
+        (_another_link(sp.WeibullPH.phi, (-9.0, None)), {}, "bounds"),
         (sp.WeibullPH, {"penalizer": 1.0}, "penalty"),
         (sp.Distributional(sp.Weibull), {"penalizer": 1.0}, "penalty"),
         (_another_law(), {}, "distribution of the user's own"),
@@ -246,6 +264,27 @@ def test_nothing_is_said_of_another_likelihood(model, options, word):
     assert found.exists is None and found.verified is None
     assert word in found.why
     assert fitted.maximum_check().status == "not known"
+
+
+def test_rows_that_say_nothing_change_nothing():
+    x, Z, c, tl, tr = data(5)
+    model = fit(sp.WeibullPH, x, Z, c, tl, tr)
+    # still running at the age 0 (at the age of its entry is refused)
+    Z = np.vstack([Z, [[-9.0]]])
+    more = fit(sp.WeibullPH, [*x, 0.0], Z, [*c, 1], [*tl, -INF], [*tr, INF])
+    found = maximum_of(more)
+    assert found.exists and found.verified
+    np.testing.assert_allclose(more.params, model.params, rtol=1e-4)
+
+
+@pytest.mark.parametrize("model", [sp.WeibullPH, sp.LogNormalAFT])
+def test_a_hundred_units_each_with_its_own_window(model):
+    fitted = fit(model, *data(5, units=100))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = maximum_of(fitted, work=3e5)
+    # (that the work runs out is an answer, and that the fit is short is not)
+    assert found.verified or (found.verified is None and found.why)
 
 
 def test_the_public_check_names_its_theorem():

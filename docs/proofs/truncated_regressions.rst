@@ -43,7 +43,7 @@ where :math:`z` has one of three laws: the smallest value's (*Weibull*,
 Weibull or a Gumbel, proportional odds with a LogLogistic or a Logistic, and an
 accelerated life model whose (log) life is a sum of terms are all of this form,
 and :math:`(k, b)` is a one-to-one smooth function of their parameters. So is an
-*Exponential*, with :math:`v` the log age and :math:`b` held at 1.
+*Exponential*, with :math:`v` the log age and :math:`b` held at 1. (The theorems about the data speak of it so. The ceiling is worked out for the same law in another way, with :math:`v` the age itself and a hazard that is constant in it.)
 
 Row :math:`i`, of weight :math:`n_i > 0`, has the range :math:`[s, e]` in the window
 :math:`[l, r]`, :math:`l \le s \le e \le r`, :math:`l < r`, or it is an exact
@@ -58,7 +58,7 @@ one is in :math:`[0, 1]`, which changes :math:`\ell` by a constant and
 
 with the density at :math:`s` in the place of :math:`P(s, e)` for an exact failure.
 
-*What is assumed of the fit.* The likelihood is this one: no penalty, no offset,
+*What is assumed of the fit.* The likelihood is this one: no penalty, no offset, no weights beyond counts,
 no parameter held at a value, no link or bound of the user's own.
 
 The ceiling over a cell
@@ -98,6 +98,9 @@ g(P_j)`, :math:`\pi_j' = g^\infty(D_j)` *is a ceiling.*
 g^\infty(D)` for :math:`t \ge 0`, so :math:`g^\infty(\sum w_j' D_j) \le \sum w_j'
 g^\infty(D_j)`. (Where some :math:`g(P_j)` is infinite there is nothing to show.)
 :math:`\blacksquare`
+
+(*Closed* means that the value at a point is no higher than the limit of the values along a sequence that tends to it. The functions used below are continuous where they are finite, and
+at :math:`b = 0`, where the integrals :math:`J` and :math:`I` can be infinite, they are closed by Fatou's lemma.)
 
 **Lemma 3.** *(a) For a row that is not an exact failure* :math:`\pi = 0` *is a
 ceiling. (b) If two planes are ceilings of a row, each may be used, whichever way
@@ -182,7 +185,7 @@ hazard is constant in the age; :math:`v` is the age itself then, :math:`b` is he
 *(b)* :math:`\chi` *rises, is concave, and* :math:`\chi'(H) = 1 / H - 1 / (e^H - 1)`
 *is between 0 and* :math:`\min(1/2, 1/H)`.
 
-*Proof.* (a) :math:`f` falls in :math:`H` and is above 0; :math:`1 - e^{-H}` is at
+*Proof.* (a) :math:`f` is above 0, and falls: :math:`g''(t) = H f'(H) = - f(H) (H + f(H) - 1) < 0`, as :math:`H / (1 - e^{-H}) > 1`; :math:`1 - e^{-H}` is at
 most 1 and at most :math:`H`. (b) :math:`e^{-\chi(H)}` is the integral of
 :math:`e^{-H u}` over :math:`u` from 0 to 1, so :math:`\chi'` is the mean of
 :math:`u` under that density. At :math:`H = 0` it is :math:`1/2`, and it falls, as
@@ -314,13 +317,16 @@ ceiling. Let :math:`h` be the hazard of the standard normal.
 **Lemma 11.** *(a)* :math:`h` *is convex and rises. (b)* :math:`h(z) - z h'(z) > 0` *for every*
 :math:`z`.
 
-*Proof.* (a) :math:`h' = h (h - z)`, which is above 0, as :math:`h(z) > z`. For
-convexity: :math:`1/h(z)` is :math:`\int_0^\infty e^{-z u - u^2/2} du`, the moment integral of
-:math:`e^{-zu}`; write :math:`R` for it. :math:`h'' = (2 R'^2 - R R'') / R^3`, and :math:`2 R'^2 > R R''`
-is Sampford's inequality (*Annals of Mathematical Statistics* 24, 1953). (b) For :math:`z \le 0` it is a
-positive number and one not below 0. For :math:`z > 0` its slope is :math:`- z h'' \le 0`, so it falls to
-its limit, and that is 0: :math:`h(z) = z + 1/z + O(z^{-3})`, so :math:`h' = h (h - z) = 1 + O(z^{-2})`
-and :math:`h - z h' = O(1/z)`. As :math:`h'' > 0`, it is above the limit. :math:`\blacksquare`
+*Proof.* Let :math:`R = 1/h`, which is :math:`\int_0^\infty e^{-z u - u^2/2} du`. Then :math:`R' = z R - 1`, minus the integral of :math:`u` times the same, so :math:`R' < 0` and
+:math:`h' > 0`. And :math:`R'' = (1 + z^2) R - z`.
+
+(a) :math:`h'' = (2 R'^2 - R R'') / R^3`, and the bracket is :math:`p(R) = (z^2 - 1) R^2 - 3 z R + 2`. (That it is above 0 is Sampford's inequality.) For :math:`z \le -1` the first two terms are not below 0. For :math:`z > -1` let :math:`\rho = \sqrt{z^2 + 8}` and
+:math:`U = 4 / (3 z + \rho) > 0`. :math:`p` has the roots :math:`U` and :math:`4 / (3 z - \rho)`; the second is below 0 for :math:`z < 1`, above :math:`U` for :math:`z > 1`, and not there for :math:`z = 1`. As :math:`p(0) = 2`, :math:`p > 0` from 0 up to
+:math:`U`, so :math:`R < U` is enough. The slope of :math:`(U - R) e^{-z^2/2}` is :math:`e^{-z^2/2} (U' - z U + 1)`, which has the sign of :math:`z^3 + 6 z - \rho (z^2 + 2)`. That is below 0: plainly for :math:`z \le 0`, and for :math:`z > 0` as
+:math:`(z^2 + 8)(z^2 + 2)^2 - (z^3 + 6 z)^2 = 32`. So :math:`(U - R) e^{-z^2/2}` falls, to 0 at infinity, and is above 0.
+
+(b) For :math:`z \le 0` it is a positive number and one not below 0. For :math:`z > 0` its slope is :math:`- z h'' < 0`, so it falls to its limit and is above it. The limit is 0: with :math:`h = z + K`, :math:`h - z h' = h (1 - z K)`, and :math:`K = z^{-1} - 2 z^{-3} + O(z^{-5})`.
+:math:`\blacksquare`
 
 **Lemma 12.** *A unit that ran from* :math:`l` *to* :math:`s`, *in a window without an upper end. For any
 numbers* :math:`z_0(v)`,
@@ -351,7 +357,7 @@ upper end, adds that of Lemma 12 and* :math:`\log(1 - e^{-H})`, :math:`H` *the h
     \int_{(\mu + q s) / T}^{(\mu + q e) / T} h(z) \, dz ,
 
 *and* :math:`K` *is convex. Its slope along a direction is the same formula with* :math:`T = q / (2
-r_0)`, *or* :math:`\max(\mu, 0)(e - s)` *where* :math:`q = 0`.
+r_0)`, *or* :math:`\max(\mu, 0)(e - s)` *where* :math:`q = 0` *(which is 0 for* :math:`\mu \le 0` *also where* :math:`s = -\infty`).
 
 *Proof.* :math:`\log(1 - e^{-H})` is concave in :math:`H`, with the slope :math:`c > 0` at :math:`H_0`. For
 :math:`T > 0` the function :math:`T h(w / T)` is convex in :math:`(w, T)`, as the perspective of a convex
@@ -365,7 +371,7 @@ them, which is no less, as :math:`h` is convex.)
 
 **Theorem 1.** *On a cell, for each of the three laws, the sum over the rows of* :math:`n_i` *times a
 ceiling of the lemmas is a ceiling of* :math:`\ell`. *If none of its slopes along the directions is
-above 0,* :math:`\ell` *is nowhere on the cell above its largest value at a point of it.*
+above 0,* :math:`\ell` *is nowhere on the cell above the plane's largest value at one of the points* :math:`P_j`.
 
 *Proof.* Each row is the sum of the terms named, by Lemma 4, the definition of the hazard and Lemma 10,
 and each term has a ceiling. :math:`n_i > 0`. :math:`\blacksquare`
@@ -583,8 +589,8 @@ Rounding
   times it is exactly 0 where it should be. The points are rounded, once for each corner.
 - *What is an estimate.* Every other plane is raised by :math:`1000 \cdot 2^{-52}` times the sum of the sizes of its terms, and
   :math:`\hat\ell` lowered by as much. This is an allowance, not a bound worked out step by step. It also stands for the
-  points' rounding, by which two cells can miss each other by one part in :math:`10^{16}`, and for the special functions
-  (:math:`\Phi`, ``erfcx``). *That it is enough is not proven.*
+  points' rounding, by which two cells can miss each other by one part in :math:`10^{16}`, for the special functions
+  (:math:`\Phi`, ``erfcx``), for the normal's hazard :math:`h = z + K` beyond 5, from 60 terms of :math:`K = 1/(z + 2/(z + 3/(z + \ldots)))`, and for the sums over 48 nodes that give the tangent of :math:`-I_{lr}`. *That it is enough is not proven.*
 - "There is no highest point" needs in Theorem 5 a ceiling that is :math:`10^{-9}` below :math:`\ell(\theta_1)`, or a slope above
   :math:`10^{-9}` times the sum of the sizes of its terms, beyond that allowance. No refusal of data rests on it: it is
   said of a fit, on request.
@@ -763,6 +769,10 @@ all over the border by some :math:`\delta > 0`. (For the highest point of Theore
 is lower on the border of each region than somewhere in it, and for a large :math:`Z` it is lower at :math:`|z| = Z` than at the mode. Its highest value on each is inside, and is a peak. :math:`\blacksquare`
 
 How many there can be for the smallest value's and the normal law is not known.
+
+*The proportional odds of a Weibull* is not of this page's form, but late entry alone can give it two peaks as well. **This is a computation, not a proof.** Units with the covariates -0.3, 0.5, -1.0 and 0.1 failed at 11.5, 11.1, 4.0 and 4.2; units with -1.4, 1.3,
+-1.3 and 0.1 were still running at 4.7, 20.3, 5.3 and 6.5. In the same order they entered at 5.4, 0, 1.7 and 0, and at 2.6, 0, 4.5 and 2.1. The negative log-likelihood has the slope 0, to the digits there are, and a second derivative above 0 at :math:`(\alpha, \beta, \gamma)` = (11.321, 1.651, 2.204), where it
+is 12.3841, and at (5.332, 1.160, 5.392), where it is 12.2605.
 
 A climb
 -------

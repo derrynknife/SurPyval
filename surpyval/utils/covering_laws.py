@@ -146,10 +146,13 @@ def _spread(A: Array, B: Array, b: Any) -> Array:
     known = np.isfinite(A)
     width = np.where(known, B - np.where(known, A, 0), 1.0)
     x = b * width
-    small = x < 1e-2
+    small = x < 0.1
     y = np.where(small, 1.0, x)
     out = 1 / y**2 - 1 / (4 * np.sinh(np.minimum(y, 600) / 2) ** 2)
-    out = np.where(small, 1 / 12 - x * x / 240, out)
+    # (the next term is below 1e-17)
+    w = np.where(small, x * x, 0.0)
+    near = 1 / 12 - w * (1 / 240 - w * (1 / 6048 - w * (1 / 172800)))
+    out = np.where(small, near + w**4 / 5322240, out)
     return np.where(known, width**2 * out, 1 / b**2)
 
 
@@ -1085,6 +1088,8 @@ _MANY, _MANY_W = np.polynomial.legendre.leggauss(48)
 #: How far the log of a density may fall within a stretch that is integrated
 #: by the first rule; and how far below its top the second one goes.
 _NEAR, _DEEP = 3.0, 40.0
+#: The terms of the continued fraction of the Normal's hazard beyond 5.
+_FRACTION = 60
 
 
 def _mills(z: Array) -> Array:
@@ -1172,15 +1177,19 @@ def _tilted(
 
 
 def _normal_hazard(z: Array) -> tuple[Array, Array, Array]:
-    """The Normal's hazard, its integral up to ``z`` and its slope."""
+    """The Normal's hazard, its integral up to ``z`` and its slope. Beyond 5
+    the hazard is ``z + K`` with ``K = 1/(z + 2/(z + 3/(z + ...)))``,
+    Laplace's continued fraction, whose terms are all above 0: no digits are
+    lost in ``K``, nor in the slope ``h K``."""
     H = -log_ndtr(-z)
-    h = np.exp(H - z * z / 2 - _LOG_ROOT_2PI)
-    far = z > 20
-    y = np.where(far, z, 20.0)
-    w = 1 / y**2
-    over = (1 - 2 * w + 10 * w**2 - 74 * w**3) / y
-    slope = np.where(far, (y + over) * over, h * (h - z))
-    return np.where(far, y + over, h), H, np.clip(slope, 0.0, 1.0)
+    far = z > 5
+    y = np.where(far, z, 5.0)
+    K = np.zeros(y.shape)
+    for k in range(_FRACTION, 0, -1):
+        K = k / (y + K)
+    h = np.where(far, y + K, 1 / _mills(np.minimum(z, 5.0)))
+    slope = np.where(far, h * K, h * (h - z))
+    return h, H, np.clip(slope, 0.0, 1.0)
 
 
 def _normal_between(z1: Array, z2: Array) -> Array:

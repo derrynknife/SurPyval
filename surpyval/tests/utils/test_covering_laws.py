@@ -8,7 +8,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from surpyval.utils.covering_laws import LAWS, natural
+from surpyval.utils.covering_laws import LAWS, _normal_hazard, natural
 
 
 def rows(seed, law, kind, units=8, covariates=1):
@@ -46,51 +46,80 @@ CASES = [
 ]
 
 
+def each_plane_is_above(one, rng, cells=30):
+    """The planes of a law with one row, on random cells, some of whose
+    corners are directions and some at ``b = 0``. How many were asked."""
+    d, asked = one.X.shape[1] + 1, 0
+    T = rng.normal(size=(cells, d + 1, d))
+    T *= np.exp(1.5 * rng.normal(size=(cells, 1, 1)))
+    fin = rng.random((cells, d + 1)) < rng.choice([0.5, 1.0], size=(cells, 1))
+    fin[:, 0] = True
+    # (some corners and directions with b = 0)
+    T[..., -1] = np.abs(T[..., -1]) * (rng.random((cells, d + 1)) < 0.75)
+    mu, b = (T[..., :-1] @ one.G.T)[..., one.g], T[..., -1]
+    weight = rng.dirichlet(np.ones(d + 1) * 0.7, cells)
+    weight /= np.where(fin, weight, 0).sum(1)[:, None]
+    mix = rng.dirichlet(np.ones(d + 1) * 0.5, (cells, 40))
+    whole = np.sum(mix * fin[:, None], -1, keepdims=True)
+    out = mix * np.exp(3 * rng.normal(size=(cells, 40, 1)))
+    mix = np.where(fin[:, None], mix / whole, out)
+    points = np.einsum("ckv,cvd->ckd", mix, T).reshape(-1, d)
+    with np.errstate(all="ignore"):
+        planes = one.ceilings(mu, b, fin, weight)
+        value = one.value(points).reshape(cells, 40)
+        noise = one.noise(points).reshape(cells, 40)
+    known = np.isfinite(value) & (points[:, -1] > 0).reshape(cells, 40)
+    for plane in planes:
+        there = known & (np.abs(plane) < 1e100).all(1)[:, None]
+        above = np.einsum("ckv,cv->ck", mix, plane) - value + noise
+        assert np.min(above[there], initial=0.0) >= 0
+        asked += int(there.sum())
+    return asked
+
+
 @pytest.mark.parametrize("law, kind", CASES)
 @pytest.mark.parametrize("seed", [0, 1])
 def test_a_plane_is_above_the_likelihood_on_its_cell(law, kind, seed):
     every, rng = rows(seed, law, kind)
-    d, cells = 3, 30
+    parts = every.X, every.l, every.s, every.e, every.r, every.n
     for i in range(len(every.n)):
         # each row by itself: in a sum one row's fault can hide
-        one = LAWS[law](
-            *(
-                v[[i]]
-                for v in (
-                    every.X,
-                    every.l,
-                    every.s,
-                    every.e,
-                    every.r,
-                    every.n,
-                )
-            )
-        )
-        T = rng.normal(size=(cells, d + 1, d))
-        T *= np.exp(1.5 * rng.normal(size=(cells, 1, 1)))
-        fin = rng.random((cells, d + 1)) < rng.choice(
-            [0.5, 1.0], size=(cells, 1)
-        )
-        fin[:, 0] = True
-        # (some corners and directions with b = 0)
-        T[..., -1] = np.abs(T[..., -1]) * (rng.random((cells, d + 1)) < 0.75)
-        mu, b = (T[..., :-1] @ one.G.T)[..., one.g], T[..., -1]
-        weight = rng.dirichlet(np.ones(d + 1) * 0.7, cells)
-        weight /= np.where(fin, weight, 0).sum(1)[:, None]
-        mix = rng.dirichlet(np.ones(d + 1) * 0.5, (cells, 40))
-        whole = np.sum(mix * fin[:, None], -1, keepdims=True)
-        out = mix * np.exp(3 * rng.normal(size=(cells, 40, 1)))
-        mix = np.where(fin[:, None], mix / whole, out)
-        points = np.einsum("ckv,cvd->ckd", mix, T).reshape(-1, d)
-        with np.errstate(all="ignore"):
-            planes = one.ceilings(mu, b, fin, weight)
-            value = one.value(points).reshape(cells, 40)
-            noise = one.noise(points).reshape(cells, 40)
-        known = np.isfinite(value) & (points[:, -1] > 0).reshape(cells, 40)
-        for plane in planes:
-            there = known & (np.abs(plane) < 1e100).all(1)[:, None]
-            above = np.einsum("ckv,cv->ck", mix, plane) - value + noise
-            assert np.min(above[there], initial=0.0) >= 0
+        each_plane_is_above(LAWS[law](*(v[[i]] for v in parts)), rng)
+
+
+INF = np.inf
+
+
+@pytest.mark.parametrize(
+    "law, ages",
+    [
+        # the factor T^2 / q of the hazard over a range was left out once
+        ("probit", (0.1, 0.3, 0.9, INF)),
+        ("probit", (-INF, -INF, 0.9, INF)),
+        # and the constant that goes with log b, of a unit found failed that
+        # was watched from the start in a window that ends
+        ("cloglog", (-INF, -INF, 0.5, 0.9)),
+        # a range that starts where its window does
+        ("cloglog", (0.2, 0.2, 0.6, 0.9)),
+    ],
+)
+def test_the_rows_that_a_plane_was_once_below(law, ages):
+    rng = np.random.default_rng([3, 40])
+    row = [np.array([v]) for v in ages]
+    one = LAWS[law](np.array([[1.0, 0.7]]), *row, np.ones(1))
+    assert each_plane_is_above(one, rng, 150) > 1000
+
+
+def test_the_normal_hazard_to_the_last_digits():
+    mpmath = pytest.importorskip("mpmath")
+    z = np.r_[np.linspace(-8, 45, 107), 5.000001]
+    h, _, slope = _normal_hazard(z)
+    with mpmath.workdps(60):
+        for x, h0, slope0 in zip(z.tolist(), h, slope):
+            chance = mpmath.erfc(mpmath.mpf(x) / mpmath.sqrt(2)) / 2
+            exact = mpmath.npdf(mpmath.mpf(x)) / chance
+            assert abs(h0 / exact - 1) < 1e-13
+            assert abs(slope0 - exact * (exact - x)) < 1e-13
 
 
 @pytest.mark.parametrize("law, kind", CASES)
