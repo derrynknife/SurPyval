@@ -354,6 +354,145 @@ closed interval. There :math:`h_0(x) \le C t` at all ages of the data, and :math
 :math:`h_f \le C t` for the failures of :math:`J`, (c) a loss of at least :math:`t / C`, and (b) at most :math:`C + \max(0, \log t)` for the others, with :math:`C` large enough: :math:`\ell \to -\infty` as :math:`t \to 0` and as
 :math:`t \to \infty`. For the coefficients the step in Theorem 5 is the same. Theorem 6 is about what the code covers: the two half lines from 0 to their :math:`S`, and Theorems 8 and 9 beyond. :math:`\blacksquare`
 
+Late entry
+----------
+
+*This section is mathematics; the code does not cover late entry yet.* Unit :math:`i` is now watched from the age :math:`e_i \ge 0` to :math:`x_i > e_i`, a time of
+:math:`\Delta_i = x_i - e_i`. It counts as known to have been alive at :math:`e_i`. With :math:`h_0` and :math:`H_0` the baseline's, of either kind, let
+
+.. math::
+
+    h_i = h_0(x_i) + \beta' Z_i , \qquad G_i = H_0(x_i) - H_0(e_i) + \Delta_i \beta' Z_i , \qquad
+    \ell = \sum_{i \in F} n_i \log h_i - \sum_i n_i G_i .
+
+The *support* is what the package asks for: :math:`h_i \ge 0`, and the cumulative hazard :math:`H_0(x) + x \beta' Z_i \ge 0` at :math:`x_i` and at :math:`e_i`. That the hazard is not below 0 at the
+entry is not asked. All of it is linear in the scale and :math:`\beta` at a fixed shape.
+
+**Lemma 2.** *On the support every* :math:`G_i \ge 0`. *With* :math:`c_i = h_0(x_i) - [H_0(x_i) - H_0(e_i)] / \Delta_i`, :math:`G_i = \Delta_i (h_i - c_i)`. *Where the baseline's hazard rises,*
+:math:`0 \le c_i \le h_0(x_i)`; *where it falls,* :math:`c_i \le 0`.
+
+*Proof.* The formula for :math:`G_i` is read off. :math:`[H_0(x_i) - H_0(e_i)] / \Delta_i` is the mean of :math:`h_0` over the time watched. That is at most :math:`h_0(x_i)` if :math:`h_0` rises, and at least that if it falls,
+which gives the signs of :math:`c_i`. If it falls, :math:`G_i \ge \Delta_i h_i \ge 0`. If it rises, :math:`H_0` is convex and 0 at 0, so :math:`H_0(x) / x` rises with :math:`x`. Let :math:`K(x) = H_0(x) + x \beta' Z_i`. Then
+:math:`K(x_i) / x_i \ge K(e_i) / e_i \ge 0` for :math:`e_i > 0`, so :math:`K(x_i) \ge (x_i / e_i) K(e_i) \ge K(e_i)`, and :math:`G_i = K(x_i) - K(e_i) \ge 0`. For :math:`e_i = 0`, :math:`G_i = K(x_i)`. :math:`\blacksquare`
+
+**Theorem 11.** *Lemma 1 and Theorems 1 and 2 hold with* :math:`G_i` *in the place of* :math:`H_i` *in* :math:`\ell`: *in* :eq:`balance` *the right sides become* :math:`\sum n_i [H_0(x_i) - H_0(e_i)] / t`
+*and* :math:`\sum n_i \Delta_i Z_i`, *and the numbers* :math:`r_i \ge 0` *can belong to the cumulative hazard at* :math:`x_i`, *or at* :math:`e_i`, *or to both.*
+
+*Proof.* :math:`h_i`, :math:`G_i` and the limits are linear in :math:`(t, \beta)`. In the proof of Theorem 1 the term :math:`- \sum n_i H_i` becomes :math:`- \sum n_i G_i`, and :math:`0 \le r K` for each cumulative hazard :math:`K` that is a limit. Nothing else of
+:math:`H_i` was used. Theorem 2 needs only that the functions have two derivatives in the shape. :math:`\blacksquare`
+
+In what follows :math:`k` *is seen last*: a unit in a balance :math:`B` (numbers :math:`w`), with :math:`x_k` no less than the last age of a failure. :math:`J` *is early*: a set of failures :math:`f`, not empty, each in a balance :math:`B_f` (numbers :math:`v`) whose units
+were all seen last before :math:`x_k`. For a failure not in :math:`J`, :math:`\theta_i = 1/2` if it is in :math:`B` and 1 if not; :math:`n_i' = n_i / 2` for the first kind and :math:`n_i` for the others in :math:`B`. :math:`N`, :math:`A_f`, :math:`V_f` and
+:math:`\varrho_f` are as in Theorem 3 or 8: they are made of the last ages :math:`x`, and not of the entries.
+
+**Theorem 12.** (rising far up) *With* :math:`k` *seen last and* :math:`J` *early, Theorem 3 holds for a Weibull and Theorem 8 for a Gompertz, with* :math:`\log(\theta_i \Delta_i)` *in the place of* :math:`\log(\theta_i x_i)` *and with*
+
+.. math::
+
+    \kappa = \frac{w_k}{\Delta_k} \min_{i \in B} \frac{n_i' \Delta_i}{w_i} \times
+    \begin{cases} 1 - (e_k / x_k)^S & \text{for a Weibull} \\ 1 - e^{- S \Delta_k} & \text{for a Gompertz.} \end{cases}
+
+*Proof.* Let :math:`T = H_0(x_k)`; the shape is at least 1 for the Weibull and above 0 for the Gompertz, so that the hazard rises.
+
+(a) of those proofs is about hazards at the ages :math:`x_i` alone, and stays.
+
+(b) By Lemma 2, :math:`\log h_i - \theta_i G_i = \log h_i - \theta_i \Delta_i (h_i - c_i)` with :math:`h_i \ge c_i \ge 0`. By the same two cases it is at most :math:`- \log(\theta_i \Delta_i)` or :math:`\log c_i \le \log h_0(x_i)`. For the Weibull :math:`h_0(x_i) \le s T / x_i`, and
+:math:`\theta_i \Delta_i \le x_i`; for the Gompertz :math:`h_0(x_i) \le u / x_k`, and :math:`\theta_i \Delta_i \le x_k`. So it is at most :math:`- \log(\theta_i \Delta_i) + \max(0, \log u)`, with :math:`u = s T` for the Weibull.
+
+(c) The :math:`\beta' Z` cancel in :math:`\sum_B (w_i / \Delta_i) G_i = \sum_B (w_i / \Delta_i) [H_0(x_i) - H_0(e_i)]`, whose terms are not below 0. That of :math:`k` is :math:`w_k / \Delta_k` times :math:`T [1 - H_0(e_k) / H_0(x_k)]`. The quotient is :math:`(e_k / x_k)^s` for the Weibull, which falls with
+:math:`s`. For the Gompertz it is :math:`(e^{a e_k} - 1) / (e^{a x_k} - 1) \le e^{- a \Delta_k}`. Every :math:`G_i \ge 0`, so :math:`\sum_B n_i' G_i \ge \kappa T`.
+
+The rest is word for word the same. :math:`\blacksquare`
+
+It does not matter when :math:`k` entered: it can have done so after the last failure. The steep hazard that would serve the failures is as steep after them, and :math:`k` has to live through that.
+
+**Theorem 13.** (a Gompertz falling far down) *Let* :math:`J` *be a set of failures, not empty, each in a balance* :math:`B_f`, *and* :math:`m_f` *the first of the last ages* :math:`x` *in* :math:`B_f`. *Let* :math:`B` *be a balance and* :math:`j` *a unit in it, with*
+:math:`R = \sum_J n_f (m_f - e_j) > 0`. *Let* :math:`N_J = \sum_J n_f`, :math:`S \ge N_J / R`, :math:`\theta_i` *and* :math:`n_i'` *as above, and*
+:math:`\kappa = (w_j / \Delta_j) \, (1 - e^{- S \Delta_j}) \, \min_B (n_i' \Delta_i / w_i)`. *Then for every* :math:`a \le - S`
+
+.. math::
+
+    \ell \le \sum_{f \in J} n_f \log V_f - R S - \sum_{i \in F \setminus J} n_i \log(\theta_i \Delta_i) + N_J \log \frac{S N_J}{\kappa} - N_J .
+
+*Such* :math:`J, B` *and* :math:`j` *exist as soon as some failure is in a balance.*
+
+*Proof.* Let :math:`\alpha = - a`, and write the baseline as :math:`h_0(x) = \tau \alpha e^{- \alpha x}`, with :math:`\tau > 0`. So :math:`H_0(x_i) - H_0(e_i) = \tau e^{- \alpha e_i} (1 - e^{- \alpha \Delta_i})`. (a) :math:`h_f \le V_f \, \tau \alpha e^{- \alpha m_f}` for :math:`f \in J`.
+(b) For another failure :math:`c_i \le 0`, so :math:`\log h_i - \theta_i \Delta_i (h_i - c_i) \le - \log(\theta_i \Delta_i)`. (c) :math:`\sum_B n_i' G_i \ge \min_B (n_i' \Delta_i / w_i) \, (w_j / \Delta_j) \, \tau e^{- \alpha e_j} (1 - e^{- \alpha \Delta_j}) \ge \kappa \tau e^{- \alpha e_j}`.
+Together
+
+.. math::
+
+    \ell \le \sum_J n_f (\log V_f - \alpha m_f) - \sum_{F \setminus J} n_i \log(\theta_i \Delta_i) + N_J \log(\alpha \tau) - \kappa \tau e^{- \alpha e_j} .
+
+The last two terms are highest at :math:`\tau = N_J e^{\alpha e_j} / \kappa`, with the value :math:`N_J \log(\alpha N_J / \kappa) + N_J \alpha e_j - N_J`. The terms with :math:`\alpha` are then :math:`- R \alpha + N_J \log \alpha`, which falls from :math:`N_J / R` on.
+
+For the last claim take one failure for :math:`J`, :math:`B = B_f`, and for :math:`j` the unit of it with :math:`x_j = m_f`: :math:`m_f - e_j = \Delta_j > 0`. :math:`\blacksquare`
+
+**Theorem 14.** (a Weibull next to 0) *Let some failure be in a balance.*
+
+(a) *If some unit was watched from 0,* :math:`\ell \to - \infty` *as* :math:`s \to 0`, *evenly in the scale and the coefficients.*
+
+(b) *If every* :math:`e_i > 0`, *let* :math:`\ell^*` *be the highest value of*
+
+.. math::
+
+    \ell_0(v, \beta) = \sum_{i \in F} n_i \log\left( \frac{v}{x_i} + \beta' Z_i \right) - \sum_i n_i \left( v \log \frac{x_i}{e_i} + \Delta_i \beta' Z_i \right)
+
+*over* :math:`v \ge 0` *and the* :math:`\beta` *with every* :math:`v / x_i + \beta' Z_i \ge 0`. *It is reached, at a* :math:`v > 0`. *As* :math:`s \to 0` *the upper limit of* :math:`\ell` *is* :math:`\ell^*`. *No member has the hazard* :math:`v / x` *for a baseline.*
+
+*Proof.* Let :math:`s < 1`, :math:`h_0(x) = v x^{s - 1}` and so :math:`H_0(x) = v x^s / s`, with :math:`v > 0`. The hazard falls.
+
+*Which limits count.* If :math:`h_i \ge 0`, then :math:`x \beta' Z_i \ge - v x \, x_i^{s - 1}`, and :math:`H_0(x) + x \beta' Z_i \ge (v x^s / s) [1 - s (x / x_i)^{1 - s}] \ge 0` for all :math:`x \le x_i`. So the support is :math:`h_i \ge 0` for all :math:`i`.
+
+*Bounds.* Let :math:`f` be the failure in a balance. (a) of Theorem 3 gives :math:`h_f \le C v`, where :math:`C` stands for numbers that depend on the data only. (b) as in Theorem 13: :math:`\log h_i - \tfrac12 G_i \le C`. And by Lemma 2 every unit has
+
+.. math::
+
+    G_i \ge - \Delta_i c_i = v \left[ \frac{x_i^s - e_i^s}{s} - \Delta_i x_i^{s - 1} \right] .
+
+(i) *For a unit with* :math:`e_i = 0` it is :math:`v x_i^s (1 - s) / s`. So :math:`\ell \le C + n_f \log v - v / (C s)` for :math:`s \le 1/2`, which is at most :math:`C + n_f \log s`. That is (a).
+
+(ii) *For* :math:`e_i > 0` it tends to :math:`v [\log(x_i / e_i) - 1 + e_i / x_i]`, evenly for bounded :math:`v`, and the bracket is above 0. So :math:`\ell \le C + n_f \log v - v / C` for small :math:`s`, and :math:`\ell_0` has the same bound. Take members with :math:`s \to 0` along which :math:`\ell` tends to its
+upper limit :math:`L`. If :math:`L > - \infty`, :math:`v` stays between two numbers above 0. The part of :math:`\beta` that the data see is bounded: :math:`\beta' Z_i \ge - C`, and if :math:`\beta' Z_i \to \infty` for some unit its part of :math:`\ell` goes to :math:`- \infty`, with the others bounded above. So on a part of the
+sequence :math:`v \to v^*` and every :math:`\beta' Z_i` has a limit. The hazards and the :math:`G_i` tend to those of :math:`\ell_0`, which is continuous with values in :math:`[- \infty, \infty)`, so :math:`L = \ell_0(v^*, \beta^*) \le \ell^*`.
+
+By the same bounds :math:`\ell^*` is reached, at a :math:`v^* > 0`. It is also a limit: :math:`\ell_0` is concave, and is finite at :math:`(1, 0)`, where all hazards are above 0. On the segment from there to the best point all hazards are above 0 but at its end, so these points are in the support for small :math:`s` (with the
+same :math:`v` and :math:`\beta`), and :math:`\ell` tends to :math:`\ell_0` at each. :math:`\ell_0` tends to :math:`\ell^*` along the segment, as a concave function does towards a point at which it is finite. :math:`\blacksquare`
+
+**Theorem 15.** (is there a highest point?) *Let no combination of the covariates be 0 for every unit, let* :math:`k` *be seen last and* :math:`J` *early.*
+
+(a) *A Gompertz baseline has a highest point.*
+
+(b) *A Weibull baseline has one if some unit was watched from 0.*
+
+(c) *If every unit entered late, a Weibull baseline has one if and only if some member has* :math:`\ell \ge \ell^*`.
+
+*Proof.* Take members along which :math:`\ell` tends to its least upper bound :math:`\sigma`. By Theorem 12, and for the Gompertz Theorem 13, the shape is bounded above, and below for the Gompertz. If the Weibull's does not tend to 0 on a part of the sequence, the shape is in a closed interval inside the range of shapes. Let it be so. There
+:math:`h_f \le C t` for a failure in :math:`J`, :math:`\sum_B n_i' G_i \ge t / C` by (c) of Theorem 12, whose terms are above 0 at every shape, and (b) leaves the others at most :math:`C + \max(0, \log t)`. So :math:`t` stays between two numbers above 0. :math:`\beta` is bounded as in Theorem 5: :math:`\beta' Z_i \ge - C t` as
+:math:`h_i \ge 0`, and a :math:`\beta' Z_i \to \infty` costs :math:`\Delta_i \beta' Z_i`. So the sequence gathers at a point of the support, which is closed, and there :math:`\ell = \sigma`.
+
+That is (a). In (b) the shape cannot tend to 0, by Theorem 14(a). In (c), if it does, :math:`\sigma \le \ell^*`, and as :math:`\ell^*` is a limit of members :math:`\sigma = \ell^*`. If some member has :math:`\ell \ge \ell^*`, it is a highest point. If none has, :math:`\sigma = \ell^*` is not reached. :math:`\blacksquare`
+
+*In words.* When nobody was watched from 0, the data show the baseline from the first entry on only. A Weibull whose shape goes to 0, with a scale that runs off, comes as near as one likes to the hazard :math:`v / x`, and that is no Weibull. A Gompertz has no such end: its hazards may fall as steeply as one likes, and those are members.
+
+*An example.* Two failures at the age 1, entered at 1/2, with :math:`Z = 0`, and two units with :math:`Z = 1` and :math:`-1`, watched from 1 to 10 without a failure. The coefficient cancels in :math:`\ell`, and at the best :math:`v`
+
+.. math::
+
+    \ell = 2 \log \frac{2}{D(s)} - 2 , \qquad D(s) = 2 \, \frac{1 - 2^{-s}}{s} + 2 \, \frac{10^s - 1}{s} .
+
+:math:`(1 - 2^{-s}) / s = \int_0^{\log 2} e^{- s y} dy` has a slope of at least :math:`- (\log 2)^2 / 2`, and :math:`(10^s - 1) / s = \int_0^{\log 10} e^{s y} dy` one of at least :math:`(\log 10)^2 / 2`, for all :math:`s > 0`. So :math:`D` rises, and :math:`\ell` is above its value at every shape as the shape falls: *there is no highest point*, though the
+last unit is balanced and the failures are balances by themselves. If one of the two late units had been watched from 0, there would be one.
+
+**Theorem 16.** (every failure at one age) *Let all failures be at the age* :math:`A`.
+
+(a) *If no unit was seen after* :math:`A`, :math:`\ell` *has no upper limit, for a Weibull and for a Gompertz, whatever the entries are.*
+
+(b) *If units were seen after* :math:`A`, *Theorem 15 decides, with* :math:`J` *early if some failure's covariates are 0 or balanced by units seen last before* :math:`x_k`. *The entries matter only through* :math:`e_i = 0`: *it makes no difference whether some unit entered before another, or after* :math:`A`.
+
+*Proof.* (a) Take :math:`\beta = 0`, :math:`H_0(A) = 1`, and let the shape go to :math:`\infty`. :math:`G_i = H_0(x_i) - H_0(e_i) \le 1` for every unit, as :math:`x_i \le A`. :math:`h_0(A)` is :math:`s / A` for the Weibull and at least :math:`a` for the Gompertz. So :math:`\ell \ge \sum_F n_i \log h_0(A) - \sum n_i \to \infty`. (b) is Theorem 15: its conditions
+name the last ages, the covariates, and :math:`e_i = 0`. :math:`\blacksquare`
+
 What is not proven here
 -----------------------
 
