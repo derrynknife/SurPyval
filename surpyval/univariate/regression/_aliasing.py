@@ -188,9 +188,14 @@ def _last_digits(Z: npt.NDArray) -> npt.NDArray:
     that of a double, or of a single where the numbers are singles
     (``float32``, made doubles since). A copy in other units is then a
     combination only to a single's rounding. Any number of few binary digits
-    is a single too: a year, and the square of one given in halves or
-    quarters, are exact and stay doubles."""
+    is a single too: a year, the square of one given in halves or quarters,
+    and a reading in 128ths of a degree are exact and stay doubles."""
     few = np.all(16.0 * Z == np.round(16.0 * Z), axis=0)
+    # (four of a single's 24 binary digits unused in every number: rounding to
+    # one uses them all)
+    with np.errstate(all="ignore"):
+        grid = 2.0 ** (20.0 - np.ceil(np.log2(np.max(np.abs(Z), axis=0))))
+        few |= np.all(grid * Z == np.round(grid * Z), axis=0)
     with np.errstate(over="ignore"):
         single = np.all(Z == Z.astype(np.float32), axis=0) & ~few
     return np.where(single, float(np.finfo(np.float32).eps), _EPS)

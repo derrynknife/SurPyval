@@ -163,6 +163,18 @@ def test_the_square_of_a_year_in_parts_is_exact(step, window):
     assert _aliased(Z) == [] == _aliased_exactly(Z)
 
 
+@pytest.mark.parametrize(
+    "level, half, per", [(293, 0.5, 128), (100, 0.5, 32), (2, 0.1, 64)]
+)
+def test_the_square_of_a_reading_on_a_binary_grid_is_exact(level, half, per):
+    # (kelvin from a sensor, a price, a drawing's inches)
+    rng = np.random.default_rng([20261228, level])
+    steps = rng.integers(-int(half * per), int(half * per) + 1, 400)
+    reading = level + steps / per
+    Z = np.column_stack([reading, reading**2])
+    assert _aliased(Z) == [] == _aliased_exactly(Z)
+
+
 @pytest.mark.parametrize("spread", [0.003, 0.02])
 def test_strata_at_very_different_levels(spread):
     # The spread over all the data is far more than that within the strata,

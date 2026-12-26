@@ -1014,14 +1014,15 @@ class CompetingRisks(SerialisableMixin):
         """The refusal of the time lost for a weighted fit, by any
         method."""
         if self.weighted:
-            raise ValueError(
+            from surpyval.utils.weights import WeightedRefusal
+
+            raise WeightedRefusal(
                 "The restricted mean time lost of a model fitted with "
                 "weights w has no standard error here: its variance would "
                 "be the robust (infinitesimal jackknife) one, which needs "
                 "each unit's influence and is not built. Nor is a weighted "
-                "bootstrap. Fit without "
-                "weights, or use pseudo-observations (surpyval's "
-                "pseudo_cif) for weighted inference."
+                "bootstrap. Fit without weights, or use pseudo-observations "
+                "(surpyval's pseudo_cif) for weighted inference."
             )
 
     def _rmtl_estimate(
