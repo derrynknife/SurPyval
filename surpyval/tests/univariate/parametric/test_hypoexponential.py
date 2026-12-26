@@ -624,7 +624,11 @@ def test_issue_1993_a_likelihood_ratio_search_passes_a_rate_of_0():
 
     def neg_ll(rates):
         T = np.diag(-rates) + np.diag(rates[:-1], 1)
-        P = linalg.expm(T * x[:, None, None])[:, 0, :]
+        # (the stages renumbered: of a triangular matrix scipy divides by the
+        # difference of two rates, and two are 1.5e-15 apart at the best)
+        at = np.array([1, 0, 2])
+        T = T[np.ix_(at, at)]
+        P = linalg.expm(T * x[:, None, None])[:, 1, at]
         return -np.sum(
             np.log(np.where(c == 1, P.sum(1), P[:, -1] * rates[-1]))
         )
