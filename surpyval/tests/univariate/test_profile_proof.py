@@ -770,3 +770,25 @@ def test_failures_that_draw_together_as_b_runs_off():
     up = [highest(b, [(3, 10), (10, 1)]) for b in (0.5, 1.0, 2.0, 4.0)]
     down = [highest(-b, [(3, 1), (5, 1)]) for b in (1.0, 2.0, 4.0, 8.0)]
     assert np.all(np.diff(up) > 0) and np.all(np.diff(down) > 0)
+
+
+def test_an_exponential_that_every_k_fits_is_refused():
+    """The failures use the clocks in one proportion, and so do all units
+    together: Theorem 4a of docs/proofs/equivalence_ageing.rst."""
+    fit = sp.ExponentialEquivalence.fit
+    hours, starts, c = [1, 2, 3, 1], [1, 2, 1, 3], [0, 0, 1, 1]
+    with pytest.raises(ValueError, match="Every k fits"):
+        fit(hours, starts, c=c)
+    at = [
+        2 * np.log(1 + k)
+        - 2
+        * np.log(np.dot([1, 1, 1, 1], np.add(hours, np.multiply(k, starts))))
+        for k in (0.0, 0.5, 2.0, 50.0)
+    ]
+    np.testing.assert_allclose(at, at[0], atol=1e-12)
+    # More starts among the units running, and k = 0 is best; fewer, infinity
+    assert fit(hours, [1, 2, 2, 3], c=c).k == 0
+    with pytest.raises(NoFiniteMaximumError, match="goes to infinity"):
+        fit(hours, [1, 2, 1, 2], c=c)
+    # A Weibull has a shape to tell them by
+    assert np.isfinite(sp.WeibullEquivalence.fit(hours, starts, c=c).k)

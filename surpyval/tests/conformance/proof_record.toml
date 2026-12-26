@@ -1167,7 +1167,7 @@ where = [
 cases = [
     "ExponentialEquivalence",
 ]
-needs = "Conditions (2) and (3) of the row above: some k does at least as well as the second clock alone, and not every failure seen has a reading of 0 on one of the clocks, unless a unit running has one above 0 there. An Exponential cannot close on one age, so one failure will do. (Of data with a failure seen and no late entry.)"
+needs = "Conditions (2) and (3) of the row above: some k does at least as well as the second clock alone, and not every failure seen has a reading of 0 on one of the clocks, unless a unit running has one above 0 there. An Exponential cannot close on one age, so one failure will do. (Of data with a failure seen and no late entry.) Where every failure used the clocks in one proportion, and so did all units together, every k does equally well, and the data are refused for that."
 needs_is = "exact"
 just_enough = [
     "sp.ExponentialEquivalence.fit([10, 4], [1, 3], c=[0, 1])",

@@ -976,7 +976,8 @@ def model_exists(model: Any) -> tuple[bool | None, str]:
     if d is None:
         return None, "the model does not have its data"
     fitter = ServiceAgeingFitter(model.dist)
-    return tuple(maximum_exists(fitter, d, model.rate_shape, model.fixed))
+    found = maximum_exists(fitter, d, model.rate_shape, model.fixed)
+    return found.exists, found.reason
 
 
 def model_check(model: Any) -> MaximumCheck:

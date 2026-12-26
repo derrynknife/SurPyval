@@ -781,7 +781,7 @@ Parametric regression
 
 - **Equivalent time scale of an Exponential** (Any censoring, with or without late entry, no covariates)
 
-  - *Exactly when:* Conditions (2) and (3) of the row above: some k does at least as well as the second clock alone, and not every failure seen has a reading of 0 on one of the clocks, unless a unit running has one above 0 there. An Exponential cannot close on one age, so one failure will do. (Of data with a failure seen and no late entry.)
+  - *Exactly when:* Conditions (2) and (3) of the row above: some k does at least as well as the second clock alone, and not every failure seen has a reading of 0 on one of the clocks, unless a unit running has one above 0 there. An Exponential cannot close on one age, so one failure will do. (Of data with a failure seen and no late entry.) Where every failure used the clocks in one proportion, and so did all units together, every k does equally well, and the data are refused for that.
   - *Just enough:* ``sp.ExponentialEquivalence.fit([10, 4], [1, 3], c=[0, 1])``
   - *Just short:* ``sp.ExponentialEquivalence.fit([10, 14, 11, 20], [0, 0, 0, 3], c=[0, 0, 0, -1])``
 

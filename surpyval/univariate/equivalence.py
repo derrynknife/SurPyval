@@ -1508,6 +1508,7 @@ def _fit(
     d = d.with_covariates(kept)
     _refuse_separated(d)
     _equivalence_proof.refuse_one_age(fitter.name, dist, d)
+    _equivalence_proof.refuse_every_k(dist, d)
     n_dist, spread = len(dist.bounds), np.std(d.Z, axis=0)
     k_ref = d.k_ref()
     can_be_zero = (

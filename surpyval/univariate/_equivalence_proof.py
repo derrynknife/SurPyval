@@ -430,6 +430,50 @@ def _with_late_entry(d: Any, own: _Array, k: float, full: bool) -> Verdict:
     return Verdict(better=np.array([(W / rows.R) ** (1.0 / s), s, k]))
 
 
+def refuse_every_k(dist: Any, d: Any) -> None:
+    """Refuse an Exponential's data for which every ``k`` does equally well
+    (the end of Theorem 4 of docs/proofs/equivalence_ageing.rst).
+
+    In ``u`` and ``v = k u`` the failures, the units found failed and the
+    widths of the intervals bend the log-likelihood, each along its own
+    readings, and the rest is linear. If those are all in one proportion,
+    and the linear part's total is in the same one, only one combination of
+    ``u`` and ``v`` counts."""
+    if canonical_name(dist) != "Exponential" or d.names:
+        return
+    end, start = np.column_stack([d.h, d.s]), np.column_stack([d.h_lo, d.s_lo])
+    entry = np.column_stack([d.hl, d.sl])
+    along = np.concatenate([end[d.i_obs], end[d.i_left]])
+    parts = [end[d.i_obs], end[d.i_right], start[d.i_int], entry]
+    counts = [d.n[d.i_obs], d.n[d.i_right], d.n[d.i_int], -d.n]
+
+    def exact(row: Any) -> list[Fraction]:
+        return [Fraction(float(v)) for v in row]
+
+    curved = [exact(row) for row in np.unique(along, axis=0)]
+    for i in d.i_int:
+        (h1, s1), (h0, s0) = exact(end[i]), exact(start[i])
+        curved.append([h1 - h0, s1 - s0])
+    h, s = curved[0]
+    if any(h * other[1] != s * other[0] for other in curved[1:]):
+        return
+    total = [Fraction(0), Fraction(0)]
+    for rows, n in zip(parts, counts):
+        for row, count in zip(rows, n):
+            for j, v in enumerate(exact(row)):
+                total[j] += int(count) * v
+    if h * total[1] != s * total[0]:
+        return
+    a, b = d.clocks
+    raise ValueError(
+        f"Every k fits an Exponential life to these data equally well: all "
+        f"the failures used {b} and {a} in one proportion, and so did all "
+        "the units taken together, so k cannot be estimated. Give the fit "
+        "failures of units that use the clocks at different rates, or fit "
+        f"the distribution to {a} alone."
+    )
+
+
 def judge(
     name: str,
     dist: Any,
@@ -834,7 +878,8 @@ def model_exists(model: Any) -> tuple[bool | None, str]:
     asked = _asked(model)
     if asked is None:
         return None, "the model does not have its data"
-    return tuple(maximum_exists(asked[0], model.dist, asked[1]))
+    found = maximum_exists(asked[0], model.dist, asked[1])
+    return found.exists, found.reason
 
 
 def model_check(model: Any) -> MaximumCheck:

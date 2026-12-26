@@ -5,7 +5,7 @@ Proofs: Two Clocks and Ageing Since a Service
 
 The models are ``Equivalence``, whose combined age is :math:`T = h + k s`, and
 ``ServiceAgeing``, whose effective age adds up a rate of ageing that rises with
-the time since a service. In both, one number (:math:`k`; :math:`b`; or a
+the time since a service (or falls with it, where :math:`b < 0`). In both, one number (:math:`k`; :math:`b`; or a
 parameter of a power rate) turns each reading into an age, and the rest is a life
 fitted to those ages.
 
@@ -74,9 +74,9 @@ above a constant: its lower end tends to :math:`-\infty` or a number, its upper 
 infinity or a number, and to two different numbers if to numbers, as the interval has
 some width. The :math:`N \log k` of the failures has no limit.
 
-*Proof that 2 is needed.* Let those rows all read 0 on the second clock. A finite
-upper end reads more than 0 there, as not every row reads 0. Take from every row with
-such an end that end: a unit found failed is left out, an interval becomes a unit
+*Proof that 2 is needed.* Let those rows all read 0 on the second clock. Some
+finite upper end reads more than 0 there, as not every row reads 0; one that reads 0
+stays as it is. Take from every row with an end above 0 there that end: a unit found failed is left out, an interval becomes a unit
 running at its start. This raises the likelihood strictly at every parameter value, as
 a chance below 1 is replaced by 1. The ages that are left are :math:`h_i` for every
 :math:`k`, so their highest log-likelihood :math:`M \le \infty` is one number for all
@@ -182,6 +182,18 @@ c_l)})`. :math:`\log c` and :math:`\log(1 - e^{-c})` are strictly concave, the s
 derivative of the latter being :math:`-1 / ((1 - e^{-c})(e^c - 1))`, and :math:`c` is linear.
 Two readings in different proportions fix :math:`(u, v)`. :math:`\blacksquare`
 
+**Theorem 4a (all in one proportion).** *Let all those readings and widths be multiples of one*
+:math:`(h_0, s_0)`, *and let* :math:`(H, \Sigma)` *be the total by weight of the readings of the failures and the
+units running and of the starts of the intervals, less those at entry. Both* :math:`h_0, s_0 > 0`. *If*
+:math:`\Sigma h_0 > H s_0` *the best is at* :math:`k = 0` *(if there is one). If* :math:`\Sigma h_0 < H s_0`
+*there is none:* :math:`k` *goes to infinity. If they are equal every* :math:`k` *is equally good, and the
+fit refuses the data.*
+
+*Proof.* The log-likelihood is a function of :math:`c = u h_0 + v s_0` less :math:`u H + v \Sigma`. For fixed
+:math:`c` the points are the segment from :math:`(c / h_0, 0)` to :math:`(0, c / s_0)`, on which the linear part
+goes from :math:`c H / h_0` to :math:`c \Sigma / s_0`. The less of the two is at the best end, and :math:`k` is 0 at
+the first and infinite, not in the model, at the second. :math:`\blacksquare`
+
 **Theorem 5 (Gamma, failures alone).** *The best* :math:`k` *is that of the Exponential, and
 there is no lower peak.*
 
@@ -191,7 +203,8 @@ closed form of its rate. Along the rays :math:`v / u` fixed, a strictly concave 
 rays the best points of the outer two are joined by a segment that crosses the middle one,
 where the function is above the lesser of the two. So :math:`D` falls and then rises.
 :math:`G(D)` rises and falls with it, and :math:`\alpha` and the scale have one best value at
-each :math:`t`. (The failures use the clocks at different rates, or the fit was refused.)
+each :math:`t`: :math:`\alpha \log \alpha - \alpha - \log \Gamma(\alpha)` is strictly concave, its second derivative
+being :math:`1 / \alpha - \psi'(\alpha) < 0`. (The failures use the clocks at different rates, or the fit was refused.)
 :math:`\blacksquare`
 
 *Weibull, LogNormal, LogLogistic: not proven,* and no data with two peaks in :math:`k` are
@@ -301,7 +314,8 @@ differ are :math:`e^{-b (m - g^*)}`: :math:`\log \Delta = -b (m - g^*) + O(1)`, 
 :math:`b` gives the two one age (for :math:`b \neq 0`, :math:`(e^{3b} - e^b) / b > 0`, and 13 is not
 11).
 
-**Theorem 9 (power rate).** *With* :math:`r(\sigma) = 1 + (\sigma / \theta)^p`:
+**Theorem 9 (power rate).** *With* :math:`r(\sigma) = 1 + (\sigma / \theta)^p`, *and* :math:`\theta = \infty`, *no effect, one of the values it can
+take:*
 
 1. *With* :math:`p` *held, an exact failure, any censoring and no late entry, a Weibull,
    LogNormal or LogLogistic has a best answer if and only if no* :math:`\theta`, *0 and infinity
@@ -398,8 +412,9 @@ ends are:
   m_i})]` and :math:`\log[M_i + \sum_{g < m_i} e^{-b_0 (m_i - g)}]` for all :math:`b \ge b_0`. So :math:`S \ge A + b
   T`, :math:`T = -\sum n_i \rho_i m_i`, and the ceiling is at most a constant and :math:`-N \log(A + bT) + N
   \log b - bE`, whose slope is :math:`N A / (b (A + bT)) - E`. For :math:`T \ge 0` and :math:`S > 0` that falls in
-  :math:`b` or is negative, so one sign at :math:`b_0` settles the half-line; where :math:`E = 0` it goes one way, to
-  :math:`-N \log T`;
+  :math:`b` or is negative, so a slope of at most 0 at :math:`b_0` stays so, and settles the half-line. The code asks
+  for that; a slope above 0 settles nothing unless :math:`E = 0`. Then, with :math:`T > 0`, the ceiling goes one way,
+  to :math:`-N \log T`;
 - :math:`b \to -\infty`: :math:`\log(|b| v_i)` rises to :math:`\log K_i`, and the known term falls from where
   :math:`|b| \sum n_i s_i \ge N`.
 
@@ -443,7 +458,8 @@ bends up in each alone, and its highest value is at a corner. :math:`\blacksquar
 
 Shapes above some :math:`\beta_2`: with :math:`j` the oldest unit, :math:`W \ge n_j e^{\beta y_j}(1 - e^{-\beta_2 (y_j -
 \lambda_j)})`, so :math:`P \le N \log \beta - \beta g + \ldots` with :math:`g = N y_j - \sum n_i y_i`, which falls from
-:math:`\beta = N / g`. Below some :math:`\beta_1`: :math:`W \ge \sum n_i e^{-\beta_1 y_i^-}` over the units seen from new;
+:math:`\beta = N / g` if :math:`g > 0`, that is, if some failure is younger than the oldest unit (the code asks for
+it). Below some :math:`\beta_1`: :math:`W \ge \sum n_i e^{-\beta_1 y_i^-}` over the units seen from new;
 if there are none, :math:`W \ge \beta \sum n_i (y_i - \lambda_i) e^{-\beta_1 \lambda_i^-}`, whose :math:`\beta` takes away
 :math:`N \log \beta`. Next to an end at which some ages go to 0 those units are left out of :math:`W`, to which each adds
 something above 0. The rectangles, strips and ends cover :math:`[0, 1] \times (0, \infty)`.
@@ -476,11 +492,11 @@ What is proven here
      - Theorems 11 to 13
    * - Two clocks: Exponential; a failure seen, any censoring
      - Exactly when (2)
-     - Yes (4, 10)
+     - Yes, if the failures' readings are not in one proportion (4, 10); else 4a
      - Tangent planes
    * - Two clocks: Exponential, late entry
      - Only as the fit's proof says
-     - Yes, if there is one (4, 10)
+     - Yes, if there is one, with the same condition (4, 10); else 4a
      - Tangent planes
    * - Two clocks: Gamma, failures alone
      - Exactly when (3)
