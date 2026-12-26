@@ -21,7 +21,7 @@ READ = frozenset(
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
         *(f"{_GROWTH}: Theorem {k}" for k in range(1, 24)),
-        *(f"{_GROWTH}: Theorem {k}" for k in ("4a", "9a", "15b", "19a")),
+        *(f"{_GROWTH}: Theorem {k}" for k in ("4a", "9a", "15a", "15b", "19a")),
     }
 )
 

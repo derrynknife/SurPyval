@@ -861,25 +861,31 @@ class ChangePoint(_ClockFitter):
             return
         if _log_likelihood(model) > limit + LIMIT_MARGIN:
             return
+        named = f"{self.base._limit_name} on each side of the change at tau = "
+        named += f"{self._tau():g}, at different levels"
+        constant = self.base._limit_powers() == (1,)
         if not run_offs_are_kept() and not no_best_change(
             self.base, data, ends, None if ends is not None else self._tau()
         ):
             model.maximum = "no finite maximum"
-            _warn_at_the_limit(self)
+            advice = "test for longer, until the failures slow"
+            if constant:
+                advice = (
+                    "fit ChangePoint(HPP, tau=...), a constant rate that "
+                    f"changes at tau, or {advice}"
+                )
+            _warn_at_the_limit(self, named, advice)
             return
         raise NoFiniteMaximumError(
             self.base._no_growth(None, None)
-            + " (With the change at tau = {:g}: the limit is {} on each "
-            "side of it, at different levels.{})".format(
-                self._tau(),
-                self.base._limit_name,
-                (
-                    " ChangePoint(HPP, tau=...) fits that: a constant "
-                    "rate that changes at tau."
-                    if self.base._limit_powers() == (1,)
-                    else ""
-                ),
+            + f" (With a change the limit is {named}."
+            + (
+                " ChangePoint(HPP, tau=...) fits that: a constant rate that "
+                "changes at tau."
+                if constant
+                else ""
             )
+            + ")"
         )
 
     def _check_no_burst(self, s: dict) -> None:
@@ -1156,6 +1162,10 @@ def _checked_against_limit(
         model = fit()
     fitter._check_beats_limit(data, model, ends)
     for w in caught:
+        if model.maximum == "no finite maximum" and (
+            "did not reach a verified maximum" in str(w.message)
+        ):
+            continue  # (what the check has said of it is more)
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return model
 

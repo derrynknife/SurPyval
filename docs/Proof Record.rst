@@ -1129,7 +1129,7 @@ Recurrent events
      - Enough, *proven*: :doc:`Theorem 15b </proofs/growth>`
      - Open
      - Open
-     - On request: all, *written, not read*: :doc:`Theorem 15a </proofs/growth>`, :doc:`Theorem 15b </proofs/growth>`
+     - On request: all, *proven*: :doc:`Theorem 15a </proofs/growth>`, :doc:`Theorem 15b </proofs/growth>`
      - ``recurrent/parametric/_rising_change_proof.py``
    * - ``ChangePoint``: other models, several systems, or counts
      - ``tau`` given or estimated

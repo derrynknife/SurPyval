@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from surpyval.recurrent import (
+    ChangePoint,
     CoxLewis,
     CrowAMSAA,
     CrowAMSAADiscrete,
@@ -166,3 +167,18 @@ def test_what_is_fitted_is_the_likelihood_of_the_theorems():
     by_squares = LloydLipow.fit([5, 3, 2, 1], [20] * 4, method="least_squares")
     with pytest.raises(ValueError, match="no maximum to check"):
         by_squares.maximum_check()
+
+
+@pytest.mark.parametrize("tau", [None, 6.0])
+def test_a_change_at_its_limit_says_what_the_limit_is(tau):
+    # The failures come faster to the end on each side of the change
+    x = [2.0, 4.0, 5.0, 5.6, 6.0, 8.0, 9.0, 9.6, 9.9]
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model = ChangePoint(MusaOkumoto, tau=tau).fit(
+            [*x, 10.0], c=[0] * 9 + [1]
+        )
+    assert model.maximum == "no finite maximum"
+    (message,) = [str(w.message) for w in said]
+    assert "a constant rate on each side of the change at tau = " in message
+    assert "fit ChangePoint(HPP, tau=...)" in message
