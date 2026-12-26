@@ -38,20 +38,40 @@ would be a peak of a concave function elsewhere than its only one: the
 likelihood keeps rising as both intensities run to infinity.
 
 **A state that no visit saw, that is only left for states that are never
-left, and that a unit must have gone through.** Let every intensity out of it
-grow by the same factor. The path of a unit that goes through it reaches its
-last state sooner, by the same move, and any other path keeps its chance. So
-the chance of being seen in that last state rises, if such a path has a
-chance at all, and that of no other visit moves (nobody was seen in the state
-itself). If a unit was seen to go from one state to another that it cannot
-reach by any path past the unseen one, every parameter with a likelihood
-above 0 gives such a path a chance, and so none of them is best: there is no
-maximum, and the likelihood keeps rising as the state is left at once. (With
-another way to go there may be one, with the intensity into the state at 0:
-to die from it at once is to die of the state before.) This needs the last
-move's time to be unknown, as the *density* of the time does not rise for
-ever, and holds with covariates and periods, as every transition has an
-intensity of its own to grow.
+left, and that a unit must have gone through.** Nobody was seen in the state
+:math:`r`, so whoever was in it entered and left it within one gap. Let
+:math:`p` be the last period (all the time there is, without ``pci``) that any
+gap reaches at the end of which a unit was seen in, or may have been in, a
+state that :math:`r` is left for, having been where :math:`r` can be reached
+from. Let the intensities out of :math:`r` in the period :math:`p`, and no
+others, grow by one factor :math:`c`.
+
+- A gap that ends otherwise keeps its chance: a unit that was in :math:`r` in
+  it would have ended in :math:`r`, or in a state that it is left for.
+- One that ends so, before the period :math:`p`, keeps it too.
+- One that ends so in :math:`p`: the ways that leave :math:`r` before
+  :math:`p` keep their chance. Of the others, given the time at which the unit
+  is in :math:`r` and in :math:`p`, the chance to have left it by the end of
+  the gap for a state :math:`k` is the share of :math:`k` among the
+  intensities out of it, which stays, times one less the exponential of minus
+  the time left and those intensities, which rises with :math:`c`.
+
+So no unit's likelihood falls. It rises for a gap that ends in :math:`p`, over
+which the unit cannot have gone by any path past :math:`r`: if it has a chance
+at all, then so has being in :math:`r` at some time in :math:`p` (who enters it
+before can still be there, at finite intensities). So if there is such a gap,
+no finite intensities out of :math:`r` are best. If some of them are 0 in
+:math:`p` (which only a model without covariates or periods can have), first
+give them a small share :math:`\epsilon` of the whole: as :math:`c` grows the
+chances go to those shares, which for a small :math:`\epsilon` are above what
+they were, as at finite intensities the exponential is above 0.
+
+Where no such gap reaches :math:`p`, nothing is said: sooner is then not by the
+same shares. And with another way to go there may be a maximum, with the
+intensity into the state at 0: to die from it at once is to die of the state
+before. This needs the last move's time to be unknown, as the *density* of the
+time does not rise for ever. It holds with covariates, as every transition has
+an intensity of its own in each period.
 """
 
 from __future__ import annotations
@@ -205,6 +225,26 @@ def has_maximum(
     )
 
 
+def gap_lengths(data: Any) -> "npt.NDArray | None":
+    """A number for the length of each gap between visits, the same for those
+    that are equal but for the last places of their times: 0.1 to 0.2 and 0.2
+    to 0.3. ``None`` where those places are not tiny beside a gap (more than
+    1e-9 of it): what is one length is not known then."""
+    ends = data.intervals()
+    t0, t1 = data.x[ends - 1], data.x[ends]
+    gap = t1 - t0
+    off = 2.0 * np.spacing(np.maximum(np.abs(t0), np.abs(t1)))
+    if np.any(off > 1e-9 * gap):
+        return None
+    out, order = np.empty(gap.size, dtype=int), np.argsort(gap)
+    number, first, near = -1, -np.inf, 0.0
+    for k in order.tolist():
+        if not gap[k] - first <= off[k] + near:
+            number, first, near = number + 1, gap[k], off[k]
+        out[k] = number
+    return out
+
+
 def _two_way_shares(data: Any) -> "float | None":
     """Where there are two states, each left for the other, seen at equal
     gaps: the sum of the shares of the gaps, from each, at the end of which
@@ -213,10 +253,8 @@ def _two_way_shares(data: Any) -> "float | None":
     tm, ends = data.tm, data.intervals()
     if tm.n_states != 2 or tm.n_transitions != 2 or len(data.cuts):
         return None
-    gap = data.x[ends] - data.x[ends - 1]
-    # (rounding apart: 0.1 to 0.2 and 0.2 to 0.3)
-    spread = 8.0 * np.finfo(float).eps * np.abs(data.x[ends]).max(initial=0.0)
-    if np.any(data.kind[ends] != _PANEL) or np.ptp(gap) > spread:
+    lengths = gap_lengths(data)
+    if np.any(data.kind[ends] != _PANEL) or lengths is None or lengths.any():
         return None
     state = np.argmax(data.obs, axis=1)
     a, b = state[ends - 1], state[ends]
@@ -240,16 +278,21 @@ def _reach(tm: Any, without: int = -1) -> npt.NDArray:
 def unseen_state(data: Any) -> Any:
     """The label of a state that no visit can have seen, that is only left
     for states never left, and that a unit must have gone through to one of
-    those at a time not known; ``None`` where there is none. The data then
-    have no maximum (the module docstring)."""
+    those at a time not known, in the last period in which any can have;
+    ``None`` where there is none. The data then have no maximum (the module
+    docstring)."""
     tm = data.tm
     frm, to = tm.from_index(), tm.to_index()
     left = np.isin(np.arange(tm.n_states), frm)
     ends = data.intervals()
-    one = data.obs.sum(axis=1) == 1
-    ends = ends[(data.kind[ends] == _PANEL) & one[ends] & one[ends - 1]]
-    state = np.argmax(data.obs, axis=1)
-    a, b = state[ends - 1], state[ends]
+    panel = data.kind[ends] == _PANEL
+    before, after = data.obs[ends - 1], data.obs[ends]
+    one = (before.sum(axis=1) == 1) & (after.sum(axis=1) == 1)
+    a, b = np.argmax(before, axis=1), np.argmax(after, axis=1)
+    # (the period that each gap ends in)
+    period = np.searchsorted(
+        np.asarray(data.cuts, dtype=float), data.x[ends], side="left"
+    )
     timed = np.flatnonzero(data.kind == _ENTRY)
     for r in np.flatnonzero(left & ~data.obs.any(axis=0)):
         out = to[frm == r]
@@ -258,7 +301,10 @@ def unseen_state(data: Any) -> Any:
         # (an entry at a known time that may have been by way of the state)
         if np.any(data.obs[timed][:, out]):
             continue
-        if np.any(~_reach(tm, int(r))[a, b]):
+        may = panel & after[:, out].any(axis=1)
+        may &= before[:, _reach(tm)[:, r]].any(axis=1)
+        must = panel & one & ~_reach(tm, int(r))[a, b]
+        if np.any(must) and np.any(must & (period == period[may].max())):
             return tm.states[r]
     return None
 
@@ -269,7 +315,7 @@ def _refuse_two_way(data: Any) -> None:
     gaps = _two_way_proof.gaps_of(data)
     if gaps is not None and _two_way_proof.has_maximum(gaps) is False:
         raise NoFiniteMaximumError(
-            "No finite maximum: the likelihood keeps rising with both "
+            "No finite maximum: the likelihood keeps rising with the "
             "intensities, as the state at a visit says nothing of that at "
             "the next: units that had moved are not seen less often after a "
             "shorter time. Take visits closer together."
@@ -301,7 +347,7 @@ def refuse(data: Any, design: Any, names: list) -> None:
                 "No finite maximum: the shares of the gaps over which each "
                 "of the two states was left for the other add to "
                 f"{shares:.4g}, 1 or more, so the likelihood keeps rising "
-                "with both intensities: the state at a visit says nothing "
+                "with the intensities: the state at a visit says nothing "
                 "of that at the next. Take visits closer together."
             )
         if design is None and shares is None and not len(data.cuts):
@@ -396,17 +442,25 @@ def observed_shares(
     return float(terms.sum()), float(np.abs(terms).sum())
 
 
+def agree(own: float, log_lik: float) -> bool:
+    """Whether a proof's ``own`` log-likelihood at a fit is the fit's: what is
+    proven of one says nothing of the other where they differ."""
+    return abs(own - log_lik) <= 1e-9 * (1.0 + abs(log_lik)) + 1e-7
+
+
 def shares_gap(
     data: Any, groups: npt.NDArray, log_lik: float
 ) -> "float | None":
     """How far ``log_lik`` is below the highest that :func:`observed_shares`
     allows, rounding taken against it; ``None`` where that is more than a
-    proof may leave."""
+    proof may leave, or it is above it: one of the two is wrong then."""
     found = observed_shares(data, groups)
     if found is None:
         return None
     top, size = found
     rounding = 1e3 * np.finfo(float).eps * (1.0 + size)
+    if not top - log_lik >= -rounding:
+        return None
     gap = max(top - log_lik, 0.0) + rounding
     return gap if gap <= PROVEN_WITHIN else None
 
@@ -510,7 +564,9 @@ def panel_gap(
     if alone is not None:
         gap = combined_gap(alone)
         best = -float(sum(m.neg_ll() for m in alone))
-        return None if gap is None else gap + max(best - log_lik, 0.0)
+        if gap is None or not best - log_lik >= -(gap + 1e-6):
+            return None  # (what no value is above cannot be below this one)
+        return gap + max(best - log_lik, 0.0)
     if not (_single(data) and ends_there(data.tm) and _constant(models)):
         return None
     if not hasattr(models[0], "kind"):
@@ -716,8 +772,9 @@ def checked_gap(model: Any) -> "float | None":
         )
     else:
         return None
+    log_lik = -float(model.neg_ll())
     for way in (_two_way_proof, _illness_proof):
-        gap = way.gap_of(data, rates)
+        gap = way.gap_of(data, rates, log_lik)
         if gap is not None:
             return proof.proven(gap, float(model.neg_ll()))
     return None

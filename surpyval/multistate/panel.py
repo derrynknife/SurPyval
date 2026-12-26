@@ -747,8 +747,11 @@ class _Likelihood:
         rows = data.intervals()
         self.engine = engine
         self.hidden = hidden
-        self.t0 = data.x[rows - 1] / scale
-        self.t1 = data.x[rows] / scale
+        # (from each gap's own start, where the intensities do not change
+        # with time: a gap far from 0 keeps its digits)
+        since = 0.0 if len(data.cuts) else data.x[rows - 1]
+        self.t0 = (data.x[rows - 1] - since) / scale
+        self.t1 = (data.x[rows] - since) / scale
         self.U = U[rows - 1]
         self.kind = data.kind[rows]
         self.emit = data.obs[rows].astype(float)
@@ -1321,14 +1324,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         else:
             gap = None
-        if gap is None and self._curves_down(lik):
+        lengths = _constant_rates.gap_lengths(data)
+        if gap is None and lengths is not None and self._curves_down(lik):
             ends = data.intervals()
-            t0, t1 = data.x[ends - 1], data.x[ends]
-            # (one length, but for the rounding of the times)
-            same = np.round((t1 - t0) / (np.abs(t1).max() * 1e-14))
-            key = [same[:, None], data.Z[ends - 1][:, self._kept]]
+            key = [lengths[:, None], data.Z[ends - 1][:, self._kept]]
             if len(data.cuts):
-                key += [t0[:, None], t1[:, None]]
+                key += [data.x[ends - 1][:, None], data.x[ends][:, None]]
             groups = np.unique(np.hstack(key), axis=0, return_inverse=True)[1]
             gap = _constant_rates.shares_gap(
                 data, np.ravel(groups), -self._neg_ll

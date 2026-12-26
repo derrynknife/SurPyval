@@ -53,8 +53,9 @@ the distance, so that the ranges have to be narrow only next to the fit.
 There is a maximum then, as each :math:`U` has one.
 
 **The integrals** are taken by Gauss-Legendre quadrature on panels set by
-both causes' scales, and are right to some 1e-10 of themselves: a hundredth
-of what the proof leaves, added to it with the number of windows.
+both causes' scales, over the width that the ages give a window (not the
+difference of the logs of its ends), and are taken to be right to 1e-10 of
+themselves: an estimate, added to the gap for each window.
 
 Left out, and *not proven*: a window whose cause is not known, a late entry
 with a window (neither is concave with the ratio held), three causes or
@@ -88,12 +89,15 @@ _TURN = np.array([-20, -8, -4, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 4, 8.0])
 _QUADRATURE = 1e-10
 #: The most ranges of the ratio looked at before the proof is given up.
 _RANGES = 400
+#: The most points at which windows are read before it is given up: some ten
+#: seconds.
+_READ = 100_000_000
 
 
 class Law(NamedTuple):
     """A standardised law: the log of its density and of its survival, each
     with its first two derivatives, and the ends beyond which a window
-    ``(z1, z2)`` holds less than 1e-19 of its chance."""
+    ``(z1, z2)`` holds less than about ``exp(-d)`` of its chance."""
 
     log_pdf: Callable
     log_sf: Callable
@@ -134,23 +138,23 @@ def _logistic_pdf(z: npt.NDArray) -> tuple:
     return z + 2.0 * value, 1.0 + 2.0 * first, 2.0 * second
 
 
-def _sev_ends(z1: npt.NDArray, z2: npt.NDArray) -> tuple:
-    low = np.minimum(z2, 0.0) - 45.0
-    high = np.log(np.exp(np.minimum(np.maximum(z1, 0.0), 700.0)) + 45.0)
+def _sev_ends(z1: npt.NDArray, z2: npt.NDArray, d: float) -> tuple:
+    low = np.minimum(z2, 0.0) - d
+    high = np.log(np.exp(np.minimum(np.maximum(z1, 0.0), 700.0)) + d)
     return np.maximum(z1, low), np.minimum(z2, high)
 
 
-def _logistic_ends(z1: npt.NDArray, z2: npt.NDArray) -> tuple:
+def _logistic_ends(z1: npt.NDArray, z2: npt.NDArray, d: float) -> tuple:
     return (
-        np.maximum(z1, np.minimum(z2, 0.0) - 45.0),
-        np.minimum(z2, np.maximum(z1, 0.0) + 45.0),
+        np.maximum(z1, np.minimum(z2, 0.0) - d),
+        np.minimum(z2, np.maximum(z1, 0.0) + d),
     )
 
 
-def _normal_ends(z1: npt.NDArray, z2: npt.NDArray) -> tuple:
+def _normal_ends(z1: npt.NDArray, z2: npt.NDArray, d: float) -> tuple:
     return (
-        np.maximum(z1, -np.sqrt(np.minimum(z2, 0.0) ** 2 + 100.0)),
-        np.minimum(z2, np.sqrt(np.maximum(z1, 0.0) ** 2 + 100.0)),
+        np.maximum(z1, -np.sqrt(np.minimum(z2, 0.0) ** 2 + 2.2 * d)),
+        np.minimum(z2, np.sqrt(np.maximum(z1, 0.0) ** 2 + 2.2 * d)),
     )
 
 
@@ -181,6 +185,9 @@ class Rows(NamedTuple):
     high: npt.NDArray
     cause: npt.NDArray
     n: npt.NDArray
+    #: ``high - low``, from the ages themselves: the difference of the logs
+    #: of the ends of a narrow window has none of its digits
+    width: npt.NDArray
 
 
 #: In place of a range of ratios: the ratio of ``theta`` itself.
@@ -209,7 +216,9 @@ class Likelihood:
         self.windows = [
             np.flatnonzero(window & (rows.cause == k)) for k in (0, 1)
         ]
-        self.low, self.high = rows.low, rows.high
+        self.low, self.high, self.width = rows.low, rows.high, rows.width
+        #: The points at which windows were read, a measure of the work done
+        self.read = 0
         self.rounding = _QUADRATURE * float(n[window].sum())
 
     def slopes(self, theta: npt.NDArray) -> list[float]:
@@ -335,6 +344,7 @@ class Likelihood:
         b: list,
         r: float,
         pivot: npt.NDArray,
+        reach: float = 45.0,
     ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
         """The quadrature of the windows of cause ``k``: the points ``z``,
         their weights, and the ``shift`` with which the other cause is read
@@ -348,18 +358,26 @@ class Likelihood:
                 -np.inf,
             )
         z2 = a_k + b[k] * self.high[rows]
-        lo, hi = self.sides[k].law.ends(z1, z2)
+        lo, hi = self.sides[k].law.ends(z1, z2, reach)
         shift = a_j + (b[j] - r * b[k]) * pivot - r * a_k
-        wide = float(np.max(hi - lo, initial=0.0))
-        even = np.linspace(0.0, 1.0, 2 + int(np.ceil(min(wide, 45.0) / 2.5)))
-        cuts = [lo[:, None] + (hi - lo)[:, None] * even]
+        # Panels by how far they are from ``lo``, so that a narrow window
+        # has the width it has
+        whole = np.where(
+            (lo == z1) & (hi == z2), b[k] * self.width[rows], hi - lo
+        )
+        wide = float(np.max(whole, initial=0.0))
+        even = np.linspace(
+            0.0, 1.0, 2 + int(np.ceil(min(wide, 2 * reach) / 2.5))
+        )
+        cuts = [whole[:, None] * even]
         if r * wide > 1.0:
-            turn = (_TURN[None, :] - shift[:, None]) / r
-            cuts.append(np.clip(turn, lo[:, None], hi[:, None]))
+            turn = (_TURN[None, :] - shift[:, None]) / r - lo[:, None]
+            cuts.append(np.clip(turn, 0.0, whole[:, None]))
         edges = np.sort(np.concatenate(cuts, axis=1), axis=1)
         width = np.diff(edges, axis=1)
-        z = edges[:, :-1, None] + width[:, :, None] * _X
+        z = lo[:, None, None] + (edges[:, :-1, None] + width[:, :, None] * _X)
         w = width[:, :, None] * _W
+        self.read += z.size
         return z.reshape(rows.size, -1), w.reshape(rows.size, -1), shift
 
     def _bounded(
@@ -597,7 +615,7 @@ def _on_walls(
 
 def _least_information(
     lik: Likelihood, theta: npt.NDArray, S: npt.NDArray, R: float
-) -> npt.NDArray:
+) -> tuple[npt.NDArray, float]:
     """A matrix that minus the second derivative of the log-likelihood is
     nowhere below in the box of the ``theta + S u`` with every ``|u| <= R``.
 
@@ -610,10 +628,23 @@ def _least_information(
     most ``M(y)``, but for a number, so that an integral with it lies between
     those with ``exp(g -+ M)`` in its place; and ``(v @ (g' - c))^2``, for
     any ``c``, is at most ``(1 + s)`` times what it is at the fit and ``(1 +
-    1/s)`` times the square of what it changes by."""
+    1/s)`` times the square of what it changes by.
+
+    And a bound on its rounding, ``S' E S`` for the error ``E``: the sum of
+    the sizes of everything added up, times 1e4 units in the last place (each
+    sum has fewer terms than that).
+
+    The integrals are taken between ends beyond which less than ``exp(-40)``
+    of them is left at any parameters in the box; where that is not sure the
+    matrix is ``nan``. Beyond an end the log of a density or a survival falls
+    at least as fast as ``|z|``, and it changes by ``d``, which grows by at
+    most a fifth of ``|z|`` as the slopes change by at most a fifth; of
+    ``exp(z)``, which it can fall by, the change is less than the whole where
+    ``d`` is at most a half, asked at the window's own end."""
     size = lik.size
     b = lik.slopes(theta)
     out = np.zeros((size, size))
+    absolute = np.zeros((size, size))
 
     def least(read: Callable, z: npt.NDArray, d: npt.NDArray) -> npt.NDArray:
         return np.minimum(-read(z - d)[2], -read(z + d)[2])
@@ -628,7 +659,9 @@ def _least_information(
             dz = lik._linear(k, rows, y)
             d = R * np.abs(dz @ S).sum(axis=1)
             z = lik._a(k, theta, rows) + b[k] * y
-            out += (dz.T * (n * least(read, z, d))) @ dz
+            part = n * least(read, z, d)
+            out += (dz.T * part) @ dz
+            absolute += (np.abs(dz).T * part) @ np.abs(dz)
         if side.given is None:
             most = b[k] + R * np.abs(S[side.slope]).sum()
             deaths = float(lik.n[exact].sum() + lik.n[lik.windows[k]].sum())
@@ -639,7 +672,9 @@ def _least_information(
         if not rows.size:
             continue
         ratio = b[j] / b[k]
-        z, w, shift = lik.nodes(k, theta, b, ratio, 0.0 * lik.high[rows])
+        z, w, shift = lik.nodes(
+            k, theta, b, ratio, 0.0 * lik.high[rows], reach=120.0
+        )
         a_k = lik._a(k, theta, rows)
         y = (z - a_k[:, None]) / b[k]
         z_j = shift[:, None] + ratio * z
@@ -675,6 +710,8 @@ def _least_information(
         small = np.exp(log_f - top - M)
         large = np.exp(log_f - top + M)
         low, high = small.sum(axis=1), large.sum(axis=1)
+        if not _all_inside(lik, k, theta, S, R, b, z, large / low[:, None]):
+            return np.full((size, size), np.nan), np.nan
         p = p / p.sum(axis=1, keepdims=True)
         # E(-g'') at least, with exp(g - M) above and exp(g + M) below
         n = lik.n[rows]
@@ -686,6 +723,9 @@ def _least_information(
             ):
                 part = np.einsum("r,rp,rq->pq", n * q.sum(axis=1), u, v)
                 out += part if u is v else part + part.T
+                sizes = n * np.abs(q).sum(axis=1)
+                part = np.einsum("r,rp,rq->pq", sizes, abs(u), abs(v))
+                absolute += part + part.T
         # Cov(g') at most, about its mean at the fit
         g1 = [f1, f1 * y, s1, s1 * y]
         base = [*bases[0], *bases[1]]
@@ -698,6 +738,14 @@ def _least_information(
                 out -= (1.0 + share) * np.einsum(
                     "r,rp,rq->pq", n * q.sum(axis=1), base[i], base[m]
                 )
+                q = weigh * (abs(g1[i]) + abs(mean[i]))
+                q = q * (abs(g1[m]) + abs(mean[m]))
+                absolute += 2.0 * np.einsum(
+                    "r,rp,rq->pq",
+                    n * q.sum(axis=1),
+                    abs(base[i]),
+                    abs(base[m]),
+                )
         for d, (level, turn) in zip(moved, bases):
             for q, (u, v) in zip(
                 (d**2, d**2 * y, d**2 * y**2),
@@ -708,7 +756,56 @@ def _least_information(
                 )
                 part = part if u is v else part + part.T
                 out -= 2.0 * (1.0 + 1.0 / share) * part
-    return out
+                part = np.einsum(
+                    "r,rp,rq->pq",
+                    n * np.sum(weigh * abs(q), axis=1),
+                    abs(u),
+                    abs(v),
+                )
+                absolute += 2.0 * (1.0 + 1.0 / share) * (part + part.T)
+    rounding = 1e4 * np.finfo(float).eps
+    return out, rounding * float(np.trace(abs(S).T @ absolute @ abs(S)))
+
+
+def _all_inside(
+    lik: Likelihood,
+    k: int,
+    theta: npt.NDArray,
+    S: npt.NDArray,
+    R: float,
+    b: list,
+    z: npt.NDArray,
+    share: npt.NDArray,
+) -> bool:
+    """Whether what a window of cause ``k`` has beyond the nodes ``z``, where
+    they stop short of its ends, is next to nothing at any parameters in the
+    box (:func:`_least_information`); ``share`` is the most that each node can
+    be of the whole."""
+    rows = lik.windows[k]
+    a_k = lik._a(k, theta, rows)
+    with np.errstate(invalid="ignore"):
+        z1 = np.where(
+            np.isfinite(lik.low[rows]), a_k + b[k] * lik.low[rows], -np.inf
+        )
+    z2 = a_k + b[k] * lik.high[rows]
+    # (the first and the last node are within a panel of the ends)
+    short = z[:, 0] - z1 > 1.0, z2 - z[:, -1] > 1.0
+    if not (short[0].any() or short[1].any()):
+        return True
+    for side, slope in zip(lik.sides, b):
+        if side.given is None:
+            if R * np.abs(S[side.slope]).sum() > 0.2 * slope:
+                return False
+    for j in (0, 1):
+        if lik.sides[j].law is SEV and short[1].any():
+            d = R * np.abs(lik._linear(j, rows, lik.high[rows]) @ S).sum(1)
+            if np.any(d[short[1]] > 0.5):
+                return False
+    least = np.exp(-40.0)
+    return bool(
+        np.all(share[short[0], 0] < least)
+        and np.all(share[short[1], -1] < least)
+    )
 
 
 def _concave_box(
@@ -722,9 +819,10 @@ def _concave_box(
         reach = R * np.abs(S[slopes]).sum(axis=1)
         if not inside(theta) or np.any(theta[slopes] <= 1.05 * reach):
             continue
-        least = S.T @ _least_information(lik, theta, S, R) @ S
+        found, rounding = _least_information(lik, theta, S, R)
+        least = S.T @ found @ S
         if np.all(np.isfinite(least)) and (
-            np.linalg.eigvalsh(least).min() > 1e-6
+            np.linalg.eigvalsh(least).min() > 1e-6 + rounding
         ):
             return R
     return None
@@ -804,7 +902,9 @@ def _over_every_ratio(
         edge, start, width, rest = 0.0, theta, 0.02, False
         while True:
             used += 1
-            if used > _RANGES or width < 1e-5 or edge > 30.0:
+            if used > _RANGES or lik.read > _READ:
+                return None
+            if width < 1e-5 or edge > 30.0:
                 return None
             far = np.inf if rest else edge + width
             r0, r1 = (
@@ -887,6 +987,7 @@ def _rows(
     if np.any((c != 1) & (cause < 0)):
         return None
     low = np.where(c == -1, -np.inf, xl)
+    x_low, x_high = low, xr
     # (a unit running at the start of the support says nothing)
     says = (c != 1) | (low > start)
     jacobian = 0.0
@@ -896,16 +997,23 @@ def _rows(
         with np.errstate(divide="ignore"):
             low, xr = np.log(np.maximum(low, 0.0)), np.log(xr)
     high = np.where(c == 1, low, xr)
-    rows = Rows(low, high, cause, np.asarray(n, dtype=float))
+    # (from the ages, whose difference is exact where they are close)
+    width = np.where(c == 1, 0.0, x_high - x_low)
+    if log:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            width = np.where(x_low > 0, np.log1p(width / x_low), np.inf)
+    width = np.where(c == 1, 0.0, width)
+    rows = Rows(low, high, cause, np.asarray(n, dtype=float), width)
     return Rows(*(u[says] for u in rows)), np.flatnonzero(says), jacobian
 
 
 def _merged(rows: Rows, Z: npt.NDArray) -> tuple[Rows, npt.NDArray]:
     """The rows, with their covariates, those alike as one."""
-    key = np.column_stack([rows.low, rows.high, rows.cause, Z])
+    key = np.column_stack([rows.low, rows.high, rows.cause, rows.width, Z])
     key, which = np.unique(key, axis=0, return_inverse=True)
     n = np.bincount(np.ravel(which), rows.n)
-    return Rows(key[:, 0], key[:, 1], key[:, 2].astype(int), n), key[:, 3:]
+    low, high, cause, width = key[:, :4].T
+    return Rows(low, high, cause.astype(int), n, width), key[:, 4:]
 
 
 def _centred(rows: Rows) -> tuple[Rows, float]:

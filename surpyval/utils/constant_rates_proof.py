@@ -81,6 +81,7 @@ along which no row changes (Rockafellar, 1970, *Convex Analysis*, theorem
   and :math:`e_k \ge e_j` for every :math:`j` (the term is
   :math:`\log(\lambda_k / \Lambda) + \log(1 - e^{-\Lambda w})`);
 
+(a row of no time in which the unit stayed says nothing, and is left out);
 and it does not change where every :math:`e_j` is 0, which is where all of
 these hold with equality. The conditions are linear in :math:`\delta`, so a
 linear program answers it (:func:`has_maximum`).
@@ -364,15 +365,26 @@ def rising_direction(rows: Rows, design: npt.NDArray) -> "npt.NDArray | None":
 
     if np.any((rows.kind != STAYED) & (rows.way < 0)):
         return None
-    _, _, d = design.shape
+    if not np.all(np.isfinite(rows.width)):
+        return None
+    # A row that says nothing puts no condition on a direction, and does not
+    # rise: a unit seen for no time, or of which there are none
+    says = (rows.n > 0) & ((rows.kind != STAYED) | (rows.time > 0))
+    rows, design = Rows(*(v[says] for v in rows)), design[says]
+    d = design.shape[2]
+    if not len(design):
+        return np.zeros(0)
+    # (one that left at time 0 adds the log of its own intensity alone)
+    at_0 = (rows.kind == LEFT) & ~(rows.time > 0)
     fresh = (rows.kind == WINDOW) & ~(rows.time > 0)
     # Each condition as an ``a`` with ``a @ direction <= 0``, or 0; those of
     # a window from the entry are of differences, taken exactly below
-    late = np.flatnonzero((rows.way >= 0) & ~fresh)
+    late = np.flatnonzero((rows.way >= 0) & ~fresh & ~at_0)
     named = design[fresh, rows.way[fresh]]
     pairs = np.concatenate(
         [
-            _pairs(design[~fresh].reshape(-1, d)),
+            _pairs(design[~fresh & ~at_0].reshape(-1, d)),
+            _pairs(-design[at_0, rows.way[at_0]]),
             np.stack([np.zeros_like(named), named], axis=1),
             np.stack(
                 [

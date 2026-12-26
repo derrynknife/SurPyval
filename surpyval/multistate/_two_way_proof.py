@@ -321,14 +321,19 @@ def highest_seen(data: TwoWay) -> "tuple[float, float, float]":
     return float(value[i, j]), float(s[i] * pi[j]), float(s[i] * (1 - pi[j]))
 
 
-def gap_of(data: Any, rates: npt.ArrayLike) -> "float | None":
+def gap_of(data: Any, rates: npt.ArrayLike, log_lik: float) -> "float | None":
     """The most that the log-likelihood of visits of two states, each left
     for the other, can be above its value at the intensities ``rates``, one
     for each transition; ``None`` where that is not proven, or the visits are
     of another kind."""
+    from surpyval.multistate._constant_rates import agree
+
     gaps = None if len(data.cuts) else gaps_of(data)
     if gaps is None:
         return None
     by_state = np.empty(2)
     by_state[data.tm.from_index()] = np.ravel(rates)
-    return shortfall(gaps, float(by_state[0]), float(by_state[1]))
+    lam, mu = float(by_state[0]), float(by_state[1])
+    if not agree(gaps.log_likelihood(lam, mu), log_lik):
+        return None
+    return shortfall(gaps, lam, mu)

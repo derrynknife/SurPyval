@@ -172,14 +172,20 @@ def test_the_information_is_nowhere_less_in_the_box():
     lik, theta = _likelihood(x, e, c, [Weibull, Weibull], params)
     S = proof.inverse_root(lik(theta, *proof.ITSELF)[2])
     rng = np.random.default_rng(5)
+    looked = 0
     for R in (0.05, 0.3, 1.0):
-        least = proof._least_information(lik, theta, S, R)
+        least, rounding = proof._least_information(lik, theta, S, R)
+        if np.isnan(least).any():
+            continue
+        looked += 1
+        assert rounding < 1e-6
         for _ in range(25):
             u = rng.uniform(-R, R, 4)
             u[rng.integers(4)] = R * rng.choice([-1, 1])
             H = lik(theta + S @ u, *proof.ITSELF)[2]
             gap = S.T @ (H - least) @ S
             assert np.linalg.eigvalsh(gap).min() > -1e-9
+    assert looked >= 2
 
 
 def test_two_given_shapes_are_one_concave_function():
@@ -219,3 +225,29 @@ def test_what_is_left_out():
     model = ParametricCompetingRisks.fit(x[c != 2], e[c != 2], c=c[c != 2])
     assert proof.of_fit(model) is None
     assert model.maximum == "verified"
+
+
+def test_a_narrow_window_has_the_width_that_its_ages_give():
+    """Forty windows of 2e-11 of the age: the density at their middle times
+    their width, which the logs of their ends give to one digit in a
+    hundred thousand."""
+    x, e, c = _data(9, 60)
+    at = np.linspace(2.0, 9.0, 40)
+    low, high = at * (1 - 1e-11), at * (1 + 1e-11)
+    x = np.concatenate([x[c == 1], np.column_stack([low, high])])
+    ways = np.array(["a", "b"] * 20, dtype=object)
+    e, c = np.append(e[c == 1], ways), np.append(c[c == 1], np.full(40, 2))
+    dists, params = [Weibull, Weibull], [(9.0, 1.7), (15.0, 1.2)]
+    lik, theta = _likelihood(x, e, c, dists, params)
+    want = 0.0
+    for (lo, hi), way in zip(x, e):
+        H = [float(d.Hf(np.array([hi]), *p)[0]) for d, p in zip(dists, params)]
+        want -= sum(H)
+        if way is not None:
+            k = "ab".index(way)
+            rate = float(
+                dists[k].hf(np.array([0.5 * (lo + hi)]), *params[k])[0]
+            )
+            want += np.log(rate) + np.log(hi - lo)
+    # (the hazard over a window is 1e-10 of the rest)
+    assert lik(theta, *proof.ITSELF)[0] == pytest.approx(want, abs=1e-8)

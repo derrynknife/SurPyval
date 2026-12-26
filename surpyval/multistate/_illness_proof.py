@@ -389,10 +389,13 @@ def seen_in(data: Any) -> "tuple[Seen, bool, tuple] | None":
     return seen, (a, last) in moves, (a, b, last)
 
 
-def gap_of(data: Any, rates: npt.ArrayLike) -> "float | None":
+def gap_of(data: Any, rates: npt.ArrayLike, log_lik: float) -> "float | None":
     """The most that the log-likelihood of such visits can be above its
-    value at the intensities ``rates``, one for each transition; ``None``
+    value at the intensities ``rates``, one for each transition,
+    where it is ``log_lik`` by the model; ``None``
     where that is not proven, or the visits are of another kind."""
+    from surpyval.multistate._constant_rates import agree
+
     found = seen_in(data)
     if found is None:
         return None
@@ -405,4 +408,6 @@ def gap_of(data: Any, rates: npt.ArrayLike) -> "float | None":
     }
     leave = of[a, b] + of.get((a, last), 0.0)
     share = of[a, b] / leave if past and leave > 0 else 1.0
+    if not agree(log_likelihood(seen, leave, of[b, last], share), log_lik):
+        return None
     return shortfall(seen, leave, of[b, last], share, past)

@@ -209,6 +209,8 @@ def refuse_no_maximum(
     one rises (not where a refusal is not wanted: ``refusal_wanted``)."""
     if not refusal_wanted():
         return
+    if np.any((rows.kind == LEFT) & ~(rows.time > 0)):
+        return  # (the fit says of a failure at its entry what is wrong)
     if causes is None:
         if has_maximum(rows)[0] is False:
             raise NoFiniteMaximumError(_NO_TIME)
