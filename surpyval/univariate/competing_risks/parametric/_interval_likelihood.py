@@ -94,6 +94,10 @@ _MAX_PANELS = 400
 LEFT_OUT = 1e-14
 # The age above which no density is too large for a floating-point number.
 SMALL_AGE = 1e-100
+# A cause with a node below this share of its window's end has its density
+# taken as the exponential of its log: at such ages the density is a number
+# but its slope, as autograd finds a Gamma's, is not.
+SMALL_SHARE = 1e-100
 
 
 def _gl(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
@@ -238,6 +242,8 @@ class _CauseRows:
     # nodes, and the weights, one row per window, zero-padded
     U_at: list = field(default_factory=list)
     W: npt.NDArray = field(default_factory=lambda: np.zeros((0, 0)))
+    # whether the density at the nodes is found by its log (SMALL_SHARE)
+    by_log: bool = False
     # the windows whose nodes start at a small age and not at 0, every
     # window's place among them, and every cause's view of that age
     early: npt.NDArray = field(default_factory=lambda: np.zeros(0, dtype=int))
@@ -309,6 +315,9 @@ class JointData:
                 W[r, : w.size] = w
             rows.U_at = [_Above.of(U, lo) for lo in self.los]
             rows.W = W
+            rows.by_log = self.los[i] == 0 and bool(
+                np.any(U < SMALL_SHARE * rows.b[:, None])
+            )
             ages = np.array(first)
             rows.early, rows.place = early_windows(ages)
             rows.early_at = [
@@ -574,7 +583,11 @@ def window_probability(
     :math:`\\int_a^b f_i(u) \\prod_{j \\neq i} S_j(u)\\,du`."""
     dists = data.dists
     U_i = rows.U_at[i]
-    f = anp.where(U_i.mask, dists[i].df(U_i.safe, *params[i]), 0.0)
+    if rows.by_log:
+        f = anp.exp(dists[i].log_df(U_i.safe, *params[i]))
+    else:
+        f = dists[i].df(U_i.safe, *params[i])
+    f = anp.where(U_i.mask, f, 0.0)
     H_o = 0.0
     for j in range(len(dists)):
         if j != i:
