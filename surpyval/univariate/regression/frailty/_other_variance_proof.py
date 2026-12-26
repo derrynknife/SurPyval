@@ -206,6 +206,8 @@ def _nodes(
     right = (2.0 + np.sqrt(4.0 + 90.0 * curve)) / curve
     sooner = np.log1p(100.0 / np.maximum(omega * nu, 1e-300)) + 3.0
     right = np.minimum(right, sooner)
+    # (so near to 0 that this end is not shown to be far enough: no answer)
+    mode = np.where((omega * nu < 1e-300) & (nu < 0.01), np.nan, mode)
     step = np.minimum(0.33 / np.sqrt(curve), 0.12)
     count = int(np.ceil(np.max((left + right) / step))) + 1
     k = np.arange(count)

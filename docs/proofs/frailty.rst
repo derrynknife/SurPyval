@@ -900,8 +900,13 @@ at least :math:`0.48 \min(1, 1 / \sqrt K)`. On the left :math:`e^{j t} \le 1`, a
 what is cut off is at most :math:`e^{-45} / (9.5 \sqrt \nu)`. On the right the fall
 less :math:`2 t` is convex, 0 at :math:`t = 0` and at least 45 at :math:`T`: past
 :math:`T` it grows by at least :math:`45 / T` for each unit, and what is cut off is
-at most :math:`e^{-45} T / 45`. (The second of the right ends is long enough for
-:math:`\omega \ge 10^{-300}`; a smaller one has the first.) The factor grows
+at most :math:`e^{-45} T / 45`. (The second of the right ends is long
+enough for :math:`\omega \ge 10^{-300}`, or for :math:`\nu \ge 0.01`; elsewhere the
+code gives no number, and nothing is proven.) The rule
+is a sum: past an end, where what is summed falls, it is at most the integral
+there and one step :math:`h \le 0.12` times the value at the end, at most
+:math:`e^{-45}`. Both ends together add at most :math:`0.5 \, e^{-45} \max(1, \sqrt
+K)` of the integral to the bound above. The factor grows
 without end as :math:`\nu \to 0`, where Theorem 10 (a) takes over from the rule.
 
 **The Cox fit with a gamma frailty.** It has as many parameters as failure times,

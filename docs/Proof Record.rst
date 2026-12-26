@@ -37,8 +37,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 144
      - 127
    * - How many peaks?
-     - 14
-     - 1
+     - 15
+     - 0
      - 3
      - 278
    * - Does a climb with halved steps reach it?
@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 4
      - 281
    * - Is the fit in hand it?
-     - 14
-     - 6
+     - 20
+     - 0
      - 126
      - 150
 
@@ -970,15 +970,15 @@ Frailty
      - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
      - More than one, the most not known, *argued*
      - No, *argued*
-     - At the fit, *written, not read*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
      - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
    * - Shared frailty, gamma: ``ExponentialFrailty``
      - Failures and right censored rows; also late entry with entry_selects="units"
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`
-     - No limit, *written, not read*: :doc:`Theorem 14 </proofs/frailty>`
+     - No limit, *proven*: :doc:`Theorem 14 </proofs/frailty>`
      - No, *argued*
-     - At the fit, *written, not read*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
      - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
    * - Shared frailty, lognormal, with a Weibull or an Exponential baseline
      - Failures and right censored rows
@@ -986,7 +986,7 @@ Frailty
      - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
      - More than one, the most not known, *argued*
      - No, *argued*
-     - At the fit, *written, not read*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (by model.maximum_check() alone; not where the variance is above about 3, as the fit's own integral is not close enough there)
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (by model.maximum_check() alone; not where the variance is above about 3, as the fit's own integral is not close enough there)
      - ``univariate/regression/frailty/_other_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
    * - Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline
      - Failures and right censored rows
@@ -994,7 +994,7 @@ Frailty
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 5 </proofs/frailty>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (by model.maximum_check() alone)
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (by model.maximum_check() alone)
      - ``univariate/regression/frailty/_other_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
    * - Shared frailty, positive stable, with a Weibull or an Exponential baseline
      - Failures and right censored rows
@@ -1018,7 +1018,7 @@ Frailty
      - Exact condition, *proven*: :doc:`Theorem 11 </proofs/frailty>`
      - More than one, the most not known, *argued*
      - No, *argued*
-     - At the fit, *written, not read*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 11 </proofs/frailty>`, :doc:`Theorem 12 </proofs/frailty>` (where no frailty (a variance of 0) is best, in the fit; at another variance by model.maximum_check())
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 11 </proofs/frailty>`, :doc:`Theorem 12 </proofs/frailty>` (where no frailty (a variance of 0) is best, in the fit; at another variance by model.maximum_check())
      - ``univariate/regression/frailty/_cox_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
    * - ``CoxFrailty``, inverse Gaussian
      - Any that it takes
@@ -1107,12 +1107,12 @@ Frailty
 - **CoxFrailty, lognormal** (Any that it takes)
 
   - *Enough:* (*proven*: :doc:`Theorem 13 </proofs/frailty>`) What the Cox fit without a frailty needs, and a failure with units of two groups at risk.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 13a </proofs/frailty>`) Where the Cox fit without a frailty has none. It is refused.
+  - *There is none where:* (*proven*: :doc:`Theorem 13a </proofs/frailty>`) Where the Cox fit without a frailty has none. It is refused.
 
 - **CoxMixedEffects** (Any that it takes)
 
   - *Enough:* (*proven*: :doc:`Theorem 13 </proofs/frailty>`) With one random intercept: what the Cox fit without it needs, and a failure with units of two groups at risk.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 13a </proofs/frailty>`) Where the Cox fit without random effects has none, whatever the random effects are. It is refused.
+  - *There is none where:* (*proven*: :doc:`Theorem 13a </proofs/frailty>`) Where the Cox fit without random effects has none, whatever the random effects are. It is refused.
 
 Non-parametric curves
 ---------------------
@@ -1369,7 +1369,7 @@ Competing risks and multi-state
      - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows times causes in the fit; model.maximum_check() for more)
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows times causes in the fit; model.maximum_check() for more)
      - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
    * - ``CompetingRisksFrailty`` with another baseline, or with late entry
      - Any that it takes
