@@ -572,13 +572,13 @@ class InferenceMixin:
         near = plain < h * np.maximum(np.abs(p_hat), 1e-2)
         return np.where(near, np.minimum(step, plain), step)
 
-    @says_its_state
     def _on_an_end(self) -> set:
         """The estimated parameters at an end of their range, which have no
         standard error and are taken as known by the others' (none, but for a
         model that says so)."""
         return set()
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         Standard errors of the fitted parameters (square roots of the diagonal
