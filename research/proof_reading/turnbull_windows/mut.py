@@ -19,6 +19,11 @@ M = [
  ("14 second order: _most half as high", W, "high += (self.K + m + 64.0) * _EPS * size\n            before", "high *= 0.5\n            before"),
 ]
 env = dict(os.environ, PYTHONPATH=str(R), OMP_NUM_THREADS="1")
+M.append(("1b window that can be empty: 1.5 x its best",W,"float(self.alone[go].sum())","1.5 * float(self.alone[go].sum())"))
+M.append(("15 second set of s: bound without the slopes",W,"float(v @ ends) + g.max()","float(v @ ends) + np.median(g)"))
+M.append(("16 _alone after few steps: slope left out",W,"max(float(slope.max()) - units, 0)","0.0"))
+M.append(("17 left out: work never counted",W,"self.work += int(A.nnz) + 2000","pass"))
+M.append(("18 short said always",P,"bool(np.array_equal(near, q))","True"))
 for name, f, a, b in M:
     src = f.read_text()
     if src.count(a) != 1: print(name, "NOT APPLIED", src.count(a), flush=True); continue

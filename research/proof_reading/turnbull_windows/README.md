@@ -12,3 +12,5 @@ truncated on both sides. They want `PYTHONPATH` set to the checkout to look at.
   `CHECKOUT_TO_BREAK`) and run the tests, and the probes.
 - `edge.py`, `rest.py`, `msg.py`: restored models, weights, messages.
 - `t.py`: time, with the pieces, rows and boxes.
+- Second look: `many.py` (a window for each unit), `why.py` (where a search
+  ended), `peak.py` (is it another peak?), `part.py`, `sum2.py` (the answers).
