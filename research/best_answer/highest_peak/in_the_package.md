@@ -62,3 +62,49 @@ With a rising hazard it is a Gumbel with windows from 0. With a falling one it h
 chart of its own (`windowed_gompertz.py`). It has a limit that the Gumbel has not:
 units running in windows without an end nearly never fail, the others all in windows
 that end.
+
+## Gamma, Beta and InverseGaussian
+
+`windowed_natural.py`. In `y = log x` (the logit for the Beta) the log density is `u P(y)
+- v N(y) + w(y)`, linear in two parameters that may both be 0 or more. The log mass of a
+stretch is then convex in `(u, v)`, so a share is a difference of two convex functions:
+under the plane through the corners of a triangle less a tangent plane. The limits `u =
+0` and `v = 0` are ordinary sides of the region. On samples of all three kinds
+(`samples.py`, from 1 on, looked at while it was written):
+
+| | Gamma | Beta | InverseGaussian |
+|---|---|---|---|
+| fits above every limit | 103 | 52 | 55 |
+| proven | 102 | 51 | 55 |
+| seconds, median and 90% | 0.14, 0.46 | 0.19, 0.85 | 0.10, 0.19 |
+
+The Gamma not proven needs more than 30,000 triangles: a unit still running from the
+start has a chance that goes to 1 as `v^u`, and `u` is 0.3 there. The Beta was a fault,
+put right since.
+
+## BirnbaumSaunders: what is missing
+
+`z = u sqrt(x) - v / sqrt(x)`, `u = 1 / (alpha sqrt(beta))`, `v = sqrt(beta) / alpha`. The
+log mass of a stretch and the log density are concave in `(u, v)`, so triangles work as
+for the location-scale laws, up to the edges `u = 0` and `v = 0`. Two parts are not
+written:
+
+- the corner `u = v = 0` (`alpha` without end with `beta` held). The mass of a stretch
+  with two ends goes to 0 there, and its log is not bounded below by a plane. The share
+  only depends on `v / u` there, to second order, so it needs cells of that ratio;
+- large `u` or `v`. The likelihood ratios are monotone in `v` and in `u` only where `u v
+  >= 1` (`alpha <= 1`), so the argument for steep members holds there, and `u` large with
+  `u v < 1` needs one of its own.
+
+Its limits are all proper laws or level, so no rows alone show that a maximum exists.
+
+## A limited share and windows: what is missing
+
+- Where every window has an end, `p` cancels in every row. The likelihood is the same at
+  every `p`, and the fit leaves it where the search began (0.6).
+- Otherwise there are three parameters. A row without a window's end has `log(1 - p +
+  p S)`, and with late entry the difference of two such, which is neither concave nor
+  convex in `p`, so the plane at every `p` of `share_proof.py` is lost. Boxes in three
+  parameters with the second-order ceiling of `windowed_proof.py` would do near the ages.
+  The limits need charts: `_share_law.py` has the one of units that all entered late, and
+  no list of all of them is proven.
