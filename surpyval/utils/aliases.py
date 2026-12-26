@@ -59,10 +59,11 @@ def canonical_name(dist: Any) -> Any:
 
 
 def is_own(dist: Any) -> bool:
-    """Whether ``dist`` is one of SurPyval's own distributions, which are
-    what its theorems are about. A user's subclass, or custom distribution,
-    can have any name, and any density under it. (Of a distribution made of
-    another, a ``Discretize`` or a ``PromotionTime``, both have to be.)
+    """Whether ``dist`` is one of SurPyval's own distributions, or processes
+    of events, which are what its theorems are about. A user's subclass, or
+    custom distribution, can have any name, and any density under it. (Of a
+    distribution made of another, a ``Discretize`` or a ``PromotionTime``,
+    both have to be.)
 
     Examples
     --------
