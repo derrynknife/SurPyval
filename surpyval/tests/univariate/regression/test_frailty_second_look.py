@@ -48,7 +48,7 @@ def test_the_higher_peak_is_found(fit):
 
 @pytest.mark.parametrize("fit", [weibull, causes])
 def test_where_it_takes_too_long_the_check_finds_it(monkeypatch, fit):
-    monkeypatch.setattr(ff, "MOST_ROWS_IN_A_FIT", 5)
+    monkeypatch.setattr(ff, "MOST_ROWS_TO_LOOK_AGAIN", 5)
     model, said = told(fit)
     assert model.theta == 0 and ff.NOT_LOOKED in said
     check = model.maximum_check()
@@ -71,7 +71,23 @@ def test_what_the_note_on_a_variance_of_0_says_was_tried():
 
 
 def test_from_where_it_looks():
-    assert ff.looks_again("gamma", 400, 2) == 2
+    assert ff.looks_again("gamma", 5000, 2) == 2
     assert ff.looks_again("positive_stable", 10, 2) == pytest.approx(2 / 3)
-    assert ff.looks_again("gamma", 401, 2) is None
+    assert ff.looks_again("gamma", 5001, 2) is None
     assert ff.looks_again("gamma", 10, 1) is None
+
+
+def test_a_fit_at_0_is_not_left_for_a_search_that_ran_off(monkeypatch):
+    """With every group late a search can end higher far out."""
+    x = [3.246, 1.661, 8.41, 4.747, 2.499, 8.774]
+    x += [6.721, 12.163, 1.188, 1.152, 2.39, 7.933]
+    fitter = ff.FrailtyFitter.create(sp.Weibull, "inverse_gaussian")
+    model, _ = told(
+        lambda: fitter.fit(x, groups=np.repeat(np.arange(6), 2), tl=1.0)
+    )
+    assert model.theta == 0 and model.maximum == "local maximum"
+    assert fitter._higher_peak(model) is None
+    # it did end higher, and was turned down for that
+    monkeypatch.setattr(ff._Search, "ran_off", lambda self, u: None)
+    theta, _, by = fitter._higher_peak(model)
+    assert theta > 1 and by > 1e-6

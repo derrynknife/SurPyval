@@ -110,7 +110,6 @@ from ._entry_interval import (
 from ._late_groups import Climbed, at_an_end, settled, with_raised_hazard
 from ._ordinary_peak import ordinary_peak, variances, warn_ordinary
 from ._variance_proof import (
-    MOST_ROWS_IN_A_FIT,
     NOT_COMPARED,
     OTHER_BASELINE,
     OTHER_KIND,
@@ -387,12 +386,17 @@ def warn_large_variance(
     )
 
 
+#: How many rows a fit may have for a second search within it: at most a
+#: second or so more
+MOST_ROWS_TO_LOOK_AGAIN = 5000
+
+
 def looks_again(family: str, n_rows: int, n_groups: int) -> "float | None":
     """The variance from which a fit that ended at 0 is searched once more,
     as the likelihood can have a higher peak away from it (#2372); ``None``
     where that would take too long for a fit (``maximum_check()`` does it
     then)."""
-    if n_groups < 2 or n_rows > MOST_ROWS_IN_A_FIT:
+    if n_groups < 2 or n_rows > MOST_ROWS_TO_LOOK_AGAIN:
         return None
     return second_start(family)
 
@@ -407,8 +411,8 @@ def second_start(family: str) -> float:
 #: what was tried at other variances, or that nothing was
 LOOKED = " A second search, from a large variance, found no higher peak."
 NOT_LOOKED = (
-    " That is of variances near 0: model.maximum_check() looks for a higher "
-    "peak at a large one."
+    " Only variances near 0 were searched: model.maximum_check() looks for a "
+    "higher peak at a large one."
 )
 
 
@@ -1022,9 +1026,17 @@ class _Search:
             other[0].maximum not in PASSED_CHECKS
             or not res.fun < neg_ll - 1e-6
             or at_an_end(self.plain, res.x, self.positive())
+            or self.ran_off(res.x) is not None
         ):
             return None
         return other
+
+    def ran_off(self, u: npt.NDArray) -> "npt.NDArray | None":
+        """``FrailtyFitter._ran_off`` of a search that ended at ``u``."""
+        nat = self.to_nat(u, self.n_beta)
+        return self.fitter._ran_off(
+            self.traced, u, nat, self.data, self.n_beta
+        )
 
     def positive(self) -> "list[int]":
         """Where the baseline's positive parameters are, which are logs."""
@@ -1054,13 +1066,7 @@ class _Search:
             u = verdict.res.x
             off = None
             if not verdict.no_maximum:
-                off = self.fitter._ran_off(
-                    self.traced,
-                    u,
-                    self.to_nat(u, self.n_beta),
-                    self.data,
-                    self.n_beta,
-                )
+                off = self.ran_off(u)
             return Climbed(
                 found,
                 verdict.maximum,
