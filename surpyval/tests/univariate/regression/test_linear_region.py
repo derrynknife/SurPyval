@@ -8,6 +8,7 @@ the quantile held and the rest fitted from many starts, and by closed forms.
 """
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,11 +17,12 @@ from scipy.stats import chi2, norm
 
 import surpyval as sp
 from surpyval.univariate.regression import _likelihood_ratio as lr
+from surpyval.univariate.regression import _linear_region
 from surpyval.univariate.regression._linear_region import (
     End,
     LinearLikelihood,
     LinearRegion,
-    Rate,
+    _crossings,
     _Slope,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -69,6 +71,28 @@ def _drawn(seed):
         data["tr"] = np.where(data["c"] == 1, np.inf, data["tr"])
     z = Z[0] if r.uniform() < 0.6 else np.round(Z.mean(0), 3)
     return data, z, float(r.choice([0.1, 0.5]))
+
+
+def _many_covariates(seed):
+    """A random sample with three to five covariates and each life in a
+    window of its own, covariates and a time to ask at."""
+    r = np.random.default_rng(seed)
+    r.integers(20)
+    k, n = int(r.integers(3, 6)), int(r.integers(20, 61))
+    Z, b = np.round(r.normal(size=(n, k)), 3), r.normal(0, 0.35, k)
+    x = np.round(10 * r.weibull(1.8, n) * np.exp(-Z @ b) + 0.05, 4)
+    window = r.integers(3)
+    tl = np.round(x * r.uniform(0.3, 0.95, n), 3)
+    tr = np.round(x * r.uniform(1.03, 2.2, n), 3)
+    data = {"x": x, "Z": Z, "tl": tl, "tr": tr}
+    if window == 1:
+        data["c"] = (r.uniform(size=n) < 0.25).astype(int)
+        data["tr"] = np.where(data["c"] == 1, np.inf, tr)
+    elif window == 2:
+        data["tr"] = np.full(n, np.inf)
+    z = Z[int(r.integers(n))] if r.uniform() < 0.5 else np.round(Z.mean(0), 3)
+    t = np.quantile(x, r.choice([0.2, 0.5, 0.8])) * r.choice([1, 1, 2.5])
+    return data, z, float(np.round(t, 3))
 
 
 _LOGNORMAL = {
@@ -484,7 +508,7 @@ def test_the_likelihood_keeps_its_digits_far_out(name, slope, W0, g):
         np.array([2.0 if its_own.base.logged else 6.0]),
         np.array([level]),
         np.array([slope], dtype=float),
-        np.array([[g]], dtype=float),
+        g * its_own.unit[None, :],
         np.zeros(1),
     )[0]
     assert found == pytest.approx(right, rel=1e-6)
@@ -521,7 +545,7 @@ def test_a_slope_without_end_is_a_threshold(name, slope):
         np.array([2.0 if its_own.base.logged else 6.0]),
         np.array([level]),
         np.array([slope]),
-        np.array([[g]]),
+        g * its_own.unit[None, :],
         np.zeros(1),
     )[0]
     assert found == pytest.approx(right, rel=1e-9)
@@ -665,10 +689,13 @@ def test_a_side_that_is_shown_is_kept_where_the_other_is_not(monkeypatch):
 
 
 def _survival(fitter, data, z, t, alpha, bound, on="sf"):
-    """The bound on the survival at ``t``, where any warning is an error."""
+    """The bound on the survival at ``t``, where any warning is an error but
+    that the likelihood is higher elsewhere (of several covariates)."""
     model = fitter.fit(**data)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        if np.shape(z)[0] > 2:
+            warnings.filterwarnings("ignore", "A local maximum: ")
         out = model.cb(
             t, z[None], on=on, alpha_ci=alpha, bound=bound, method="lr"
         )
@@ -748,65 +775,469 @@ def test_a_cumulative_hazard_has_no_end_where_the_survival_is_0():
     assert H[0] == pytest.approx(-np.log(high), rel=1e-12)
 
 
+def _held_rate(model, on, t, z):
+    """The rate of ``model`` at ``t`` and ``z`` as its region holds it."""
+    search = lr.lr_search(model, reported=False)
+    region = LinearRegion.of(search)
+    time = float(region.f.time(np.array([t]))[0])
+    return region.rate(on, time, z - (search.center or 0.0))
+
+
 @pytest.mark.parametrize("on", ["hf", "df"])
 @pytest.mark.parametrize("name", " ".join(_SERVED).split())
 def test_a_rate_is_the_models(name, on):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = getattr(sp, name).fit(**_every_kind_of_row())
+        z, t = np.array([0.4, 0.3]), 6.5
+        its_own = np.log(np.ravel(getattr(model, on)(t, z[None])))
         search = lr.lr_search(model, reported=False)
     region = LinearRegion.of(search)
-    z, t = np.array([0.4, 0.3]), 6.5
-    its_own = np.log(np.ravel(getattr(model, on)(t, z[None])))
-    time = float(region.f.time(np.array([t]))[0])
-    z = z - (0.0 if search.center is None else search.center)
-    rate = Rate(region, on, time, z)
-    at = np.r_[region.level(time, z, "sf").hat, region.lam, region.g]
-    assert rate.at(at[None]) == pytest.approx(its_own, rel=1e-9, abs=1e-9)
-    assert rate.deviance(at[None]) == pytest.approx(0, abs=1e-9)
+    if search.center is not None:
+        z = z - search.center
+    rate = region.rate(on, float(region.f.time(np.array([t]))[0]), z)
+    assert rate.hat == pytest.approx(its_own, rel=1e-9, abs=1e-9)
+    assert rate.deviance(rate.hat, rate.x_hat[None]) == pytest.approx(
+        0, abs=1e-9
+    )
 
 
-def test_a_hazard_rate_that_a_point_of_the_region_lies_past_says_so():
-    # The upper end is 0.2151, far out along the coefficient, and the search
-    # stops at 0.1800: it said nothing
-    data, z, _ = _drawn([2043, 79, 82])
-    model = sp.WeibullPO.fit(**data)
-    with pytest.warns(RuntimeWarning, match="found a point further out"):
-        found = model.cb(10.82, z[None], on="hf", alpha_ci=0.01, method="lr")
-    past = np.array([54.7483, 2.21467, 100.0])
-    search = lr.lr_search(model, reported=False)
-    assert 2 * (search._lr_raw_neg_ll(past) - model.neg_ll()) < 6.61
-    assert sp.WeibullPO.hf(10.82, z[None], *past) > 0.2 > np.ravel(found)[1]
+_HELD_RATES = [
+    (sp.WeibullPH, {}),
+    (sp.WeibullAFT, {}),
+    # (which moves the levels of an accelerated life with the shape)
+    (sp.WeibullAFT, {"coef_0": 0.3}),
+    (sp.LogisticPH, {}),
+    (sp.LogNormalPO, {}),
+    (sp.ExponentialPH, {}),
+    (sp.ExponentialPO, {}),
+    (sp.LogisticPO, {"sigma": 2.0}),
+    (sp.LogNormalPH, {"sigma": 0.8}),
+    (sp.LogNormalPO, {"sigma": 0.8}),
+]
+
+
+@pytest.mark.parametrize("fitter, fixed", _HELD_RATES)
+@pytest.mark.parametrize("on", ["hf", "df"])
+def test_a_rate_is_held_at_a_value(fitter, fixed, on):
+    # In each of its coordinates, those of a threshold included
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(**_narrow_windows(11002), fixed=fixed)
+        region = LinearRegion.of(lr.lr_search(model, reported=False))
+    time = float(region.f.time(np.array([4.0]))[0])
+    rate = region.rate(on, time, np.array([0.7]))
+    rng = np.random.default_rng(5)
+    found = 0
+    for held in rate.charts:
+        for v in rate.hat + np.array([-6.0, -0.5, -0.01]):
+            x = rate.x_hat + rng.normal(size=(20, len(rate.x_hat)))
+            s0, L0, lam, g = held.place(v, x)
+            # (the level at the time asked for, from where it is placed)
+            z = np.array([0.7])
+            scale = region.f.scale
+            W = scale.back(L0 - g @ z) + np.exp(lam) * (time - s0)
+            L = scale.of(W) + g @ z
+            some = np.isfinite(L)
+            value = rate.value(L[some], lam[some], (g @ z)[some])
+            assert value == pytest.approx(v, rel=1e-8)
+            found += np.sum(some)
+            if not region.sloped:
+                assert lam[some] == pytest.approx(region.lam, rel=1e-12)
+            if "coef_0" in fixed:
+                its_own = g[some, 0] * np.exp(-lam[some])
+                assert its_own == pytest.approx(region.beta[0], rel=1e-9)
+    assert found >= 40
+
+
+def test_every_place_at_which_a_function_crosses_0():
+    # (x e^-x is highest at 1, where the two places meet)
+    v = np.array([1e-9, 0.01, 0.3, 0.3678, np.exp(-1) - 1e-9, 0.4])
+    grid = np.tile(np.sinh(np.linspace(-6, 6, 40)), (len(v), 1))
+    found = _crossings(lambda x, i: x * np.exp(-x) - v[i], grid, 2)
+    for low, both in zip(v[:5], found):
+        ends = [
+            brentq(lambda x: x * np.exp(-x) - low, *side, xtol=1e-15)
+            for side in ((1, 60), (0, 1))
+        ]
+        assert both == pytest.approx(ends, rel=1e-9)
+    assert np.all(np.isnan(found[5]))
 
 
 @pytest.mark.parametrize(
-    "fitter, fixed",
+    "fitter, seed, on, t, alpha, bound, right",
     [
-        (sp.WeibullAFT, {}),
-        # (which moves the levels of an accelerated life with the shape)
-        (sp.WeibullAFT, {"coef_0": 0.3}),
-        (sp.LogisticPO, {"sigma": 2.0}),
-        (sp.ExponentialPH, {}),
+        # Each was short at an end, at 0.0606, 0.0136, 0.1800 and 8e-188, or
+        # infinite with no warning
+        (
+            sp.LogisticPO,
+            61,
+            "hf",
+            12.36,
+            0.05,
+            "two-sided",
+            [0.0508309, 0.443746],
+        ),
+        (sp.WeibullPO, 99, "df", 12.86, 0.05, "lower", 0.0),
+        (sp.WeibullPO, 82, "hf", 10.82, 0.01, "two-sided", [0.0, 0.2150727]),
+        (sp.LogNormalPH, 45, "hf", 6.86, 0.2, "two-sided", [0.0, 0.0948378]),
+        (sp.ExponentialPH, 8, "df", 3.6, 0.05, "upper", 0.0381496),
     ],
 )
-@pytest.mark.parametrize("on", ["hf", "df"])
-def test_a_rate_is_taken_to_a_value(fitter, fixed, on):
-    data = _narrow_windows(11002)
+def test_a_rate_reaches_the_other_valley(
+    fitter, seed, on, t, alpha, bound, right
+):
+    data, z, _ = _drawn([2043, 79, seed])
+    found = _survival(fitter, data, z, t, alpha, bound, on)
+    assert found == pytest.approx(right, rel=1e-5)
+
+
+def test_an_end_is_looked_past_from_every_row():
+    # Far out there is a valley for each row that is held at a level. The
+    # lowest is of a row that a look does not start from, and it goes on past
+    # the end of the one near the estimate: the bound was 0.1224, with no
+    # warning. A grid over both coordinates puts the end at 0.130798.
+    data, z, _ = _drawn([2043, 81, 5])
+    found = _survival(sp.LogisticPO, data, z, 7.32, 0.05, "upper", "hf")
+    assert found == pytest.approx(0.130798, rel=1e-5)
+
+
+def test_a_long_level_valley_is_followed_to_its_end():
+    # As the slope goes to 0 the coefficient grows as the square of what it
+    # falls by, and the deviance goes on falling by a little: the bound was
+    # 0.685069, with no warning. At 0.685867 the deviance is 0.70832630 (of
+    # 0.70832630) in 400 digits.
+    x = [2.4612, 7.8071, 0.5274, 1.0714, 8.2435, 3.4211, 1.365]
+    data = {
+        "x": [*x, 0.594, 29.7688, 1.8176, 6.9694, 8.3957, 1.2798],
+        "Z": np.c_[[0.0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0]],
+        "tl": [1.145, 4.445, 0.376, 0.75, 6.309, 2.137, 0.539]
+        + [0.48, 27.192, 1.707, 6.264, 4.106, 1.07],
+        "tr": [3.028, 10.639, 1.046, 1.25, 8.92, 6.098, 2.202]
+        + [1.08, 57.255, 2.138, 13.678, 11.032, 1.427],
+    }
+    z = np.zeros(1)
+    found = _survival(sp.NormalPO, data, z, 1.331, 0.2, "upper", "hf")
+    assert found == pytest.approx(0.685868, rel=2e-6)
+
+
+def test_a_plateau_does_not_crowd_out_an_ordinary_valley():
+    # Its starts, at 5.27, were lower than those of the valley at 2.0887
+    x = [6.1748, 10.7345, 10.1955, 4.9402, 5.5226, 10.0043, 12.9351, 13.4521]
+    z = [0.241, 0.314, 1.198, 1.076, 0.252, -1.378, -1.721, 0.362, 0.022]
+    tl = [4.113, 6.379, 5.493, 2.554, 3.159, 6.488, 4.828, 12.918, 11.007]
+    tr = [10.398, 35.395, 40.199, 11.168, 14.884, 22.851, 22.996, 35.699]
+    model = sp.LogNormalAFT.fit(
+        x=[*x, 12.3165, 3.4819, 32.8037, 16.3325, 11.7785, 4.8495, 6.4636]
+        + [7.9476, 12.6544, 12.4726, 11.1681, 7.3621, 5.7875, 16.7417],
+        Z=np.c_[
+            [*z, 2.808, -2.535, -0.297, -0.418, -0.35, 0.062, 0.253]
+            + [0.264, 0.096, -0.639, -0.623, 0.367, -1.667]
+        ],
+        tl=[*tl, 1.504, 12.334, 7.103, 6.746, 2.849, 4.967, 6.854]
+        + [7.516, 3.961, 5.185, 3.633, 3.187, 13.892],
+        tr=[*tr, np.inf, 5.231, np.inf, 39.461, 23.863, 5.429, 18.382]
+        + [20.051, 37.34, np.inf, 44.175, np.inf, np.inf, 37.541],
+        c=[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0],
+    )
+    search = lr.lr_search(model, reported=False)
+    region = LinearRegion.of(search)
+    held = region.rate("hf", np.log(3.286), np.array([0.314]) - search.center)
+    with np.errstate(all="ignore"):
+        found = region.look(held, held.hat - 2.4032, (), True)
+    assert found[0].d == pytest.approx(2.08874, abs=1e-5)
+
+
+# With several covariates a valley is held by as many rows, and there are
+# dozens of them: the bounds stopped at 0.584946, 0.980113 and 0.430605, with
+# no warning. Within 1e-6 of the ends here the deviance is 1.6423740,
+# 1.6423736 (of 1.6423744) and 6.6348920 (of 6.6348966) in 400 digits.
+@pytest.mark.parametrize(
+    "fitter, i, on, alpha, bound, right",
+    [
+        (sp.LogisticPO, 8, "sf", 0.2, "two-sided", [0.268314, 0.990141]),
+        (sp.LogNormalPO, 33, "hf", 0.01, "two-sided", [0, 0.824276]),
+    ],
+)
+def test_a_valley_that_several_rows_hold(fitter, i, on, alpha, bound, right):
+    data, z, t = _many_covariates([2043, 86, i, 5])
+    found = _survival(fitter, data, z, t, alpha, bound, on)
+    assert np.ravel(found) == pytest.approx(right, rel=5e-6)
+
+
+_TWO_PEAKS = {
+    "x": [
+        3.2761,
+        0.8647,
+        9.0901,
+        2.3682,
+        27.3298,
+        5.2309,
+        5.9402,
+        6.949,
+        12.1022,
+        3.5566,
+        13.755,
+        23.1095,
+        20.688,
+        12.797,
+        23.2529,
+        13.9603,
+        6.2423,
+        3.7382,
+        12.8655,
+        17.7398,
+        13.8042,
+        25.2628,
+        22.4564,
+        13.066,
+        33.8807,
+    ],
+    "Z": np.array(
+        [
+            [-0.677, -1.117, -0.875, -0.115, -0.022],
+            [3.616, -1.298, -0.713, -0.691, -0.628],
+            [1.02, 1.238, 1.049, -1.396, -1.175],
+            [0.905, -1.2, -1.499, 0.185, 0.719],
+            [-1.119, 1.462, 0.267, -0.222, -0.635],
+            [-0.915, -1.075, -0.007, 0.329, 1.572],
+            [-0.494, -0.965, 0.155, -1.031, 0.012],
+            [0.89, 0.183, 0.447, -0.928, -0.025],
+            [0.285, 0.333, 0.071, 0.423, -1.787],
+            [1.361, -2.114, 0.537, 0.098, 1.115],
+            [-0.943, -0.012, 0.7, -0.62, 1.569],
+            [0.266, 1.619, -0.626, -0.784, 0.074],
+            [-2.974, 0.316, 0.127, -2.117, -0.305],
+            [0.736, 0.756, -0.746, -0.851, 1.465],
+            [0.507, 1.719, -0.235, -0.17, 0.611],
+            [-0.432, 0.193, -0.12, -0.297, 0.211],
+            [0.077, -1.19, 1.569, 0.689, 0.183],
+            [1.599, -0.592, -1.762, -2.398, -0.129],
+            [0.549, 0.857, -0.421, 0.505, -0.928],
+            [-0.893, 0.356, 1.458, -1.495, -2.339],
+            [-0.266, 0.513, -0.081, 0.412, -1.157],
+            [-0.884, 0.911, 0.429, -0.409, -0.299],
+            [-0.934, 0.992, -0.41, 0.146, -0.456],
+            [-3.197, 0.787, -0.965, -0.191, 2.607],
+            [-1.682, 1.533, 0.731, -0.745, -1.013],
+        ]
+    ),
+    "tl": [
+        2.634,
+        0.82,
+        6.055,
+        1.516,
+        20.821,
+        3.984,
+        3.946,
+        6.286,
+        8.091,
+        2.989,
+        9.144,
+        20.165,
+        12.497,
+        10.246,
+        18.651,
+        8.623,
+        5.274,
+        2.58,
+        9.699,
+        12.836,
+        10.796,
+        23.873,
+        21.034,
+        9.726,
+        24.048,
+    ],
+    "tr": np.array(
+        [
+            3.697,
+            np.inf,
+            11.657,
+            np.inf,
+            33.699,
+            5.404,
+            6.136,
+            8.143,
+            14.61,
+            4.423,
+            17.54,
+            np.inf,
+            22.187,
+            np.inf,
+            28.317,
+            15.337,
+            7.294,
+            4.656,
+            14.242,
+            19.068,
+            17.261,
+            np.inf,
+            27.319,
+            np.inf,
+            35.222,
+        ]
+    ),
+}
+
+
+def test_a_higher_peak_is_told_of():
+    # The fit is of a lower peak of a rough likelihood: the valley followed is
+    # lost at every other step, and the bound was 1.066e-05 with no warning. In
+    # the region at 1.0 the deviance is 1.5918686 (of 1.6423744), in 60 digits.
+    late = np.isinf(_TWO_PEAKS["tr"])
+    model = sp.GumbelPO.fit(**_TWO_PEAKS, c=late.astype(int))
+    z = _TWO_PEAKS["Z"][11:12]
+    with pytest.warns(RuntimeWarning) as told:
+        found = model.cb(
+            6.036, z, on="ff", alpha_ci=0.1, bound="upper", method="lr"
+        )
+    told = [str(w.message) for w in told]
+    assert any(t.startswith("A local maximum: ") for t in told)
+    # (where it is not followed to its end, that is said as well)
+    whole = np.ravel(found)[0] > 1 - 1e-6
+    assert whole or any("not confirmed" in t for t in told)
+
+
+def test_the_start_that_is_told_of_fits_better():
+    # (of a model that is searched about the covariates' means)
+    data, z, t = _many_covariates([2043, 86, 8, 5])
+    model = sp.LogisticPO.fit(**data)
+    with pytest.warns(RuntimeWarning, match="A local maximum: ") as told:
+        model.cb(t, z[None], alpha_ci=0.2, bound="upper", method="lr")
+    init = str(told[0].message).split("init=[")[1].split("]")[0]
+    again = sp.LogisticPO.fit(**data, init=[float(v) for v in init.split(",")])
+    assert again.neg_ll() < model.neg_ll() - 0.05
+
+
+def test_a_bound_is_the_same_in_any_units():
+    # The first covariate in 1/10,000 of its unit, the third in thousands: a
+    # look that did not allow for that ended at 0.742450, with no warning
+    data, z, t = _many_covariates([2043, 86, 33, 5])
+    units = np.array([1e4, 1, 1e-3, 1])
+    data["Z"] = data["Z"] * units
+    found = _survival(
+        sp.LogNormalPO, data, z * units, t, 0.01, "two-sided", "hf"
+    )
+    assert found == pytest.approx([0, 0.824276], rel=5e-6)
+
+
+def test_the_starts_are_not_all_on_one_plateau():
+    # (a deviance for each point: most of them on a plateau at 0)
+    d = np.r_[np.zeros(900), 5.0 + np.arange(100), np.inf, np.nan]
+    d = np.random.default_rng(1).permutation(d)
+    held = SimpleNamespace(deviance=lambda v, x: d[x.astype(int)[:, 0]].copy())
+    points = np.arange(len(d), dtype=float)[:, None]
+    some = d[LinearRegion._some(None, held, 0.0, points, 40).astype(int)[:, 0]]
+    assert len(some) == len(np.unique(some)) == 40
+    assert np.all(np.isfinite(some)) and np.sum(some == 0) == 1
+    assert np.max(some) > 80
+    every = LinearRegion._some(None, held, 0.0, points, 500)
+    assert len(every) == 101
+
+
+@pytest.mark.parametrize("deviance", [1e234, np.inf])
+def test_a_curvature_past_all_bounds_is_not_known(deviance, monkeypatch):
+    # The eigenvalues of a matrix with such entries can be ones that are not
+    # found: a bound of a fit with five covariates raised a ``LinAlgError``
+    eigh = np.linalg.eigh
+
+    def guarded(C):
+        assert np.all(np.abs(C) < 1e100)
+        return eigh(C)
+
+    def f(x):
+        wall = np.where(np.abs(x[:, 2]) > 0.002, deviance, 0.0)
+        return np.sum((x - 0.001) ** 2, axis=1) + wall
+
+    monkeypatch.setattr(np.linalg, "eigh", guarded)
+    x = np.array([[1.0, 1.0, 0.0, 0.0, 0.0]])
+    _, d = _linear_region._descend(f, x, np.eye(5)[None], 60)
+    assert d[0] < 1e-5
+
+
+@pytest.mark.parametrize("name", " ".join(_SERVED).split())
+@pytest.mark.parametrize("shape", ["free", "held"])
+def test_a_look_at_the_estimates_own_value_sees_it(name, shape):
+    # From far below the data to far above them. (Where the place of the time
+    # was one at which the rate is only rounding, the look saw nothing, and
+    # nothing was said.)
+    data, fitter = _every_kind_of_row(), getattr(sp, name)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = fitter.fit(**data, fixed=fixed)
+        model = fitter.fit(**data)
+        if shape == "held" and name[:4] not in ("Expo", "Rayl"):
+            key = "beta" if name.startswith(("Weib", "LogL")) else "sigma"
+            model = fitter.fit(**data, fixed={key: model.params[1]})
         region = LinearRegion.of(lr.lr_search(model, reported=False))
-    time = float(region.f.time(np.array([4.0]))[0])
-    rate = Rate(region, on, time, data["Z"][0])
-    at = np.r_[-1.5, region.lam, region.g] + np.zeros((3, 1))
-    rate.stop = float(rate.at(at)[0]) + 0.1
-    taken = rate.stopped(at)
-    assert rate.at(taken) == pytest.approx(rate.stop, rel=1e-9)
-    lam, g = taken[:, 1], taken[:, 2]
-    if not region.sloped:
-        assert lam == pytest.approx(region.lam, rel=1e-12)
-    if "coef_0" in fixed:
-        assert g * np.exp(-lam) == pytest.approx(region.beta[0], rel=1e-9)
+    z = np.array([0.4, 0.3])
+    for t in (0.05, 1.0, 5.0, 20.0, 60.0):
+        time = float(region.f.time(np.array([t]))[0])
+        for held in (
+            region.level(time, z, "ff"),
+            region.rate("hf", time, z),
+            region.rate("df", time, z),
+        ):
+            with np.errstate(all="ignore"):
+                d = held.deviance(held.hat, held.x_hat[None])
+            assert d == pytest.approx(0.0, abs=1e-6)
+
+
+def _late_entries():
+    r = np.random.default_rng(20261225)
+    Z = np.round(r.normal(size=(20, 1)), 2)
+    x = np.round(10 * r.weibull(5, 20), 3)
+    tl = np.round(x * r.uniform(0.3, 0.9, 20), 2)
+    return {"x": x, "Z": Z, "tl": tl}, Z.mean(0)
+
+
+@pytest.mark.parametrize(
+    "fitter, fixed, t, right",
+    [
+        (sp.WeibullPO, {"beta": 5}, 33, 109.87801),
+        (sp.GumbelPO, {"sigma": 1.5}, 19.5, 522.51904),
+        (sp.NormalPO, {"sigma": 1.5}, 65, 25.218594),
+    ],
+)
+@pytest.mark.parametrize("far", [True, False])
+def test_a_rate_at_a_level_far_up(fitter, fixed, t, right, far, monkeypatch):
+    # The log of the odds is past 709 there. With no level looked for so far
+    # up, the least deviance rises smoothly to the end of those that are, and
+    # the bound was 89.2, 392.6 and 25.04, with no warning. The searches' own
+    # end is a point of the region that such a look does not see.
+    if not far:
+        near = _linear_region._PLACES
+        near = near[np.abs(near) < 709.0]
+        monkeypatch.setattr(_linear_region, "_PLACES", near)
+        monkeypatch.setattr(_linear_region, "_FAR_LEVELS", np.zeros(0))
+    data, z = _late_entries()
+    data["fixed"] = fixed
+    found = _survival(fitter, data, z, t, 0.05, "upper", "hf")
+    assert found == pytest.approx(right, rel=1e-6)
+
+
+def test_the_rates_of_a_constant_hazard_are_those_of_its_survival():
+    # h = H / t, and f = H e^-H / t, which is highest at H = 1
+    data = _narrow_windows(11002)
+    z = data["Z"][0]
+    for t in (1.0, 5.0, 40.0):
+        asked = (sp.ExponentialPH, data, z, t, 0.05, "two-sided")
+        H = _survival(*asked, on="Hf")
+        assert _survival(*asked, on="hf") * t == pytest.approx(H, rel=1e-6)
+        f = H * np.exp(-H) / t
+        top = np.exp(-1) / t if H[0] < 1 < H[1] else max(f)
+        right = [min(f), top]
+        assert _survival(*asked, on="df") == pytest.approx(right, rel=1e-6)
+
+
+def test_a_look_at_a_rate_that_is_left_warns(monkeypatch):
+    # The bound is then the searches' own
+    data, z, _ = _drawn([2043, 79, 82])
+    monkeypatch.setattr(_linear_region, "_MOST_SPENT", 10**5)
+    model = sp.WeibullPO.fit(**data)
+    with pytest.warns(RuntimeWarning, match="not confirmed as the region's"):
+        found = model.cb(10.82, z[None], on="hf", alpha_ci=0.01, method="lr")
+    assert np.ravel(found) == pytest.approx([0.0, 0.180018], rel=1e-5)
 
 
 def test_a_separate_range_of_a_rate_is_not_past_its_end():
