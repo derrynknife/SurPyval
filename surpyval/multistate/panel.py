@@ -2988,14 +2988,22 @@ def _run_offs(
     )
 
 
-def _scoring(lik: _Likelihood, theta: npt.NDArray, steps: int = 200) -> tuple:
+def _scoring(
+    lik: _Likelihood,
+    theta: npt.NDArray,
+    steps: int = 200,
+    taken: "list | None" = None,
+) -> tuple:
     """Fisher scoring with the outer product of the units' scores (the
     BHHH matrix, which needs only the gradient), each step halved until
-    the likelihood rises. Returns the answer and whether it converged."""
+    the likelihood rises. Returns the answer and whether it converged; a
+    list ``taken`` is given an entry for each step."""
     f = lik.fun(theta)
     if not np.isfinite(f):
         return theta, False
     for _ in range(steps):
+        if taken is not None:
+            taken.append(1)
         S = lik.scores(theta)
         g = -S.sum(axis=0)
         B = S.T @ S
@@ -3043,6 +3051,14 @@ def _other_starts(
 #: begins: with misclassified states it is quick to come near a peak, and then
 #: slow there.
 _FIRST_STEPS = 10
+#: The most steps of BFGS after which such a search is given up if it is not
+#: yet higher than the best end so far (those that end higher mostly are by
+#: then: research/best_answer/multistate, "What a search costs"). It is no more
+#: than half of what the first search took, or 10.
+_PATIENCE = 50
+#: The most steps of scoring from where a higher one ended, for the parameters
+#: that run off: they are far enough out by then.
+_LAST_STEPS = 30
 
 
 def _searched(
@@ -3051,17 +3067,22 @@ def _searched(
     """Where the search from ``theta`` ends: Fisher scoring, BFGS where that
     does not converge, and Newton steps where neither ends on a peak. With
     ``others`` to start from too, a few steps of scoring and then BFGS from
-    each, at about a quarter of the cost, and the highest of them where it is
-    higher."""
+    each, given up where it comes to the peak already found or is not above
+    it in time, and the highest of them where it is higher."""
     from surpyval.univariate.parametric.fitters import (
         is_local_minimum,
         preconditioned_bfgs,
     )
     from surpyval.utils.warnings import ignoring_warnings
 
-    def climbed(at: npt.NDArray) -> npt.NDArray:
+    def climbed(at: npt.NDArray, callback: Any = None) -> npt.NDArray:
         res = preconditioned_bfgs(
-            lik.fun, at, jac=lik.jac, floor=1.0, obj_scale=lik.n_obs
+            lik.fun,
+            at,
+            jac=lik.jac,
+            floor=1.0,
+            obj_scale=lik.n_obs,
+            callback=callback,
         )
         end = np.asarray(res.x, dtype=float)
         return end if lik.fun(end) <= lik.fun(at) else at
@@ -3074,19 +3095,54 @@ def _searched(
         return _newton_polish(lik, at)
 
     with np.errstate(all="ignore"), ignoring_warnings():
-        theta, converged = _scoring(lik, theta)
-        theta = finished(theta if converged else climbed(theta))
+        taken: list = []
+        theta, converged = _scoring(lik, theta, taken=taken)
+        theta = finished(
+            theta if converged else climbed(theta, lambda at: taken.append(1))
+        )
+        patience = min(_PATIENCE, max(10, len(taken) // 2))
         for start in others:
             if not np.isfinite(lik.fun(start)):
                 continue
-            end = climbed(_scoring(lik, start, _FIRST_STEPS)[0])
+            end = climbed(
+                _scoring(lik, start, _FIRST_STEPS)[0],
+                _giving_up(lik, theta, patience),
+            )
             if lik.fun(end) < lik.fun(theta) - 1e-6:
                 # (scoring goes on where a parameter runs off, and BFGS
                 # stops)
-                theta = finished(_scoring(lik, end)[0])
+                theta = finished(_scoring(lik, end, _LAST_STEPS)[0])
         if len(others):
             theta = as_named(lik, theta)
     return theta
+
+
+def _giving_up(lik: _Likelihood, best: npt.NDArray, patience: int) -> Any:
+    """A callback for BFGS that ends a search which finds nothing above the
+    peak ``best``: one that is not above it after ``patience`` steps, or
+    has come to it (or to the same with two states' names exchanged): within a
+    standard error, and as far below as the parabola there says. One that is
+    above it is ended when ten steps gain next to nothing: it is near its own
+    peak, or runs to an edge, and scoring is quicker then."""
+    level, H = lik.fun(best), lik.hess(best)
+    passed: list[float] = []
+
+    def callback(at: npt.NDArray) -> None:
+        below = lik.fun(at) - level
+        passed.append(below)
+        if below < -1e-6:
+            if len(passed) > 10 and passed[-11] - below < 1e-4:
+                raise StopIteration
+            return
+        if len(passed) >= patience:
+            raise StopIteration
+        if below < 1.0:
+            off = as_named(lik, at) - best
+            bend = 0.5 * float(off @ H @ off)
+            if 0.0 <= bend < 0.5 and abs(below - bend) < 0.1:
+                raise StopIteration
+
+    return callback
 
 
 def _second_look(
