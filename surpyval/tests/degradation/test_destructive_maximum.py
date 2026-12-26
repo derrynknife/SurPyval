@@ -73,14 +73,15 @@ def test_small_samples_against_a_search(name):
     for x, y, c in _small_samples(60, 11):
         data = (x, y, c)
         found, why = exists(dist, "linear", x, x, y, c)
-        seen[why if found is False else found] = 1
+        seen[why or found] = 1
         if found is None:
             continue
         if why == "one time":
+            assert found is True
             with pytest.raises(NoFiniteMaximumError, match="same time"):
                 DestructiveDegradation.fit(x, y, 9.0, c=c, distribution=dist)
             continue
-        if found:
+        if found and not why:
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 model = DestructiveDegradation.fit(
@@ -227,9 +228,9 @@ def test_all_the_ways_of_censoring_four_readings():
     count = {True: 0, False: 0, None: 0}
     for c in itertools.product((-1, 0, 1), repeat=4):
         c = np.array(c)
-        found, _ = exists(sp.Normal, "linear", x, x, y, c)
+        found, why = exists(sp.Normal, "linear", x, x, y, c)
         count[found] += 1
-        if found is False:
+        if found is False or why:
             with pytest.raises(NoFiniteMaximumError):
                 DestructiveDegradation.fit(
                     x, y, 9.0, c=c, distribution="Normal"
@@ -251,3 +252,27 @@ def test_the_best_transform_is_not_passed_over_for_fitting_exactly(name):
         DestructiveDegradation.fit(
             x, 60 - 2 * x, 10.0, distribution=name, transform="best"
         )
+
+
+def test_one_time_has_a_line_of_best_paths_or_none():
+    from surpyval.utils.no_maximum import fit_anyway
+
+    x, none = np.ones(4), np.zeros(4, dtype=int)
+    y = np.array([3.0, 5.0, 4.0, 7.0])
+    for dist in (sp.Normal, sp.LogNormal, sp.Gumbel, sp.Weibull):
+        assert exists(dist, "linear", x, x, y, none) == (True, "one time")
+        assert exists(dist, "linear", x, x, 0 * y + 3, none)[0] is False
+    # every path through the mean, 4.75, at that time
+    neg_ll = [
+        DestructiveDegradation._neg_ll(
+            sp.Normal, x, y, none, np.array([4.75 - b, b, np.log(y.std())])
+        )
+        for b in (-3.0, 0.0, 2.0)
+    ]
+    np.testing.assert_allclose(neg_ll, neg_ll[0], rtol=1e-12)
+    with pytest.raises(NoFiniteMaximumError, match="no single best answer"):
+        DestructiveDegradation.fit(x, y, 9.0, distribution="Normal")
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = DestructiveDegradation.fit(x, y, 9.0, distribution="Normal")
+    assert model.maximum_exists is True

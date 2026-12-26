@@ -15,7 +15,10 @@ is concave where ``log g`` is, as it is for all five. So:
    programme and confirmed in exact arithmetic
    (:mod:`surpyval.utils.no_maximum_proof`).
 2. With readings at one time alone every ``beta0 + beta1 phi`` of the same
-   value is as good: there is no single best path.
+   value is as good. Where the readings have a best law, as one sample, a
+   whole line of paths is best and no single one; else there is none, as in 1.
+   So it is where the readings are all censored, at levels that lie on a path:
+   every scale is as good.
 3. Otherwise there is one maximum, and tangent planes around the fit prove
    it (:mod:`surpyval.utils.maximum_proof`).
 
@@ -106,6 +109,10 @@ _LAWS = {
 }
 
 
+#: Why a whole line, or curve, of parameters is best.
+MANY = ("one time", "level")
+
+
 def law_of(dist: Any) -> "_Law | None":
     """What is known of the response distribution ``dist``."""
     return _LAWS.get(family_of(dist))
@@ -127,10 +134,11 @@ def _exact_phi(transform: str, x: Array) -> tuple:
 def exists(
     dist: Any, transform: str, phi: Array, x: Array, y: Array, c: Array
 ) -> "tuple[bool | None, str]":
-    """Whether there is a maximum: ``(True, "")``; ``(False, why)``, proven,
-    with ``why`` ``"law"`` (the readings are on a path), ``"path"`` (it runs
-    off), ``"flat"`` (``b = 0`` is best), ``"level"`` (every ``b`` is as good)
-    or ``"one time"``; or ``(None, why)``.
+    """Whether there is a maximum: ``(True, "")``; ``(True, why)`` where many
+    are equally good, with ``why`` in :data:`MANY` (``"one time"``, or
+    ``"level"``: every ``b`` is as good); ``(False, why)``, proven, with
+    ``why`` ``"law"`` (the readings are on a path), ``"path"`` (it runs off)
+    or ``"flat"`` (``b = 0`` is best); or ``(None, why)``.
 
     Examples
     --------
@@ -144,10 +152,6 @@ def exists(
     (True, '')
     """
     law = law_of(dist)
-    if np.unique(x).size < 2:
-        if law is None:
-            return None, "this law"
-        return False, "one time"
     if law is None:
         return None, "this law"
     exact_Z, logs = _exact_phi(transform, x)
@@ -156,12 +160,23 @@ def exists(
     if law.turned:
         low, high = -high, -low
     start = 0.0 if law.log else -np.inf
+    if np.unique(x).size < 2:
+        # one sample, of a law with a free location and scale
+        rows = rows_of(low, high, np.zeros((len(x), 0)), start=start)
+        found = prove(rows, Model(log=law.log, concave=True, link=law.link))
+        if found.why and found.why != "level":
+            return False, found.why
+        if found.why or found.exists:
+            return True, "one time"
+        return None, "the exact arithmetic did not settle it"
     if law.alpha:
         return _alpha_exists(phi, x, c, (low, high, start, exact_Z, logs))
     rows = rows_of(
         low, high, phi[:, None], start=start, exact_Z=exact_Z, logs=logs
     )
     found = prove(rows, Model(log=law.log, concave=True, link=law.link))
+    if found.why == "level":
+        return True, "level"
     if found.why:
         return False, {"covariates": "path"}.get(found.why, found.why)
     if found.exists:

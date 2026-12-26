@@ -53,6 +53,10 @@ model.
 Readings within about 1e-5 of a path (as a share of their size) leave too few
 digits to tell it from its neighbours: of them 1 is all that is proven.
 
+Of a Michaelis-Menten path only ``b > 0`` is spoken of. The formula takes
+``b <= 0`` too, with a pole at ``-b``, and least squares may end there, on
+readings that rise ever faster, say: nothing is said of such a path.
+
 *Gompertz*: two parameters that are not linear. Not known. Its surface is not
 closed either: an exponential path is a limit of it.
 

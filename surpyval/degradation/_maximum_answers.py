@@ -13,10 +13,12 @@ _REASONS = {
     "proportional to its time step",
     "still": "nothing moved at some stress, whose clock slows to a stop",
     "law": "every exact measurement lies on one path",
-    "one time": "every unit was measured at the same time",
+    "one time": "every unit was measured at the same time, so a whole line of "
+    "paths is best, each as good as the others",
     "path": "the censored measurements let the path run off",
     "flat": "the censored measurements do not rise with their levels",
-    "level": "the censored measurements fit every scale equally well",
+    "level": "every measurement is censored, and for each scale some path is "
+    "best, each as good as the others",
 }
 
 

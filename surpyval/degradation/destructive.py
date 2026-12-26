@@ -95,7 +95,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 
-from ._destructive_proof import exists, verify
+from ._destructive_proof import MANY, exists, verify
 from ._maximum import refusal_wanted, verified_search
 from ._measurements import validate_xy
 
@@ -202,7 +202,7 @@ def _refusal(
     """Why there is no maximum with this ``transform``, where that is proven
     (``_destructive_proof``): in a word, and the error to raise."""
     found, why = exists(dist, transform, _TRANSFORMS[transform][0](x), x, y, c)
-    if found is not False:
+    if found is not False and why not in MANY:
         return None
     path = f"beta0 + beta1*{_TRANSFORMS[transform][1]}"
     wrong = "has no maximum"
