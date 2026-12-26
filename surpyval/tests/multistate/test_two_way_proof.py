@@ -194,3 +194,20 @@ def test_many_lengths_are_worked_out_a_part_at_a_time(monkeypatch):
     np.testing.assert_allclose(proof.highest_seen(data), whole, rtol=1e-12)
     monkeypatch.setattr(proof, "_AT_ONCE", 500)
     np.testing.assert_allclose(data.ceilings(s0, s1), top, rtol=1e-12)
+
+
+def test_as_many_found_as_moved_is_not_enough():
+    """With gaps of two lengths, as many as moved proves nothing."""
+    pair = [[1, 1, 0, 0], [1, 1, 0, 0]]
+    assert not proof._agreement(proof.TwoWay([1.0, 2.0], pair))
+    assert proof._agreement(proof.TwoWay([1.0, 2.0], [[2, 1, 0, 0], pair[1]]))
+
+
+def test_a_fit_as_high_as_its_limit_is_not_proven():
+    """The best intensities are without end here, and the ones asked about
+    are within 1e-10 of them: that is no maximum."""
+    data = proof.TwoWay([1.0], [[1, 1, 1, 1]])
+    limit = 4 * np.log(0.5)
+    level = data.log_likelihood(6.0, 6.0)
+    assert limit - 1e-9 < level < limit
+    assert proof.shortfall(data, 6.0, 6.0) is None

@@ -274,3 +274,38 @@ def test_a_bound_above_the_fit_outside_the_box_proves_nothing(monkeypatch):
 
     monkeypatch.setattr(proof, "_highest", nearly)
     assert proof.of_fit(model) is None
+
+
+def test_every_ratio_is_covered(monkeypatch):
+    """The ranges that are bounded, below the fit's ratio and above it, leave
+    no ratio out from 0 to infinity."""
+    x, e, c = _data(1, 60)
+    model = ParametricCompetingRisks.fit(x, e, c=c)
+    asked, highest = [], proof._highest
+
+    def noted(lik, start, r0, r1, wall, level):
+        found = highest(lik, start, r0, r1, wall, level)
+        if wall is None and found is not None:
+            asked.append((r0, r1))
+        return found
+
+    monkeypatch.setattr(proof, "_highest", noted)
+    assert model.maximum_check().status == "proven"
+    reached = 0.0
+    for r0, r1 in sorted(asked):
+        assert r0 <= reached * (1 + 1e-12)
+        reached = max(reached, r1)
+    assert reached == np.inf
+
+
+def test_the_name_alone_of_a_law_proves_nothing():
+    """The same numbers, of a user's class called Weibull."""
+    x, e, c = _data(1, 60)
+    model = ParametricCompetingRisks.fit(x, e, c=c)
+    mine = type("Mine", (type(Weibull),), {"__module__": "users"})("Weibull")
+    params = [model.models[k].params for k in "ab"]
+    data = (x, c, np.ones(len(c)), e, None)
+    args = params, data, model.neg_ll()
+    assert proof.gap_of(["a", "b"], [Weibull] * 2, *args) is not None
+    for dists in ([mine, Weibull], [Weibull, mine]):
+        assert proof.gap_of(["a", "b"], dists, *args) is None

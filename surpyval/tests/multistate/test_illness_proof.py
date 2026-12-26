@@ -162,3 +162,29 @@ def test_what_it_is_not_asked_of():
         is None
     )
     assert checked_gap(PanelMultiState.fit(**data, pci=[2.0])) is None
+
+
+def test_the_remainder_of_each_chance_by_itself():
+    """With one kind of unit alone nothing else makes up for a remainder that
+    is too small: where the intensities are alike the first one is as large
+    as it says."""
+    none = {name: np.zeros(1) for name in proof.Seen._fields[1:]}
+    ill = proof.Seen(np.array([2.0]), **{**none, "ab": np.ones(1)})
+    c, r = np.array([[1.0, 1.0, 0.5]]), np.array([[0.0, 0.1, 0.0]])
+    top = proof._at_middle(ill, c, r)[0][0]
+    assert proof.log_likelihood(ill, 1.0, 0.9, 0.5) <= top + 1e-12
+
+    rng = np.random.default_rng(19)
+    for kind in proof.Seen._fields[1:]:
+        for _ in range(60):
+            d = proof.Seen(
+                rng.exponential(1.5, 1) + 0.05, **{**none, kind: np.ones(1)}
+            )
+            c = np.r_[np.exp(rng.normal(0, 1, 2)), rng.uniform(0.2, 0.8)]
+            r = c * rng.uniform(0.0, 0.9, 3)
+            r[2] = min(r[2], 0.99 - c[2])
+            top = proof._at_middle(d, c[None], r[None])[0][0]
+            for _ in range(60):
+                # (at the edges too, where a remainder is the largest)
+                at = c + r * np.clip(rng.uniform(-1.6, 1.6, 3), -1, 1)
+                assert proof.log_likelihood(d, *at) <= top + 1e-9, kind

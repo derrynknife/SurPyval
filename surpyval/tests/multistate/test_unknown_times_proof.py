@@ -165,3 +165,21 @@ def test_what_is_not_proven():
         *(np.ones(1),) * 2, np.zeros(1), *(np.ones(1),) * 2, np.ones((1, 1))
     )
     assert proof.shortfall(d, np.ones(1)) is None
+
+
+def test_a_state_that_is_never_left_is_not_proven():
+    d = proof.Times(
+        moves=np.array([3.0, 2.0]),
+        known=np.array([4.0, 5.0]),
+        least=np.array([4.0, 5.0]),
+        n=np.zeros(1),
+        width=np.ones(1),
+        turn=np.zeros((1, 2)),
+    )
+    best = d.moves / d.least
+    assert proof.shortfall(d, best) is not None
+    for never in (
+        d._replace(moves=np.array([3.0, 0.0])),
+        d._replace(least=np.array([4.0, 0.0])),
+    ):
+        assert proof.shortfall(never, best) is None
