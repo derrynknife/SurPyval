@@ -335,6 +335,9 @@ class TruncatedLikelihood:
 #: share of the moves seen in it has run to its lower boundary (0): the
 #: truncated units carry little information on its level.
 BOUNDARY_SHARE = 1e-3
+#: The moves seen in one group of covariates for it to be asked alone (or,
+#: where none were, the units in it)
+BOUNDARY_SEEN = 2
 
 
 def check_events(data: SpellData) -> None:
@@ -365,7 +368,12 @@ def check_events(data: SpellData) -> None:
 
 
 def flag_boundary(
-    joint: Any, data: SpellData, hazard: Any, lows: list, neg_ll: Any = None
+    joint: Any,
+    data: SpellData,
+    hazard: Any,
+    lows: list,
+    neg_ll: Any = None,
+    Z: Any = None,
 ) -> Any:
     """The joint fit, with each transition whose hazard has run to 0
     under the truncation flagged: a warning that there is no finite
@@ -379,7 +387,18 @@ def flag_boundary(
     negative log-likelihood in their parameters alone, with the flagged
     hazards held at their (boundary) estimates: conditional on them, as
     the full inverse would carry the boundary's meaningless curvature
-    into the others' standard errors."""
+    into the others' standard errors.
+
+    With covariates ``Z`` the same is asked of the units of each distinct
+    row of them as well: the hazard can run to 0 for one group only, its
+    coefficients growing to hold the others where they are, while the
+    moves expected over all of them stay near those seen. A group is asked
+    where ``BOUNDARY_SEEN`` or more of its moves were seen: a single unit
+    (a continuous covariate's row) says nothing by expecting few. A group
+    of two units or more in which the move was never seen, though it was
+    elsewhere, is set against the moves it would have at the average rate:
+    one that expects under that share of them has its coefficients running
+    off."""
     from dataclasses import replace
 
     from surpyval.utils.no_maximum import warn_no_maximum
@@ -389,8 +408,7 @@ def flag_boundary(
     flagged = []
     for h, m in enumerate(joint.models):
         rows = np.flatnonzero(data.g == frm[h])
-        seen = float(np.sum(data.n[rows][data.h[rows] == to[h]]))
-        if seen == 0:
+        if not np.any(data.h[rows] == to[h]):
             continue
         low = lows[h]
         a = np.where(np.isfinite(data.tl[rows]), data.tl[rows], 0.0)
@@ -398,21 +416,52 @@ def flag_boundary(
         with np.errstate(all="ignore"):
             Hb = np.ravel(hazard(m, data.x[rows], rows, False))
             Ha = np.ravel(hazard(m, a, rows, False))
-        expected = float(np.sum(data.n[rows] * (Hb - Ha)))
-        if expected < BOUNDARY_SHARE * seen:
-            flagged.append((h, expected, seen))
+        each = data.n[rows] * (Hb - Ha)
+        moved = np.where(data.h[rows] == to[h], data.n[rows], 0)
+        # every unit, then those of each row of covariates
+        groups = [(None, np.ones(rows.size, dtype=bool))]
+        if Z is not None and np.ndim(Z) == 2 and np.shape(Z)[1]:
+            here = np.asarray(Z, dtype=float)[rows]
+            levels, level = np.unique(here, axis=0, return_inverse=True)
+            if levels.shape[0] > 1:
+                groups += [
+                    (levels[v], np.ravel(level) == v)
+                    for v in range(levels.shape[0])
+                ]
+        for covariates, group in groups:
+            seen = float(np.sum(moved[group]))
+            expected = float(np.sum(each[group]))
+            # the moves the group is measured against
+            reference = seen
+            if covariates is not None and seen == 0:
+                if np.unique(data.cluster[rows[group]]).size < BOUNDARY_SEEN:
+                    continue
+                size = np.sum(data.n[rows[group]]) / np.sum(data.n[rows])
+                reference = float(np.sum(moved) * size)
+            elif covariates is not None and seen < BOUNDARY_SEEN:
+                continue
+            if expected < BOUNDARY_SHARE * reference:
+                flagged.append((h, expected, seen, covariates))
+                break
     if not flagged:
         return joint
     sizes = [len(m.covariance_names) for m in joint.models]
     edges = np.r_[0, np.cumsum(sizes)]
     boundary = np.zeros(int(edges[-1]), dtype=bool)
-    for h, _, _ in flagged:
+    for h, *_ in flagged:
         boundary[edges[h] : edges[h + 1]] = True
     cov = _conditional_cov(joint, boundary, neg_ll)
     names = ", ".join(
         f"{tm.transition_names()[h]} (expects {e:.2g} moves where {s:g} "
-        "were seen)"
-        for h, e, s in flagged
+        "were seen"
+        + (
+            ""
+            if z is None
+            else " among the units with covariates "
+            + ", ".join(f"{float(v):g}" for v in z)
+        )
+        + ")"
+        for h, e, s, z in flagged
     )
     held = (
         "; the other transitions' standard errors are conditional on "

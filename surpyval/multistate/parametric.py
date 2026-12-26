@@ -728,7 +728,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             refuse_undefined_fit(starts, names, what)
         if truncated:
             joint = _truncation.flag_boundary(
-                joint, data, cls._row_hazard(Z), _lows(fitters), neg_ll
+                joint, data, cls._row_hazard(Z), _lows(fitters), neg_ll, Z
             )
         # (a right-truncated likelihood takes seconds to follow a parameter
         # over: only where a transition's own fit ran off)

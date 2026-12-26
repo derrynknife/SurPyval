@@ -409,3 +409,20 @@ def test_right_truncation_on_counts_is_refused_naming_the_way_out():
     # the way the refusal names recovers the mean
     own = Poisson.fit(x, tl=np.zeros(n), tr=tr)
     assert_allclose(own.params[0], 1.7, rtol=0.1)
+
+
+@pytest.mark.parametrize("n, seed", [(60, 100), (40, 5006)])
+def test_a_hazard_that_runs_to_0_for_one_level_of_a_covariate(n, seed):
+    """Seen only if dead by a cut-off, the hazards of the units with z = 0
+    can go to 0 together, the coefficients holding those of z = 1: the
+    moves expected over both stay near those seen, those of z = 0 do not.
+    Seed 5006 has no unit of z = 0 that goes from healthy to dead at all.
+    Both fits said their maximum was "not proven"."""
+    df = _register(n, seed)
+    Z = pd.DataFrame({"z": (df["i"] % 2).to_numpy(dtype=float)})
+    with pytest.warns(Warning, match="units with covariates 0"):
+        model = ParametricMultiStateRegression.fit(
+            df["x"], Z, df["e"], df["state"], tl=df["tl"], i=df["i"],
+            transitions=list(PARS), tr=df["tr"],
+        )  # fmt: skip
+    assert model.maximum == "no finite maximum"
