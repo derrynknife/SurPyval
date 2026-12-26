@@ -12,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.theorems import is_read
 
 from ._variance_proof import (
@@ -343,8 +344,9 @@ def check(model: Any) -> MaximumCheck:
             exists=None,
         )
         return replace(proven, theorem=theorem_of_fit(model))
-    if found.better is not None:
-        theta, point, by = found.better
+    better = found.better or _higher_peak(model)
+    if better is not None:
+        theta, point, by = better
         return MaximumCheck.beaten(
             _in_order(model, theta, point),
             by,
@@ -361,6 +363,25 @@ def check(model: Any) -> MaximumCheck:
             theorem=_theorem_of(model, known),
         )
     return MaximumCheck.not_known(found.reason or why)
+
+
+def _higher_peak(model: Any) -> "tuple[float, Any, float] | None":
+    """A higher peak than a fit at a variance of 0 that is not proven the
+    best, from a second search at a large variance (#2372)."""
+    if (
+        getattr(model, "penalty", None) is not None
+        or model.maximum not in PASSED_CHECKS
+        or type(model).__name__ not in (_SINGLE, _CAUSES)
+        or model.theta != 0
+    ):
+        return None
+    if type(model).__name__ == _CAUSES:
+        return model._higher_peak()
+    if getattr(model, "_fit_data", None) is None or model.n_groups < 2:
+        return None
+    from .frailty_fitter import FrailtyFitter
+
+    return FrailtyFitter.create(model.dist, model.family)._higher_peak(model)
 
 
 def _in_order(model: Any, theta: float, point: Any) -> npt.NDArray:

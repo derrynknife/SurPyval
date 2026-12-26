@@ -110,6 +110,7 @@ from ._entry_interval import (
 from ._late_groups import Climbed, at_an_end, settled, with_raised_hazard
 from ._ordinary_peak import ordinary_peak, variances, warn_ordinary
 from ._variance_proof import (
+    MOST_ROWS_IN_A_FIT,
     NOT_COMPARED,
     OTHER_BASELINE,
     OTHER_KIND,
@@ -386,6 +387,38 @@ def warn_large_variance(
     )
 
 
+def looks_again(family: str, n_rows: int, n_groups: int) -> "float | None":
+    """The variance from which a fit that ended at 0 is searched once more,
+    as the likelihood can have a higher peak away from it (#2372); ``None``
+    where that would take too long for a fit (``maximum_check()`` does it
+    then)."""
+    if n_groups < 2 or n_rows > MOST_ROWS_IN_A_FIT:
+        return None
+    return second_start(family)
+
+
+def second_start(family: str) -> float:
+    """The variance of a second search, in the middle of the usual ones of a
+    wide frailty (for the positive stable ``1 - alpha``)."""
+    return 2.0 / 3.0 if family == "positive_stable" else 2.0
+
+
+#: What the note on a variance of 0 adds where it is not proven the best:
+#: what was tried at other variances, or that nothing was
+LOOKED = " A second search, from a large variance, found no higher peak."
+NOT_LOOKED = (
+    " That is of variances near 0: model.maximum_check() looks for a higher "
+    "peak at a large one."
+)
+
+
+def what_was_tried(maximum: str, proven: bool, looked: bool) -> str:
+    """What the note on a variance of 0 says of other variances."""
+    if proven or maximum not in PASSED_CHECKS:
+        return ""
+    return LOOKED if looked else NOT_LOOKED
+
+
 def why_no_frailty(n_groups: int, than: str) -> str:
     """Why a fit is one without a frailty."""
     if n_groups == 1:
@@ -393,10 +426,13 @@ def why_no_frailty(n_groups: int, than: str) -> str:
     return f"the {n_groups} groups differ no more than {than}"
 
 
-def _warn_boundary(family: str, n_groups: int, local: bool = False) -> None:
+def _warn_boundary(
+    family: str, n_groups: int, local: bool = False, tried: str = ""
+) -> None:
     """Say that ``theta`` is on its boundary 0 (no detectable frailty) and
     what that means for its inference; ``local`` for a fit at a local
-    maximum, which has no likelihood ratio."""
+    maximum, which has no likelihood ratio, and ``tried`` for what was
+    tried of other variances."""
     # (with one group there is no frailty to test for)
     test = ""
     if n_groups > 1 and not local:
@@ -410,10 +446,11 @@ def _warn_boundary(family: str, n_groups: int, local: bool = False) -> None:
         "The {} frailty's theta is estimated at its boundary 0: {}, so "
         "the fit is that model (every frailty 1). theta has no Wald "
         "standard error or interval there (nan), and those of the other "
-        "parameters take it as known{}.{}".format(
+        "parameters take it as known{}.{}{}".format(
             family.replace("_", " "),
             why_no_frailty(n_groups, "the model without frailty allows"),
             "" if local else "; use method='lr', whose interval starts at 0",
+            tried if n_groups > 1 else "",
             test,
         ),
         UserWarning,
@@ -815,6 +852,8 @@ class _Search:
         self.fitter, self.data, self.columns = fitter, data, columns
         self.n_beta = n_beta = Z.shape[1]
         self.to_unc, self.to_nat = to_unc, to_nat
+        #: Whether :meth:`at_another` searched
+        self.looked = False
         # Each coefficient searched and judged in its own covariate's
         # units (#577)
         self.floor = coefficient_floor(
@@ -946,6 +985,10 @@ class _Search:
             there = np.r_[params, beta, max(t, _BESIDE_NONE)]
         elif proof.reason in NOT_COMPARED and not held:
             there = self.without(verdict.res)
+        elif held and proof.gap is None:
+            higher = self.at_another(verdict.res)
+            if higher is not None:
+                return *higher, self.prove(*higher)
         if there is not None:
             other = self.start_from(self.to_unc(there, self.n_beta))
             if (
@@ -954,6 +997,42 @@ class _Search:
             ):
                 return *other, self.prove(*other)
         return verdict, held, proof
+
+    def at_another(self, res: Any) -> "tuple | None":
+        """A higher ordinary peak than ``res``, a fit without a frailty,
+        searched from a large variance; ``None`` where that is not done
+        (:func:`looks_again`) or finds none."""
+        groups, w = self.data["inv"], self.data["w"]
+        theta = looks_again(self.fitter.family, w.size, np.unique(groups).size)
+        if theta is None:
+            return None
+        self.looked = True
+        nat = self.to_nat(res.x, self.n_beta)
+        return self.higher_from(np.r_[nat[:-1], theta], float(res.fun))
+
+    def higher_from(self, nat: npt.NDArray, neg_ll: float) -> "tuple | None":
+        """:meth:`start_from` the natural parameters ``nat``, where that ends
+        at an ordinary peak higher than ``neg_ll``."""
+        try:
+            other = self.start_from(self.to_unc(nat, self.n_beta), say=False)
+        except ValueError:
+            return None
+        res = other[0].res
+        if (
+            other[0].maximum not in PASSED_CHECKS
+            or not res.fun < neg_ll - 1e-6
+            or at_an_end(self.plain, res.x, self.positive())
+        ):
+            return None
+        return other
+
+    def positive(self) -> "list[int]":
+        """Where the baseline's positive parameters are, which are logs."""
+        return [
+            i
+            for i, bounds in enumerate(self.fitter.dist.bounds)
+            if tuple(bounds) == (0, None)
+        ]
 
     def every_group_late(self) -> bool:
         """Whether every group has a unit that entered late, and is in the
@@ -1012,11 +1091,7 @@ class _Search:
 
         u0 = self.to_unc(nat, self.n_beta)
         name = proven_name(self.fitter.dist)
-        positive = [
-            i
-            for i, bounds in enumerate(self.fitter.dist.bounds)
-            if tuple(bounds) == (0, None)
-        ]
+        positive = self.positive()
         if estimates_only_active():
             # (a refit: no other peak is looked for)
             first = climbed(self.highest(u0))
@@ -1309,6 +1384,27 @@ class FrailtyFitter(FitterRepr):
         return prove_other(
             x, failed, w, Z, inv, cause, self.family, theta, neg_ll
         )
+
+    def _higher_peak(
+        self, model: FrailtyModel
+    ) -> "tuple[float, Any, float] | None":
+        """A higher peak than a fit without a frailty, searched from a large
+        variance: the variance, the other parameters and by how much."""
+        data = model._fit_data
+        assert data is not None
+        beta = model.beta[np.isfinite(model.beta)]
+        to_unc, to_nat = _make_transforms(self.dist, self.k_dist, self.family)
+        search = _Search(
+            self, data, data["Z"], list(range(beta.size)), to_unc, to_nat
+        )
+        there = np.r_[model.dist_params, beta, second_start(self.family)]
+        found = search.higher_from(there, float(model._neg_ll))
+        if found is None:
+            return None
+        res, k = found[0].res, self.k_dist
+        nat = to_nat(res.x, beta.size)
+        by = float(model._neg_ll) - float(res.fun)
+        return float(nat[-1]), [(nat[:k], nat[k:-1])], by
 
     # -- fit ---------------------------------------------------------------
 
@@ -1611,7 +1707,12 @@ class FrailtyFitter(FitterRepr):
             covariance = _held_covariance(nll_nat, nat)
             if verdict.maximum in (*PASSED_CHECKS, "local maximum"):
                 _warn_boundary(
-                    self.family, n_groups, verdict.maximum == "local maximum"
+                    self.family,
+                    n_groups,
+                    verdict.maximum == "local maximum",
+                    what_was_tried(
+                        verdict.maximum, proof.gap is not None, found.looked
+                    ),
                 )
         elif self.family != "positive_stable":
             warn_large_variance(theta, verdict.maximum)

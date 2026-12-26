@@ -133,9 +133,12 @@ from surpyval.univariate.regression.frailty.frailty_fitter import (
     at_zero_variance,
     grouped_rows,
     held_covariance,
+    looks_again,
+    second_start,
     settle_on_zero_variance,
     warn_boundary,
     warn_large_variance,
+    what_was_tried,
 )
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 from surpyval.univariate.regression.regression_data import (
@@ -466,6 +469,24 @@ class CompetingRisksFrailty(
             return Ceiling(None, reason="the model has no data")
         found = {"maximum": self.maximum, "at": at, "neg_ll": self._neg_ll}
         return _prove(self._lik, found, in_fit=False)
+
+    def _higher_peak(self) -> "tuple[float, Any, float] | None":
+        """A higher peak than a fit without a frailty, searched from a large
+        variance: the variance, each cause's parameters and coefficients,
+        and by how much."""
+        lik = self._lik
+        if lik is None or lik.n_groups < 2:
+            return None
+        params = np.asarray(self.params, dtype=float)
+        found = {"at": params[np.isfinite(params)], "neg_ll": self._neg_ll}
+        rows = SimpleNamespace(x=lik.x, Z=lik.Z, n=lik.n)
+        there = second_start("gamma")
+        other = _higher_from(lik, found, there, rows)  # type: ignore
+        if other is None:
+            return None
+        at = other["at"]
+        parts = [(at[part.base], at[part.coef]) for part in lik.parts]
+        return float(at[-1]), parts, self._neg_ll - other["neg_ll"]
 
     @value_method
     @says_its_state
@@ -2066,6 +2087,19 @@ def _fit_rows(
             and other["neg_ll"] < found_at["neg_ll"]
         ):
             found_at, proof = other, _prove(lik, other)
+    looked = False
+    if (
+        found_at["theta_zero"]
+        and found_at["maximum"] in PASSED_CHECKS
+        and proof.gap is None
+        and not estimates_only_active()
+    ):
+        theta = looks_again("gamma", rows.x.size, lik.n_groups)
+        if theta is not None:
+            looked = True
+            higher = _higher_from(lik, found_at, theta, rows)
+            if higher is not None:
+                found_at, proof = higher, _prove(lik, higher)
     at, theta_zero = found_at["at"], found_at["theta_zero"]
     params = expand(at, free, len(model.parameter_names))
     model._set_params(params)
@@ -2077,7 +2111,9 @@ def _fit_rows(
     model._covariance = cov
     if theta_zero:
         local = found_at["maximum"] == "local maximum"
-        warn_boundary("gamma", lik.n_groups, local)
+        proven = proof.gap is not None
+        tried = what_was_tried(found_at["maximum"], proven, looked)
+        warn_boundary("gamma", lik.n_groups, local, tried)
     else:
         warn_large_variance(float(at[-1]), found_at["maximum"])
     model.frailties = {
@@ -2188,7 +2224,7 @@ def _late(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
             one["maximum"],
             one["neg_ll"],
             one["ran_off"],
-            partial(at_an_end, plain, _on_scale(lik, one["at"]), positive),
+            partial(_at_an_end, lik, one["at"]),
         )
 
     def near() -> "list[Climbed]":
@@ -2201,11 +2237,6 @@ def _late(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
         return out
 
     names = [proven_name(part.dist) for part in lik.parts]
-    traced = _on_the_search_scale(lik)
-    positive = [int(i) for i in np.flatnonzero(lik.positive()[:-1])]
-
-    def plain(u: npt.NDArray) -> float:
-        return float(traced(u))
 
     def far() -> Climbed:
         at = np.array(first.found["at"], dtype=float)
@@ -2284,6 +2315,33 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
                 found = other
     found["say"]()
     return found
+
+
+def _higher_from(
+    lik: Likelihood, found: dict, theta: float, rows: Rows
+) -> "dict | None":
+    """A higher ordinary peak than what a search ``found`` without a frailty,
+    searched from the variance ``theta`` (#2372); ``None`` for none."""
+    try:
+        other = _climb(lik, np.r_[found["at"][:-1], theta], rows)
+    except ValueError:
+        return None
+    if (
+        other["maximum"] not in PASSED_CHECKS
+        or not other["neg_ll"] < found["neg_ll"] - 1e-6
+        or _at_an_end(lik, other["at"])
+    ):
+        return None
+    return other
+
+
+def _at_an_end(lik: Likelihood, at: npt.NDArray) -> bool:
+    """Whether the parameters are at an end of a baseline's law
+    (``frailty._late_groups.at_an_end``)."""
+    traced = _on_the_search_scale(lik)
+    positive = [int(i) for i in np.flatnonzero(lik.positive()[:-1])]
+    u = _on_scale(lik, at)
+    return at_an_end(lambda v: float(traced(v)), u, positive)
 
 
 def _without(lik: Likelihood, found: dict, rows: Rows) -> "npt.NDArray | None":
