@@ -888,7 +888,8 @@ WHO_TAKES: dict[str, dict[str, str]] = {
         ),
         "n": "Give each unit sampled its own row.",
         "tr": (
-            "No fit to a sampled cohort takes it. With the whole cohort, "
+            "No fit to a sampled cohort takes right truncation (tr). With "
+            "the whole cohort, "
             "WeibullPH, WeibullAFT and CoxPH take right truncation (tr)."
         ),
         "e": (
@@ -990,8 +991,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "truncation (tl)."
         ),
         "tr": (
-            "No competing risks fit without covariates takes it. With "
-            "covariates CoxPH does: fit(x, Z, c=c, e=e, tr=tr)."
+            "No competing risks fit without covariates takes right "
+            "truncation (tr). With covariates CoxPH does: "
+            "fit(x, Z, c=c, e=e, tr=tr)."
         ),
         "Z": (
             "CompetingRisksProportionalHazards, FineGray and "
@@ -1081,9 +1083,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "(tl)."
         ),
         "tr": (
-            "No cause-specific recurrent model takes it. Fitted to the "
-            f"events of every type together, {_INTENSITY} take right "
-            "truncation (tr)."
+            "No cause-specific recurrent model takes right truncation (tr). "
+            f"Fitted to the events of every type together, {_INTENSITY} "
+            "take it."
         ),
         "Z": (
             "CauseSpecificProportionalIntensity and "
@@ -1100,9 +1102,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "CauseSpecificProportionalIntensity takes left truncation (tl)."
         ),
         "tr": (
-            "No cause-specific recurrent model takes it. Fitted to the "
-            f"events of every type together, {_PROPORTIONAL} take right "
-            "truncation (tr)."
+            "No cause-specific recurrent model takes right truncation (tr). "
+            "Fitted to the events of every type together, "
+            f"{_PROPORTIONAL} take it."
         ),
     },
     "states": {
@@ -1653,6 +1655,8 @@ def _letters_taken(method: Callable[..., Any], owner: Any) -> set[str]:
         if getattr(fit, "_ranges_are_pairs", False):
             # (which a fit that takes no interval is given too)
             names -= {"xl", "xr"}
+    if getattr(owner, "_refuses_right_truncation", False):
+        names.discard("tr")
     return names
 
 

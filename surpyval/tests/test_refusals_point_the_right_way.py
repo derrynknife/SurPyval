@@ -367,3 +367,32 @@ def test_a_recurrent_cox_frailty_model_draws_no_histories():
     draws = rc.AndersenGill.fit(TIME, RATE, **given)
     assert "AndersenGill" in said and "_simulation_data(T, Z)" in said
     draws.time_terminated_simulation_data(20.0, [0.0], random_state=1)
+
+
+def test_a_window_is_refused_the_same_however_it_is_written():
+    # tl was sent to t, and t refused
+    x, c = [2.0, 3.0, 4.0], [1, 1, -1]
+    said = {
+        _says(sp.ExactEventTime.fit, x, c=c, **given).split(". ", 1)[1]
+        for given in (
+            {"tl": 1.0},
+            {"tr": 9.0},
+            {"t": [[1.0, 9.0]] * 3},
+        )
+    }
+    assert len(said) == 1 and "It takes no truncation" in said.pop()
+
+
+@pytest.mark.parametrize(
+    "fitter, given, who",
+    [
+        (rc.NonParametricCounting, {}, "CrowAMSAA"),
+        (rc.CauseSpecificNHPP, {"e": ["a", "b", "a"]}, "CrowAMSAA"),
+        (sp.DiscreteTimeRegression, {"Z": [1.0, 2.0, 0.5]}, "CoxPH"),
+    ],
+)
+def test_t_is_not_sent_to_a_tr_that_is_refused(fitter, given, who):
+    x, t = [2.0, 3.0, 4.0], [[0.0, 9.0]] * 3
+    said = _says(fitter.fit, x, t=t, **given)
+    assert "Give the left column of t as tl. " in said
+    assert "right truncation" in said and who in said

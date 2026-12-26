@@ -15,8 +15,16 @@ from surpyval.utils.data_formats import xcnt_handler
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.ways_out import refuses_arguments
 
 from ..parametric import Parametric
+
+#: What to do with a truncation bound, given as tl, tr or t.
+_AS_CHECKS = (
+    "It takes no truncation: give each bound as the check it is, c=1 at the "
+    "left bound (the event had not yet happened) and c=-1 at the right bound "
+    "(it already had)."
+)
 
 
 class ExactEventTime_(ParametricFitter):
@@ -172,6 +180,7 @@ class ExactEventTime_(ParametricFitter):
     # so there is no wider fit above this one. The event time is
     # bracketed exactly by the censoring bounds, so there is nothing
     # for how, offset, zi or lfp to do.
+    @refuses_arguments(tl=_AS_CHECKS, tr=_AS_CHECKS)
     @takes_unit
     @accepts_surpyval_data
     def fit(
@@ -236,10 +245,7 @@ class ExactEventTime_(ParametricFitter):
             )
         if np.isfinite(t).any():
             raise ValueError(
-                "ExactEventTime does not take truncation (t). Give each "
-                "bound as the check it is: c=1 at the left bound (the "
-                "event had not yet happened) and c=-1 at the right bound "
-                "(it already had)."
+                f"ExactEventTime.fit does not take t. {_AS_CHECKS}"
             )
 
         # The estimator needs both a right-censored bound (below T) and a

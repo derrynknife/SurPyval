@@ -2514,6 +2514,8 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
 
     #: ``w`` is an argument of the fits only to be refused
     _refuses_weights = True
+    #: ``tr`` too, where it is finite
+    _refuses_right_truncation = True
 
     def __repr__(self) -> str:
         return (

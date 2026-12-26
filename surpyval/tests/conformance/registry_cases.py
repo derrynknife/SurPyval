@@ -7327,18 +7327,19 @@ _LIFE_BOUNDS = tuple(
 _RESIDUAL_BOUNDS = tuple(
     Bound(
         method,
+        kind=kind,
+        point=point,
         query=query,
         kwargs={"method": how},
         label=f"{method}[{how}]",
         wald=how == "wald",
         rtol=1e-3,
         slow=how == "lr",
-        **options,
     )
     for how in ("wald", "lr")
-    for method, query, options in (
-        ("mrl_cb", (0.0, 5.0), {"point": "mrl"}),
-        ("rmst_cb", ((10.0,),), {"kind": "summary"}),
+    for method, kind, point, query in (
+        ("mrl_cb", "function", "mrl", (0.0, 5.0)),
+        ("rmst_cb", "summary", "sf", ((10.0,),)),
     )
 )
 _LIFE_AND_PARAMETER_BOUNDS = _LIFE_BOUNDS + (
