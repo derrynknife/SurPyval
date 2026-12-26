@@ -3166,7 +3166,29 @@ none = ["proofs/frailty: Theorem 16"]
 
 [[row]]
 section = "Frailty"
-models = "Shared frailty with another baseline, and with late entry"
+models = "Shared frailty, gamma, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows, with late entry and entry_selects=\"groups\""
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_late_existence.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = []
+examples = [
+    "sp.WeibullFrailty.fit([3, 2, 4, 1, 7, 8], groups=[0, 0, 1, 1, 2, 2], tl=[0.5, 0, 1, 0, 0, 0], entry_selects='groups')",
+]
+needs = "No direction of the parameters along which the hazards run off and the groups, taken as those of smaller and smaller frailties, still fit: without covariates, a group with no late unit is enough. And for the Weibull a failure of a unit watched from the start, and no direction with a rising shape that puts every failure at the end of its group."
+needs_is = "enough"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 21"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty with another baseline, and with other late entry"
 data = "Any that it takes"
 measure = "likelihood"
 exists = "not known"
