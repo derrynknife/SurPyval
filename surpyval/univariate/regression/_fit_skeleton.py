@@ -114,6 +114,7 @@ from ._no_maximum import (
 from ._ran_off import names_of
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
+from ._user_bounds import on_its_bounds, warn_on_its_bounds
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -1277,7 +1278,8 @@ def prepare_regression_fit(
             Z_data,
             fixed,
             pmap,
-            per_column,
+            # (what runs off along a coefficient has no limit to stop at)
+            per_column and nothing_bounded(phi_bounds, Z_data),
             covariate_center(Z_data, raw.n) if center else None,
         )
     data._answer = answer
@@ -3197,6 +3199,7 @@ def keep_information(
     const: Callable,
     t: npt.ArrayLike,
     centring: "Centring | None",
+    on_bounds: bool = False,
 ) -> None:
     """Give ``model`` the exact observed information of its fit: the
     natural-space Hessian of the free parameters (:func:`natural_information`)
@@ -3208,8 +3211,9 @@ def keep_information(
     of the fit. Not for a fit whose likelihood has no maximum
     (``no_maximum``), whose covariance stays as it was, nor where those
     parameters are not exactly the ones the model computes its covariance
-    at."""
-    if no_maximum or derivatives is None:
+    at. A fit that ends ``on_bounds`` of its coefficients has none that says
+    anything of a spread: ``nan``."""
+    if (no_maximum or derivatives is None) and not on_bounds:
         return
     names = model.parameter_names
     held = model._held()
@@ -3218,6 +3222,11 @@ def keep_information(
         p_hat = model._fit_centring[0]
     else:
         p_hat = model._eval_params()
+    center = None if centring is None else centring.center
+    if on_bounds:
+        none = np.full((free.size, free.size), np.nan)
+        model._information = (model._covariance_point(p_hat, center), none)
+        return
     with np.errstate(all="ignore"):
         at = np.asarray(inv_trans(const(t)), dtype=float)
     if not np.array_equal(at, np.asarray(p_hat, dtype=float)):
@@ -3227,7 +3236,6 @@ def keep_information(
     )
     if H_p is None:
         return
-    center = None if centring is None else centring.center
     model._information = (model._covariance_point(p_hat, center), H_p)
 
 
@@ -3928,6 +3936,29 @@ def fit_log_linear(
         res = verdict.res
 
     params = inv_trans(const(res.x))
+    # A coefficient at a limit that the user gave has not run off (#2352)
+    on_bounds: list[str] = []
+    if verdict.no_maximum and not nothing_bounded(phi_bounds, data.Z):
+        with np.errstate(all="ignore"):
+            on_bounds = on_its_bounds(
+                fitter,
+                data,
+                verdict,
+                (
+                    make_objective(fitter, data, inv_trans, const),
+                    float(np.sum(data.n)),
+                    floor,
+                    one_sided_positions(
+                        bounds, free_parameters(fitter, fixed, pmap)
+                    ),
+                ),
+                np.asarray(params, dtype=float),
+                bounds,
+                fixed,
+                pmap,
+            )
+    if on_bounds:
+        verdict = verdict._replace(maximum=reached(True), runaway=[], gap=None)
 
     model = assemble_regression_model(
         fitter,
@@ -3961,6 +3992,13 @@ def fit_log_linear(
     # After the model is built (which may refuse the data), one
     # warning for what the search found (#392).
     forget_no_maximum()
+    if on_bounds:
+        warn_on_its_bounds(
+            on_bounds,
+            "The proportional hazards fit",
+            f"{getattr(fitter, 'phi_name', 'covariate')} link",
+            "link",
+        )
     say_verdict(
         verdict,
         dist=getattr(fitter.dist, "name", ""),
@@ -4012,5 +4050,6 @@ def fit_log_linear(
         const,
         res.x,
         centring,
+        bool(on_bounds),
     )
     return model
