@@ -530,6 +530,7 @@ def at_the_end(h: Any) -> "AtTheEnd | None":
     event, X = h.n > 0, w.X[first]
     X = X[:, np.any(X != 0, axis=0)]
     size = max(1.0, float(np.abs(v).max())) * h.G
+    T: "float | None"
     if X.shape[1] == 1 and np.all(X == X[0]):
         # No covariates: from the first of the ends with an event
         T, room = float(np.clip(v - v[event].min(), 0.0, None).sum()), 1e-13
@@ -1648,12 +1649,12 @@ def runs_to_the_end(family: Family, phi: NDArray) -> bool:
     end = at_the_end(family.h) if isinstance(family, Gamma) else None
     if end is None:
         return False
-    # (``B`` is between the limits of the two)
+    # (``B`` is no lower than this one's limit; and what holds from a variance
+    # on with its ``T``, the higher, does with any lower one)
     low = end.with_more()
-    ends = end.from_where(), low.from_where()
-    if ends[0] is None or ends[1] is None:
+    last = low.from_where()
+    if last is None:
         return False
-    last = max(ends)
     with np.errstate(all="ignore"):
         first = family.ceilings(np.asarray(phi, float)[None], np.zeros(1))
         if first is None:
