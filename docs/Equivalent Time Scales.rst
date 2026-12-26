@@ -94,7 +94,7 @@ unit's: the starts have none of their own. Fit the combined clock;
     :hide-code:
     :hide-output:
 
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert round(model.k, 1) == 18.4, model.k
     _lo, _hi = model.param_cb("k")
     assert (round(_lo, 1), round(_hi, 1)) == (14.2, 23.7), (_lo, _hi)
@@ -214,7 +214,7 @@ the two inspections. The same fleet, inspected every 500 hours:
     :hide-code:
     :hide-output:
 
-    assert inspected.maximum == "not proven"
+    assert inspected.maximum == "verified"
     _lo, _hi = inspected.param_cb("k")
     assert _lo < 20 < _hi, (_lo, _hi)
 
@@ -336,7 +336,7 @@ as fast and a start is worth 20 hours:
     :hide-code:
     :hide-output:
 
-    assert fuelled.maximum == "not proven"
+    assert fuelled.maximum == "verified"
     _lo, _hi = np.exp(fuelled.param_cb("fuel[T.heavy oil]"))
     assert _lo < 1.5 < _hi
     assert fuelled.param_cb("k")[0] < 20 < fuelled.param_cb("k")[1]
@@ -379,6 +379,17 @@ What the model assumes, and its limits
   gives one that starts at 0. The test of :math:`k = 0` allows for the
   edge: its p-value is half the usual chi-square one (Self and Liang,
   1987).
+- **There can be two best answers.** With a Weibull, LogNormal or
+  LogLogistic life, two values of :math:`k` far apart can fit equally
+  well, and a lower peak can lie beside the best. Where
+  ``model.maximum`` is ``"verified"``, no other :math:`k` does better
+  (by more than a millionth in the log-likelihood). Where it is not,
+  ``model.maximum_check()`` tries a slower proof and says what it found.
+- **The second clock alone can do best.** The likelihood then rises as
+  :math:`k` goes to infinity, and there is no best :math:`k`. The fit is
+  refused, and says to use the second clock alone. Where there is an
+  ordinary peak at some smaller :math:`k`, that is returned instead, with
+  a warning, and ``model.maximum`` is ``"local maximum"``.
 - **Units with no hours.** A unit that failed with starts but no running
   hours is fine: its age is :math:`k s`. Such a failure is impossible
   if starts did not matter, so it rules out :math:`k = 0`.

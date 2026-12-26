@@ -135,7 +135,22 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 )
 
 # -- regression, parametric and semi-parametric
-_REGRESSION: tuple[ProofEntry, ...] = ()
+_REGRESSION: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "EquivalenceModel",
+        exists="surpyval.univariate._equivalence_proof:model_exists",
+        check="surpyval.univariate._equivalence_proof:model_check",
+        theorem="surpyval.univariate._equivalence_proof:theorem_of_fit",
+        allows=("distribution",),
+    ),
+    ProofEntry(
+        "ServiceAgeingModel",
+        exists="surpyval.univariate._service_proof:model_exists",
+        check="surpyval.univariate._service_proof:model_check",
+        theorem="surpyval.univariate._service_proof:theorem_of_fit",
+        allows=("fixed", "distribution"),
+    ),
+)
 
 # -- frailty, of lives and of recurrent events
 _FRAILTY: tuple[ProofEntry, ...] = ()
