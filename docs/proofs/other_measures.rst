@@ -431,7 +431,8 @@ them at :math:`x_j`. The measure is the sum of
 **Theorem 6.** *This is the log-likelihood of made-up rows: one unit found
 failed at* :math:`x_1`, *one that failed between each two neighbours, one still
 running at* :math:`x_k`, :math:`n_j - 1` *exact failures at* :math:`x_j`, *and
-the censored units as they are.*
+the censored units as they are. With no exact failure it is that of the censored
+units alone.*
 
 *Proof.* Term by term. :math:`\blacksquare`
 

@@ -206,3 +206,14 @@ def test_the_ceiling_of_a_piece_by_its_formula(name):
         found = paper.ceilings(np.array([e]), np.array([f]))[0]
         assert found == pytest.approx(want, abs=1e-9)
         assert np.linalg.norm(R - R.mean()) < 0.99 * np.linalg.norm(R)
+
+
+def test_a_fit_takes_a_straighter_plot_that_its_search_had_missed():
+    # The search stopped at an offset of 9718.5, with a correlation of 0.34
+    x = [10002.1, 10000.1, 10002.7, 10000.6, 10000.9, 10000.7, 10001.3]
+    x += [10000.4, 10000.8, 10000.2, 10001.1, 10000.8, 10002.4, 10000.5]
+    x += [10001.4, 10001.0, 10001.0, 10000.7, 10001.0, 10000.7, 10000.8]
+    x += [10000.3, 30008.1]
+    model = sp.Weibull.fit(x, how="MPP", offset=True)
+    assert model.gamma == pytest.approx(10000.09995, abs=1e-4)
+    assert model.maximum_check().status == "proven"

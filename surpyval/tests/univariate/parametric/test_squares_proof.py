@@ -338,3 +338,22 @@ def test_a_best_answer_that_the_fit_only_comes_near(name):
     assert model.maximum_exists is True
     said = any("No best least-squares" in str(w.message) for w in caught)
     assert model.maximum_check().status == ("exists" if said else "proven")
+
+
+def test_the_gap_counts_how_far_the_fit_is_off_its_valley():
+    # What is left open below the best met, and the way from it to the fit
+    x, p = np.array([3.0, 5.0, 8.0, 13.0]), np.array([0.22, 0.44, 0.67, 0.86])
+    best = least_squares_ceiling(sp.Weibull, x, p, [8.0, 1.3]).better
+    at = least_squares_ceiling(sp.Weibull, x, p, best)
+    least = _squares("Weibull", x, p, best)
+    checked = 0
+    for off in np.geomspace(1e-6, 1e-3, 40):
+        params = best * np.array([1 + off, 1.0])
+        above = _squares("Weibull", x, p, params) - least
+        found = least_squares_ceiling(sp.Weibull, x, p, params)
+        if found.better is None and above > 0.2 * at.short_by:
+            assert found.short_by == pytest.approx(
+                at.short_by + above, rel=1e-3
+            )
+            checked += 1
+    assert checked

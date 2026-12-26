@@ -257,3 +257,18 @@ def test_an_offset_that_is_not_settled_is_not_said_to_run_off(monkeypatch):
     assert "No finite maximum" in warned()
     monkeypatch.setattr(mps, "best_offset", lambda *a: Verdict(None))
     assert "No finite maximum" not in warned()
+
+
+def test_a_run_off_is_said_whatever_another_scale_shows(monkeypatch):
+    # An ExpoWeibull whose product rises with beta all the way was searched
+    # again on ages divided by their median. That search stopped in silence,
+    # which was taken for a best answer
+    x = [4.0, 6.0, 9.0, 13.0, 20.0]
+    best = sp.ExpoWeibull.fit(x, how="MPS").params
+    looks = iter([(1,), (), (), ()])
+    monkeypatch.setattr(mps._RunsOff, "check", lambda *a: next(looks))
+    monkeypatch.setattr(mps._RunsOff, "__call__", lambda *a: False)
+    monkeypatch.setattr(mps, "is_local_minimum", lambda *a, **k: False)
+    monkeypatch.setattr(mps, "_at_a_scale_of_1", lambda model: (best, True))
+    with pytest.warns(UserWarning, match="No finite maximum.* as beta"):
+        sp.ExpoWeibull.fit(x, how="MPS")

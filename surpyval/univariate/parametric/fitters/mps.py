@@ -479,15 +479,16 @@ def _no_best(model: "Parametric") -> "str | None":
 
 def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
     """The parameters of the same fit made to the ages divided by their
-    median, and whether that search had nothing to warn of; ``None`` where the
-    fit has more to it than ages, or is at that scale. The spacings are
-    chances, the same in any unit, and the density at a tied failure is a
-    constant times what it was: the best answer is the same law. But a Gompertz
-    of ages in the ten thousands has a rate of 1e-5, and the search stopped
-    short of the best there."""
+    median, and whether they are a verified peak there (a fit warns of any
+    other); ``None`` where the fit has more to it than ages, or where their
+    median is 100 or less, at which no search stops short for its unit. The
+    spacings are chances, the same in any unit, and the density at a tied
+    failure is a constant times what it was: the best answer is the same law.
+    But a Gompertz of ages in the ten thousands has a rate of 1e-5, and the
+    search stopped short of the best there."""
     data = model.surv_data
     middle = float(np.median(np.abs(data.x[np.isfinite(data.x)])))
-    if not (np.isfinite(middle) and middle > 0) or 0.5 < middle < 2.0:
+    if not (np.isfinite(middle) and middle > 100.0):
         return None
     if model.offset or len(model.fitting_info["fixed_idx"]):
         return None
@@ -605,16 +606,22 @@ def mps(model: "Parametric") -> Any:
     none = _no_best(model) if gap is None and not offset else None
     if not (verified or runs_off.found or none) and _usable(res):
         runs_off.found = runs_off.check(res.x)
-    if not verified and none is None and _usable(res):
+    # (a parameter that runs off here does so in any unit: a search that ends
+    # in silence at another scale has only stopped before it was seen)
+    settled = verified or none is not None or bool(runs_off.found)
+    if not settled and _usable(res):
         again = _at_a_scale_of_1(model)
         if again is not None:
             at = np.asarray(
                 model.fitting_info["transform"](again[0]), dtype=float
             )
             value = float(mps_fun(at, *args))
-            if value <= res.fun:
+            if value < res.fun:
+                # It takes the warning away only as a peak, verified at its
+                # own scale, that no parameter runs off from here, and higher
                 res.x, res.fun, params = at, value, again[0]
-                res.success = verified = again[1]
+                runs_off.found = runs_off.check(at)
+                res.success = verified = again[1] and not runs_off.found
     # (a search that a runaway offset ended)
     there_is, runs = None, True
     if not verified and toward_limit is not None and _usable(res):
