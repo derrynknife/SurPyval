@@ -8,6 +8,7 @@ Written apart from the proofs they test. Seeds are arguments, fixed first.
   `shift` samples start (powers of 10).
 - `tie.py`, `tie2.py SEED COUNT`: refusals near a tie with the limit; `tie2`
   with watches that start very late.
+- `peaks.py SEED COUNT`: growth fits put on a lower peak.
 - `eff.py SEED COUNT`: the same on testing effort.
 - `lv.py SEED COUNT`: Littlewood-Verrall.
 - `old_new.py SEED COUNT FILE`, run with each version on `PYTHONPATH` into
