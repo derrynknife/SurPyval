@@ -467,11 +467,16 @@ One sample
      - Exponential and Rayleigh: some unit lasted beyond the first failure.
        Gompertz: failures at two different ages.
      - Tested, on failures and running units.
+   * - A limited share with zeros, ``lfp=True, zi=True``
+     - The rows that are not zeros are what a limited share needs, and some unit
+       that did not fail at 0 was seen from the start.
+     - Tested where only the zeros can be zeros; proven as a limited share is.
    * - An ``offset``: InverseGaussian
      - More than three failures for each one at the first age, and ages skewed
        to the right, are *enough*. Fewer than three for each: none.
      - Mostly tested, on failures.
-   * - An ``offset``: the other families
+   * - An ``offset``: Weibull, LogNormal, LogLogistic, Gamma,
+       BirnbaumSaunders, GeneralizedGamma, ExpoWeibull, GeneralizedF
      - There is *no* solution where the first failure is at a known age and no
        unit is known to have failed by then: the likelihood rises without
        limit as the offset closes on it. The fit returns a lower peak.
@@ -480,13 +485,17 @@ One sample
    * - The spread ``fixed`` (``beta``, ``sigma``)
      - Some unit is known to have failed, and some to have been running at some
        age.
-     - Tested, proven: the seven families from Weibull to GumbelLEV. Others
-       open.
+     - Tested, proven: the seven families from Weibull to GumbelLEV.
    * - The position ``fixed`` (``alpha``, ``mu``)
      - A failure at the fixed value does not explain every row; and, with no
        exact failure and no interval, the chance of failure rises with age
        about it (units all looked at once, at that age, leave a whole curve).
      - The same.
+   * - A parameter of another family ``fixed``
+     - No condition is worked out in advance
+     - Proven on some data: a Gamma with its shape fixed, on failures; an
+       InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta``
+       fixed, on failures and running units. Else open.
    * - ``MixtureModel``
      - *No* solution where a component can shrink onto one exact failure; those
        of an Exponential, a Rayleigh, a Hypoexponential and a discrete family
@@ -562,8 +571,8 @@ refused only on one that is confirmed in exact arithmetic.
    * - The other proportional hazards, accelerated failure time and proportional
        odds models, ``RoystonParmar``
      - *None* where there is such a direction
-     - Open (``RoystonParmar``: proven where the fitted spline rises
-       everywhere)
+     - Open (``RoystonParmar``, with or without covariates: proven where the
+       fitted spline rises everywhere)
    * - Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``
      - Not known in advance
      - Proven for most data: any censoring, with or without left truncation,
@@ -592,6 +601,9 @@ refused only on one that is confirmed in exact arithmetic.
        time, those that fail have the largest value of all at risk, and some
        other unit once a smaller one. *Exact.*
      - Tested, proven
+   * - ``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``
+     - As for ``CoxPH``, but not worked out in advance
+     - Proven
    * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood,
        ``ProportionalOdds``
      - Not known
@@ -642,10 +654,14 @@ Recurrent events
        ``LittlewoodVerrall``, ``ChangePoint``
      - Not known
      - Open
+   * - ``GhoshLin``
+     - Not known in advance
+     - Proven, with its weights held as estimated
    * - Renewal and imperfect repair
      - Not known. With covariates, *none* where they separate the items or
        explain every time between failures
-     - Open
+     - Open (``ProportionalIntensityG1Renewal``: proven where the regression of
+       the times between failures is)
    * - Panel counts
      - Not known
      - Open
@@ -689,7 +705,8 @@ Other models
      - Open
    * - ``Turnbull``
      - Not known
-     - Open
+     - Open (``BivariateTurnbull``: proven where the search ends close enough to
+       the maximum)
    * - ``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula
      - Nothing: they are not found by a search
      - --
@@ -715,8 +732,11 @@ have none. It is still used for:
 - truncated data, for every family but the seven from Weibull to GumbelLEV,
   the DiscreteWeibull, Gamma, Beta, BirnbaumSaunders and InverseGaussian, and,
   on most data, the Gompertz;
-- the options, for the families that the table of options does not call tested,
-  and two options at once other than a limited share with zeros.
+- the options, wherever the table of options does not say tested: most families
+  with an offset or with a parameter fixed; a limited share without an exact
+  failure for the Gamma, Beta and Gompertz; zeros where a unit found failed can
+  have been one, for all but the seven families; and two options at once other
+  than a limited share with zeros.
 
 Each condition found takes one of these off the list.
 
