@@ -927,6 +927,9 @@ both above 0 but at :math:`v_0`, by step 2. So :math:`- \sum n_i q(z_i) \le \sum
 \alpha w \, d\nu < \int \alpha (t^2 - q) \, d\nu`, strictly as some time is watched. That is
 :math:`G'' < 0`. :math:`\blacksquare`
 
+(The first terms of the expansions for large :math:`v` in step 1, up to that of :math:`\Delta`, were
+worked out by a program for symbols and not by hand.)
+
 **Theorem 9a.** *For every family on this page there are data on which* :math:`\ell` *has at least
 two peaks. For all but the Gompertz they are exact failures seen from a late start, units found
 failed, and units still running.*
