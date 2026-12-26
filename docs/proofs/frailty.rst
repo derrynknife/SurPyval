@@ -1124,18 +1124,41 @@ and running units,
 and for the lognormal :math:`m - X - \sum_i E[\tau_i]` is added. Without a unit
 inspected these are the slopes of Theorem 10 (b).
 
-*How it is used.* As :math:`\log(1 + t) \le t`, on a set :math:`B` of :math:`\phi`
-and for :math:`\theta \le \theta_1` the log-likelihood is at most :math:`\ell_0(\phi) +
-\theta F`, with :math:`F` the largest over :math:`B` of the sum over the groups of what
-Theorem 19 adds, at :math:`\theta_1` where it grows with it, divided by :math:`\theta
-\mathcal{L}(1)`; and a number :math:`q` comes from the lower bound in the same way. The
-proof of Theorem 10 (b) needs no more than these two and the concavity in
-:math:`\phi`, which is Theorem 15. For :math:`B`, take :math:`d + 1` tangent planes of
-:math:`\ell_0` whose slopes have 0 inside their simplex, and the points where all of
-them are at least a level :math:`\lambda`: a simplex, whose corners are known, and
-outside it :math:`\ell_0 < \lambda`. So with :math:`\lambda \le \ell_0(\phi_0) -
-\theta_1 \max(F + q, 0)` the condition of Theorem 10 (b) holds on the edge of every
-larger simplex of the kind.
+*How it is used.* Let :math:`B` be a simplex about a point :math:`\phi_0`, on which
+the shape stays above 0. (Next to a shape of 0 a unit inspected has
+:math:`\mathcal{L}(1) \to 0`, and there is no bound.) Theorem 19 says that
+:math:`E[\mathcal{L}] \le \mathcal{L}(1) (1 + \theta x_g(\phi, \theta))` and
+:math:`\ge \mathcal{L}(1) (1 + \theta y_g(\phi, \theta))`. Let :math:`F` be at least
+:math:`\sum_g x_g` on :math:`B` for all :math:`\theta \le \theta_1`, and
+:math:`y_g \le y_g(\phi_0, \theta)` for those :math:`\theta`, with :math:`1 + \theta_1
+y_g > 0`. As :math:`\log(1 + t) \le t`,
+
+.. math::
+
+    \ell(\phi, \theta) \le \ell_0(\phi) + \theta F \quad (\phi \in B) , \qquad
+    \ell(\phi_0, \theta) \ge \ell_0(\phi_0) - \theta q , \quad
+    q = \sum_g \max\left( 0, - \frac{\log(1 + \theta_1 y_g)}{\theta_1} \right) ,
+
+the second as :math:`-\log(1 + \theta y) / \theta` rises with :math:`\theta` where
+:math:`y < 0`. The proof of Theorem 10 (b) needs no more than these two and the
+concavity in :math:`\phi`, which is Theorem 15. For :math:`B` take :math:`d + 1`
+tangent planes of :math:`\ell_0` whose slopes have 0 inside their simplex, a number
+:math:`\delta > 0`, and the points where all the planes are at least
+:math:`\ell_0(\phi_0) - \delta`: a simplex, whose corners are known. On its edge
+:math:`\ell_0 \le \ell_0(\phi_0) - \delta`. So if the :math:`F` and :math:`q` that are
+worked out on it give :math:`\theta_1 \max(F + q, 0) < \delta`, the condition of
+Theorem 10 (b) holds, and :math:`\ell \le \max \ell_0 + \theta_1 \max(F, 0)` for
+all :math:`\phi` and all :math:`\theta \le \theta_1`.
+
+*The bounds on* :math:`B`. An :math:`H` is an exponential of a linear function and
+:math:`\mathcal{L}(1)` is log-concave in :math:`\phi`, so the first is highest and
+lowest, and the second lowest, at a corner. :math:`E[\tau_i]` rises with both ends,
+and :math:`\mathrm{Var}(\tau_i) = 1 - \Delta^2 e^{-\Delta} / (1 - e^{-\Delta})^2` with
+:math:`\Delta = H_R - H_L`. The third derivative over :math:`\mathcal{L}` is
+:math:`s_1^3 + 3 s_1 s_2 + s_3`, with :math:`s_k` the derivatives of :math:`\log
+\mathcal{L}`: :math:`s_1` is the bracket above, :math:`-m \le s_2 \le 0`, and
+:math:`|s_3| \le 2 m + \sum_i \Delta_i`, as the third cumulant of a variable in a range
+of :math:`\Delta` with a variance of at most 1 is at most :math:`\Delta`.
 
 **Lemma 5.** *(The integral, units inspected.)* *Let* :math:`f(w) = \mathcal{L}(e^w)
 e^{\nu (w - e^w)}` *for the gamma, or* :math:`\mathcal{L}(e^w) e^{-\nu w^2 / 2}` *for the
@@ -1194,7 +1217,15 @@ is :math:`f(w_0) e^{-\Delta} T / \Delta`; the sum has at most one step times
 The slopes in :math:`\phi` are integrals of the same kind: a factor
 :math:`e^{-u A} - e^{-u B}` becomes :math:`u A e^{-u A}` or :math:`u B e^{-u B}`, a
 running unit's :math:`e^{-u H}` becomes :math:`u H e^{-u H}`, and a failure's a power of
-:math:`u` more. Each adds at most 1 to :math:`m`, and is log-concave. The inverse
+:math:`u` more. Each is log-concave and adds at most 1 to :math:`m`. Its highest point
+is its own. Of what multiplies :math:`f`, only :math:`x / (e^x - 1)`,
+:math:`x = u (B - A)`, falls with :math:`w`, at a rate of at most :math:`x`; as
+:math:`(\log f)'' \le -\nu` for the lognormal, that moves the highest point down by at
+most :math:`x_0 / \nu`, :math:`x_0` its value at :math:`w_0`. So :math:`m + 1 + \max
+x_0` in place of :math:`m` in :math:`K` will do for all of them. The errors are a
+share of each part, not of their sum.
+
+The inverse
 Gaussian's integral with units inspected is *not covered* by this lemma.
 
 **The Cox fit with a gamma frailty.** It has as many parameters as failure times,
