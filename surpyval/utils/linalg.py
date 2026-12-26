@@ -812,20 +812,22 @@ def wald_bound_on_support(
         return np.full(signs.shape, np.nan)
     offsets = signs * norm.ppf(1.0 - alpha) * np.sqrt(var)
 
-    if lower is not None and upper is not None:
-        # Bounds on the generalised logit keep the result in (lower,
-        # upper).
-        width = upper - lower
-        frac = (p_hat - lower) / width
-        u_hat = np.log(frac / (1.0 - frac))
-        du = offsets / (width * frac * (1.0 - frac))
-        return lower + width / (1.0 + np.exp(-(u_hat + du)))
-    elif lower is not None:
-        # Bounds on log(p - lower) keep the result above ``lower``.
-        return lower + (p_hat - lower) * np.exp(offsets / (p_hat - lower))
-    elif upper is not None:
-        # Bounds on log(upper - p) keep the result below ``upper``.
-        return upper - (upper - p_hat) * np.exp(-offsets / (upper - p_hat))
+    # (a bound past the largest number is infinite)
+    with np.errstate(over="ignore"):
+        if lower is not None and upper is not None:
+            # Bounds on the generalised logit keep the result in (lower,
+            # upper).
+            width = upper - lower
+            frac = (p_hat - lower) / width
+            u_hat = np.log(frac / (1.0 - frac))
+            du = offsets / (width * frac * (1.0 - frac))
+            return lower + width / (1.0 + np.exp(-(u_hat + du)))
+        elif lower is not None:
+            # Bounds on log(p - lower) keep the result above ``lower``.
+            return lower + (p_hat - lower) * np.exp(offsets / (p_hat - lower))
+        elif upper is not None:
+            # Bounds on log(upper - p) keep the result below ``upper``.
+            return upper - (upper - p_hat) * np.exp(-offsets / (upper - p_hat))
     return p_hat + offsets
 
 
