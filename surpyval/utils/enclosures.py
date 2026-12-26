@@ -16,7 +16,7 @@ formula is that of Rump, Zimmermann, Boldo and Melquiond, 2009, "Computing
 predecessor and successor in rounding to nearest", BIT 49, 419-431). One thing
 is taken on trust: that ``exp``, ``expm1``, ``log`` and ``log1p`` as numpy has
 them are within 8 units in the last place (:data:`_TRUSTED`; numpy's own tests
-hold them to 4). The special functions are not scipy's: each is a series or a
+hold them to 1). The special functions are not scipy's: each is a series or a
 continued fraction here, with a bound on what is left out.
 
 The four are compared with stored exact values, once in a process, before
