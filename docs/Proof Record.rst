@@ -1127,11 +1127,11 @@ Recurrent events
    * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA``, and with covariates
      - Any other life
      - Likelihood
+     - None on some data, *argued*
      - Open
      - Open
      - Open
-     - Open
-     - ``recurrent/renewal/_g1_proof.py``
+     - ``recurrent/renewal/_g1_proof.py``, ``recurrent/renewal/_repair_proof.py``, :doc:`proofs/repair`
    * - ``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``
      - Any that they take
      - Likelihood
@@ -1200,6 +1200,10 @@ Recurrent events
   - *Exactly when:* (*proven*: :doc:`Theorem 12 </proofs/repair>`) Some failure came before the last age that any item was watched to. With covariates: some failure came before the last age that its own item was watched to (or these ages are not explained by the covariates), and no combination of the covariates separates the items that failed from the others. A constant baseline needs the last alone.
   - *Just enough:* ``sp.ARI.fit([9, 9, 8, 9], i=[1, 1, 2, 2], c=[0, 0, 0, 1])``
   - *Just short:* ``sp.ARI.fit([9, 9, 9, 7], i=[1, 1, 2, 3], c=[0, 0, 0, 1])``
+
+- **GeneralizedOneRenewal, GeneralizedRenewal, ARA, and with covariates** (Any other life)
+
+  - *There is none where:* (*argued*) One repair puts every failure at one age, and no item was watched to a higher one (for ``GeneralizedOneRenewal``: as in its row above). ``GeneralizedRenewal`` with a LogNormal or LogLogistic life: every item that failed did so first after the same time, and none ran longer without a failure (Kijima I; for Kijima II also few later failures). So Kijima I never has a best fit of these two to one item.
 
 Competing risks and multi-state
 -------------------------------

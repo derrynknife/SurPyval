@@ -1831,9 +1831,10 @@ models = "``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA``, and with c
 data = "Any other life"
 measure = "likelihood"
 exists = "not known"
-exists_on = "for ``GeneralizedOneRenewal`` some data shown to have none are refused"
+exists_on = "some data shown to have none are refused, or kept at an ordinary peak"
+none_where = "One repair puts every failure at one age, and no item was watched to a higher one (for ``GeneralizedOneRenewal``: as in its row above). ``GeneralizedRenewal`` with a LogNormal or LogLogistic life: every item that failed did so first after the same time, and none ran longer without a failure (Kijima I; for Kijima II also few later failures). So Kijima I never has a best fit of these two to one item."
 proven = "no"
-where = ["recurrent/renewal/_g1_proof.py"]
+where = ["recurrent/renewal/_g1_proof.py", "recurrent/renewal/_repair_proof.py", "proofs/repair"]
 cases = []
 examples = [
     "sp.ARA.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], dist=sp.Gamma)",
