@@ -463,6 +463,9 @@ class EffortClock(_ClockFitter):
             self._limit_moment = base._limit_moment
             self._reciprocal_limit = base._reciprocal_limit
             self._mean_time_decides = base._mean_time_decides
+            self._excess_decides = base._excess_decides
+            self._limit_name = base._limit_name.replace("time", "effort")
+            self._edge = base._edge
 
     def _repr_name(self) -> str:
         return f"EffortClock({type(self.base).__name__.rstrip('_')})"
@@ -546,6 +549,18 @@ class EffortClock(_ClockFitter):
             .replace("test for longer", "test for more effort")
             + self._clock_note
         )
+
+    def _near_limits(
+        self, params: onp.ndarray, start: float, end: float
+    ) -> list[tuple[str, onp.ndarray]]:
+        near = getattr(self.base, "_near_limits", None)
+        ends = self._curve_times(onp.array([start, end], dtype=float))
+        if near is None:
+            return []
+        return [
+            (name.replace("time", "effort"), limit)
+            for name, limit in near(params, *ends.tolist())
+        ]
 
     def _no_growth_curve(self) -> str:
         return (

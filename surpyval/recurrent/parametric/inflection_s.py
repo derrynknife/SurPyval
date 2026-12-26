@@ -129,6 +129,17 @@ class InflectionS(GrowthNHPPFitter):
             1.0 + psi * np.exp(-b * x),
         )
 
+    def _near_limits(
+        self, params: npt.NDArray, start: float, end: float
+    ) -> list[tuple[str, npt.NDArray]]:
+        b, psi = float(params[1]), float(params[2])
+        level, rising = [1.0, 1e-9 / end, max(psi, 0.0)], [1.0, b, 0.0]
+        rising[2] = 1e9 * np.exp(min(b * end, 600.0))
+        return [
+            (self._limit_name, self._level_with(params, np.array(near), end))
+            for near in (level, rising)
+        ]
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
         return -a * np.expm1(-b * x) / self._slowed(x, b, psi)

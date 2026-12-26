@@ -63,6 +63,7 @@ class MusaOkumoto(GrowthNHPPFitter):
     _sooner = "lambda0 grows without bound"
     total_parameter = None
     _mean_time_decides = False
+    _excess_decides = True
     _reciprocal_limit = True
 
     def _limits_to_beat(self, s: dict) -> list[float]:
@@ -75,6 +76,20 @@ class MusaOkumoto(GrowthNHPPFitter):
         self.has_scale = True
         self.bounds = ((0, None), (0, None))
         self.support = (0.0, np.inf)
+
+    def _near_limits(
+        self, params: npt.NDArray, start: float, end: float
+    ) -> list[tuple[str, npt.NDArray]]:
+        # (the scale is the rate at 0 of one, and of the other 1 / theta)
+        rate = float(self.cif(end, *params)) / end
+        level = np.array([rate, 1e-9 / (rate * end)])
+        limits = [(self._limit_name, level)]
+        if start > 0:
+            seen = float(self.cif(end, *params) - self.cif(start, *params))
+            theta = np.log(end / start) / seen
+            steep = np.array([1e9 / (theta * start), theta])
+            limits.append(("a rate falling as 1 / t", steep))
+        return limits
 
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         lambda0, theta = params

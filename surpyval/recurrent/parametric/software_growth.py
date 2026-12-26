@@ -158,6 +158,9 @@ class GrowthNHPPFitter(NHPPFitter):
     #: them can prove that there is no maximum (a concave likelihood, with
     #: one peak; :func:`mean_time_decides`). Where not, the fit decides.
     _mean_time_decides = True
+    #: Whether failures no less late than a constant rate's, in the mean of
+    #: ``max(y - t, 0)`` for every ``y``, prove it (``MusaOkumoto``).
+    _excess_decides = False
     #: Whether the rate runs off to ``c / t`` too, where no system was
     #: watched from time 0.
     _reciprocal_limit = False
@@ -268,6 +271,24 @@ class GrowthNHPPFitter(NHPPFitter):
 
     def _limit_powers(self) -> tuple[int, ...]:
         return () if self._limit_power is None else (self._limit_power,)
+
+    def _near_limits(
+        self, params: np.ndarray, start: float, end: float
+    ) -> list[tuple[str, np.ndarray]]:
+        """Each of the model's limits, in words, and a curve next to it, with
+        the expected events by ``end`` of the curve of ``params``, for data
+        watched from ``start``: here the scale first, and a shape that falls
+        to 0."""
+        near = self._level_with(params, np.array([1.0, 1e-9 / end]), end)
+        return [(self._limit_name, near)]
+
+    def _level_with(
+        self, params: np.ndarray, near: np.ndarray, end: float
+    ) -> np.ndarray:
+        """``near``, its scale (the first) such that it expects as many events
+        by ``end`` as ``params``."""
+        near[0] *= float(self.cif(end, *params) / self.cif(end, *near))
+        return near
 
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")

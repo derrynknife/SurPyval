@@ -1,0 +1,292 @@
+"""A growth model as the baseline of a proportional intensity model: whether
+there is a best fit, or the likelihood rises to the model's limit (#2355)."""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+
+import surpyval.recurrent as rc
+from surpyval.recurrent import ProportionalIntensityNHPP
+from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
+from surpyval.recurrent.regression._growth_limit import (
+    _no_less_late,
+    has_a_best_fit,
+    rises_from_the_limit,
+)
+from surpyval.recurrent.regression._separation import (
+    no_maximum,
+    watched_of,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.recurrent_utils import handle_xicn
+
+DECIDED = ["GoelOkumoto", "YamadaDelayedS", "RayleighDefects"]
+
+# Two systems whose failures come faster and faster
+WORSE = dict(
+    x=[5, 8, 10, 11.5, 12.5, 13.2, 13.8, 14.3, 14.7, 15]
+    + [6, 9, 11, 12.4, 13.4, 14.2, 14.8, 15],
+    Z=[0] * 10 + [1] * 8,
+    i=[1] * 10 + [2] * 8,
+    c=[0] * 9 + [1] + [0] * 7 + [1],
+)
+
+
+def drawn(rng, late=False):
+    """A few systems with a rate of ``t**(k - 1)`` for a ``k`` near those of
+    the limits, watched for different times, with two covariates."""
+    power = rng.uniform(0.6, 2.6)
+    x, i, c, tl, Z = [], [], [], [], []
+    for unit in range(int(rng.integers(3, 7))):
+        z = [float(unit % 2), rng.normal()]
+        start = rng.uniform(0, 4) if late else 0.0
+        end = start + rng.uniform(5, 12)
+        n = rng.poisson(3 * np.exp(0.4 * z[0]))
+        t = rng.uniform((start / end) ** power, 1, n) ** (1 / power) * end
+        x += [*np.sort(t), end]
+        i += [unit] * (n + 1)
+        c += [0] * n + [1]
+        tl += [start] * (n + 1)
+        Z += [z] * (n + 1)
+    return dict(x=x, Z=Z, i=i, c=c, tl=tl)
+
+
+def best_shape(name, rows):
+    """The best ``s`` over all real numbers, by a search of its own over the
+    concave log-likelihood of the module's docstring."""
+    x, c, i = (np.asarray(rows[k]) for k in "xci")
+    Z = np.asarray(rows["Z"], dtype=float)
+    ends = c == 1
+    h, z = {
+        "GoelOkumoto": (0, lambda t: -t),
+        "YamadaDelayedS": (1, lambda t: -t),
+        "RayleighDefects": (1, lambda t: -(t**2) / 2),
+    }[name]
+    nodes, weights = np.polynomial.legendre.leggauss(40)
+    lo = np.asarray(rows["tl"])[ends][:, None]
+    hi = x[ends][:, None]
+    t = 0.5 * (hi + lo) + 0.5 * (hi - lo) * nodes
+    w = 0.5 * (hi - lo) * weights * t**h
+    scale = np.abs(z(x)).max()
+
+    def negative(p):
+        with np.errstate(over="ignore"):
+            rate = np.exp(
+                p[0] + p[1] * z(t) / scale + (Z[ends] @ p[2:])[:, None]
+            )
+        at = p[0] + p[1] * z(x[~ends]) / scale + Z[~ends] @ p[2:]
+        d = w * rate
+        gradient = np.r_[
+            (~ends).sum() - d.sum(),
+            z(x[~ends]).sum() / scale - (d * z(t)).sum() / scale,
+            Z[~ends].sum(axis=0) - d.sum(axis=1) @ Z[ends],
+        ]
+        return -(at.sum() - d.sum()), -gradient
+
+    start = np.r_[np.log((~ends).sum() / w.sum()), np.zeros(1 + Z.shape[1])]
+    res = minimize(negative, start, jac=True, method="BFGS", tol=1e-9)
+    return res.x[1]
+
+
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("name", DECIDED)
+def test_there_is_a_best_fit_where_the_best_shape_is_above_0(name, late):
+    rng = np.random.default_rng([20270207, DECIDED.index(name), late])
+    seen = {True: 0, False: 0}
+    for _ in range(120):
+        rows = drawn(rng, late)
+        data = handle_xicn(**rows, as_recurrent_data=True)
+        watched = watched_of(data)
+        if not watched.events.size or no_maximum(
+            None, watched, np.arange(2), ["a", "b"]
+        ):
+            continue  # nothing failed, or a covariate separates
+        s = best_shape(name, rows)
+        if abs(s) < 1e-3:
+            continue
+        rises = rises_from_the_limit(getattr(rc, name), watched)
+        assert rises == (s > 0)
+        seen[rises] += 1
+    assert min(seen.values()) >= 10
+
+
+@pytest.mark.parametrize("name", DECIDED)
+def test_worsening_data_are_refused(name):
+    baseline = getattr(rc, name)
+    with pytest.raises(NoFiniteMaximumError, match="keeps rising as"):
+        ProportionalIntensityNHPP.fit(**WORSE, baseline=baseline)
+    # a bootstrap's refits are made, and counted
+    with run_offs_kept():
+        model = ProportionalIntensityNHPP.fit(**WORSE, baseline=baseline)
+    assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("name", DECIDED)
+def test_the_mean_time_decides_without_an_effect(name):
+    # With a covariate that says nothing the condition is that of the model
+    # without covariates
+    baseline = getattr(rc, name)
+    for x in ([1, 2, 5, 10], [4, 6, 9, 10], [3, 7, 8, 10], [1, 4, 6, 10]):
+        c = [0, 0, 0, 1]
+        try:
+            alone = baseline.fit(x, c=c)
+        except NoFiniteMaximumError:
+            alone = None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            rows = dict(x=x * 2, Z=[0] * 4 + [1] * 4, i=[1] * 4 + [2] * 4)
+            if alone is None:
+                with pytest.raises(NoFiniteMaximumError):
+                    ProportionalIntensityNHPP.fit(
+                        **rows, c=c * 2, baseline=baseline
+                    )
+                continue
+            both = ProportionalIntensityNHPP.fit(
+                **rows, c=c * 2, baseline=baseline
+            )
+        np.testing.assert_allclose(both.params, alone.params, rtol=1e-4)
+        np.testing.assert_allclose(both.coeffs, 0, atol=1e-4)
+
+
+def test_a_search_that_stops_at_a_limit_says_so():
+    # (no curve of the model fits the failures alone either)
+    late = [10, 12, 13, 13.7, 14.2, 14.5, 14.7, 14.85, 14.95]
+    with pytest.raises(NoFiniteMaximumError):
+        rc.InflectionS.fit([*late, 15], c=[0] * 9 + [1])
+    rows = dict(x=[*late, 15, *late[2:], 15], Z=[0] * 10 + [1] * 8)
+    rows |= dict(i=[1] * 10 + [2] * 8, c=[0] * 9 + [1] + [0] * 7 + [1])
+    with pytest.warns(UserWarning, match="likelier than a limit"):
+        model = ProportionalIntensityNHPP.fit(**rows, baseline=rc.InflectionS)
+    assert model.maximum == "no finite maximum"
+    # the ends of the second item's watch differ: no proof for this model
+    rows["x"][-1] = 15.1
+    with pytest.warns(UserWarning, match="likelier than a limit"):
+        model = ProportionalIntensityNHPP.fit(**rows, baseline=rc.MusaOkumoto)
+    assert model.maximum == "no finite maximum"
+
+
+def test_failures_no_less_late_than_a_constant_rate_puts_them():
+    # The condition of Theorem 3 against its definition, and what it proves
+    # against every shape
+    rng = np.random.default_rng(20270208)
+    seen = {True: 0, False: 0}
+    for _ in range(300):
+        a = rng.choice([0.0, 2.0])
+        x = a + 10 * rng.uniform(size=rng.integers(1, 9)) ** rng.uniform(
+            0.3, 1
+        )
+        y = np.linspace(a, a + 10, 4001)[1:]
+        excess = np.maximum(y - x[:, None], 0).mean(axis=0) - (y - a) ** 2 / 20
+        proven = _no_less_late(x, a, a + 10)
+        if 0 < excess.max() < 1e-4:
+            continue
+        assert proven == (excess.max() <= 0)
+        seen[proven] += 1
+        if proven:
+            s = np.geomspace(1e-4, 1e4, 400)[:, None]
+            mean = np.log1p(s[:, 0] * 10 / (1 + s[:, 0] * a)) / (10 * s[:, 0])
+            P = -np.log1p(s * x).sum(axis=1) - x.size * np.log(mean)
+            assert P.max() < 0
+    assert min(seen.values()) >= 50
+
+
+@pytest.mark.parametrize("name", [*DECIDED, "MusaOkumoto"])
+def test_items_watched_alike_are_decided_as_without_covariates(name):
+    baseline = getattr(rc, name)
+    with pytest.raises(NoFiniteMaximumError, match="keeps rising as"):
+        ProportionalIntensityNHPP.fit(**WORSE, baseline=baseline)
+    if name == "MusaOkumoto":
+        return
+    # counts over intervals too
+    rows = dict(
+        x=[[0, 5], [5, 10], [10, 15]] * 2,
+        Z=[0, 0, 0, 1, 1, 1],
+        i=[1, 1, 1, 2, 2, 2],
+        c=[2] * 6,
+    )
+    with pytest.raises(NoFiniteMaximumError, match="keeps rising as"):
+        ProportionalIntensityNHPP.fit(
+            **rows, n=[1, 3, 9, 2, 5, 14], baseline=baseline
+        )
+    model = ProportionalIntensityNHPP.fit(
+        **rows, n=[9, 3, 1, 14, 5, 2], baseline=baseline
+    )
+    assert model.maximum != "no finite maximum"
+
+
+@pytest.mark.parametrize("name", [*DECIDED, "MusaOkumoto"])
+def test_a_frailty_or_counts_are_compared_with_the_limit(name):
+    baseline = getattr(rc, name)
+    with pytest.warns(UserWarning, match="likelier than a limit"):
+        model = ProportionalIntensityNHPP.fit(
+            **WORSE, baseline=baseline, frailty="gamma"
+        )
+    assert model.maximum == "no finite maximum"
+    x = [[0, 5], [5, 10], [10, 15], [0, 5], [5, 10], [10, 16]]
+    with pytest.warns(UserWarning, match="likelier than a limit"):
+        model = ProportionalIntensityNHPP.fit(
+            x,
+            [0, 0, 0, 1, 1, 1],
+            [1, 1, 1, 2, 2, 2],
+            [2] * 6,
+            [1, 3, 9, 2, 5, 14],
+            baseline=baseline,
+        )
+    assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("name", [*DECIDED, "MusaOkumoto"])
+def test_growth_is_fitted_in_silence(name):
+    x = [1, 2, 3.5, 5, 9, 15, 0.5, 1.5, 2.5, 4, 7, 11, 15]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = ProportionalIntensityNHPP.fit(
+            x,
+            [0] * 6 + [1] * 7,
+            [1] * 6 + [2] * 7,
+            [0] * 5 + [1] + [0] * 6 + [1],
+            baseline=getattr(rc, name),
+        )
+    assert model.maximum in ("verified", "not proven")
+
+
+def test_a_rate_falling_faster_than_the_model_can():
+    # Nothing was watched from 0, and the failures thin out faster than 1 / t
+    x = [2.0, 2.1, 2.2, 2.4, 2.7, 20, 2.05, 2.15, 2.3, 2.5, 20]
+    with pytest.warns(UserWarning, match="falling as 1 / t"):
+        ProportionalIntensityNHPP.fit(
+            x,
+            [0] * 6 + [1] * 5,
+            [1] * 6 + [2] * 5,
+            [0] * 5 + [1] + [0] * 4 + [1],
+            tl=1.9,
+            baseline=rc.MusaOkumoto,
+        )
+
+
+def test_effort_in_the_place_of_time():
+    # The same failures on a clock that runs ever faster: by effort they slow
+    effort = rc.WeibullEffort(100.0, 1e-7, 6.0)
+    clock = rc.EffortClock(rc.GoelOkumoto, effort)
+    watched = watched_of(handle_xicn(**WORSE, as_recurrent_data=True))
+    for data in (watched, watched._replace(same=None)):
+        assert has_a_best_fit(rc.GoelOkumoto, data) is False
+        assert has_a_best_fit(clock, data) is True
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ProportionalIntensityNHPP.fit(**WORSE, baseline=clock)
+    assert model.maximum != "no finite maximum"
+
+
+def test_covariates_that_change():
+    rows = dict(
+        i=[1, 1, 2, 2, 2],
+        xl=[0, 6, 0, 7, 9],
+        xr=[6, 10, 7, 9, 10],
+        c=[0, 0, 0, 0, 1],
+        Z=[0.0, 1.0, 0.0, 1.0, 1.0],
+    )
+    with pytest.raises(NoFiniteMaximumError, match="keeps rising as"):
+        ProportionalIntensityNHPP.fit_tvc(**rows, baseline=rc.GoelOkumoto)
