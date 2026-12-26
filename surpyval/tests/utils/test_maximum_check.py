@@ -28,6 +28,8 @@ ANSWERS: dict = {}
 
 
 def exists(model):
+    if ANSWERS["spares"] and model.maximum == "verified":
+        return None
     return ANSWERS["exists"]
 
 
@@ -37,10 +39,11 @@ def check(model):
 
 @pytest.fixture
 def plugged(monkeypatch):
-    """Plug in answers for a Parametric fit by maximum likelihood."""
+    """Plug in answers for a Parametric fit by maximum likelihood; with
+    ``spares`` for none that is ``"verified"``."""
 
-    def plug(said=None, slow=None, measures=("likelihood",)):
-        ANSWERS.update(exists=said, check=slow)
+    def plug(said=None, slow=None, measures=("likelihood",), spares=False):
+        ANSWERS.update(exists=said, check=slow, spares=spares)
         entry = ProofEntry(
             "Parametric",
             f"{HERE}:exists",
@@ -106,10 +109,17 @@ def test_a_proof_is_asked_only_about_its_measure(plugged):
 def test_two_answers_that_disagree_are_not_passed_on(plugged):
     plugged(True)
     model = not_proven()
+    # the label says where the search stopped, and denies nothing
     model.maximum = "no finite maximum"
-    assert mc.asked(model).exists is True
-    assert model.maximum_exists is None
-    assert "one of them is wrong" in model.maximum_check().why
+    assert model.maximum_exists is True
+    answer = model.maximum_check()
+    assert (answer.status, answer.maximum_exists) == ("exists", True)
+    assert "this fit stopped short of it, at the limit" in repr(answer)
+    assert "whether the fit is it" not in repr(answer)
+    # a fit that has its ceiling, and a proof that there is no best one
+    plugged((False, "it rises"))
+    with pytest.raises(RuntimeError, match="one of them is wrong"):
+        sp.Weibull.fit(X).maximum_check()
     plugged(True, MaximumCheck.none("it rises"))
     with pytest.raises(RuntimeError, match="one of them is wrong"):
         not_proven().maximum_check()
@@ -203,7 +213,7 @@ def test_a_model_fitted_in_parts_has_what_its_parts_have(plugged):
         (None, MaximumCheck.beaten([1, 2], 0.3), "beaten"),
         (True, MaximumCheck.proven(1e-9), "proven"),
     ):
-        plugged(said, slow)
+        plugged(said, slow, spares=True)
         answer = model.maximum_check()
         assert answer.status == status, answer
         if said is not None:
@@ -306,7 +316,8 @@ def test_parts_at_a_peak(plugged):
     model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
     part = model.models["b"]
     part.maximum, part.maximum_gap = "not proven", None
-    plugged((False, "it rises"), MaximumCheck.peak(1e-4, region="inside"))
+    peak = MaximumCheck.peak(1e-4, region="inside")
+    plugged((False, "it rises"), peak, spares=True)
     answer = model.maximum_check()
     assert (answer.status, answer.maximum_exists) == ("peak", False)
     assert (answer.distance, answer.region) == (1e-4, "of 'b', inside")
@@ -410,9 +421,7 @@ def test_no_two_answers_about_a_registered_fit_disagree(case):
     said["maximum_exists"] = model.maximum_exists
     check = model.maximum_check()
     said["maximum_check"] = check.maximum_exists
-    said["maximum"] = {"verified": True, "no finite maximum": False}.get(
-        model.maximum
-    )
+    said["maximum"] = True if model.maximum == "verified" else None
     assert len({answer for answer in said.values()} - {None}) < 2, said
     if model.maximum == "verified":
         # (the parameters that the proof is about are the model's)

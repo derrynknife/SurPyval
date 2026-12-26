@@ -418,7 +418,9 @@ class MaximumCheck:
             answer += f", within {self.distance:.3g} standard errors"
         if self.status not in ("beaten", "not known"):
             answer += f", {_grounds(self.theorem)}"
-        if self.status == "exists":
+        if self.status == "exists" and _STOPPED_SHORT in self.why:
+            answer += "; this fit stopped short of it"
+        elif self.status == "exists":
             answer += "; whether the fit is it is not known"
         known = {True: "yes", False: "no", None: "not known"}
         there_is = known[self.maximum_exists]
@@ -652,17 +654,16 @@ def existence(model: Any) -> Existence:
     saved = getattr(model, "_saved_existence", None)
     if saved is not None:
         return Existence(*saved)
-    found = asked(model, measure)
-    if found.exists and state == "no finite maximum":
-        # (the conformance suite holds every registered fit to this)
-        return Existence(
-            None,
-            "the fit found no finite maximum and a proof says that there is "
-            "one, so one of them is wrong: please report it, with the data",
-        )
-    return found
+    # (that a fit ended as "no finite maximum" says where its search stopped,
+    # and does not deny that there is one)
+    return asked(model, measure)
 
 
+#: Of a fit that ended as "no finite maximum" where there is a best value
+_STOPPED_SHORT = (
+    "this fit stopped short of it, at the limit of its parameters: try "
+    "another start (init)"
+)
 _TWO_MEASURES = "its parts were fitted by different measures"
 _CHANGED = (
     "the parameters were changed after the fit, and what was found is not "
@@ -732,7 +733,10 @@ def maximum_check(model: Any) -> MaximumCheck:
             f"{answer.status!r} is no answer about {MEASURES[measure]}. "
             "Please report it, with the data."
         )
-    return replace(_agreed(answer, known), measure=measure)
+    answer = _agreed(answer, known)
+    if answer.status == "exists" and model.maximum == "no finite maximum":
+        answer = replace(answer, why=_both(_STOPPED_SHORT, answer.why))
+    return replace(answer, measure=measure)
 
 
 def _with_theorem(model: Any, measure: str, known: Existence) -> Existence:
@@ -756,8 +760,10 @@ def _with_theorem(model: Any, measure: str, known: Existence) -> Existence:
     if _without_data(model):
         return known._replace(theorem=_NO_DATA)
     found = asked(model, measure)
-    if found.exists is not known.exists:
+    if found.exists is None:
         return known
+    if found.exists is not known.exists:
+        raise _contradiction(known.exists, "another proof")
     return known._replace(theorem=found.theorem)
 
 
@@ -802,6 +808,14 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
     return answer
 
 
+def _contradiction(exists: bool, other: str) -> RuntimeError:
+    there_is = "one" if exists else "none"
+    return RuntimeError(
+        f"maximum_exists says that there is {there_is}, and {other} says "
+        "otherwise: one of them is wrong. Please report it, with the data."
+    )
+
+
 def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
     """``answer`` with what ``maximum_exists`` knows already."""
     if known.exists is None:
@@ -812,12 +826,7 @@ def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
             return answer
         return replace(answer, why=_both(known.why, answer.why))
     if answer.maximum_exists is (not known.exists):
-        there_is = "one" if known.exists else "none"
-        raise RuntimeError(
-            f"maximum_exists says that there is {there_is}, and "
-            "maximum_check says otherwise: one of them is wrong. Please "
-            "report it, with the data."
-        )
+        raise _contradiction(known.exists, "maximum_check")
     if answer.status != "not known":
         # (a peak that is not the highest there is: say both)
         why = answer.why if known.exists else _both(answer.why, known.why)
