@@ -49,7 +49,7 @@ for _ in range(N):
     g=E.gathers_last(D,0.,r,list(range(p))); has=bool(len(D.x_l)+len(D.x_il)+np.isfinite(D.x_tr).sum())
     key=(kind,"none" if g else "not shown","late" if r.lifts else "-","dead" if has else "-")
     if g:
-        L=E._exact_lifts(D,r,list(range(p)))
+        L=E._exact_lifts(D,0.,r,list(range(p)))
         if any(abs(q-round(q))>1e-12 for _,u in L for q in u): seen["fractions, skipped"]+=1; continue
         pos,sig=R._signs(D,r.x_star,0.,L); d=R._feasible(pos,sig,r.coef,list(range(p)))
         d=d*0.01/max(1e-12,np.abs(d).max()); A=r.x_star

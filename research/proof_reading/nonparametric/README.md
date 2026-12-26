@@ -15,3 +15,12 @@ Against `docs/proofs/nonparametric.rst` (f944a16e):
   ceiling over every cell there is, not only those that the search kept.
 - `level_run_off.py`: `_panel_proof.has_maximum` says False on data with best
   answers (a level run-off, and no events).
+
+Theorems 29 to 31 (a ceiling for a few windows):
+
+- `window_boxes.py SEED N`: each ceiling against masses drawn in its box, in 40
+  digits; with an end of the box moved, to see that the check bites; the search
+  against other starts.
+- `window_none.py SEED N`: data known to have no best answer are never said to have
+  one.
+- `window_weights.py`: the gap and `by` of `maximum_check()` with weights.
