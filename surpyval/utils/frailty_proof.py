@@ -175,11 +175,19 @@ _BETWEEN = np.array([0.0, 0.04, 0.12, 0.25, 0.4, 0.55, 0.7, 0.83, 0.93, 1.0])
 
 #: The error that the heights of the planes allow for in a slope, as
 #: ``SLOPES_OFF`` of :mod:`surpyval.utils.maximum_proof`; the error, in
-#: standard errors, that the averages beside them do; and the most that the
-#: best ``log A`` of a cluster is taken to move from one variance to another.
+#: standard errors, that the averages beside them do (ten times as much for a
+#: log-normal, whose integral is by a rule); and the most that the best
+#: ``log A`` of a cluster is taken to move from one variance to another. The
+#: last two are assumptions.
 _SLOPES_OFF = 0.25
 _SLOPES_RIGHT = 1e-12
 _LOGS = 40.0
+
+
+def _stretch(theta: NDArray) -> NDArray:
+    """How far from ``theta`` a ceiling that is taken there is used, and at
+    least :data:`_LOGS`."""
+    return np.maximum(_LOGS, 4.0 * theta)
 
 
 class Windows(NamedTuple):
@@ -547,6 +555,8 @@ class Family:
     above_0: bool = False
     #: The most ceilings to take before the proof is given up.
     most: int = _MOST
+    #: What the slopes are off by at most, in standard errors.
+    right: float = _SLOPES_RIGHT
 
     def __init__(self, histories: Any, edges: "tuple[int, ...]" = ()) -> None:
         self.h, self.edges = histories, edges
@@ -675,7 +685,7 @@ class Family:
                 self.kept(points.A, of[:, :1]),
             )
 
-        planes = level_planes(slope, phi, of, g, S)
+        planes = level_planes(slope, phi, of, g, S, self.right)
         if planes is None:
             return None
         return Ceilings(of[:, 0], phi, value, *planes)
@@ -737,7 +747,12 @@ def best_points(
 
 
 def level_planes(
-    slope: Any, phi: NDArray, theta: NDArray, g: NDArray, S: NDArray
+    slope: Any,
+    phi: NDArray,
+    theta: NDArray,
+    g: NDArray,
+    S: NDArray,
+    right: float = _SLOPES_RIGHT,
 ) -> "tuple[NDArray, NDArray] | None":
     """:func:`surpyval.utils.maximum_proof.ceiling` at each row: the heights
     of the ceilings, and what ``slope`` gives beside each slope, averaged
@@ -748,8 +763,8 @@ def level_planes(
     with the weights that cancel the slopes as computed. Those that cancel the
     true ones differ from them by ``4 d`` times the error of the slopes, over
     the distance, at most; and the height has what that can move the average
-    by, for slopes right to :data:`_SLOPES_RIGHT` standard errors, times
-    :data:`_LOGS`."""
+    by, for slopes that are off by ``right`` standard errors at most, times
+    :func:`_stretch`."""
     K, d = phi.shape
     corners = _corners(d)
     g = np.einsum("kij,ki->kj", S, g)
@@ -773,9 +788,9 @@ def level_planes(
                 [np.swapaxes(M[good], 1, 2), np.ones((done.size, 1, d + 1))],
                 axis=1,
             )
-            right = np.zeros((done.size, d + 1, 1))
-            right[:, d] = 1.0
-            w = np.linalg.solve(level, right)[:, :, 0]
+            one = np.zeros((done.size, d + 1, 1))
+            one[:, d] = 1.0
+            w = np.linalg.solve(level, one)[:, :, 0]
             apart = np.linalg.norm(G[good] - g[done][:, None, :], axis=2)
             apart += 2.0 * _SLOPES_OFF / d * size
             top = np.max(apart * np.linalg.norm(at[good], axis=2), axis=1)
@@ -784,7 +799,8 @@ def level_planes(
                 mixed = np.empty((K, beside.shape[2]))
             mean = np.einsum("kc,kcj->kj", w, beside)
             spread = np.abs(beside - mean[:, None, :]).max(axis=1).sum(axis=1)
-            top += 4.0 * d * _SLOPES_RIGHT / size * _LOGS * spread
+            far = _stretch(theta[done].reshape(done.size, -1)[:, 0])
+            top += 4.0 * d * right / size * far * spread
             fine = w.min(axis=1) > 0
             height[done[fine]] = top[fine]
             mixed[done[fine]] = mean[fine]
@@ -1074,6 +1090,8 @@ class _Concave(Family):
         with np.errstate(divide="ignore", invalid="ignore"):
             ends = c.mixed[:, :1] * (at - t) - 0.5 * self.h.G * np.log(at / t)
         out = np.maximum(ends[:, :-1], ends[:, 1:])
+        far = np.abs(at - t).max(axis=1) > _stretch(c.theta)
+        out[far] = np.inf
         for k in np.flatnonzero(c.theta == 0):
             out[k] = self.from_zero(c.mixed[k, 1:], at[k])
         return np.where(np.isnan(out), np.inf, out)
@@ -1114,6 +1132,7 @@ class _Concave(Family):
 class LogNormal(_Concave):
     """A frailty whose log is Normal, of mean 0 and variance ``theta``."""
 
+    right = 10.0 * _SLOPES_RIGHT
     #: How far the integrand has fallen, in nats, at the ends of the rule.
     _DROP = 40.0
     #: The rule's step: a part of the integrand's width at its peak, for one

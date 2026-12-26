@@ -368,7 +368,7 @@ A *climb* is that of the page "Proofs That a Fit Has a Solution".
 a power law something is watched from age 0), a climb in* :math:`\phi` *converges
 to the best one from any start. Over* :math:`\theta` *as well a climb can be held
 at a peak that is not the best: with the data of Theorem 7 there are a ball around*
-:math:`(1, 0)` *and a level* :math:`\ell_0 < L(1, 0)`, *such that no climb that is
+*the lower peak and a level* :math:`\ell_0` *below it, such that no climb that is
 held at* :math:`\theta \ge 0`, *starts in the ball above* :math:`\ell_0`, *never
 falls, and takes steps shorter than half the ball's radius leaves the ball. Nor
 does a continuous one.*
@@ -377,11 +377,14 @@ does a continuous one.*
 one point has a slope of 0 (Theorem 6). The proof of Theorem 4 on that page uses
 no more.
 
-For the second let :math:`r` be such that :math:`L < L(1, 0)` at every other point
-with :math:`\theta \ge 0` within :math:`r` of :math:`(1, 0)`, the peak of Theorem
-7, and that the higher point is not among them. On the points with
-:math:`\theta \ge 0` whose distance is from :math:`r / 2` to :math:`r`, a closed
-and bounded set, :math:`L` has a highest value :math:`\ell_0 < L(1, 0)`. A step
+For the second let :math:`q` be the lower peak in all the coordinates: the point
+:math:`(1, 0)` of Theorem 7 with the best :math:`b`, or the best shares of the
+jumps, of the other factor of the likelihood, which has one strict peak of its own.
+Let :math:`r` be such that :math:`L < L(q)` at every other point with
+:math:`\theta \ge 0` within :math:`r` of :math:`q`, and that the higher point is
+not among them. On the points with
+:math:`\theta \ge 0` whose distance from :math:`q` is from :math:`r / 2` to :math:`r`, a closed
+and bounded set, :math:`L` has a highest value :math:`\ell_0 < L(q)`. A step
 shorter than :math:`r / 2`, or a continuous path, out of the ball of radius
 :math:`r / 2` comes to a point of that set first, where :math:`L \le \ell_0`. A
 climb that started above :math:`\ell_0` is never there. :math:`\blacksquare`
@@ -587,11 +590,15 @@ weights :math:`\omega` that cancel the computed slopes. By Theorem 9 those of
 If the slopes are off by :math:`\rho_1` the weights differ by about
 :math:`4 d \rho_1 / \eta` at most in all, so the first factors add up to no more
 than that times the sum over :math:`g` of :math:`\max_j |m_{gj} - \bar m_g|`.
-The code adds this to the height with :math:`\rho_1 = 10^{-12}` and 40 in the
-place of the second factor. That is an *assumption*, that the slopes are right to
-:math:`10^{-12}` standard errors: for :math:`n` events a sum is off by some
-:math:`10^{-16} n`, and a standard error is some :math:`1 / \sqrt n`. The same
-holds for :math:`\sigma`, which is mixed with the weights too.
+The code adds this to the height with :math:`\rho_1 = 10^{-12}`, or
+:math:`10^{-11}` for the log-normal, whose slopes have the error of its rule too,
+and with the larger of 40 and :math:`4 \theta_i` in the place of the second
+factor. Both are *assumptions*: that the slopes are right to so much in standard
+errors (for :math:`n` events a sum is off by some :math:`10^{-16} n`, and a
+standard error is some :math:`1 / \sqrt n`), and that no best :math:`l` moves by
+more. For :math:`\sigma`, which is mixed with the weights too, the second factor
+is :math:`|\theta - \theta_i|`, and that is no assumption: a ceiling of the second
+form is not used further than that from its :math:`\theta_i`.
 
 That these allowances are enough is not
 proven: it is an estimate of the error of a sum, not a bound of every operation.
