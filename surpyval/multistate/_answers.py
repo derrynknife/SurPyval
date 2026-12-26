@@ -13,8 +13,20 @@ from typing import Any
 import numpy as np
 
 from surpyval.multistate import _constant_rates as rates
-from surpyval.univariate.competing_risks import _alone
-from surpyval.univariate.competing_risks import _constant_rates as causes
+from surpyval.univariate.competing_risks._alone import (
+    every_cause_alone,
+    proven_none,
+    seen_by,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    maximum_exists as constant_rates_exist,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    power_of as constant_power_of,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    rows_of as constant_rate_rows,
+)
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 
 _PAGE = "proofs/multistate"
@@ -40,16 +52,16 @@ def _of_causes(labels: list, dists: list, data: tuple) -> Existence:
     ``data`` is ``(x, c, n, cause, entry)``."""
     x, c, n, e, entry = data
     e = np.asarray(e, dtype=object)
-    power = causes.power_of(dists)
+    power = constant_power_of(dists)
     if power is not None:
-        rows = causes.rows_of(labels, x, c, n, e, entry, power)
-        return _said(causes.maximum_exists(rows), _by(1))
-    if _alone.every_cause_alone(dists, labels, x, c, n, e, entry):
+        rows = constant_rate_rows(labels, x, c, n, e, entry, power)
+        return _said(constant_rates_exist(rows), _by(1))
+    if every_cause_alone(dists, labels, x, c, n, e, entry):
         return Existence(True, _ALONE, _by(19))
     for k, dist in zip(labels, dists):
         start = float(dist.support[0])
-        seen = _alone.seen_by(k, labels, start, x, c, n, e, entry)
-        if _alone.proven_none(dist, seen, start):
+        seen = seen_by(k, labels, start, x, c, n, e, entry)
+        if proven_none(dist, seen, start):
             why = f"the law of {k!r} does ever better as it runs to its edge"
             return Existence(False, why, _by(20))
     return Existence(None, _NOT_ALONE)
@@ -73,22 +85,24 @@ def causes_exist(model: Any) -> Existence:
         return _of_causes(model.causes, dists, (x, c, n, e, t[:, 0]))
     x, Z, e, c, n, tl = kept["rows"]
     begun = likelihood.causes
-    power = causes.power_of([k.model.distribution for k in begun])
+    power = constant_power_of([k.model.distribution for k in begun])
     if power is None:
         return Existence(None, "each cause has a shape, and covariates")
     labels = [k.label for k in begun]
-    rows = causes.rows_of(labels, x, c, n, e, tl, power)
-    return _said(causes.maximum_exists(rows, begun, Z), _by(4))
+    rows = constant_rate_rows(labels, x, c, n, e, tl, power)
+    return _said(constant_rates_exist(rows, begun, Z), _by(4))
 
 
 def check_causes(model: Any) -> MaximumCheck:
     """The slower proof for two causes with a shape each."""
-    from surpyval.univariate.competing_risks import _shape_ratio_proof
+    from surpyval.univariate.competing_risks._shape_ratio_proof import (
+        of_fit as shape_ratio_gap,
+    )
 
     if model._joint is None:
         return MaximumCheck.not_known("")
     return _of_gap(
-        _shape_ratio_proof.of_fit(model),
+        shape_ratio_gap(model),
         "a ceiling over every ratio of the two shapes",
         _by(22, 23),
     )

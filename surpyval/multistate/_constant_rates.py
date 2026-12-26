@@ -894,13 +894,15 @@ def _shapes_gap(model: Any) -> "float | None":
     never left, whose moves are not all at known times: two competing causes
     with a shape each (``competing_risks._shape_ratio_proof``). ``None`` with
     covariates, or where a unit entered late on the forward clock."""
-    from surpyval.univariate.competing_risks import _shape_ratio_proof
+    from surpyval.univariate.competing_risks._shape_ratio_proof import (
+        gap_of as shape_ratio_gap,
+    )
 
     found = lives_of(model)
     if found is None or model._joint is None or len(found[0]) != 2:
         return None
     fits = model._models()
-    return _shape_ratio_proof.gap_of(
+    return shape_ratio_gap(
         found[0],
         [m.dist for m in fits],
         [m.params for m in fits],

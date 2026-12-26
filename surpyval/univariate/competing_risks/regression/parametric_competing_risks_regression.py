@@ -65,7 +65,6 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
-from surpyval.univariate.competing_risks import _constant_rates
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
     block_diagonal,
@@ -79,6 +78,18 @@ from surpyval.univariate.competing_risks._assembly import (
     wald_all_cause_bound,
     wald_cif_bound,
     warn_unsettled_incidence,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    power_of as constant_power_of,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    refuse_no_maximum as refuse_constant_rates,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    regression_gap as constant_rate_regression_gap,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    rows_of as constant_rate_rows,
 )
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
@@ -1986,13 +1997,13 @@ class ParametricCompetingRisksRegression(
         with collect_aliased() as aliased:
             begun = joint.starts(causes, fitters, inits, x, Z, e, c, n, tl)
         warn_collected(aliased, "in the fit of each cause")
-        power = _constant_rates.power_of(
+        power = constant_power_of(
             [cause.model.distribution for cause in begun]
         )
         rows = None
         if power is not None:
-            rows = _constant_rates.rows_of(causes, x, c, n, e, tl, power)
-            _constant_rates.refuse_no_maximum(rows, begun, Z)
+            rows = constant_rate_rows(causes, x, c, n, e, tl, power)
+            refuse_constant_rates(rows, begun, Z)
         found = joint.fit(begun, x, Z, e, c, n, tl)
         if rows is not None:
             cls._prove(found, rows, Z)
@@ -2017,7 +2028,7 @@ class ParametricCompetingRisksRegression(
         if any(m.maximum != reached(True) for m in found.models.values()):
             return
         data = found.data
-        gap = _constant_rates.regression_gap(
+        gap = constant_rate_regression_gap(
             rows, data.causes, data.split(data.estimate), Z, found.neg_ll
         )
         if gap is not None:

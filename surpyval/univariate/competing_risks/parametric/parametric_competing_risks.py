@@ -49,7 +49,6 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
-from surpyval.univariate.competing_risks import _constant_rates
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
     block_diagonal,
@@ -63,6 +62,18 @@ from surpyval.univariate.competing_risks._assembly import (
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    gap_of as constant_rate_gap,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    power_of as constant_power_of,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    refuse_no_maximum as refuse_constant_rates,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    rows_of as constant_rate_rows,
 )
 from surpyval.univariate.competing_risks._few_events import (
     event_counts,
@@ -2924,17 +2935,17 @@ class ParametricCompetingRisks(
         for one in dists:
             require_distribution(one, "ParametricCompetingRisks.fit")
         data = joint.prepare(causes, dists, x, c, n, e, t)
-        power, rows = _constant_rates.power_of(dists), None
+        power, rows = constant_power_of(dists), None
         if power is not None:
-            rows = _constant_rates.rows_of(causes, x, c, n, e, t[:, 0], power)
-            _constant_rates.refuse_no_maximum(rows)
+            rows = constant_rate_rows(causes, x, c, n, e, t[:, 0], power)
+            refuse_constant_rates(rows)
         if init is None:
             init = joint.start(causes, dists, x, c, n, e, t)
         found = joint.fit(data, init)
         fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
         state, gap = found.maximum, None
         if rows is not None and state == reached(True):
-            gap = _constant_rates.gap_of(rows, fitted, found.neg_ll)
+            gap = constant_rate_gap(rows, fitted, found.neg_ll)
             state = reached(True, proven=gap is not None)
         models = {}
         start = 0

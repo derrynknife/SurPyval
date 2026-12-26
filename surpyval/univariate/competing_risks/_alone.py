@@ -127,10 +127,10 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
     of the one that ``rows`` are seen by, whose law is ``dist`` (the module
     docstring)."""
     from surpyval.univariate.parametric._fit_inputs import (
-        _POINT_MASS_FAMILIES,
+        POINT_MASS_FAMILIES,
     )
     from surpyval.univariate.parametric._maximum_exists import (
-        _mean_ages,
+        mean_ages,
         meeting_time,
     )
 
@@ -143,7 +143,7 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
         return bool(
             np.all((own | rows.unknown) & window & (rows.low <= rows.entry))
         )
-    if dist.discrete or name not in _POINT_MASS_FAMILIES:
+    if dist.discrete or name not in POINT_MASS_FAMILIES:
         return False
     exact = own & ~window
     mine = (own | rows.unknown) & window
@@ -177,7 +177,7 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
     if np.ptp(ages) == 0 or meeting_time(ranges) is not None:
         return False
     # (means that agree but for rounding decide nothing)
-    failed, running, rounding = _mean_ages(scale, ranges)
+    failed, running, rounding = mean_ages(scale, ranges)
     return running - failed > rounding
 
 
