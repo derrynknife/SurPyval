@@ -43,8 +43,8 @@ words of an answer say *proven* only where a theorem is named and somebody
 has read its proof (``utils.theorems.READ``), and *argued* where none is named.
 
 A proof is of one likelihood. A user can fit another under the same name: with
-a penalty, a value held fixed or a link of their own. A line of the table is
-asked of such a fit only where its ``allows`` names the option
+a penalty, a value held fixed, or a link or a distribution of their own. A line
+of the table is asked of such a fit only where its ``allows`` names the option
 (:data:`OPTIONS`). What else the proof takes for granted (windows, weights, an
 offset) its function has to ask for itself.
 
@@ -66,6 +66,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from surpyval.utils.aliases import is_own
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.theorems import is_read
 
@@ -108,6 +109,7 @@ OPTIONS = {
     "penalty": "a penalty",
     "fixed": "a parameter held at a value",
     "link": "a covariate link of the user's own",
+    "distribution": "a distribution of the user's own",
 }
 
 _HERE = "surpyval.utils.maximum_check"
@@ -554,10 +556,17 @@ def options_of(model: Any) -> "set[str]":
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 
     found = set()
-    if getattr(model, "penalty", None) is not None:
+    # (a penalty of 0 is none; AalenAdditive keeps the number alone)
+    penalty = getattr(model, "penalty", None)
+    size = getattr(penalty or model, "penalizer", None)
+    if size is not None and np.any(np.asarray(size, dtype=float) != 0):
         found.add("penalty")
     held = getattr(model, "_user_fixed_idx", None)
-    if getattr(model, "fixed", None) or (held is not None and held()):
+    # (an accelerated life model holds its life parameter itself)
+    own = {getattr(model, "life_parameter", None)}
+    if set(getattr(model, "fixed", None) or ()) - own or (
+        held is not None and held()
+    ):
         found.add("fixed")
     link = getattr(model, "reg_model", None)
     if isinstance(link, CovariateLink) and link.phi not in (
@@ -565,7 +574,21 @@ def options_of(model: Any) -> "set[str]":
         LogLinearPhi.phi,
     ):
         found.add("link")
+    if not all(is_own(law) for law in _laws(model)):
+        found.add("distribution")
     return found
+
+
+def _laws(model: Any) -> Iterator[Any]:
+    """The distributions that ``model`` keeps, under whatever name, itself
+    or on the model of a life within it."""
+    within = [getattr(model, name, None) for name in ("model", "life_model")]
+    for holder in (model, *within):
+        kept = [*getattr(holder, "__dict__", {}).values()]
+        kept += [getattr(holder, name, None) for name in ("dist", "baseline")]
+        for law in kept:
+            if hasattr(law, "canonical_name") and hasattr(law, "log_df"):
+                yield law
 
 
 def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
@@ -574,6 +597,19 @@ def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
     if own:
         options = options_of(model)
         yield from (e for e in own if options <= set(e.allows))
+
+
+def _not_asked(model: Any, measure: str) -> str:
+    """Why the proofs there are for ``model`` were not asked, if so."""
+    names = {cls.__name__ for cls in type(model).__mro__}
+    own = [e for e in PROOFS if e.model in names and measure in e.measures]
+    if not own or next(_entries(model, measure), None) is not None:
+        return ""
+    # (what no line of the table allows, or else all of it)
+    options = options_of(model)
+    refused = options.difference(*(e.allows for e in own)) or options
+    which = " and ".join(OPTIONS[o] for o in OPTIONS if o in refused)
+    return f"SurPyval's proofs for this model are not about one with {which}"
 
 
 def _fitted_apart(model: Any) -> "dict | None":
@@ -637,12 +673,21 @@ def _without_data(model: Any) -> bool:
     )
 
 
+#: The models whose ``"local maximum"`` was found in doubles, where a line of
+#: :data:`PROOFS` has to confirm that there is no highest point
+_NOT_CONFIRMED = {"ParametricRegressionModel", "DistributionalRegressionModel"}
+
+
 def _no_highest_point(model: Any) -> bool:
     """Whether the ``"local maximum"`` of ``model`` is one because its
     likelihood has no highest point, and not because a better fit is known
-    beside it. (That of an additive hazards fit is too, but was found in
-    doubles: its own proof is asked, which confirms it in fractions.)"""
-    return bool(getattr(model, "_no_highest_point", False))
+    beside it: said only where that was read from the data by comparisons
+    that no rounding touches (an offset, a mixture, a change point), never
+    because of the label."""
+    names = {cls.__name__ for cls in type(model).__mro__}
+    return bool(getattr(model, "_no_highest_point", False)) and not (
+        names & _NOT_CONFIRMED
+    )
 
 
 def existence(model: Any) -> Existence:
@@ -703,6 +748,8 @@ def asked(model: Any, measure: "str | None" = None) -> Existence:
     measure = measure_of(model) if measure is None else measure
     if measure is None or _without_data(model):
         return found
+    if why := _not_asked(model, measure):
+        return Existence(None, why)
     for entry in _entries(model, measure):
         if entry.exists is None:
             continue
@@ -815,6 +862,8 @@ def _theorem(model: Any, measure: str) -> str:
 def _slow(model: Any, measure: str) -> MaximumCheck:
     """The first answer of the model's slow proofs that knows something."""
     checks = [e.check for e in _entries(model, measure) if e.check]
+    if not checks and (why := _not_asked(model, measure)):
+        return MaximumCheck.not_known(why)
     if not checks:
         return MaximumCheck.not_known(
             "SurPyval has no slower proof for this model and measure; "

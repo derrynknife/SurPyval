@@ -5,6 +5,7 @@ a likelihood written here from scipy's laws."""
 import itertools
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 from scipy import stats
@@ -398,5 +399,31 @@ def test_nothing_is_said_of_a_penalised_fit(x):
             x, Z=[[0], [0], [1], [1]], penalizer=0.5
         )
     assert model.maximum != "verified"
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_nothing_is_said_of_a_law_that_only_has_the_name():
+    # Half of it is a fixed law: the other half can close on one failure, and
+    # the likelihood then rises without limit
+    base = type(sp.LogNormal)
+
+    def sf(self, x, *p):
+        return 0.5 * (sp.LogNormal.sf(x, *p) + anp.exp(-x / 9.0))
+
+    def df(self, x, *p):
+        return 0.5 * (sp.LogNormal.df(x, *p) + anp.exp(-x / 9.0) / 9.0)
+
+    own = {
+        "sf": sf,
+        "df": df,
+        "log_sf": lambda s, x, *p: anp.log(s.sf(x, *p)),
+        "log_df": lambda s, x, *p: anp.log(s.df(x, *p)),
+    }
+    law = type(base.__name__, (base,), own)("LogNormal")
+    x = np.array([2.0, 5, 6, 8, 3, 4, 9, 14])
+    Z = np.tile([-1.0, 1.0], 4)[:, None]
+    model = sp.Distributional(law).fit(x, Z=Z)
     assert model.maximum_exists is None
     assert model.maximum_check().status == "not known"
