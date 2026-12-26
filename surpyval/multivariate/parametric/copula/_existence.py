@@ -13,8 +13,10 @@ Joe of more): the log-likelihood is continuous, so it has a highest point where
 some parameter is above its limit at each end that is not a copula of the
 family (``_proof``, ``_proof_nd``). At such an end the series are perfectly
 dependent, and one row that cannot be there is enough (:func:`rules_out`).
-Without one, and with a row that sees two series, there is none; with neither,
-every row may be likeliest there, and then there is none, or the values decide.
+Without one, each row's likelihood goes there as a power of the parameter, and
+the sum of the powers decides (:mod:`_powers`): above 0 there is none, below it
+there is one. Where it is 0 every row may be likeliest there, and then there is
+none, or the values decide.
 
 *The Gaussian of more series*: where the scores of the rows observed in every
 series are not all in one plane through the origin (``_proof_gaussian``).
@@ -27,8 +29,9 @@ tends to 0 the first grows as ``1/nu`` at most, and the second falls as
 ``e^(-d/nu)``, as the smaller of its scores is a share ``e^(-d/nu)`` of the
 larger. So
 
-- where the tied rows outnumber every other that does not hold at the
-  comonotone copula, the likelihood has no bound: take ``nu`` small;
+- where the tied rows outnumber those that cannot hold at the comonotone
+  copula, and those observed in neither series that share one point with it,
+  the likelihood has no bound: take ``nu`` small;
 - where the rows neither tied nor opposite outnumber the tied, and the
   opposite, it falls without bound towards ``rho = +-1`` and ``nu = 0``. What
   is left is ``nu`` without end, the Gaussian. So there is a maximum over the
@@ -56,7 +59,7 @@ import numpy.typing as npt
 
 from surpyval.utils.maximum_check import Existence, existence, measure_of
 
-from . import _proof, _proof_dependence, _proof_gaussian, _proof_nd
+from . import _powers, _proof, _proof_dependence, _proof_gaussian, _proof_nd
 
 
 def rules_out(dims: list, weights: Any, turned: tuple = ()) -> bool:
@@ -108,6 +111,21 @@ def rules_out(dims: list, weights: Any, turned: tuple = ()) -> bool:
     return bool((apart[counted] > _proof._APART).any())
 
 
+_RULED_OUT = "some row cannot be where the dependence is perfect"
+_FEWER = (
+    "towards perfect dependence the rows whose likelihood falls outweigh "
+    "those whose likelihood grows"
+)
+
+
+def falls_by_powers(dims: list, weights: Any, turned: tuple = ()) -> bool:
+    """Whether the likelihood falls without bound towards perfect dependence
+    though every row can be there (:mod:`_powers`)."""
+    return not _powers.windowed(dims) and (
+        _powers.total(dims, weights, turned) < 0
+    )
+
+
 def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
     """For a family of two series with one number."""
     way = _proof.runs_off(family, dims, weights)
@@ -118,19 +136,17 @@ def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
         return Existence(True, "the parameter's range is closed")
     # Each end of the family that is no copula of it, by a row that it rules
     # out, or else by values
-    rotation = family.rotation
-    open_ = []
+    open_, fewer = [], False
     for sign in base.dependence_limits:
-        turned = (rotation in (90, 180)), (rotation in (180, 270)) != (
-            sign < 0
-        )
-        own = tuple(d for d in (0, 1) if turned[d])
-        if not rules_out(dims, weights, own):
-            open_.append(sign)
+        turned = _proof.turned_of(family, sign)
+        if rules_out(dims, weights, turned):
+            continue
+        if falls_by_powers(dims, weights, turned):
+            fewer = True
+            continue
+        open_.append(sign)
     if not open_:
-        return Existence(
-            True, "some row cannot be where the dependence is perfect"
-        )
+        return Existence(True, _FEWER if fewer else _RULED_OUT)
     mirrored = base.name == "Frank" and theta < 0
     problem = _proof.Problem(family, dims, weights, mirrored)
     problem.work.left = np.inf
@@ -164,21 +180,12 @@ def mostly_tied(family: Any, dims: list, weights: Any) -> str | None:
 
     if type(family) is not StudentTCopula:
         return None
-    for turned, mark in ((False, "+"), (True, "-")):
-        rows = _proof.rows_of(dims, weights, False, turned)
-        if rows is None or any(r.wide for r in rows):
-            continue
-        tied = falls = 0.0
-        for r in rows:
-            if r.sign < 0:
-                continue  # (its mass is at most 1, and divides)
-            if r.kind == "density":
-                on = (r.u0 == r.v0) & r.exact
-                tied += float(r.n[on].sum())
-                falls += float(r.n[~on].sum())
-            elif not _proof._tends_to_a_chance(r, True):
-                falls += float(r.n.sum())
-        if tied > falls:
+    n = np.asarray(weights, dtype=float)
+    for turned, mark in (((), "+"), ((1,), "-")):
+        # (a row at an end of what it says of the other series keeps a
+        # chance; a window's mass is at most 1, and divides)
+        p = _powers.powers(dims, turned)
+        if n[p > 0].sum() > n[(n > 0) & ~(p >= 0)].sum():
             return "tied" + mark
     return None
 

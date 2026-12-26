@@ -868,13 +868,15 @@ class ArchimedeanCopulaND(Copula):
 
     def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
         """Refuse data on which, with these margins, the likelihood is proven
-        to have no maximum (``_proof_nd.runs_off``)."""
-        from . import _proof_nd
+        to have no maximum (``_proof_nd.runs_off``, ``_powers``)."""
+        from . import _powers, _proof_nd
 
         if fitted_anyway():
             return
         dims = self._prepared(margin_models, data)
         way = _proof_nd.runs_off(_proof_nd.groups_of(dims, data.n))
+        if way is None and _powers.total(dims, data.n) > 0:
+            way = "unbounded"
         if way is None:
             return
         if way == "unbounded":

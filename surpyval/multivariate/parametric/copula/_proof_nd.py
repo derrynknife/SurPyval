@@ -53,6 +53,7 @@ from scipy.special import gammaln
 from surpyval.utils.intervals import Interval, widened
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
+from . import _powers
 from . import archimedean_nd as nd
 from ._curvature import Curvature, _of_log, _of_mass, _tighter
 from ._curvature_nd import CELLS, CellsND, Point
@@ -712,8 +713,13 @@ def exists(family: Any, dims: list, weights: Any, theta: float) -> bool | None:
     problem = ProblemND(family, dims, weights, np.inf)
     if runs_off(problem.groups) is not None:
         return False
+    power = _powers.total(dims, weights)
+    if power > 0:
+        return False
     if not problem.groups:
         return True  # (the likelihood is level)
+    if power < 0 and not _powers.windowed(dims):
+        return True
     with np.errstate(all="ignore"):
         here, error = problem.value(theta)
         try:

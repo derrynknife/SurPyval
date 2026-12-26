@@ -36,7 +36,7 @@ from scipy.linalg import eigh
 from scipy.optimize import minimize_scalar
 from scipy.special import log_ndtr, ndtri
 
-from surpyval.multivariate.parametric.copula import _curvature
+from surpyval.multivariate.parametric.copula import _curvature, _powers
 from surpyval.multivariate.parametric.copula._curvature import (
     Cells,
     Points,
@@ -665,6 +665,9 @@ def runs_off(family: Any, dims: list, weights: Any) -> str | None:
       parameter. All of them come near their highest values together, and
       none reaches it.
 
+    It is also "unbounded" where rows only touch the diagonal, or grow while
+    others fall, if the sum of their powers is above 0 (:mod:`_powers`).
+
     Examples
     --------
     >>> import numpy as np
@@ -692,7 +695,19 @@ def runs_off(family: Any, dims: list, weights: Any) -> str | None:
         if all(_tends_to_a_chance(r, bool(dense)) for r in rows):
             real = sign if family.rotation not in (90, 270) else -sign
             return ("unbounded" if dense else "limit") + "-+"[real > 0]
+    for sign in base.dependence_limits:
+        if _powers.total(dims, weights, turned_of(family, sign)) > 0:
+            real = sign if family.rotation not in (90, 270) else -sign
+            return "unbounded" + "-+"[real > 0]
     return None
+
+
+def turned_of(family: Any, sign: int) -> tuple:
+    """The series that ``family`` sees from their other end where its own
+    parameter tends to perfect dependence, on the side ``sign``."""
+    rotation = family.rotation
+    turned = rotation in (90, 180), (rotation in (180, 270)) != (sign < 0)
+    return tuple(d for d in (0, 1) if turned[d])
 
 
 #: How far apart two probabilities have to be to be told apart for certain.
