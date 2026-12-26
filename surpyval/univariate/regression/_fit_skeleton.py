@@ -3773,9 +3773,12 @@ def fit_log_linear(
         if log_linear
         else np.ones(len(init_t))
     )
-    # (and a Gompertz's shape in the ages', #2373)
-    free = free_parameters(fitter, fixed, pmap)
-    floor = in_age_units(floor, fitter.dist, free, data.x)
+    # And a Gompertz's shape in the ages' (#2373), but for right-truncated
+    # data, whose likelihood can have two peaks (#2385): there the unit can
+    # decide which of them the search comes to.
+    if not np.any(np.isfinite(np.asarray(data.t, dtype=float)[:, 1])):
+        free = free_parameters(fitter, fixed, pmap)
+        floor = in_age_units(floor, fitter.dist, free, data.x)
     with np.errstate(all="ignore"):
 
         fun = make_objective(fitter, data, inv_trans, const)

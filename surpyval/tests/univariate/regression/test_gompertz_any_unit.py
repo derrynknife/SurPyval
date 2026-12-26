@@ -124,3 +124,16 @@ def test_causes_found_at_inspections(unit):
 def test_the_unit_of_the_shape(ages, unit):
     floor = in_age_units(np.ones(3), sp.Gompertz, range(3), ages)
     np.testing.assert_allclose(floor, [unit, 1.0, 1.0])
+
+
+@pytest.mark.parametrize("unit", [1.0, 7.0, 1e3])
+def test_a_regression_on_right_truncated_data(unit):
+    """In the ages' unit the search came to a limit 2.4 below this, and said
+    that there was no maximum."""
+    x = np.array([1.4, 6.4, 12.3, 41.1, 11.0, 31.6, 3.7, 2.9])
+    end = np.array([55.8, 42.8, 20.3, 59.2, 19.8, 38.3, 41.5, 43.1])
+    z = np.array([-1.09, 0.89, 0.43, 1.65, -0.07, -0.4, 1.01, -0.76])
+    model = sp.AFT(sp.Gompertz).fit(x * unit, z[:, None], tr=end * unit)
+    assert model.maximum == "not proven"
+    level = -model._neg_ll + 8 * np.log(unit)
+    assert level == pytest.approx(-22.8124, abs=1e-3)
