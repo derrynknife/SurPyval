@@ -153,3 +153,30 @@ def test_the_shapes_are_the_familys():
         assert value == pytest.approx(np.sum(np.log(GF.df(x, *params))))
         _, s1, s2 = _shapes(*(np.float64(v) for v in params[2:]))
         assert s1 > 0 and s2 > 0
+
+
+def test_the_tails_keep_their_digits_or_say_nothing():
+    """Small shapes far out, where ``expit(z)`` is next to 1 and the tail is
+    still falling: they were out by up to 1e-3 of the log. Each is within what
+    the proof allows of the value in 60 digits, or is no number."""
+    mp = pytest.importorskip("mpmath")
+    rng = np.random.default_rng(20261247)
+    given = 0
+    with mp.workdps(60):
+        for i in range(600):
+            s = (0.0015, 0.0125, 0.1, 0.8, 30.0, 1500.0)[i % 6]
+            law, x = F._TwoShapes(s), np.array([rng.uniform(-6, 6)])
+            s1, s2, mean, sd = (float(v[0]) for v in law._of(x))
+            w = np.array([(rng.uniform(-45, 45) - mean) / sd])
+            z = mp.mpf(float(mean + sd * w[0]))
+            low = mp.betainc(s1, s2, 0, 1 / (1 + mp.exp(-z)), regularized=True)
+            high = mp.betainc(s2, s1, 0, 1 / (1 + mp.exp(z)), regularized=True)
+            for got, this, rest in zip(
+                law.tails(w, x), (high, low), (low, high)
+            ):
+                if not np.isfinite(got[0]):
+                    continue
+                exact = mp.log(this) if this < 0.5 else mp.log1p(-rest)
+                assert abs(got[0] - exact) <= law.tail * (1 + abs(exact))
+                given += 1
+    assert given > 1000

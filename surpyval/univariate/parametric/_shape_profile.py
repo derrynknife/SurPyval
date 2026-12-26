@@ -52,6 +52,9 @@ class Law:
 
     #: Relative error allowed in the log of a chance
     tail = 4e-13
+    #: Beside its size, what the log of a chance counts for in that: 1 where
+    #: it is only that near for a chance next to 1
+    floor = 0.0
 
     def log_g(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
         raise NotImplementedError
@@ -246,13 +249,13 @@ def terms(
         w, off, q = at(rows.r)
         log_s, m_r, d2 = law.past(w, q)
         value += (rows.n_r * log_s).sum(1)
-        error += law.tail * (rows.n_r * np.abs(log_s)).sum(1)
+        error += law.tail * (rows.n_r * (np.abs(log_s) + law.floor)).sum(1)
         add(rows.r, rows.n_r, m_r, d2, off)
     if len(rows.l):
         w, off, q = at(rows.l)
         log_f, m_l, d2 = law.up_to(w, q)
         value += (rows.n_l * log_f).sum(1)
-        error += law.tail * (rows.n_l * np.abs(log_f)).sum(1)
+        error += law.tail * (rows.n_l * (np.abs(log_f) + law.floor)).sum(1)
         add(rows.l, rows.n_l, m_l, d2, off)
     if len(rows.s):
         w1, off1, q = at(rows.s)

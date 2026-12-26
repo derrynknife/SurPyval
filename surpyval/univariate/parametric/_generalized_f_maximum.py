@@ -79,7 +79,10 @@ class _TwoShapes(Law):
     """The law of ``w = (z - mean) / sd`` at one ``s``; the shape is the log
     of ``p / (1 - p)``. For ``s`` up to a few units."""
 
+    #: Measured against more digits, and not proven: what is said to be proven
+    #: rests on it
     tail = 1e-11
+    floor = 1.0
 
     def __init__(self, s: float):
         self.s = s
@@ -98,28 +101,34 @@ class _TwoShapes(Law):
     def tails(self, w: npt.NDArray, shape: npt.NDArray) -> tuple:
         s1, s2, mean, sd = self._of(shape)
         z = mean + sd * w
-        log_b = betaln(s1, s2)
+        return self._up_to(s2, s1, -z), self._up_to(s1, s2, z)
 
-        # Past this a tail's density is a power, to every digit
+    def _up_to(
+        self, a: npt.NDArray, b: npt.NDArray, z: npt.NDArray
+    ) -> npt.NDArray:
+        """The log of the chance up to ``z``, with the shapes ``a`` below and
+        ``b`` above; ``nan`` where it can't be had to ``tail``. ``expit(z)``
+        next to 1 has lost the digits of what is left, so past 0 it is 1 less
+        the chance above, but where that leaves too few digits."""
+        log_b = betaln(a, b)
+        # (past this a tail's density is a power, to every digit)
         far = 36 + 2 * np.log1p(self.s)
-
-        def tail(a: npt.NDArray, b: npt.NDArray, z: npt.NDArray) -> Any:
-            # Up to z, of which the other tail is up to -z with a and b
-            # exchanged
-            with np.errstate(all="ignore"):
-                below = betainc(a, b, expit(z))
-                above = betainc(b, a, expit(-z))
-                near = np.where(below < above, np.log(below), np.log1p(-above))
-                other = np.minimum(-b * z - np.log(b) - log_b, 0.0)
-                other = np.where(
-                    other < -0.7,
-                    np.log1p(-np.exp(other)),
-                    np.log(-np.expm1(other)),
-                )
-            this = a * z - np.log(a) - log_b
-            return np.where(z < -far, this, np.where(z > far, other, near))
-
-        return tail(s2, s1, -z), tail(s1, s2, z)
+        with np.errstate(all="ignore"):
+            below = betainc(a, b, expit(z))
+            # (a chance next to the least number held has lost its digits)
+            below = np.where(below > 1e-250, np.log(below), np.nan)
+            above = np.where(
+                z > far,
+                np.exp(np.minimum(-b * z - np.log(b) - log_b, 0.0)),
+                betainc(b, a, expit(-z)),
+            )
+            rest = np.where(above < 1 - 1e-3, np.log1p(-above), np.nan)
+            # (expit(z) is out by 1e-16 e^z of its distance from 1, and the
+            # log of the chance by up to a times that)
+            near = np.where(1e-16 * np.exp(z) * a < 1e-12, below, np.nan)
+        right = np.where(above < 1 - 1e-3, rest, near)
+        left = np.where(z < -far, a * z - np.log(a) - log_b, below)
+        return np.where(z > 0, right, left)
 
     def slope(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
         s1, s2, mean, sd = self._of(shape)
