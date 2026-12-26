@@ -578,6 +578,15 @@ class GroupedRows:
         return _EntryIntervalData(rows=rows, **data)
 
 
+#: Why a Laplace approximation takes no single group.
+FLAT = (
+    "The lognormal Cox frailty needs at least two groups: with one, its "
+    "likelihood is the same at every variance, so every variance is as good "
+    "as any other. Use CoxPH, or another family, whose answer for one group "
+    "is no frailty."
+)
+
+
 def grouped_data(
     x: Any, Z: Any, c: Any, n: Any, groups: Any, one_group: bool = False
 ) -> tuple[
@@ -1264,16 +1273,6 @@ class FrailtyFitter(FitterRepr):
                 origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
                 [coefs[j] for j in kept],
             )
-        if refuse and self.dist.name == "Weibull" and "rows" not in data:
-            refuse_tied(
-                data["x"],
-                c == 0,
-                w,
-                inv,
-                self.family,
-                "else use a baseline with no shape of its own, such as "
-                "ExponentialFrailty",
-            )
         to_unc, to_nat = _make_transforms(self.dist, self.k_dist, self.family)
 
         if init is None:
@@ -1306,6 +1305,17 @@ class FrailtyFitter(FitterRepr):
                     ]
                 )
 
+        # (after the baseline's own refusal, of failures all at one age)
+        if refuse and self.dist.name == "Weibull" and "rows" not in data:
+            refuse_tied(
+                data["x"],
+                c == 0,
+                w,
+                inv,
+                self.family,
+                "else use a baseline with no shape of its own, such as "
+                "ExponentialFrailty",
+            )
         # (each coefficient named by its column of Z)
         columns = [int(j) for j in kept] if len(aliased) else range(n_beta)
         found = _Search(self, data, Zc, list(columns), to_unc, to_nat)

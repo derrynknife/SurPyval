@@ -198,6 +198,31 @@ def test_a_point_off_the_maximum_is_not_proven(seed):
     assert found.gap is None
 
 
+@pytest.mark.parametrize("seed", range(560, 580))
+def test_the_gap_covers_how_far_a_point_is_short(seed):
+    """Moved a little off the maximum a point can still be proven, but its
+    gap is then as large as what it is short by, whichever variance the
+    ceiling is highest at. (The intervals next to a variance of 0 were left
+    out of it.)"""
+    fitter, x, Z, c, g = sample(seed)
+    try:
+        model = fitter.fit(x, Z=Z, c=c, groups=g)
+    except NoFiniteMaximumError:
+        return
+    if model.maximum != "verified":
+        return
+    layout = layout_of(model)
+    atoms, phi = layout.atoms, layout.to_phi()
+    rng = np.random.default_rng([4, seed])
+    top = vp.ceiling(atoms, phi, model.theta)
+    for size in (1e-6, 1e-5, 1e-4, 3e-4, 1e-3):
+        moved = phi + size * rng.normal(size=phi.size)
+        found = vp.ceiling(atoms, moved, model.theta)
+        if found.gap is not None:
+            assert found.gap >= top.at - found.at - 1e-11
+            assert found.gap <= PROVEN_WITHIN
+
+
 def test_a_saved_model_keeps_its_proof():
     fitter, x, Z, c, g = sample(501)
     model = fitter.fit(x, Z=Z, c=c, groups=g)
@@ -251,6 +276,11 @@ def test_their_likelihood_grows_without_end(family):
         values.append(-fitter._neg_ll_of(nat, data, 0))
     rises = np.diff(values) / np.diff(np.log(shapes))
     assert np.all(rises > 4.0) and np.all(rises < 5.5)
+
+
+def test_failures_at_one_age_keep_their_own_message():
+    with pytest.raises(NoFiniteMaximumError, match="every failure is at the"):
+        WeibullFrailty.fit([5, 5, 3], c=[0, 0, 1], groups=[0, 0, 1])
 
 
 def test_what_is_left_of_tied_failures():

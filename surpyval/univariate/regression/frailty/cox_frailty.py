@@ -103,7 +103,7 @@ from ..semi_parametric_regression_model import (
 from ._cox_curve_bounds import CoxFrailtyCurvesMixin
 from ._variance_proof import Ceiling
 from .families import LAPLACE_FAMILIES, check_family
-from .frailty_fitter import _log_rising_ratio, grouped_data
+from .frailty_fitter import FLAT, _log_rising_ratio, grouped_data
 from .frailty_model import _SharedFrailty
 
 _TIE_METHODS = ("efron", "breslow")
@@ -928,10 +928,11 @@ class CoxFrailtyFitter(FitterRepr):
                 "theta must be a finite, non-negative frailty variance; "
                 "got {!r}.".format(theta)
             )
-        # (one group's Laplace likelihood is the same at every variance)
         x, Zm, c, w, labels, inv = grouped_data(
-            x, Z, c, n, groups, one_group=family != "lognormal"
+            x, Z, c, n, groups, one_group=True
         )
+        if family == "lognormal" and labels.size < 2:
+            raise ValueError(FLAT)
         n_obs = x.shape[0]
         n_groups = labels.shape[0]
         Zfull = np.zeros((n_obs, 0)) if Zm is None else Zm

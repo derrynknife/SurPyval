@@ -358,14 +358,14 @@ def _beside_none(
     r: npt.NDArray,
     none: float,
     limit: float,
-) -> float:
+) -> "tuple[float, float]":
     """The least ``nu`` down to which the plane at the fit without a
     frailty, of the value ``none`` and the slopes ``r``, keeps the
-    log-likelihood at ``limit`` or below; ``inf`` where it does not at
-    any."""
+    log-likelihood at ``limit`` or below, and the most that it leaves it;
+    ``inf`` where it does not at any."""
     total = float(np.sum(r**2))
     if none + 1e-7 > limit:
-        return np.inf
+        return np.inf, np.inf
     # From here on (1 + t) ln (1 + t) - t <= t^2, and C <= 0
     far = max(1e8 * (total + 1.0), 10.0 * float(np.abs(r).max()))
     least = max(float(np.max(-r)), 0.0)
@@ -391,10 +391,12 @@ def _beside_none(
         known, grid[:-1], grid[1:], none + P[:-1] + lost, none + P[1:] + lost
     )
     good = tops <= limit
-    if good.all():
-        return float(grid[0])
-    last = int(np.flatnonzero(~good)[-1])
-    return float(grid[last + 1]) if last + 1 < grid.size - 1 else np.inf
+    start = 0 if good.all() else int(np.flatnonzero(~good)[-1]) + 1
+    if start >= grid.size - 1:
+        return np.inf, np.inf
+    # (past the last of them nothing is above ``none`` by more than r^2 / nu)
+    past = none + total / far + lost
+    return float(grid[start]), max(float(tops[start:].max()), past)
 
 
 def cox_ceiling(
@@ -417,12 +419,13 @@ def cox_ceiling(
     if none > best + PROVEN_WITHIN:
         return Ceiling(None, (0.0, beta0, none - best), "lower")
     r = D - em.group_hazard(beta0, np.zeros(len(em.x)))
-    first = _beside_none(known, D, r, none, limit)
+    first, beside = _beside_none(known, D, r, none, limit)
     if not np.isfinite(first):
         return Ceiling(None, reason="next to a variance of 0")
     solved: dict[float, float] = {}
     better: list[tuple[float, float]] = []
     missed: list[float] = []
+    tilt = [0.0]
 
     def P(nu: float) -> float:
         if nu not in solved:
@@ -441,6 +444,7 @@ def cox_ceiling(
                 spare = room * float(
                     np.linalg.norm(np.linalg.solve(solver.root, score))
                 ) + abs(float(score @ (solver.state[nu][0] - beta0)))
+                tilt.append(spare)
                 if not spare < 0.05 * PROVEN_WITHIN:
                     solved[nu] = np.inf
                     return np.inf
@@ -457,7 +461,8 @@ def cox_ceiling(
     cells = [(end, first)]
     if theta > 0 and 1.0 / theta < first:
         cells = _ladder(solver, known, P, 1.0 / theta, end, first)
-    top = -np.inf
+    # (and what the slope left in the coefficients may add to the plane)
+    top = beside + max(tilt)
     while cells:
         if better:
             by, nu = max(better)

@@ -261,8 +261,12 @@ class Atoms:
             # weight, and so is the second derivative with its square
             lost = self.rounding * (pull + 2.0 * self.shape_n.sum() + 1.0)
             length = length + lost * reach
+            # (which may be less than it was worked out by that share)
+            share = lost * reach**2
+            less = np.sqrt(np.maximum(1.0 - share, 0.5))
+            length, R = length / less, R / less
             gap = _shortfall(length, R)
-            known = np.isfinite(value) & (lost * reach**2 < 0.01)
+            known = np.isfinite(value) & (share < 0.01)
             top = np.where(known, value + gap + self.rounding * size, np.inf)
         top = np.where(np.isnan(top), np.inf, top)
         return Solved(phi, value, top, S, length, R)
@@ -483,11 +487,12 @@ def _near_zero(
     most: npt.NDArray,
     target: float,
     allowed: float,
-) -> "float | None":
+) -> "tuple[float, float] | None":
     """The largest of the variances ``most`` for which the log-likelihood is
     proven to be nowhere more than ``allowed`` above ``target`` at any
-    variance up to it; ``None`` where that is so for none. ``none`` is the
-    solved fit without a frailty."""
+    variance up to it, and the most that it is proven to be there (or
+    ``target``, if that is more); ``None`` where that is so for none.
+    ``none`` is the solved fit without a frailty."""
     nu = 1.0 / most
     start = np.repeat(none.phi, most.size, axis=0)
     start[:, atoms.levels] -= np.log(nu)[:, None]
@@ -501,7 +506,7 @@ def _near_zero(
         if not np.isfinite(top):
             continue
         if top <= target + allowed:
-            return float(t)
+            return float(t), top
         centre = above.phi[k].copy()
         centre[atoms.levels] += np.log(nu[k])
         slope = _Slope(atoms, centre, above.S[k], float(t))
@@ -511,10 +516,8 @@ def _near_zero(
         most_rise = slope.within(radius)
         slope = _Slope(atoms, none.phi[0], none.S[0], float(t))
         for _ in range(60):
-            if t * max(most_rise, 0.0) <= room:
-                return float(t)
             drop = float(none.top[0]) - target + t * most_rise
-            if not np.isfinite(drop):
+            if most_rise <= 0 or not np.isfinite(drop):
                 break
             radius = _radius(
                 max(drop, 0.0), float(none.length[0]), float(none.R[0])
@@ -523,6 +526,8 @@ def _near_zero(
             if new > most_rise - 1e-3 * abs(most_rise):
                 break
             most_rise = new
+        if t * max(most_rise, 0.0) <= room:
+            return float(t), float(none.top[0]) + t * max(most_rise, 0.0)
     return None
 
 
@@ -590,9 +595,10 @@ def ceiling(
         )
     room = best - float(none.value[0])
     reaches = _first_reach(A, none, room, theta)
-    first = _near_zero(A, none, reaches, best, allowed)
-    if first is None:
+    near = _near_zero(A, none, reaches, best, allowed)
+    if near is None:
         return Ceiling(None, reason="next to a variance of 0")
+    first, beside = near
     # -- the intervals of nu, from 0 to 1 / first
     endless = _endless(A, phi)
     if not np.isfinite(endless):
@@ -601,7 +607,7 @@ def ceiling(
     known = _rising_part(D)
     P, better = _solve_at(A, phi, theta, nu, best)
     nu, P = np.r_[0.0, nu], np.r_[endless, P]
-    top = -np.inf
+    top = beside
     low, high, Pl, Ph = nu[:-1], nu[1:], P[:-1], P[1:]
     cells = low.size
     for _ in range(_ROUNDS):

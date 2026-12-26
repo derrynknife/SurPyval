@@ -342,10 +342,10 @@ def _fall(t: float, length: float, R: float) -> float:
 
 def _beside_none(
     atoms: Atoms, family: str, none: Any, room: float
-) -> "float | None":
+) -> "tuple[float, float] | None":
     """A variance up to which the log-likelihood is proven to be nowhere
     more than ``room`` above that of the best fit without a frailty,
-    ``none``."""
+    ``none``, and the most that it is proven to be there."""
     phi, S = none.phi[0], none.S[0]
     length, R = float(none.length[0]), float(none.R[0])
     slack = float(none.top[0] - none.value[0])
@@ -364,8 +364,9 @@ def _beside_none(
             # (at every variance up to this one, 0 among them)
             rise = most * max(F + least, 0.0) + slack + 1e-9
             if _fall(radius, length, R) > rise:
-                if most * max(F, 0.0) + slack <= room:
-                    return float(most)
+                above = most * max(F, 0.0) + slack
+                if above <= room:
+                    return float(most), float(none.value[0]) + above
                 break
     return None
 
@@ -391,15 +392,18 @@ def cover(
         best = profile.terms(here, nu0)[0]
         profile.solved[nu0] = here
     else:
-        best = float(none.value[0])
+        best = float(
+            A._terms(phi[None, :], np.zeros((1, A.G)), 1.0, True)[0][0]
+        )
     limit = best + _ALLOWED
     if none.value[0] > best + PROVEN_WITHIN:
         return Ceiling(
             None, (0.0, none.phi[0], float(none.value[0]) - best), "lower"
         )
-    first = _beside_none(A, family, none, limit - float(none.value[0]))
-    if first is None:
+    near = _beside_none(A, family, none, limit - float(none.value[0]))
+    if near is None:
         return Ceiling(None, reason="next to a variance of 0")
+    first, beside = near
     last = 1.0 / first
     # -- a variance without end
     if scaled:
@@ -410,10 +414,12 @@ def cover(
         if not np.isfinite(most):
             return Ceiling(None, reason="a variance without end")
         half = 0.5 * float(with_failure.sum())
-        low = 2.0 * np.pi * float(np.exp(min((limit - most) / half, 700.0)))
+        # (below this nothing is higher than the fit)
+        low = 2.0 * np.pi * float(np.exp(min((best - most) / half, 700.0)))
+        low *= 1.0 - 1e-9
         if low >= last:
-            return Ceiling(max(float(none.top[0]) - best, 0.0), at=best)
-    return _intervals(profile, best, limit, low, last, theta)
+            return Ceiling(max(beside - best, 0.0), at=best)
+    return _intervals(profile, best, limit, low, last, theta, beside)
 
 
 def _intervals(
@@ -423,8 +429,10 @@ def _intervals(
     low: float,
     last: float,
     theta: float,
+    beside: float,
 ) -> Ceiling:
-    """The part of :func:`cover` between two values of ``nu``."""
+    """The part of :func:`cover` between two values of ``nu``, where past the
+    second nothing is above ``beside``."""
     G, scaled = float(profile.atoms.G), profile.family.scaled
     half_log = Known(
         lambda nu: 0.5 * G * np.log(nu),
@@ -437,7 +445,7 @@ def _intervals(
         lambda mu: 1e-14 * G * np.sqrt(mu),
     )
     cells = _ladder(profile, low, last, theta)
-    top = -np.inf
+    top = beside
     while cells:
         if len(profile.tops) > _MOST_SOLVES:
             return Ceiling(None, reason="too many intervals")
