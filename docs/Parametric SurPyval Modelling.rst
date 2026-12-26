@@ -469,7 +469,7 @@ a two-stage chain are followed until time 12:
     :hide-code:
     :hide-output:
 
-    assert two.maximum == "not proven"
+    assert two.maximum == "verified"
     assert two.aic() < surv.Exponential.fit(observed, censored).aic()
     assert np.all(np.diff(two.params) >= 0)
 
