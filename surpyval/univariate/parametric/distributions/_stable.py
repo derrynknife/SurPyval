@@ -19,6 +19,7 @@ from typing import Any
 
 import autograd.numpy as np
 from autograd.extend import defvjp, primitive
+from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable, Numeric
@@ -36,13 +37,36 @@ _TINY = float(np.finfo(float).tiny)
 _HUGE = float(np.finfo(float).max)
 
 
+def _squares(scale: Boxable) -> bool:
+    """Whether the square of ``scale`` is a normal double. The derivative of
+    ``x / scale`` that autograd takes divides by it: at a scale of 1e-161 it
+    has two digits, and the slope of a likelihood was -0.62 for 0.07."""
+    value: Any = scale
+    while isbox(value):
+        value = getval(value)
+    size = np.abs(np.asarray(value, dtype=float))
+    return bool(np.all((size > 1e-150) & (size < 1e150)))
+
+
+def ratio_power(x: Numeric, scale: Boxable, power: Boxable) -> Boxable:
+    r"""
+    :math:`(x / s)^p`, through the logs where the square of :math:`s` cannot
+    be held (:func:`_squares`), so that its derivatives have their digits.
+    """
+    if _squares(scale) or not np.all(np.asarray(getval(x)) > 0.0):
+        return (x / scale) ** power
+    return np.exp(power * (np.log(x) - np.log(scale)))
+
+
 def log_ratio(x: Numeric, scale: Boxable) -> Boxable:
     r"""
     :math:`\ln(x / s)` for :math:`x, s > 0`: the log of the rounded ratio
     where that is a normal double (one rounding, however close
     :math:`x` is to :math:`s`), and :math:`\ln x - \ln s` where the ratio
-    under- or overflows.
+    under- or overflows, or the square of :math:`s` does (:func:`_squares`).
     """
+    if not _squares(scale):
+        return np.log(x) - np.log(scale)
     with np.errstate(over="ignore", under="ignore"):
         ratio = x / scale
     normal = (ratio > _TINY) & (ratio < _HUGE)

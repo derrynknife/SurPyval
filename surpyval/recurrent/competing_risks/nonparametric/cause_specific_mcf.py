@@ -466,10 +466,9 @@ class CauseSpecificMCF(SerialisableMixin):
             is shared across causes, so a delayed entry shrinks the risk set
             for every cause until the item enters at ``tl``.
         tr : array like or scalar, optional
-            Right-truncation time of each item, given like ``tl``: the end of
-            its observation
-            window. The item stays in the (shared) at-risk set up to ``tr``,
-            exactly as if it had an end-of-observation (``c=1``) row there.
+            Accepted for a uniform interface; a finite value (right
+            truncation) is refused: give the end of an item's observation
+            as a ``c=1`` row.
 
         Returns
         -------

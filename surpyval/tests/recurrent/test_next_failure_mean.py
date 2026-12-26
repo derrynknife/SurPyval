@@ -5,8 +5,11 @@ The references are mpmath's quadrature of exp(-(Lambda(a + x) -
 Lambda(a))) with each model's cumulative intensity written out here, not
 the package's formulas."""
 
+import warnings
+
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 from scipy.integrate import quad
 
 from surpyval.recurrent import (
@@ -361,3 +364,81 @@ def test_a_splines_lr_bound_reaches_an_end_along_the_falling_edge():
     lower, upper = model.next_failure_mean_cb(age=[5859.0], method="lr")[0]
     assert there <= upper < 1.01 * there
     assert lower == pytest.approx(756.94, rel=1e-4)
+
+
+# Data on which an end was inf by rounding (past 1e16 times the estimate) or
+# short: (knots, alpha_ci, x, i, c, {age: natural logs of [lower, upper]})
+_FAR_ENDS = {
+    "seven": (
+        1, 0.01,
+        [0.24327, 0.3035, 0.57564, 0.86981, 0.32651, 0.70459, 0.78995],
+        [1, 1, 1, 1, 2, 2, 2], [0, 0, 0, 1, 0, 0, 1],
+        {0.8817: (-2.7489, 139.6206)},
+    ),
+    "fifteen": (
+        2, 0.01,
+        [5865.2, 9766.8, 819, 7759, 4.5756, 7043.7, 8528.8, 526.07, 758.74,
+         7501.2, 8183.5, 421.74, 913.2, 5710.3, 6373.5],
+        [1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 6, 6, 6, 6],
+        [0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1],
+        {0.0: (7.3508, 53.8233)},
+    ),
+    "nineteen": (
+        4, 0.05,
+        [0.11152, 0.21099, 0.26241, 0.30282, 0.35469, 0.46015, 0.47511,
+         0.53543, 0.656, 0.022474, 0.21073, 0.31184, 0.3642, 0.46907,
+         0.49127, 0.53353, 0.54328, 0.61516, 0.84645],
+        [1] * 9 + [2] * 10, [0] * 8 + [1] + [0] * 9 + [1],
+        {0.0: (-3.2462, 85.5359), 0.07036: (-2.9501, 85.8902)},
+    ),
+    "two units": (
+        1, 0.01, [1.7901, 40.977, 7793.9, 1273.1, 2307.8, 2380.6, 8864],
+        [1, 1, 1, 2, 2, 2, 2], [0, 0, 1, 0, 0, 0, 1],
+        {
+            0.0: (4.5172, 69.7691),
+            2404.0: (7.5649, 71.8233),
+            2839.0: (7.6157, 71.8337),
+        },
+    ),
+    "five": (
+        1, 0.01, [0.4465, 0.49811, 0.57956, 0.72577, 0.95464], [1] * 5,
+        [0, 0, 0, 0, 1], {2.903: (-5.9695, 287.5768)},
+    ),
+    # The estimate itself far out: the lower end was too high
+    "short below, four": (
+        1, 0.05, [0.0109, 0.0999, 0.118, 0.913, 91.3, 91.3, 91.3],
+        [2, 1, 2, 1, 1, 2, 3], [0, 0, 0, 0, 1, 1, 1],
+        {91.3: (8.51241, np.inf)},
+    ),
+    "short below, six": (
+        2, 0.01,
+        [0.000877, 0.0906, 0.242, 0.424, 0.721, 0.764, 76.4, 76.4, 76.4],
+        [3, 3, 2, 3, 2, 3, 1, 2, 3], [0, 0, 0, 0, 0, 0, 1, 1, 1],
+        {76.4: (5.61064, np.inf)},
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(_FAR_ENDS))
+def test_a_splines_lr_bound_far_past_the_estimate(name):
+    knots, alpha_ci, x, i, c, expected = _FAR_ENDS[name]
+    model = SplineNHPP(knots=knots).fit(x, i, c)
+    cb = model.next_failure_mean_cb(
+        age=list(expected), alpha_ci=alpha_ci, method="lr"
+    )
+    assert_allclose(np.log(cb), list(expected.values()), rtol=0, atol=2e-3)
+
+
+def test_a_splines_lr_bound_that_is_inf():
+    x = [31.9, 164, 243, 478, 956, 956, 956]
+    model = SplineNHPP(knots=1).fit(
+        x, [1, 3, 3, 2, 1, 2, 3], [0, 0, 0, 0, 1, 1, 1]
+    )
+    # (an infinite end is not one to confirm: no warning)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower, upper = model.next_failure_mean_cb(
+            age=[956.0], alpha_ci=0.01, method="lr"
+        )[0]
+    assert upper == np.inf
+    assert np.isfinite(lower)

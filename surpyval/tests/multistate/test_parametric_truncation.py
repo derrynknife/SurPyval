@@ -328,3 +328,23 @@ def test_lognormal_all_truncated_fixture_is_an_interior_maximum():
     assert model.maximum == "not proven"
     mus = model.params.reshape(4, 2)[[1, 3], 0]
     assert np.all((mus > 6.0) & (mus < 7.5)), mus
+
+
+def test_the_products_and_exponentials_of_a_grid():
+    """The forward solver's running products (by pairs) and its series for
+    small matrices, against one multiplication at a time and scipy's expm."""
+    from scipy.linalg import expm
+
+    from surpyval.multistate._forward import _exponentials, _product
+
+    r = np.random.default_rng(0)
+    for m in (0, 1, 2, 3, 7, 64, 101):
+        steps = np.eye(3) + 0.01 * r.standard_normal((m, 3, 3))
+        expected, P = [np.eye(3)], np.eye(3)
+        for step in steps:
+            P = P @ step
+            expected.append(P)
+        assert_allclose(_product(steps, 3), np.array(expected), rtol=1e-13)
+    sizes = 10.0 ** r.uniform(-12, 1, 400)
+    A = sizes[:, None, None] * r.uniform(-0.3, 0.3, (400, 3, 3))
+    assert_allclose(_exponentials(A), expm(A), rtol=0, atol=1e-13)

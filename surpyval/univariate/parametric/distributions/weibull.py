@@ -30,6 +30,7 @@ from ._stable import (
     on_support,
     positive_or_one,
     power_at_zero,
+    ratio_power,
 )
 
 
@@ -302,7 +303,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.Hf(x, 3, 4)
         array([0.01234568, 0.19753086, 1.        , 3.16049383, 7.71604938])
         """
-        return (x / alpha) ** beta
+        return ratio_power(x, alpha, beta)
 
     def qf(self, u: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -458,7 +459,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
             x_pos = np.where(at_inf, 1.0, x_pos)
         log_scale = np.log(beta) - np.log(alpha)
         with np.errstate(over="ignore"):
-            t = (x_pos / alpha) ** beta
+            t = ratio_power(x_pos, alpha, beta)
         inside = log_scale + (beta - 1) * log_ratio(x_pos, alpha) - t
         if np.any(at_inf):
             inside = np.where(at_inf, -np.inf, inside)
@@ -495,7 +496,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         return mpmath.log(-mpmath.expm1(cls._mp_log_sf(x, alpha, beta)))
 
     def log_sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
-        return -((x / alpha) ** beta)
+        return -ratio_power(x, alpha, beta)
 
     def log_ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         # log(1 - e^-t) from t and log t: exact where F rounds to 1 (the
@@ -504,7 +505,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         x_pos = positive_or_one(x)
         log_t = beta * log_ratio(x_pos, alpha)
         with np.errstate(over="ignore"):
-            t = (x_pos / alpha) ** beta
+            t = ratio_power(x_pos, alpha, beta)
         log_ff, _ = log1mexp(t, log_t)
         return on_support(x, log_ff, -np.inf)
 

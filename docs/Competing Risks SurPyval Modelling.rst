@@ -353,7 +353,7 @@ one, for ``sf``) before the first observed time.
    * - ``Hf(x, event=None)``
      - Cumulative (cause-specific) hazard :math:`\hat{H}_k(x)`.
    * - ``sf(x, event=None)`` / ``ff(x, event=None)``
-     - The survival and ``1 - sf``, by the ``method`` the model was fitted
+     - The survival and ``1 - sf``, by the ``how`` the model was fitted
        with: :math:`e^{-\hat{H}_k(x)}` (Nelson-Aalen, the default) or the
        product limit :math:`\prod (1 - d_{k,j}/r_j)` (Kaplan-Meier). With an
        ``event`` these are the *net* quantities (the cause acting alone);
@@ -372,12 +372,12 @@ one, for ``sf``) before the first observed time.
 
     ``ff(x, event=k)`` is the net failure probability: "one minus
     Kaplan-Meier with the other causes censored" (exactly that with
-    ``method="Kaplan-Meier"``, its Nelson-Aalen version by default). It
+    ``how="Kaplan-Meier"``, its Nelson-Aalen version by default). It
     answers "what if cause ``k`` were the only cause?", which is only
     meaningful if the causes act independently. For "how likely is a
     failure from cause ``k``?" always use ``cif``.
 
-The ``method`` argument (``"Nelson-Aalen"``, the default, or
+The ``how`` argument (``"Nelson-Aalen"``, the default, or
 ``"Kaplan-Meier"``) selects the survival estimator that ``sf``, ``ff`` and
 ``Hf`` report (``Hf`` is ``-log sf``, so the three stay consistent); the
 all-cause estimate is also stored as ``model.S`` at the distinct observed
@@ -563,6 +563,18 @@ scalar time:
     print("CIF wear at 100    :", pmodel.cif(100.0, "wear"))
     print("all-cause ff at 100:", pmodel.ff(100.0))
     print("hazard of shock    :", pmodel.hf(100.0, event="shock"))
+
+Causes that can fail at the same instant (two distributions on counts, two
+with a mass at 0) have their hazards added there: each cause's fit counts a
+unit that another cause failed at that instant as at risk and not failed.
+The estimates, ``cif``, ``sf`` and the Wald and bootstrap bounds follow that
+rule, and ``covariance`` has the terms between such causes.
+``method="lr"`` is refused for them, and ``neg_ll``, ``aic`` and ``bic`` are
+still the sums that the fits maximise, which are not the likelihood of the
+data there: for 200 units drawn from two Geometric causes with hazards 0.5
+and 0.4, ``neg_ll`` is 355.9 where the model's own is 293.8. Compare such
+models by those only against others fitted to the same causes in the same
+way.
 
 Because the joint likelihood is the product of the per-cause likelihoods,
 ``neg_ll`` and ``aic`` are sums over causes. ``bic`` is the joint criterion
@@ -1585,7 +1597,7 @@ the stratum's incidence (``stratum=``): the stratum's own baseline, risk
 sets and censoring weights, the coefficients' influence from every
 stratum (Zhou, Latouche, Rocha and Fine 2011); so has a clustered fit,
 whose units' influence is summed within each cluster (Zhou, Fine, Latouche
-and Labopin 2012). A penalised fit refuses it and names the bootstrap.
+and Labopin 2012). A penalised fit has no bounds of any kind.
 There is no likelihood-ratio bound: ``method="lr"`` refuses and says to
 use the bootstrap. ``param_cb`` bounds a coefficient, by its robust standard
 error (the default) or the same bootstrap.
@@ -1617,7 +1629,7 @@ Things to watch:
   ridge, lasso or elastic-net penalty (the objective of R's
   ``fastcmprsk::fastCrrp``; see the penalised regression section of
   :doc:`Regression Modelling with SurPyval`). The penalised model predicts
-  the incidence, but has no standard errors.
+  the incidence, but has no standard errors and no bounds.
 - Censoring times tied with event times (common when times are recorded in
   whole days or months) follow R's ``cmprsk::crr``: the event is taken to
   come first. A unit that failed from a competing cause at :math:`x_i` keeps
@@ -2132,7 +2144,7 @@ smooth curve, at any covariate values, that carries on past the data:
 Each cause gets its own regression of its hazard on the covariates: a
 Weibull proportional hazards model by default (``model=WeibullPH``), or any
 of the parametric regressions (``ExponentialPH``, ``WeibullAFT``,
-``LogNormalAFT``, ``LogLogisticPO`` and the rest), the same for every cause
+``LogNormalAFT``, ``LogNormalPO`` and the rest), the same for every cause
 or one per cause in a dict. Each cause is fitted with the failures of the
 other causes treated as censored; that is the maximum-likelihood fit of the
 whole model, and it does not assume the causes are independent (the theory

@@ -367,8 +367,8 @@ Differences that catch people out
 - **The censoring flag**: ``c`` marks censoring, not the event. ``c = 1 -
   status`` for 0/1 data and ``c = 2 - status`` for R's 1/2 coding.
 - **No formula interface for most fitters.** Arrays (or ``fit_from_df``
-  with ``x_col``, ``c_col``, ``Z_cols``) go in; the regression
-  ``fit_from_df`` methods also take ``formula="~ age + C(ph_ecog)"`` to
+  with ``x_col``, ``c_col``, ``Z_cols``) go in; most ``fit_from_df`` methods
+  of the regressions for one event per unit also take ``formula="~ age + C(ph_ecog)"`` to
   code categorical columns.
 - **AFT signs and the log-time scale** (above). ``survreg``'s
   ``scale`` is :math:`1/\beta` for the Weibull; for the log-normal it is
@@ -393,13 +393,15 @@ What SurPyval adds
 R's survival ecosystem is the reference for most of these methods, and
 much of SurPyval is tested against it. What SurPyval brings is one data
 model and one interface across all of them: the same ``x``, ``c``, ``n``,
-``tl``, ``tr`` arrays (with left, right and interval censoring and left and
-right truncation mixed in one data set) go into a Kaplan-Meier, a Weibull,
-a Cox model, a competing-risks model or a joint model, and every fitted
-model has the same methods (``sf``, ``qf``, ``cb``, ``to_dict``). It also
+``tl``, ``tr`` arrays go into a Kaplan-Meier, a Weibull, a Cox model, a
+competing-risks model or a joint model (a parametric distribution, Turnbull
+and Cox take left, right and interval censoring and left and right truncation
+mixed in one data set; a model that cannot use a kind of row refuses it and
+names one that can), and the methods have the same names in all of them
+(``sf``, ``qf``, ``cb``, ``to_dict``). It also
 brings, in one package, the engineering methods R spreads over several
 (``WeibullR`` and others): probability plotting and rank
 regression, three-parameter (offset) distributions, accelerated life
 models, repairable-system and reliability-growth models, degradation, and
-test planning. Every fitted model saves to a plain dictionary or JSON file
+test planning. Almost every fitted model saves to a plain dictionary or JSON file
 and loads back without knowing its class.

@@ -325,6 +325,8 @@ of rows is refused with a ``ValueError``. For a curve per covariate row --
 every time for every row, lifelines' ``predict_survival_function`` -- pass
 ``grid=True``: the result has shape ``(len(Z),) + x.shape``, row ``i`` for
 row ``i`` of ``Z``. The survival tree and forest follow the same convention.
+(The additive hazards, Buckley-James, rank, quantile and frailty models have no
+``grid``: ask for one row at a time.)
 A small simulated data set shows the three forms:
 
 .. jupyter-execute::
@@ -876,9 +878,8 @@ Ignoring the entry ages badly distorts the *baseline* — the fitted life is too
 long and the wear-out too steep, because the sample has been filtered towards
 survivors — while the coefficient is affected less here because entry age is
 unrelated to the covariate. If entry were related to the covariate the
-coefficient would be biased too. Only left truncation is available for Cox; right or
-interval truncation cannot be expressed in the forward partial likelihood and is
-rejected, so use a parametric family (``t=[tl, tr]``) for those.
+coefficient would be biased too. Right truncation goes to ``CoxPH.fit`` as ``tr``: the
+partial likelihood has no term for it, so such data are fitted by the full likelihood.
 ``CoxPH.fit_from_df`` takes the entry ages as a column, ``tl_col``:
 
 .. jupyter-execute::
@@ -909,7 +910,7 @@ predict directly from a DataFrame of raw covariates. Beyond those, the
 parametric families take ``tl_col`` / ``tr_col`` (truncation), ``init`` /
 ``fixed``, and interval-censored times as two columns, ``xl_col`` and
 ``xr_col`` in place of ``x_col`` (the two columns of the ``x`` that ``fit``
-takes for them); ``CoxPH.fit_from_df`` takes ``tl_col`` (delayed entry),
+takes for them); ``CoxPH.fit_from_df`` takes these columns too, with
 ``tie_method`` and ``strata_col``; and the frailty fitter requires a
 ``group_col``. A DataFrame entry point takes every kind of data its ``fit``
 does (the conformance suite checks it).
@@ -1621,8 +1622,8 @@ their stated coverage; that is why the bootstrap is the default.
 Predictions use the fitted residual distribution directly,
 :math:`S(t \mid Z) = S_\varepsilon(\log t + \beta' Z)`, so the survival curves
 shift with the covariate (``sf``, ``ff`` and ``Hf`` are available; being a
-step function, the model has no density or hazard rate). Each call takes a
-single covariate row and returns the curve at every time given:
+step function, the model has no density or hazard rate). Given one covariate
+row, a call returns the curve at every time given:
 
 .. jupyter-execute::
 
@@ -2171,9 +2172,9 @@ matching covariate rows; an accelerated life model does the same for each
 step survival curves, so every draw is one of the event times, and a draw
 beyond the last time the curve is estimated at is ``inf`` (the unit outlives
 the data), as often as ``sf`` at that time says; a stratified Cox model takes
-``stratum=``. The frailty models, the Lin-Ying additive model, Buckley-James
-and the semi-parametric proportional odds model have no ``random`` yet. As
-everywhere in SurPyval,
+``stratum=``; so do the Lin-Ying additive model and the semi-parametric
+proportional odds model. The frailty, Buckley-James, rank and quantile models
+have no ``random``. As everywhere in SurPyval,
 ``random_state`` seeds the draw (``None``, the default, draws from numpy's
 global generator, so ``np.random.seed`` reproduces it):
 
@@ -2563,11 +2564,14 @@ baseline at :math:`Z = 0` is no Weibull at another :math:`Z`, so on a calendar
 year or a temperature in kelvin the baseline fitted lies at the year 0, or at 0 K,
 far from every life in the data. The likelihood can then have a peak near where
 the search starts that shows next to no effect of the covariate, and a higher one
-far away. SurPyval searches from both; where the higher one cannot be reached in
-floating point the fit is ``"unverified"`` and says to use ``center=True``, which
-has the baseline at the covariate means (``model.center``). That is the better
-model for such a covariate as a rule. The same goes for a PH fit whose baseline
-is not a Weibull, Exponential, Rayleigh, Gompertz or Gumbel.
+far away. SurPyval searches from both. Where the higher one cannot be reached in
+floating point the fit is ``"unverified"``, and the warning says what to use: the
+same model with ``center=True``, which has the baseline at the covariate means
+(``model.center``), where that describes the data better, or else the model that
+the baseline comes to be so far out, such as a log-logistic one. The centred model
+is the better one for such a covariate as a rule, but it is another model, and not
+always. The same goes for a PH fit whose baseline is not a Weibull, Exponential,
+Rayleigh, Gompertz or Gumbel.
 
 A PO model with a baseline on the whole line (Normal, Gumbel, Logistic) has the
 same trouble where the rows were seen in a window (``tl=``, ``tr=``): fitted
@@ -2608,8 +2612,7 @@ exposed units. The hazard ratio of exposed to unexposed units starts near
 
 A practical rule of thumb: if the Kaplan-Meier curves for different covariate
 groups converge at long times (rather than remaining parallel on the log-hazard
-scale), PO is likely a better fit than PH. Proportional odds has no
-``random``.
+scale), PO is likely a better fit than PH.
 
 A fitted PO model can be evaluated along a covariate path that changes over
 time. Its hazard, :math:`h_0(x) / (F_0(x) + e^{\beta' Z} S_0(x))`, depends
@@ -2894,7 +2897,7 @@ AFT, PO, AH and AL) carry the full parameter covariance — the inverse of the
 Hessian of the negative log-likelihood at the fit — so every coefficient and every
 predicted curve comes with an interval. The Hessian is the exact one the fit
 computes (with autograd) to check that it reached a maximum; a model without one
-(an accelerated-life fit, an AFT time-varying fit, a fit with no finite maximum,
+(an AFT time-varying fit, a fit with no finite maximum,
 or one whose Hessian is not positive definite there) uses a numerical Hessian
 instead. After a fit, the parameter covariance (``covariance()``) and standard
 errors are available directly, and are computed once:
@@ -2946,7 +2949,7 @@ covariate value with its 95% band:
     plt.ylabel('S(x)')
     plt.show()
 
-``cb`` takes a single covariate vector ``Z`` and accepts ``on='ff'``,
+``cb`` takes ``Z`` as ``sf`` does and accepts ``on='ff'``,
 ``'Hf'``, ``'hf'`` or ``'df'``, one- or two-sided bounds via ``bound=``, and
 any ``alpha_ci``. A one-sided bound is what a reliability demonstration
 usually needs — for example the lower 90% bound on the reliability at time 5:
@@ -3096,7 +3099,8 @@ the regression, not a copy: save the regression and the row.
 It takes one row: for several units, call it once per row,
 ``[pumps.at(z) for z in loads]``. A Cox model's ``at(Z, stratum=...)`` takes
 the stratum of a stratified fit; it has no ``mean`` (its baseline stops at the
-last observed time), so use ``qf(0.5)`` or ``rmst``.
+last observed time), so use ``qf(0.5)``, or ``rmst(tau)``, the life within the
+first ``tau`` (the area under the curve up to there, without a bound).
 
 ``with_params`` is the other half: the same regression at other parameter
 values, given as one flat vector in the order of ``covariance_names`` (the
@@ -3439,7 +3443,7 @@ decision.
                   & (_true_sf <= band[:, 1] + 1e-9))
 
 The mean life (MTTF) at the use stress has its bounds too, ``mean_cb``, by
-the delta method on the log of the mean (or ``method="bootstrap"`` or
+the delta method on the log of the mean (or ``method="lr"``, ``"bootstrap"`` or
 ``"bca"``); the
 true MTTF, about 70,800 hours, is inside them. ``common_shape_test()``
 checks the assumption that the shape is the same at every stress: each
@@ -6156,11 +6160,8 @@ well a model *predicts*, score it on held-out data. Two right-censored-standard
 metrics live in :mod:`surpyval.metrics.validation` (importable from
 ``surpyval.metrics``). They take a matrix of predicted survival probabilities,
 so they work for any model; ``survival_probability`` builds that matrix from
-the parametric families, ``CoxPH``, ``AdditiveHazards`` and the
-``surpyval.ml`` tree and forest (see :doc:`comparison_and_validation`).
-For a model
-whose ``sf`` takes one covariate vector at a time (``BuckleyJames``), stack
-``model.sf(times, Z[i])`` row by row. A DataFrame of covariates is passed to
+any regression model here and from the ``surpyval.ml`` tree and forest (see
+:doc:`comparison_and_validation`). A DataFrame of covariates is passed to
 the model's ``sf`` as it is, so a model fitted with ``fit_from_df`` (named
 columns or a ``formula``, string levels included) is scored from one; a row
 with a missing covariate scores ``nan`` (see :ref:`missing-values`).
@@ -6510,7 +6511,8 @@ higher score), with 0.5 for chance and 1 for perfect; the pair and tie rules
 are on the :doc:`regression analysis` page. Two deaths at the same time are
 not a pair by default (Therneau's convention, as R's ``survival`` and
 lifelines); ``ties="harrell"`` counts them, as Harrell's original definition
-does. Every regression model has a
+does. Every regression model but the quantile and mixed-effects ones, and a
+``CoxPH`` fit of inspected or right-truncated units, has a
 ``concordance`` method: with no arguments it scores the data the model was
 fitted to, and given ``x``, ``c`` and ``Z`` it scores those, such as a test
 set. For any other score there is
@@ -6539,10 +6541,9 @@ For proportional odds, where a higher linear predictor means a *longer* life,
 negate it first; for any model, the predicted failure probability
 :math:`1 - S(t \mid Z)` at a fixed time is also a valid risk score. The
 ``concordance`` method makes that choice for each family (the linear
-predictor for Cox, the frailty models and the Lin-Ying additive model; the
+predictor for Cox, Buckley-James, the frailty models and the Lin-Ying additive model; the
 cumulative hazard at the median time scored for the parametric families,
-which ranks exactly as the linear predictor with its sign; minus the linear
-predictor for Buckley-James). The pairs are counted in
+which ranks exactly as the linear predictor with its sign). The pairs are counted in
 :math:`O(n \log n)`, so 50,000 subjects take a fraction of a second.
 Concordance only measures ranking; pair it with the Brier score, which also
 checks that the predicted probabilities are right.

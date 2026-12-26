@@ -78,8 +78,8 @@ Continuous lifetime distributions.
 Discrete Distribution Classes
 -----------------------------
 
-Discrete lifetimes on the positive integers, for cycle- or
-demand-counted data. All accept the same censoring and truncation
+Discrete lifetimes on the positive integers (``Poisson`` and ``Binomial``
+start at 0), for cycle- or demand-counted data. All accept the same censoring and truncation
 formats as the continuous distributions.
 
 .. toctree::

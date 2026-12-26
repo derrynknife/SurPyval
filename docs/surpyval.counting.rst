@@ -12,7 +12,7 @@ end of its observation. Import everything on these pages from
 :doc:`Recurrent Event Modelling with SurPyval` and
 :doc:`Recurrent Event Regression Modelling with SurPyval`.
 
-Each fitter below returns one of three fitted-model classes: a
+Most fitters below return one of three fitted-model classes: a
 :doc:`ParametricRecurrenceModel <counting/parametric_recurrence_model>`
 (the Poisson processes), a :doc:`RenewalModel <counting/renewal_model>`
 (the renewal and imperfect-repair models; with covariates a
@@ -20,7 +20,8 @@ Each fitter below returns one of three fitted-model classes: a
 :doc:`ProportionalIntensityModel <counting/proportional_intensity_models>`
 (the regression models; the semi-parametric ones return a
 :doc:`RecurrentCoxModel <counting/recurrent_cox>`). The non-parametric and cause-specific fitters
-return a fitted instance of their own class.
+return a fitted instance of their own class, and the others (a frailty, a
+terminal event, discrete growth) a model class named on their own page.
 
 Recurrent Event (Poisson Process) Models
 -----------------------------------------
