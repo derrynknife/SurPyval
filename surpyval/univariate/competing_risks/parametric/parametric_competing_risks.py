@@ -105,6 +105,7 @@ from surpyval.utils._value_method import value_method
 from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
 from surpyval.utils.deprecation import positional_option
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
     combined_gap,
@@ -2647,6 +2648,7 @@ class ParametricCompetingRisks(
             # every censored row is right-censored for cause k.
             c_k = np.where(label_mask(e, k) & (c == 0), 0, 1).astype(int)
             distribution = dist[k] if isinstance(dist, dict) else dist
+            require_distribution(distribution, "ParametricCompetingRisks.fit")
             # The same entry time for every cause (left truncation
             # factorises; see Notes).
             extra = {"t": t} if truncated else {}
@@ -2789,6 +2791,8 @@ class ParametricCompetingRisks(
                     "one for every cause {}.".format(missing, causes)
                 )
         dists = [dist[k] if isinstance(dist, dict) else dist for k in causes]
+        for one in dists:
+            require_distribution(one, "ParametricCompetingRisks.fit")
         data = joint.prepare(causes, dists, x, c, n, e, t)
         if init is None:
             init = joint.start(causes, dists, x, c, n, e, t)

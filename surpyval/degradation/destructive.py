@@ -71,6 +71,7 @@ from surpyval.univariate.parametric import LogNormal
 from surpyval.univariate.parametric.parametric import resolve_distribution
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -1170,6 +1171,7 @@ class DestructiveDegradation_(FitterRepr):
         array([0.4956, 0.    ])
         """
         dist = _resolve_distribution(distribution)
+        require_distribution(dist, "DestructiveDegradation.fit")
         # Bad input used to fit silently to nonsense or fail deep inside
         # the least-squares start (``LinAlgError: SVD did not converge``,
         # with LAPACK noise on stderr); it is refused up front instead.
