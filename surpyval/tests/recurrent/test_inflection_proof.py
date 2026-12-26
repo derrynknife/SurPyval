@@ -5,7 +5,6 @@ were fixed before the results were seen."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -18,6 +17,8 @@ from surpyval.tests.recurrent.test_growth_proof import data_of, history
 from surpyval.utils.model_data import event_data
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
+
+mp = pytest.importorskip("mpmath")
 
 SEED = 20261226
 

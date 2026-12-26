@@ -623,7 +623,7 @@ def _back(chart: Any, z: NDArray, first: float) -> tuple[float, float]:
     return b, (0.5 * b - slope) / (0.5 * b + slope)
 
 
-def _grid(across: NDArray, up: NDArray) -> NDArray:
+def triangles(across: NDArray, up: NDArray) -> NDArray:
     """The rectangles of a grid, each in two triangles."""
     a, b = np.arange(across.size - 1), np.arange(up.size - 1)
     i, j = (v.ravel() for v in np.meshgrid(a, b, indexing="ij"))
@@ -649,7 +649,7 @@ def _steps(last: float) -> NDArray:
 def _late_cells(b: float, beyond: float) -> NDArray:
     """The triangles of the late chart: ``m`` up to ``b + beyond``."""
     across, share = _steps(b), np.linspace(0.0, 1.0, 5)
-    grid = _grid(across, share)
+    grid = triangles(across, share)
     grid[..., 1] *= grid[..., 0] + beyond
     return grid
 
@@ -817,7 +817,7 @@ def _regions(
         return None
     return top, {
         Late: _late_cells(b, beyond),
-        Early: _grid(_steps(beta), _steps(sigma)),
+        Early: triangles(_steps(beta), _steps(sigma)),
     }
 
 
@@ -984,7 +984,7 @@ def _closest_cover(
     seen = 0
     for chart, cells in (
         (Late, _late_cells(b, beyond)),
-        (Early, _grid(_steps(beta), _steps(sigma))),
+        (Early, triangles(_steps(beta), _steps(sigma))),
     ):
         found = cover(Close(chart, t, y), cells, value, margin, 0.0, most)
         seen += found.seen

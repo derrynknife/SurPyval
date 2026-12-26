@@ -222,7 +222,7 @@ def _moments(v: NDArray, most: int) -> list[NDArray]:
     return out
 
 
-def _tilted(
+def tilted(
     s: NDArray, top: NDArray, width: NDArray, weighted: bool
 ) -> tuple[NDArray, NDArray]:
     """The log of ``integral of h exp(s z)`` over a stretch of ``z`` of the
@@ -285,11 +285,11 @@ class Tilted:
         c, slope = s * self.sum_x, np.full(s.shape, self.sum_x)
         size = s * self.size_x
         if self.count.size:
-            logs, means = _tilted(s, self.top, self.width, self.weighted)
+            logs, means = tilted(s, self.top, self.width, self.weighted)
             c = c + logs @ self.count
             slope = slope + means @ self.count
             size = size + (np.abs(logs) + 1.0) @ self.count
-        logs, means = _tilted(s, self.all_top, self.all_width, self.weighted)
+        logs, means = tilted(s, self.all_top, self.all_width, self.weighted)
         most = np.max(logs, axis=1)
         parts = np.exp(logs - most[:, None]) * self.times
         whole = np.sum(parts, axis=1)
@@ -314,7 +314,7 @@ class Tilted:
         # Every event was counted in an interval at that end
         there = self.all_top == first
         shortest = np.min(self.all_width[there])
-        logs, _ = _tilted(
+        logs, _ = tilted(
             np.array([s]),
             np.array([first, first]),
             np.array([shortest, np.inf]),
@@ -333,7 +333,7 @@ class Tilted:
         value += (self.exact + float(left.sum())) * float(np.log(s))
         if left.size:
             # (convex: at one end or the other)
-            ends, _ = _tilted(
+            ends, _ = tilted(
                 np.array([0.0, s]),
                 self.top[~from_0],
                 self.width[~from_0],
@@ -348,7 +348,7 @@ class Tilted:
 # ---------------------------------------------------------------------------
 # Musa-Okumoto: 1 / (1 + s t) and 1 / (s + t)
 # ---------------------------------------------------------------------------
-def _late_mean(z: NDArray) -> NDArray:
+def late_mean(z: NDArray) -> NDArray:
     """``integral of y / (1 + z y)**2`` over ``y`` from 0 to 1."""
     near = z < 0.1
     small, large = np.where(near, z, 0.0), np.where(near, 1.0, z)
@@ -380,7 +380,7 @@ class Bent:
         near = np.where(z > 0, z, 1.0)
         rise = np.where(z > 0, np.log1p(near) / near, 1.0) * width / at
         fall = low * width / (at * (1.0 + s * high))
-        fall = fall + (width / at) ** 2 * _late_mean(z)
+        fall = fall + (width / at) ** 2 * late_mean(z)
         return np.log(rise), -fall / rise
 
     def _events(self, s: NDArray) -> tuple[NDArray, NDArray]:
@@ -483,7 +483,7 @@ class Closeness:
             return s[:, None] * logs, np.broadcast_to(logs, (s.size, t.size))
         if isinstance(chart, Tilted):
             z = _on(chart.clock, t)
-            return _tilted(
+            return tilted(
                 s,
                 np.maximum(z, 0.0),
                 _between(chart.clock, np.zeros(t.size), t),
@@ -515,7 +515,7 @@ class Closeness:
         shape = np.array([s])
         logs, _ = self._curves(shape)
         if isinstance(self.chart, Tilted) and self.chart.falls:
-            whole, _ = _tilted(
+            whole, _ = tilted(
                 shape, np.zeros(1), np.array([np.inf]), self.chart.weighted
             )
         else:

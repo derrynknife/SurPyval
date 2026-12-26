@@ -42,7 +42,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from surpyval.recurrent.parametric._shape_cover import _tilted
+from surpyval.recurrent.parametric._inflection_cover import triangles
+from surpyval.recurrent.parametric._shape_cover import tilted
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 _ROUNDING = 32.0 * float(np.finfo(float).eps)
@@ -65,7 +66,7 @@ class Configurations:
     def logs(self, beta: NDArray) -> tuple[NDArray, NDArray]:
         """The convex part of each ``log f_i`` (rows by ``beta``), and its
         slope."""
-        value, slope = _tilted(beta, self.top, self.width, False)
+        value, slope = tilted(beta, self.top, self.width, False)
         zero = np.zeros((beta.size, 1))
         return (
             np.hstack([zero, value]) + self.trials,
@@ -219,7 +220,7 @@ def prove_configurations(
         across = -np.append(0.0, 2.0 ** np.arange(-3.0, np.log2(-x)))
         across = np.append(across, x)
         up = low * (high / low) ** np.linspace(0.0, 1.0, 9)
-        cells = _grid(across, up)
+        cells = triangles(across, up)
         seen = 0
         while len(cells):
             seen += len(cells)
@@ -239,12 +240,6 @@ def prove_configurations(
             if len(cells):
                 cells = of.halved(of.halved(cells))
     return not_below_rounding(max(top - value, 0.0), of.n), None
-
-
-def _grid(across: NDArray, up: NDArray) -> NDArray:
-    from surpyval.recurrent.parametric._inflection_cover import _grid
-
-    return _grid(across, up)
 
 
 def prove_line(

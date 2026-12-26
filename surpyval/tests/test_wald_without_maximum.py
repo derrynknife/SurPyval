@@ -74,7 +74,12 @@ def test_a_rate_that_gathers_at_the_start(fitter):
     is_nan_once(lambda: model.cif_cb([5.0]))
     named = "Use method='lr'" in told(lambda: model.cif_cb([5.0]))[1][0]
     found = told(lambda: model.cif_cb([5.0], method="lr"))[0]
-    assert named == bool(np.isfinite(found).all()) == (fitter != CoxLewis)
+    assert named == (fitter != CoxLewis)
+    # (a Cox-Lewis had none: no events where none are expected had no
+    # likelihood, and its search met nan)
+    assert np.isfinite(found).all()
+    if fitter is not CrowAMSAA:
+        np.testing.assert_allclose(found, [[0.896502, 5.373195]], rtol=1e-5)
     is_nan_once(lambda: model.iif_cb([5.0]))
 
 

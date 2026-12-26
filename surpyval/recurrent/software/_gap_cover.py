@@ -66,7 +66,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from surpyval.recurrent.parametric._shape_cover import _late_mean
+from surpyval.recurrent.parametric._shape_cover import late_mean
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 _ROUNDING = 32.0 * float(np.finfo(float).eps)
@@ -117,7 +117,7 @@ class GapPlane:
             part = np.where(z > 0, np.log1p(near) / near, 1.0) * t / m
             whole = np.sum(part, axis=1)
             by_m = -t / (m * m * (1.0 + z))
-            by_h = -((t / m) ** 2) * _late_mean(z)
+            by_h = -((t / m) ** 2) * late_mean(z)
             slope = np.column_stack(
                 [by_m @ (1.0 - g), by_m @ g, np.sum(by_h, axis=1)]
             )
