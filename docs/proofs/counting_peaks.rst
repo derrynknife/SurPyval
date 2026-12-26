@@ -18,7 +18,7 @@ counted, and the count can be proven.
 - There is **no number that holds for all data**: for every :math:`K` there are data on which a Weibull has :math:`K` peaks (Theorem 8). An example with
   three is in Theorem 7.
 
-A fit can be proven the best without a count: by a ceiling on the ridge, for all rows in all windows (Theorems 10 and 11).
+A fit can be proven the best without a count: by a ceiling on the ridge, for all rows in all windows (Theorems 10 to 12).
 
 The page says when there is a ridge (Theorem 1), for which families and rows (Theorem 2 and the table), and how a count is proven for one set of
 data (Theorems 4 and 5), with a script that does it for failures and running units.
@@ -696,7 +696,28 @@ for* (:math:`10^{-6}` here), however many peaks there are. If one time explains 
 ``log`` made above; the bound in (c) is worked out in plain numbers with a margin of :math:`10^{-9}` of its size, and so is the
 value at the point found.)
 
-The same holds for the Gumbel, whose law it is on the age, and by the mirror image for the GumbelLEV. A Gompertz needs the end :math:`b \to - \infty` as well: **not done**.
+*The other families.* All of this is about the hazard :math:`\theta e^{b y}`, up to a constant in :math:`\theta`. The Gumbel has it on the age, and the GumbelLEV on minus the age, with starts and ends exchanged. A Gompertz has it on the age with :math:`b` of any sign, and every
+window starts somewhere. Theorem 10 holds for it as it stands, with a slope of :math:`\log z_J` that is the mean of :math:`y` in the stretch under :math:`e^{b y}`, for :math:`b \le 0` as well. So do Theorem 11 (b) and (c). In the place of (a) it has another end.
+
+**Theorem 12.** *For a Gompertz let* :math:`l_0` *be the earliest start of a window and* :math:`B > 0`. *Let* :math:`I` *be the rows that start inside their windows and end,* :math:`l < p \le q < \infty`, *exact failures included,* :math:`F` *those found failed,* :math:`p = l`, :math:`r =
+\infty`, *and* :math:`H` *those still running at* :math:`p`, *seen from* :math:`l_0`, :math:`r = \infty`. *Let* :math:`B (p - l) \ge 1` *for each exact failure. Then for every* :math:`b \le - B` :math:`\ell^*(b)` *is at most*
+
+.. math::
+
+    \sum_I n_i \left[ - B d_i - \log(1 - e^{- B d_i}) + \epsilon_i \log B \right] + \sup_{\Lambda > 0} \left\{ \sum_F n_i \log \left( 1 - \exp(- \Lambda e^{- B (l_i - l_0)}) \right) - \Lambda
+    \sum_H n_i \left( 1 - e^{- B (p_i - l_0)} \right) \right\} ,
+
+*with* :math:`d_i = p_i - l_i`, *and* :math:`\epsilon_i = 1` *for an exact failure and 0 for a range.*
+
+*Proof.* Let :math:`\beta = |b| \ge B`, and let :math:`\Lambda = \theta e^{- \beta l_0} / \beta` be the hazard that adds up from :math:`l_0` on for ever. From an age :math:`x` on it is :math:`\Lambda e^{- \beta (x - l_0)}`. For a row write :math:`z` for that from :math:`l` on; up to :math:`x` it is then :math:`z (1 - e^{- \beta (x - l)})`.
+
+*Rows of* :math:`I`. With :math:`c = 1 - e^{- \beta d}`, a unit passes :math:`p` with the chance :math:`e^{- z c}`, and the hazard after :math:`p` is :math:`z e^{- \beta d}` in all. So the chance of the range is at most :math:`z e^{- \beta d} e^{- z c}`, and that of the window at least :math:`1 - e^{- z c}`, as :math:`r \ge p`. The row has at most
+:math:`e^{- \beta d} z / (e^{z c} - 1) \le e^{- \beta d} / c`. An exact failure has the hazard :math:`\beta z e^{- \beta d}`, and so :math:`\beta` times that. Both fall in :math:`\beta` from :math:`B` on, the second as :math:`\beta d \ge 1`.
+
+*Rows of* :math:`F` have at most the chance :math:`1 - e^{- z}`, and :math:`z = \Lambda e^{- \beta (l - l_0)}` falls in :math:`\beta`. *Rows of* :math:`H` have :math:`e^{- \Lambda (1 - e^{- \beta (p - l_0)})}`, which falls in :math:`\beta` too. All other rows add at most 0. So at each :math:`\Lambda` the bound at :math:`\beta` is at most that at
+:math:`B`. :math:`\blacksquare`
+
+The highest value over :math:`\Lambda` is that of a concave function of one number, and is enclosed by two tangents, as in Theorem 7. If :math:`F` or :math:`H` is empty it is 0.
 
 What is open
 ------------

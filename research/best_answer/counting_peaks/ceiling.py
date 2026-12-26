@@ -14,7 +14,7 @@ import time
 
 import numpy as np
 from ball import I, phi1, rising
-from count_peaks import psi
+from count_peaks import m, psi
 
 INF = np.inf
 
@@ -51,15 +51,18 @@ def log1mexp(z):
 
 
 def per_size(z):
-    """log((1 - e^-z) / z), falling from 0, for z >= 0."""
+    """log((1 - e^-z) / z), falling, 0 at 0; any z."""
 
     def at(p):
         x = np.minimum(p, 1e200)
-        big = x > 30
-        y = np.where(big, x, 1.0)
+        big, low = x > 30, x < -30
+        y = np.where(big | low, np.abs(x), 1.0)
         far = -I(y).log()
-        near = phi1(-np.where(big, 1.0, x)).log()
-        return pick(big, I(far.lo - 1e-12, far.hi), near)
+        near = phi1(-np.where(big | low, 1.0, x)).log()
+        out = pick(big, I(far.lo - 1e-12, far.hi), near)
+        # (e^y - 1) / y for z = -y
+        up = far + y
+        return pick(low, I(up.lo - 1e-12, up.hi), out)
 
     a, b = at(z.hi), at(z.lo)
     return I(np.where(z.hi > 1e200, -INF, a.lo), b.hi)
@@ -110,8 +113,11 @@ class Stretch:
                 I(np.maximum(b.hi, 1e-300)).log().hi,
             )
         # without phi and log b, for the ratio of two such sizes:
-        # e^{b q} (1 - e^{-u}) / b
-        self.shape_only = s + self.w.log() + per_size(u)
+        # e^{b q} (1 - e^{-u}) / b, or from the other end for b < 0
+        below = b.hi <= 0
+        self.shape_only = self.w.log() + pick(
+            below, b * self.p + per_size(-u), s + per_size(u)
+        )
         # and b times that, also from the start
         self.times = pick(self.start, s, s + log1mexp(u))
         v = s + log1mexp(u) if rate else self.shape_only
@@ -128,7 +134,12 @@ class Stretch:
         if rate:
             out = pick(self.start, q, q + eta(u) / b)
         else:
-            out = q - pick(self.start, I(1.0), psi(u)) / b
+            # the mean of y, from the end where the weight is
+            over, under = b.lo > 0, b.hi < 0
+            c = pick(over, b, pick(under, -b, I(1.0)))
+            out = pick(over, q - psi(u) / c, self.p + self.w * m(u))
+            out = pick(under, self.p + psi(-u) / c, out)
+            out = pick(self.start, q - 1.0 / c, out)
         out = out + slope
         return pick(self.none | self.end, I(0.0), out)
 
@@ -142,6 +153,12 @@ def size(log_z):
             log_z.hi > 600, INF, I(np.minimum(log_z.hi, 600)).exp().hi
         )
     return I(np.maximum(lo, 0), hi)
+
+
+def middle(u, v):
+    """Between u and v: the geometric mean on one side of 0."""
+    g = np.sqrt(np.maximum(u * v, 0.0))
+    return np.where(u > 0, g, np.where(v < 0, -g, (u + v) / 2))
 
 
 class Rows:
@@ -168,7 +185,33 @@ class Rows:
             # the logs, as the computer has them, are the data
             a, e, l, r = (np.log(v / self.unit) for v in (a, e, l, r))
         self.a, self.e, self.l, self.r, self.n = a, e, l, r, n
+        self.signs = False
         self._ready()
+
+    @classmethod
+    def on_curve(cls, start, end, tl, tr, n, signs=False):
+        """The hazard k e^{b y} on y itself, start and tl from -inf on.
+
+        signs: b of any sign (a Gompertz), every start finite; else b > 0.
+        The values are those of the density of y.
+        """
+        out = cls.__new__(cls)
+        a, e, l, r, n = np.broadcast_arrays(start, end, tl, tr, n)
+        a, e, l, r, n = (np.array(v, float).ravel() for v in (a, e, l, r, n))
+        if signs and not np.all(np.isfinite(l)):
+            raise ValueError("every window of a Gompertz starts somewhere")
+        if not (
+            np.all(l <= a)
+            and np.all(a <= e)
+            and np.all(e <= r)
+            and np.all(l < r)
+        ):
+            raise ValueError("tl <= start <= end <= tr")
+        k = ~((a == l) & (e == r))
+        out.a, out.e, out.l, out.r, out.n = (v[k] for v in (a, e, l, r, n))
+        out.signs = signs
+        out._ready()
+        return out
 
     def _ready(self):
         a, e, l, r = self.a, self.e, self.l, self.r
@@ -192,7 +235,9 @@ class Rows:
 
             def z(st):
                 u = b * st.w.lo
-                v = b * st.p + np.log(st.w.lo) + u + np.log(-np.expm1(-u) / u)
+                t = np.where(np.abs(u) < 1e-9, 1e-9, np.abs(u))
+                v = np.log(st.w.lo) + np.log(-np.expm1(-t) / t)
+                v = v + np.maximum(b * st.p, b * (st.p + st.w.lo))
                 s = b * st.q
                 if self.rate:
                     v = v + np.log(b)
@@ -225,7 +270,7 @@ class Rows:
 
     def ridge(self, b):
         """The best phi at each b by halving; low where the best is at 0."""
-        top = 60 + b * (self.reach + 1)
+        top = 60 + np.abs(b) * (self.reach + 1)
         lo, hi = -top - 40, top + 40
         for _ in range(70):
             c = (lo + hi) / 2
@@ -236,7 +281,10 @@ class Rows:
     def small(self, b):
         """A phi at which the hazard up to every finite age is 1e-4 at most."""
         t = np.r_[self.a, self.e, self.r]
-        top = -9.2 - b * t[np.isfinite(t)].max()
+        t = t[np.isfinite(t)]
+        top = -9.2 - np.maximum(b * t.min(), b * t.max())
+        if self.signs:
+            return top - np.log1p(2 * self.reach)
         return top if self.rate else top + np.log(np.minimum(b, 1.0))
 
     # the ceiling
@@ -311,11 +359,11 @@ class Rows:
     idle = False
 
     def ceiling(self, u, v, aim=INF):
-        """An upper bound of l* on each piece [u, v], u > 0 (Theorem 10).
+        """An upper bound of l* on each piece [u, v] (Theorem 10).
 
         inf without more work where the line alone is not below aim.
         """
-        mid = np.sqrt(u * v)
+        mid = middle(u, v)
         phi = self.ridge(mid)
         # where the best rate is 0, or next to it, a small one does
         least = self.small(mid)
@@ -382,6 +430,45 @@ class Rows:
         finally:
             self.idle = False
 
+    def falling(self, B):
+        """A Gompertz: an upper bound of l* on (-oo, -B] (Theorem 12)."""
+        a, e, l, r, n = self.a, self.e, self.l, self.r, self.n
+        first = l.min()
+        inside = (a > l) & np.isfinite(e)  # exact failures too
+        d = np.where(inside, a - l, 1.0)
+        k = self.exact
+        if np.any(k & (B * d < 1)):
+            return INF
+        t = -B * d - np.log(-np.expm1(-B * d)) + np.where(k, np.log(B), 0.0)
+        t = (n * np.where(inside, t, 0.0)).sum()
+        t += 1e-9 * (1 + (n * np.where(inside, np.abs(B * d) + 40, 0)).sum())
+        F = (a == l) & np.isinf(r)  # known to have failed by e
+        H = (a > l) & np.isinf(e) & (l == first)  # still running
+        if not (F.any() and H.any()):
+            return t
+        f = I(n[F]), (-B * (I(l[F]) - first)).exp()
+        h = sum_rows(I(n[H]) * (1.0 - (-B * (I(a[H]) - first)).exp()))
+
+        def at(x):
+            z = x * f[1]
+            slope = sum_rows(f[0] * eta(z)) / x - h
+            return sum_rows(f[0] * log1mexp(z)) - x * h, slope
+
+        lo, hi = 1e-300, 1e300
+        for _ in range(200):
+            c = float(np.sqrt(lo) * np.sqrt(hi))
+            s = at(c)[1]
+            if s.lo > 0:
+                lo = c
+            elif s.hi < 0:
+                hi = c
+            else:
+                break
+        if not (at(lo)[1].lo > 0 > at(hi)[1].hi):
+            return INF
+        v, s = at(lo)
+        return t + float((v + s * (I(hi) - lo)).hi)
+
     def beyond(self, B):
         """An upper bound of l* on [B, oo), or inf (Theorem 11)."""
         a, e, l, r, n = self.a, self.e, self.l, self.r, self.n
@@ -444,8 +531,10 @@ class Rows:
         t = t[np.isfinite(t)]
         # from shapes at which all ages look alike to those at which none do
         ends = 0.01 / (t[-1] - t[0]), 100 / np.diff(t).min()
-        grid = int(20 * np.log(ends[1] / ends[0]))
-        b = np.geomspace(*ends, grid)
+        b = np.geomspace(*ends, int(20 * np.log(ends[1] / ends[0])))
+        if self.signs:
+            b = np.r_[-b[::-1], 0.0, b]
+        grid = len(b)
         y = self.plain(b, self.ridge(b))
         top = []
         for i in range(grid):
@@ -453,7 +542,7 @@ class Rows:
             if np.isfinite(y[i]) and y[i] > near.max() + 1e-9 * abs(y[i]):
                 lo, hi = b[max(i - 1, 0)], b[min(i + 1, grid - 1)]
                 for _ in range(25):
-                    c = np.geomspace(lo, hi, 9)
+                    c = np.linspace(lo, hi, 9)
                     w = self.plain(c, self.ridge(c))
                     j = int(np.nanargmax(w))
                     lo, hi = c[max(j - 1, 0)], c[min(j + 1, 8)]
@@ -468,18 +557,17 @@ class Rows:
         if value is None:
             value = self.best_found()[2]
         aim = value + within
-        low, high = 0.05, 4.0
+        t = np.r_[self.a, self.e, self.l, self.r]
+        t = t[np.isfinite(t)]
+        unit = 1 / (t.max() - t.min())
+        low, high = 0.05 * unit, 4.0 * unit
         for _ in range(60):
-            if self.bottom(low) < aim:
+            if (self.falling(low) if self.signs else self.bottom(low)) < aim:
                 break
-            low /= 2
+            low = 1.5 * low if self.signs else low / 2
         else:
-            return (
-                False,
-                0,
-                0,
-                "the ceiling next to the shape 0 is not below the fit",
-            )
+            why = "at the left end" if self.signs else "next to the shape 0"
+            return False, 0, 0, f"the ceiling {why} is not below the fit"
         for _ in range(60):
             if self.beyond(high) < aim:
                 break
@@ -492,6 +580,13 @@ class Rows:
                 "the ceiling at large shapes is not below the fit",
             )
         ed = np.geomspace(low, high, 65)
+        if self.signs:
+            low = -low
+            near = unit / 8
+            ed = np.r_[
+                -np.geomspace(near, max(-low, 2 * near), 33)[::-1],
+                np.geomspace(near, max(high, 2 * near), 33),
+            ]
         u, v = ed[:-1], ed[1:]
         pieces = rounds = 0
         while len(u):
@@ -506,7 +601,7 @@ class Rows:
                 )
             bad = ~(self.ceiling(u, v, aim) < aim)
             u, v = u[bad], v[bad]
-            c = np.sqrt(u * v)
+            c = middle(u, v)
             u, v = np.concatenate([u, c]), np.concatenate([c, v])
         return True, pieces, rounds, f"shapes {low:g} to {high:g} by pieces"
 

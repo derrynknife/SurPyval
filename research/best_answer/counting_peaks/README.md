@@ -42,7 +42,9 @@ example with two peaks (two peaks and a pass).
 ## The ceiling (`ceiling.py`, Theorems 10 and 11)
 
 Proves that no Weibull is more than 1e-6 above the best point found, without
-counting peaks. Any rows in any windows. `python ceiling.py` runs the three-peak
+counting peaks. Any rows in any windows. `Rows.on_curve(start, end, tl, tr, n, signs)` takes the
+ages of a Gumbel, minus those of a GumbelLEV with starts and ends exchanged, or
+(`signs=True`) those of a Gompertz. `python ceiling.py` runs the three-peak
 sample and the data of Theorem 8 for K = 3, 5, 7 (a quarter of a minute).
 
 - `Stretch`: the log of the hazard over a stretch of age, and its slope in the
@@ -63,6 +65,11 @@ windows):
 - In all 120, asked to prove a point 0.001 lower, it did not.
 - On pieces, and at both ends, no ceiling was below a plain value in it.
 - Pieces: 217 to 257 at the median, 2,226 at the most.
+
+The same for the Gumbel, the GumbelLEV and the Gompertz: 112 samples, 78 proven,
+78 not proven 0.001 lower, no ceiling below a plain value. One sample (a
+GumbelLEV whose best has a rate of growth 100 times the spread of the ages) was
+left at the limit of 6,000 pieces.
 
 It is slow with many different rows: 100 units with an age each took 26 s
 (2,552 pieces), and 1,000 were not done in a minute. Nothing was done to group
