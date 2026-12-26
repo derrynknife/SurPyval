@@ -30,6 +30,10 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 | There is a best scale with best coefficients at every shape, or at none, and a condition on the covariates says which; if at none, there is no top. | The same | `best_iff_notSeparated`, `best_at_every_shape`, `no_top_if_separated` | `Separation.lean` |
 | There is one peak at most, and a peak is the best answer. | Failures at known ages and units still running, late entry | `ph_one_top_followed`, `ph_top_is_best_followed` | `OnePeakPH.lean` |
 | The same. | Any rows, no truncation; a failure at a known age, or enough different ends | `ph_one_top_no_windows`, `ph_top_is_best_no_windows` | `OnePeakPH.lean` |
+| The peaks with a shape below some shape are, one to one, those of a single curve. The shape is one at which every row has the *middle rule*: the middle of what is known is not before the middle of the window, on the scale `x^shape`. | Any rows, late entry and right truncation; no unit found failed whose window has an end | `ph_peaks_of_curve_below` | `OneCurveBelow.lean` |
+| At the shapes up to that one there is a best scale with best coefficients at all, or at none. | The same | `best_iff_middleRule` | `OneCurveBelow.lean` |
+| The shapes at which a row has the middle rule are all, none, or those up to some shape. For a failure at `x`, watched from the start and in the data because it came by `r`, that is `log 2 / log(r / x)`. | One row | `middleRule_shapes`, `middleRule_exact` | `OneCurveBelow.lean` |
+| Without the middle rule a row is not concave in the log of its rate, so this proof ends there. | One row | `concave_iff_middleRule` | `MiddleRule.lean` |
 
 **What is not in Lean:**
 
@@ -37,7 +41,7 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more.
 - When a Weibull has a best answer with right truncation, or with late entry and units found failed or ranges.
 - When a Weibull regression has a best answer over all shapes. The table says when it has one at a given shape.
-- A Weibull regression with right truncation. The proof does not carry over to it.
+- A Weibull regression with right truncation, at the shapes at which some row has not the middle rule. The proof does not carry over.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
 
@@ -101,6 +105,12 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 - `SurpyvalProofs/Separation.lean`: when such a regression has a best scale with best coefficients at a shape. Exactly if the
   covariates do not separate the rows (`best_iff_notSeparated`), and the shape is not in that condition. So there is a best at
   every shape (`best_at_every_shape`), or at none, and then the likelihood has no top at all (`no_top_if_separated`).
+- `SurpyvalProofs/Stretch.lean`: how the log of the chance to fail in a stretch bends in the log of the rate. This is Lemma 1 of
+  `ph_one_curve.rst`.
+- `SurpyvalProofs/MiddleRule.lean`: Theorem 3 of that page. A row in a window that ends is concave in the log of its rate exactly
+  if it has the middle rule (`concave_iff_middleRule`), and then strictly, if it says something (`strict_of_middleRule`).
+- `SurpyvalProofs/OneCurveBelow.lean`: Corollary 1 of that page, a Weibull regression with right truncation
+  (`ph_peaks_of_curve_below`, `best_iff_middleRule`, `middleRule_shapes`).
 - `SurpyvalProofs/OnePeakPH.lean`: Weibull regressions with one peak at most, for any number of covariates of full rank. The data are
   failures at known ages and units still running, with late entry (`ph_one_top_followed`), or rows of any kind without windows,
   with a failure at a known age or enough different ends (`ph_one_top_no_windows`). A top is higher than every other

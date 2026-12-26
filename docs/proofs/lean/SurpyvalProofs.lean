@@ -16,3 +16,6 @@ import SurpyvalProofs.Covariates
 import SurpyvalProofs.OneCurvePH
 import SurpyvalProofs.Separation
 import SurpyvalProofs.OnePeakPH
+import SurpyvalProofs.Stretch
+import SurpyvalProofs.MiddleRule
+import SurpyvalProofs.OneCurveBelow
