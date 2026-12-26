@@ -879,7 +879,12 @@ class _Search:
                 # (a direction's own part is right to the last digit, and 0
                 # only where it is; a point's is not)
                 still = (fin[..., None] | (some.mg == 0)).all(1) & (i == 0)
-                least = _CLEAR * size.max(1, keepdims=True)
+                terms = np.where(fin[..., None] == (i == 1), some.mg, 0.0)
+                least = np.maximum(
+                    _CLEAR * size.max(1, keepdims=True),
+                    # (what is left where the terms all but cancel)
+                    _SURE * np.abs(terms).max((1, 2))[:, None],
+                )
                 rest &= (still | (size > least)).all(1)
             if not rest.any():
                 break
