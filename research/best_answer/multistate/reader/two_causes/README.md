@@ -11,3 +11,7 @@ be tried; run in this folder.
 - `small.py`: fits with a shape below 0.01, whose likelihood the model gives
   too low, by adaptive quadrature.
 - `silent.py`: fits called "not proven" at a law that has run off.
+- `f1.py`, `note1.py`, `f4.py`, `f5.py`: the wrong likelihood at a shape near
+  0: the least example, how often on random samples, and samples with two
+  windows for each cause. `f2.py`: the likelihood of the silent run-off as the
+  shape grows. `time3.py`: how long `maximum_check()` takes.
