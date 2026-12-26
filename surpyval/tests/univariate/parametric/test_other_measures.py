@@ -6,6 +6,7 @@ import warnings
 import pytest
 
 import surpyval as sp
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 #: Skewed to the right, and to the left
 RIGHT, LEFT = [10, 11, 13, 17, 27.5, 48], [10, 14, 16, 17, 17.5, 18]
@@ -115,3 +116,37 @@ def test_moments_of_an_offset_exponential_on_two_ages(x, said):
     model, caught = _fit("Exponential", x, how="MOM", offset=True)
     assert bool(caught) is said
     assert model.maximum_exists is (False if said else None)
+
+
+@pytest.mark.parametrize("rr", ["x", "y"])
+@pytest.mark.parametrize("offset", [False, True])
+@pytest.mark.parametrize(
+    "name",
+    ["Normal", "Weibull", "Gumbel", "Uniform", "Exponential", "Rayleigh"],
+)
+def test_a_level_plot_is_refused_with_the_running_units_on_it(
+    name, offset, rr
+):
+    # The units still running plotted at the chance of the one failure: a
+    # Normal came back "proven", with a sigma of -5e15
+    dist = getattr(sp, name)
+    if offset and name in ("Normal", "Gumbel", "Uniform"):
+        pytest.skip("no offset")
+    given = dict(x=[0.2, 0.5, 0.7], c=[0, 1, 1], how="MPP", rr=rr)
+    if name in ("Exponential", "Rayleigh") and not offset:
+        model = dist.fit(**given, on_d_is_0=True)
+        assert model.maximum_check().status == "proven"
+        return
+    said = []
+    for on in (False, True):
+        with pytest.raises(NoFiniteMaximumError) as refused:
+            dist.fit(**given, on_d_is_0=on, offset=offset)
+        said.append(str(refused.value))
+    assert said[0] == said[1]
+
+
+def test_a_plot_with_two_ages_of_failure_keeps_its_numbers():
+    model = sp.Weibull.fit(
+        [1, 2, 3, 4], c=[0, 1, 0, 1], how="MPP", on_d_is_0=True
+    )
+    assert model.params == pytest.approx([5.56517038, 0.9077824], rel=1e-7)

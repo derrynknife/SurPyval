@@ -247,6 +247,35 @@ def plotted_points(
     return x_, x_[mask], model.dist.mpp_y_transform(F[mask])
 
 
+def _refuse_a_level_plot(model: "Parametric") -> None:
+    """Refuse a plot with ``on_d_is_0`` whose failures are at one age, for a
+    family with two numbers to find. The ages of the units still running are
+    plotted too, all at the chance of failure of the one failure. The line
+    through them is level, which is no member (a Normal came back with a sigma
+    of -5e15), or, for ``rr="x"``, any line is as good."""
+    info, data = model.fitting_info, model.data
+    if not info["on_d_is_0"] or model.dist.k + int(bool(model.offset)) < 2:
+        return
+    x, _, d, F = plotting_positions(
+        x=data["x"],
+        c=data["c"],
+        n=data["n"],
+        t=data["t"],
+        heuristic=info["heuristic"],
+        turnbull_estimator=info["turnbull_estimator"],
+    )
+    failed = np.isfinite(x) & (d > 0)
+    shown = np.unique(x[failed & (F > 0) & (F < 1)])
+    if shown.size < 2:
+        _refuse_too_few_points(
+            model.dist,
+            shown,
+            bool(model.offset),
+            np.unique(x[failed]).size,
+            info["heuristic"],
+        )
+
+
 def mpp(model: "Parametric") -> dict[str, Any]:
     """
     MPP: Method of Probability Plotting
@@ -269,6 +298,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     rr = model.fitting_info["rr"]
 
     check_option("rr", rr, ("x", "y"))
+    _refuse_a_level_plot(model)
 
     if hasattr(dist, "mpp"):
         if offset:
