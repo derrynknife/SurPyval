@@ -1893,12 +1893,12 @@ cases = [
 peaks = "more than one"
 peaks_on = "but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series"
 climb = "no"
-# (once the page has been read by someone else:)
-# [row.proofs]
-#   existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
-#   peaks = ["proofs/copulas: Theorem 4"]
-#   climb = ["proofs/copulas: Theorem 4"]
-#   fit = ["proofs/copulas: Theorem 5"]
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
+# (fit: Theorem 5, once its paragraph on the ends has been read again)
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1930,12 +1930,12 @@ cases = [
 ]
 peaks = "more than one"
 climb = "no"
-# (once the page has been read by someone else:)
-# [row.proofs]
-#   existence = ["proofs/copulas: Theorem 1"]
-#   peaks = ["proofs/copulas: Theorem 4"]
-#   climb = ["proofs/copulas: Theorem 4"]
-#   fit = ["proofs/copulas: Theorem 5"]
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 1"]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
+# (fit: Theorem 5, once its paragraph on the ends has been read again)
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1960,10 +1960,10 @@ cases = [
 peaks = "more than one"
 peaks_on = "and one best answer where the fit is proven"
 climb = "no"
-# (once the page has been read by someone else:)
-# [row.proofs]
-#   existence = ["proofs/copulas: Theorem 6"]
-#   fit = ["proofs/copulas: Theorem 7", "proofs/copulas: Theorem 8"]
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 6"]
+fit = ["proofs/copulas: Theorem 7", "proofs/copulas: Theorem 8"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1993,11 +1993,11 @@ examples = [
 ]
 peaks = "more than one"
 climb = "no"
-# (once the page has been read by someone else:)
-# [row.proofs]
-#   existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
-#   peaks = ["proofs/copulas: Theorem 4"]
-#   climb = ["proofs/copulas: Theorem 4"]
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -2015,9 +2015,9 @@ where = ["proofs/copulas", "multivariate/parametric/copula/_existence.py"]
 examples = [
     "sp.multivariate.Clayton.fit([[1, 2, 3, 4, 5], [2, 1, 5, 3, 4]], margins=[sp.Weibull] * 2, how='MLE')",
 ]
-# (once the page has been read by someone else:)
-# [row.proofs]
-#   existence = ["proofs/copulas: Theorem 14"]
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 14"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -2035,9 +2035,9 @@ cases = [
 ]
 peaks = "more than one"
 peaks_on = "with the degrees of freedom held; not known with both free"
-# (once the page has been read by someone else:)
-# [row.proofs]
-#   existence = ["proofs/copulas: Theorem 9"]
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 9"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -2054,10 +2054,10 @@ cases = [
 ]
 peaks = "more than one"
 climb = "no"
-# (once the page has been read by someone else:)
-# [row.proofs]
-#   peaks = ["proofs/copulas: Theorem 4"]
-#   climb = ["proofs/copulas: Theorem 4"]
+
+[row.proofs]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
 
 [[row]]
 section = "Copulas and other multivariate models"

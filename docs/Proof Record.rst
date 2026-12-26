@@ -29,20 +29,20 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 15
-     - 152
+     - 32
+     - 135
      - 129
    * - How many peaks?
-     - 14
-     - 19
+     - 29
+     - 4
      - 263
    * - Does a climb with halved steps reach it?
-     - 11
-     - 17
+     - 26
+     - 2
      - 268
    * - Is the fit in hand it?
-     - 14
-     - 130
+     - 16
+     - 128
      - 152
 
 One sample, by maximum likelihood
@@ -1234,59 +1234,59 @@ Copulas and other multivariate models
    * - The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Exact condition, *argued*
-     - More than one, the most not known, but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series, *argued*
-     - No, *argued*
+     - Exact condition, *proven*
+     - More than one, the most not known, but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series, *proven*
+     - No, *proven*
      - At the fit, *argued* (most data, where the fits of the margins are proven too)
-     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
+     - :doc:`proofs/copulas` (Theorem 1, Theorem 2, Theorem 4); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
    * - The Clayton, Gumbel, Frank and Joe copulas of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Exact condition, *argued*
-     - More than one, the most not known, *argued*
-     - No, *argued*
+     - Exact condition, *proven*
+     - More than one, the most not known, *proven*
+     - No, *proven*
      - At the fit, *argued* (up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are proven too; other data with ``maximum_check()``, most of them for three series)
-     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof_nd.py``, ``multivariate/parametric/copula/_curvature_nd.py``
+     - :doc:`proofs/copulas` (Theorem 1, Theorem 4); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof_nd.py``, ``multivariate/parametric/copula/_curvature_nd.py``
    * - The Gaussian copula of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Enough, *argued*
+     - Enough, *proven*
      - More than one, the most not known, and one best answer where the fit is proven, *argued*
      - No, *argued*
-     - At the fit, *argued* (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are proven too)
-     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
+     - At the fit, *proven* (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are proven too)
+     - :doc:`proofs/copulas` (Theorem 6, Theorem 7, Theorem 8); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
    * - ``CopulaRegression``
      - ``how="IFM"``, given the fitted regressions: one dependence for every row
      - Likelihood
-     - Exact condition, *argued*
-     - More than one, the most not known, *argued*
-     - No, *argued*
+     - Exact condition, *proven*
+     - More than one, the most not known, *proven*
+     - No, *proven*
      - Open
-     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, ``multivariate/parametric/copula/_proof_dependence.py``
+     - :doc:`proofs/copulas` (Theorem 1, Theorem 2, Theorem 4); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, ``multivariate/parametric/copula/_proof_dependence.py``
    * - The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third
      - ``how="MLE"``, margins and copula fitted together; any censoring
      - Likelihood
-     - Enough, *argued*
+     - Enough, *proven*
      - Open
      - Open
      - Open
-     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_existence.py``
+     - :doc:`proofs/copulas` (Theorem 14); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_existence.py``
    * - The Student-t copula
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - None on some data, *argued*
+     - None on some data, *proven*
      - More than one, the most not known, with the degrees of freedom held; not known with both free, *argued*
      - Open
      - Open
-     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_existence.py``
+     - :doc:`proofs/copulas` (Theorem 9); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_existence.py``
    * - ``Vine``
      - ``how="IFM"``, given the fitted margins
      - Likelihood
      - Open
-     - More than one, the most not known, *argued*
-     - No, *argued*
+     - More than one, the most not known, *proven*
+     - No, *proven*
      - Open
-     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``
+     - :doc:`proofs/copulas` (Theorem 4); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``
    * - ``CopulaRegression``, and the copulas that no row above has
      - ``how="MLE"``, margins and dependence fitted together
      - Likelihood
