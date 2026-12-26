@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 85
+     - 95
      - 23
      - 93
-     - 95
+     - 89
    * - How many peaks?
-     - 56
+     - 62
      - 20
      - 18
-     - 202
+     - 200
    * - Does a climb with halved steps reach it?
      - 37
      - 15
      - 11
-     - 233
+     - 237
    * - Is the fit in hand it?
-     - 68
+     - 79
      - 30
-     - 104
-     - 94
+     - 103
+     - 88
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -1609,7 +1609,63 @@ Non-parametric curves
      - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - In the code and the guide
-   * - ``KaplanMeier``, ``NelsonAalen``, ``FlemingHarrington``, ``CompetingRisks``, ``MultiState``, the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``
+   * - ``KaplanMeier``; ``CompetingRisks`` of failures and running units (its cumulative incidences)
+     - Any that they take
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>` (by their formula)
+     - ``univariate/nonparametric/_npmle_proof.py``, :doc:`proofs/nonparametric`
+   * - ``MultiState``
+     - Any that it takes
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 8 </proofs/nonparametric>` (by its formula)
+     - ``multistate/nonparametric.py``, :doc:`proofs/nonparametric`
+   * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``
+     - Without truncation, any censoring
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/nonparametric>`
+     - One, *proven*: :doc:`Theorem 2 </proofs/nonparametric>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/nonparametric>`
+     - ``univariate/nonparametric/_npmle_proof.py``, :doc:`proofs/nonparametric`
+   * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``
+     - Truncated on one side, any censoring
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 10 </proofs/nonparametric>`
+     - One, *proven*: :doc:`Theorem 14 </proofs/nonparametric>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 14 </proofs/nonparametric>`
+     - ``univariate/nonparametric/_npmle_proof.py``, :doc:`proofs/nonparametric`
+   * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``
+     - Failures at known times, truncated on both sides
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/nonparametric>`
+     - One, *proven*: :doc:`Theorem 15 </proofs/nonparametric>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 15 </proofs/nonparametric>`
+     - ``univariate/nonparametric/_npmle_proof.py``, :doc:`proofs/nonparametric`
+   * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``
+     - Truncated on both sides, with censoring, where no simpler sample decides
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 9 </proofs/nonparametric>`, :doc:`Theorem 13 </proofs/nonparametric>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 16 </proofs/nonparametric>`
+     - Open
+     - Open
+     - ``univariate/nonparametric/_npmle_proof.py``, :doc:`proofs/nonparametric`
+   * - ``CompetingRisks`` of interval censored data
+     - Any that it takes
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/nonparametric>`
+     - One, *proven*: :doc:`Theorem 2 </proofs/nonparametric>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/nonparametric>`
+     - ``univariate/competing_risks/nonparametric/_ic_npmle.py``, :doc:`proofs/nonparametric`
+   * - ``NelsonAalen``, ``FlemingHarrington``, ``Turnbull`` with either (its default), the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``
      - Any that they take
      - None
      - --
@@ -1617,14 +1673,43 @@ Non-parametric curves
      - --
      - --
      -
-   * - ``Turnbull``, and ``CompetingRisks`` of interval censored data
-     - Any that they take
-     - Likelihood
-     - Open
-     - Open
-     - Open
-     - Open
-     -
+
+*What the data need for a best answer to exist*
+
+- **KaplanMeier; CompetingRisks of failures and running units (its cumulative incidences)** (Any that they take)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`) At no time does every unit being watched fail while another unit enters then or later. It is the only best answer up to the last time watched, but at times when nobody is being watched.
+  - *Just enough:* ``sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 2, 4])``
+  - *Just short:* ``sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 3, 4])``
+
+- **Turnbull with turnbull_estimator='Kaplan-Meier'** (Without truncation, any censoring)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/nonparametric>`) Nothing. The masses of the innermost intervals are the same at every best answer; where inside its interval a mass lies is never determined.
+  - *Just enough:* ``sp.Turnbull.fit([4], c=[1], turnbull_estimator="Kaplan-Meier")``
+  - *Just short:* 
+
+- **Turnbull with turnbull_estimator='Kaplan-Meier'** (Truncated on one side, any censoring)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 10 </proofs/nonparametric>`) Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards.
+  - *Just enough:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 2, 4], turnbull_estimator="Kaplan-Meier")``
+  - *Just short:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 3, 4], turnbull_estimator="Kaplan-Meier")``
+
+- **Turnbull with turnbull_estimator='Kaplan-Meier'** (Failures at known times, truncated on both sides)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/nonparametric>`) Take the times that are linked by units that could have been seen at both, directly or through others. However such a group of times is split in two, some unit that failed in each part could have been seen failing in the other. There is only one best answer exactly when, also, all the times are one group.
+  - *Just enough:* ``sp.Turnbull.fit([1, 2, 3], tl=[0, 0, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")``
+  - *Just short:* ``sp.Turnbull.fit([1, 2, 3], tl=[0, 1, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")``
+
+- **Turnbull with turnbull_estimator='Kaplan-Meier'** (Truncated on both sides, with censoring, where no simpler sample decides)
+
+  - *Enough:* (*proven*: :doc:`Theorem 9 </proofs/nonparametric>`, :doc:`Theorem 13 </proofs/nonparametric>`) Call a set of times closed if every unit that could have been seen failing in it may have failed in it. Every closed set that is not empty meets every unit's window. No condition on the windows and intervals alone can be exact: the counts can decide.
+  - *There is none where:* (*proven*: :doc:`Theorem 27 </proofs/nonparametric>`) At some time every unit that could have been seen failing then may have failed then, and one of them could also have been seen failing at every time at which some other unit may have failed, outside its own interval.
+
+- **CompetingRisks of interval censored data** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/nonparametric>`) Nothing. Where a failure's cause was not recorded the masses can be shared between the causes in more than one best way.
+  - *Just enough:* ``sp.univariate.competing_risks.CompetingRisks.fit([[0, 2]], ["a"])``
+  - *Just short:* 
 
 Recurrent events
 ----------------
@@ -1641,6 +1726,22 @@ Recurrent events
      - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - In the code and the guide
+   * - ``PanelCountMCF``, ``CauseSpecificPanelCountMCF``
+     - Any that they take
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/nonparametric>`
+     - One, *proven*: :doc:`Theorem 18 </proofs/nonparametric>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 19 </proofs/nonparametric>`
+     - ``recurrent/_panel_proof.py``, :doc:`proofs/nonparametric`
+   * - ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``
+     - Any that they take
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 22 </proofs/nonparametric>`
+     - One, *proven*: :doc:`Theorem 23 </proofs/nonparametric>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 25 </proofs/nonparametric>` (but where there are so many events that rounding hides the slopes)
+     - ``recurrent/_panel_proof.py``, :doc:`proofs/nonparametric`
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them as its baseline
      - Failures at known ages, with or without late entry; covariates may change with time
      - Likelihood
@@ -1833,16 +1934,21 @@ Recurrent events
      - Open
      - Open
      - ``recurrent/renewal/_g1_proof.py``, ``recurrent/renewal/_repair_proof.py``, :doc:`proofs/repair`
-   * - ``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``
-     - Any that they take
-     - Likelihood
-     - Open
-     - Open
-     - Open
-     - Open
-     -
 
 *What the data need for a best answer to exist*
+
+- **PanelCountMCF, CauseSpecificPanelCountMCF** (Any that they take)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/nonparametric>`) Nothing. With how='MLE' the mean at an inspection that found nothing, of a unit that goes on, can be anything between its neighbours.
+  - *Just enough:* ``sp.recurrent.PanelCountMCF.fit([3], [0])``
+  - *Just short:* 
+
+- **PanelCountRegression, CauseSpecificPanelCountRegression** (Any that they take)
+
+  - *Enough:* (*proven*: :doc:`Theorem 22 </proofs/nonparametric>`) Some unit counted an event, and no combination of the covariates (that differs between units) puts every unit that has counted an event at or above all the units inspected with it or after it. For a model of several causes, of the counts of each.
+  - *There is none where:* (*proven*: :doc:`Theorem 22 </proofs/nonparametric>`) Some units had counted an event by the last inspection of a unit that never counted one, and such a combination puts it strictly below all of them. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too.
+  - *Just enough:* ``sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [1, 1, 0, 0], i=[1, 2, 3, 4])``
+  - *Just short:* ``sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [0, 1, 0, 1], i=[1, 2, 3, 4])``
 
 - **CrowAMSAA, Duane, CoxLewis, and ProportionalIntensityNHPP with one of them as its baseline** (Failures at known ages, with or without late entry; covariates may change with time)
 
@@ -2137,10 +2243,10 @@ Copulas and other multivariate models
    * - ``BivariateTurnbull``
      - Any that it takes
      - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/nonparametric>`
+     - One, *proven*: :doc:`Theorem 2 </proofs/nonparametric>`
      - Open
-     - Open
-     - Open
-     - At the fit, *argued* (where the search ends within 0.000001 of the maximum)
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/nonparametric>` (where the search ends within 0.000001 of the maximum)
      - ``multivariate/nonparametric/bivariate_turnbull.py``, :doc:`Multivariate Modelling with SurPyval`
 
 *What the data need for a best answer to exist*
@@ -2175,6 +2281,12 @@ Copulas and other multivariate models
 - **The Student-t copula** (``how="IFM"``, given the fitted margins)
 
   - *There is none where:* (*proven*: :doc:`Theorem 9 </proofs/copulas>`, :doc:`Theorem 15 </proofs/copulas>`) Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused.
+
+- **BivariateTurnbull** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/nonparametric>`) Nothing. The probabilities can differ between best answers, and the model says where.
+  - *Just enough:* ``sp.multivariate.BivariateTurnbull.fit([[1.0, 2.0], [2.0, 1.0]])``
+  - *Just short:* 
 
 Degradation and joint models
 ----------------------------

@@ -134,6 +134,17 @@ STAYS = {
     "Gaussian copula's",
     "StudentTCopula[D=3]": "as StudentTCopula",
     "IndependenceCopula": "it has no parameter to run off",
+    "KaplanMeier": "Greenwood's variance is of the shares that failed at "
+    "each time, which are what they are whatever happens later",
+    **dict.fromkeys(
+        (
+            "CompetingRisks[Nelson-Aalen]",
+            "CompetingRisks[Kaplan-Meier]",
+            "CompetingRisks[tl]",
+            "MultiState",
+        ),
+        "as KaplanMeier",
+    ),
 }
 
 
@@ -209,6 +220,8 @@ def test_nor_has_its_restricted_mean_an_interval(case):
     model = copy.copy(fitted(case))
     if getattr(model, "maximum", "not applicable") == "not applicable":
         pytest.skip("not fitted by maximum likelihood")
+    if case.name in STAYS:
+        pytest.skip(STAYS[case.name])
     if (
         "alpha_ci"
         not in inspect.signature(getattr(model, "rmst", len)).parameters

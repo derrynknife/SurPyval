@@ -17,6 +17,7 @@ _GROWTH = "proofs/growth"
 _COPULAS = "proofs/copulas"
 _FRAILTY = "proofs/frailty"
 _RECURRENT = "proofs/recurrent_frailty"
+_CURVES = "proofs/nonparametric"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -55,6 +56,8 @@ READ = frozenset(
         *(f"{_COPULAS}: Theorem {k}" for k in range(1, 16)),
         *(f"{_FRAILTY}: Theorem {k}" for k in (*range(1, 20), "9a", "13a")),
         *(f"{_RECURRENT}: Theorem {k}" for k in (*range(1, 23), 25, 26, 27)),
+        f"{_CURVES}: Lemma 1",
+        *(f"{_CURVES}: Theorem {k}" for k in range(1, 29)),
     }
 )
 

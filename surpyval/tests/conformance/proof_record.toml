@@ -2716,21 +2716,129 @@ cases = ["JointFrailty"]
 
 [[row]]
 section = "Non-parametric curves"
-models = "``KaplanMeier``, ``NelsonAalen``, ``FlemingHarrington``, ``CompetingRisks``, ``MultiState``, the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``"
+models = "``KaplanMeier``; ``CompetingRisks`` of failures and running units (its cumulative incidences)"
+data = "Any that they take"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+on = "by their formula"
+needs = "At no time does every unit being watched fail while another unit enters then or later. It is the only best answer up to the last time watched, but at times when nobody is being watched."
+needs_is = "exact"
+just_enough = ["sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 2, 4])"]
+just_short = ["sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 3, 4])"]
+proofs = {existence = ["proofs/nonparametric: Theorem 6", "proofs/nonparametric: Theorem 7"], fit = ["proofs/nonparametric: Theorem 6", "proofs/nonparametric: Theorem 7"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+cases = [
+    "KaplanMeier",
+    "CompetingRisks[Nelson-Aalen]",
+    "CompetingRisks[Kaplan-Meier]",
+    "CompetingRisks[tl]",
+]
+
+[[row]]
+section = "Non-parametric curves"
+models = "``MultiState``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "always"
+proven = "yes"
+on = "by its formula"
+proofs = {existence = ["proofs/nonparametric: Theorem 8"], fit = ["proofs/nonparametric: Theorem 8"]}
+where = ["multistate/nonparametric.py", "proofs/nonparametric"]
+cases = ["MultiState"]
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Without truncation, any censoring"
+measure = "likelihood"
+exists = "always"
+proven = "yes"
+needs = "Nothing. The masses of the innermost intervals are the same at every best answer; where inside its interval a mass lies is never determined."
+needs_is = "exact"
+just_enough = ['sp.Turnbull.fit([4], c=[1], turnbull_estimator="Kaplan-Meier")']
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 1"], peaks = ["proofs/nonparametric: Theorem 2"], fit = ["proofs/nonparametric: Theorem 3"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit(X, c=C, turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Truncated on one side, any censoring"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+needs = "Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards."
+needs_is = "exact"
+just_enough = ['sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 2, 4], turnbull_estimator="Kaplan-Meier")']
+just_short = ['sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 3, 4], turnbull_estimator="Kaplan-Meier")']
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 10"], peaks = ["proofs/nonparametric: Theorem 14"], fit = ["proofs/nonparametric: Theorem 14"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit(X, c=C, tl=0.5, turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Failures at known times, truncated on both sides"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+needs = "Take the times that are linked by units that could have been seen at both, directly or through others. However such a group of times is split in two, some unit that failed in each part could have been seen failing in the other. There is only one best answer exactly when, also, all the times are one group."
+needs_is = "exact"
+just_enough = ['sp.Turnbull.fit([1, 2, 3], tl=[0, 0, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")']
+just_short = ['sp.Turnbull.fit([1, 2, 3], tl=[0, 1, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")']
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 11"], peaks = ["proofs/nonparametric: Theorem 15"], fit = ["proofs/nonparametric: Theorem 15"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit([1, 2, 3], tl=[0, 0, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Truncated on both sides, with censoring, where no simpler sample decides"
+measure = "likelihood"
+exists = "when proven"
+proven = "no"
+needs = "Call a set of times closed if every unit that could have been seen failing in it may have failed in it. Every closed set that is not empty meets every unit's window. No condition on the windows and intervals alone can be exact: the counts can decide."
+needs_is = "enough"
+none_where = "At some time every unit that could have been seen failing then may have failed then, and one of them could also have been seen failing at every time at which some other unit may have failed, outside its own interval."
+peaks = "more than one"
+proofs = {existence = ["proofs/nonparametric: Theorem 9", "proofs/nonparametric: Theorem 13"], none = ["proofs/nonparametric: Theorem 27"], peaks = ["proofs/nonparametric: Theorem 16"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit(xl=[3]*6 + [2]*7 + [1]*4 + [0]*2, xr=[4]*13 + [3]*4 + [2]*2, c=[2]*19, tl=[1]*13 + [-float("inf")]*6, tr=[4]*13 + [float("inf")]*4 + [3]*2, turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``CompetingRisks`` of interval censored data"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "always"
+proven = "yes"
+needs = "Nothing. Where a failure's cause was not recorded the masses can be shared between the causes in more than one best way."
+needs_is = "exact"
+just_enough = ['sp.univariate.competing_risks.CompetingRisks.fit([[0, 2]], ["a"])']
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 1"], peaks = ["proofs/nonparametric: Theorem 2"], fit = ["proofs/nonparametric: Theorem 3"]}
+where = ["univariate/competing_risks/nonparametric/_ic_npmle.py", "proofs/nonparametric"]
+cases = ["CompetingRisks[interval]"]
+
+[[row]]
+section = "Non-parametric curves"
+models = "``NelsonAalen``, ``FlemingHarrington``, ``Turnbull`` with either (its default), the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``"
 data = "Any that they take"
 measure = "none"
 exists = "not known"
 proven = "no"
-on = "estimates by a formula"
+on = "estimates by a formula, which maximise no likelihood"
 where = []
 cases = [
-    "KaplanMeier",
     "NelsonAalen",
     "FlemingHarrington",
-    "CompetingRisks[Nelson-Aalen]",
-    "CompetingRisks[Kaplan-Meier]",
-    "CompetingRisks[tl]",
-    "MultiState",
+    "Turnbull",
     "NonParametricCounting",
     "CauseSpecificMCF",
     "TerminalMCF",
@@ -2742,18 +2850,38 @@ cases = [
 silent = true
 
 [[row]]
-section = "Non-parametric curves"
-models = "``Turnbull``, and ``CompetingRisks`` of interval censored data"
+section = "Recurrent events"
+models = "``PanelCountMCF``, ``CauseSpecificPanelCountMCF``"
 data = "Any that they take"
 measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "Turnbull",
-    "CompetingRisks[interval]",
-]
-silent = true
+exists = "always"
+proven = "yes"
+needs = "Nothing. With how='MLE' the mean at an inspection that found nothing, of a unit that goes on, can be anything between its neighbours."
+needs_is = "exact"
+just_enough = ["sp.recurrent.PanelCountMCF.fit([3], [0])"]
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 18"], peaks = ["proofs/nonparametric: Theorem 18"], fit = ["proofs/nonparametric: Theorem 19"]}
+where = ["recurrent/_panel_proof.py", "proofs/nonparametric"]
+cases = ["PanelCountMCF", "CauseSpecificPanelCountMCF"]
+
+[[row]]
+section = "Recurrent events"
+models = "``PanelCountRegression``, ``CauseSpecificPanelCountRegression``"
+data = "Any that they take"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "but where there are so many events that rounding hides the slopes"
+needs = "Some unit counted an event, and no combination of the covariates (that differs between units) puts every unit that has counted an event at or above all the units inspected with it or after it. For a model of several causes, of the counts of each."
+needs_is = "enough"
+none_where = "Some units had counted an event by the last inspection of a unit that never counted one, and such a combination puts it strictly below all of them. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too."
+just_enough = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [1, 1, 0, 0], i=[1, 2, 3, 4])"]
+just_short = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [0, 1, 0, 1], i=[1, 2, 3, 4])"]
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 22"], none = ["proofs/nonparametric: Theorem 22"], peaks = ["proofs/nonparametric: Theorem 23"], fit = ["proofs/nonparametric: Theorem 25"]}
+where = ["recurrent/_panel_proof.py", "proofs/nonparametric"]
+cases = ["PanelCountRegression", "CauseSpecificPanelCountRegression"]
 
 # ==== _RECURRENT ========================================================
 
@@ -3238,22 +3366,6 @@ examples = [
     "sp.GeneralizedOneRenewal.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], dist=sp.Gamma)",
 ]
 
-[[row]]
-section = "Recurrent events"
-models = "``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "PanelCountMCF",
-    "CauseSpecificPanelCountMCF",
-    "PanelCountRegression",
-    "CauseSpecificPanelCountRegression",
-]
-silent = true
-
 # ==== _MULTI_STATE ======================================================
 
 [[row]]
@@ -3641,9 +3753,15 @@ section = "Copulas and other multivariate models"
 models = "``BivariateTurnbull``"
 data = "Any that it takes"
 measure = "likelihood"
-exists = "when proven"
+exists = "always"
 proven = "some"
 on = "where the search ends within 0.000001 of the maximum"
+needs = "Nothing. The probabilities can differ between best answers, and the model says where."
+needs_is = "exact"
+just_enough = ["sp.multivariate.BivariateTurnbull.fit([[1.0, 2.0], [2.0, 1.0]])"]
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 1"], peaks = ["proofs/nonparametric: Theorem 2"], fit = ["proofs/nonparametric: Theorem 3"]}
 where = [
     "multivariate/nonparametric/bivariate_turnbull.py",
     "Multivariate Modelling with SurPyval",
@@ -4411,8 +4529,8 @@ state = "Condition checked with a Weibull or Rayleigh life, and for ``ARI``; ope
 [[line]]
 table = "recurrent"
 models = "Panel counts"
-needs = "Not known"
-state = "Open"
+needs = "Nothing without covariates ([[proofs/nonparametric: Theorem 18]]). With them, enough for a bounded set of best answers: no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. With such a combination there is *none*, or no single best answer ([[proofs/nonparametric: Theorem 22]])"
+state = "Condition checked; fit shown to be the best ([[proofs/nonparametric: Theorem 19]]; with covariates: [[proofs/nonparametric: Theorem 25]]), unless there are so many events that rounding hides the slopes"
 
 [[line]]
 table = "others"
@@ -4488,14 +4606,26 @@ state = "Open"
 
 [[line]]
 table = "others"
-models = "``Turnbull``"
-needs = "Not known"
-state = "Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data"
+needs = "Nothing without truncation ([[proofs/nonparametric: Theorem 1]]). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* ([[proofs/nonparametric: Theorem 10]])."
+state = "Condition checked; fit shown to be the best without truncation ([[proofs/nonparametric: Theorem 3]]) and with it ([[proofs/nonparametric: Theorem 14]])"
 
 [[line]]
 table = "others"
-models = "``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula"
-needs = "Nothing: they are not found by a search"
+models = "``Turnbull`` in the same way, truncated on both sides"
+needs = "Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact* ([[proofs/nonparametric: Theorem 11]]). With censoring: enough conditions only ([[proofs/nonparametric: Theorem 9]]), as the counts can decide ([[proofs/nonparametric: Theorem 13]])"
+state = "Failures alone: condition checked, fit shown to be the best ([[proofs/nonparametric: Theorem 15]]). With censoring: open, and there can be two peaks ([[proofs/nonparametric: Theorem 16]])"
+
+[[line]]
+table = "others"
+models = "``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units"
+needs = "At no time does every unit being watched fail while another enters then or later. *Exact* ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7]]). ``MultiState``: nothing ([[proofs/nonparametric: Theorem 8]])"
+state = "Condition checked, and a formula that gives the best answer ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7; proofs/nonparametric: Theorem 8]])"
+
+[[line]]
+table = "others"
+models = "``NelsonAalen`` and the other estimates by a formula"
+needs = "Nothing: they are not found by a search, and maximise no likelihood"
 state = "--"
 
 [[line]]
