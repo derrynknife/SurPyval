@@ -14,7 +14,7 @@ def data(s):
     c=rng.choice([[0],[0,0,1],[0,1,-1,2],[2,2,1]][int(rng.integers(0,4))],N); hi=np.where(c==2,x*(1+10.**rng.uniform(-3,.7,N)),x); n=rng.integers(1,7,N)
     r=failure_ranges(sp.GeneralizedGamma,sp.SurpyvalData(np.column_stack([x,hi]),c,n))
     if not len(r.start) or meeting_time(r) is not None or (r.one_sided and not chance_rises('log',r)): return None
-    return scaled(*r).rows,rng
+    return scaled(r[0],r[1],r[2]).rows,rng
 s=0
 while time.time()-T<45:
     s+=1
