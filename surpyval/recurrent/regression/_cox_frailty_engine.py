@@ -48,12 +48,15 @@ from scipy.optimize import minimize_scalar
 
 #: The frailty distributions.
 FAMILIES = ("gamma", "lognormal")
-#: The largest frailty variance searched, as ``CoxFrailty``'s.
-THETA_MAX = 100.0
+#: The largest frailty variance searched. The best one is finite (see
+#: ``_cox_frailty_proof``), and nearly always below 100, where the grid ends;
+#: where the likelihood still rises there the grid goes on, by steps of a
+#: factor of 4.
+THETA_MAX = 1e8
 _LOG_MIN, _LOG_MAX = float(np.log(1e-6)), float(np.log(THETA_MAX))
-_GRID = np.r_[
-    _LOG_MIN, np.log([1e-3, 0.02, 0.07, 0.2, 0.5, 1.2, 3.0, 8, 25]), _LOG_MAX
-]
+_GRID = np.log(
+    [1e-6, 1e-3, 0.02, 0.07, 0.2, 0.5, 1.2, 3.0, 8, 25, 100]
+).tolist()
 _MAX_ITER = 200
 _HALVINGS = 40
 #: Half the Newton decrement (the rise in log-likelihood a full step
@@ -460,15 +463,19 @@ class CoxFrailtyEngine:
         where no other is better."""
         solved: list[State] = []
         best, last = 0, null
-        for k, log_theta in enumerate(_GRID):
+        grid = list(_GRID)
+        for k, log_theta in enumerate(grid):
             last = self.at_theta(last, np.exp(log_theta))
             solved.append(last)
             if last.loglik > solved[best].loglik:
                 best = k
             elif last.loglik < solved[best].loglik - 20.0:
                 break
-        lower = _GRID[max(best - 1, 0)]
-        upper = _GRID[min(best + 1, len(_GRID) - 1)]
+            if best == k == len(grid) - 1 and log_theta < _LOG_MAX:
+                # (the loop goes on to what is added)
+                grid.append(min(log_theta + float(np.log(4.0)), _LOG_MAX))
+        lower = grid[max(best - 1, 0)]
+        upper = grid[min(best + 1, len(grid) - 1)]
 
         def bounded(tol: float) -> State:
             res = minimize_scalar(
@@ -482,7 +489,7 @@ class CoxFrailtyEngine:
         near = bounded(1e-2)
         top = near.loglik
         found = self.newton(near, log_theta=True)
-        inside = lower - 1.0 <= np.log(found.theta) <= _LOG_MAX
+        inside = lower - 1.0 <= np.log(found.theta) <= upper + 1.0
         if not (found.converged and inside and found.loglik >= top - 1e-9):
             found = bounded(1e-8)
         if found.loglik <= null.loglik + 1e-9 or found.theta < 2e-6:

@@ -434,18 +434,17 @@ def prove_cox_frailty(
     return Verdict(max(gap, 0.0) if gap <= 1e-6 else None, None, "", 1)
 
 
-def check_recurrent_cox_frailty(model: Any) -> Verdict:
-    """:func:`prove_cox_frailty` of a fitted ``RecurrentCoxFrailtyModel``:
-    whether it is the maximum over every variance. ``better``, if there is
-    any, is ``(beta, theta)`` in the model's own units. It takes one to a few
-    times as long as the fit."""
+def _engine_of(model: Any) -> "tuple[CoxFrailtyEngine, State, Any] | str":
+    """The likelihood of a fitted ``RecurrentCoxFrailtyModel``, its maximum
+    and the spread that its covariates were scaled by, or why there is
+    none."""
     from surpyval.recurrent.regression.recurrent_cox_frailty import _scaled
 
     rows, solution = model._rows, model._solution
     if rows is None or solution is None:
-        return Verdict(None, None, "the model was restored without its data")
+        return "the model was restored without its data"
     if model.maximum not in PASSED_CHECKS:
-        return Verdict(None, None, "the fit did not pass its checks")
+        return "the fit did not pass its checks"
     kept = np.flatnonzero(~np.isnan(np.asarray(model.beta, dtype=float)))
     Z, _, sd = _scaled(rows["Z"], kept)
     code = rows["cluster"]
@@ -460,11 +459,44 @@ def check_recurrent_cox_frailty(model: Any) -> Verdict:
         model.tie_method,
     )
     eta, beta = solution
-    state = State(eta, beta, float(model.theta))
+    return engine, State(eta, beta, float(model.theta)), sd
+
+
+def check_recurrent_cox_frailty(model: Any) -> Verdict:
+    """:func:`prove_cox_frailty` of a fitted ``RecurrentCoxFrailtyModel``:
+    whether it is the maximum over every variance. ``better``, if there is
+    any, is ``(beta, theta)`` in the model's own units. It takes one to a few
+    times as long as the fit."""
+    found = _engine_of(model)
+    if isinstance(found, str):
+        return Verdict(None, None, found)
+    engine, state, sd = found
     told = prove_cox_frailty(engine, state, given=model.theta_given)
     if told.better is None:
         return told
     phi, theta = told.better
     better = np.array(model.beta, dtype=float)
-    better[kept] = phi[engine.K :] / sd
+    better[~np.isnan(better)] = phi[engine.K :] / sd
     return told._replace(better=(better, theta))
+
+
+def cox_frailty_has_maximum(model: Any) -> "tuple[bool | None, str]":
+    """Whether the likelihood of a fitted ``RecurrentCoxFrailtyModel`` has a
+    maximum on its data, and why: ``True``, or ``None`` where it is not
+    known."""
+    found = _engine_of(model)
+    if isinstance(found, str):
+        return None, found
+    engine, state, _ = found
+    with np.errstate(all="ignore"):
+        # (at one variance a best point and a strictly concave likelihood say
+        # that no direction leaves it level or rising: nor does one at any)
+        some = CoxFamily(engine).ceilings(
+            np.r_[state.eta, state.beta][None], np.array([state.theta])
+        )
+    if some is None:
+        return None, "the coefficients may run off"
+    return True, (
+        "the likelihood falls away as the baseline, a coefficient or the "
+        "variance runs off"
+    )
