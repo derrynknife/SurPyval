@@ -610,3 +610,71 @@ def test_what_places_do_not_matter():
     assert apart(low, high, np.array([0, 1]))
     assert not apart(low, high, np.array([-1, 0]))
     assert not apart(np.array([1.0, 2]), np.array([3.0, 4]), np.array([0, 1]))
+
+
+TIMES, TWO = [1, 2, 3, 4, 5, 6], [0, 1, 0, 1, 0, 1]
+SPLIT = [1, 1, 1, 0, 0, 0]
+
+
+@pytest.mark.parametrize("Z", [TWO, SPLIT])
+@pytest.mark.parametrize("l1_ratio", [0.0, 0.5, 1.0])
+def test_nothing_is_claimed_of_a_penalised_fit(Z, l1_ratio):
+    # The theorems are about the likelihood. With a penalty something else
+    # is maximised, which has a best answer on separated data too
+    model = ProportionalOdds.fit(TIMES, Z, penalizer=0.5, l1_ratio=l1_ratio)
+    for each in (model, type(model).from_dict(model.to_dict())):
+        assert (each.maximum, each.maximum_gap) == ("not proven", None)
+        assert each.maximum_exists is None
+        assert each.maximum_check().status == "not known"
+
+
+def test_a_penalty_refuses_only_what_it_does_not_hold():
+    Z = np.c_[SPLIT, TWO]
+    model = ProportionalOdds.fit(TIMES, Z, penalizer=[0.5, 0])
+    assert np.all(np.isfinite(model.beta))
+    assert model.maximum_exists is None
+    with pytest.raises(NoFiniteMaximumError):
+        ProportionalOdds.fit(TIMES, Z, penalizer=[0, 0.5])
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        {"w": [1, 2, 0.5, 1, 1, 3]},
+        {"strata": [0, 0, 0, 1, 1, 1]},
+        {"time_interaction": {0: "log"}},
+        {"penalizer": 0.1},
+        {"firth": True},
+    ],
+)
+def test_the_full_likelihood_is_the_only_one_fitted(option):
+    # The proofs read the rows alone, so that an option which changes the
+    # likelihood must not reach them: CoxPH refuses it with such rows
+    x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
+    with pytest.raises(ValueError, match="full likelihood|partial likel"):
+        CoxPH.fit(x, TWO, c=[2, 2, 2, 2, 2, 0], **option)
+    with pytest.raises(ValueError):
+        CoxPH.fit(TIMES, TWO, tr=[7, 7, 8, 8, 9, 9], **option)
+
+
+def test_nothing_is_claimed_where_truncation_breaks_the_theorem():
+    # Late entry after the first failure: Theorem 8 is without it. (That
+    # there is a best answer is Theorem 6, which has it.)
+    late = ProportionalOdds.fit(TIMES, TWO, tl=[0, 0, 2, 1, 0, 3])
+    assert (late.maximum, late.maximum_gap) == ("not proven", None)
+    assert late.maximum_check().status == "exists"
+    # A window that ends before the last failure: Theorem 7 is without it
+    cut = CoxPH.fit(TIMES, TWO, tr=[2, 3, 7, 7, 7, 7])
+    assert (cut.maximum, cut.maximum_gap) == ("not proven", None)
+    assert cut.maximum_check().status in ("exists", "not known")
+
+
+def test_counts_are_part_of_the_likelihood_proven():
+    x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
+    Z, c = [0.3, 1, 0, 2, 0.5, 1.5], np.array([2, 2, 2, 2, 2, 0])
+    n = np.array([1, 2, 1, 3, 1, 2])
+    whole = IntervalCoxPH.fit(x, Z, c=c, n=n)
+    rows = np.repeat(np.arange(6), n)
+    each = IntervalCoxPH.fit(np.array(x)[rows], np.array(Z)[rows], c=c[rows])
+    assert whole.maximum == each.maximum == "verified"
+    assert abs(whole.log_likelihood - each.log_likelihood) < 2e-6
