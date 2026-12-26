@@ -3377,6 +3377,13 @@ _FAR_OFF = (
     "describes the data better, by {:.3g} in log-likelihood: use "
     "fit(..., center=True)"
 )
+#: What is told of a fit far from 0 where a law that its family does not come
+#: near has no maximum, and is higher.
+_MAY_RUN_OFF = (
+    "a covariate is far from 0, and {} has no finite maximum on these data, "
+    "as where nobody at one level of a covariate has failed: this model can "
+    "have none either, or this fit can be its maximum"
+)
 
 
 def _from_another(
@@ -3512,6 +3519,7 @@ def _searched_again(
     far: FarStart,
     verdict: SearchVerdict,
     start: npt.NDArray,
+    name: str,
 ) -> "tuple[SearchVerdict, npt.NDArray, float | None]":
     """``(verdict, start, better)`` of a fit whose covariates are far from
     0, searched from ``far`` too: the answer from there and its start, where
@@ -3522,8 +3530,9 @@ def _searched_again(
     point's reach, as near to it as the family can be followed. Where the law
     has no maximum (nobody at one level has failed, say) and the family comes
     higher on its way there, the answer has none either, wherever the search
-    ended. What the law itself reaches says so only of a family that is like
-    it: some never come near it, and are at their maximum."""
+    ended. The likelihood of the law itself (``name``) says that only of a
+    family that is like it. Of another, which may never come near it, a higher
+    one leaves the answer "unverified"."""
     if not far.peak and verdict.no_maximum:
         return verdict, start, None
     least = far.neg_ll - _BETTER
@@ -3551,6 +3560,13 @@ def _searched_again(
                 maximum="no finite maximum",
                 runaway=list(far.runs),
                 baseline=(),
+            )
+        elif answer - far.neg_ll > _MISSED:
+            verdict = verdict._replace(
+                maximum="unverified",
+                runaway=[],
+                baseline=(),
+                reason=_MAY_RUN_OFF.format(name),
             )
         return verdict, start, None
     better = answer - there
@@ -3607,13 +3623,16 @@ def _said_of_far(
         return verdict._replace(maximum="unverified", runaway=[], baseline=())
     if better is None:
         found = walked()
-        if found.maximum in PASSED_CHECKS:
+        unsure = verdict.reason == _MAY_RUN_OFF.format(name)
+        if found.maximum in PASSED_CHECKS and not unsure:
             return found
         if found.no_maximum:
             far = law() if found.runaway else None
             if far is None or not (far.peak and far.like):
                 return found
         verdict = found._replace(maximum="unverified", runaway=[], baseline=())
+        if unsure:
+            return verdict._replace(reason=_MAY_RUN_OFF.format(name))
     scale = as_weighted(1.0, data.n, data.w)
     gain = np.nan
     with ignoring_warnings():
@@ -3802,7 +3821,13 @@ def fit_log_linear(
             far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(
-                    fun, searched, transform, far, verdict, init_t
+                    fun,
+                    searched,
+                    transform,
+                    far,
+                    verdict,
+                    init_t,
+                    law_of(kind, fitter.dist)[1],
                 )
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum

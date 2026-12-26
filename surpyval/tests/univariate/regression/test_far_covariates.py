@@ -370,28 +370,14 @@ NOBODY_X = [12, 25, 31, 48, 55, 70, 83, 96, 110] + [150] * 7
 NOBODY_C = [0] * 10 + [1] * 6
 
 
-#: A LogLogistic's upper tail is not like the law, so the law's likelihood
-#: does not say that this one runs off, and its own search does not see it.
-_UNSEEN = pytest.mark.xfail(
-    strict=True, reason="a known gap: the run-off is not seen"
-)
-
-
+@pytest.mark.parametrize("add", [30, 2023, -500])
 @pytest.mark.parametrize(
-    "kind, name, add",
+    "kind, name",
     [
-        *(
-            (kind, name, add)
-            for kind, name in (
-                ("PO", "Weibull"),
-                ("PO", "LogNormal"),
-                ("PH", "LogNormal"),
-            )
-            for add in (30, 2023, -500)
-        ),
-        ("PH", "LogLogistic", -500),
-        pytest.param("PH", "LogLogistic", 30, marks=_UNSEEN),
-        pytest.param("PH", "LogLogistic", 2023, marks=_UNSEEN),
+        ("PO", "Weibull"),
+        ("PO", "LogNormal"),
+        ("PH", "LogNormal"),
+        ("PH", "LogLogistic"),
     ],
 )
 def test_a_level_without_a_failure_is_said_however_it_is_coded(
@@ -407,6 +393,11 @@ def test_a_level_without_a_failure_is_said_however_it_is_coded(
     limit = {"PO": 51.1667, "PH": 50.3601}[kind]
     if model.maximum == "no finite maximum":
         assert "a covariate separates the events from the survivors" in said
+    elif "PH(Weibull) has no finite maximum on these data" in said:
+        # (a LogLogistic's upper tail is not like the law, which then says
+        # only that this one may run off)
+        assert name == "LogLogistic"
+        assert model.maximum == "unverified"
     else:
         # (or it is where the family itself has as high a peak)
         assert model.neg_ll() < limit + 0.01
@@ -518,14 +509,15 @@ RUNNING = """
 """
 
 
-def test_a_law_that_the_family_never_nears_says_nothing_of_it():
-    # Both were "no finite maximum", as the law runs off on these data
+def test_a_law_that_the_family_never_nears_claims_nothing_of_it():
+    # Both were "no finite maximum", as the law runs off on these data. They
+    # are at their maximum, which nothing here shows
     x, c, z, tl = np.array(
         [unit.split(",") for unit in GOMPERTZ.split()], dtype=float
     ).T
     model, said = _told(sp.PO(sp.Gompertz), x, z, c=c, tl=tl)
-    assert model.maximum == "not proven"
-    assert said == ""
+    assert model.maximum == "unverified"
+    assert "this fit can be its maximum" in said
     assert model.neg_ll() == pytest.approx(45.959957557, abs=1e-6)
     assert model.params[-1] == pytest.approx(0.37397729, abs=1e-3)
     x = np.array(FATIGUE.split(), dtype=float)
@@ -533,7 +525,7 @@ def test_a_law_that_the_family_never_nears_says_nothing_of_it():
     c = np.isin(unit, np.array(RUNNING.split(), dtype=int)).astype(int)
     fitter = sp.PH(sp.BirnbaumSaunders)
     model, said = _told(fitter, x, (unit > 0).astype(float), c=c)
-    assert model.maximum == "not proven"
-    assert said == ""
+    assert model.maximum == "unverified"
+    assert "this fit can be its maximum" in said
     assert model.neg_ll() == pytest.approx(275.363272870, abs=1e-6)
     assert model.params[-1] == pytest.approx(1.57604742, abs=1e-2)
