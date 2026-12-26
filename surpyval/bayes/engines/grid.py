@@ -252,7 +252,8 @@ def lattice_quantile(
         # of cells leaves no ripple where the points are in rows.)
         once = _spread_quantiles(vk[:, j], half, wj, q)
         twice = _spread_quantiles(vk[:, j], 2.0 * half, wj, q)
-        with np.errstate(invalid="ignore"):
+        # (within 4 times of the end of double precision it is infinite)
+        with np.errstate(over="ignore", invalid="ignore"):
             out[j] = np.where(
                 np.isfinite(once) & np.isfinite(twice),
                 (4 * once - twice) / 3,
