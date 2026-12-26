@@ -20,7 +20,7 @@ _READ = {
     "proofs/additive_distributional": (
         "A1-A11, E2-E8, D1-D6, L1-L4; Lemma A1, E1"
     ),
-    "proofs/additive_weibull": "1-10; Lemma 1",
+    "proofs/additive_weibull": "1-17; Lemma 1-2",
     "proofs/copulas": "1-15; Lemma 1-9",
     "proofs/counts": "1-31, 5a, 15a, 15b, 15c, 26a; Lemma 1-5",
     "proofs/degradation_joint": "1-21; Lemma 1-7",

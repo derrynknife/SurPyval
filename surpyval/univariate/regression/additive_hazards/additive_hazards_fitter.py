@@ -93,12 +93,17 @@ from surpyval.univariate.regression._aliasing import (
     collect_aliased,
     dataframe_covariates,
 )
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     UNPROVEN,
+    NoFiniteMaximumError,
     estimates_only_active,
     reached,
+    reason_of,
+    warn_as_of_ours,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -144,6 +149,7 @@ from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
+from . import _other_shapes
 from ._boundary import along_the_limit, held_at, least_share
 from ._earlier_ridge import gathers_last, rises_earlier
 from ._linear_region import concave
@@ -173,6 +179,19 @@ _TO_A_CONSTANT = {
     "Logistic_": ("mu",),
     "GumbelLEV_": ("mu",),
 }
+
+
+#: Why a fit has no start (:meth:`AdditiveHazardsFitter._prepared`).
+_ONLY_A_LIMIT = (
+    "Every unit entered late: a Weibull's likelihood can then be highest only "
+    "in the limit of a shape of 0, which is no Weibull."
+)
+
+
+def _middle(x: Any) -> float:
+    """The mean of the ages, or of the finite ends of those between two."""
+    ages = np.asarray(x, dtype=float)
+    return float(np.mean(ages[np.isfinite(ages)]))
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -869,6 +888,145 @@ class AdditiveHazardsFitter(
         # tiny beside 1)
         return climbed(res)
 
+    def _absorbs(self, center: bool, fixed: Any) -> "Callable | None":
+        """:meth:`_rate_absorbs` where a level hazard is searched."""
+        free = self.dist.parameter_names[0] not in (fixed or {})
+        if baseline_kind(self.dist) != "Exponential" or not free:
+            return None
+        return functools.partial(self._rate_absorbs, center)
+
+    def _say_of_ours(self, known: Exception) -> None:
+        """Warn of a fit by a user's own class of what is ``known`` of ours."""
+        said = "in this regression the likelihood has no maximum on this data"
+        warn_as_of_ours(
+            canonical_name(self.dist) or self.dist.name,
+            f"{said}: {reason_of(str(known))}",
+            self._repr_name(),
+            "model",
+        )
+
+    def _prepared(
+        self, prepare: Callable, init: Any, fixed: Any, given: tuple
+    ) -> tuple:
+        """What ``prepare`` gives a fit from ``init``. Where it refuses the
+        start of a Weibull for which every unit entered late, the search
+        starts at the highest peak over the shapes, and the refusal stays only
+        where there is none: the Weibull's own fit to the ages, where the
+        search starts, can run off to a scale of 0 when the regression has a
+        highest point. A start of the user's own, a parameter held and ages
+        between two ends keep the refusal as it is. ``given`` are the ages,
+        covariates and windows.
+
+        Data that a theorem about ours refuses are fitted by a user's own
+        class, with a warning."""
+        x, Z, t = given
+        # (a level hazard and no coefficients: always a member)
+        level = np.zeros(2 + (np.shape(Z)[1] if np.ndim(Z) == 2 else 1))
+        level[:2] = _middle(x), 1.0
+        try:
+            return prepare(init=init)
+        except NoFiniteMaximumError as known:
+            if is_own(self) or init is not None or fixed:
+                raise
+            self._say_of_ours(known)
+            middle = _middle(x)
+            ages = SurpyvalData(
+                middle + 0.2 * (abs(middle) or 1.0) * np.arange(-1.0, 2.0)
+            )
+            start = self.dist._fit_from_surpyval_data(ages).params
+            return prepare(init=np.r_[start, level[2:]])
+        except ValueError as error:
+            if not (
+                "not finite at the initial" in str(error)
+                and init is None
+                and not fixed
+                and family_of(self.dist) == "Weibull_"
+                and np.ndim(x) == 1
+                and np.all(np.isfinite(np.asarray(x, dtype=float)))
+                and t is not None
+                and np.all(np.asarray(t, dtype=float)[:, 0] > 0)
+            ):
+                raise
+            refusal = f"{error} {_ONLY_A_LIMIT}"
+        data, prep = prepare(init=level)
+        looked = _other_shapes.rows_from(self, data, prep[6], prep[2])
+        there = None
+        if looked is not None:
+            rows, moving = looked
+            there = _other_shapes.higher_peak(rows, level[moving], -np.inf)
+        if there is None:
+            raise ValueError(refusal)
+        whole = _other_shapes.all_of(there, moving)
+        # (in the search's coordinates, of what is searched alone)
+        free = free_parameters(self, prep[6], prep[2])
+        return data, (prep[3](whole)[free], *prep[1:])
+
+    def _at_another_shape(
+        self,
+        data: SurpyvalData,
+        fun: Any,
+        true_neg_ll: Any,
+        found: tuple[Any, bool, float | None],
+        n_obs: float,
+        floor: npt.ArrayLike,
+        params: tuple[Any, Any, list[int], Any],
+        fixed: dict,
+        pmap: dict,
+    ) -> tuple[tuple[Any, bool, float | None] | None, float | None]:
+        """The answer of a search from a higher peak over the shapes than the
+        one ``found``, where there is one (``_other_shapes``: with late entry,
+        on a Weibull or a Gompertz baseline, up to ``MOST_UNITS`` units, or
+        any number if the search left a doubt), as :meth:`_derivative_free`'s;
+        ``None`` where there is none. And how much higher the likelihood is
+        there, where the search did not end at a peak and the first answer
+        stays.
+
+        It is taken only at finite parameters that nothing near them, of what
+        the model allows, is above (``_other_shapes.is_peak``): inside the
+        support or on its boundary. One that the search's own checks do not
+        settle (at a shape next to 0 the scale is a number like 1e-20) is
+        taken as not verified. ``params`` is as :meth:`_proven`'s. A
+        bootstrap's refits go the same way."""
+        to_search, params_of, free, bounds = params
+        looked = _other_shapes.rows_from(self, data, fixed, pmap)
+        if looked is None:
+            return None, None
+        rows, moving = looked
+        doubt = not found[1] and found[2] is None
+        if rows.x.size > _other_shapes.MOST_UNITS and not doubt:
+            return None, None
+        here = np.asarray(params_of(found[0].x), dtype=float)[moving]
+        level = -float(true_neg_ll(found[0].x))
+        if not (np.all(np.isfinite(here)) and np.isfinite(level)):
+            return None, None
+        there = _other_shapes.higher_peak(rows, here, level)
+        if there is None:
+            return None, None
+        whole = _other_shapes.all_of(there, moving)
+        start = np.asarray(to_search(whole), dtype=float)[free]
+        rise = -float(true_neg_ll(start)) - level
+        if not rise > 0:
+            return None, None
+        res, converged = self._gradient_first(
+            fun, true_neg_ll, start, n_obs, floor=floor
+        )
+        held = None
+        if not converged:
+            res, converged, held = self._derivative_free(
+                data,
+                fun,
+                true_neg_ll,
+                start,
+                n_obs,
+                floor,
+                (params_of, free, bounds),
+            )
+        end = np.asarray(params_of(res.x), dtype=float)[moving]
+        height = -float(true_neg_ll(res.x))
+        if height > level and _other_shapes.is_peak(rows, end, height):
+            return (res, converged, held), None
+        return None, rise
+
     def _proven(
         self,
         data: SurpyvalData,
@@ -1252,25 +1410,25 @@ class AdditiveHazardsFitter(
         array([9.332, 1.851, 0.086])
         """
         t = truncation_window(x, t, tl, tr)
-        data, prep = prepare_regression_fit(
-            self,
-            x,
-            Z,
-            c,
-            n,
-            t,
+        data, prep = self._prepared(
+            functools.partial(
+                prepare_regression_fit,
+                self,
+                x,
+                Z,
+                c,
+                n,
+                t,
+                fixed=fixed,
+                phi_bounds=LogLinearPhi.phi_bounds,
+                phi_param_map=LogLinearPhi.make_param_map,
+                center=center,
+                w=w,
+                absorbs=self._absorbs(center, fixed),
+            ),
             init,
             fixed,
-            LogLinearPhi.phi_bounds,
-            LogLinearPhi.make_param_map,
-            center=center,
-            w=w,
-            absorbs=(
-                functools.partial(self._rate_absorbs, center)
-                if baseline_kind(self.dist) == "Exponential"
-                and self.dist.parameter_names[0] not in (fixed or {})
-                else None
-            ),
+            (x, Z, t),
         )
         # Centred only with center=True (no ``kind``): the additive term
         # beta'Z does not reparameterise away from its origin, as the
@@ -1278,7 +1436,8 @@ class AdditiveHazardsFitter(
         init, bounds, pmap, transform, inv_trans, const, fixed = prep[:7]
         centring = prep[7]
         bounded = False
-        if family_of(self.dist) == "Exponential_" and refusal_wanted():
+        rate = family_of(self.dist) == "Exponential_" and is_own(self)
+        if rate and refusal_wanted():
             Z_raw = np.asarray((centring.raw if centring else data).Z)
             names = sorted(pmap, key=pmap.__getitem__)
             cols = [j for j, name in enumerate(names) if name not in fixed]
@@ -1322,6 +1481,19 @@ class AdditiveHazardsFitter(
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
                 )
+            other, rise = self._at_another_shape(
+                data,
+                fun,
+                true_neg_ll,
+                (res, converged, held),
+                n_obs,
+                floor,
+                (transform, lambda u: inv_trans(const(u)), free, bounds),
+                fixed,
+                pmap,
+            )
+            if other is not None:
+                res, converged, held = other
             if converged:
                 res, converged = finished_answer(
                     true_neg_ll, res, n_obs, floor
@@ -1380,8 +1552,9 @@ class AdditiveHazardsFitter(
         given = any(v == v and v != 0 for v in fixed.values())
 
         def shown(ridge: Ridge) -> bool:
-            # (measured from their means the covariates are rounded)
-            if given or center:
+            # (measured from their means the covariates are rounded; and a
+            # user's own class or law can have any likelihood)
+            if given or center or not is_own(self):
                 return False
             start = float(self.dist.support[0])
             return gathers_last(data, start, ridge, moved)
@@ -1447,13 +1620,23 @@ class AdditiveHazardsFitter(
             # (one held by the barrier says so in its own words)
             self._say_short(data, params, free, center)
         lost = set(range(len(params))) - set(free)
-        if maximum == "not proven" and (
+        if (maximum == "not proven" and is_own(self)) and (
             find() is not None
             or rises_earlier(self, data, params, lost) is not None
         ):
             # The likelihood has no highest point (``_ridge``,
             # ``_earlier_ridge``)
             maximum = "local maximum"
+
+        if rise is not None and maximum == "not proven":
+            maximum = "local maximum"
+            warn_local_maximum(
+                "the log-likelihood is higher by about "
+                f"{as_weighted(rise, data.n, data.w):.3g} at another shape, "
+                "where the search ended at no peak",
+                "The estimates are those of the peak that it reached first",
+                "see `maximum_check()` for the other parameters",
+            )
 
         # beta'Z is added to the hazard: the link has no multiplier phi.
         reg_model = CovariateLink("Additive [beta'Z]", pmap)

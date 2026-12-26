@@ -79,7 +79,10 @@ other way off the failures at 0 lose as before.
 as late as the last failure is in a balance, of units of any age, and a failure
 is in one whose units were all seen before it (:func:`_by_last_unit`). The
 proof is that of a ceiling for large shapes
-(``docs/proofs/additive_weibull.rst``, Theorems 5 and 10).
+(``docs/proofs/additive_weibull.rst``, Theorems 5 and 10). It is so with late
+entry too (Theorem 15), but for a Weibull where every unit entered late: the
+shape can then fall to 0 as the scale runs off, and a member has to be as high
+as that limit.
 
 Were all the units of a group seen at one age, their baseline could be
 cancelled there. That can leave no highest point even with two failures at 0:
@@ -100,6 +103,7 @@ from surpyval.utils.maximum_check import Existence
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
 from ..kinds import ADDITIVE_HAZARD
+from . import _other_shapes, _shape_ceiling
 from ._earlier_ridge import gathers_last, rises_earlier
 from ._ridge import find_ridge
 
@@ -120,6 +124,14 @@ _LATE = {"Weibull_": "Theorem 5", "Gompertz_": "Theorem 10"}
 PAGE = "proofs/additive_distributional"
 SHAPES = "proofs/additive_weibull"
 
+_NOT_KEPT = (
+    "no failure and later age were found among units whose covariates "
+    "cancel, which would keep the baseline from concentrating"
+)
+_RUNS_OFF = (
+    "every unit entered late, so the shape can fall to 0 as the scale runs "
+    "off, and no fit was shown to be as high as that limit"
+)
 _KEPT = (
     "failures and later ages among units whose covariates cancel keep the "
     "baseline from concentrating"
@@ -232,11 +244,13 @@ def has_highest_point(
         not np.all(np.isin(c, (0, 1)))
         or not np.any(c == 0)
         or np.any(np.isfinite(t) & (t != dist.support[0]))
+        and not (family in _LATE and not np.any(np.isfinite(t[:, 1])))
     ):
         return (
             None,
             "known only for failures at known times and units still running, "
-            "watched from the start",
+            "watched from the start (or from later on, with a Weibull or a "
+            "Gompertz baseline)",
             "",
         )
     x = np.asarray(data.x, dtype=float)
@@ -244,6 +258,14 @@ def has_highest_point(
     if not np.all(x > 0) or not np.all(np.isfinite(x)):
         return None, "known only for times above 0", ""
     failed, Z = c == 0, np.asarray(Z, dtype=float)[kept]
+    entered = t[:, 0] > 0
+    if np.any(entered):
+        if not _by_last_unit(x, failed, Z):
+            return None, _NOT_KEPT, ""
+        if family == "Weibull_" and np.all(entered):
+            # (settled by the fit: :func:`_above_the_limit`)
+            return None, _RUNS_OFF, ""
+        return True, _KEPT, f"{SHAPES}: Theorem 15"
     if family in _BASELINES:
         grows = _BASELINES[family]
         if _by_balances(x, failed, Z, grows) or (
@@ -252,12 +274,24 @@ def has_highest_point(
             return True, _KEPT, f"{PAGE}: Theorems A3 and A4"
     if family in _LATE and _by_last_unit(x, failed, Z):
         return True, _KEPT, f"{SHAPES}: {_LATE[family]}"
-    return (
-        None,
-        "no failure and later age were found among units whose covariates "
-        "cancel, which would keep the baseline from concentrating",
-        "",
-    )
+    return None, _NOT_KEPT, ""
+
+
+def _above_the_limit(model: Any) -> bool:
+    """Whether a member at the fit's shape is as high as the limit that a
+    Weibull baseline has at a shape of 0 where every unit entered late
+    (theorem 15 of the page on it): there is a highest point then."""
+    rows = _shape_ceiling.rows_of(model)
+    if isinstance(rows, str) or not _shape_ceiling.trusted():
+        return False
+    limit = _shape_ceiling.ceiling_at_0(rows)
+    s = float(model.params[1])
+    rows = _other_shapes.law_at(rows, s)
+    best = _shape_ceiling.best_at(rows, s)
+    if best is None:
+        return False
+    found = _shape_ceiling.log_likelihood(rows, s, best[0], best[1:])
+    return bool(found.lo >= limit)
 
 
 def exists(model: Any) -> "Existence | None":
@@ -298,7 +332,10 @@ def exists(model: Any) -> "Existence | None":
             f"{PAGE}: Theorems A1 and A2",
         )
     Z = np.asarray(model.data.Z, dtype=float)[:, [j - k for j in free[k:]]]
-    return Existence(*has_highest_point(model.model.dist, model.data, Z))
+    found = has_highest_point(model.model.dist, model.data, Z)
+    if found[1] == _RUNS_OFF and _above_the_limit(model):
+        return Existence(True, _KEPT, f"{SHAPES}: Theorem 15")
+    return Existence(*found)
 
 
 def searched(model: Any) -> "tuple[list[int], bool] | None":

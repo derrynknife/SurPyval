@@ -210,3 +210,12 @@ balance, and two were not settled. No point tried is above a ceiling.
 `check_shape_ceiling_gompertz.py FIRST LAST P` (a Gompertz baseline, rising
 and falling): 20 of 20 with one covariate, 10 of 10 of those with three that
 are covered; 672 values at shapes past the ends, none above theorems 8 and 9.
+
+With late entry, `check_late_entry.py FIRST LAST W|G`: Weibull 0 to 100, 93 of
+100 fits proven, 4 whose last unit or failures are in no balance, and 3 where
+the ceiling search found a higher point than the fit (seeds 22, 47 and 49:
+-15.0770 against -14.9939, -83.7988 against -83.7856, -8.955 against -7.049).
+Gompertz 0 to 60: 58 proven, 2 with the last unit in no balance. None of the
+40 members tried for each fit is above its ceiling or above a bound of the
+ends. At two extreme shapes (seeds 49 and 91) the package's own likelihood is
+nan and was not compared.

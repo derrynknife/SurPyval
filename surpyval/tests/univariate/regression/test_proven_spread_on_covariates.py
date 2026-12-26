@@ -505,3 +505,16 @@ def test_the_start_of_a_higher_ordinary_peak_is_told(center):
     gain = model.neg_ll() - again.neg_ll()
     assert gain == pytest.approx(rise, rel=0.01)
     assert gain == pytest.approx(found.by, abs=1e-5)
+
+
+def test_a_class_of_the_users_own_is_not_refused_by_our_theorems():
+    # A group whose failures are all at one age has no best answer with ours
+    ours = type(sp.WeibullDistributional)
+    own = type("Own", (ours,), {"__module__": "mine"})(sp.Weibull)
+    x, Z = [4, 7, 5, 5], np.array([[0.0], [0], [1], [1]])
+    with pytest.raises(NoFiniteMaximumError):
+        sp.WeibullDistributional.fit(x, Z=Z)
+    # The search runs, and warns
+    with pytest.warns(UserWarning):
+        model = own.fit(x, Z=Z)
+    assert model.maximum not in ("verified", "not proven")

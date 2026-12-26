@@ -16,7 +16,8 @@ slopes. The ceiling is a function of ``s`` alone. Over a range of shapes the
 multipliers are moved with ``s`` so that they balance all along (theorem 2).
 Shapes above ``S`` have a formula (theorem 3), and those next to 0 one set of
 multipliers (theorem 4). A Gompertz has the same with other functions of the
-age (:class:`Law`), and two far ends (theorems 8 and 9). All in ranges
+age (:class:`Law`), and two far ends (theorems 8 and 9). With late entry a unit
+costs ``H(x) - H(e)``, which is linear too (theorems 11 to 17). All in ranges
 (:mod:`surpyval.utils.enclosures`).
 """
 
@@ -42,8 +43,9 @@ Array = npt.NDArray
 
 #: What the multipliers of the limits cost, in all, in log-likelihood
 _COST = 1e-7
-#: Ranges of shapes looked at before giving up
-RANGES = 20_000
+#: Ranges of shapes looked at before giving up, fewer with many units (most
+#: fits take fewer than 500, and the most that one of 380 proven took is 3,426)
+RANGES = 5_000
 _AT_ONCE = 64
 #: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
 _FLOOR = 1e-8
@@ -81,6 +83,31 @@ class Law:
         over = s + step - least
         return tuple((u - v) / over for u, v in zip(above, below))
 
+    # -- with late entry: theorem 11
+
+    def late_ages(self, x: Array, e: Array) -> Any:
+        raise NotImplementedError
+
+    def late_numbers(self, x: Array, e: Array, s: Any, floor: Any) -> Any:
+        """``a(x)``; ``b`` at the age of the unit's limit (:meth:`Rows.edge`),
+        or ``None`` where the limits of the hazard are enough; and ``b(x) -
+        b(e)``. In units of ``t`` that can be the law's own."""
+        raise NotImplementedError
+
+    def late_parts(
+        self, x: Array, e: Array, y: Any, s: Any, floor: Any
+    ) -> Any:
+        """The same in ranges."""
+        raise NotImplementedError
+
+
+def _ratio(v: Any) -> Any:
+    """``(1 - e^{-v}) / v`` in doubles, 1 at 0."""
+    v = np.asarray(v, dtype=float)
+    near = v < 1e-8
+    w = np.where(near, 1.0, v)
+    return np.where(near, 1.0 - 0.5 * v, -np.expm1(-w) / w)
+
 
 class _Weibull(Law):
     """``e^{s y} s / x`` and ``e^{s y}``, ``y = log(x / last)``."""
@@ -103,6 +130,55 @@ class _Weibull(Law):
             e = e + Iv(floor)
         return e * s / en.constant(x), e
 
+    def late_ages(self, x: Array, e: Array) -> Any:
+        late = e > 0
+        last = en.log(en.constant(np.max(x)))
+        log_e = en.log(en.constant(np.where(late, e, x)))
+        log_x = en.log(en.constant(x))
+        # (log of each age, and of the exit over the entry, 0 with none)
+        return log_x - last, log_e - last, (log_x - log_e) * (1.0 * late)
+
+    def late_numbers(self, x: Array, e: Array, s: Any, floor: Any) -> Any:
+        late, last = e > 0, x.max()
+        at = np.exp(s * np.log(x / last))
+        edge = np.where(late, e, x)
+        passed = np.where(late, -np.expm1(-s * np.log(x / edge)), 1.0)
+        limit = np.exp(s * np.log(edge / last))
+        return s * (at + floor) / x, limit + floor, at * passed
+
+    def late_parts(
+        self, x: Array, e: Array, y: Any, s: Any, floor: Any
+    ) -> Any:
+        exit_, edge, way = y
+        late = 1.0 * (e > 0)
+        at, limit = en.exp(s * exit_), en.exp(s * edge)
+        loss = at * (-en.expm1(-(s * way)) * late + (1.0 - late))
+        if floor is not None:
+            limit = limit + Iv(floor)
+            return (at + Iv(floor)) * s / en.constant(x), limit, loss
+        return at * s / en.constant(x), limit, loss
+
+
+class _Next(_Weibull):
+    """A Weibull of a shape from 0 to 1 where every unit entered late, in
+    units of ``v = s t`` (theorem 14): the hazard ``v e^{s y} / x``, which at
+    a shape of 0 is ``v / x``. There the hazards' limits are enough."""
+
+    def late_numbers(self, x: Array, e: Array, s: Any, floor: Any) -> Any:
+        at = np.exp(s * np.log(x / x.max()))
+        way = np.log(x / e)
+        return (at + floor) / x, None, at * way * _ratio(s * way)
+
+    def late_parts(
+        self, x: Array, e: Array, y: Any, s: Any, floor: Any
+    ) -> Any:
+        exit_, _, way = y
+        at = en.exp(s * exit_)
+        loss = at * en.exp_ratio(s * way) * way
+        if floor is not None:
+            return (at + Iv(floor)) / en.constant(x), None, loss
+        return at / en.constant(x), None, loss
+
 
 class _Gompertz(Law):
     """A Gompertz with the hazard ``b e^{g x}``, and ``s = |g|`` times the
@@ -119,17 +195,11 @@ class _Gompertz(Law):
         return u, ((1.0 - u).clip(low=0.0) if self.rises else u)
 
     def numbers(self, x: Array, s: Any, floor: Any = 0.0) -> Any:
-        def ratio(v: Any) -> Any:
-            v = np.asarray(v, dtype=float)
-            near = v < 1e-8
-            w = np.where(near, 1.0, v)
-            return np.where(near, 1.0 - 0.5 * v, -np.expm1(-w) / w)
-
         last = x.max()
         u = x / last
         e = np.exp(-s * ((1.0 - u) if self.rises else u))
-        b = u * ratio(s * u) / ratio(s) * (e if self.rises else 1.0)
-        return e / (last * ratio(s)) + floor / last, b + floor
+        b = u * _ratio(s * u) / _ratio(s) * (e if self.rises else 1.0)
+        return e / (last * _ratio(s)) + floor / last, b + floor
 
     def parts(self, x: Array, y: Any, s: Any, floor: Any = None) -> Any:
         u, lag = y
@@ -144,23 +214,120 @@ class _Gompertz(Law):
             a, b = a + Iv(floor) / last, b + Iv(floor)
         return a, b
 
+    # (a falling one in units of its hazard at the first entry, as with a
+    # steep fall what is left at the last age is next to nothing)
 
-WEIBULL = _Weibull()
+    def late_ages(self, x: Array, e: Array) -> Any:
+        last, edge = float(np.max(x)), np.where(e > 0, e, x)
+        u, w = en.constant(x) / last, (Iv(x) - Iv(e)) / last
+        v = en.constant(edge) / last
+        if self.rises:
+            lag, other = (1.0 - u).clip(low=0.0), (1.0 - v).clip(low=0.0)
+        else:
+            first = float(np.min(e))
+            lag = (Iv(x) - Iv(first)) / last
+            other = ((Iv(e) - Iv(first)) / last).clip(low=0.0)
+        return lag, other, v, w
+
+    def late_numbers(self, x: Array, e: Array, s: Any, floor: Any) -> Any:
+        last, over = x.max(), 1.0 / _ratio(s)
+        w = (x - e) / last
+        spent = w * _ratio(s * w) * over
+        if not self.rises:
+            at = np.exp(-s * (x - e.min()) / last)
+            loss = np.exp(-s * (e - e.min()) / last) * spent
+            return (at * over + floor) / last, None, loss
+        at, v = np.exp(-s * (1.0 - x / last)), np.where(e > 0, e, x) / last
+        limit = np.exp(-s * (1.0 - v)) * v * _ratio(s * v) * over
+        return (at * over + floor) / last, limit + floor, at * spent
+
+    def late_parts(
+        self, x: Array, e: Array, y: Any, s: Any, floor: Any
+    ) -> Any:
+        lag, other, v, w = y
+        last = float(np.max(x))
+        over = 1.0 / en.exp_ratio(s * 1.0)
+        at, there = en.exp(-(s * lag)), en.exp(-(s * other))
+        spent = en.exp_ratio(s * w) * over * w
+        more = Iv(0.0) if floor is None else Iv(floor)
+        a = (at * over + more) / last
+        if not self.rises:
+            return a, None, there * spent
+        limit = there * en.exp_ratio(s * v) * over * v + more
+        return a, limit, at * spent
+
+
+WEIBULL, NEXT = _Weibull(), _Next()
 RISING, FALLING = _Gompertz(True), _Gompertz(False)
 
 
 class Rows(NamedTuple):
-    """Units watched from 0 to ``x``: failed there, or still running."""
+    """Units watched to ``x``, from 0 or from ``e``: failed there, or still
+    running."""
 
     x: Array
     failed: Array
     n: Array
     Z: Array
     law: Law = WEIBULL
+    #: The ages at entry, or ``None`` where all are 0
+    e: "Array | None" = None
 
     @property
     def y(self) -> Any:
-        return self.law.ages(self.x)
+        if self.e is None:
+            return self.law.ages(self.x)
+        return self.law.late_ages(self.x, self.e)
+
+    @property
+    def watched(self) -> Array:
+        return self.x if self.e is None else self.x - self.e
+
+    @property
+    def watched_in(self) -> Iv:
+        """The same in ranges."""
+        return Iv(self.x) if self.e is None else Iv(self.x) - Iv(self.e)
+
+    @property
+    def edge(self) -> Array:
+        """The age at which the unit's cumulative hazard is a limit: its
+        entry, and where that is 0 its exit."""
+        return (
+            self.x if self.e is None else np.where(self.e > 0, self.e, self.x)
+        )
+
+    def numbers(self, s: Any, floor: Any = 0.0) -> Any:
+        """What ``h``, the cumulative hazard at the edge and the unit's loss
+        read of ``t``, in doubles; ``None`` for the second where the law
+        needs no such limit."""
+        if self.e is None:
+            a, b = self.law.numbers(self.x, s, floor)
+            return a, b, self.law.numbers(self.x, s)[1]
+        return self.law.late_numbers(self.x, self.e, s, floor)
+
+    def slopes(self, s: Array, floor: Any = 0.0) -> Any:
+        """Their derivatives in ``s``, close to."""
+        if self.e is None:
+            da, db = self.law.slopes(self.x, s, floor)
+            return da, db, db
+        step = 1e-5 * (1.0 + s)
+        least = np.maximum(s - step, 0.0)
+        above, below = self.numbers(s + step), self.numbers(least)
+        return tuple(
+            None if u is None else (u - v) / (s + step - least)
+            for u, v in zip(above, below)
+        )
+
+    def parts(self, y: Any, s: Any, floor: Any = None) -> Any:
+        """:meth:`numbers` in ranges, with ``y`` for :attr:`y`."""
+        if self.e is None:
+            a, b = self.law.parts(self.x, y, s, floor)
+            return (
+                a,
+                b,
+                b if floor is None else self.law.parts(self.x, y, s)[1],
+            )
+        return self.law.late_parts(self.x, self.e, y, s, floor)
 
 
 class Ceiling(NamedTuple):
@@ -186,30 +353,34 @@ def _slopes(rows: Rows, s: float, floor: float = 0.0) -> "tuple[Array, Array]":
     the baseline's in the limits, not in what ``H`` costs: the first balance of
     theorem 1 then holds with an inequality, and the ceiling is higher; but
     numbers of 1e-50 need not cancel."""
-    a, b = rows.law.numbers(rows.x, s, floor)
+    a, b, _ = rows.numbers(s, floor)
     h = np.column_stack([a, rows.Z])
-    H = np.column_stack([b, rows.x[:, None] * rows.Z])
-    return h, H
+    if b is None:
+        return h, np.empty((0, h.shape[1]))
+    return h, np.column_stack([b, rows.edge[:, None] * rows.Z])
 
 
-def best_at(rows: Rows, s: float, floor: float = 0.0) -> Any:
+def best_at(
+    rows: Rows, s: float, floor: float = 0.0, within: float = _COST
+) -> Any:
     """``(t, beta)`` close to the best at the shape ``s``, by Newton's steps
     on the log-likelihood with a small multiple of the logs of the limits
-    added; ``None`` where none is found."""
+    added; ``None`` where none is found. ``within`` is what the
+    limits' logs may cost."""
     A, B = _slopes(rows, s, floor)
     d, N = A.shape[1], rows.x.size
-    gain, loss = rows.n * rows.failed, rows.n @ B
-    loss[0] = rows.n @ rows.law.numbers(rows.x, s)[1]
+    gain = rows.n * rows.failed
+    loss = np.r_[rows.n @ rows.numbers(s)[2], (rows.n * rows.watched) @ rows.Z]
     # (each column in units of its size)
     unit = 1.0 / np.maximum(
-        np.maximum(np.max(np.abs(A), axis=0), np.max(np.abs(B), axis=0)),
+        np.max(np.abs(np.concatenate([A, B])), axis=0),
         1e-300,
     )
     A, B, loss = A * unit, B * unit, loss * unit
     p = np.zeros(d)
-    p[0] = np.sum(gain) / max(rows.n @ B[:, 0], 1e-300)
+    p[0] = np.sum(gain) / max(loss[0], 1e-300)
     cost = 1e-2 * np.sum(gain)
-    last = _COST / (2.0 * N)
+    last = within / (2.0 * N)
 
     def value(p: Array, cost: float) -> float:
         h, H = A @ p, B @ p
@@ -246,7 +417,11 @@ def best_at(rows: Rows, s: float, floor: float = 0.0) -> Any:
             with np.errstate(divide="ignore", invalid="ignore"):
                 room = min(
                     float(np.min(np.where(dh < 0, -h / dh, np.inf))),
-                    float(np.min(np.where(dH < 0, -H / dH, np.inf))),
+                    float(
+                        np.min(
+                            np.where(dH < 0, -H / dH, np.inf), initial=np.inf
+                        )
+                    ),
                 )
             far, now = min(1.0, 0.95 * room), value(p, cost)
             while far > 1e-12 and not (
@@ -282,12 +457,8 @@ def _multipliers(
 ) -> "tuple[Array, Array]":
     A, B = _slopes(rows, s, floor)
     cost = _COST / (2.0 * rows.x.size)
-    return (rows.n * rows.failed + cost) / (A @ p), cost / (B @ p)
-
-
-def _parts(rows: Rows, y: Any, s: Any, floor: Any = None) -> Any:
-    """What the baseline's hazard and cumulative hazard are in ``t``."""
-    return rows.law.parts(rows.x, y, s, floor)
+    on_H = cost / (B @ p) if B.size else np.zeros(rows.x.size)
+    return (rows.n * rows.failed + cost) / (A @ p), on_H
 
 
 class Plan(NamedTuple):
@@ -313,13 +484,14 @@ def plan(rows: Rows, lo: Array, hi: Array, q: _Set) -> Plan:
     c = np.clip(0.5 * (lo + hi), lo, hi)
     with np.errstate(all="ignore"):
         floor = np.broadcast_to(q.floor, (k,))[:, None]
-        with_floor = rows.law.numbers(x, c[:, None], floor)
-        e = rows.law.numbers(x, c[:, None])[1]
+        on, limit, loss = rows.numbers(c[:, None], floor)
+        # (a law without the second kind of limit has nothing there)
+        none = limit is None
         G = np.empty((k, d, 2 * x.size))
-        G[:, 0, : x.size] = with_floor[0]
-        G[:, 0, x.size :] = with_floor[1]
+        G[:, 0, : x.size] = on
+        G[:, 0, x.size :] = 0.0 if none else limit
         G[:, 1:, : x.size] = rows.Z.T
-        G[:, 1:, x.size :] = (x[:, None] * rows.Z).T
+        G[:, 1:, x.size :] = 0.0 if none else (rows.edge[:, None] * rows.Z).T
         w = np.concatenate([q.on_h, q.on_H], axis=1)
         W = w * w / np.maximum(np.concatenate([n, n]), 1e-300)
         W[:, x.size :] = w[:, x.size :] ** 2
@@ -335,15 +507,15 @@ def plan(rows: Rows, lo: Array, hi: Array, q: _Set) -> Plan:
         M[sound] = finite_pinv(GD[sound])
         # Columns of D: the moves; first what is missing at c, then its slope
         want = np.empty((k, d))
-        want[:, 0] = e @ n
-        want[:, 1:] = (n * x) @ rows.Z
+        want[:, 0] = loss @ n
+        want[:, 1:] = (n * rows.watched) @ rows.Z
         want = want * unit
         at = np.einsum("kij,kj->ki", M, want - np.einsum("kij,kj->ki", G, w))
-        da, db = rows.law.slopes(x, c[:, None], floor)
-        dG = np.concatenate([da, db], axis=1)
+        da, db, dloss = rows.slopes(c[:, None], floor)
+        dG = np.concatenate([da, np.zeros_like(da) if none else db], axis=1)
         moved = w + np.einsum("kij,kj->ki", D, at)
         slope = np.zeros((k, d))
-        slope[:, 0] = db @ n - np.sum(dG * moved, axis=1)
+        slope[:, 0] = dloss @ n - np.sum(dG * moved, axis=1)
         slope = slope * unit
         by = np.einsum("kij,kj->ki", M, slope)
     bad = ~(
@@ -371,6 +543,7 @@ def ceiling_of(rows: Rows, lo: Array, hi: Array, by: Plan) -> Array:
     y, x, n = rows.y, rows.x, rows.n
     out, first = np.full(k, np.inf), x.size
     c, moved, turned, D, M, unit, floor = by
+    none = rows.numbers(1.0)[1] is None
 
     def multipliers(s: Any) -> "tuple[Any, Any]":
         ds = s - Iv(c[:, None])
@@ -386,16 +559,16 @@ def ceiling_of(rows: Rows, lo: Array, hi: Array, by: Plan) -> Array:
             s = p[0]
             on_h, on_H = multipliers(s)
             if j == 0:
-                a, b = _parts(rows, y, s, floor)
-                e = _parts(rows, y, s)[1]
-                return [e * n, -(on_h * a), -(on_H * b)]
+                a, b, _ = rows.parts(y, s, floor)
+                loss = rows.parts(y, s)[2]
+                if b is None:
+                    return [loss * n, -(on_h * a)]
+                return [loss * n, -(on_h * a), -(on_H * b)]
             z = rows.Z[:, j - 1]
-            xz = Iv(x) * z
-            return [
-                (s * 0.0 + 1.0) * (xz * n),
-                -(on_h * z),
-                -(on_H * xz),
-            ]
+            all_of = (s * 0.0 + 1.0) * (rows.watched_in * z * n)
+            if none:
+                return [all_of, -(on_h * z)]
+            return [all_of, -(on_h * z), -(on_H * (Iv(rows.edge) * z))]
 
         return terms
 
@@ -418,7 +591,7 @@ def ceiling_of(rows: Rows, lo: Array, hi: Array, by: Plan) -> Array:
     # The rest is made up by a further move D l with (G(s) D) l = lack: l is
     # M lack to within |1 - M G(s) D| of itself
     S = Iv(L, U)
-    a, b = _parts(rows, y, S, floor)
+    a, b, _ = rows.parts(y, S, floor)
     first_guess = [
         sum(
             (Iv(M[:, i, j]) * lack[j] for j in range(1, d)),
@@ -430,15 +603,16 @@ def ceiling_of(rows: Rows, lo: Array, hi: Array, by: Plan) -> Array:
     for i in range(d):
         row = []
         for j in range(d):
-            top = (a * Iv(D[:, :first, j])).sum() + (
-                b * Iv(D[:, first:, j])
-            ).sum()
+            top = (a * Iv(D[:, :first, j])).sum()
+            if not none:
+                top = top + (b * Iv(D[:, first:, j])).sum()
             total = Iv(M[:, i, 0]) * (top * unit[:, 0])
             for m in range(1, d):
                 z = rows.Z[:, m - 1]
-                part = (Iv(D[:, :first, j]) * z).sum() + (
-                    Iv(D[:, first:, j]) * (Iv(x) * z)
-                ).sum()
+                part = (Iv(D[:, :first, j]) * z).sum()
+                if not none:
+                    own = Iv(D[:, first:, j]) * (Iv(rows.edge) * z)
+                    part = part + own.sum()
                 total = total + Iv(M[:, i, m]) * (part * unit[:, m])
             row.append(Iv((total - float(i == j)).size))
         cells.append(sum(row[1:], row[0]).hi)
@@ -455,8 +629,11 @@ def ceiling_of(rows: Rows, lo: Array, hi: Array, by: Plan) -> Array:
         more = part if more is None else more + part
     on_h, on_H = multipliers(S)
     all_h = on_h + more[:, :first]
-    all_H = on_H + more[:, first:]
-    ok &= np.all(all_h.lo > 0, axis=1) & np.all(all_H.lo >= 0, axis=1)
+    ok &= np.all(all_h.lo > 0, axis=1)
+    if not none:
+        # (a law without these limits has no multipliers of them)
+        all_H = on_H + more[:, first:]
+        ok &= np.all(all_H.lo >= 0, axis=1)
     if not np.any(ok):
         return out
     f = rows.failed
@@ -492,7 +669,7 @@ def ceiling_of(rows: Rows, lo: Array, hi: Array, by: Plan) -> Array:
 def next_to_0(rows: Rows, end: float, q: "tuple[Array, Array]") -> float:
     """The ceiling of theorem 4 over the shapes from 0 to ``end``, by the
     multipliers ``q`` of a larger shape, those of ``H >= 0`` left out."""
-    x, n, Z = rows.x, rows.n, rows.Z
+    n, Z = rows.n, rows.Z
     p = Z.shape[1]
     on_h = q[0]
     # The covariates' balances are made exact by a move D l of the
@@ -506,7 +683,8 @@ def next_to_0(rows: Rows, end: float, q: "tuple[Array, Array]") -> float:
         return np.inf
     M = finite_pinv(ZD)
     lack = [
-        ((Iv(x) * Z[:, j] * n).sum() - (Iv(on_h) * Z[:, j]).sum()) * unit[j]
+        ((rows.watched_in * Z[:, j] * n).sum() - (Iv(on_h) * Z[:, j]).sum())
+        * unit[j]
         for j in range(p)
     ]
     off = 0.0
@@ -533,9 +711,8 @@ def next_to_0(rows: Rows, end: float, q: "tuple[Array, Array]") -> float:
     if not (np.all(all_h.lo >= 0) and np.all(all_h.lo[rows.failed] > 0)):
         return np.inf
     s = Iv(np.zeros(1), np.full(1, end))
-    y = rows.y
-    a, b = _parts(rows, y, Iv(s.lo[:, None], s.hi[:, None]))
-    left = (a * all_h).sum() - (b * n).sum()
+    a, _, loss = rows.parts(rows.y, Iv(s.lo[:, None], s.hi[:, None]))
+    left = (a * all_h).sum() - (loss * n).sum()
     if not left.hi[0] <= 0:
         return np.inf
     f = rows.failed
@@ -630,7 +807,9 @@ def late_balances(rows: Rows, most: int = 5) -> "list[Balance]":
     last = last[np.argsort(-x[last], kind="stable")]
     found: list[Balance] = []
     for k in last:
-        one = balance_of(rows, int(k), np.arange(x.size), 1.0 / (rows.n * x))
+        one = balance_of(
+            rows, int(k), np.arange(x.size), 1.0 / (rows.n * rows.watched)
+        )
         if one is not None:
             found.append(one)
         if len(found) == most:
@@ -666,17 +845,25 @@ def early_balances(
 
 def _share_of(rows: Rows, late: Balance, alone: Array) -> "tuple[Array, Iv]":
     """How much of its ``n H`` each failure that is ``alone`` uses, and the
-    least of ``n x / w`` over the balance with what is left."""
+    least of ``n`` times the time watched over ``w``, over the balance and
+    with what is left.
+    """
     share = np.ones(rows.x.size)
     for i in late.units:
         if alone[i]:
             share[i] = 0.5
     keep = np.where(alone, 1.0 - share, 1.0)
     least = [
-        (Iv(rows.n[i] * keep[i]) * float(rows.x[i]) / _above(w)).lo
+        (Iv(rows.n[i] * keep[i]) * rows.watched_in[i] / _above(w)).lo
         for i, w in zip(late.units, late.weights)
     ]
     return share, Iv(float(min(least)))
+
+
+def _logs(rows: Rows, share: Array, alone: Array) -> Iv:
+    """The sum of ``n log(share D)``, ``D`` the time watched."""
+    own = rows.watched_in[alone] * share[alone]
+    return (en.log(own) * rows.n[alone]).sum()
 
 
 def gompertz_up(
@@ -700,13 +887,15 @@ def gompertz_up(
         small = small + en.log(V / X[k]) * float(n[units[0]])
         rate = rate + (X[k] - X[b]) * float(n[units[0]])
     share, least = _share_of(rows, late, alone)
-    kappa = least / X[k]
+    kappa = least / rows.watched_in[k]
+    if rows.e is not None and rows.e[k] > 0:
+        kappa = kappa * (1.0 - en.exp(-(rate_of * rows.watched_in[k])))
     N = Iv(n[rows.failed]).sum()
     if not (rate.lo > 0 and rate_of.lo >= (N / rate).hi):
         return np.inf
     base = small - rate * rate_of
     if np.any(alone):
-        base = base - (en.log(X[alone] * share[alone]) * n[alone]).sum()
+        base = base - _logs(rows, share, alone)
     # a C x_k, with C = 1 / (1 - e^{-a x_k})
     v = rate_of * X[k]
     top = v / (1.0 - en.exp(-v))
@@ -749,10 +938,48 @@ def gompertz_down(
     return float((base + N * (en.log(rate_of * N / kappa) - 1.0)).hi)
 
 
+def late_down(
+    rows: Rows, S: float, late: Balance, first: "list[Balance]"
+) -> float:
+    """The ceiling of theorem 13, for falling hazards with late entry."""
+    x, n, e = rows.x, rows.n, rows.e
+    assert e is not None
+    X = en.constant(x)
+    rate_of = Iv(S) / float(x.max())
+    best = np.inf
+    # (any unit of the balance can be the theorem's j: the first to enter)
+    j = min(late.units, key=lambda i: e[i])
+    small, rate = Iv(0.0), Iv(0.0)
+    alone = rows.failed.copy()
+    for units, weights in first:
+        f, least_age = units[0], units[int(np.argmin(x[units]))]
+        if not x[least_age] > e[j]:
+            continue
+        V = Iv(0.0)
+        for w in weights:
+            V = V + _above(w)
+        alone[f] = False
+        small = small + en.log(V) * float(n[f])
+        rate = rate + (X[least_age] - Iv(e[j])) * float(n[f])
+    if np.all(alone == rows.failed):
+        return best
+    share, least = _share_of(rows, late, alone)
+    way = rows.watched_in[j]
+    own = _above(late.weights[late.units.index(j)])
+    kappa = own / way * (1.0 - en.exp(-(rate_of * way))) * least
+    N = Iv(n[rows.failed & ~alone]).sum()
+    if not (rate.lo > 0 and rate_of.lo >= (N / rate).hi and kappa.lo > 0):
+        return best
+    base = small - rate * rate_of
+    if np.any(alone):
+        base = base - _logs(rows, share, alone)
+    return float((base + N * (en.log(rate_of * N / kappa) - 1.0)).hi)
+
+
 def far_up(
     rows: Rows, S: float, late: Balance, early: "list[Balance]"
 ) -> float:
-    """The ceiling of theorem 3 for every shape of ``S`` and more."""
+    """The ceiling of theorem 3, or 12, for every shape of ``S`` and more."""
     x, n = rows.x, rows.n
     X = en.constant(x)
     k = late.units[0]
@@ -770,24 +997,19 @@ def far_up(
         alone[f] = False
         small = small + en.log(A) * float(n[f])
         rate = rate + en.log(X[k] / X[b]) * float(n[f])
-    share = np.ones(x.size)
-    for i in late.units:
-        if alone[i]:
-            share[i] = 0.5
-    # What of n H the units of the late balance keep
-    keep = np.where(alone, 1.0 - share, 1.0)
-    least = [
-        (Iv(n[i] * keep[i]) * X[i] / _above(w)).lo
-        for i, w in zip(late.units, late.weights)
-    ]
-    kappa = Iv(float(min(least))) / X[k]
+    share, least = _share_of(rows, late, alone)
+    kappa = least / rows.watched_in[k]
+    if rows.e is not None and rows.e[k] > 0:
+        # 1 - (e / x)^S
+        way = en.log(X[k] / float(rows.e[k]))
+        kappa = kappa * (1.0 - en.exp(-(way * S)))
     N = Iv(n[rows.failed]).sum()
     if not (rate.lo > 0 and S >= max(1.0, float((N / rate).hi))):
         return np.inf
     s = Iv(S)
     base = small - rate * s
     if np.any(alone):
-        base = base - (en.log(X[alone] * share[alone]) * n[alone]).sum()
+        base = base - _logs(rows, share, alone)
     more = N * (en.log(s * N / kappa) - 1.0)
     return float((base + Iv(max(more.lo, 0.0), max(more.hi, 0.0))).hi)
 
@@ -795,15 +1017,17 @@ def far_up(
 def log_likelihood(rows: Rows, s: float, t: float, beta: Array) -> Iv:
     """At a point, in ranges; nothing is known of it where a limit could be
     broken."""
-    a, b = _parts(rows, rows.y, Iv(s))
+    a, b, loss = rows.parts(rows.y, Iv(s))
     more = Iv(np.zeros(rows.x.size))
     for j, one in enumerate(np.atleast_1d(beta)):
         more = more + Iv(float(one)) * rows.Z[:, j]
-    h, H = a * Iv(t) + more, b * Iv(t) + more * Iv(rows.x)
-    f = rows.failed
-    if not (np.all(h.lo >= 0) and np.all(H.lo >= 0)):
+    h, f = a * Iv(t) + more, rows.failed
+    # (where the law has no second kind of limit, the first implies it)
+    held = b is None or np.all((b * Iv(t) + more * Iv(rows.edge)).lo >= 0)
+    if not (np.all(h.lo >= 0) and held):
         return Iv(-np.inf, np.inf)
-    return (en.log(h[f]) * rows.n[f]).sum() - (H * rows.n).sum()
+    G = loss * Iv(t) + more * rows.watched_in
+    return (en.log(h[f]) * rows.n[f]).sum() - (G * rows.n).sum()
 
 
 class _Search(NamedTuple):
@@ -833,6 +1057,8 @@ def _weibull_ends(rows: Rows, s: float, level: float) -> "list[_Search] | str":
         S *= 1.1
         if S > 1e6:
             return "no ceiling for large shapes"
+    if rows.e is not None and np.all(rows.e > 0):
+        return _all_late(rows, s, S, top)
     small = 0.5 * min(s, 1.0)
     while True:
         p = best_at(rows, small)
@@ -850,6 +1076,22 @@ def _weibull_ends(rows: Rows, s: float, level: float) -> "list[_Search] | str":
     return [_Search(rows, grid, 1.5 * s, max(top, low))]
 
 
+def _all_late(rows: Rows, s: float, S: float, top: float) -> "list[_Search]":
+    """Where every unit entered late there is a limit at a shape of 0
+    (theorem 14), and a law of its own up to a shape of 1."""
+    near = np.r_[0.0, np.geomspace(0.01, 1.0, 12)]
+    far = np.geomspace(1.0, S, 30)
+    if s < 1:
+        near = np.r_[near, s * 0.999, min(s * 1.001, 1.0)]
+    else:
+        far = np.r_[far, max(s * 0.999, 1.0), s * 1.001]
+    far = np.unique(np.r_[1.0, far[(far > 1) & (far < S)], S])
+    return [
+        _Search(rows, far, 1.5 * max(s, 1.0), top),
+        _Search(rows._replace(law=NEXT), np.unique(near), 2.0, -np.inf),
+    ]
+
+
 def _gompertz_ends(
     rows: Rows, s: float, level: float
 ) -> "list[_Search] | str":
@@ -860,6 +1102,10 @@ def _gompertz_ends(
     early, first = early_balances(rows), early_balances(rows, last=False)
     if not early:
         return "no failure is in a balance"
+    down, held = gompertz_down, late
+    if rows.e is not None:
+        # (the balances of the failures themselves, with the first entries)
+        down, held = late_down, [*late, *first[:20]]
     out = []
     for law in (RISING, FALLING):
         mine = rows._replace(law=law)
@@ -870,9 +1116,9 @@ def _gompertz_ends(
                 (
                     gompertz_up(mine, S, one, early)
                     if law.rises
-                    else gompertz_down(mine, S, one, first)
+                    else down(mine, S, one, first)
                 )
-                for one in late
+                for one in (late if law.rises or rows.e is None else held)
             )
             if top <= level:
                 break
@@ -895,7 +1141,9 @@ def ceiling(
     if not trusted():
         return Ceiling(None, _NOT_TRUSTED, None, 0)
     K = level + 0.999 * within
-    ends = _weibull_ends if rows.law is WEIBULL else _gompertz_ends
+    ends = _weibull_ends if rows.law in (WEIBULL, NEXT) else _gompertz_ends
+    if rows.law is NEXT:
+        rows = rows._replace(law=WEIBULL)
     searches = ends(rows, s, level)
     if isinstance(searches, str):
         return Ceiling(None, searches, None, 0)
@@ -913,10 +1161,17 @@ def ceiling(
     return Ceiling(max(gap, 0.0), "", None, looked, far)
 
 
+def _most(rows: Rows) -> int:
+    """How many ranges are looked at before giving up: fewer with many units,
+    where each is more work, so that all of them take less than a minute."""
+    return int(RANGES / np.sqrt(1.0 + rows.x.size / 20.0))
+
+
 def _cover(search: _Search, K: float, looked: int) -> Ceiling:
     """The highest ceiling of a law's shapes (as ``gap``), each at most
     ``K``, or why not."""
     rows, grid, deep, best = search
+    most = _most(rows)
     S = float(grid[-1])
     waiting = [
         (a, b, _FLOOR if a > deep else 0.0)
@@ -926,8 +1181,12 @@ def _cover(search: _Search, K: float, looked: int) -> Ceiling:
         now, waiting = waiting[-_AT_ONCE:], waiting[:-_AT_ONCE]
         lo, hi, floor = (np.array([w[j] for w in now]) for j in range(3))
         looked += lo.size
-        if looked > RANGES:
-            return Ceiling(None, "out of steps", float(lo[0]), looked, S)
+        if looked > most:
+            why = (
+                f"the work ran out, after {most} ranges of shapes: a higher "
+                "fit at another shape could not be ruled out"
+            )
+            return Ceiling(None, why, float(lo[0]), looked, S)
         on_h = np.ones((lo.size, rows.x.size))
         on_H = np.ones((lo.size, rows.x.size))
         known = np.zeros(lo.size, dtype=bool)
@@ -959,6 +1218,19 @@ def _cover(search: _Search, K: float, looked: int) -> Ceiling:
 _LAWS = {"Weibull_": WEIBULL, "Gompertz_": RISING}
 
 
+def ceiling_at_0(rows: Rows) -> float:
+    """The ceiling of theorem 14's limit, that of a Weibull whose shape falls
+    to 0 where every unit entered late; infinite where it is not shown."""
+    rows = rows._replace(law=NEXT)
+    best = best_at(rows, 0.0)
+    if best is None:
+        return np.inf
+    on_h, on_H = _multipliers(rows, best, 0.0)
+    zero = np.zeros(1)
+    by = _Set(on_h[None, :], on_H[None, :], zero)
+    return float(over_ranges(rows, zero, zero, by)[0])
+
+
 def rows_of(model: Any) -> "Rows | str":
     """The rows of an additive hazards fit, or why it is not covered."""
     if getattr(model, "kind", None) != ADDITIVE_HAZARD:
@@ -985,26 +1257,37 @@ def rows_of(model: Any) -> "Rows | str":
     # ceiling is no lower)
     kept = (n > 0) & ~((c == 1) & (x == 0))
     t = np.asarray(data.t, dtype=float)[kept]
-    if not np.all(np.isin(c[kept], (0, 1))) or np.any(
-        (t[:, 0] > 0) | np.isfinite(t[:, 1])
-    ):
+    if not np.all(np.isin(c[kept], (0, 1))) or np.any(np.isfinite(t[:, 1])):
         return (
-            "there are left-censored or interval-censored rows, late entries "
-            "or windows, and the proof is of failures and right-censored rows "
-            "only"
+            "there are left-censored or interval-censored rows or windows "
+            "that end (``tr``), and the proof is of failures and "
+            "right-censored rows, with late entry or without"
         )
     Z = np.asarray(data.Z, dtype=float)[kept]
     if np.linalg.matrix_rank(Z) < Z.shape[1]:
         return "one covariate is made of the others"
-    rows = Rows(x[kept], c[kept] == 0, n[kept], Z, law)
+    entry = np.maximum(t[:, 0], 0.0)
+    late = entry if np.any(entry > 0) else None
+    rows = Rows(x[kept], c[kept] == 0, n[kept], Z, law, late)
     if not (
         np.any(rows.failed)
-        and np.all(rows.x > 0)
+        and np.all(rows.watched > 0)
         and np.all(np.isfinite(rows.x) & np.isfinite(rows.n))
         and np.any(Z)
     ):
         return "there is no failure at an age above 0, or no covariate"
     return rows
+
+
+def _own_units(rows: Rows, s: float, t: float) -> "tuple[Rows, float]":
+    """The law that a fit with late entry is written in, and its scale."""
+    assert rows.e is not None
+    if rows.law is WEIBULL and s < 1 and np.all(rows.e > 0):
+        return rows._replace(law=NEXT), s * t
+    if rows.law is FALLING:
+        first = float(np.min(rows.e)) / float(np.max(rows.x))
+        return rows, t * float(np.exp(-s * first))
+    return rows, t
 
 
 def check_shapes(model: Any, within: float = 1e-6) -> Ceiling:
@@ -1045,6 +1328,8 @@ def check_shapes(model: Any, within: float = 1e-6) -> Ceiling:
         t = two * (last if one == 0 else float(np.expm1(signed)) / one)
         rows = rows._replace(law=RISING if one >= 0 else FALLING)
     shape = abs(signed)
+    if rows.e is not None:
+        rows, t = _own_units(rows, shape, t)
     here = log_likelihood(rows, shape, t, np.array(beta))
     unit, short = as_weighted(1.0, model.data.n, model.data.w), 0.0
     if not np.isfinite(here.lo):
