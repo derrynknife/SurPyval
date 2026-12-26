@@ -13,22 +13,24 @@ and ``v`` separates the units as if none had entered late. It is so too where
 the shape stays and ``delta <= 0``. What is left are directions with the shape
 as it is, along which ``delta > 0`` in some group with a late unit.
 
-So nothing escapes where (1) nothing separates the units, their entries left
-out, and (2) no direction with the shape held has ``v'y <= 0``, and 0 at the
-failures, in the groups without a late unit, and the failures at the top of
-their group and not below 0 in those with one. (2) asks less of ``v`` than to
-escape, as it leaves out that a late unit is at the top too; an answer is then
-not given in a few cases that have one. A level for each such group makes it a
-question for ``utils.no_maximum_proof.prove``.
+**Gathering** (Theorem 21) is as without late entry, at the exits: the failures
+at the top of their groups, with a shape that rises. A direction that separates
+with a rising shape does that too.
 
-**Gathering** (Theorem 21) is as without late entry, at the exits."""
+So the theorem holds where nothing gathers, and no direction with the shape
+held has ``v'y <= 0``, and 0 at the failures, in the groups without a late
+unit, and the failures at the top of their group and not below 0 in those with
+one. That asks less of ``v`` than to escape, or to separate, as it leaves out
+that a late unit is at the top too; an answer is then not given in a few cases
+that have one. A level for each such group makes it a question for
+``utils.no_maximum_proof.prove``."""
 
 from __future__ import annotations
 
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.no_maximum_proof import Model, Rows, prove, rows_of
+from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
 from ._inspected_existence import (
     MOST_GROUPS,
@@ -50,7 +52,8 @@ def _none_with_the_shape_held(
     inv: npt.NDArray,
     late: npt.NDArray,
 ) -> bool:
-    """Whether it is proven that there is no direction as in (2) above."""
+    """Whether it is proven that no direction with the shape held does what
+    is said above."""
     of_late = np.isin(inv, inv[late])
     kept = ~of_late | np.isin(inv, inv[failed])
     of_late, x, failed, Z, inv = (
@@ -60,7 +63,6 @@ def _none_with_the_shape_held(
     if not x.size:
         return False
     levels = (inv[:, None] == np.unique(inv[of_late])[None, :]).astype(float)
-    levels[~of_late] = 0.0
     # The rows with a level for each group with a late unit, and then the
     # failures of those groups, which are not below 0, without it
     Z = np.vstack(
@@ -109,17 +111,13 @@ def has_maximum(
     if not failed.any() or (shaped and np.all(late[failed])):
         why = "no failure was watched from the start: a shape may fall to 0"
         return None, why, 0
-    rows: Rows = rows_of(x, np.where(failed, x, np.inf), Z, n)
-    if not (
-        _spanning(Z)
-        and prove(rows, Model(spread=shaped, concave=True)).exists
-        and _none_with_the_shape_held(x, failed, Z, inv, late)
-    ):
+    if not _none_with_the_shape_held(x, failed, Z, inv, late):
         why = (
             "the hazards may grow without end: it is not shown that the "
             "groups with no late unit hold them"
         )
         return None, why, 0
+    rows = rows_of(x, np.where(failed, x, np.inf), Z, n)
     held = np.isin(inv, inv[failed])
     if shaped and not _nothing_gathers(rows.kept(held), inv[held], True):
         why = (

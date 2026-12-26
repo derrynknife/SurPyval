@@ -270,3 +270,15 @@ def test_the_far_ends_are_lower_where_there_is_a_best_answer():
             method="Nelder-Mead",
         )
         assert min(up.fun, spread.fun) > model._neg_ll + 0.1
+
+
+def test_a_covariate_of_a_late_group_without_a_failure_can_run_off():
+    """Nothing holds it: the group's hazards grow with it alone."""
+    rows = {
+        "x": [*SOUND["x"], 5],
+        "c": [*SOUND["c"], 1],
+        "tl": [*SOUND["tl"], 1],
+        "groups": [*SOUND["groups"], 3],
+    }
+    assert _asked(**rows)[0] is True
+    assert _asked(**rows, Z=[[0]] * 6 + [[1]])[0] is None
