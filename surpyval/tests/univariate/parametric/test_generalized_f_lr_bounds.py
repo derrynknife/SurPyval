@@ -476,7 +476,7 @@ def test_a_side_past_its_budget_is_searched_from_the_fit(outside, monkeypatch):
     # side on its own: the next bound has all of its budget. (It was nan,
     # where the search from the fit finds a bound, if a short one.)
     model = outside[0]
-    searches = model._lr_searches()
+    searches = model._lr_searches()._lr_of_functions()
     crit = 0.7083263008007940
     inside = searches._lr_inside(crit)
     ask = dict(alpha_ci=0.2, bound="lower", method="lr")
@@ -535,6 +535,18 @@ def test_a_bound_from_a_fit_on_its_way_to_the_generalised_gamma():
     assert upper == pytest.approx(0.33149, abs=2e-4)
 
 
+@pytest.mark.slow
+def test_a_bound_from_a_fit_that_stopped_further_on_its_way():
+    """The same lives, and the fit where it stops on processors without
+    AVX-512: at P = 2.7e-8 and not at 2.3e-4. The lower end was 0.0620."""
+    x = [2.85] * 4 + [3.13, 3.24, 3.31, 3.37, 3.63, 3.77, 4.23, 4.43, 4.54]
+    x += [5.01, 5.23, 5.75, 5.91, 6.04, 6.66, 8.98]
+    params = [1.44295096, 0.399747809, 0.306152604, 2.67422105e-8]
+    model = _at_the_edge(x, [-1] * 4 + [0] * 16, params)
+    found = quietly(model.cb, [5.9295], on="sf", method="lr")
+    np.testing.assert_allclose(found[0], (0.05915, 0.33149), atol=2e-4)
+
+
 #: Small samples whose fit runs to P = 0: the times, their codes, where the
 #: fit ended, the time asked, and the ends of its survival by a profile search
 #: of its own (each at a deviance of 3.8415)
@@ -570,10 +582,15 @@ def _at_the_edge(x, c, params):
 
 
 @pytest.mark.parametrize("case", AT_THE_EDGE)
-def test_a_functions_searches_start_where_p_is_told_from_0(case):
+@pytest.mark.parametrize("inside", [{}, {3: 1e9}], ids=["none", "less likely"])
+def test_a_functions_searches_start_where_p_is_told_from_0(
+    monkeypatch, case, inside
+):
     """P is searched as its distance from a point below 0. With that point
     46,350 or 1.6 away a P of 1e-11 or 1e-16 rounded to 0, where there is no
-    likelihood, so that no search from the fit took a step."""
+    likelihood, so that no search from the fit took a step. (Where the fit is
+    less likely further in, or no such P is named.)"""
+    monkeypatch.setattr(type(GeneralizedF), "_LR_INSIDE_THE_EDGE", inside)
     x, c, params, *_ = AT_THE_EDGE[case]
     searches = _at_the_edge(x, c, params)._lr_searches()
     coord = searches._lr_coords()[0][3]
@@ -599,11 +616,19 @@ def test_a_bound_from_a_fit_at_the_edge_of_p(case):
     np.testing.assert_allclose(found[0], ends, rtol=1e-3)
 
 
-@pytest.mark.parametrize("P", [6.33164695e-10, 2e-6, 0.3])
-def test_a_p_that_is_told_from_0_is_started_from_as_it_is(P):
-    """The first is where the fit ended."""
+@pytest.mark.parametrize(
+    "P, start",
+    [(6.33164695e-10, 1e-3), (2e-6, 1e-3), (2e-3, 2e-3), (0.3, 0.3)],
+)
+def test_searches_start_further_in_than_a_p_beside_0(P, start):
+    """The first is where the fit ended. How near 0 that is is up to the
+    rounding, and searches from beside it can end short."""
     x = [6.93, 12.19, 1.9, 1.73, 2.41, 2.8, 4.83, 1.09, 10.72, 11.64]
     x += [5.33, 0.45, 5.67, 2.59, 2.55, 1.64, 2.86, 1.73]
     params = [1.23592639, 0.839383256, 0.214385693, P]
     searches = _at_the_edge(x, [0] * 18, params)._lr_searches()
-    assert searches._lr_of_functions() is searches
+    found = searches._lr_of_functions()
+    assert (found is searches) == (start == P)
+    assert found.params.tolist() == [*params[:3], start]
+    # A parameter's bound is still walked to from the fit
+    assert searches.params.tolist() == params
