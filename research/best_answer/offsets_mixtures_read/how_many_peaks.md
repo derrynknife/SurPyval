@@ -134,8 +134,9 @@ Below `X_l` nothing has changed. The new `f` rises up to `X_l` and is lower at `
 than at both ends. After `K` units there are `K`. By (B) the profile has them too for
 a small `t`, and a peak of the profile is a peak of the likelihood. QED
 
-This is what the LogLogistic with eight ages shows (`three_peaks.py`): two of its
-three peaks are just before the offset passes a running unit.
+This is what the LogLogistic with eight ages shows (`three_peaks.py`): each of its
+three peaks, at the offsets 7.275, 10.132 and 10.172, is just before the age of a
+running unit, 7.400, 10.1325 and 10.181.
 
 ## Theorem 5. A LogNormal with an offset, exact failures only
 
