@@ -52,3 +52,16 @@ line in the theorem, and compare them factor by factor: the number of units, the
 weights, the signs, which end of an interval. One ceiling had left out the number
 of units. Hundreds of samples agreed with it, as the likelihood bends less than its
 bound; writing the proof out beside the code showed it.
+
+Help the reader: a file `theorem_to_code.md` in the area's folder, with one row for
+each bound: the theorem's line, the function and line that compute it, and what
+could differ (units, weights, signs, ends).
+
+## Rounding
+
+- A fit may say "verified" on an allowance for rounding that is an estimate. The
+  page says so once, in plain words. Where interval arithmetic gives the same
+  number, it has the last word.
+- A refusal, or "there is none", needs more: decided in fractions or in intervals,
+  or with a margin far beyond any rounding. Close to the edge the answer is "not
+  known".
