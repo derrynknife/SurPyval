@@ -48,7 +48,8 @@
 #             where the fit does not do so by itself (optional)
 #   peaks     how many peaks there can be, on any data: "one", "at most k" (a
 #             number), "more than one" or "no limit"; left out where not known
-#   climb     does a climb reach the best answer from any start? "yes" or "no";
+#   peaks_on  the data for which, where not for any (optional)
+#   climb     does a climb with halved steps reach the best answer from any start? "yes" or "no";
 #             left out where not known. climb_on says from which, where not any
 #   proofs    the written theorems, by what they prove: existence, peaks, climb
 #             and fit (the fit in hand), each a list of "page: Theorem 2", the
@@ -114,6 +115,16 @@ just_short = [
     "sp.Weibull.fit([10, 20], c=[-1, 1])",
     "sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])",
 ]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start, or, with only units found failed or still running, from one better than every flat law"
+
+[row.proofs]
+existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"]
+peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
+climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1038,7 +1049,7 @@ cases = [
     "GammaPromotionTimeCure",
     "ExponentialPromotionTimeCure",
 ]
-none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave)."
+none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave)."
 
 [[row]]
 section = "Parametric regression"
@@ -1060,7 +1071,7 @@ cases = [
     "GammaMixtureCure",
     "ExponentialMixtureCure",
 ]
-none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave)."
+none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave)."
 just_short = ["sp.WeibullMixtureCure.fit([4, 5, 9], Z=[[0], [0], [0]])"]
 
 [[row]]
@@ -2092,8 +2103,8 @@ silent = true
 #   cells     for the first two tables: the state on each kind of row, by
 #             window. A fit to standard data in every cell, of every family in
 #             families (with the arguments fit), is held to it
-#   proof     the theorems behind "proven" in its cells, as in proofs above;
-#             without one the page says "argued"
+#   proofs    the theorems behind its cells, of existence and of the fit, as
+#             above; without one the page says "argued"
 #   notes     what a cell adds, by window ("none", "left", "right", "both") or,
 #             without truncation, by kind of row
 #   needs, state  the other cells of the other tables
@@ -2104,6 +2115,7 @@ silent = true
 [[line]]
 table = "without"
 models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull"
+proofs = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 families = ["Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic", "Gumbel", "GumbelLEV", "DiscreteWeibull"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
 
@@ -2236,31 +2248,31 @@ cells.both = {failures = "open", running = "open", mixed = "open", inspected = "
 table = "options"
 models = "A limited share, ``lfp=True``"
 needs = "With an exact failure: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh: a failure, and a unit that lasted past age 0.) Without an exact failure, some member has to beat the best law whose units fail at one age or never."
-state = "Tested, proven: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh. Tested with an exact failure: Gamma, Beta, Gompertz; the Gamma and Beta proven on failures and running units, as an InverseGaussian is. Others open."
+state = "Condition checked, fit argued: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh. Condition checked with an exact failure: Gamma, Beta, Gompertz; the Gamma and Beta argued on failures and running units, as an InverseGaussian is. Others open."
 
 [[line]]
 table = "options"
 models = "Zeros, ``zi=True``"
 needs = "Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros."
-state = "Tested as said; proven for each family on the data that it is proven on without zeros."
+state = "Condition checked as said; argued for each family on the data that it is argued on without zeros."
 
 [[line]]
 table = "options"
 models = "An ``offset``: Exponential, Rayleigh, Gompertz"
 needs = "Exponential and Rayleigh: some unit lasted beyond the first failure. Gompertz: failures at two different ages."
-state = "Tested, on failures and running units."
+state = "Condition checked, on failures and running units."
 
 [[line]]
 table = "options"
 models = "A limited share with zeros, ``lfp=True, zi=True``"
 needs = "The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start."
-state = "Tested where only the zeros can be zeros; proven as a limited share is."
+state = "Condition checked where only the zeros can be zeros; argued as a limited share is."
 
 [[line]]
 table = "options"
 models = "An ``offset``: InverseGaussian"
 needs = "More than three failures for each one at the first age, and ages skewed to the right, are *enough*. Fewer than three for each: none."
-state = "Mostly tested, on failures."
+state = "Condition mostly checked, on failures."
 
 [[line]]
 table = "options"
@@ -2272,7 +2284,7 @@ state = "Known, and said (``\"local maximum\"``, or ``\"no finite maximum\"`` wh
 table = "options"
 models = "The spread ``fixed`` (``beta``, ``sigma``)"
 needs = "Some unit is known to have failed, and some to have been running at some age."
-state = "Tested, proven: the seven families from Weibull to GumbelLEV."
+state = "Condition checked, fit argued: the seven families from Weibull to GumbelLEV."
 
 [[line]]
 table = "options"
@@ -2284,7 +2296,7 @@ state = "The same."
 table = "options"
 models = "A parameter of another family ``fixed``"
 needs = "No condition is worked out in advance"
-state = "Proven on some data: a Gamma with its shape fixed, on failures; an InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open."
+state = "Fit argued on some data: a Gamma with its shape fixed, on failures; an InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open."
 
 [[line]]
 table = "options"
@@ -2302,43 +2314,43 @@ state = "Open. The data need as many different ages of failure as there are free
 table = "methods"
 models = "``MPP``"
 needs = "Without an offset the best line is a formula, and needs failures at two ages. *Exact.*"
-state = "Tested, and exact"
+state = "Condition checked, and a formula"
 
 [[line]]
 table = "covariates"
 models = "``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
 needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*"
-state = "Tested, proven: any censoring; failures and running units with left truncation. Other truncation: open"
+state = "Condition checked, fit argued: any censoring; failures and running units with left truncation. Other truncation: open"
 
 [[line]]
 table = "covariates"
 models = "``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``"
 needs = "As above. *Exact.*"
-state = "Tested, proven: any censoring. Truncation: open"
+state = "Condition checked, fit argued: any censoring. Truncation: open"
 
 [[line]]
 table = "covariates"
 models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``"
 needs = "As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact.*"
-state = "Tested, proven: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open"
+state = "Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open"
 
 [[line]]
 table = "covariates"
 models = "``GammaAFT``, and ``AcceleratedLife`` of a Gamma"
 needs = "*None* where there is such a direction"
-state = "Proven on failures only, and on any censoring with the shape ``fixed``. Else open"
+state = "Fit argued on failures only, and on any censoring with the shape ``fixed``. Else open"
 
 [[line]]
 table = "covariates"
 models = "The other proportional hazards, accelerated failure time and proportional odds models, ``RoystonParmar``"
 needs = "*None* where there is such a direction"
-state = "Open (``RoystonParmar``, with or without covariates: proven where the fitted spline rises everywhere)"
+state = "Open (``RoystonParmar``, with or without covariates: argued where the fitted spline rises everywhere)"
 
 [[line]]
 table = "covariates"
 models = "Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``"
 needs = "Not known in advance"
-state = "Proven for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation"
+state = "Fit argued for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation"
 
 [[line]]
 table = "covariates"
@@ -2350,31 +2362,31 @@ state = "Known, and said (``\"local maximum\"``). Else open"
 table = "covariates"
 models = "``Distributional`` regressions"
 needs = "*None* where the spread can shrink to 0 at one end of a covariate"
-state = "Proven with covariates on the life only. Else open"
+state = "Fit argued with covariates on the life only. Else open"
 
 [[line]]
 table = "covariates"
 models = "Cure models (``WeibullMixtureCure``, ``WeibullPromotionTimeCure``, ...)"
 needs = "*None* where the covariates explain every failure age, or no unit was still running"
-state = "Proven with covariates on ``theta`` (promotion time), or that only name groups (mixture). Else open"
+state = "Fit argued with covariates on ``theta`` (promotion time), or that only name groups (mixture). Else open"
 
 [[line]]
 table = "covariates"
 models = "``BinomialRegression``, ``DiscreteTimeRegression``"
 needs = "No combination of the coefficients separates the outcomes. *Exact.*"
-state = "Tested, proven"
+state = "Condition checked, fit argued"
 
 [[line]]
 table = "covariates"
 models = "``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models"
 needs = "An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. *Exact.*"
-state = "Tested, proven"
+state = "Condition checked, fit argued"
 
 [[line]]
 table = "covariates"
 models = "``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``"
 needs = "As for ``CoxPH``, but not worked out in advance"
-state = "Proven"
+state = "Fit argued"
 
 [[line]]
 table = "covariates"
@@ -2398,31 +2410,31 @@ state = "Open"
 table = "recurrent"
 models = "``HPP``, ``ProportionalIntensityHPP``"
 needs = "An event; with covariates, none that separate the events. *Exact.*"
-state = "Tested, proven: all but right truncated data"
+state = "Condition checked, fit argued: all but right truncated data"
 
 [[line]]
 table = "recurrent"
 models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them, on events at known times"
 needs = "Not all events at the latest age that any system was watched to (for ``CoxLewis``, nor all at the earliest). With no system watched from 0, the events of the first two must not come too early. With covariates, none that separate the events. *Exact.*"
-state = "Tested, proven. Counts over intervals: open"
+state = "Condition checked, fit argued. Counts over intervals: open"
 
 [[line]]
 table = "recurrent"
 models = "``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, on failures at known times"
 needs = "The failures come early enough. For one system watched to :math:`T`: their mean time is below :math:`T / 2` (``GoelOkumoto``) or :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below :math:`T^2 / 2` (``RayleighDefects``). *Exact.*"
-state = "Tested. Counts over intervals: open"
+state = "Condition checked. Counts over intervals: open"
 
 [[line]]
 table = "recurrent"
 models = "``JelinskiMoranda``"
 needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact.*"
-state = "Tested, proven"
+state = "Condition checked, fit argued"
 
 [[line]]
 table = "recurrent"
 models = "``SplineNHPP`` without covariates, every system watched from 0"
 needs = "Not known in advance"
-state = "Proven"
+state = "Fit argued"
 
 [[line]]
 table = "recurrent"
@@ -2434,13 +2446,13 @@ state = "Open"
 table = "recurrent"
 models = "``GhoshLin``"
 needs = "Not known in advance"
-state = "Proven, with its weights held as estimated"
+state = "Fit argued, with its weights held as estimated"
 
 [[line]]
 table = "recurrent"
 models = "Renewal and imperfect repair"
 needs = "Not known. With covariates, *none* where they separate the items or explain every time between failures"
-state = "Open (``ProportionalIntensityG1Renewal``: proven where the regression of the times between failures is)"
+state = "Open (``ProportionalIntensityG1Renewal``: argued where the regression of the times between failures is)"
 
 [[line]]
 table = "recurrent"
@@ -2464,25 +2476,25 @@ state = "Open"
 table = "others"
 models = "``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``"
 needs = "No combination of the coefficients separates the outcomes. *Exact.*"
-state = "Tested, proven"
+state = "Condition checked, fit argued"
 
 [[line]]
 table = "others"
 models = "Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins"
 needs = "*None* where both series are at the same fitted probability in every row, or every row is likeliest at perfect dependence"
-state = "Proven for most data"
+state = "Fit argued for most data"
 
 [[line]]
 table = "others"
 models = "Other copulas, vines, ``CopulaRegression``"
 needs = "Not known"
-state = "Open (the Gaussian copula of more series: proven on complete rows)"
+state = "Open (the Gaussian copula of more series: argued on complete rows)"
 
 [[line]]
 table = "others"
 models = "``WienerProcess`` without stresses"
 needs = "Not known in advance"
-state = "Proven"
+state = "Fit argued"
 
 [[line]]
 table = "others"
@@ -2494,7 +2506,7 @@ state = "Open"
 table = "others"
 models = "``Turnbull``"
 needs = "Not known"
-state = "Open (``BivariateTurnbull``: proven where the search ends close enough to the maximum)"
+state = "Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)"
 
 [[line]]
 table = "others"

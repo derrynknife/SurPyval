@@ -34,6 +34,9 @@ fit can still be proven to be at a peak. Its work is
 limited by a count, never by a clock, so that it says the same on any
 computer.
 
+An answer names the written theorem that it rests on, if there is one:
+``dataclasses.replace(answer, theorem="proofs/gamma: Theorem 3")``.
+
 Both are asked only of a model fitted by one of the entry's ``measures``: a
 proof about the likelihood says nothing of a fit by spacings.
 
@@ -78,6 +81,10 @@ class ProofEntry(NamedTuple):
     check: "str | None" = None
     #: The measures (:data:`MEASURES`) that the argument is about.
     measures: tuple[str, ...] = ("likelihood",)
+    #: Which written theorem says that a fit proven as it is made (``maximum``
+    #: ``"verified"``) is the best: a function of the model that returns
+    #: ``"page: Theorem 5"``, or ``""``; or ``None``.
+    theorem: "str | None" = None
 
 
 _HERE = "surpyval.utils.maximum_check"
@@ -92,6 +99,7 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "Parametric",
         exists="surpyval.univariate.parametric._existence:one_sample_exists",
+        theorem="surpyval.univariate.parametric._existence:theorem_of_fit",
     ),
     ProofEntry(
         "MixtureModel",
@@ -224,6 +232,10 @@ class MaximumCheck:
         With ``"peak"``, where the peak is proven to be the highest, in words
         that follow "the highest": ``"with the shape between 0.5 and 5"``.
         Empty where that is not proven of any region.
+    theorem : str
+        The written theorem that the answer rests on, with its page in the
+        documentation; empty where there is only an argument, not written
+        out yet.
     why : str
         The argument in a sentence, or what is in its way.
     measure : str
@@ -248,6 +260,7 @@ class MaximumCheck:
     measure: str = "likelihood"
     distance: "float | None" = None
     region: str = ""
+    theorem: str = ""
 
     @classmethod
     def proven(
@@ -368,6 +381,9 @@ class MaximumCheck:
         ]
         if self.region:
             lines.insert(4, f"The highest      : {self.region}, proven")
+        if self.status not in ("not known", "beaten"):
+            named = self.theorem or "not written out yet"
+            lines.append(f"Theorem          : {named}")
         if self.params is not None:
             lines.append(f"Better parameters: {self.params}")
         if self.why:
@@ -609,6 +625,7 @@ def maximum_check(model: Any) -> MaximumCheck:
         answer = MaximumCheck.not_known(_CHANGED)
     elif model.maximum == "verified" and gap is not None:
         answer = MaximumCheck.proven(gap, "proven when the model was fitted")
+        answer = replace(answer, theorem=_theorem(model, measure))
     elif proof is not None and proof.status in SETTLED:
         answer = proof
     else:
@@ -620,6 +637,18 @@ def maximum_check(model: Any) -> MaximumCheck:
             "Please report it, with the data."
         )
     return replace(_agreed(answer, known), measure=measure)
+
+
+def _theorem(model: Any, measure: str) -> str:
+    """The theorem behind the proof of a ``"verified"`` fit, or ``""``."""
+    if _without_data(model):
+        return "not known, as the model was saved without its data"
+    for entry in _entries(model, measure):
+        if entry.theorem is not None:
+            named = _function(entry.theorem)(model)
+            if named:
+                return str(named)
+    return ""
 
 
 def _slow(model: Any, measure: str) -> MaximumCheck:
@@ -862,9 +891,10 @@ def _read_check(entry: Any) -> MaximumCheck:
     settled = {"exists": True, "root": True, "none": False}
     if status in settled and exists is not settled[status]:
         raise refuse(f"says {status!r} and maximum_exists {exists!r}")
-    texts = {name: entry.get(name, "") for name in ("why", "region")}
+    names = ("why", "region", "theorem")
+    texts = {name: entry.get(name, "") for name in names}
     if not all(isinstance(text, str) for text in texts.values()):
-        raise refuse("must have its why and region as text")
+        raise refuse("must have its why, region and theorem as text")
     return MaximumCheck(
         status,
         exists,

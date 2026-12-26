@@ -1,6 +1,7 @@
 """``maximum_exists`` and ``maximum_check()``: what the table of proofs
 (``utils.maximum_check.PROOFS``) makes of a proof that is plugged in."""
 
+import dataclasses
 import inspect
 import json
 
@@ -488,3 +489,55 @@ def test_a_proof_after_the_data_said_nothing(plugged):
     assert "proven to be the best" not in text
     assert "no other values are better by more than the gap, proven" in text
     assert "A best one exists: not known" in text
+
+
+PAGE = "Proofs That a Fit Has a Solution: "
+
+
+@pytest.mark.parametrize(
+    "fit, theorem",
+    [
+        (lambda: sp.Weibull.fit(X), PAGE + "Theorems 5 and 6"),
+        (lambda: sp.Gumbel.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
+        (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
+        # a formula, on complete data
+        (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
+        # start-stop rows of one unit, which cancel
+        (
+            lambda: sp.Weibull.fit([5, 7, 9], c=[1, 0, 0], tl=[0, 5, 0]),
+            PAGE + "Theorems 5 and 6",
+        ),
+        # what the page does not cover
+        (lambda: sp.Weibull.fit(X, tl=1), ""),
+        (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
+        (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
+        (lambda: sp.Exponential.fit(X), ""),
+        (lambda: sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]]), ""),
+    ],
+)
+def test_a_proven_fit_names_its_theorem(fit, theorem):
+    model = fit()
+    assert model.maximum == "verified"
+    answer = model.maximum_check()
+    assert answer.theorem.startswith(theorem)
+    assert bool(answer.theorem) == bool(theorem)
+    line = answer.theorem or "not written out yet"
+    assert f"Theorem          : {line}" in repr(answer)
+
+
+def test_a_saved_model_does_not_deny_its_theorem():
+    text = repr(sp.from_dict(sp.Weibull.fit(X).to_dict()).maximum_check())
+    assert "saved without its data" in text and "not written out" not in text
+
+
+def test_a_slow_proof_names_its_theorem_and_keeps_it(plugged):
+    answer = dataclasses.replace(
+        MaximumCheck.proven(1e-9), theorem="proofs/gamma: Theorem 3"
+    )
+    plugged(None, answer)
+    model = not_proven()
+    assert "proofs/gamma: Theorem 3" in repr(model.maximum_check())
+    model = sp.Weibull.fit(X, how="MPS")
+    model._proof = answer
+    again = sp.from_dict(json.loads(model.to_json()))
+    assert again.maximum_check().theorem == "proofs/gamma: Theorem 3"

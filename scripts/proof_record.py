@@ -43,7 +43,7 @@ MEASURES = {
 STATEMENTS = {
     "existence": "Is there a best answer?",
     "peaks": "How many peaks?",
-    "climb": "Does a climb reach it?",
+    "climb": "Does a climb with halved steps reach it?",
     "fit": "Is the fit in hand it?",
 }
 
@@ -125,7 +125,11 @@ def _claim(row: dict[str, Any], statement: str) -> str:
         return ""
     if statement == "peaks":
         said = str(row.get("peaks", ""))
-        return said[:1].upper() + said[1:]
+        if said == "more than one":
+            said += ", the most not known"
+        said = said[:1].upper() + said[1:]
+        more = row.get("peaks_on", "")
+        return f"{said}, {more}" if more else said
     if statement == "climb":
         said = {"yes": "Yes", "no": "No"}.get(row.get("climb", ""), "")
         more = row.get("climb_on", "")
@@ -233,8 +237,11 @@ def render() -> str:
         "*Is there a best answer?* A condition on the data that decides it "
         "(*exact*), one that is *enough*, or the data on which there is "
         "*none*. *How many peaks* can there be, on any data? *Does a climb "
-        "reach it*, from any start? And *is the fit in hand it*: a proof made "
-        "of the numbers that were returned, *at the fit* or *on request*, by "
+        "reach it*, from any start? (A climb goes uphill, and halves a step "
+        "until it gains enough. SurPyval's own searches are not shown to be "
+        "of that kind, and nothing rests on it: the last answer is about the "
+        "fit, however it was found.) And *is the fit in hand it*: a proof "
+        "made of the numbers that were returned, *at the fit* or *on request*, by "
         "``maximum_check()``. A fit so proven shows that there is a best "
         "answer too, whatever is known of the condition."
     )
@@ -332,11 +339,24 @@ TABLES: dict[str, tuple[str, list[str], list[int]]] = {
 }
 
 
+def _words(state: str, on: str = "") -> str:
+    """A state in the words of the page; what is claimed of the fit is
+    ``FIT`` until it is known whether a theorem is named."""
+    checked = {
+        "tested": "Condition checked",
+        "mostly tested": "Condition mostly checked",
+    }
+    if state in ("open", "not taken"):
+        return state[0].upper() + state[1:]
+    before, _, after = state.rpartition(", ")
+    if after != "proven":
+        return checked[state]
+    fit = f"fit FIT{on}"
+    return f"{checked[before]}; {fit}" if before else fit
+
+
 def _state(state: str, note: str = "") -> str:
-    """A cell; ``proven`` in it is ``argued`` for a line that names no
-    theorem (:func:`solution_table`)."""
-    text = state[0].upper() + state[1:]
-    return f"{text} ({note})" if note else text
+    return f"{_words(state)} ({note})" if note else _words(state)
 
 
 def _over_kinds(states: dict[str, str]) -> str:
@@ -352,14 +372,24 @@ def _over_kinds(states: dict[str, str]) -> str:
     on = "failures" if proven == ["failures"] else "failures and running units"
     only = " only" if proven == ["failures"] else ""
     if rest == {"open"}:
-        return f"Proven on {on}{only}, else open"
-    return f"{_state(rest.pop())}; proven on {on}{only}"
+        return f"{_words('proven', f' on {on}{only}')}, else open"
+    return _words(f"{rest.pop()}, proven", f" on {on}{only}")
 
 
 def _linked(places: list[str]) -> str:
     """Theorems by name, each a link to its page."""
     split = [place.partition(": ") for place in places]
     return ", ".join(f":doc:`{name} </{page}>`" for page, _, name in split)
+
+
+def _grounded(cell: str, proofs: dict[str, list[str]]) -> str:
+    """``cell`` with the theorems it rests on, or ``argued``."""
+    condition, fit = proofs.get("existence"), proofs.get("fit")
+    if condition:
+        cell = cell.replace("checked", f"checked ({_linked(condition)})")
+    word = f"proven ({_linked(fit)})" if fit else "argued"
+    cell = cell.replace("FIT", word)
+    return cell[0].upper() + cell[1:]
 
 
 def solution_table(name: str) -> str:
@@ -380,17 +410,8 @@ def solution_table(name: str) -> str:
             cells = [line["covers"]]
         else:
             cells = [line["needs"], line["state"]]
-        if "cells" in line and line.get("proof"):
-            by = _linked(line["proof"])
-            cells = [
-                f"{cell}, by {by}" if "roven" in cell else cell
-                for cell in cells
-            ]
-        elif "cells" in line:
-            cells = [
-                cell.replace("proven", "argued").replace("Proven", "Argued")
-                for cell in cells
-            ]
+        if "cells" in line:
+            cells = [_grounded(cell, line.get("proofs", {})) for cell in cells]
         body.append([line["models"], *cells])
     lines = [
         ".. This table is written by scripts/proof_record.py from",

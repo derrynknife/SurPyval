@@ -11,29 +11,29 @@
      - Right truncation
      - Both
    * - Exponential, Rayleigh
-     - Argued
-     - Argued
-     - Argued
+     - Fit argued
+     - Fit argued
+     - Fit argued
    * - Weibull, Gumbel
-     - Mostly tested; argued on failures and running units
-     - Mostly tested
-     - Mostly tested
+     - Condition mostly checked; fit argued on failures and running units
+     - Condition mostly checked
+     - Condition mostly checked
    * - LogNormal, Normal
-     - Mostly tested; argued on failures and running units
-     - Mostly tested; argued on failures only
-     - Mostly tested; argued on failures only
+     - Condition mostly checked; fit argued on failures and running units
+     - Condition mostly checked; fit argued on failures only
+     - Condition mostly checked; fit argued on failures only
    * - LogLogistic, Logistic, GumbelLEV, DiscreteWeibull
-     - Mostly tested
-     - Mostly tested
-     - Mostly tested
+     - Condition mostly checked
+     - Condition mostly checked
+     - Condition mostly checked
    * - Gompertz
-     - Argued on failures and running units, else open
+     - Fit argued on failures and running units, else open
      - Open
      - Open
    * - Uniform (failures only)
-     - Tested, argued
-     - Tested, argued
-     - Tested, argued
+     - Condition checked; fit argued
+     - Condition checked; fit argued
+     - Condition checked; fit argued
    * - Every other family
      - Open
      - Open

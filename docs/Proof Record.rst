@@ -11,7 +11,7 @@ A model says the same of its own fit. ``model.maximum`` is ``'verified'`` where 
 
 Whether there is one depends on the data. Under each table is what they need, where that is known: a condition that decides it (*exactly when*), or one that is *enough*, with the data that have none. Data that fall short are refused, and the fits beside each condition are on the two sides of it. *Still refused by a count* names the fits that are refused where they have fewer distinct failures than parameters to fit. That is a rule of thumb and no proof.
 
-Four things are asked of each model, kind of data and measure. *Is there a best answer?* A condition on the data that decides it (*exact*), one that is *enough*, or the data on which there is *none*. *How many peaks* can there be, on any data? *Does a climb reach it*, from any start? And *is the fit in hand it*: a proof made of the numbers that were returned, *at the fit* or *on request*, by ``maximum_check()``. A fit so proven shows that there is a best answer too, whatever is known of the condition.
+Four things are asked of each model, kind of data and measure. *Is there a best answer?* A condition on the data that decides it (*exact*), one that is *enough*, or the data on which there is *none*. *How many peaks* can there be, on any data? *Does a climb reach it*, from any start? (A climb goes uphill, and halves a step until it gains enough. SurPyval's own searches are not shown to be of that kind, and nothing rests on it: the last answer is about the fit, however it was found.) And *is the fit in hand it*: a proof made of the numbers that were returned, *at the fit* or *on request*, by ``maximum_check()``. A fit so proven shows that there is a best answer too, whatever is known of the condition.
 
 Each answer is *proven*, *argued* or *open*. It is **proven** only where a written theorem is named, whose proof can be read with pencil and paper. It is **argued** where the reasoning is in the code's documentation or a chapter of the guide and has not been written out so. No number of samples makes either. *Open* is no sign of a fault in the fit. A known hazard ratio (``hr=``) is left out of every row.
 
@@ -29,20 +29,20 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 0
-     - 159
+     - 11
+     - 148
      - 137
    * - How many peaks?
+     - 11
      - 0
+     - 285
+   * - Does a climb with halved steps reach it?
+     - 11
      - 0
-     - 296
-   * - Does a climb reach it?
-     - 0
-     - 0
-     - 296
+     - 285
    * - Is the fit in hand it?
-     - 0
-     - 140
+     - 11
+     - 129
      - 156
 
 One sample, by maximum likelihood
@@ -57,17 +57,17 @@ One sample, by maximum likelihood
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
      - Without windows, any censoring
      - Likelihood
-     - Exact condition, *argued*
-     - Open
-     - Open
-     - At the fit, *argued*
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - Exact condition, *proven*
+     - One, for data that are fitted, *proven*
+     - Yes, from any start, or, with only units found failed or still running, from one better than every flat law, *proven*
+     - At the fit, *proven*
+     - :doc:`Proofs That a Fit Has a Solution` (Theorem 2, Theorem 3, Theorem 1, Theorem 4, Theorem 5, Theorem 6); ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Exponential, Rayleigh
      - Without windows, any censoring
      - Likelihood
@@ -354,7 +354,7 @@ One sample, with an option
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - With a limited share (``lfp=True``): Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh, Gamma, Beta, InverseGaussian, Gompertz
@@ -512,7 +512,7 @@ Parametric regression
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
@@ -746,11 +746,11 @@ Parametric regression
 
 - **WeibullPromotionTimeCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
-  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave).
+  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave).
 
 - **WeibullMixtureCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
-  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave).
+  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave).
   - *Just short:* ``sp.WeibullMixtureCure.fit([4, 5, 9], Z=[[0], [0], [0]])``
 
 - **BinomialRegression, DiscreteTimeRegression, with any link** (Any that they take)
@@ -775,7 +775,7 @@ Semi-parametric regression
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - ``CoxPH``, with any ties, strata, late entry and weights
@@ -831,7 +831,7 @@ Frailty
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - Shared frailty with a parametric baseline
@@ -879,7 +879,7 @@ Non-parametric curves
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - ``KaplanMeier``, ``NelsonAalen``, ``FlemingHarrington``, ``CompetingRisks``, ``MultiState``, the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``
@@ -911,7 +911,7 @@ Recurrent events
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them as its baseline
@@ -1073,7 +1073,7 @@ Competing risks and multi-state
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - ``ParametricCompetingRisks``, ``ParametricCompetingRisksRegression``, ``ParametricMultiState``, ``ParametricMultiStateRegression``
@@ -1163,7 +1163,7 @@ Copulas and other multivariate models
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series
@@ -1217,7 +1217,7 @@ Degradation and joint models
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - ``WienerProcess``
@@ -1257,7 +1257,7 @@ Other measures
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - Every family with ``how="MPS"``
@@ -1351,7 +1351,7 @@ Models that maximise nothing
      - Measure
      - Is there a best answer?
      - How many peaks?
-     - Does a climb reach it?
+     - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - Where
    * - ``NeverOccurs``, ``InstantlyOccurs``, ``InducedFailureDistribution``

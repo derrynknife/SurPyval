@@ -14,9 +14,14 @@ guarantees that the fitting method has a solution, one or more. Then:
 - data that do not are refused, with the reason;
 - nothing is refused, or let through, by a rule of thumb.
 
-This page gives the conditions known so far, and says for each model what is
-proven and in the package, what is proven and still being checked, and what is
-open. It is not finished.
+This page gives the conditions known so far, and says for each model what is in
+the package and on what grounds, what is written and still being checked, and
+what is open. It is not finished.
+
+A claim here is **proven** only where it names a written theorem, on
+:doc:`Proofs That a Fit Has a Solution` or a page like it. It is **argued** where
+the reasoning is in the code's documentation and has not been written out as a
+proof. :doc:`Proof Record` has every row in detail.
 
 What counts as a solution
 -------------------------
@@ -137,7 +142,7 @@ way to the edge accounted for, and to say in terms of the ranges and windows
 which data each of them explains too well. Three outcomes are possible:
 
 - the rows alone tell, by a condition such as "no single time explains every
-  row". It is tested before the search;
+  row". It is checked before the search;
 - the rows do not settle it, but the best limit can be worked out. Then the fit
   has to beat it: a fit that does proves that there is a solution, and one that
   does not reports ``"no finite maximum"``;
@@ -222,7 +227,10 @@ to 4. Ranges that only touch at a time share it.
        the last.
 
 *Exact*: there is a solution exactly when the data are so. *Enough*: when they
-are so there is a solution, and otherwise there may still be one.
+are so there is a solution, and otherwise there may still be one. The condition
+of the first line is proven: Theorems 2 and 3 of
+:doc:`Proofs That a Fit Has a Solution`. The others in this table and the next
+are argued.
 
 .. list-table:: With truncation, on any mix of failures and censoring
    :header-rows: 1
@@ -255,10 +263,10 @@ are so there is a solution, and otherwise there may still be one.
        entry.
    * - Exponential, Rayleigh
      - No condition is worked out in advance, but every fit that has a
-       solution is proven to be it.
+       solution is shown to be it, by an argument.
    * - Gompertz
      - No condition is worked out in advance. With late entry, on failures and
-       running units, a fit that has a solution is proven to be it.
+       running units, a fit that has a solution is shown to be it, by an argument.
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian
      - Not known. *None* where one time explains every row, or where the units
        were all seen through one window and looked at once, at one age.
@@ -316,211 +324,36 @@ What is in the package
 
 In the tables below:
 
-- **Tested**: the condition is tested on the data. Data proven to have no
-  solution are refused, and there is one for the data that are fitted.
-- **Mostly tested**: the rows settle it for most data. For the rest, the fit
-  has to beat the best limit, or it reports ``"no finite maximum"``. (With
-  truncation, not yet for fits with weights ``w``.)
-- **Proven**: the answer returned is proven to be a solution
-  (``model.maximum`` is ``"verified"``). On a few samples a proof can fall
-  short, and the fit then says ``"not proven"``.
-- **Open**: neither. The fit is checked to be at a peak, and
-  ``model.maximum`` is ``"not proven"``. Some data proven to have no solution
-  may still be refused.
+- **Condition checked**: before the fit, the condition is checked on the data.
+  Data that have no solution by it are refused, and there is one for the data
+  that are fitted.
+- **Condition mostly checked**: the rows settle it for most data. For the rest,
+  the fit has to beat the best limit, or it reports ``"no finite maximum"``.
+- **Fit proven** or **fit argued**: the numbers returned are shown to be a
+  solution, each time, by a ceiling over every parameter value or by a formula,
+  and ``model.maximum`` is ``"verified"``. *Proven* where a written theorem says
+  that the ceiling is one, and *argued* where that is still to be written out. On
+  a few samples the ceiling can fall short, and the fit then says
+  ``"not proven"``.
+- **Open**: neither. The fit is checked to be at a peak, and ``model.maximum`` is
+  ``"not proven"``. Some data that have no solution may still be refused.
 
-"Proven" without "Tested" means that a solution is guaranteed wherever the fit
-says ``"verified"``, but that no condition says so before the fit.
+A condition or a fit is followed by the theorems that it rests on. A condition
+with none is argued.
+
+"Fit argued" with no word of a condition means that there is a solution wherever
+the fit says ``"verified"``, but that nothing says so before the fit.
 
 One sample
 ^^^^^^^^^^
 
-.. list-table:: By maximum likelihood, without truncation
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 28 18 18 18 18
+.. include:: solution_tables/without.inc
 
-   * - Family
-     - Failures only
-     - Failures and running units
-     - Any mix with an exact failure or an interval
-     - Only units found failed or still running
-   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV,
-       DiscreteWeibull
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
-   * - Exponential, Rayleigh, Poisson, Geometric, BirnbaumSaunders
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
-   * - InverseGaussian
-     - Tested, proven
-     - Tested, proven
-     - Mostly tested
-     - Mostly tested
-   * - Gamma, Beta
-     - Tested, proven
-     - Tested
-     - Tested
-     - Tested
-   * - Gompertz
-     - Tested, proven
-     - Tested, proven
-     - Tested
-     - Mostly tested
-   * - GeneralizedGamma
-     - Tested, proven (but for near ties with a limit, and with weights)
-     - Open
-     - Open
-     - Open
-   * - Hypoexponential, two stages
-     - Tested
-     - Tested
-     - Open
-     - Open
-   * - NegativeBinomial, BetaGeometric
-     - Tested (NegativeBinomial); mostly tested
-     - Mostly tested
-     - Mostly tested
-     - Mostly tested
-   * - ``Discretize`` of a family with a condition
-     - Tested
-     - Tested
-     - Tested
-     - As the family
-   * - Uniform
-     - Tested, proven
-     - Not taken
-     - Not taken
-     - Not taken
-   * - ExpoWeibull, GeneralizedF, Beta4, a Hypoexponential of more stages,
-       ``PromotionTime``, a ``CustomDistribution``
-     - Open
-     - Open
-     - Open
-     - Open
+.. include:: solution_tables/with.inc
 
-.. list-table:: By maximum likelihood, with truncation
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 28 24 24 24
+.. include:: solution_tables/options.inc
 
-   * - Family
-     - Left truncation (late entry)
-     - Right truncation
-     - Both
-   * - Exponential, Rayleigh
-     - Proven
-     - Proven
-     - Proven
-   * - Weibull, Gumbel
-     - Mostly tested; proven on failures and running units
-     - Mostly tested
-     - Mostly tested
-   * - LogNormal, Normal
-     - Mostly tested; proven on failures and running units
-     - Mostly tested; proven on failures only
-     - Mostly tested; proven on failures only
-   * - LogLogistic, Logistic, GumbelLEV, DiscreteWeibull
-     - Mostly tested
-     - Mostly tested
-     - Mostly tested
-   * - Gompertz
-     - Proven on failures and running units, else open
-     - Open
-     - Open
-   * - Uniform (failures only)
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
-   * - Every other family
-     - Open
-     - Open
-     - Open
-
-.. list-table:: With an option, by maximum likelihood, without truncation
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 24 46 30
-
-   * - Option
-     - What the data need
-     - In the package
-   * - A limited share, ``lfp=True``
-     - With an exact failure: no single time explains every unit *that
-       failed*. Those still running count for nothing here, as they may never
-       fail. (An Exponential and a Rayleigh: a failure, and a unit that lasted
-       past age 0.) Without an exact failure, some member has to beat the best
-       law whose units fail at one age or never.
-     - Tested, proven: Weibull, LogNormal, LogLogistic, Normal, Logistic,
-       Gumbel, GumbelLEV, Exponential, Rayleigh. Tested with an exact failure:
-       Gamma, Beta, Gompertz; the Gamma and Beta proven on failures and running
-       units, as an InverseGaussian is. Others open.
-   * - Zeros, ``zi=True``
-     - Where only the zeros can be zeros: the other rows are what they would
-       have to be without zeros, and some unit that did not fail at 0 was seen
-       from the start. Where a unit found failed can have been a zero too, for
-       a Weibull, LogNormal or LogLogistic with an exact failure above 0: no
-       single time explains the rows that cannot be zeros.
-     - Tested as said; proven for each family on the data that it is proven
-       on without zeros.
-   * - An ``offset``: Exponential, Rayleigh, Gompertz
-     - Exponential and Rayleigh: some unit lasted beyond the first failure.
-       Gompertz: failures at two different ages.
-     - Tested, on failures and running units.
-   * - A limited share with zeros, ``lfp=True, zi=True``
-     - The rows that are not zeros are what a limited share needs, and some unit
-       that did not fail at 0 was seen from the start.
-     - Tested where only the zeros can be zeros; proven as a limited share is.
-   * - An ``offset``: InverseGaussian
-     - More than three failures for each one at the first age, and ages skewed
-       to the right, are *enough*. Fewer than three for each: none.
-     - Mostly tested, on failures.
-   * - An ``offset``: Weibull, LogNormal, LogLogistic, Gamma,
-       BirnbaumSaunders, GeneralizedGamma, ExpoWeibull, GeneralizedF
-     - There is *no* solution where the first failure is at a known age and no
-       unit is known to have failed by then: the likelihood rises without
-       limit as the offset closes on it. The fit returns a lower peak.
-     - Known, and said (``"local maximum"``, or ``"no finite maximum"`` where the
-       search found no lower peak).
-   * - The spread ``fixed`` (``beta``, ``sigma``)
-     - Some unit is known to have failed, and some to have been running at some
-       age.
-     - Tested, proven: the seven families from Weibull to GumbelLEV.
-   * - The position ``fixed`` (``alpha``, ``mu``)
-     - A failure at the fixed value does not explain every row; and, with no
-       exact failure and no interval, the chance of failure rises with age
-       about it (units all looked at once, at that age, leave a whole curve).
-     - The same.
-   * - A parameter of another family ``fixed``
-     - No condition is worked out in advance
-     - Proven on some data: a Gamma with its shape fixed, on failures; an
-       InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta``
-       fixed, on failures and running units. Else open.
-   * - ``MixtureModel``
-     - *No* solution where a component can shrink onto one exact failure; those
-       of an Exponential, a Rayleigh, a Hypoexponential and a discrete family
-       cannot.
-     - Known, and said (``"local maximum"``).
-
-.. list-table:: By the other fitting methods
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 24 38 38
-
-   * - Method
-     - What is known
-     - In the package
-   * - ``MPS``, ``MSE``, ``MOM``
-     - Nothing is in the package yet
-     - Open. The data need as many different ages of failure as there are free
-       parameters: a count, not a proof
-   * - ``MPP``
-     - Without an offset the best line is a formula, and needs failures at two
-       ages. *Exact.*
-     - Tested, and exact
+.. include:: solution_tables/methods.inc
 
 Models with covariates
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -538,185 +371,17 @@ such as one failure age in each group (not for an Exponential, which cannot
 gather at an age). A linear programme looks for a direction, and data are
 refused only on one that is confirmed in exact arithmetic.
 
-.. list-table:: By maximum likelihood (Cox models: by the partial likelihood)
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 34 40 26
-
-   * - Model
-     - What the data need
-     - In the package
-   * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
-       ``GumbelPH``, ``PH(Geometric)``
-     - No such direction. Where every unit was looked at once, those found
-       failed must also be older, for their covariates, than those still
-       running. Where every unit entered late, the likelihood must rise from
-       the best law whose hazard is constant in the log age. *Exact.*
-     - Tested, proven: any censoring; failures and running units with left
-       truncation. Other truncation: open
-   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``,
-       ``PH(DiscreteWeibull)``
-     - As above. *Exact.*
-     - Tested, proven: any censoring. Truncation: open
-   * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life
-       model whose log life is a sum; of a Gumbel, Normal or Logistic with
-       ``Linear`` or ``GeneralLinear``
-     - As above, with the terms of the life model as covariates. With one
-       stress, failures at two stresses, and at two ages at one of them, are
-       enough. *Exact.*
-     - Tested, proven: any censoring. With truncation: a Weibull,
-       an Exponential and a Gumbel on failures and running units that entered
-       late, a LogNormal and a Normal on failures only; else open
-   * - ``GammaAFT``, and ``AcceleratedLife`` of a Gamma
-     - *None* where there is such a direction
-     - Proven on failures only, and on any censoring with the shape ``fixed``.
-       Else open
-   * - The other proportional hazards, accelerated failure time and proportional
-       odds models, ``RoystonParmar``
-     - *None* where there is such a direction
-     - Open (``RoystonParmar``, with or without covariates: proven where the
-       fitted spline rises everywhere)
-   * - Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``
-     - Not known in advance
-     - Proven for most data: any censoring, with or without left truncation,
-       and for ``ExponentialAH`` any truncation
-   * - The other parametric additive hazards models
-     - *None* where no unit outlives the last failure and some coefficients give
-       a hazard above 0 at every other one: the baseline can gather at that
-       failure
-     - Known, and said (``"local maximum"``). Else open
-   * - ``Distributional`` regressions
-     - *None* where the spread can shrink to 0 at one end of a covariate
-     - Proven with covariates on the life only. Else open
-   * - Cure models (``WeibullMixtureCure``, ``WeibullPromotionTimeCure``, ...)
-     - *None* where the covariates explain every failure age, or no unit was
-       still running
-     - Proven with covariates on ``theta`` (promotion time), or that only name
-       groups (mixture). Else open
-   * - ``BinomialRegression``, ``DiscreteTimeRegression``
-     - No combination of the coefficients separates the outcomes. *Exact.*
-     - Tested, proven
-   * - ``CoxPH``, any ties, strata, late entry and weights;
-       ``CompetingRisksProportionalHazards``, ``FineGray``,
-       ``MultiStateProportionalHazards``, ``AndersenGill`` and the other
-       stacked models
-     - An event, and no combination of the covariates for which, at every event
-       time, those that fail have the largest value of all at risk, and some
-       other unit once a smaller one. *Exact.*
-     - Tested, proven
-   * - ``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``
-     - As for ``CoxPH``, but not worked out in advance
-     - Proven
-   * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood,
-       ``ProportionalOdds``
-     - Not known
-     - Open
-   * - Frailty models, ``CoxMixedEffects``
-     - Not known
-     - Open
-   * - ``ExcessHazard``, equivalent time scales, service ageing
-     - Not known; some data have *none*
-     - Open
+.. include:: solution_tables/covariates.inc
 
 Recurrent events
 ^^^^^^^^^^^^^^^^
 
-.. list-table:: By maximum likelihood
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 34 40 26
-
-   * - Model
-     - What the data need
-     - In the package
-   * - ``HPP``, ``ProportionalIntensityHPP``
-     - An event; with covariates, none that separate the events. *Exact.*
-     - Tested, proven: all but right truncated data
-   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and
-       ``ProportionalIntensityNHPP`` with one of them, on events at known times
-     - Not all events at the latest age that any system was watched to (for
-       ``CoxLewis``, nor all at the earliest). With no system watched from 0,
-       the events of the first two must not come too early. With covariates,
-       none that separate the events. *Exact.*
-     - Tested, proven. Counts over intervals: open
-   * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, on failures at
-       known times
-     - The failures come early enough. For one system watched to :math:`T`:
-       their mean time is below :math:`T / 2` (``GoelOkumoto``) or
-       :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below
-       :math:`T^2 / 2` (``RayleighDefects``). *Exact.*
-     - Tested. Counts over intervals: open
-   * - ``JelinskiMoranda``
-     - The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`.
-       *Exact.*
-     - Tested, proven
-   * - ``SplineNHPP`` without covariates, every system watched from 0
-     - Not known in advance
-     - Proven
-   * - ``InflectionS``, ``MusaOkumoto``, ``EffortClock``,
-       ``LittlewoodVerrall``, ``ChangePoint``
-     - Not known
-     - Open
-   * - ``GhoshLin``
-     - Not known in advance
-     - Proven, with its weights held as estimated
-   * - Renewal and imperfect repair
-     - Not known. With covariates, *none* where they separate the items or
-       explain every time between failures
-     - Open (``ProportionalIntensityG1Renewal``: proven where the regression of
-       the times between failures is)
-   * - Panel counts
-     - Not known
-     - Open
+.. include:: solution_tables/recurrent.inc
 
 Other models
 ^^^^^^^^^^^^
 
-.. list-table::
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 34 40 26
-
-   * - Model
-     - What the data need
-     - In the package
-   * - Parametric competing risks and multi-state models, fitted a cause or a
-       transition at a time
-     - What each fit needs by itself, with the units that left another way as
-       still running
-     - As each fit
-   * - The same, fitted together (interval or left censored rows); panel
-       multi-state models
-     - Not known
-     - Open
-   * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
-     - No combination of the coefficients separates the outcomes. *Exact.*
-     - Tested, proven
-   * - Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given
-       the margins
-     - *None* where both series are at the same fitted probability in every
-       row, or every row is likeliest at perfect dependence
-     - Proven for most data
-   * - Other copulas, vines, ``CopulaRegression``
-     - Not known
-     - Open (the Gaussian copula of more series: proven on complete rows)
-   * - ``WienerProcess`` without stresses
-     - Not known in advance
-     - Proven
-   * - ``GammaProcess``, ``DestructiveDegradation``, joint models
-     - Not known; some data have *none*
-     - Open
-   * - ``Turnbull``
-     - Not known
-     - Open (``BivariateTurnbull``: proven where the search ends close enough to
-       the maximum)
-   * - ``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula
-     - Nothing: they are not found by a search
-     - --
-   * - ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``BuckleyJames``,
-       ``RankAFT``, ``QuantileRegression``
-     - Not known
-     - Open
+.. include:: solution_tables/others.inc
 
 Where a count still stands in for a condition
 ---------------------------------------------
@@ -735,93 +400,37 @@ have none. It is still used for:
 - truncated data, for every family but the seven from Weibull to GumbelLEV,
   the DiscreteWeibull, Gamma, Beta, BirnbaumSaunders and InverseGaussian, and,
   on most data, the Gompertz;
-- the options, wherever the table of options does not say tested: most families
-  with an offset or with a parameter fixed; a limited share without an exact
-  failure for the Gamma, Beta and Gompertz; zeros where a unit found failed can
+- the options, wherever the table of options does not say that the condition is
+  checked: most families with an offset or with a parameter fixed; a limited
+  share without an exact failure for the Gamma, Beta and Gompertz; zeros where a unit found failed can
   have been one, for all but the seven families; and two options at once other
   than a limited share with zeros.
 
 Each condition found takes one of these off the list.
 
-Proven, and being checked
--------------------------
+Written, and being checked
+--------------------------
 
 For the models below an argument has been written, and is being checked by
 someone who did not write it. None of it is in the package yet, and what does
 not pass the check will not be.
 
-.. list-table::
-   :header-rows: 1
-   :class: wrap-cells
-   :widths: 38 62
-
-   * - Model
-     - What the argument covers
-   * - Gamma, Beta, Gompertz, ``GammaAFT``
-     - The answer, with any censoring
-   * - GeneralizedGamma, ExpoWeibull
-     - The condition, and the answer, with any censoring
-   * - GeneralizedF
-     - That there is an answer, on some data
-   * - Beta4
-     - That there is *none* with any failure at a known age: the likelihood has
-       no upper limit
-   * - ``Discretize``, NegativeBinomial, BetaGeometric, Hypoexponential of two
-       stages, ``PromotionTime``
-     - The condition, and the answer, with any censoring
-   * - The families of a position and a spread, with truncation
-     - The answer, and more of the data that have none
-   * - Exponential, Rayleigh, Gompertz and InverseGaussian with an ``offset``; a
-       known hazard ratio
-     - The answer
-   * - Weibull, LogNormal and LogLogistic with an ``offset``
-     - Every peak, and data that have none
-   * - Mixtures of Exponentials, Rayleighs, Geometrics or Poissons
-     - The answer, where no mixture of more parts is better
-   * - Proportional hazards, accelerated failure time and proportional odds
-       models with other baselines
-     - The answer
-   * - Additive hazards, ``Distributional``, ``AcceleratedLife`` with a life that
-       is a line in the stress, ``ExcessHazard``
-     - The answer, and some data that have none
-   * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood,
-       ``ProportionalOdds``
-     - The answer
-   * - Frailty models, of single and of recurrent events
-     - The answer, and whether there is one
-   * - ``Turnbull``, competing risks of interval censored data, panel counts
-     - The answer
-   * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``,
-       ``MusaOkumoto``, ``InflectionS``, ``LittlewoodVerrall``,
-       ``ChangePoint``; ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` on counts
-     - The answer, or that there is none
-   * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA`` and ``ARI``
-       with a Weibull, Exponential or Rayleigh life (``ARI``: any of its rates)
-     - The condition, and the answer, for most data
-   * - Equivalent time scales, service ageing
-     - The answer
-   * - Competing risks and panel multi-state models with constant rates; two
-       causes with intervals
-     - The condition, and the answer
-   * - Copulas of three and more series, ``CopulaRegression``
-     - The answer, and data that have none
-   * - Gamma and Wiener processes, destructive degradation, joint models
-     - Whether there is an answer, and for the processes the answer
-   * - ``MPS``, ``MSE``, ``MPP``, ``MOM``; ``RankAFT``, ``AdditiveHazards``,
-       ``AalenAdditive``, ``CoxAalen``, ``QuantileRegression``
-     - When there is a best answer, and for most the answer
+.. include:: solution_tables/checking.inc
 
 What is asked of a proof
 ------------------------
 
-A model moves from "Open" only when all of this is there:
+A claim is called proven only when all of this is there:
 
-1. the condition or the ceiling as a written argument, with every way to the
-   edge of the parameters' range named, and what it does not cover said;
+1. the condition or the ceiling as a theorem, with its proof written out, every
+   way to the edge of the parameters' range named, and what it does not cover
+   said;
 2. an allowance for rounding wherever two numbers are compared;
-3. a test on random samples against a separate search, with data on both sides
-   of the condition: just enough, and just short;
-4. a check by someone who did not write it.
+3. a reading of the mathematics, step by step, by someone who did not write it,
+   and then of the code: does it do what the theorem says?
 
-Data are refused only on a proof that they have no solution. Where a proof does
-not settle a sample, the fit runs, and says ``"not proven"``.
+Random samples prove nothing. They are used to look for mistakes, in a proof and
+in the code.
+
+Data are refused only on a proof or an argument that they have no solution. Where
+neither settles a sample, the fit runs, and says ``"not proven"``.

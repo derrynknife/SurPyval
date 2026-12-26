@@ -62,7 +62,7 @@ KEYS = {
     *("proven", "on", "peak", "peak_on", "where"),
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
-    *("on_request", "peaks", "climb", "climb_on", "proofs"),
+    *("on_request", "peaks", "peaks_on", "climb", "climb_on", "proofs"),
     *("counted", "counted_fits"),
 }
 
@@ -207,7 +207,12 @@ def test_a_claim_names_a_theorem_that_is_written_out():
         for row in ROWS
         for places in row.get("proofs", {}).values()
         for place in places
-    ] + [place for line in LINES for place in line.get("proof", [])]
+    ] + [
+        place
+        for line in LINES
+        for places in line.get("proofs", {}).values()
+        for place in places
+    ]
     wrong = [why for place in named if (why := _written_out(place, docs))]
     assert not wrong, wrong
 
@@ -475,10 +480,12 @@ def test_a_table_says_proven_only_with_its_theorem(tmp_path, monkeypatch):
     script = _script()
     line = next(e for e in LINES if e.get("families") == ["Gompertz"])
     for proof, first in (
-        ("", "Tested, argued"),
+        ("", "Condition checked; fit argued"),
         (
-            'proof = ["area/one: Theorem 2"]',
-            "Tested, proven, by :doc:`Theorem 2 </area/one>`",
+            'proofs.existence = ["area/one: Theorem 1"]\n'
+            'proofs.fit = ["area/one: Theorem 2"]',
+            "Condition checked (:doc:`Theorem 1 </area/one>`); "
+            "fit proven (:doc:`Theorem 2 </area/one>`)",
         ),
     ):
         record = tmp_path / "record.toml"
@@ -492,7 +499,7 @@ def test_a_table_says_proven_only_with_its_theorem(tmp_path, monkeypatch):
         monkeypatch.setattr(script, "RECORD_PATH", record)
         cells = script.solution_table("without").splitlines()[-4:]
         assert cells[0].endswith(f"- {first}")
-        assert cells[2].endswith("- Tested")
+        assert "fit" not in cells[2]
 
 
 @pytest.mark.skipif(
