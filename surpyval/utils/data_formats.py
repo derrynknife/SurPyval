@@ -732,7 +732,7 @@ def refuse_wrong_container(x: Any, recurrent: bool = False) -> None:
         raise TypeError(
             "x is a DataFrame: name its columns, fit_from_df(df, x_col=..., "
             "c_col=...), or build the data with "
-            "SurpyvalData.from_dataframe(df, time=..., event=..., ...) and "
+            "SurpyvalData.from_dataframe(df, x_col=..., c_col=..., ...) and "
             "fit that."
         )
     if isinstance(x, dict):

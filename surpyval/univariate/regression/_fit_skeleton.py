@@ -1691,7 +1691,7 @@ NO_MAXIMUM_BASELINE_WHAT = (
 NO_MAXIMUM_BASELINE_ADVICE = (
     "a baseline distribution that contains the limit may describe the "
     "data: compare the fits with other baselines (a WeibullPO whose alpha "
-    "runs off tends to LogLogisticPO, say)"
+    "runs off tends to PO(LogLogistic), say)"
 )
 
 

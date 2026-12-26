@@ -218,8 +218,6 @@ def test_wald_bounds_with_no_frailty_found_are_those_without_it():
 def test_what_it_does_not_have_is_refused(model):
     with pytest.raises(ValueError, match="quantile_cb"):
         model.mean_cb([1.0])
-    with pytest.raises(TypeError, match="group"):
-        model.cb(5.0, [1.0], group=0)
     restored = type(model).from_dict(model.to_dict())
     np.testing.assert_allclose(
         restored.cb(9.0, [1.0]), model.cb(9.0, [1.0]), rtol=1e-9
@@ -234,6 +232,31 @@ def test_what_it_does_not_have_is_refused(model):
             ask(0.5, [1.0])
     with pytest.raises(ValueError, match="'Z' is required"):
         model.cb(9.0)
+
+
+@pytest.mark.parametrize(
+    "fitter", [sp.WeibullFrailty, sp.CoxFrailty, sp.CoxMixedEffects]
+)
+def test_a_group_has_no_bound_and_the_call_says_why(fitter):
+    # Python's TypeError: the curves take a group, and their bounds do not
+    x, Z, c, g = _data()
+    model = fitter.fit(x, Z=Z, c=c, groups=g)
+    calls = {"cb": ("sf", [8.0]), "quantile_cb": ("qf", [0.2])}
+    if fitter is sp.WeibullFrailty:
+        calls["cs_cb"] = ("cs", 2.0, 8.0)
+    for name, (curve, *at) in calls.items():
+        with pytest.raises(ValueError, match="takes no group.*narrow") as no:
+            getattr(model, name)(*at, [1.0], group=3)
+        assert f" {curve}(" in str(no.value)
+        assert np.all(np.isfinite(getattr(model, curve)(*at, [1.0], group=3)))
+    # What it says to use instead
+    other = "marginal=False" if fitter is sp.CoxMixedEffects else "frailty=u"
+    assert other in str(no.value)
+    if fitter is sp.WeibullFrailty:
+        given = model.cb([8.0], [1.0], frailty=1.2)
+        assert given.shape == (1, 2)
+        none = model.cb([8.0], [1.0], group=None)
+        np.testing.assert_array_equal(none, model.cb([8.0], [1.0]))
 
 
 def test_an_aliased_coefficient_does_not_spoil_the_bounds(model):

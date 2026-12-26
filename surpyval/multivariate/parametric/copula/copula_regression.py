@@ -8,6 +8,7 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval.multivariate.parametric.data import series_columns
 from surpyval.utils.covariates import (
     coefficient_names,
     finite_covariate_mask,
@@ -146,7 +147,7 @@ class CopulaRegression:
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         Z: Any = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
@@ -315,14 +316,7 @@ class CopulaRegression:
         'margin 1: load'
         """
         df = require_frame(df)
-        arrays: dict[str, Any] = {
-            "x": frame_columns(df, x_cols, "x_cols", time=True).astype(float)
-        }
-        for key, cols in (("c", c_cols), ("xl", xl_cols), ("xr", xr_cols)):
-            if cols is not None:
-                arrays[key] = frame_columns(
-                    df, cols, f"{key}_cols", time=key != "c"
-                )
+        arrays, shape = series_columns(df, x_cols, c_cols, xl_cols, xr_cols)
         if n_col is not None:
             arrays["n"] = frame_column(df, n_col, "n_col")
         if tl_cols is not None or tr_cols is not None:
@@ -332,7 +326,7 @@ class CopulaRegression:
                 (tr_cols, "tr_cols", onp.inf),
             ):
                 ends.append(
-                    onp.full(arrays["x"].shape, none)
+                    onp.full(shape, none)
                     if cols is None
                     else frame_columns(df, cols, arg, time=True).astype(float)
                 )

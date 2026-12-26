@@ -30,6 +30,7 @@ from typing import Any, TypeVar
 
 from surpyval.utils.removed_names import RemovedName, removed_message
 from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
+from surpyval.utils.ways_out import kind_of, refuse_penalty
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -183,12 +184,11 @@ def penalty_from_df(fit_from_df: F) -> F:
         where = f"{_owner_name(args[0])}.{fit_from_df.__name__}"
         fit = getattr(args[0], fit_name)
         if "penalizer" not in inspect.signature(fit).parameters:
-            raise ValueError(
-                f"{where}: {', '.join(given)} cannot be given: this model "
-                "is fitted without a penalty. Leave "
-                + ("it" if len(given) == 1 else "them")
-                + " out, or fit a model that takes one (CoxPH, or a "
-                "parametric PH, AFT or PO model)."
+            kind = getattr(args[0], "_data_kind", None)
+            raise refuse_penalty(
+                where,
+                list(given),
+                kind or kind_of(inspect.signature(fit).parameters),
             )
         if grouped:
             _check_groups_taken(where, getattr(fit, "_groups", False), True)
