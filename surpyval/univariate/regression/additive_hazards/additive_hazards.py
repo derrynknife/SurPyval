@@ -293,6 +293,8 @@ class AdditiveHazardsModel(
     array([0.9269, 0.7725])
     """
 
+    _optimises = "estimating equations"
+
     # Populated by ``fit`` / ``fit_from_df``.
     feature_names: list[str] | None = None
     #: Covariates of the wrong width are refused by name (#657).
