@@ -33,6 +33,7 @@ from surpyval.univariate.parametric.fitters.no_ceiling import (
 )
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.linalg import (
     bound_signs,
     safe_inv,
@@ -286,6 +287,7 @@ class MixtureModel(
                 "'m', the number of sub-distributions in the mixture, must "
                 f"be a whole number of at least 1; got {m!r}"
             )
+        require_distribution(dist, "MixtureModel", "MixtureModel({}, m)")
         self.m: int = m
         self.dist: Any = dist
         # These are None until ``fit`` runs and arrays afterwards, so the

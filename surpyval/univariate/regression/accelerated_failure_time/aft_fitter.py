@@ -12,6 +12,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalty_argument
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
@@ -237,8 +238,9 @@ class AFTFitter(
             (pseudo) likelihood and ``covariance()``, behind every Wald
             bound, is the robust (sandwich) covariance, as R's
             ``survreg(..., weights = w, robust = TRUE)``; the
-            likelihood-ratio and bootstrap bounds and the information
-            criteria refuse (see :doc:`/Weighted Data`).
+            likelihood-ratio bounds and the information criteria refuse,
+            and the bootstrap bounds resample the units with their
+            weights (see :doc:`/Weighted Data`).
 
         Returns
         -------
@@ -301,4 +303,5 @@ def AFT(distribution: Any) -> AFTFitter:
     >>> model.params.round(3)
     array([9.629, 1.751, 0.473])
     """
+    require_distribution(distribution, "AFT", "AFT({})")
     return AFTFitter(distribution)

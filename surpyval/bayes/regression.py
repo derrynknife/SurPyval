@@ -104,9 +104,9 @@ _NOT_HERE = {
     "for identical units)",
     "penalizer": "a penalty (a prior on the coefficients is the Bayesian "
     "penalty: priors={'coef_0': surpyval.Normal.from_params([0, s])}; "
-    "fit_penalised gives the penalised maximum-likelihood fit)",
-    "l1_ratio": "a penalty (use fit_penalised, or a prior on the "
-    "coefficients)",
+    "fit(..., penalizer=) gives the penalised maximum-likelihood fit)",
+    "l1_ratio": "a penalty (use fit(..., penalizer=, l1_ratio=), or a prior "
+    "on the coefficients)",
     "init": "a starting point (the search for the posterior's peak "
     "starts from the maximum-likelihood fit)",
     "center": "centring (the normal's covariance holds the correlations "
@@ -380,7 +380,7 @@ def _known_means(data: Any, bound: Any) -> npt.NDArray:
     return out
 
 
-def _design_collinearity(data: Any) -> float:
+def design_collinearity(data: Any) -> float:
     """The smallest eigenvalue of the correlation-normalised Gram matrix
     of the design ``[1, Z]`` (rows weighted by their counts): 1 for a
     centred, uncorrelated design, about ``1 / (2 m^2)`` for a covariate
@@ -400,7 +400,7 @@ def _design_collinearity(data: Any) -> float:
     return float(np.linalg.eigvalsh(0.5 * (R + R.T)).min())
 
 
-def _centring_map(kind: str, dist_name: str) -> Any | None:
+def centring_map(kind: str, dist_name: str) -> Any | None:
     """The baseline of a model at the covariates' means, as a function
     ``(theta, s) -> theta_c`` of the baseline's parameters (columns of
     ``theta``) and ``s = beta' zbar`` per row, with its inverse and the
@@ -681,7 +681,7 @@ def _mle(fitter: Any, how: Any) -> Any:
     return model
 
 
-def _named_by(priors: Any) -> set[str]:
+def named_by(priors: Any) -> set[str]:
     """The parameters ``priors`` (as ``fit_bayes`` takes them: a dict, a
     joint prior, a list of these) gives a prior."""
     if priors is None:
@@ -689,10 +689,10 @@ def _named_by(priors: Any) -> set[str]:
     if isinstance(priors, dict):
         return {str(k) for k in priors}
     if isinstance(priors, (list, tuple)):
-        return set().union(*(_named_by(p) for p in priors))
+        return set().union(*(named_by(p) for p in priors))
     found = {str(k) for k in getattr(priors, "names", None) or ()}
     for part in ("single", "joint"):
-        found |= _named_by(getattr(priors, part, None))
+        found |= named_by(getattr(priors, part, None))
     return found
 
 
@@ -719,7 +719,7 @@ def _warn_no_failures_at_zero(mle: Any, priors: Any, fixed: Any) -> None:
         (k for k in mle.phi_param_map if k.startswith("f0_")),
         key=mle.phi_param_map.__getitem__,
     )
-    given = _named_by(priors) | {str(k) for k in (fixed or {})}
+    given = named_by(priors) | {str(k) for k in (fixed or {})}
     if coefs and set(coefs) <= given:
         return
     data = mle.data
@@ -958,12 +958,12 @@ def _at_the_means(
         kept = _mle(fitter, lambda: how(center=True))
     except (TypeError, ValueError):
         raise error from None
-    mapping = _centring_map(kept.kind, getattr(kept.dist, "name", ""))
+    mapping = centring_map(kept.kind, getattr(kept.dist, "name", ""))
     if mapping is None or _spline_knots(kept) is not None:
         raise error
     names = [list(kept.parameter_names)[j] for j in mapping[3]]
-    given = _named_by(priors) | {str(k) for k in (fixed or {})}
-    if given & set(names) or _holds_earlier_data(priors):
+    given = named_by(priors) | {str(k) for k in (fixed or {})}
+    if given & set(names) or holds_earlier_data(priors):
         raise error
     center = np.array(kept.center, dtype=float)
     plain = copy.copy(kept)
@@ -978,15 +978,15 @@ def _at_the_means(
     return model
 
 
-def _holds_earlier_data(priors: Any) -> bool:
+def holds_earlier_data(priors: Any) -> bool:
     """Whether the priors hold an earlier fit's data (which are read at
     covariates of 0)."""
     if isinstance(priors, (list, tuple)):
-        return any(_holds_earlier_data(p) for p in priors)
+        return any(holds_earlier_data(p) for p in priors)
     if bool(getattr(priors, "is_likelihood", False)):
         return True
     joint = getattr(priors, "joint", None)
-    return isinstance(joint, list) and _holds_earlier_data(joint)
+    return isinstance(joint, list) and holds_earlier_data(joint)
 
 
 def _check_covered(mle: Any) -> None:
@@ -1025,7 +1025,7 @@ def centring_reparam(
     """The engines' working coordinates for a model with coefficients of
     ``exp(beta'Z)``: the baseline at the covariates' means ``zbar`` in
     place of the baseline at covariates of 0, by ``mapping``
-    (:func:`_centring_map`). ``all_names`` are every parameter's names,
+    (:func:`centring_map`). ``all_names`` are every parameter's names,
     the first ``k`` the baseline's, and ``names`` the coefficients', a
     column of ``Z`` each (``sds`` the columns' spreads). ``None`` where
     the covariates are centred already or a baseline parameter the map
@@ -1239,7 +1239,7 @@ class RegressionTarget(Target):
     def reparam(self, bound: Any) -> Any | None:
         """The engines work with the baseline at the covariates' means
         (count-weighted), where a family has it in closed form
-        (:func:`_centring_map`): a covariate far from 0 makes the
+        (:func:`centring_map`): a covariate far from 0 makes the
         baseline and its coefficient nearly collinear, and the
         posterior a curved ridge in the parameters' own coordinates
         (at a covariate mean of 50 a Weibull PH's Laplace survival at
@@ -1263,7 +1263,7 @@ class RegressionTarget(Target):
         names = _coefficient_names(self.mle, self.data)
         if not names:
             return None
-        mapping = _centring_map(self.kind, getattr(self.dist, "name", ""))
+        mapping = centring_map(self.kind, getattr(self.dist, "name", ""))
         if mapping is None:
             return None
         return centring_reparam(
@@ -1278,7 +1278,7 @@ class RegressionTarget(Target):
         )
 
     def collinearity(self, bound: Any) -> float | None:
-        """The design's collinearity (:func:`_design_collinearity`) for a
+        """The design's collinearity (:func:`design_collinearity`) for a
         model with coefficients of
         ``exp(beta'Z)`` whose family has no centring (proportional
         hazards with a LogNormal, Gamma, Normal or Logistic baseline, for
@@ -1290,21 +1290,21 @@ class RegressionTarget(Target):
         not covered by this check."""
         if not _coefficient_names(self.mle, self.data):
             return None
-        if _centring_map(self.kind, getattr(self.dist, "name", "")):
+        if centring_map(self.kind, getattr(self.dist, "name", "")):
             return None
-        return _design_collinearity(self.data)
+        return design_collinearity(self.data)
 
     def prediction_centring(self) -> tuple | None:
         """``(zbar, to_c)``: the covariates' means in the data and the map
         of full parameter rows to the same rows with the baseline at those
-        means (:func:`_centring_map`), or ``None`` where the family has no
+        means (:func:`centring_map`), or ``None`` where the family has no
         such map. A prediction at ``Z`` is then the model's at ``Z -
         zbar`` with those parameters, exactly (any centre would do):
         with a covariate near 1000, ``e^{beta'Z}`` itself overflows (it
         was formed for every draw, and sent their survival to 0), where
         ``e^{beta'(Z - zbar)}`` is near 1."""
         names = _coefficient_names(self.mle, self.data)
-        mapping = _centring_map(self.kind, getattr(self.dist, "name", ""))
+        mapping = centring_map(self.kind, getattr(self.dist, "name", ""))
         if not names or mapping is None:
             return None
         to_c = mapping[0]

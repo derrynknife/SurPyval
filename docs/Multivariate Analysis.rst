@@ -21,8 +21,9 @@ entirely in the dependence between them.
 The difficulty is that a joint distribution mixes two very different things:
 what each series looks like *on its own*, and how the series *move together*.
 The **copula** is the device that separates them. SurPyval's
-``surpyval.multivariate`` module implements bivariate copula models whose
-margins are ordinary SurPyval distributions; worked examples are on the
+``surpyval.multivariate`` module implements copula models whose
+margins are ordinary SurPyval distributions. This page is written for two
+series; most of the families take more. Worked examples are on the
 :doc:`Multivariate Modelling with SurPyval` page and the API on
 :doc:`surpyval.multivariate`.
 
@@ -551,8 +552,8 @@ How SurPyval fits
 ~~~~~~~~~~~~~~~~~
 
 Every family has the same ``fit(x, c=None, n=None, t=None, margins=None,
-how="IFM", xl=None, xr=None, init=None)``; ``margins`` (one per series) is
-required and exactly two series are supported. With ``how="IFM"`` [JoeXu1996mv]_:
+how="IFM", xl=None, xr=None, init=None, rotation=0)``; ``margins`` (one per
+series) is required. With ``how="IFM"`` [JoeXu1996mv]_:
 
 1. each margin is fitted by the usual univariate maximum likelihood to its own
    series, honouring that series' censoring codes (interval-censored entries

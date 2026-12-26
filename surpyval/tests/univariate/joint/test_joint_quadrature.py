@@ -10,6 +10,8 @@ here.
 
 import json
 import warnings
+from dataclasses import replace
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -17,9 +19,14 @@ from autograd import grad
 from autograd.scipy.special import logsumexp
 
 import surpyval as sp
-from surpyval.tests.univariate.joint._few_items import few_items
+from surpyval.tests.univariate.joint._few_items import few_items, one_law_items
+from surpyval.tests.univariate.joint.test_joint_steep import by_hand
 from surpyval.univariate.joint import _likelihood as lk
-from surpyval.univariate.joint.joint_ph import likelihood_parts
+from surpyval.univariate.joint.joint_ph import (
+    _evaluator,
+    _say_no_predictions,
+    likelihood_parts,
+)
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 mp = pytest.importorskip("mpmath")
@@ -34,6 +41,27 @@ def _exact(shape, q):
     with mp.workdps(40):
         value = mp.hyp1f1(mp.mpf(shape), mp.mpf(shape) + 1, mp.mpf(q))
         return float(mp.log(value))
+
+
+def likelihood_by_hand(model, data, theta=None):
+    """The log-likelihood of a fit of items failed or running, by a likelihood
+    that knows nothing of the package's: at its parameters, or at the internal
+    ones ``theta``."""
+    lik, _, u = likelihood_parts(model, **data)
+    records = [
+        (
+            np.array(list(m)),
+            np.array(list(m.values())),
+            np.asarray(z) - model._zbar,
+            life,
+            life if c == 0 else np.inf,
+        )
+        for m, z, life, c in zip(
+            data["markers"], data["Z"], data["x"], data["c"], strict=True
+        )
+    ]
+    theta = lik.layout.unpack(u) if theta is None else theta
+    return by_hand(records, theta, lik.layout.survival, lik.centre).sum()
 
 
 def _by_the_rule(shape, q, finer):
@@ -235,18 +263,18 @@ def test_a_fit_that_runs_off_has_a_likelihood_that_is_true(k, was):
     assert 5 < own < 40 and abs(own - was) > 1000
 
 
-def test_a_scale_that_is_no_number_is_said():
-    # At a shape of 0.009 the log of alpha passes 709 where the covariates
-    # are 0: the likelihood is right, and the predictions are nonsense, which
-    # nothing said
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        model = sp.WeibullJointPH.fit(**few_items(292))
-    said = [str(w.message) for w in caught]
-    alpha = model.params[model.parameter_names.index("alpha")]
-    assert alpha == np.inf
-    assert sum("alpha is past the largest number" in m for m in said) == 1
-    assert model.maximum == "unverified" and np.isfinite(model.neg_ll())
+@pytest.mark.parametrize("alpha", [0.0, np.inf])
+def test_a_scale_that_is_no_number_is_said(alpha):
+    # (a fit of several causes of failure can still end at one)
+    names = ["wear: alpha", "wear: beta", "marker_effect"]
+    with pytest.warns(UserWarning, match="Do not use its predictions") as said:
+        _say_no_predictions(names, np.array([alpha, 1e-6, 0.0]))
+    assert f"The joint fit's wear: alpha is {alpha:g}, past" in str(
+        said[0].message
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _say_no_predictions(names, np.array([1e-300, 1e-6, 0.0]))
 
 
 def test_a_likelihood_that_is_not_known_is_not_verified(monkeypatch):
@@ -254,6 +282,7 @@ def test_a_likelihood_that_is_not_known_is_not_verified(monkeypatch):
     # cumulative hazard: too much for a fit to be called verified
     data = few_items(6)
     assert sp.WeibullJointPH.fit(**data).maximum in PASSED_CHECKS
+    monkeypatch.setattr(lk, "SHAPES", ((np.inf, 0),))
     monkeypatch.setattr(lk, "FINER", (0,))
     monkeypatch.setattr(lk, "AGE_LOST", 1.0)
     with pytest.warns(UserWarning, match="known no better than to 0.0"):
@@ -280,7 +309,7 @@ def test_a_point_outside_every_region_is_not_split():
     lik, arrays, u = likelihood_parts(model, **data)
     theta = dict(lik.layout.unpack(u))
     theta["zeta"] = theta["zeta"] + 80.0
-    theta["alpha"] = 0.1 * theta["alpha"]
+    theta["log_alpha"] = theta["log_alpha"] + np.log(0.1)
     none = (None, None)
     at, _, placed = lk.settled_nodes(theta, lik, arrays, none)
     value = float(lk.neg_ll_at(theta, lik, arrays, placed))
@@ -318,3 +347,129 @@ def test_a_prediction_at_a_large_shape():
     # (and from a dict, which holds no more than the parameters)
     again = type(model).from_dict(json.loads(json.dumps(model.to_dict())))
     assert again.sf(alpha, Z=np.zeros(p)) == model.sf(alpha, Z=np.zeros(p))
+
+
+@pytest.mark.parametrize("shape", [30, 2000, 7000, 20000, 100000])
+def test_a_hazard_that_every_point_misses_is_not_agreed_on(shape):
+    # All of the hazard of a shape of 20,000 is in the last 20,000th of an
+    # item's life, between the last of 15 points, or of 30, and its end. Both
+    # splits gave a cumulative hazard of nothing, and agreed, where it is 1
+    data = few_items(0)
+    model = sp.WeibullJointPH.fit(**data)
+    lik, arrays, u = likelihood_parts(model, **data)
+    n = len(arrays.T)
+    # every item running at the age that is alpha, and a marker of no effect
+    arrays = replace(
+        arrays, T=np.full(n, 4.0), d=np.zeros(n), U=np.full(n, np.inf)
+    )
+    theta = dict(
+        lik.layout.unpack(u),
+        beta=float(shape),
+        log_alpha=np.log(4.0),
+        gamma=np.zeros(lik.layout.p),
+        zeta=np.zeros(1),
+    )
+    at, _, placed = lk.settled_nodes(theta, lik, arrays, (None, None))
+    b, logw = placed[0]
+    params = lk._path_params(theta, lik.layout, arrays.Z, b)
+    terms = lk.log_readings(theta, lik.path, params, arrays) + logw
+    terms = terms + lk.log_prior(theta, lik.layout, arrays.Z, b)
+    true = float(np.sum(logsumexp(terms, axis=1))) - n
+    # as near as it says it is
+    assert -placed.value == pytest.approx(true, abs=2 * placed.error + 1e-9)
+    assert placed.error < (0.02 if shape > 50000 else 1e-7)
+
+
+@pytest.mark.parametrize(
+    "shape, effect", [(742.9, -8191.6), (742.9, -37095.0), (1500.0, -29980.0)]
+)
+def test_a_peak_that_every_point_misses_is_not_agreed_on(
+    shape, effect, monkeypatch
+):
+    # The hazard s^(shape - 1) exp(effect s) over (0, 1], a peak inside the
+    # life a hundredth of it wide, scaled to a cumulative hazard of 5. By 15
+    # and by 30 points it was nothing
+    data = few_items(0)
+    model = sp.WeibullJointPH.fit(**data)
+    lik, arrays, u = likelihood_parts(model, **data)
+    n = len(arrays.T)
+    arrays = replace(arrays, T=np.ones(n), d=np.zeros(n), U=np.full(n, np.inf))
+    # paths that are the age itself, or as good as
+    theta = dict(
+        lik.layout.unpack(u),
+        mu=np.array([0.0, 1.0]),
+        Delta=np.zeros((2, lik.layout.p)),
+        L=1e-12 * np.eye(2),
+        sigma=100.0,
+        beta=shape,
+        gamma=np.zeros(lik.layout.p),
+        zeta=np.array([effect]),
+    )
+    peak, width = -(shape - 1) / effect, np.sqrt(shape) / -effect
+    s = np.linspace(-12, 12, 4001) * width + peak
+    s = s[(s > 0) & (s <= 1)]
+    log_h = (shape - 1) * np.log(s) + effect * (s - lik.centre)
+    log_H = np.log(shape) + logsumexp(log_h) + np.log(s[1] - s[0])
+    theta["log_alpha"] = (log_H - np.log(5.0)) / shape
+
+    def seen():
+        at, _, placed = lk.settled_nodes(theta, lik, arrays, (None, None))
+        params = lk._path_params(theta, lik.layout, arrays.Z, placed[0][0])
+        H = lk.log_cumhaz(theta, at.path, params, arrays, arrays.T, lik.centre)
+        return np.exp(np.asarray(H)), placed
+
+    H, placed = seen()
+    np.testing.assert_allclose(H, 5.0, rtol=1e-5)
+    assert placed.error < 1e-3 and not placed.lost
+    # with neither the hazards compared nor the split the shape needs
+    monkeypatch.setattr(lk, "_missed", lambda coarse, fine: False)
+    monkeypatch.setattr(lk, "split_for", lambda theta: 0)
+    H, placed = seen()
+    assert np.all(H < 1.0) and placed.error <= lk.AGE_TOL
+
+
+@pytest.mark.parametrize("k, was", [(0, 110.79), (3, 259.88)])
+def test_failures_close_to_one_law_end_at_a_likelihood_that_is_true(k, was):
+    # Failures within a thousandth of one Weibull law: the fits ended at
+    # shapes of 3e4, at the log-likelihoods ``was`` where it was -1e8 and less
+    data = one_law_items(k, 1e-3)
+    model = sp.WeibullJointPH.fit(**data)
+    assert model.maximum in PASSED_CHECKS
+    given = dict(zip(model.parameter_names, model.params, strict=True))
+    assert 1500 < given["beta"] < 3000
+    true = likelihood_by_hand(model, data)
+    assert model.log_likelihood == pytest.approx(true, abs=1e-3)
+    assert true < was - 40
+
+
+@pytest.mark.parametrize("rise", [0, 1, 30, -30])
+@pytest.mark.parametrize("shape", [21_000, 60_000, 10**6, 10**8])
+def test_a_shape_past_every_age_has_its_mass_given(shape, rise):
+    # int_0^1 shape s^(shape - 1) e^(rise (s - 1)) ds: with 1 - s a beta
+    # variable, the sum of (-rise)^k / ((shape + 1) ... (shape + k))
+    term, true = Fraction(1), Fraction(0)
+    for k in range(1, 9):
+        true += term
+        term *= Fraction(-rise, shape + k)
+    got = [_by_the_rule(shape, rise, finer) - rise for finer in (3, 4, 5)]
+    errors = np.abs(np.array(got) - float(np.log1p(float(true - 1))))
+    # nothing with no rise; else as far as the ages next to the end are from
+    # it, and less by a finer split
+    assert np.all(errors < 1e-3 * 0.1 ** np.arange(3) * abs(rise) + 1e-9)
+    # (the points alone give nothing at a shape of 1e6)
+    rule = lk.age_rule(np.zeros(1), np.ones(1), (), 4)
+    alone = logsumexp(rule.logw[0] + (shape - 1) * np.log(rule.ages[0]))
+    assert (alone + np.log(shape) < -1.0) == (shape >= 10**6)
+
+
+def test_a_step_to_a_noise_past_any_double_is_no_error():
+    # A search near failures on one law steps to a noise of e^400, whose
+    # square was an OverflowError
+    data = few_items(0)
+    model = sp.WeibullJointPH.fit(**data)
+    lik, arrays, u = likelihood_parts(model, **data)
+    evaluated = _evaluator(lik, arrays, u)
+    layout, far = lik.layout, u.copy()
+    far[layout.P + layout.n_shifts + layout.n_spread] = 400.0
+    assert evaluated(far, (None, None))[0] == np.inf
+    assert np.isfinite(evaluated(u, (None, None))[0])

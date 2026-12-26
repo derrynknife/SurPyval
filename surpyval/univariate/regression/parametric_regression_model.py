@@ -373,6 +373,10 @@ class ParametricRegressionModel(
     #: (``_second_peak``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
+    #: Whether ``maximum`` is ``"local maximum"`` because the likelihood of
+    #: the data has no highest point (``no_maximum.state_of_checks``): some
+    #: ``Distributional`` fits.
+    _no_highest_point: bool = False
     #: The most the log-likelihood can be below its maximum, over every
     #: parameter value, where that is proven (at most 1e-6, or 1e-6 times
     #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
@@ -1383,7 +1387,18 @@ class ParametricRegressionModel(
                 else "MLE"
             ),
         )
-        if self.maximum == "local maximum" and not self._is_additive():
+        if self._no_highest_point:
+            out += (
+                "\nMaximum             : local. The likelihood has no "
+                "highest point for this data:"
+                "\n                      it rises without limit as the "
+                "spread falls to 0 at the"
+                "\n                      covariates of a few failures. These "
+                "are the usual"
+                "\n                      estimates, and nothing is wrong with "
+                "your data."
+            )
+        elif self.maximum == "local maximum" and not self._is_additive():
             out += (
                 "\nMaximum             : local. From another start the "
                 "likelihood is higher"
@@ -2789,6 +2804,7 @@ class ParametricRegressionModel(
         "weighted",
         "effective_n",
         "maximum_gap",
+        "_no_highest_point",
         "held_at",
         "_restored",
     )

@@ -144,6 +144,42 @@ def test_the_mean_is_integrated_out():
     np.testing.assert_allclose(found.cov[:, 0], [C[0, 0], C[0, 1], C[1, 1]])
 
 
+def test_many_units_read_at_times_of_their_own():
+    # more sets of times than are worked on at once, and more points
+    n = 2 * fp._AT_ONCE + 5
+    rng = np.random.default_rng(3)
+    x, i = rng.uniform(1, 10, 3 * n), np.repeat(np.arange(n), 3)
+    y = 1 + rng.normal(1, 0.2, n)[i] * x + rng.normal(0, 0.3, x.size)
+    target = PathTarget("linear", x, y, i, 10.0)
+    m, V = np.array([1.0, 0.7]), np.array([[0.8, 0.1], [0.1, 0.3]])
+    whole = fp.Fleet(target.units, m, np.linalg.inv(V))
+    assert whole.n_designs == n
+    points = fp._BLOCK + 2
+    s = fp.Spread(*(np.full(points, v) for v in (0.6, 0.2, 0.4, 0.5)))
+    s.sd_a[-1] = 0.9
+    found = whole.conditional(s)
+    X = np.column_stack([np.ones(x.size), x])
+    for at, sd_a in ((0, 0.6), (-2, 0.6), (-1, 0.9)):
+        theta = np.array([[0, 0, sd_a, 0.2, np.tanh(0.4), 0.5]])
+        W = np.where(i[:, None] == i, covariances(theta, x)[0], 0.0)
+        want = stats.multivariate_normal(X @ m, W + X @ V @ X.T).logpdf(y)
+        assert found.log_lik[at] == pytest.approx(want, rel=1e-10)
+        P = np.linalg.inv(V) + X.T @ np.linalg.solve(W, X)
+        h = np.linalg.inv(V) @ m + X.T @ np.linalg.solve(W, y)
+        np.testing.assert_allclose(found.mean[:, at], np.linalg.solve(P, h))
+    # a unit of weight 2 is the unit twice
+    twice = fp.Fleet([*target.units, *target.units[:40]], m, V)
+    heavy = [
+        u._replace(weight=2.0) if k < 40 else u
+        for k, u in enumerate(target.units)
+    ]
+    one = fp.Spread(*(v[-1:] for v in s))
+    for a, b in zip(
+        twice.conditional(one), fp.Fleet(heavy, m, V).conditional(one)
+    ):
+        np.testing.assert_allclose(a, b, rtol=1e-11)
+
+
 def test_a_large_spread_loses_no_digits():
     # as the spreads grow with the rest held, twice as large takes
     # 2 (J - 1) log 2 off: J = 3 units with lines of their own

@@ -9,6 +9,7 @@ from surpyval.univariate.parametric import (
     Normal,
     Weibull,
 )
+from surpyval.utils.distribution_argument import require_distribution
 
 from .cox_npmle import CoxNPMLEModel
 from .cox_ph import CoxPH
@@ -59,6 +60,7 @@ def PH(distribution: Any) -> ProportionalHazardsFitter:
     >>> float(model.df(np.arange(1, 200), Z=[1]).sum().round(6))
     1.0
     """
+    require_distribution(distribution, "PH", "PH({})")
     return ProportionalHazardsFitter.create(distribution)
 
 

@@ -454,18 +454,6 @@ _INSIDE = {
         ([12.7, 5.6, 6.7], [82, 44, 65], [54, 24, 37]),
         ([2.0, 0.0066, 2.5732, 0.0015], 0.000286),
     ),
-    # (this one was "not proven", at 0.893739)
-    "loglogistic, far": (
-        (sp.PromotionTimeCure, "LogLogistic", "beta", {"beta": 2.2}),
-        [
-            [531.1905, 900.1814],
-            [530.7905, 902.3514],
-            [530.4205, 902.1714],
-            [529.7505, 902.2514],
-        ],
-        ([8.2, 3.2, 9.9, 15.7], [100, 85, 135, 194], [50, 9, 63, 118]),
-        ([21.7942, 2.2, 2.7913, -0.2053, 0.1204], 0.259352),
-    ),
 }
 
 
@@ -487,6 +475,37 @@ def test_a_best_fit_short_of_the_shares_is_found(case):
     p = failed / n
     level = -np.sum(failed * np.log(p) + (n - failed) * np.log1p(-p))
     assert m.neg_ll() - level == pytest.approx(below, abs=2e-6)
+
+
+def test_a_peak_inside_that_a_limit_passes_is_not_called_the_best():
+    """A second solver found a peak 0.259352 below the shares, at a scale of
+    22. Its profile along the scale falls from there until about 100 and then
+    rises for good: 0.2413 below at a scale of 1e6, 0.2210 at 1e11 and 0.2131
+    at 1e14. So a search may end at the peak or run off past it, and nothing
+    is proven either way."""
+    U = [
+        [531.1905, 900.1814],
+        [530.7905, 902.3514],
+        [530.4205, 902.1714],
+        [529.7505, 902.2514],
+    ]
+    age, Z = [8.2, 3.2, 9.9, 15.7], np.array(U)
+    n, failed = np.array([100, 85, 135, 194]), np.array([50, 9, 63, 118])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = sp.PromotionTimeCure(sp.LogLogistic).fit(
+            np.r_[age, age],
+            np.r_[Z, Z],
+            c=np.repeat([-1, 1], 4),
+            n=np.r_[failed, n - failed],
+            fixed={"beta": 2.2},
+            covariates={"beta": [0, 1]},
+        )
+    assert m.maximum not in ("verified", "no finite maximum")
+    p = failed / n
+    level = -np.sum(failed * np.log(p) + (n - failed) * np.log1p(-p))
+    # (the search used to end 0.893739 below, and say "not proven")
+    assert m.neg_ll() - level < 0.259352 + 2e-6
 
 
 def test_what_is_proven_is_said_of_a_fit_asked_for_anyway():

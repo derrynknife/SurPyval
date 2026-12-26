@@ -705,8 +705,9 @@ def fit_shared_frailty(
         The baseline intensity (``CrowAMSAA``, ``Duane``, ``CoxLewis``).
     data : EventHistoryData
         The event history, with ``Z`` for a regression.
-    family : {'gamma', 'lognormal'}
-        The frailty distribution.
+    family : str
+        The frailty distribution: ``'gamma'``, ``'lognormal'``,
+        ``'inverse_gaussian'`` or ``'positive_stable'``.
     cluster : mapping or array_like, optional
         Each item's cluster, ``{item: cluster}`` or one label per row of
         the data; by default each item is its own cluster.
@@ -933,18 +934,22 @@ def _coefficients(model: Any) -> npt.NDArray:
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of
-    ``fit(..., frailty="gamma")`` (or ``"lognormal"``) of ``CrowAMSAA``,
-    ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP``.
+    ``fit(..., frailty="gamma")`` (or ``"lognormal"``,
+    ``"inverse_gaussian"``, ``"positive_stable"``) of ``CrowAMSAA`` and
+    the other NHPP models and of ``ProportionalIntensityNHPP``.
 
     Each cluster (a unit by default, or the units ``cluster=`` groups)
     has an unobserved frailty ``u`` that multiplies its intensity,
     ``u lambda_0(t) exp(beta' Z)``; ``theta`` is the variance of ``u``
-    (of ``log u`` for the log-normal frailty), 0 where the clusters
+    (of ``log u`` for the log-normal frailty; one less the index of a
+    positive stable one), 0 where the clusters
     differ no more than Poisson counts do.
 
     Predictions are either for the population of clusters
     (``frailty=None``: the frailty averaged over its distribution, whose
-    mean is 1 for the gamma and ``exp(theta / 2)`` for the log-normal) or
+    mean is 1 for the gamma and the inverse Gaussian, ``exp(theta / 2)``
+    for the log-normal and infinite for the positive stable, which
+    refuses it) or
     for a cluster of known frailty (``frailty=u``; :meth:`frailties`
     gives each fitted cluster's estimate). :meth:`cif` and :meth:`mcf`
     are the expected number of events by an age (the same function here,
@@ -967,7 +972,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         The parameters, named by ``parameter_names``: the baseline's,
         ``theta``, then the coefficients (``nan`` where aliased).
     family : str
-        ``"gamma"`` or ``"lognormal"``.
+        ``"gamma"``, ``"lognormal"``, ``"inverse_gaussian"`` or
+        ``"positive_stable"``.
     dist : CountingProcess
         The baseline intensity.
     cluster_ids : list

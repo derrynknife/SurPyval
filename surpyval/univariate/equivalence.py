@@ -1070,7 +1070,7 @@ class EquivalenceFitter:
             Late entry: each unit's reading on the main clock when
             observation began. The second clock's goes in
             ``SecondaryClock(..., tl=...)``. (The 0.28 form, a pair per
-            unit of shape ``(N, 2)``, is deprecated.)
+            unit of shape ``(N, 2)``, is refused since v0.30.)
         clocks : tuple of two str, optional
             Names of the two clocks, used when the model describes ``k``
             (default ``("x1", "x2")``, the second the
@@ -2982,7 +2982,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         every parameter (``k`` included), on the log of the mean for the
         Wald bound. A mean that is infinite at the estimates has no Wald
         bound: ``nan``, with a warning; the others give its lower bound
-        where the data allow a finite one.
+        where the data allow a finite one. ``Z`` is the covariates of a
+        model fitted with some: one row for every rate, or one each.
 
         Examples
         --------

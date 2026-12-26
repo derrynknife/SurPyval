@@ -297,23 +297,23 @@ SurPyval estimates the non-parametric CIF for each cause with the
 :class:`~surpyval.univariate.competing_risks.nonparametric.competing_risks.CompetingRisks`
 class, which uses this cause-specific-hazard construction directly. The
 incidence increments are always weighted by the Kaplan-Meier :math:`\hat{S}(x_j^-)`,
-whichever ``method`` (``"Nelson-Aalen"``, the default, or ``"Kaplan-Meier"``)
+whichever ``how`` (``"Nelson-Aalen"``, the default, or ``"Kaplan-Meier"``)
 is requested; the shared helper
 :func:`~surpyval.univariate.competing_risks.aalen_johansen.aalen_johansen_iif`
 implements the weighting once for the non-parametric CIF, the cause-specific
 Cox CIF and the per-group CIFs inside Gray's test. So ``cif`` and ``iif`` do not
-depend on ``method``.
+depend on ``how``.
 
 Alongside the CIFs, the fitted model also carries the cause-specific
 hazard quantities. ``hf`` returns the hazard increment
 :math:`d_{k,j}/r_j` at the most recent observed time (a jump size, not a
 rate; zero if no cause-:math:`k` failure occurred there). The survival
-functions follow ``method``:
+functions follow ``how``:
 
 .. list-table::
    :header-rows: 1
 
-   * - ``method``
+   * - ``how``
      - ``sf(t, event=k)``
      - ``Hf(t, event=k)``
    * - ``"Nelson-Aalen"`` (default)
@@ -572,7 +572,7 @@ event-free, per unit increase of covariate :math:`p`.
 ``CompetingRisksProportionalHazards`` with ``model="Cox"`` fits one ``CoxPH``
 model per cause (see :doc:`regression/cox_ph`) and keeps each cause's
 baseline cumulative hazard :math:`\hat{\Lambda}_{k,0}`. Its ``tie_method``
-argument is passed on as the Cox tie-handling ``method``, ``"efron"`` by
+argument is each Cox fit's own, ``"efron"`` by
 default as for ``CoxPH``, and the baseline follows it (Efron's tie correction
 after an Efron fit, Breslow's estimator otherwise; the two agree when no
 failure times are tied). The CIF at a covariate vector :math:`Z` is then

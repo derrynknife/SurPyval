@@ -243,8 +243,7 @@ function since it is non-parametric and we have made no assumptions about the
 count between observed events. The plot also draws pointwise 95% confidence
 bounds in red (``plot_bounds=False`` hides them, ``alpha_ci`` changes their
 level and ``ax`` draws on an existing axes), but with a single item there is
-no item-to-item variation to measure: the variance estimate is zero and the
-bounds lie on top of the MCF.
+no item-to-item variation to measure, so there are no bounds to draw.
 One system tells you about that system, not about the population.
 
 .. jupyter-execute::
@@ -903,7 +902,7 @@ rate at :math:`t`), ``mcf`` (the same as ``cif`` for these models) and
 Comparing the intensity models on a fleet
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-SurPyval has four intensity models: ``HPP`` (constant rate), ``CrowAMSAA`` and
+Four intensity models serve most fleets: ``HPP`` (constant rate), ``CrowAMSAA`` and
 ``Duane`` (the power law, in two parameterisations) and ``CoxLewis`` (a
 log-linear intensity). To see how they compare, let's make data where we
 know the answer. ``from_params`` builds a model from known parameters, and
@@ -1511,8 +1510,8 @@ and one warning says how many there were.
 Models from parameters
 ~~~~~~~~~~~~~~~~~~~~~~
 
-``from_params`` (on ``HPP``, ``CrowAMSAA``, ``Duane`` and
-``CoxLewis``) builds a model from known parameters without any data. It
+``from_params`` (on ``HPP``, ``CrowAMSAA`` and every other intensity model)
+builds a model from known parameters without any data. It
 predicts and simulates like a fitted model, but has no likelihood or data, so
 inference, diagnostics and ``plot`` are not available. Each model's summary
 says how it was obtained (``Fitted by : MLE``, ``MSE ...`` or ``given
@@ -1648,7 +1647,8 @@ average intensity about right, but its standard errors and its forecast
 intervals are too narrow.
 
 ``frailty="gamma"`` (or ``"lognormal"``) on ``CrowAMSAA.fit``, ``Duane.fit``,
-``CoxLewis.fit`` and ``ProportionalIntensityNHPP.fit`` gives each unit an
+``CoxLewis.fit``, the other intensity models' but ``HPP``'s, and
+``ProportionalIntensityNHPP.fit`` gives each unit an
 unobserved factor ``u`` on its intensity, :math:`u \lambda(t)`, drawn from a
 distribution with mean 1 and variance ``theta`` (for the log-normal,
 ``log u`` is normal with variance ``theta``). ``theta`` is estimated with the
@@ -2808,8 +2808,7 @@ service is simply not added to a unit's clock.
     print("failures so far:", states.failure_count)
     print("virtual age now:", states.age.round(2))
 
-The intensity models (``HPP``, ``CrowAMSAA``, ``Duane``, ``CoxLewis``) have
-the same ``next_failure_sf``, ``next_failure_hf``, ``next_failure_qf`` and
+The intensity models (``HPP``, ``CrowAMSAA`` and the others) have the same ``next_failure_sf``, ``next_failure_hf``, ``next_failure_qf`` and
 ``next_failure_random``. Each of their events is a minimal repair, so a
 unit's state is its age alone, and the next age is the age plus the draw.
 
@@ -2931,8 +2930,8 @@ Each cause's curve is an ordinary ``NonParametricCounting`` estimate, available
 as ``model.models[cause]``; ``mcf`` and ``mcf_cb`` take the cause as their
 ``event`` argument (``mcf_cb`` passes any other keyword, such as ``alpha_ci`` or
 ``bound``, on to that estimate). The data may carry delayed entry (``tl``),
-which shrinks the shared risk set, and right truncation (``tr``), which keeps
-an item in it up to ``tr``, but, as for the overall MCF, not counts of events.
+which shrinks the shared risk set, but, as for the overall MCF, not right
+truncation (``tr``) or counts of events.
 When every event carries a cause, the causes' MCFs add up to the overall MCF;
 an event row whose mark is missing counts towards no cause:
 
@@ -2967,7 +2966,7 @@ A marked Poisson process decomposes into independent thinned Poisson
 processes, so each cause is fitted to its own events over the full
 observation window — other-cause events are ignored, exactly like a censored
 period. Each item's window runs from its ``tl`` (or zero) to its censoring
-row, its ``tr``, or failing both its last event. The rows must be exact
+row, or without one to its last event. The rows must be exact
 events or right-censoring rows.
 
 A parametric fit needs more than a handful of events per cause, so let's build
@@ -3023,7 +3022,7 @@ cause-specific MCF of the same data is the non-parametric check:
 
 The dashed steps are each cause's pointwise confidence bounds
 (``alpha_ci`` sets the level, ``plot_bounds=False`` hides them). They use
-the same Lawless-Nadeau robust variance as ``NonParametricCounting.fit`` (see
+the same variance as those of ``NonParametricCounting.fit`` (see
 :doc:`Recurrent Event Analysis`), computed from that cause's events, so they
 allow for pumps differing in how often they suffer a cause.
 

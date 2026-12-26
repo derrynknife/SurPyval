@@ -14,13 +14,14 @@ given as ``[left, right]`` pairs; see :doc:`Conventions`). An event
 before the first look is left censored (``c = -1``), and a unit still
 fine at its last look is right censored (``c = 1``).
 
-The Cox model (:doc:`regression/cox_ph`) cannot use such rows: its
+The Cox model's usual fit cannot use such rows: the
 partial likelihood compares, at each event time, the unit that failed
 with the units still at risk, and with intervals nobody knows when the
 event happened or who was at risk then. ``IntervalCoxPH`` keeps what
 makes the Cox model attractive -- the covariates multiply the hazard,
 and the shape of the baseline is left to the data -- and fits the full
-likelihood instead.
+likelihood instead. ``CoxPH.fit`` (:doc:`regression/cox_ph`) does the same
+when it is given such rows, and its coefficients are then these.
 
 In plain words
 --------------
@@ -40,7 +41,8 @@ In plain words
   away from its estimate, with the baseline re-fitted at each value.
   ``param_cb`` gives Wald intervals from them, profile likelihood-ratio
   intervals (``method="lr"``) or bootstrap intervals
-  (``method="bootstrap"``).
+  (``method="bootstrap"``). ``likelihood_ratio_test()`` asks whether the
+  covariates, taken together, explain anything.
 
 The model
 ---------
@@ -158,8 +160,8 @@ What it does not do
   to be: Sen, Banerjee and Woodroofe 2010), so its bounds are a guide.
   The coefficients have all three bounds, by ``param_cb``; a parametric
   PH model (``WeibullPH``) has Wald bounds on the curves.
-- **Right truncation.** Refused; a parametric PH model takes
-  ``t=[tl, tr]``.
+- **Right truncation.** Refused; ``CoxPH`` and the parametric PH models
+  take ``tr``.
 - **Proportional odds.** The semi-parametric proportional odds model
   (``ProportionalOdds``) takes exact and right-censored data only; for
   interval-censored data use a parametric PO model (``PO(LogLogistic)``,

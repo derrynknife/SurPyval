@@ -271,8 +271,7 @@ hand. An item's ``event_type`` goes to the competing-risks fitters
 (``CompetingRisks.fit(data)``), and its step ``time_varying_covariates``
 (``{age: values}`` or a ``StepSchedule``) to a regression's ``fit_tvc``:
 ``WeibullPH.fit(data)`` splits each item's life where its covariates step.
-A continuously varying ``CovariatePath`` is kept with the data but not
-fitted yet (#908).
+A continuously varying ``CovariatePath`` is cut into short steps for the fit.
 
 The fitted model predicts for an item from its own covariates,
 ``model.sf_tvc(times, item)``, with no schedule to build by hand: the

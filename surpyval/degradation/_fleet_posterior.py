@@ -28,8 +28,10 @@ from scipy.special import logsumexp, ndtr, ndtri
 from ._linear_passage import _FIRST, _LAST, LinearPassage
 
 _LOG_2PI = float(np.log(2.0 * np.pi))
-#: Rows of parameter points taken at a time.
-_BLOCK = 100_000
+#: Rows of parameter points taken at a time (few enough to stay in cache).
+_BLOCK = 8000
+#: How many designs are worked on at once.
+_AT_ONCE = 32
 
 
 class Unit(NamedTuple):
@@ -123,6 +125,16 @@ class Fleet:
         self.identified = bool(rank == 2)
         self.centre = found / size
         self._designs = self._group()
+        #: What each design has in ``D``, and what it adds to each sum of
+        #: ``1 / D`` that :meth:`_conditional` takes.
+        self._in_D = np.array([(r * r, *G) for G, r, *_ in self._designs])
+        self._weights = np.array([k[2] for k in self._designs], dtype=float)
+        self._sums = np.array(
+            [
+                (zz, *qq, *(w * v for v in G), w * r * r, *xy, *(r * q))
+                for G, r, w, zz, qq, xy, q in self._designs
+            ]
+        )
 
     def _group(self) -> list[tuple]:
         """The units by design (units read at the same times need one
@@ -181,19 +193,22 @@ class Fleet:
         total = sum(k.weight * (k.n - 2) for k in self.units) * np.log(s2)
         total = total + sum(k.weight * k.rss for k in self.units) / s2
         total = total + m @ at
-        for G, r, w, zz, qq, xy, q in self._designs:
-            D = r * r * det + s2 * (aa * G[0] + 2 * ab * G[1] + bb * G[2])
-            D = D + s2 * s2
-            total = total + w * np.log(D)
-            total = (
-                total
-                + (s2 * zz + bb * qq[0] - 2 * ab * qq[1] + aa * qq[2]) / D
-            )
-            P[0] += w * (s2 * G[0] + r * r * bb) / D
-            P[1] += w * (s2 * G[1] - r * r * ab) / D
-            P[2] += w * (s2 * G[2] + r * r * aa) / D
-            h[0] += (s2 * xy[0] + r * (bb * q[0] - ab * q[1])) / D
-            h[1] += (s2 * xy[1] + r * (aa * q[1] - ab * q[0])) / D
+        # (only sums of log D and of 1 / D over the designs are needed, so
+        # they are matrix products, a few designs at a time)
+        terms = np.stack([det, s2 * aa, 2.0 * s2 * ab, s2 * bb])
+        sums = np.zeros((self._sums.shape[1], len(aa)))
+        for k in range(0, len(self._sums), _AT_ONCE):
+            D = self._in_D[k : k + _AT_ONCE] @ terms
+            D += s2 * s2
+            total = total + self._weights[k : k + _AT_ONCE] @ np.log(D)
+            sums += self._sums[k : k + _AT_ONCE].T @ np.reciprocal(D, out=D)
+        zz, qa, qab, qb, Ga, Gab, Gb, rr, xa, xb, ra, rb = sums
+        total = total + s2 * zz + bb * qa - 2 * ab * qab + aa * qb
+        P[0] += s2 * Ga + bb * rr
+        P[1] += s2 * Gab - ab * rr
+        P[2] += s2 * Gb + aa * rr
+        h[0] += s2 * xa + (bb * ra - ab * rb)
+        h[1] += s2 * xb + (aa * rb - ab * ra)
         det_P = P[0] * P[2] - P[1] ** 2
         cov = np.stack([P[2], -P[1], P[0]]) / det_P
         mean = np.stack(

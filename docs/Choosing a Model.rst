@@ -338,8 +338,8 @@ shape past 100.
 Check the answer
 ----------------
 
-Every parametric and regression model has ``diagnose()``: the goodness of
-fit against the non-parametric estimate, the alternatives it would suggest
+Every parametric distribution and most regression models have ``diagnose()``:
+the goodness of fit against the non-parametric estimate, the alternatives it would suggest
 (another distribution, an offset, a limited failure population) and why.
 :doc:`Model Diagnostics` explains every check. Seed it, so its bootstrap
 p-values are the same each time:

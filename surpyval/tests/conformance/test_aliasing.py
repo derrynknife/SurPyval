@@ -229,6 +229,7 @@ def _slow_lr(case):
             "JointModel",
             "JointFrailtyModel",
             "ParametricMultiStateRegression",
+            "ParametricPanelMultiStateRegression",
         )
     ):
         marks.append(pytest.mark.slow)
@@ -252,24 +253,6 @@ ONE_CASE_A_CLASS = {
     ),
 }
 
-# The model classes left out of the check below, and of the one of a column
-# in the middle, whose ``param_cb`` is another class's own function, checked
-# on that class's cases.
-CHECKED_ON_ANOTHER_CLASS = {
-    "surpyval.multistate.ParametricPanelMultiStateRegression": (
-        "surpyval.multistate.ParametricMultiStateRegression",
-        "a fit to its 14 subjects takes many minutes where a resample, or "
-        "a further covariate, leaves it no maximum",
-    ),
-}
-
-
-def _checked_here(case):
-    return (
-        _has_param_cb(case)
-        and case.model_class not in CHECKED_ON_ANOTHER_CLASS
-    )
-
 
 def _one_case_a_class(params):
     """``params`` with, of each class in :data:`ONE_CASE_A_CLASS`, its
@@ -288,25 +271,8 @@ def _one_case_a_class(params):
 
 #: The cases of the check below.
 EACH_METHOD_CASES = _one_case_a_class(
-    cases_for(
-        "aliasing",
-        where=_checked_here,
-    )
+    cases_for("aliasing", where=_has_param_cb)
 )
-
-
-def test_a_class_checked_on_another_has_its_param_cb():
-    """The function the check below leaves out on a class is the one it
-    checks on the other, which has a case."""
-
-    def param_cb(model_class):
-        module, name = model_class.rsplit(".", 1)
-        return getattr(importlib.import_module(module), name).param_cb
-
-    checked = {c.values[0].model_class for c in EACH_METHOD_CASES}
-    for left_out, (other, _) in CHECKED_ON_ANOTHER_CLASS.items():
-        assert param_cb(left_out) is param_cb(other), left_out
-        assert other in checked and left_out not in checked
 
 
 def test_one_case_a_class_keeps_one_case_of_each_class():
@@ -329,10 +295,7 @@ def test_one_case_a_class_keeps_one_case_of_each_class():
         assert kept == registered[:1], (model_class, kept)
     # every other class keeps every case
     others = [
-        c.id
-        for c in every
-        if c.values[0].model_class
-        not in {**ONE_CASE_A_CLASS, **CHECKED_ON_ANOTHER_CLASS}
+        c.id for c in every if c.values[0].model_class not in ONE_CASE_A_CLASS
     ]
     assert [
         c.id
@@ -416,7 +379,7 @@ def _middle_repeated(data):
     return columns
 
 
-@pytest.mark.parametrize("case", cases_for("aliasing", where=_checked_here))
+@pytest.mark.parametrize("case", cases_for("aliasing", where=_has_param_cb))
 def test_bound_on_a_middle_aliased_column_lands_on_its_coefficient(case):
     """A column in the middle aliased, after the baseline parameters and
     with a coefficient after it: the Wald bound of every parameter (the

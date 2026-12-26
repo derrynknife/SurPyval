@@ -1207,12 +1207,9 @@ class NonParametricCounting(
             estimated over a smaller risk set, and an event exactly at its
             ``tl`` is refused.
         tr : array like or scalar, optional
-            Right-truncation time of each item, given like ``tl``: the end
-            of its observation
-            window. The item stays in the at-risk set up to ``tr`` and
-            leaves it after, exactly as if it had an end-of-observation
-            (``c=1``) row at ``tr`` -- the same window-close the parametric
-            NHPP fits integrate to.
+            Accepted for a uniform interface; a finite value (right
+            truncation) is refused: give the end of an item's observation
+            as a ``c=1`` row.
         windows : dict, optional
             Gapped (multi-window) observation: a mapping ``{item: [(start,
             end), ...]}`` giving each item's disjoint observation windows.

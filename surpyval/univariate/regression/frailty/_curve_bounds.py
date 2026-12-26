@@ -13,7 +13,10 @@ it as known would be too narrow."""
 from __future__ import annotations
 
 import copy
-from typing import Any
+import functools
+import inspect
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 import numpy as np
 import numpy.typing as npt
@@ -38,11 +41,46 @@ from surpyval.utils.validation import (
 from .._prediction import paired_probabilities
 from .families import kendall_tau
 
+F = TypeVar("F", bound=Callable[..., Any])
+
 METHODS = ("wald", "lr", "bootstrap", "bca")
 
 #: A ``theta`` this small is taken to be at its boundary 0, where the
 #: Wald bounds of the curves hold it.
 _AT_ZERO = 1e-8
+
+
+#: The function that each bound is of, for a fitted group.
+_WITHOUT_BOUND = {
+    "cb": "sf(x, Z, group=group)",
+    "quantile_cb": "qf(p, Z, group=group)",
+    "cs_cb": "cs(x, given, Z, group=group)",
+}
+
+
+def refuses_group(method: F) -> F:
+    """A bound method that refuses a ``group``, which the curves take, and
+    says why it has none."""
+
+    @functools.wraps(method)
+    def wrapper(self: Any, *args: Any, group: Any = None, **kw: Any) -> Any:
+        if group is None:
+            return method(self, *args, **kw)
+        one = (
+            "frailty=u for a unit whose frailty is u"
+            if "frailty" in inspect.signature(method).parameters
+            else "marginal=False for a unit of a typical group"
+        )
+        raise ValueError(
+            f"{type(self).__name__}.{method.__name__} takes no group: a "
+            "fitted group's effect is itself predicted from the group's own "
+            "data, and a bound that took it as known would be too narrow. "
+            f"{_WITHOUT_BOUND[method.__name__]} gives the group's own, "
+            "without a bound. For a bound, leave group out for a unit of a "
+            f"group not yet seen, or use {one}."
+        )
+
+    return wrapper  # type: ignore[return-value]
 
 
 def _quantiles(
@@ -248,6 +286,7 @@ class CurveBoundsMixin(FrailtyBoundsMixin):
             ),
         )
 
+    @refuses_group
     @keeps_query_shape
     def cb(
         self: Any,
@@ -361,6 +400,7 @@ class CurveBoundsMixin(FrailtyBoundsMixin):
             names=[f"time {v:g}" for v in t],
         )
 
+    @refuses_group
     @keeps_query_shape
     def quantile_cb(
         self: Any,
@@ -421,6 +461,7 @@ class CurveBoundsMixin(FrailtyBoundsMixin):
             names=[f"p = {v:g}" for v in u],
         )
 
+    @refuses_group
     @keeps_query_shape
     def cs_cb(
         self: Any,

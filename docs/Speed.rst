@@ -310,6 +310,15 @@ Making a fit faster
 - **Joint models**: ``integration="laplace"`` replaces the quadrature grid
   by Laplace's approximation, much faster when three or more path
   parameters vary between items.
+- **On a busy computer, one thread for the linear algebra.** NumPy's and
+  SciPy's linear algebra may start a thread for each core, even for matrices
+  of 3 by 3, and where other programs use the cores these threads wait for
+  one another. The multi-state models for panel data (``PanelMultiState``)
+  feel it most: a fit of 600 units with misclassified states took 1.1 s with
+  one thread, and more than 45 s with four on a computer whose cores were
+  busy. Set ``OPENBLAS_NUM_THREADS=1`` (or ``MKL_NUM_THREADS=1``) in the
+  environment before Python starts, also where you run several fits side by
+  side.
 
 Where it scales badly
 ---------------------

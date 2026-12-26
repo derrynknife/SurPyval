@@ -32,6 +32,13 @@ from surpyval.utils.units import takes_unit
 #: The accuracy of each row of the transition probabilities on the
 #: forward clock's grid (see ``surpyval.multistate._forward``).
 PANEL_TOL = 1e-9
+#: The most steps of a fit's searches together (one whose hazards the data
+#: bound takes some tens), the least that the last is given, and the error
+#: of a step of the likelihood's grid above which its maximum is not called
+#: one.
+SEARCH_STEPS = 200
+_LAST_STEPS = 40
+_LEFT = 1e-6
 #: On the reset clock in a model with cycles: the most moves counted
 #: between two visits, and the share of a gap's chance that may be left
 #: out of it without a warning.
@@ -332,6 +339,32 @@ def flag_run_off(joint: Any, neg_ll: Any, tm: Any, what: str) -> Any:
     )
 
 
+def _warn_unbounded(what: str, stopped: bool, left: float) -> None:
+    """The warning of a fit whose search was ``stopped`` at the most steps
+    it is given, or whose likelihood is taken with an error of ``left`` in
+    a step: its hazards grow without the data bounding them, or nearly."""
+    from surpyval.utils.no_maximum import warn_unverified
+
+    why = []
+    if stopped:
+        why.append(
+            "the likelihood still rose, by little, when the search was "
+            f"stopped after some {SEARCH_STEPS} steps"
+        )
+    if left > _LEFT:
+        why.append(
+            "its hazards are so large, or change so fast, that the "
+            f"likelihood is off by up to {left:.1g} in a step of time"
+        )
+    warn_unverified(
+        what,
+        ", and ".join(why),
+        "visits that are far apart for how fast units move, or few of them, "
+        "do not tell the hazards: leave out a covariate or a transition, use "
+        "a simpler distribution (Exponential), or visit more often",
+    )
+
+
 class _PanelFit:
     """The fit to states seen at visits that the parametric panel models
     share (with or without covariates): the likelihood on either clock,
@@ -464,8 +497,9 @@ class _PanelFit:
         units = None
         if cls._regression:
             units = _joint.coefficient_units(
-                models, pdata.Z[pdata.intervals() - 1]
+                models, pdata.Z[pdata.intervals() - 1], pdata.x
             )
+        steps = SEARCH_STEPS
         if clock == "forward":
             lik.plan(models)
             nodes = lik.nodes
@@ -476,32 +510,45 @@ class _PanelFit:
                 covariance=False,
                 central=True,
                 units=units,
+                steps=steps,
             )
+            # (what is left of them, for the searches from its answer)
+            steps = max(steps - joint.steps, _LAST_STEPS)
             models = joint.models
             # (the grid again at the estimate, and the search from there
             # where it moved)
             lik.plan(models)
             if not np.array_equal(nodes, lik.nodes):
-                models = _joint.fit(
+                joint = _joint.fit(
                     models,
                     lik.neg_ll,
                     what,
                     covariance=False,
                     central=True,
                     units=units,
-                ).models
+                    steps=steps,
+                )
+                steps = max(steps - joint.steps, _LAST_STEPS)
+                models = joint.models
         joint = _joint.fit(
             models,
             lik.neg_ll,
             what,
-            polish=True,
+            float(pdata.intervals().size),
             central=True,
             units=units,
-            warn=False,
+            steps=steps,
         )
+        stopped = joint.steps >= steps
         joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
+        left = getattr(lik, "left", 0.0)
+        if joint.maximum != "no finite maximum" and left > _LEFT:
+            joint = replace(joint, maximum="unverified")
         if joint.maximum == "unverified":
-            _joint.warn_not_definite(what)
+            if stopped or left > _LEFT:
+                _warn_unbounded(what, stopped, left)
+            else:
+                _joint.warn_not_definite(what, joint.step is not None)
         if cls._regression:
             from surpyval.multistate._ridge import flag_ridge, visit_moves
 

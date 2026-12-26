@@ -110,10 +110,18 @@ from .._aliasing import (
 )
 from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
+from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
-from .._prediction import paired_probabilities, step_quantiles, unique_rows
+from .._global_test import lr_test_result
+from .._prediction import (
+    ConditionalSurvivalMixin,
+    paired_probabilities,
+    step_quantiles,
+    unique_rows,
+)
+from .._step_mean import StepRestrictedMeanMixin
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
-from ..life_at import draws_by_quantile
+from ..life_at import AtCovariatesMixin, draws_by_quantile
 from ..regression_data import (
     LinearPredictorMixin,
     check_covariate_width,
@@ -737,6 +745,8 @@ def fit_npmle(
     model.allowed = np.asarray(fit.s.allowed, dtype=bool)
     model.report_lower = np.asarray(fit.s.report_lower, dtype=float)
     model.tau = float(fit.s.tau)
+    ends = np.concatenate([rows.xl, rows.xr])
+    model._last_age = float(np.max(ends[np.isfinite(ends)]))
     model.center = fit.mean if center else np.zeros(p)
     model.log_likelihood = float(fit.solution.value)
     model.n_iter = int(fit.solution.n_iter)
@@ -941,7 +951,13 @@ def _restore_neg_ll(model: Any, model_dict: dict) -> None:
 
 @names_its_missing_bounds
 class CoxNPMLEModel(
-    InformationCriteriaMixin, LinearPredictorMixin, SerialisableMixin
+    AtCovariatesMixin,
+    StepRestrictedMeanMixin,
+    ConditionalSurvivalMixin,
+    InformationCriteriaMixin,
+    LinearPredictorMixin,
+    ConcordanceMixin,
+    SerialisableMixin,
 ):
     r"""
     A proportional hazards model fitted by ``CoxPH.fit`` through its full
@@ -1014,6 +1030,9 @@ class CoxNPMLEModel(
     allowed: npt.NDArray
     report_lower: npt.NDArray
     tau: float = np.inf
+    #: The last age at which a unit was seen, running or failed (``nan``
+    #: for a model saved without it).
+    _last_age: float = np.nan
     center: npt.NDArray | None = None
     n_iter: int = 0
     tol: float = 1e-10
@@ -1084,6 +1103,14 @@ class CoxNPMLEModel(
         right ends."""
         r = np.asarray(self.right, dtype=float)
         return np.unique(r[np.isfinite(r)])
+
+    def _covariate_width(self) -> int:
+        return int(np.shape(self.betas)[1])
+
+    def _curve_ages(self, **given: Any) -> tuple[npt.NDArray, float]:
+        # (every row right truncated: the curve is known to tau)
+        last = float(np.fmax(self._last_age, self.x[-1]))
+        return self.x, float(self.tau) if np.isfinite(self.tau) else last
 
     def _cause_index(self, event: Any) -> int:
         if self.single and event is None:
@@ -1454,6 +1481,67 @@ class CoxNPMLEModel(
         }
 
     # -- model comparison -----------------------------------------------
+
+    def _concordance_inputs(self, x: Any, c: Any, Z: Any) -> tuple:
+        if not self.single:
+            raise ValueError(
+                "concordance ranks units by one risk, and with several "
+                "causes a unit has one for each, which can rank the units "
+                "differently. Score one cause at a time: "
+                "surpyval.metrics.concordance_index(x, c, model.phi(Z, "
+                "event=cause)), with c = 0 for a failure from that cause "
+                "and 1 for every other row."
+            )
+        return super()._concordance_inputs(x, c, Z)
+
+    def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
+        return self._Zc(Z) @ self._beta0()[0]
+
+    def _concordance_data(self) -> tuple | None:
+        # (left- and interval-censored rows are refused by their flags)
+        rows = self._fit_data
+        return None if rows is None else (rows.xl, rows.c, rows.n, rows.Z)
+
+    def likelihood_ratio_test(self) -> dict:
+        """
+        The global likelihood-ratio test of the model: do the covariates,
+        taken together, explain anything? It compares the fit with the one
+        in which every coefficient is 0, the baselines alone,
+        fitted afresh to the same rows: twice the gain in the
+        log-likelihood is chi-squared on as many degrees of freedom as
+        there are estimated coefficients when none has an effect, as for
+        ``CoxPH``'s partial likelihood (the baselines profiled out;
+        Murphy and van der Vaart 2000).
+
+        Returns
+        -------
+        dict
+            ``{"statistic", "df", "p_value", "log_likelihood",
+            "log_likelihood_null"}``.
+
+        Raises
+        ------
+        ValueError
+            For a model restored with ``from_dict``, which does not carry
+            the data, or one with no estimated coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import CoxPH
+        >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7],
+        ...      [1, 4], [2, 6], [5, 9]]
+        >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
+        >>> model = CoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
+        >>> res = model.likelihood_ratio_test()
+        >>> round(res["statistic"], 3), res["df"], round(res["p_value"], 3)
+        (2.148, 1, 0.143)
+        """
+        rows = self._need_data("likelihood_ratio_test")
+        none = np.zeros(0, dtype=int)
+        null = _Fit(rows, len(self.causes), none, self.tol)
+        return lr_test_result(
+            self.log_likelihood, null.solution.value, self._ic_k()
+        )
 
     def _ic_k(self) -> int:
         return int(np.isfinite(self.params).sum())
@@ -2041,6 +2129,7 @@ class CoxNPMLEModel(
         - with right-censored rows under right truncation the censoring is
           left censoring in reversed time and the NPMLE has no closed form;
         - with left and right truncation together, or several causes.
+
         ``method="lr"``: the profile likelihood-ratio interval on the
         cumulative hazard at each time and covariate row,
         :math:`\{a : 2[\hat l - \sup\{l : \Lambda(t \mid z) = a\}]
@@ -2262,6 +2351,7 @@ class CoxNPMLEModel(
         Field("report_lower", ARRAY),
         # (inf is written as null in strict JSON; its record restores it)
         Field("tau", Codec(float, float, null=np.inf), default=np.inf),
+        Field("last_age", FLOAT, attr="_last_age", default=np.nan),
         Field("center", ARRAY, get=lambda model: model._center()),
         Field(
             "_neg_ll",

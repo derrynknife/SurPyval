@@ -147,6 +147,7 @@ from .._prediction import (
     unique_rows,
 )
 from .._resampled_curves import ResampledCurvesMixin
+from .._step_mean import StepRestrictedMeanMixin
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
 from ..kinds import PROPORTIONAL_ODDS
 from ..life_at import (
@@ -549,6 +550,7 @@ class ProportionalOddsModel(
     ParameterBoundsMixin,
     PenalisedModelMixin,
     AtCovariatesMixin,
+    StepRestrictedMeanMixin,
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
     LinearPredictorMixin,

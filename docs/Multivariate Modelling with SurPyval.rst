@@ -16,7 +16,8 @@ is a ready-made object (like ``surpyval.Weibull``)
 with two ways to create a model: ``fit`` to data, or ``from_params`` for a
 known parameter. Both return a
 :class:`~surpyval.multivariate.parametric.copula.copula_model.CopulaModel`.
-Models are bivariate: exactly two series.
+Most of this page is about two series; ``More than two lifetimes`` below is
+about three or more.
 
 .. note::
 

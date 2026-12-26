@@ -45,12 +45,19 @@ class Scale(NamedTuple):
     value there, and ``back`` gives what is reported, which falls as the
     quantity rises where ``falls``. A value with no finite place on the
     scale is its own bound where it is ``certain`` (a survival of 1 before
-    anything can fail), and has none otherwise (an infinite life)."""
+    anything can fail), and has none otherwise (an infinite life). ``own``,
+    where each value has a scale of its own, gives that of the values at
+    some positions."""
 
     to: Callable[[npt.NDArray], npt.NDArray]
     back: Callable[[npt.NDArray], npt.NDArray]
     falls: bool = False
     certain: bool = True
+    own: Callable[[npt.NDArray], Scale] | None = None
+
+    def of(self, at: npt.NDArray) -> Scale:
+        """The scale of the values at the positions ``at``."""
+        return self if self.own is None else self.own(at)
 
 
 def _same(v: npt.NDArray) -> npt.NDArray:
@@ -74,21 +81,39 @@ FROM_HAZARD = {
 }
 
 
-def time_scale(method: str, typical: float) -> Scale:
+def time_scale(method: str, typical: npt.ArrayLike) -> Scale:
     """The scale of a time that some parameters make infinite, or 0 (a
     quantile or mean life of a model whose units need not all fail): its
     log for the Wald bound, and otherwise ``typical / (typical + t)``,
     which runs from 1 at a time of 0 to 0 at an infinite one, so that a
     likelihood ratio or a resample can reach either, and go past it
     (``past`` of :func:`function_bounds`). ``typical`` is a time of the size
-    of the data's."""
+    of the data's, or one for each value: its own estimate, so that its
+    bound does not depend on which others are asked with it (percentiles
+    are interpolated on the scale). One that is infinite, or not above 0,
+    has the median of the others."""
     if method == "wald":
         return Scale(np.log, np.exp, certain=False)
+    each = np.array(typical, dtype=float).reshape(-1)
+    known = np.isfinite(each) & (each > 0)
+    each[~known] = np.median(each[known]) if known.any() else 1.0
+    if np.ndim(typical) == 0:
+        return _share_of_time(each[0])
+    return _shares_of_time(each)
 
+
+def _shares_of_time(each: npt.NDArray) -> Scale:
+    return _share_of_time(each)._replace(
+        own=lambda at: _shares_of_time(each[at])
+    )
+
+
+def _share_of_time(typical: Any) -> Scale:
     def back(u: npt.NDArray) -> npt.NDArray:
         # (a search ends within some 1e-12 of an end of the scale)
         u = np.where(u < 1e-12, 0.0, np.minimum(u, 1.0))
-        return typical * (1.0 - u) / u
+        size = typical[:, None] if np.ndim(typical) and u.ndim > 1 else typical
+        return size * (1.0 - u) / u
 
     return Scale(
         lambda t: np.where(np.isposinf(t), 0.0, typical / (typical + t)),
@@ -117,14 +142,12 @@ def past_a_mean(Hf: Callable[[npt.NDArray], npt.NDArray]) -> float:
     return float(1 - (late[1] - late[0]) / np.log(1e30))
 
 
-def life_scale(method: str, start: float, typical: float) -> Scale:
+def life_scale(method: str, start: float, typical: npt.ArrayLike) -> Scale:
     """The scale of a time to failure from ``start`` on, some ``typical``
     size of it: :func:`time_scale`, or the time itself where it can be
     negative."""
     if start < 0:
         return PLAIN._replace(certain=False)
-    if not (np.isfinite(typical) and typical > 0):
-        typical = 1.0
     return time_scale(method, typical)
 
 
@@ -265,7 +288,7 @@ def function_bounds(
     def psi(th: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
         with np.errstate(all="ignore"):
             v = np.asarray(value(th, at), dtype=float)
-            out = scale.to(v)
+            out = scale.of(at).to(v)
             ends = np.isposinf(v) | (v == 0)
             if past is None or method == "wald" or not ends.any():
                 return out
@@ -325,7 +348,15 @@ def _wald(
     names: Any,
 ) -> npt.NDArray:
     theta = np.asarray(source.params, dtype=float)
-    covariance = np.asarray(source.covariance(), dtype=float)
+    covariance = np.array(source.covariance(), dtype=float)
+    # A parameter with no variance (one on an edge of its range, an aliased
+    # coefficient) leaves a bound only to the values that do not depend on
+    # it: the next failure of a unit never repaired, whatever repairs do.
+    unknown = np.isnan(np.diag(covariance)) & ~np.isnan(covariance).all()
+    covariance[unknown, :] = covariance[:, unknown] = 0.0
+    moves = np.zeros(at.size, dtype=bool)
+    for k in np.flatnonzero(unknown):
+        moves |= _depends_on(int(k), psi, theta, hat, at)
     free = np.flatnonzero(np.any(covariance != 0, axis=0))
 
     def of_free(moved: npt.NDArray) -> npt.NDArray:
@@ -343,6 +374,7 @@ def _wald(
             )
     else:
         se = np.full(at.size, np.nan)
+    se[moves] = np.nan
     tail, signs = bound_signs(alpha_ci, side)
     lost = ~np.isfinite(se)
     if lost.any():
@@ -356,6 +388,26 @@ def _wald(
             "its parameters' range, or one that the data barely determine)",
         )
     return hat[at, None] + signs * ndtri(1.0 - tail) * se[:, None]
+
+
+def _depends_on(
+    k: int,
+    psi: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    theta: npt.NDArray,
+    hat: npt.NDArray,
+    at: npt.NDArray,
+) -> npt.NDArray:
+    """Which of the values ``psi(theta, at)`` change with the parameter
+    ``k``, or cannot be had beside its estimate."""
+    same = np.zeros(at.size, dtype=bool)
+    changed = np.zeros(at.size, dtype=bool)
+    for step in (0.01, -0.01):
+        moved = theta.copy()
+        moved[k] += step * max(1.0, abs(theta[k]))
+        found = np.asarray(psi(moved, at), dtype=float)
+        same |= found == hat[at]
+        changed |= np.isfinite(found) & (found != hat[at])
+    return changed | ~same
 
 
 def _warn_undefined(

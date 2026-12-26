@@ -26,6 +26,7 @@ every digit where they are small (#619).
 from __future__ import annotations
 
 import functools
+import inspect
 import itertools
 import warnings
 from collections.abc import Callable
@@ -38,6 +39,7 @@ import numpy.typing as npt
 from autograd import elementwise_grad
 from scipy.optimize import minimize
 
+from surpyval.multivariate.parametric.data import series_columns
 from surpyval.univariate.parametric.fitters import (
     verified_maximum,
     verify_or_polish,
@@ -47,6 +49,10 @@ from surpyval.utils.dataframe import (
     frame_column,
     frame_columns,
     require_frame,
+)
+from surpyval.utils.distribution_argument import (
+    distribution_of,
+    which_was_meant,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -124,12 +130,12 @@ def _describe(margin: Any) -> str:
     Weibull fitter``, ``a Parametric model``, ..."""
     if isinstance(margin, str):
         return f"the string {margin!r}"
+    if isinstance(margin, type):
+        return f"the class {margin.__name__}"
     if hasattr(margin, "fit"):
         name = getattr(margin, "name", None)
         if not isinstance(name, str):
-            name = (
-                margin if isinstance(margin, type) else type(margin)
-            ).__name__.rstrip("_")
+            name = type(margin).__name__.rstrip("_")
         return f"the {name} fitter"
     return f"a {type(margin).__name__}"
 
@@ -165,10 +171,11 @@ def _check_margins(margins: Any, D: int, fitted_only: bool) -> list:
         )
     for d, margin in enumerate(margins):
         if isinstance(margin, str):
+            named = f"surpyval.{distribution_of(margin) or margin}"
             instead = (
-                f"a fitted model, e.g. surpyval.{margin}.from_params(...)"
+                f"a fitted model, e.g. {named}.from_params(...)"
                 if fitted_only
-                else f"the fitter itself (surpyval.{margin})"
+                else f"the fitter itself ({named})"
             )
             raise ValueError(
                 f"Margin {d} is {_describe(margin)}: pass {instead}, not "
@@ -183,11 +190,19 @@ def _check_margins(margins: Any, D: int, fitted_only: bool) -> list:
                 f"and `df`), but {_describe(margin)}; build one with e.g. "
                 "`Weibull.from_params`."
             )
-        if not fitted_only and not (is_model or hasattr(margin, "fit")):
+        # (a regression's margin is CopulaRegression's: a copula alone has
+        # no covariates to give it)
+        used = getattr(margin, "fit", getattr(margin, "ff", None))
+        if (
+            isinstance(margin, type)
+            or not callable(used)
+            or "Z" in inspect.signature(used).parameters
+        ):
             raise ValueError(
                 f"Margin {d} is {_describe(margin)}: each margin is a "
                 "univariate fitter (e.g. surpyval.Weibull) or a fitted "
                 "univariate model (with `ff` and `df`)."
+                + which_was_meant(margin)
             )
     return margins
 
@@ -1031,18 +1046,10 @@ class Copula:
         array([2.293])
         """
         df = require_frame(df)
-        arrays: dict[str, Any] = {
-            "x": frame_columns(df, x_cols, "x_cols", time=True).astype(float)
-        }
-        for key, cols in (("c", c_cols), ("xl", xl_cols), ("xr", xr_cols)):
-            if cols is not None:
-                arrays[key] = frame_columns(
-                    df, cols, f"{key}_cols", time=key != "c"
-                )
+        arrays, shape = series_columns(df, x_cols, c_cols, xl_cols, xr_cols)
         if n_col is not None:
             arrays["n"] = frame_column(df, n_col, "n_col")
         if tl_cols is not None or tr_cols is not None:
-            shape = arrays["x"].shape
             lower = (
                 onp.full(shape, -onp.inf)
                 if tl_cols is None
@@ -1066,7 +1073,7 @@ class Copula:
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,

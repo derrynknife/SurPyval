@@ -49,6 +49,13 @@ each parameter; every rule was met and no fit was refused:
 - ``panel-regression``: rates 0.520, 0.917 and 0.463, 0.883; coefficients
   0.470, 0.887 and 0.480, 0.880.
 
+The intervals that are not of a parameter (the chances of the states and
+the time spent in them, the faults left, the failure rate now, the time to
+the next failure) are counted on the same fits, under the rules of
+``_bayes_quantities.py``, which were fixed after the run above and before
+any of them was counted. Their results are there; the parameters' were the
+same again in that run.
+
 The data are simulated from the models' definitions, not with the
 package's simulators.
 """
@@ -65,6 +72,7 @@ from surpyval.multistate import (
 )
 from surpyval.recurrent import JelinskiMoranda, LittlewoodVerrall
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration import _bayes_quantities as quantities
 from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
@@ -115,6 +123,36 @@ COVERS = (
         "param_cri",
         "credible",
     ),
+    covers(
+        "test_sbc[jelinski-moranda]",
+        "JelinskiMoranda[bayes]",
+        (
+            "cri:cif",
+            "cri:iif",
+            "remaining_faults_cri",
+            "current_rate_cri",
+            "quantile_cri",
+        ),
+        "credible",
+    ),
+    covers(
+        "test_sbc[littlewood-verrall]",
+        "LittlewoodVerrall[bayes]",
+        ("cri:next_failure_sf", "current_rate_cri", "quantile_cri"),
+        "credible",
+    ),
+    covers(
+        "test_sbc[panel-exponential]",
+        "ParametricPanelMultiState[bayes]",
+        ("occupancy_cri:occupancy", "length_of_stay_cri:length_of_stay"),
+        "credible",
+    ),
+    covers(
+        "test_sbc[panel-regression]",
+        "ParametricPanelMultiStateRegression[bayes]",
+        ("occupancy_cri:occupancy", "length_of_stay_cri:length_of_stay"),
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration
@@ -155,18 +193,20 @@ def _jelinski_moranda():
 
     def fit(x):
         c = np.r_[np.zeros(x.size - 1), 1]
-        post = JelinskiMoranda.fit_bayes(x, c, priors=priors).posterior
+        model = JelinskiMoranda.fit_bayes(x, c, priors=priors)
+        post = model.posterior
         spread = np.random.default_rng(x.size).uniform(
             -0.5, 0.5, len(post.weights)
         )
         points = post.points + np.stack([spread, 0 * spread], axis=1)
         return types.SimpleNamespace(
+            model=model,
             posterior=types.SimpleNamespace(
                 points=points,
                 weights=post.weights,
                 parameter_names=post.parameter_names,
                 _exact=lambda name: None,
-            )
+            ),
         )
 
     return truth, simulate, fit, ["N", "phi"], 1785100, {}
@@ -305,11 +345,26 @@ SCENARIOS = {
 }
 
 
+#: The intervals counted besides the parameters', on the same fits.
+QUANTITIES = {
+    "jelinski-moranda": quantities.jelinski_moranda,
+    "littlewood-verrall": quantities.littlewood_verrall,
+    "panel-exponential": quantities.panel,
+    "panel-regression": quantities.panel_regression,
+}
+
+
 @pytest.mark.parametrize("name", list(SCENARIOS))
 def test_sbc(name):
     truth, simulate, fit, names, seed, rules = SCENARIOS[name]()
-    result = kit.sbc(truth, simulate, fit, names, REPS, seed)
+    also = quantities.Held(QUANTITIES.get(name, lambda t, data: {}))
+    result = kit.sbc(truth, simulate, fit, names, REPS, seed, also)
     print(f"\n{name}: {kit.describe_sbc(result)}")
+    also.check(
+        name,
+        exact=not rules,
+        atoms=quantities.ATOMS if name == "jelinski-moranda" else (),
+    )
     if smoke_run():
         # the intervals' coverage by the smoke rule; the PIT's uniformity
         # is the full run's

@@ -654,7 +654,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         rest[together] = False
         within = lik.without(rest)
         starts = [starts[h] for h in together]
-        units = _joint.coefficient_units(starts, Z)
+        units = _joint.coefficient_units(starts, Z, data.x)
 
         # Where a single time explains a transition, its distribution may
         # gather there without end, and there is no use in going after it
@@ -716,10 +716,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             starts,
             neg_ll,
             what,
-            polish=True,
+            float(np.sum(data.n)),
             central=True,
             units=units,
-            warn=False,
             gtol=1e-3 if gathers else 1e-5,
             edge=edge,
         )
@@ -752,7 +751,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             elif joint.on_edge:
                 warn_on_edge(what, joint.models, names)
             elif joint.maximum == "unverified":
-                _joint.warn_not_definite(what, joint.step is not None)
+                _joint.warn_not_definite(
+                    what, joint.step is not None, edge is not None
+                )
         if edge is not None:
             for h, m in zip(together, joint.models):
                 every[h] = m
@@ -2405,8 +2406,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         bound_type : ('log-log', 'plain'), str, optional
             ``'log-log'`` (the default) works on the log(-log) scale and
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
-            and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
-            until v0.30, still accepted with a warning.)
+            and minus ``z`` standard errors. (The names ``'exp'`` and
+            ``'normal'`` were removed in v0.31.)
         method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
@@ -2446,7 +2447,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         dozen observed moves. With fewer (a rare state in about 100
         units, some 10 to 35 moves out of it) they are two to four
         points short of 90% and 95%, the band more often below the
-        truth than above it; ``'normal'`` is further short there. The
+        truth than above it; ``'plain'`` is further short there. The
         study is ``scripts/studies/multistate_occupancy`` in the
         repository.
 

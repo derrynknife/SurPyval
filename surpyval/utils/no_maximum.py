@@ -56,7 +56,9 @@ from surpyval.utils.warnings import caller_stacklevel
 #:   failure, for an offset that can close on the first failure, for a
 #:   mixture with a component that can shrink onto one failure, and for a
 #:   change of rate at an unknown time that can be a burst at one failure
-#:   (some ``ChangePoint`` models), which the printout says; a limit of the
+#:   (some ``ChangePoint`` models), and for a spread that can fall to 0 at
+#:   one end of a covariate (some ``Distributional`` fits), which the
+#:   printout says; a limit of the
 #:   family fits better than an ExpoWeibull that has stopped below its power
 #:   law, which the fit warns of (:func:`warn_local_maximum`).
 #: - ``"unverified"``: the search did not end at a point that passes the
@@ -173,7 +175,7 @@ def ordinary_maximum(model: object) -> bool:
     ...         c=[0, 0, 0, 1, 1],
     ...     )
     >>> model.maximum, model.held_at, ordinary_maximum(model)
-    ('verified', 9.0, False)
+    ('verified', 4.0, False)
     """
     return (
         getattr(model, "maximum", None) in AT_A_MAXIMUM
