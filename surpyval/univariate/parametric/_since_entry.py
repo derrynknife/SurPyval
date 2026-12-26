@@ -55,21 +55,41 @@ def is_steep(log_sf: npt.ArrayLike) -> npt.NDArray:
     return onp.isfinite(at) & (at < STEEP)
 
 
+def _places(data: Any) -> npt.NDArray:
+    """Of each row of ``data``, its place among those with a window (the
+    order of ``data.x_tl``), and -1 where it has none."""
+    truncated = onp.asarray(data.truncated_mask)
+    return onp.where(truncated, onp.cumsum(truncated) - 1, -1)
+
+
+def _which(
+    places: npt.NDArray, mask: npt.NDArray, late: npt.NDArray
+) -> npt.NDArray:
+    """Which rows of one kind, of ``mask``, are of the windows ``late``."""
+    at = places[mask]
+    return (at >= 0) & late[at] if late.size else at >= 0
+
+
 def without(data: Any, late: npt.NDArray) -> SimpleNamespace:
-    """The split rows of ``data`` that a likelihood adds up, but for the rows
-    ``late``. (Its windows are those of rows, not the distinct ones.)"""
+    """The split rows of ``data`` that a likelihood adds up, but for those of
+    the windows ``late``. (Its windows are those of rows, not the distinct
+    ones.)"""
+    places = _places(data)
+    gone = _which(places, onp.ones(len(places), dtype=bool), late)
     out: dict = {}
-    for mask, names in (
-        (data.mask_o, ("x_o", "n_o", "Z_o")),
-        (data.mask_r, ("x_r", "n_r", "Z_r")),
-        (data.mask_l, ("x_l", "n_l", "Z_l")),
-        (data.mask_i, ("x_il", "x_ir", "n_i", "Z_i")),
-        (data.truncated_mask, ("x_tl", "x_tr", "n_t", "Z_t")),
+    for name, names in (
+        ("mask_o", ("x_o", "n_o", "Z_o")),
+        ("mask_r", ("x_r", "n_r", "Z_r")),
+        ("mask_l", ("x_l", "n_l", "Z_l")),
+        ("mask_i", ("x_il", "x_ir", "n_i", "Z_i")),
+        ("truncated_mask", ("x_tl", "x_tr", "n_t", "Z_t")),
     ):
-        kept = ~late[mask]
-        for name in names:
-            if getattr(data, name, None) is not None:
-                out[name] = getattr(data, name)[kept]
+        mask = onp.asarray(getattr(data, name))
+        kept = ~gone[mask]
+        out[name] = mask[~gone]
+        for of in names:
+            if getattr(data, of, None) is not None:
+                out[of] = getattr(data, of)[kept]
     windows = {"tl": out["x_tl"], "tr": out["x_tr"], "n_t": out["n_t"]}
     out.update({f"{name}_unique": rows for name, rows in windows.items()})
     return SimpleNamespace(**out)
@@ -82,47 +102,59 @@ def ll_since_entry(
     log_sf: AtRows,
     hf: AtRows,
 ) -> Any:
-    """The log-likelihood of the rows ``late`` of ``data``, from their entry
-    on. The functions are those of the life itself, each called with ages and
-    the positions of their rows."""
+    """The log-likelihood of the rows of ``data`` that have the windows
+    ``late``, from their entry on. The functions are those of the life itself,
+    each called with ages and the places of their windows.
+
+    Only the split rows of ``data`` are read (``x_o``, ``n_o``, ..., with the
+    masks that say whose they are), as the likelihood reads them: a caller can
+    have put counts of its own there, to take a derivative in them."""
     # (which itself imports this module)
     from .parametric_fitter import log1mexp
 
-    rows = onp.flatnonzero(late)
-    x, c = data.x[rows], data.c[rows]
-    n = data._likelihood_counts()[rows]
-    entry, end = data.t[rows].T
-    low, high = (x, x) if x.ndim == 1 else x.T
-    # What is known of each: it lived to ``opens`` and failed by ``closes``
-    # (one still running in a window that ends is to fail by that end)
-    opens = onp.where(c == -1, entry, low)
-    closes = onp.where(c == 1, end, high)
+    places = _places(data)
 
-    def failed_by(which: npt.NDArray, since: Any, until: Any) -> Any:
+    def failed_by(since: Any, until: Any, of: npt.NDArray) -> Any:
         """The log chance to fail from ``since`` to ``until``, of one alive."""
-        a, b, of = since[which], until[which], rows[which]
-        at_a, at_b = log_sf(a, of), log_sf(b, of)
-        sure = onp.isneginf(_plain(at_b))
-        gap = at_a - np.where(sure, 0.0, at_b)
+        at_since, at_until = log_sf(since, of), log_sf(until, of)
+        sure = onp.isneginf(_plain(at_until))
+        gap = at_since - np.where(sure, 0.0, at_until)
         # (a difference that has few digits left is the hazard times the time)
-        few = ~sure & (_plain(gap) <= FEW_DIGITS * onp.abs(_plain(at_a)))
+        few = ~sure & (_plain(gap) <= FEW_DIGITS * onp.abs(_plain(at_since)))
         if few.any():
-            middle = onp.where(few, a + 0.5 * (b - a), a)
-            gap = np.where(few, hf(middle, of) * (b - a), gap)
+            width = until - since
+            middle = onp.where(few, since + 0.5 * width, since)
+            gap = np.where(few, hf(middle, of) * width, gap)
         return np.where(sure, 0.0, log1mexp(np.where(sure, 1.0, gap)))
 
-    exact, ranges = c == 0, (c != 0) & onp.isfinite(closes)
-    lived = ~exact & (opens > entry)
     ll: Any = 0.0
-    if exact.any():
-        at = log_sf(entry[exact], rows[exact])
-        ll = ll + np.sum(n[exact] * (log_df(low[exact], rows[exact]) - at))
-    if lived.any():
-        at = log_sf(entry[lived], rows[lived])
-        ll = ll + np.sum(n[lived] * (log_sf(opens[lived], rows[lived]) - at))
-    if ranges.any():
-        ll = ll + np.sum(n[ranges] * failed_by(ranges, opens, closes))
-    ends = onp.isfinite(end)
-    if ends.any():
-        ll = ll - np.sum(n[ends] * failed_by(ends, entry, end))
+    # What is known of each: it lived to the first age, and failed by the
+    # second (one found failed is a range from its entry on, and one still
+    # running in a window that ends a range to that end)
+    for mask, first, last, n in (
+        (data.mask_o, data.x_o, data.x_o, data.n_o),
+        (data.mask_r, data.x_r, None, data.n_r),
+        (data.mask_i, data.x_il, data.x_ir, data.n_i),
+    ):
+        rows = onp.flatnonzero(_which(places, mask, late))
+        if not rows.size:
+            continue
+        of = places[mask][rows]
+        n = n[rows]
+        opens, entry, end = first[rows], data.x_tl[of], data.x_tr[of]
+        if first is last:
+            term = log_df(opens, of) - log_sf(entry, of)
+            ll = ll + np.sum(n * term)
+        else:
+            lived = opens > entry
+            if lived.any():
+                at, by = of[lived], opens[lived]
+                term = log_sf(by, at) - log_sf(entry[lived], at)
+                ll = ll + np.sum(n[lived] * term)
+            if last is not None:
+                ll = ll + np.sum(n * failed_by(opens, last[rows], of))
+        ends = onp.isfinite(end)
+        if ends.any():
+            term = failed_by(entry[ends], end[ends], of[ends])
+            ll = ll - np.sum(n[ends] * term)
     return ll

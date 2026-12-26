@@ -1569,10 +1569,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     def _steep_entries(
         self, data: SurpyvalData, params: tuple, hr: float
     ) -> npt.NDArray | None:
-        """The rows of units that entered late at so steep a hazard that they
-        are read from there on (``_since_entry``), or ``None``. With a limited
-        share a unit is alive at its entry with at least the share that never
-        fails, and none is."""
+        """The windows (of ``data.x_tl``) of units that entered late at so
+        steep a hazard that they are read from there on (``_since_entry``),
+        or ``None``. With a limited share a unit is alive at its entry with
+        at least the share that never fails, and none is."""
         *dist_params, gamma, f0, p = params
         if self.discrete or isinstance(p, ArrayBox) or p != 1:
             return None
@@ -1591,13 +1591,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
 
         if not steep(onp.asarray(data.tl_unique, dtype=float)).any():
             return None
-        return steep(onp.asarray(data.t[:, 0], dtype=float))
+        return steep(onp.asarray(data.x_tl, dtype=float))
 
     def _ll_from_entry(
         self, data: SurpyvalData, late: npt.NDArray, params: tuple, hr: float
     ) -> Any:
-        """:meth:`_log_likelihood` with the rows ``late`` read from their
-        entry on, which the zeros are behind."""
+        """:meth:`_log_likelihood` with the rows of the windows ``late`` read
+        from their entry on, which the zeros are behind."""
         *own, gamma, _, _ = params
 
         def log_sf(x: Any, rows: npt.NDArray) -> Any:
@@ -1611,10 +1611,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             return hr * self.hf(x - gamma, *own)
 
         ll = ll_since_entry(data, late, log_df, log_sf, hf)
-        if late.all():
-            return ll
         rest: Any = without(data, late)
-        return ll + self._log_likelihood(rest, *params, hr=hr)
+        if not len(rest.truncated_mask):
+            return ll
+        # (not a family's own, which can ask for the rows as they were given)
+        return ll + ParametricFitter._log_likelihood(
+            self, rest, *params, hr=hr
+        )
 
     def _neg_ll_func(
         self, data: SurpyvalData, *params: Any, hr: float = 1.0

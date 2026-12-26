@@ -11,6 +11,7 @@ from autograd import grad, hessian
 
 import surpyval as sp
 from surpyval.univariate.parametric import _since_entry
+from surpyval.utils.weights import with_counts
 
 mpmath = pytest.importorskip("mpmath")
 mp, mpf = mpmath.mp, mpmath.mpf
@@ -230,3 +231,95 @@ def test_a_late_unit_does_not_ruin_the_likelihood_ratio_bounds(name):
         ours = late.cb([5.0], on="sf", method="likelihood-ratio")
     alone = dist.fit(x, c=c).cb([5.0], on="sf", method="likelihood-ratio")
     assert ours == pytest.approx(alone, abs=1e-4)
+
+
+@pytest.mark.parametrize("kind", ["", "PH", "AFT", "PO"])
+@pytest.mark.parametrize("name", ["Gumbel", "Gompertz"])
+def test_the_slope_in_the_counts_is_each_row(name, kind):
+    """A robust covariance takes the derivative in counts that it puts in the
+    data's split rows: the late ones had none, and the bounds of a fit with
+    weights were too narrow."""
+    rows, own = ROWS + MORE, LIVES[name][1][0]
+    data, dist = data_of(rows), getattr(sp, name)
+    if kind:
+        fitter = getattr(sp, kind)(dist)
+
+        def total(v):
+            return -fitter.neg_ll(with_counts(data, v), *own, 0.03)
+
+    else:
+
+        def total(v):
+            return -dist._neg_ll_func(with_counts(data, v), *own, 0, 0, 1)
+
+    life, b = LIVES[name][0], 0.03 if kind else 0.0
+    each = [
+        exactly([(*row[:3], 1, *row[4:])], life, own, kind, b) for row in rows
+    ]
+    ours = grad(total)(np.ones(len(rows)))
+    assert ours == pytest.approx(each, rel=1e-9, abs=1e-12)
+
+
+def test_the_bounds_of_a_weighted_fit():
+    """The sandwich of the rows' own slopes, by differences."""
+    rng = np.random.default_rng(2367)
+    x = 5 + 0.6 * np.log(rng.exponential(size=25))
+    late = np.array([11.5, 12.0, 12.5])
+    data = dict(
+        x=[*x, *(late + 0.4)],
+        c=[0] * 25 + [-1] * 3,
+        tl=[*[-np.inf] * 25, *late],
+    )
+    w = rng.uniform(0.5, 2.0, 28)
+    model = sp.Gumbel.fit(**data, w=w)
+    params = np.asarray(model.params, dtype=float)
+
+    def of_row(i, v):
+        row = [(data["x"][i],) * 2 + (data["c"][i], 1, data["tl"][i])]
+        return exactly([(*row[0], np.inf, 0)], gumbel, v)
+
+    steps = 1e-5 * np.eye(2)
+    scores = np.array(
+        [
+            [
+                (of_row(i, params + s) - of_row(i, params - s)) / 2e-5
+                for s in steps
+            ]
+            for i in range(28)
+        ]
+    )
+
+    def slope(v):
+        return grad(
+            lambda u: -sp.Gumbel._neg_ll_func(model.surv_data, *u, 0, 0, 1)
+        )(v)
+
+    bend = [(slope(params + s) - slope(params - s)) / 2e-5 for s in steps]
+    scale = w * 28 / w.sum()
+    # (the late rows are as good as sure: a slope that is there, and tiny)
+    inverse = np.linalg.inv(-np.array(bend))
+    middle = (scores * scale[:, None] ** 2).T @ scores
+    sandwich = inverse @ middle @ inverse
+    ours = np.asarray(model.covariance())
+    ratio = np.diag(ours) / np.diag(sandwich)
+    # (but for a correction of the size of the sample)
+    assert ratio == pytest.approx([ratio[0]] * 2, rel=1e-4)
+    assert 1 - 1e-4 < ratio[0] < 28 / 25
+
+
+@pytest.mark.parametrize("kind", ["PH", "AFT"])
+def test_the_checks_of_a_regression(kind):
+    """``diagnose`` asks for the likelihood of rows it has split itself, and
+    of models that are none of the package's."""
+    rng = np.random.default_rng(4)
+    z = rng.integers(0, 3, 60).astype(float)
+    x = np.append(5 * rng.weibull(6, 60), 40.3)
+    model = getattr(sp, f"Weibull{kind}").fit(
+        x,
+        Z=np.append(z, 1.0)[:, None],
+        c=[*[0] * 60, -1],
+        tl=[*[0.0] * 60, 40.0],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert str(model.diagnose())

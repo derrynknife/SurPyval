@@ -593,7 +593,8 @@ def regression_neg_ll(
     model : object
         Must provide ``log_df``, ``log_sf``, ``log_ff`` and ``ff``, each
         taking ``(x, Z, *params)``; and may provide ``_log_window(low,
-        high, Z, *params)`` (:func:`model_log_window`).
+        high, Z, *params)`` (:func:`model_log_window`), and ``hf``, for
+        ranges so narrow that a difference has few digits left.
     data : SurpyvalData
         Data split into observation types with covariates attached via
         ``add_covariates``.
@@ -632,22 +633,19 @@ def regression_neg_ll(
 def _steep_entries(
     model: Any, data: Any, params: tuple[Boxable, ...]
 ) -> npt.NDArray | None:
-    """The rows of ``data`` that entered late at so steep a hazard that they
-    are read from there on (``parametric._since_entry``), or ``None``."""
+    """The windows (of ``data.x_tl``) of units that entered late at so steep
+    a hazard that they are read from there on (``parametric._since_entry``),
+    or ``None``."""
     late = onp.isfinite(data.x_tl) & (data.x_tl > support_start(model))
-    # (a cure model's distribution does not say whether it is discrete)
-    discrete = getattr(model.dist, "discrete", False)
+    # (a cure model's distribution does not say whether it is discrete, and a
+    # model of a check, ``diagnostics``, may have none)
+    discrete = getattr(getattr(model, "dist", None), "discrete", False)
     if discrete or not late.any():
         return None
     own = [unboxed(v) for v in params]
     at = model.log_sf(data.x_tl[late], data.Z_t[late], *own)
     late[late] = is_steep(at)
-    if not late.any():
-        return None
-    # (the rows' own positions; with none, the data are what is left)
-    out = onp.zeros(len(data.truncated_mask), dtype=bool)
-    out[onp.flatnonzero(data.truncated_mask)[late]] = True
-    return out
+    return late if late.any() else None
 
 
 def _neg_ll_from_entry(
@@ -656,16 +654,18 @@ def _neg_ll_from_entry(
     late: npt.NDArray,
     params: tuple[Boxable, ...],
 ) -> Boxable:
-    """:func:`regression_neg_ll` with the rows ``late`` read from their
-    entry on."""
-    Z = onp.empty((len(late), *data.Z_t.shape[1:]), dtype=data.Z_t.dtype)
-    Z[data.truncated_mask] = data.Z_t
-    of = _at_rows(model, Z, params)
-    ll = ll_since_entry(data, late, of("log_df"), of("log_sf"), of("hf"))
-    if late.all():
-        return -ll
+    """:func:`regression_neg_ll` with the rows of the windows ``late`` read
+    from their entry on."""
+    of = _at_rows(model, data.Z_t, params)
+
+    def hf(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
+        # (asked for only where it is needed: not every model has one)
+        return of("hf")(x, rows)
+
+    ll = ll_since_entry(data, late, of("log_df"), of("log_sf"), hf)
     rest: Any = without(data, late)
-    rest.truncated_mask = onp.ones(len(rest.x_tl), dtype=bool)
+    if not len(rest.truncated_mask):
+        return -ll
     return regression_neg_ll(model, rest, *params) - ll
 
 
