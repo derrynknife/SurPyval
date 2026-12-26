@@ -53,6 +53,9 @@ theorem says what it should: its statement and the definitions in it.
   and coefficients are one to one with the peaks of that curve. It holds for failures, running units, units found failed and
   ranges, with late entry or without. It does not hold for right truncation in general, and the covariates have to have full rank.
   It does not say how many peaks there are, nor that a peak is the best answer.
+- `SurpyvalProofs/Separation.lean`: when such a regression has a best scale with best coefficients at a shape. Exactly if the
+  covariates do not separate the rows (`best_iff_notSeparated`), and the shape is not in that condition. So there is a best at
+  every shape (`best_at_every_shape`), or at none, and then the likelihood has no top at all (`no_top_if_separated`).
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
