@@ -16,10 +16,13 @@ comparison. They are no evidence for any theorem.
 | `held_and_birnbaum_saunders.py` | a position or a lam held; BirnbaumSaunders |
 | `jelinski_moranda.py` | whether N has a best value, against fractions |
 | `copulas_near_the_line.py` | rows near, not on, perfect dependence |
+| `offsets.py` | an offset: ages a hair skewed either way, and one failure in three at the first age |
+| `two_states.py` | two states left for each other: shares that add to 1, and to less |
 
 What was refused, or said to have no maximum, though it has one:
 
-- NegativeBinomial: counts 1, 2, 3 seen 2002002, 2000, 2000001 times.
+- NegativeBinomial: counts 1, 2, 3 seen 2002002, 2000, 2000001 times (they count
+  from 1, as the package does: 0, 1, 2 in the usual form).
 - InverseGaussian: failures 1, 2, 3 and 5 units running at 4.727007541270556;
   with lam = 1 held, failures 1, 2 and 5 running at 0.8774186303187854.
 - BirnbaumSaunders: failures 1, 2, 3 and 5 running at 10.493819870378502.

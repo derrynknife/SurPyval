@@ -18,6 +18,7 @@ for d in(+1,0,-1):
 for f1,h1,f2,h2 in((10**7,10**7,10**7+4,10**7),(10**7,10**7,10**7-4,10**7),(50,50,51,50)):
     s=f1*(f1+h1+f2+h2)-(f1+f2)*(f1+h1)
     print('3 Exponential lfp',(f1,h1,f2,h2),'share1<overall:',s<0,'|',fit('Exponential',[1,1,2,2],c=[-1,1,-1,1],n=[f1,h1,f2,h2],lfp=True),'| DiscreteW',)
+# (x counts from 1, as the package has it: 1, 2, 3 here are 0, 1, 2 in the usual form)
 # 5 NegativeBinomial against a Poisson: 2 n0 n2 - n1^2 - 2 n1 n2 - 2 n2^2 > 0
 import itertools
 hit=None

@@ -9,6 +9,7 @@ for D in('Exponential','Rayleigh'):
     for f1,h1,f2,h2 in((n,n+1,n+1,n+2),(n+1,n+2,n,n+1),(100,101,101,102)):
         N=f1+h1+f2+h2;print('3',D,'lfp',(f1,h1,f2,h2),'exact sign of overall less youngest:',(f1+f2)*(f1+h1)-f1*N,'|',fit(D,[1,1,2,2],c=[-1,1,-1,1],n=[f1,h1,f2,h2],lfp=True))
 n1=2000;n2=(n1*n1+2)//2;n0=1+n1+n2
+# (x counts from 1, as the package has it: 1, 2, 3 here are 0, 1, 2 in the usual form)
 for k in(0,-1):print('5 NegativeBinomial',(n0+k,n1,n2),'sign',2*(n0+k)*n2-n1*n1-2*n1*n2-2*n2*n2,'|',fit('NegativeBinomial',[1,2,3],n=[n0+k,n1,n2]))
 # 4 BirnbaumSaunders and InverseGaussian: exact + running, the slope at the edge by 60 digits. Bisect the running age for slope 0, then a hair on each side
 def ig(xs,cs,ns):
