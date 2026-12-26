@@ -694,8 +694,8 @@ class CompetingRisks(SerialisableMixin):
             :math:`\hat{F} \pm z\,\hat{\sigma}`, which can leave it. For
             ``sf``, ``ff`` and ``Hf`` it is the single-event ``cb``'s
             ``bound_type``, which also takes 'log', 'logit', 'arcsine',
-            'peto' and 'rothman' (see ``KaplanMeier.cb``). ('exp' and
-            'normal' until v0.30, still accepted with a warning.)
+            'peto' and 'rothman' (see ``KaplanMeier.cb``). (The names
+            'exp' and 'normal' were removed in v0.31.)
         n_boot, random_state : optional
             The number of bootstrap resamples (default 1000) and their seed
             (``None``, the default, seeds from numpy's global RNG), with
