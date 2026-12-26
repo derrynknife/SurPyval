@@ -132,6 +132,36 @@ Every distribution is an object in the ``surpyval`` namespace
      - no / no
      - no
      -
+   * - ``BirnbaumSaunders``
+     - ``alpha``, ``beta``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``GeneralizedF``
+     - ``mu``, ``sigma``, ``Q``, ``P``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``GeneralizedGamma``
+     - ``mu``, ``sigma``, ``Q``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``Gompertz``
+     - ``shape``, ``rate``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     -
+   * - ``InverseGaussian``
+     - ``mu``, ``lam``
+     - :math:`(0, \infty)`
+     - yes / yes
+     - no
+     - MLE (complete data)
    * - ``Hypoexponential``
      - ``lambda_1``, ..., ``lambda_m`` (``stages=m``)
      - :math:`(0, \infty)`
@@ -514,9 +544,9 @@ The dictionary holds the parameters, their covariance, the fitted
 negative log-likelihood and the sample size of the information criteria but,
 by default, not the data. So a restored model can still give Wald confidence
 bounds and every information criterion (``neg_ll()``, ``aic()``, ``aic_c()``,
-``bic()``), but not ``plot()`` or likelihood-ratio bounds -- each says so if
-asked. Pass ``with_data=True`` to ``to_dict`` (or ``to_json``) to keep the
-data, which restores ``plot()`` and the likelihood-ratio bounds. A model of a ``Discretize``
+``bic()``), but not likelihood-ratio bounds, which it refuses, and its
+``plot()`` draws the line without the data's points. Pass ``with_data=True`` to ``to_dict`` (or ``to_json``) to keep the
+data, which restores the points and the likelihood-ratio bounds. A model of a ``Discretize``
 distribution is saved and restored the same way; one of a
 ``CustomDistribution`` is restored once the same distribution has been
 constructed again (see :doc:`CustomDistribution <univariate/custom>`).
@@ -902,7 +932,7 @@ The above plot does not look to be a good fit. However, if we use an offset we c
 
     model.plot()
 
-This is evidently a much better fit! The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: the Weibull, Gamma, LogNormal, LogLogistic, Exponential, Rayleigh and exponentiated Weibull, and a custom distribution declared on that support. For example:
+This is evidently a much better fit! The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: those marked in the table at the top of this page, and a custom distribution declared on that support. For example:
 
 .. jupyter-execute::
 
@@ -1167,9 +1197,8 @@ offset and ``lfp_p`` then ``f0`` last for a limited failure population or zero
 inflation. With ``fixed``, ``init`` may list just the free parameters. You
 rarely need it, but if a fit fails, a starting point near the answer -- a
 shape of 1 and a scale near the mean of the data, say -- is the first thing
-to try. An explicit ``init`` is used as the only start: the extra starting
-points SurPyval otherwise tries for limited-failure and custom-distribution
-fits (see :doc:`Parametric Estimation`) are skipped.
+to try. A poor ``init`` does no harm: the fit is also started from SurPyval's
+own starting points, and the best answer is kept.
 
 .. jupyter-execute::
 
@@ -2352,7 +2381,8 @@ usual one for demand-failure probabilities and reliability demonstration (as
 R's ``binom.test`` and scipy's ``binomtest``): it holds its level at any
 sample size, and with no failures it still gives the upper bound, which is
 then the whole answer. ``method="wald"`` (on the logit scale; undefined at
-:math:`\hat p = 0` or 1) and ``method="lr"`` (likelihood ratio) are options.
+:math:`\hat p = 0` or 1), ``method="lr"`` (likelihood ratio) and
+``method="bootstrap"`` are options.
 These models have no other bounds: ``cb``, ``quantile_cb`` and ``mean_cb``
 raise, pointing to ``param_cb``. A ``Binomial`` fitted to batches of different
 sizes is bounded from its total events in its total trials, which are
@@ -2430,13 +2460,16 @@ bound on reliability is the usual form of a reliability demonstration:
 This will work with models that you create as well, so even a user defined Distribution will be able to have the
 confidence intervals computed. Creating these models is discussed in the section below.
 
-Confidence bounds come from the curvature of the likelihood, so they are
+These bounds come from the curvature of the likelihood, so they are
 available for models fitted by maximum likelihood (the default), including
 limited-failure-population and zero-inflated models, whose extra parameters
 widen the bounds. A model fitted with ``how='MPS'``, ``'MSE'``, ``'MPP'`` or
-``'MOM'`` raises instead; so does a Uniform, whose MLE sits on the edge of its
-support. A probability-plotting (``how='MPP'``) fit has its own bounds,
-``method='pivotal'`` (see `Bounds for a probability-plotting fit`_ below).
+``'MOM'`` refuses them, and has the case bootstrap instead
+(``method='bootstrap'`` or ``'bca'``), which refits by the same method. A
+Uniform, whose MLE sits on the edge of its support, refuses them too: use
+``method='lr'`` or, on complete data, ``method='exact'``. A probability-plotting
+(``how='MPP'``) fit also has bounds of its own, ``method='pivotal'`` (see
+`Bounds for a probability-plotting fit`_ below).
 
 The band above is a *Wald* band: it propagates the parameter covariance through
 the function by the delta method. ``cb`` also offers a **likelihood-ratio**
@@ -2880,7 +2913,7 @@ interval on ``lfp_p`` closes up to 1.
    the case bootstrap's intervals, on plain fits and on limited-failure and
    zero-inflated ones, is measured by the calibration studies
    (``calibration/test_coverage_bootstrap.py`` and
-   ``calibration/test_coverage_extra_parameters.py``), with the default
+   ``calibration/test_coverage_extra_parameters.py``), with
    ``n_boot=200`` (10 December 2026, #1630; each figure the average of a
    design's ``param_cb``, ``cb`` and ``quantile_cb`` cells, 200 data sets,
    at 90% and 95%):
@@ -2937,7 +2970,7 @@ interval on ``lfp_p`` closes up to 1.
    not explain the gap at 30 units.
 
    The likelihood-ratio bounds (``method="lr"``) cost no refits and are the
-   default choice where they are available. The bootstrap is the choice
+   first choice where they are available. The bootstrap is the choice
    where the likelihood-ratio bound is not available or not regular (an
    offset with a shape below 2, above).
 
@@ -3021,7 +3054,7 @@ have failed and the mean would rest on the tail the model extrapolates.
 ``rmst(tau)`` returns it with its standard error and a 95% interval, in the
 same form as the non-parametric models' ``rmst``; ``rmst_cb(tau)`` bounds it
 at one horizon or several with the same ``alpha_ci``, ``bound`` and ``method``
-(``"wald"``, ``"lr"`` or ``"bootstrap"``), and ``mean(tau=tau)`` is the point
+(``"wald"``, ``"lr"``, ``"bootstrap"`` or ``"bca"``), and ``mean(tau=tau)`` is the point
 alone. A ``tau`` left out is the largest observed time.
 
 .. math::

@@ -1874,8 +1874,8 @@ parametric spell models and the Cox model per transition, not for the
 Aalen-Johansen estimate, which is Markov by construction (for a
 non-Markov process its occupation probabilities are still consistent,
 Datta and Satten, 2001, but its transition probabilities from a later
-time are not). On the reset clock the Cox model takes each row as a stay
-from its start (no ``carry_on``) and has no expected length of stay. Covariates that change over a stay are taken by
+time are not). The Cox model has no expected length of stay, and on the reset clock it takes
+each row as a stay from its start (no ``carry_on``). Covariates that change over a stay are taken by
 ``ParametricMultiStateRegression`` only (not by the Cox or panel models),
 and predictions along a covariate path on the forward clock only.
 

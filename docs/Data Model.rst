@@ -592,7 +592,8 @@ What it does with each letter:
    * - Distributions and non-parametric estimators
        (:doc:`Parametric Estimation`, :doc:`Non-Parametric Estimation`)
      - ``x``, ``xl``/``xr``, ``c``, ``n``, ``t``; ``w`` for maximum
-       likelihood and Kaplan-Meier, Nelson-Aalen and Fleming-Harrington
+       likelihood, Kaplan-Meier, Nelson-Aalen, Fleming-Harrington and
+       Turnbull
      - several rows per unit (the recurrent models, or a regression's
        ``fit_tvc``); ``Z`` (a regression); ``e`` (the competing-risks
        models); ``s`` (the multi-state models); ``m`` (the joint models)
@@ -603,7 +604,9 @@ What it does with each letter:
      - stretches of a unit (``fit_tvc``, as in the example above); repeated
        events (the recurrent models)
    * - Competing risks (:doc:`Competing Risks Analysis`)
-     - as above, plus ``e``, the failure mode
+     - as above, plus ``e``, the failure mode; ``w`` for
+       ``CompetingRisks``, ``CompetingRisksProportionalHazards`` and
+       ``FineGray``
      - several rows per unit; ``s``
    * - Recurrent events: MCF, Crow-AMSAA and the other intensity models,
        renewal, recurrent regressions (:doc:`Recurrent Event Analysis`)
@@ -639,10 +642,10 @@ What it does with each letter:
      - counts, weights, truncation, ``e``, ``s``, several rows per unit;
        several measurements (``with_measurement(name)``)
    * - Joint models of readings and life (:doc:`Joint Models`)
-     - one row per unit, with ``m`` (one measurement) linked by ``i``;
-       ``Z``
-     - units with several rows; several measurements
-       (``with_measurement(name)``)
+     - one row per unit, with ``m`` (one measurement, or the several that
+       a model of several markers names) linked by ``i``; ``Z``
+     - units with several rows; several measurements, for a model of one
+       marker (``with_measurement(name)``)
    * - Landmark data, :func:`~surpyval.landmark`
        (:doc:`Landmark Analysis`)
      - ``x``, ``c``, ``n``, ``tl``, ``i``, ``Z`` (fixed, or as stretches),

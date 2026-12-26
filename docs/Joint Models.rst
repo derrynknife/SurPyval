@@ -1419,8 +1419,7 @@ block of ``level`` and ``rate``, correlated with each other, and each
 bend on its own: a bend's spread is told from the readings after the
 knot where its piece starts, and an item's correlations with it would
 need many more items to tell apart (``random_effects="full"`` asks for
-them). Each varying parameter adds a dimension to every item's integral
-(``integration="pruned"`` is the default from four), so such a fit takes
+them). Each varying parameter adds a dimension to every item's integral, so such a fit takes
 minutes. Compare it with the common-bend fit of the same data by
 ``aic()``.
 

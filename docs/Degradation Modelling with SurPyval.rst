@@ -1074,20 +1074,20 @@ resamples whole units and reruns the whole pipeline:
              n_boot=100, random_state=0)
 
 ``quantile_cb`` gives the bounds of the life's quantiles, such as the B10
-life, by the same two methods: the times at which the survival's two-stage
+life, by the same methods: the times at which the survival's two-stage
 bound is ``1 - p``.
 
 .. jupyter-execute::
 
     print("B10 life:", model.qf(0.1).round(0), model.quantile_cb(0.1).round(0))
 
-Both methods take ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
+``method="bca"`` gives Efron's BCa interval of the same refits. Every method
+takes ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
 total tail probability: a two-sided band has ``alpha_ci / 2`` in each tail, so
 the default is a 95 % band) and ``bound`` (``"two-sided"``, ``"lower"`` or ``"upper"``). The bounds describe
 the *life model*; the stochastic-process and destructive models further down
-have their own uncertainty story (the destructive model offers bootstrap bounds;
-the process models have ``covariance()``, ``cb`` and ``with_params``, under
-"Parameter uncertainty" further down).
+have bounds of their own (the process models' are under "Parameter uncertainty"
+further down).
 
 
 Accelerated degradation testing (covariates)
@@ -1244,7 +1244,7 @@ stress coefficient. ``path_param_link_cov`` holds the unit-to-unit scatter left
 once the stress effect is removed, estimated by the same two-stage or REML
 route as the plain population. The life model is still the covariate
 regression on the pseudo failure times, so ``sf``, ``qf``, ``mean`` and the
-bootstrap bounds all work exactly as above.
+bounds all work exactly as above.
 
 .. jupyter-execute::
     :hide-code:
@@ -1631,9 +1631,9 @@ on the :doc:`Degradation Analysis` page):
      - either
      - ``moments`` needs stepped units; ``reml`` works for any test
    * - ``cb``
-     - bootstrap
-     - bootstrap
-     - bootstrap
+     - Wald or bootstrap
+     - Wald or bootstrap
+     - Wald (``moments`` only) or bootstrap
 
 Stochastic-process degradation models
 -------------------------------------
@@ -2245,8 +2245,8 @@ bound of the increments' likelihood (a bound on ``sf`` is the extreme of
 ``Hf`` over the likelihood-ratio region, Meeker and Escobar 1998, section
 8.3); ``method="bootstrap"`` and ``"bca"`` resample whole paths, a path drawn
 twice being two units, and refit each resample as the model was fitted. A
-model built with ``with_params`` or restored from a dict keeps no data, and
-offers the Wald bound alone.
+model restored from a dict keeps no data, and offers the Wald bound alone; one
+built with ``with_params`` has no covariance either, and no bounds.
 
 .. jupyter-execute::
 

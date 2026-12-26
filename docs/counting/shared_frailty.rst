@@ -7,7 +7,8 @@ intensity, gamma, log-normal, inverse Gaussian or positive stable (see
 :doc:`/regression/frailty` for the last two), whose ``theta`` is
 estimated with the intensity. It is fitted with ``frailty="gamma"`` (or
 ``"lognormal"``, ``"inverse_gaussian"``, ``"positive_stable"``) and optionally ``cluster=`` on ``CrowAMSAA.fit``,
-``Duane.fit``, ``CoxLewis.fit`` and ``ProportionalIntensityNHPP.fit``;
+``Duane.fit``, ``CoxLewis.fit``, ``SplineNHPP(...).fit``,
+``ProportionalIntensityNHPP.fit`` and the software reliability growth models;
 this is the model they return. A worked example is on
 :doc:`/Recurrent Event Modelling with SurPyval`.
 
