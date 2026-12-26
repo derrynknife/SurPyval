@@ -467,6 +467,8 @@ class RecurrentCoxModel(SerialisableMixin):
     array([1.6667, 3.1111])
     """
 
+    _optimises = "partial likelihood"
+
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty
     # for a fit from arrays.
