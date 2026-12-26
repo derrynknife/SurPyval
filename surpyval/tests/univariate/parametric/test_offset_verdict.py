@@ -36,7 +36,7 @@ def test_a_tail_to_the_left_is_sent_to_the_limit():
         with pytest.raises(NoFiniteMaximumError, match="Fit a Normal") as e:
             dist.fit(x, offset=True)
         assert "surpyval.Normal.fit(" in str(e.value)
-        assert "with fit_anyway():" in str(e.value)
+        assert "import fit_anyway" in str(e.value)
         # The bounds it names are there, measured from the limit
         with fit_anyway(), pytest.warns(UserWarning, match="No finite"):
             model = dist.fit(x, offset=True)

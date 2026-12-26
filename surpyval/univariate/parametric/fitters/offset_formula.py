@@ -78,13 +78,12 @@ from scipy.optimize import brentq
 from scipy.special import digamma
 
 from surpyval.utils.enclosures import (
-    _HALF_LOG_2PI,
+    HALF_LOG_2PI,
     Iv,
-    _digamma_at,
-    _log1p_ratio_at,
+    digamma_at,
 )
 from surpyval.utils.enclosures import gammaln as lgamma
-from surpyval.utils.enclosures import iv_log, monotone, trusted
+from surpyval.utils.enclosures import iv_log, log1p_ratio_at, monotone, trusted
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from .concave import family_of, kinds_of_data
@@ -96,8 +95,8 @@ _HALVED = 24
 #: The most cells times ages worked through
 _WORK = 3_000_000
 
-_ratio_1 = _log1p_ratio_at(1)
-_ratio_2 = _log1p_ratio_at(2)
+_ratio_1 = log1p_ratio_at(1)
+_ratio_2 = log1p_ratio_at(2)
 
 
 def _pick(where: _Array, a: Iv, b: Iv) -> Iv:
@@ -132,7 +131,7 @@ def _shape_gap_at(k: _Array) -> Iv:
     series = series + odd * t.square() / 252.0 - odd * odd * t / 240.0
     series = series + Iv(0.0 * left, left)
     near = Iv(np.minimum(k, 30.0))
-    return _pick(k > 20.0, series, near * (iv_log(near) - _digamma_at(near)))
+    return _pick(k > 20.0, series, near * (iv_log(near) - digamma_at(near)))
 
 
 def _shape_gap(t: Iv) -> Iv:
@@ -391,7 +390,7 @@ def formula_peak(dist: Any, data: Any) -> "Found | None":
         N = Iv(np.asarray(data.n_o, dtype=float)).sum()
         per = Iv(above) - iv_log(unit)
         if not f.gamma:
-            per = per - _HALF_LOG_2PI - 0.5
+            per = per - HALF_LOG_2PI - 0.5
         ceiling = float(np.max((N * per).hi))
         params = _best(ages, s, float(unit.mid), f.gamma)
 
@@ -619,7 +618,7 @@ def _least(data: Any, gamma: float, params: _Array, of_gamma: bool) -> float:
         each = each + (one - 1.0) * iv_log(w) - two * w
     else:
         off = two * (w - one).square() / (2.0 * one.square() * w)
-        each = 0.5 * iv_log(two) - _HALF_LOG_2PI - 1.5 * iv_log(w) - off
+        each = 0.5 * iv_log(two) - HALF_LOG_2PI - 1.5 * iv_log(w) - off
     return float((Iv(np.asarray(data.n_o, dtype=float)) * each).sum().lo)
 
 

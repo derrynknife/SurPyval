@@ -1264,3 +1264,17 @@ def exp_ratio(y: Any) -> Any:
         lambda t: monotone(_exp_ratio_at(1), t),
         lambda t: monotone(_exp_ratio_at(2), t, False),
     )
+
+
+# -- for other proofs ---------------------------------------------------------
+#
+# Pieces that a proof with bounds of its own works with (``univariate.
+# parametric.fitters.offset_cells``, ``offset_formula``): each encloses its
+# function at single numbers, but ``iv_bump``, which takes ranges.
+
+HALF_LOG_2PI = _HALF_LOG_2PI
+iv_bump = _bump
+log1p_ratio_at = _log1p_ratio_at
+normal_bend_at = _normal_bend_at
+normal_hazard_at = _normal_hazard_at
+digamma_at = _digamma_at

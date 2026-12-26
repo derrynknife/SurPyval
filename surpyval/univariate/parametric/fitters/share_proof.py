@@ -239,6 +239,10 @@ _FAMILIES: "dict[str, tuple[str, bool, Callable, Callable]]" = {
 }
 
 
+#: The two under names that other proofs import
+FAMILIES, LAWS = _FAMILIES, _LAWS
+
+
 # -- the log-likelihood ------------------------------------------------------
 
 

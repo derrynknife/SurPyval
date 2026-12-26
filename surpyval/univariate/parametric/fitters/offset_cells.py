@@ -17,28 +17,28 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.enclosures import (
-    _HALF_LOG_2PI,
+    HALF_LOG_2PI,
     Iv,
-    _bump,
-    _log1p_ratio_at,
-    _normal_bend_at,
-    _normal_hazard_at,
+    iv_bump,
     iv_exp,
     iv_expit,
     iv_expm1,
     iv_log,
     iv_log1p,
     log1mexp,
+    log1p_ratio_at,
     log_expit,
     log_ndtr,
     monotone,
+    normal_bend_at,
+    normal_hazard_at,
 )
 
 from .share_proof import _LAWS, _Law
 
 _Array = npt.NDArray
 
-_RATIO = tuple(_log1p_ratio_at(order) for order in range(3))
+_RATIO = tuple(log1p_ratio_at(order) for order in range(3))
 
 
 def _pick(where: _Array, a: Iv, b: Iv) -> Iv:
@@ -94,11 +94,11 @@ def _smallest_hazard(z: Iv) -> Iv:
 
 
 def _normal_hazard(z: Iv) -> Iv:
-    return monotone(_normal_hazard_at, z, False)
+    return monotone(normal_hazard_at, z, False)
 
 
 def _normal_bend(z: Iv) -> Iv:
-    return monotone(_normal_bend_at, z, False)
+    return monotone(normal_bend_at, z, False)
 
 
 def _one(z: Iv) -> Iv:
@@ -123,14 +123,14 @@ _KINDS: "dict[str, dict[int, _Kind]]" = {
         0: _Kind(
             lambda z: log_expit(z) + log_expit(-z),
             lambda z: 1.0 - 2.0 * iv_expit(z),
-            lambda z: 2.0 * _bump(z),
+            lambda z: 2.0 * iv_bump(z),
         ),
-        1: _Kind(lambda z: log_expit(-z), lambda z: -iv_expit(z), _bump),
-        -1: _Kind(log_expit, lambda z: iv_expit(-z), _bump),
+        1: _Kind(lambda z: log_expit(-z), lambda z: -iv_expit(z), iv_bump),
+        -1: _Kind(log_expit, lambda z: iv_expit(-z), iv_bump),
     },
     "normal": {
         0: _Kind(
-            lambda z: -0.5 * z.square() - _HALF_LOG_2PI, lambda z: -z, _one
+            lambda z: -0.5 * z.square() - HALF_LOG_2PI, lambda z: -z, _one
         ),
         1: _Kind(
             lambda z: log_ndtr(-z),

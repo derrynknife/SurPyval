@@ -101,7 +101,7 @@ from surpyval.utils.maximum_proof import (
 from surpyval.utils.theorems import is_read
 
 from .fitters.concave import family_of, kinds_of_data
-from .fitters.share_proof import _FAMILIES, _LAWS
+from .fitters.share_proof import FAMILIES, LAWS
 
 _Array = npt.NDArray
 
@@ -109,7 +109,7 @@ _ROUNDING = 64.0 * float(np.finfo(float).eps)
 #: The most Newton steps from the fit
 _STEPS = 30
 #: The one-parameter ones are proven another way (:mod:`._mixture_proof`)
-_PLACED = frozenset(_FAMILIES) - {"Exponential_", "Rayleigh_"}
+_PLACED = frozenset(FAMILIES) - {"Exponential_", "Rayleigh_"}
 
 
 class _Rows(NamedTuple):
@@ -128,7 +128,7 @@ def _rows_of(dist: Any, data: Any) -> "_Rows | None":
         return None
     if kinds_of_data(data, dist.support) - {"exact", "right", "left"}:
         return None
-    law, of_log, to, back = _FAMILIES[family]
+    law, of_log, to, back = FAMILIES[family]
     ages = [np.asarray(v, float) for v in (data.x_o, data.x_r, data.x_l)]
     y, n = np.concatenate(ages), [data.n_o, data.n_r, data.n_l]
     kind = np.repeat([0, 1, -1], [v.size for v in ages])
@@ -148,7 +148,7 @@ def _derivatives(
 ) -> "tuple[_Array, _Array, _Array]":
     """The log of the chance of each row (its density, less ``log b``) and
     its first two derivatives in ``z``."""
-    g, mirror = _LAWS[law], _LAWS[_LAWS[law].mirror]
+    g, mirror = LAWS[law], LAWS[LAWS[law].mirror]
     out = np.empty((3, *z.shape))
     exact, running, by = (kind == k for k in (0, 1, -1))
     v = z[..., exact]

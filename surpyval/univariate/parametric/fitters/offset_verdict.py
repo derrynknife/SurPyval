@@ -119,15 +119,17 @@ def no_peak_refusal(dist: Any, data: Any, rises: bool) -> str:
         f"Or {held}, or fit without `offset=True`. For the search's own "
         "answer all the same, and likelihood-ratio bounds measured from "
         "that law, `from surpyval.utils.no_maximum import fit_anyway` and "
-        "fit inside `with fit_anyway():`",
+        "fit inside a `with` block of it",
     )
 
 
 def _plain_offset(model: Any) -> bool:
     # (imported here: it imports the fitters)
-    from .._bootstrap import _fixed
+    from .._bootstrap import held_parameters
 
-    return bool(model.offset) and not (model.lfp or model.zi or _fixed(model))
+    return bool(model.offset) and not (
+        model.lfp or model.zi or held_parameters(model)
+    )
 
 
 def check_offset(model: Any) -> MaximumCheck:
