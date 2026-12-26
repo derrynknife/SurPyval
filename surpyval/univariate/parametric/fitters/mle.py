@@ -912,6 +912,29 @@ class _Judge(NamedTuple):
             params = self.space[0](x)
             return limit, likelihood_at(dist, data, params, model.hr)
 
+    def short_of_a_law(self, x: npt.NDArray) -> bool:
+        """Whether ``x``, on its way out, is below the best of the laws
+        that the family tends to by more than ``_NEAR_A_LAW``: how near
+        depended on the unit of time."""
+        limit, value = self._laws_at(x)
+        if limit is None or not np.isfinite(limit.log_likelihood):
+            return False
+        return bool(value < limit.log_likelihood - _NEAR_A_LAW)
+
+    def worth(self, res: Any) -> float:
+        """The negative log-likelihood to judge a search's end ``res`` by:
+        its own, or, where that seems more likely than the laws that the
+        family tends to and is not, the one that keeps its digits
+        (``likelihood_at``). A Weibull with a shape of 2e-15 came out 1.06
+        above a law that none can pass, being 0.21 below it, and was taken in
+        place of the point that had reached the law."""
+        own = float(res.fun)
+        limit, value = self._laws_at(res.x)
+        if limit is None or not np.isfinite(limit.log_likelihood):
+            return own
+        rounded = limit.beaten_by(-own) and not limit.beaten_by(value)
+        return -value if rounded and np.isfinite(value) else own
+
     def _verified_without(self, x: npt.NDArray, held: tuple) -> bool:
         """Whether ``x`` is a verified maximum in its components other
         than ``held`` (``is_local_minimum`` on them)."""
@@ -1336,8 +1359,9 @@ def _search(
                 continue
             if res.success and first_success is None:
                 first_success = (res, method)
-            if res.fun < best:
-                best_result, best_method, best = res, method, res.fun
+            worth = judge.worth(res)
+            if worth < best:
+                best_result, best_method, best = res, method, worth
         if runaway:
             break
         if best_result is None and not checked:
@@ -1367,6 +1391,10 @@ def _search(
             )
             if top is not None:
                 best_result, verified, runaway = top, True, ()
+            elif judge.short_of_a_law(best_result.x):
+                # (the rungs after it get there, and ``_beside_a_limit``
+                # then names what runs off)
+                runaway = ()
         if verified or runaway:
             break
         # Or onto the first failure with the offset (#622)

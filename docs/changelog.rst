@@ -493,6 +493,8 @@ described below.
     says "no finite maximum" where it is no better than one of them. This covers
     ``Weibull``, ``LogNormal``, ``LogLogistic``, ``Normal``, ``Logistic``, ``Gumbel``,
     ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
+    The answer is then within 0.01 of that law's log-likelihood. With the times in
+    another unit a ``Weibull`` could stop 0.21 short of it.
   - **Late-entry data whose failures came early are refused by a** ``Weibull``,
     ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a
     ``tl`` on each) and the failures' mean age (its log for the first two) is below the
