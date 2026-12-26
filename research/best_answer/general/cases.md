@@ -207,3 +207,6 @@ answer in all 27. Boxes 1.6 to 20 s; the other about 0.1 s in the fit, where
 `check_shape_ceiling_more.py FIRST LAST P`: 21 of 21 with one, 23 of 24 with
 two, 12 of 15 with four covariates; two of the rest have a last unit in no
 balance, and two were not settled. No point tried is above a ceiling.
+`check_shape_ceiling_gompertz.py FIRST LAST P` (a Gompertz baseline, rising
+and falling): 20 of 20 with one covariate, 10 of 10 of those with three that
+are covered; 672 values at shapes past the ends, none above theorems 8 and 9.
