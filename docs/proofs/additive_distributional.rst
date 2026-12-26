@@ -1,10 +1,11 @@
 :orphan:
 
-Proofs: Additive Hazards and Excess Hazards
-===========================================
+Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line
+===========================================================================
 
-What is proven of the additive hazards models and of ``ExcessHazard``, for
-maximum likelihood, in the four parts of :doc:`../Proofs That a Fit Has a
+What is proven of the additive hazards models, of ``ExcessHazard``, of
+``Distributional`` with covariates on the spread, and of ``AcceleratedLife`` with
+a life that is a line in the stress, for maximum likelihood, in the four parts of :doc:`../Proofs That a Fit Has a
 Solution`: existence, the number of peaks, convergence, and the fit in hand.
 
 Additive hazards: the model and the data
@@ -330,9 +331,6 @@ highest of all. :math:`\blacksquare`
 
 The three steps cover every path, straight or not: nothing is assumed of a sequence
 but that it leaves the closed and bounded sets.
-
-*An earlier step.* That a failure in a balance has a bounded hazard, and that a later
-balance has to pay for the baseline, is all that is used of the covariates.
 
 *In plain words.* Among units whose covariates are all 0, two failures at different
 times, or a failure and a unit still running at a later time, are enough for a
@@ -782,6 +780,271 @@ of its slope), and where Theorem E5 gives a ceiling within :math:`10^{-6}`. On r
 doubles, with an allowance for rounding as above. With several covariates and data that
 are not concave nothing is proven.
 
+``Distributional``: a spread on covariates
+------------------------------------------
+
+The law of :math:`y`, the age or its log, has a place :math:`x_i' m` and a spread.
+With :math:`b_i` one over the spread (a Weibull's shape)
+
+.. math::
+
+    z_i = b_i (y_i - x_i' m) , \qquad b_i = b_0 e^{w_i' g} , \quad b_0 > 0 .
+
+:math:`x_i` has a 1 in it, :math:`w_i` has not, and is measured from its mean over the
+failures, by weight. Rows are failures at known ages (:math:`F`, of the weight
+:math:`R > 0`), units still running and units found failed, all watched from the
+start. Put :math:`c = b_0 m`, so that :math:`z_i = e^{w_i' g} u_i` with
+:math:`u_i = b_0 y_i - x_i' c`. As the :math:`w_i` of the failures add to 0,
+
+.. math::
+
+    \ell(b_0, c, g) = R \log b_0 + \sum_i n_i \, l_i(z_i) ,
+
+where :math:`l_i` is the log density :math:`h`, or the log of the chance of being above
+:math:`z`, or below it. The laws are the seven of :doc:`../Proofs That a Fit Has a
+Solution`, whose :math:`h` is strictly concave and smooth, with its highest value at 0.
+So every :math:`l_i` is strictly concave, and the logs of chances are below 0.
+
+**Theorem D1 (groups).** *Let the rows of* :math:`w` *with a 1 before each be* :math:`G`
+*distinct rows, independent, as many as there are parameters of the spread. Let*
+:math:`X_s` *be the rows* :math:`x_i` *of the group* :math:`s`, *and let the ranks of the*
+:math:`X_s` *add to the number of columns of* :math:`X`, *which are independent. Then
+the likelihood is a product of one likelihood to a group, with no parameter in common.
+There is a best answer if and only if each group has one, and it is made of theirs.*
+
+*Proof.* The :math:`G` values of :math:`\log b` are any :math:`G` numbers, each choice
+from one :math:`(b_0, g)`, as the matrix of the rows is square and invertible. The map
+that takes :math:`m` to the vectors :math:`X_1 m, \ldots, X_G m` is one-to-one, as the
+columns of :math:`X` are independent. It goes into the product of the column spaces,
+whose dimension is the sum of the ranks, so the same as that of :math:`m`: it reaches
+every element. So the choices in the groups are free of each other, and a sum of
+functions of separate variables is highest where each is. :math:`\blacksquare`
+
+(Each group is then a regression with one spread, or one law: Theorems 1 to 3 of
+:doc:`../Proofs That a Fit Has a Solution` where it has a place alone.)
+
+**Theorem D2 (existence).** *Suppose that for every direction* :math:`d \ne 0` *of*
+:math:`g` *no* :math:`m` *has* :math:`y_i = x_i' m` *at all failures with*
+:math:`w_i' d > 0`, *and that the* :math:`x_i` *of the failures span the whole space.
+Then there is a best answer.*
+
+*Proof.* There are :math:`A` and :math:`k > 0` with :math:`h(z) \le A - k |z|`
+(Lemma 2 of that page). As the other rows add at most 0,
+
+.. math::
+    :label: spread
+
+    \ell \le R \log b_0 + R A - k b_0 \sum_F n_i e^{w_i' g} |y_i - x_i' m| .
+
+*Far off in* :math:`g`. Let :math:`|d| = 1`. There are
+failures with :math:`w_i' d > 0`: with none, every :math:`m` would do. Let :math:`2 \epsilon` be the
+least such :math:`w_i' d`. For directions :math:`d'` near :math:`d` those failures have
+:math:`w_i' d' \ge \epsilon`. The least of :math:`\sum n_i |y_i - x_i' m|` over them, for
+all :math:`m`, is reached (it is a distance to a linear space) and so is some
+:math:`D > 0`. So at :math:`g = r d'`, :eq:`spread` is at most
+:math:`R \log b_0 + R A - k b_0 e^{r \epsilon} D`, and at its best :math:`b_0`
+
+.. math::
+
+    \ell \le R \left[ \log \frac{R}{k D} - 1 + A \right] - R \, r \, \epsilon .
+
+The directions are a closed and bounded set, so finitely many such neighbourhoods cover
+them, and with the least :math:`\epsilon` and :math:`D` of these the bound holds for all.
+So :math:`\ell \to -\infty` as :math:`|g| \to \infty`, whatever :math:`b_0` and :math:`c`
+do.
+
+*With* :math:`g` *bounded.* The sum in :eq:`spread` is at least some :math:`D' > 0`,
+since the failures are on no plane. So :math:`\ell \to -\infty` if :math:`b_0 \to 0` or
+:math:`b_0 \to \infty`. If :math:`b_0` stays between two numbers above 0 and
+:math:`|c| \to \infty`, some failure has :math:`|x_i' c| \to \infty` on a part of the
+sequence, and :math:`\ell \to -\infty`. The points as good as any given one are then a
+closed and bounded set with :math:`b_0 > 0`. :math:`\blacksquare`
+
+**Theorem D3 (no upper limit).** *Suppose that some* :math:`d \ne 0` *and* :math:`m`
+*have: every failure with* :math:`w_i' d \ge 0` *is at* :math:`y_i = x_i' m`; *every
+running unit with* :math:`w_i' d \ge 0` *has* :math:`y_i \le x_i' m`, *and every one
+found failed* :math:`y_i \ge x_i' m`. *Then* :math:`\ell` *has no upper limit.*
+
+*Proof.* Let :math:`\tau < 0` be above every negative :math:`w_i' d`. Keep :math:`m`, and
+let :math:`g = r d`, :math:`b_0 = e^{-r \tau}`, so that :math:`b_i = e^{r v_i}` with
+:math:`v_i = w_i' d - \tau`. If :math:`v_i > 0` then :math:`w_i' d \ge 0`: a failure has
+:math:`z_i = 0`, and a unit running or found failed a chance of at least that at 0. If
+:math:`v_i < 0` then :math:`z_i \to 0`, and every :math:`l_i(z_i) \to l_i(0)`. So
+the sum over the rows is bounded below, and :math:`R \log b_0 = -R \tau r \to \infty`.
+:math:`\blacksquare`
+
+**Which side is exact.** D1 is exact, group by group. D2 and D3 are *enough*. Between
+them are data in which a plane goes through the failures with :math:`w_i' d > 0` and not
+through, or not rightly past, the units with :math:`w_i' d = 0`: not known in general.
+(With one covariate on both the place and the spread, failures alone and running units,
+``_no_ceiling.py`` claims more, that its test is exact. That is *not proven* here.)
+
+**How many peaks.** At a given :math:`g`, one: :math:`\ell` is strictly concave in
+:math:`(b_0, c)` under the hypotheses of Theorem D2. Over :math:`g` *more than one, the
+most not known*: a Normal with one mean and a spread to each of two groups, with failures
+at 0, 0.1, 0.2, 0.3 and at 4, 4.1, 4.2, 4.4, has two, near 0.153 and 4.17. With 4.3 in
+the place of 4.4 the data are their own mirror image, and the two are equally good. So a
+climb need not reach the best answer.
+
+**Theorem D4 (a ceiling at every** :math:`g` **).** *Let* :math:`\psi_i(s) = \sup_z
+[l_i(z) - s z]`, *and* :math:`P(g)` *the highest* :math:`\ell` *at* :math:`g`. *Let
+numbers* :math:`s_i` *and a* :math:`g_0` *be such that* :math:`q_i = n_i s_i e^{w_i'
+g_0}` *has* :math:`\sum q_i x_i = 0` *and* :math:`K = -\sum q_i y_i > 0`. *Then for every*
+:math:`d`
+
+.. math::
+
+    P(g_0 + d) \le R \log \frac{R}{K} - R + \sum_i n_i \, \psi_i(s_i e^{-w_i' d}) .
+
+*Proof.* :math:`l_i(z) \le s z + \psi_i(s)` for every :math:`s`. At
+:math:`g_0 + d` take :math:`s = s_i e^{-w_i' d}`. As
+:math:`z_i = e^{w_i' (g_0 + d)} u_i`, :math:`\sum n_i s_i e^{-w_i' d} z_i = \sum q_i u_i
+= b_0 \sum q_i y_i - c' \sum q_i x_i = -K b_0`. And
+:math:`R \log b_0 - K b_0 \le R \log(R / K) - R`. :math:`\blacksquare`
+
+(With the :math:`s_i = l_i'(z_i)` at the best :math:`(b_0, c)` for :math:`g_0`, the
+:math:`q_i` are level, :math:`K = R / b_0`, and the two sides are equal at
+:math:`d = 0`.)
+
+**Theorem D5 (over a box).** *With* :math:`t = w_i' d`, :math:`\psi_i(s_i e^{-t})` *is
+convex in* :math:`t` *for a failure, and* :math:`\psi_i(s_i e^{-t}) + t^2 / 2` *is for a
+unit running or found failed. So over a box of* :math:`d` *the ceiling of Theorem D4 is
+at most its largest value over the corners, each with*
+:math:`\tfrac12 \sum_{i \notin F} n_i (w_i' d)^2` *added.*
+
+*Proof.* Let :math:`\sigma = s_i e^{-t}`, and :math:`z(\sigma)` the place with
+:math:`l_i'(z) = \sigma`. :math:`\psi_i' (\sigma) = -z`, and :math:`z'(\sigma) = 1 /
+l_i''(z)`. So the first derivative of :math:`\psi_i(s_i e^{-t})` in :math:`t` is
+:math:`\sigma z`, and the second
+
+.. math::
+
+    -\sigma \frac{d (\sigma z)}{d \sigma} = \frac{l_i'(z)^2}{-l_i''(z)} - z \, l_i'(z) .
+
+For a failure :math:`z \, l_i'(z) \le 0`, as :math:`h` is highest at 0 and concave. For
+the log of a chance, with :math:`\varphi = e^h`,
+
+.. math::
+
+    z \, l_i'(z) = \frac{\int (v \varphi(v))' \, dv}{\int \varphi(v) \, dv}
+    = \text{the mean of } 1 + v h'(v) \text{ over the range} \le 1 ,
+
+the integrals being over the range whose chance it is, since :math:`v \varphi(v) \to 0`
+at its infinite end. So the second derivative is at least 0, or at least
+:math:`-1`. (At an end of the slopes that :math:`l_i` has, :math:`\psi_i` is infinite
+or its limit, and stays convex in this sense.) A convex function over a box is highest at
+a corner, and :math:`t^2 \ge 0`. :math:`\blacksquare`
+
+**A Normal or LogNormal on failures alone.** Here the log of the spread is
+:math:`g_0 + w_i' g`, so that :math:`g` has the other sign. With :math:`\kappa_i = n_i e^{-2 w_i'
+g}` and :math:`Q(\kappa)` the least of :math:`\sum \kappa_i (y_i - x_i' m)^2`, the best
+:math:`g_0` gives :math:`P(g) = -\tfrac{R}{2} (\log(Q / R) + 1)` and a constant.
+
+**Theorem D6.** *Over a box of* :math:`d` *with every* :math:`w_i' d \le 1/2`,
+:math:`Q` *at* :math:`g + d` *is at least the least, over the corners, of* :math:`Q` *with
+the weights* :math:`\kappa_i (1 - 2 w_i' d)`.
+
+*Proof.* :math:`e^{-2t} \ge 1 - 2t \ge 0`, and :math:`Q` does not fall as a weight rises.
+:math:`Q` is the least of functions linear in the weights, so concave in them, and those
+are linear in :math:`d`. A concave function over a box is least at a corner.
+:math:`\blacksquare`
+
+**The fit in hand.** Far off, the bound in the proof of Theorem D2, or for the Normal
+:math:`P \le -\tfrac{R}{2} (\log(Q_S / R) + 1) - R r \epsilon` with :math:`Q_S` the least
+sum over the failures :math:`S` that have :math:`w_i' d \le -\epsilon`, is below the fit
+from some distance on. The directions are cut into finitely many pieces of the faces of a
+cube, each with one :math:`S`. Inside, boxes are covered by Theorems D5 and D6, down to
+the fit's log-likelihood and :math:`10^{-6}`. *This is a computation* on doubles, with the
+allowance for rounding of the first part. *Assumed, and not proven:* the accuracy of the
+library's functions; and where :math:`\psi` is a search (a Normal's and a GumbelLEV's
+chances), that it brackets the top, which is tested by the sign of the slope on either
+side.
+
+``AcceleratedLife``: a life that is a line in one stress
+--------------------------------------------------------
+
+The law is a Weibull, an Exponential or a LogNormal, with its scale (the median of a
+LogNormal) :math:`\alpha + \gamma S`, above 0 at every stress tested. Let :math:`w_i` be
+the stress measured from the lowest, 0, to the highest, 1. The lines above 0 at both are
+
+.. math::
+
+    c \, \rho_i(t) , \qquad \rho_i(t) = (1 - t)(1 - w_i) + t w_i , \qquad c > 0 ,
+    \; 0 < t < 1 ,
+
+each once: the scale is :math:`c (1 - t)` at the lowest stress and :math:`c t` at the
+highest. Then with :math:`y` the log age and :math:`r_i(t) = \log \rho_i(t)`
+
+.. math::
+
+    z_i = b (y_i - r_i(t)) - a , \qquad a = b \log c , \qquad \ell = R \log b
+    + \sum_i n_i \, l_i(z_i)
+
+and a constant, :math:`b` being 1 for an Exponential. Rows are failures (at least one),
+running units and units found failed, watched from the start.
+
+**Theorem L1 (a ceiling at every** :math:`t` **).** *Let* :math:`P(t)` *be the highest*
+:math:`\ell` *at* :math:`t`. *Let* :math:`\sum n_i s_i = 0` *and* :math:`K(t) = -\sum n_i
+s_i (y_i - r_i(t)) > 0`. *Then* :math:`P(t) \le R \log(R / K(t)) - R + \sum n_i
+\psi_i(s_i)`, *and with* :math:`b = 1` *held,* :math:`P(t) \le \sum n_i \psi_i(s_i) -
+K(t)`, *whatever the sign of* :math:`K`.
+
+*Proof.* :math:`l_i(z_i) \le s_i z_i + \psi_i(s_i)`, and :math:`\sum n_i s_i z_i = -b
+K(t)`. The rest is as in Theorem D4. :math:`\blacksquare`
+
+**Theorem L2 (over a range of** :math:`t` **).** *Let* :math:`q_j` *be the sum of the*
+:math:`n_i s_i` *at the stress* :math:`j`, *with* :math:`r_j` *its* :math:`r`. *On* :math:`[t_1, t_2]` *with*
+:math:`0 < t_1`, :math:`t_2 < 1`, :math:`K` *is at least the smaller of its two values at
+the ends, with* :math:`q_j r_j(t)` *replaced by* :math:`q_j` *times a tangent of*
+:math:`r_j` *wherever* :math:`q_j < 0`. *On* :math:`(0, t_2]` *the same holds if the
+highest stress has* :math:`q_j \le 0` *and its* :math:`q_j r_j(t)` *is replaced by*
+:math:`q_j r_j(t_2)`; *and likewise at 1 with the lowest.*
+
+*Proof.* :math:`K(t) = -\sum n_i s_i y_i + \sum_j q_j r_j(t)`. :math:`r_j` is the log of
+a linear function, so concave. For :math:`q_j > 0` so is :math:`q_j r_j`. For
+:math:`q_j < 0`, :math:`r_j` is at most its tangent, so :math:`q_j r_j` is at least
+:math:`q_j` times it, which is linear. The sum is concave, and least at an end. The
+highest stress has :math:`r_j = \log t`, which rises, so for :math:`q_j \le 0`
+:math:`q_j r_j(t) \ge q_j r_j(t_2)`. Every other :math:`r_j` is finite at 0.
+:math:`\blacksquare`
+
+**Theorem L3 (existence).** *Suppose that ceilings from Theorems L1 and L2 on* :math:`(0,
+t_1]` *and on* :math:`[t_2, 1)` *are below* :math:`P(t)` *for some* :math:`t`, *and that*
+:math:`[t_1, t_2]` *is covered by finitely many ranges on each of which some* :math:`s_i`,
+*each inside the open range of slopes of its* :math:`l_i`, *have* :math:`\sum n_i s_i = 0`
+*and* :math:`K > 0`. *Then there is a best answer.*
+
+*Proof.* The points as good as the one given have :math:`t \in [t_1, t_2]`. Take one of
+the ranges. Raise, or lower, the :math:`s` of a failure by so little that it stays in its
+range and :math:`K \ge \kappa > 0`, with the same formula for :math:`K`. Then
+:math:`\sum n_i s_i = \pm \epsilon`, and
+
+.. math::
+
+    \ell \le R \log b - \kappa b \mp \epsilon a + C ,
+
+with both signs. So :math:`\ell \le R \log b - \kappa b - \epsilon |a| + C`, which goes to
+:math:`-\infty` as :math:`b \to 0`, as :math:`b \to \infty` or as :math:`|a| \to \infty`.
+So those points are a closed and bounded set with :math:`b > 0`. For an Exponential,
+:math:`b = 1` and the same bound is used for :math:`a` alone. :math:`\blacksquare`
+
+*This condition rests on a computation.* A condition on the ages alone, and what data have
+no best answer, is *open*. (At an end of :math:`t` the scale at one stress goes to 0. If a
+unit there is known to have lasted past some time it is lost: with every other scale kept
+that is :math:`\ell \to -\infty`. What needs the ceilings is the way there with :math:`b
+\to 0` or :math:`c \to \infty`.)
+
+**How many peaks.** At a given :math:`t` one, as :math:`\ell` is concave in :math:`(a,
+b)`. Over :math:`t` *more than one, the most not known*: Exponential failures at 0.048,
+33.34, 0.8 and 0.252, one at each of the stresses 1, 3, 4 and 8, have two, near
+:math:`t = 0.016` and :math:`t = 0.9988`. So a climb need not reach the best answer.
+
+**The fit in hand.** :math:`(0, 1)` is cut into ranges, halved until the ceiling of
+Theorems L1 and L2 is at most the fit's log-likelihood and :math:`10^{-6}`, and at the two
+ends below the fit. *This is a computation* on doubles, with the allowance for rounding of
+the first part. *Assumed, and not proven:* the library's accuracy, and that slopes that
+are level only to rounding cost no more than four times their first-order effect.
+
 What is open here
 -----------------
 
@@ -790,7 +1053,7 @@ What is open here
   windows; for the ceilings, a Gamma, Gompertz and the baselines of three and more
   parameters.
 - ``ExcessHazard``: several covariates.
-- ``Distributional`` with covariates on the spread, and ``AcceleratedLife`` with a
-  life that is a line in the stress: their arguments are in the docstrings of
-  ``_by_groups.py``, ``_normal_spread.py``, ``_spread_lines.py`` and
-  ``_linear_life.py``, and are still to be written out here.
+- ``Distributional``: the data between Theorems D2 and D3; intervals and windows; a Gamma
+  with a shape on covariates.
+- ``AcceleratedLife``: a condition on the data for a life on a line; several stresses in a
+  life that is a sum; intervals and windows; a life model of the user's own.
