@@ -2482,7 +2482,58 @@ none = ["proofs/frailty: Theorem 4"]
 
 [[row]]
 section = "Frailty"
-models = "Shared frailty with another baseline, and with late entry or units inspected"
+models = "Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline"
+data = "Some units inspected: left or interval censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "some"
+on = "by model.maximum_check() alone"
+where = [
+    "univariate/regression/frailty/_inspected_existence.py",
+    "univariate/regression/frailty/_inspected_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty[interval]"]
+needs = "No direction of the parameters that separates the units; none that puts the units of every group in an order that a frailty alone explains; a group with an age at which a unit was still running and one by which a unit had failed (or a failure at a known age); and for the Weibull a failure, or an interval that does not begin at 0."
+needs_is = "enough"
+none_where = "Where some direction separates the units."
+just_enough = [
+    "sp.WeibullFrailty.fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])",
+]
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 17"]
+none = ["proofs/frailty: Theorem 16"]
+fit = ["proofs/frailty: Theorem 9a", "proofs/frailty: Theorem 10", "proofs/frailty: Theorem 15", "proofs/frailty: Theorem 17", "proofs/frailty: Theorem 19a"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline"
+data = "Some units inspected: left or interval censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_inspected_existence.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = []
+examples = [
+    "sp.univariate.regression.frailty.frailty_fitter.FrailtyFitter.create(sp.Weibull, 'inverse_gaussian').fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])",
+]
+needs = "No direction of the parameters that separates the units; in every group a unit that was not merely found failed; and for the Weibull a failure, or an interval that does not begin at 0."
+needs_is = "enough"
+none_where = "Where some direction separates the units."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 18"]
+none = ["proofs/frailty: Theorem 16"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty with another baseline, and with late entry"
 data = "Any that it takes"
 measure = "likelihood"
 exists = "not known"
@@ -2492,7 +2543,6 @@ cases = [
     "GammaFrailty",
     "LogNormalFrailty",
     "WeibullFrailty[entry]",
-    "WeibullFrailty[interval]",
 ]
 
 [[row]]

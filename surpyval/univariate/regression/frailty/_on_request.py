@@ -36,6 +36,7 @@ PENALISED = "the fit is of a penalised likelihood, which no proof is about"
 PAGE = "proofs/frailty"
 _COX = "CoxFrailtyModel"
 _CAUSES = "CompetingRisksFrailty"
+_SINGLE = "FrailtyModel"
 _MIXED = "CoxMixedEffectsModel"
 
 
@@ -185,6 +186,29 @@ def _mixed_has_maximum(model: Any) -> "tuple[bool | None, str]":
     )
 
 
+def _inspected(model: Any) -> "tuple[bool | None, str, int | str] | None":
+    """Whether a parametric fit with units inspected has a maximum
+    (``_inspected_existence``); ``None`` for a fit of another kind."""
+    data = getattr(model, "_fit_data", None)
+    if type(model).__name__ != _SINGLE or data is None or "rows" not in data:
+        return None
+    rows, name = data["rows"], proven_name(model.dist)
+    late = np.isfinite(rows.tl) & (rows.tl > 0)
+    if not name or late.any():
+        return None
+    from ._inspected_existence import has_maximum as of_inspected
+
+    return of_inspected(
+        rows.x,
+        rows.c,
+        rows.w,
+        np.asarray(data["Z"], dtype=float),
+        rows.inv,
+        name == "Weibull",
+        model.family,
+    )
+
+
 def has_maximum(model: Any) -> "tuple[bool | None, str]":
     """Whether the data of a fit have a maximum of its likelihood, or
     ``None`` where that is not known, and why.
@@ -198,6 +222,7 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
       ``_cox_laplace``, and for the lognormal's Laplace approximation
       ``MixedCoxEngine.best_single``).
     - *An inverse Gaussian* one too (``_other_variance_proof``).
+    - *Units inspected*: ``_inspected_existence``.
     - *Gamma, lognormal and positive stable*, with a Weibull or an
       Exponential baseline: where ``_variance_proof``'s ``P(0)`` is finite.
       It bounds the likelihood of a group with a failure, once ``theta`` runs
@@ -211,6 +236,9 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
         return _mixed_has_maximum(model)
     if kind == _COX:
         return _cox_has_maximum(model)
+    inspected = _inspected(model)
+    if inspected is not None:
+        return inspected[:2]
     layout = _layout_of(model)
     if layout is None:
         return None, UNCOVERED
@@ -264,6 +292,9 @@ def _theorem_of(model: Any, known: "bool | None") -> str:
     """The theorem by which :func:`has_maximum` says what is ``known``."""
     if known is None:
         return ""
+    inspected = _inspected(model)
+    if inspected is not None:
+        return _read(f"{PAGE}: Theorem {inspected[2]}")
     if not known:
         return _read(f"{PAGE}: Theorem 4")
     kind = type(model).__name__
@@ -284,6 +315,8 @@ def theorem_of_fit(model: Any) -> str:
     :func:`check`, is the best."""
     if type(model).__name__ == _COX:
         return _read(f"{PAGE}: Theorems 9, 11 and 12")
+    if _inspected(model) is not None:
+        return _read(f"{PAGE}: Theorems 9a, 10, 15, 17 and 19a")
     return _read(f"{PAGE}: Theorems 9 and 10")
 
 
