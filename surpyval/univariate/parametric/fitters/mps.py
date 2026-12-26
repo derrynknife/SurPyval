@@ -28,7 +28,12 @@ from . import (
 )
 from ._least_squares_starts import laws_over
 from .offset_spacings import best_offset
-from .spacings_proof import best_exists, prove_best, spacings_of
+from .spacings_proof import (
+    _windowed,
+    best_exists,
+    prove_best,
+    spacings_of,
+)
 
 
 def _shifted_window(dist: Any, tl: Any, tr: Any, gamma: Any) -> tuple:
@@ -486,9 +491,7 @@ def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
         return None
     if model.offset or len(model.fitting_info["fixed_idx"]):
         return None
-    if np.any(np.isfinite([model.tl, model.tr])) and (
-        model.tl > model.dist.support[0] or model.tr < model.dist.support[1]
-    ):
+    if _windowed(model.dist, model.tl, model.tr, False):
         return None
     from surpyval.utils.surpyval_data import SurpyvalData
 

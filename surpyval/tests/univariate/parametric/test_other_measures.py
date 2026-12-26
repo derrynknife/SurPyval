@@ -3,6 +3,7 @@
 
 import warnings
 
+import numpy as np
 import pytest
 
 import surpyval as sp
@@ -167,6 +168,9 @@ _PAGE = "proofs/other_measures: "
         ("Exponential", dict(how="MPS"), "Theorem 8", "Theorem 8"),
         ("Exponential", dict(how="MPS", tl=5.0), "Theorem 25", "Theorem 25"),
         ("BirnbaumSaunders", dict(how="MPS"), "", ""),
+        ("Uniform", dict(how="MPS"), "Theorem 9", "Theorem 9"),
+        ("Uniform", dict(how="MPS", tl=9.0), "", None),
+        ("Uniform", dict(how="MPS", tr=50.0), "", None),
         ("Weibull", dict(how="MSE"), "Theorem 18", "Theorem 16"),
         ("Weibull", dict(how="MSE", fixed={"beta": 2.0}), "", None),
         ("Weibull", dict(how="MSE", offset=True), "", None),
@@ -192,3 +196,30 @@ def test_a_theorem_is_named_only_of_what_it_speaks_of(
 def test_weights_that_are_no_counts_are_refused(how):
     with pytest.raises(ValueError, match="weights"):
         sp.Weibull.fit(RIGHT, w=[1, 2, 0.5, 1, 3, 1], how=how)
+
+
+def test_a_uniform_in_a_window_is_not_proven():
+    # Its support has no ends of its own, and the window went unseen: this was
+    # "proven", and is beaten by 0.018
+    x, window = [3.4, 7.0], dict(tl=0.5, tr=8.0)
+    model, _ = _fit("Uniform", x, how="MPS", **window)
+    assert model.maximum_check().status == "not known"
+    # (a window that both ends pass makes every such law as good)
+    values = [
+        sp.Uniform.neg_mean_D(
+            np.array(x), np.zeros(2), np.ones(2), 0.5, 8.0, *ends
+        )
+        for ends in ((0.0, 9.0), (-3.68, 8.0), (-20.0, 30.0))
+    ]
+    assert np.ptp(values) < 1e-12
+
+
+def test_two_theorems_ask_for_two_ages_or_for_none():
+    # Theorem 10 is of failures at two ages; Theorem 4 takes one for these
+    model, _ = _fit(
+        "Exponential", [1, 4, 6], c=[0, 1, -1], how="MPS", offset=True
+    )
+    found = model.maximum_check()
+    assert (found.theorem, found.exists_theorem) in (("", ""), ("", None))
+    model, _ = _fit("Exponential", [5], how="MOM")
+    assert model.maximum_check().exists_theorem == _PAGE + "Theorem 4"

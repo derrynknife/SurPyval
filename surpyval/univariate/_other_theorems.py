@@ -76,7 +76,8 @@ def of_spacings(
         if held:
             return "", ""
         if family in _ONE:
-            return named(10), named(10)
+            two = rows.ages.size > 1
+            return (named(10), named(10)) if two else ("", "")
         if family not in _LOGS:
             return "", ""
         tied = rows.ties[0] > 1 and np.all(rows.left >= rows.ages[0])

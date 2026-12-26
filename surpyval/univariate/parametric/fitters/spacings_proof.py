@@ -412,8 +412,13 @@ def pose(
 
 
 def _windowed(dist: Any, tl: float, tr: float, offset: bool) -> bool:
+    """Whether the data are seen through a window: one given that cuts
+    something of the family's support off. A support without ends of its own
+    (a Uniform's are its parameters, and its ``support`` is not a number) is
+    cut by any."""
     low, high = dist.support
-    if offset:
+    fixed = np.isfinite(low) or np.isfinite(high)
+    if offset or (np.isnan(low) or np.isnan(high)) or not fixed:
         return bool(np.isfinite(tl) or np.isfinite(tr))
     return bool(tl > low or tr < high)
 

@@ -265,7 +265,7 @@ with the same moments, as many as there are free parameters.
 Without an offset
 ~~~~~~~~~~~~~~~~~
 
-**Theorem 4.** *Let the ages not all be the same. The equations of the mean and
+**Theorem 4.** *If the ages are not all the same, the equations of the mean and
 the variance have exactly one solution for*
 
 1. *the Normal, Logistic, Gumbel, GumbelLEV and Uniform;*
@@ -273,9 +273,10 @@ the variance have exactly one solution for*
    equations are of the log of the age), and the Beta on ages inside (0, 1);*
 3. *the Weibull and the LogLogistic on ages above 0.*
 
-*For the BirnbaumSaunders they have one if* :math:`v < 5 m^2`, *and none
-otherwise. With six units or fewer it is always so. The equation of the mean has
-exactly one solution for the Exponential and the Rayleigh.*
+*For the BirnbaumSaunders, on ages above 0 that are not all the same, they have
+one if* :math:`v < 5 m^2`, *and none otherwise. With six units or fewer it is
+always so. For the Exponential and the Rayleigh the equation of the mean has
+exactly one solution on any ages above 0, also if they are all the same.*
 
 *Proof.* *1.* The mean is :math:`\mu + \sigma e` and the variance
 :math:`\sigma^2 V`, with fixed :math:`e` and :math:`V > 0`. The second gives
@@ -311,7 +312,11 @@ slope of :math:`v / m^2 = a (1 + 5a/4) / (1 + a/2)^2` has the sign of :math:`(1
 + 5a/2)(1 + a/2) - a (1 + 5a/4) = 1 + 2a > 0`. It goes from 0 to
 :math:`(5/4) / (1/4) = 5` and does not reach it. For :math:`n` ages above 0
 :math:`\sum x_i^2 < (\sum x_i)^2`, so that :math:`v + m^2 < n m^2`: with
-:math:`n \le 6`, :math:`v < 5 m^2`. :math:`\blacksquare`
+:math:`n \le 6`, :math:`v < 5 m^2`.
+
+*One parameter.* The mean is :math:`1 / \lambda` (Exponential) or
+:math:`\sigma \sqrt{\pi / 2}` (Rayleigh), which takes each value above 0 once.
+:math:`\blacksquare`
 
 The solution of a Uniform need not reach over all the ages. The equations do not
 ask for it.
@@ -507,10 +512,10 @@ The slope in :math:`t` of :math:`2 \log(t / 2) - (N + 1) \log(r + t)` is
 :math:`2 / t - (N + 1) / (r + t)`, above 0 below :math:`t = 2 r / (N - 1)` and
 below 0 above it. :math:`\blacksquare`
 
-That formula also gives the exact distance of any fit from the best. With all
-the failures at one age there is no best Uniform if :math:`N > 1`, as the
-measure is :math:`(1 - N) \log t` along :math:`p = q`, and a whole line of them
-if :math:`N = 1`.
+That formula also gives the exact distance of any fit from the best, where no
+window was given. With all the failures at one age there is no best Uniform if
+:math:`N > 1`, as the measure is :math:`(1 - N) \log t` along :math:`p = q`, and
+a whole line of them if :math:`N = 1`.
 
 **Theorem 25.** (A window.) *Let the ages of an Exponential or a Rayleigh be
 seen only between* :math:`t_l` *and* :math:`t_r`. *Let* :math:`y` *be the age,
@@ -986,23 +991,27 @@ O(\alpha^2)`, below 0 in the end by Lemma A.
 the step at :math:`x_j`. The proof of cases 2, 3 and 4 uses nothing else, and in
 case 1 the flat law has :math:`S = 0` and no member has. :math:`\blacksquare`
 
-**Theorem 26.** *For the Exponential and the Rayleigh there is a best answer if
-and only if some* :math:`p_i` *is above 0.*
+**Theorem 26.** *For the Exponential and the Rayleigh, with one plotted age or
+more, there is a best answer if and only if some* :math:`p_i` *at an age above 0
+is above 0.*
 
-*Proof.* Let :math:`y` be the age, above 0, or half its square, and
-:math:`F = 1 - e^{-\lambda y}`. :math:`S` is continuous in :math:`\lambda` on
-:math:`(0, \infty)`. As :math:`\lambda \to 0` it goes to :math:`\sum w_i p_i^2`,
-with a slope there of :math:`-2 \sum w_i p_i y_i`. If some :math:`p_i > 0` that
-is below 0, and some member is better than this limit. As
-:math:`\lambda \to \infty`, :math:`S` goes to :math:`\sum w_i (1 - p_i)^2`, and
-with :math:`\delta_i = e^{-\lambda y_i}` it differs from that by :math:`\sum w_i
-\{ \delta_i^2 - 2 (1 - p_i) \delta_i \}`, below 0 once the :math:`\delta_i` are
-small. So neither limit is the greatest lower bound, and a member has it. If all
-:math:`p_i = 0`, :math:`S` goes to 0 as :math:`\lambda \to 0` and no member has
-:math:`S = 0`. :math:`\blacksquare`
+*Proof.* Let :math:`y` be the age, or half its square, and
+:math:`F = 1 - e^{-\lambda y}`. At an age of 0 every member has :math:`F = 0`,
+so such a point adds a constant and is left out: all :math:`y_i > 0`. :math:`S`
+is continuous in :math:`\lambda` on :math:`(0, \infty)`. As
+:math:`\lambda \to 0` it goes to :math:`\sum w_i p_i^2`, with a slope there of
+:math:`-2 \sum w_i p_i y_i`. If some :math:`p_i > 0` that is below 0, and some
+member is better than this limit. As :math:`\lambda \to \infty`, :math:`S` goes
+to :math:`\sum w_i (1 - p_i)^2`, and with :math:`\delta_i = e^{-\lambda y_i}` it
+differs from that by :math:`\sum w_i \{ \delta_i^2 - 2 (1 - p_i) \delta_i \}`,
+below 0 once the :math:`\delta_i` are small. So neither limit is the greatest
+lower bound, and a member has it. If all :math:`p_i = 0`, :math:`S` goes to 0 as
+:math:`\lambda \to 0` and no member has :math:`S = 0`. :math:`\blacksquare`
 
-These too can have more than one valley. The ceiling for the fit in hand is
-Theorem 18 with one number, :math:`\log \lambda`, in the place of
+These too can have more than one valley. An Exponential on the ages 1 and 100
+with the chances 0.4 and 0.41 has one with :math:`S = 0.348` at a rate of 0.51
+and a lower one with :math:`S = 0.156` at 0.0054. The ceiling for the fit in
+hand is Theorem 18 with one number, :math:`\log \lambda`, in the place of
 :math:`(u, v)`: every :math:`z_i` is that number and a constant.
 
 **How many valleys.** *More than one; the most is not known.* A Gumbel on
@@ -1317,9 +1326,10 @@ of. Any other fit says "argued", or "not known".
   units.
 - *Weights* that are not counts: none. These methods and regressions refuse
   them.
-- *A window* (``t``, ``tl``, ``tr``): Theorem 25, and the plots of Theorems 1 to
-  3, which take the plotted positions as they are given. Moments and least
-  squares refuse it.
+- *A window* (``t``, ``tl``, ``tr``): Theorem 25 for the Exponential and the
+  Rayleigh, and none for a Uniform or any other family by spacings; and the
+  plots of Theorems 1 to 3, which take the plotted positions as they are given.
+  Moments and least squares refuse it.
 - *An offset*: Theorems 2, 3, 5 and 10 to 15.
 - *A parameter held at a value*: only that a fit by spacings is the best on what
   is left (Theorem 6 and the paragraph on it). That there is a best answer is
