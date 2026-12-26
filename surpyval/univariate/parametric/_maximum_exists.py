@@ -155,6 +155,8 @@ in the last digit.
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import MAX_EMAX, MIN_EMIN, Context
+from fractions import Fraction
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -367,34 +369,133 @@ def _mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
     )
 
 
-def chance_rises(scale: str, rows: Ranges) -> bool:
+def chance_rises(scale: str, rows: Ranges) -> bool | None:
     """Test 2, on rows that are all left or right censored: whether the
     likelihood rises from the flat law, which is whether the units found
     failed have a higher mean ``y`` than those found working. A difference
-    within the rounding of the means is none."""
+    within the rounding of the means is looked at in fractions
+    (:func:`_exact_sign`); ``None`` where that does not settle it."""
     failed, working, rounding = _mean_ages(scale, rows)
-    return failed - working > rounding
+    if abs(failed - working) > rounding:
+        return failed > working
+    if not _whole(rows.weight):
+        return None
+    by = np.isneginf(rows.start)
+    # Each unit as many times as there are of the other kind
+    n, others = _whole_times(rows.weight), [0, 0]
+    for k in (0, 1):
+        others[k] = sum(m for m, kind in zip(n, by) if kind != k)
+    times = [m * (others[1] if kind else -others[0]) for m, kind in zip(n, by)]
+    return _exact_sign(scale, np.where(by, rows.end, rows.start), times) > 0
+
+
+def _whole_times(weight: npt.NDArray) -> "list[int]":
+    return [int(n) for n in weight]
+
+
+#: How near 0 a sum can be, as a share of its terms, for rounding to have
+#: decided its sign
+_NEAR_0 = 1e-12
+
+
+def _whole(weight: npt.NDArray) -> bool:
+    """Whether the weights are whole numbers, whose sums a double holds."""
+    return bool(
+        np.all(weight == np.floor(weight)) and np.sum(weight) < 2.0**53
+    )
+
+
+def more_dispersed(rows: Ranges) -> bool | None:
+    """Whether the counts, each known, have a variance (divided by their
+    number) above the mean of ``k - 1``. Near a tie it is decided in whole
+    numbers, and ``None`` where the weights are not whole.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._maximum_exists import (
+    ...     Ranges,
+    ...     more_dispersed,
+    ... )
+    >>> k = np.array([1.0, 2.0, 3.0])
+    >>> for first in (2002002.0, 2002001.0):
+    ...     n = np.array([first, 2000.0, 2000001.0])
+    ...     more_dispersed(Ranges(k - 1, k, n))
+    True
+    False
+    """
+    y, n = rows.end - 1.0, rows.weight
+    mean = float(np.average(y, weights=n))
+    squares, means = float(n @ (y - mean) ** 2), float(n @ y)
+    if abs(squares - means) > 1e-9 * (squares + means):
+        return squares > means
+    if not (_whole(n) and _whole(y)):
+        return None
+    pairs = [(int(a), int(b)) for a, b in zip(y.tolist(), n.tolist())]
+    units = sum(b for _, b in pairs)
+    first = sum(a * b for a, b in pairs)
+    second = sum(a * a * b for a, b in pairs)
+    return units * second - first * first > units * first
+
+
+#: The logs of ages, to add them up
+_DIGITS = Context(prec=60, Emax=MAX_EMAX, Emin=MIN_EMIN)
+
+#: The last place of a number, as a share of it
+_PLACE = Fraction(1, 2**52)
+
+
+def _exact_sign(
+    scale: str, ages: npt.NDArray, times: "list[int]", at: float | None = None
+) -> int:
+    """The sign of the sum of ``y``, or of ``y - y(at)``, over the ``ages``,
+    each as many ``times`` as given: in fractions, and logs to 60 digits. An
+    age is known to its last place, so a sum that one of those makes 0 is 0:
+    the tie of 0.3 and 0.7 about 0.5, or of 10, 20 and 30 in another unit, is
+    one."""
+    count: dict[float, int] = {}
+    for x, n in zip(ages.tolist(), times):
+        count[x] = count.get(x, 0) + n
+    if at is not None:
+        count[at] = count.get(at, 0) - sum(times)
+    total = known = Fraction(0)
+    for x, n in ((Fraction(x), n) for x, n in count.items() if n):
+        if scale == "age":
+            total += n * x
+            known += abs(n * x) * _PLACE
+            continue
+        odds = x / (1 - x) if scale == "logit" else x
+        log = _DIGITS.ln(_DIGITS.divide(odds.numerator, odds.denominator))
+        total += n * Fraction(log)
+        known += abs(n) * _PLACE / (1 - x if scale == "logit" else 1)
+    return 0 if abs(total) <= known else (1 if total > 0 else -1)
 
 
 def fewest_first(rows: Ranges) -> bool:
     """Whether the share found failed at the youngest age is below the
-    share over all ages, on left and right censored rows."""
+    share over all ages, on left and right censored rows: by whole counts
+    exactly, and else by more than rounding."""
     failed = np.isneginf(rows.start)
     age = np.where(failed, rows.end, rows.start)
     youngest = age - np.min(age) <= ROUNDING * abs(np.min(age))
-    units = np.sum(rows.weight)
-    # Counts are whole numbers, whose products are exact here
-    below = np.sum(rows.weight[youngest & failed]) * units - np.sum(
-        rows.weight[failed]
-    ) * np.sum(rows.weight[youngest])
-    return bool(below < -1e-14 * units**2)
+    weight, rounding = rows.weight, 1e-14
+    if _whole(weight):
+        # (Python's whole numbers, whose products are exact)
+        weight = np.array([int(n) for n in weight], dtype=object)
+        rounding = 0.0
+    units = np.sum(weight)
+    below = np.sum(weight[youngest & failed]) * units - np.sum(
+        weight[failed]
+    ) * np.sum(weight[youngest])
+    return bool(below < -rounding * units**2)
 
 
 def is_flat(rows: Ranges) -> bool:
     """Whether left and right censored rows are flat: at no age is the
     share found failed, among the units inspected up to it, below the
     share over all ages. No law then does better than the same chance of
-    failure at every age."""
+    failure at every age. (``False`` too where rounding could have decided
+    it: weights that are not whole, and shares next to equal.)"""
     failed = np.isneginf(rows.start)
     age = np.where(failed, rows.end, rows.start)
     order = np.argsort(age, kind="stable")
@@ -403,9 +504,19 @@ def is_flat(rows: Ranges) -> bool:
     last = np.append(np.diff(age) > ROUNDING * np.abs(age[1:]), True)
     failures = np.cumsum(weight * failed)
     units = np.cumsum(weight)
-    # Counts are whole numbers, whose products are exact here
     below = failures[last] * units[-1] - failures[-1] * units[last]
-    return bool(np.all(below >= -1e-14 * units[-1] ** 2))
+    # (at the last age the two are the same product)
+    below, up_to = below[:-1], np.flatnonzero(last)[:-1]
+    near = np.abs(below) <= _NEAR_0 * units[-1] ** 2
+    if np.any(below[~near] < 0):
+        return False
+    if np.any(near) and not _whole(rows.weight):
+        return False
+    whole = (int(failures[-1]), int(units[-1]))
+    return all(
+        int(failures[i]) * whole[1] >= whole[0] * int(units[i])
+        for i in up_to[near].tolist()
+    )
 
 
 def flat_law(rows: Ranges) -> LimitLaw:
@@ -487,12 +598,16 @@ def _two_ways_out(family: _Family, dist: Any, rows: Ranges) -> Answer:
         return gathers
     if not rows.one_sided:
         return Answer()
-    if (
+    rises = (
         fewest_first(rows)
         if family.scale is None
         else chance_rises(family.scale, rows)
-    ):
+    )
+    if rises:
         return Answer()
+    if rises is None:
+        # (within rounding of level)
+        return Answer(limit=flat_law(rows))
     if family.scale is not None and family.settles:
         failed, working, _ = _mean_ages(family.scale, rows)
         shown = (
@@ -530,6 +645,7 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
         "with `fixed={'alpha': ...}`"
     )
     edge = _edge_laws.half_never_fail(rows)
+    refused = edge.rises is False
     if not edge.rises:
         # Next to 0, beside the root of the ages, the best law of this
         # edge is where the two edges meet
@@ -544,14 +660,18 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
         )
     else:
         edge = _edge_laws.half_fail_at_once(rows)
+        refused = edge.rises is False
         if edge.rises:
             return Answer()
         law = (
             "a law under which half of the units fail at once (alpha growing "
             "without bound and beta falling to 0)"
         )
+    # (within rounding of level it has to beat that law)
     return Answer(
-        refusal=edge_law_refusal(dist.name, law, "", advice),
+        refusal=(
+            edge_law_refusal(dist.name, law, "", advice) if refused else None
+        ),
         limit=LimitLaw(edge.log_likelihood, law),
     )
 
@@ -575,7 +695,8 @@ def _inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
         "LogNormal is close to it), or fix mu with `fixed={'mu': ...}`"
     )
     refusal = None
-    if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
+    known = np.all((rows.start == rows.end) | np.isposinf(rows.end))
+    if known and edge.rises is False:
         refusal = edge_law_refusal(
             dist.name, law, why, advice[0].upper() + advice[1:]
         )
@@ -685,13 +806,16 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
             "without bound)"
         )
         advice = "use Geometric"
-    if edge.rises and (
+    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
+    more: bool | None = edge.rises
+    if poisson and np.all(counts == 1.0):
+        more = more_dispersed(rows)
+    if more and (
         not rows.one_sided or _edge_laws.rises_from_one_or_never(rows)
     ):
         return Answer()
     limit = LimitLaw(edge.log_likelihood, law, advice)
-    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
-    if poisson and np.all(counts == 1.0):
+    if poisson and np.all(counts == 1.0) and more is not None:
         return Answer(
             limit=limit,
             refusal=edge_law_refusal(
@@ -863,6 +987,31 @@ def _spread_fixed(family: _Family, dist: Any, rows: Ranges) -> Answer:
     )
 
 
+def _exact_about(family: _Family, age: float, rows: Ranges) -> int | None:
+    """The sign of the slope in :func:`_position_fixed`, where the ages as
+    they are given and whole counts settle it, else ``None``."""
+    if not _whole(rows.weight) or family.scale is None:
+        return None
+    by = np.isneginf(rows.start)
+    ages = np.where(by, rows.end, rows.start)
+    n = _whole_times(rows.weight)
+    if family.chance == 0.5:
+        times = [m if kind else -m for m, kind in zip(n, by)]
+        return _exact_sign(family.scale, ages, times, age)
+    # The two kinds do not count the same: only where they pull one way, or
+    # not at all
+    found, working = (
+        _exact_sign(
+            family.scale,
+            ages,
+            [m if of == kind else 0 for m, of in zip(n, by)],
+            age,
+        )
+        for kind in (True, False)
+    )
+    return found - working if found * working <= 0 else None
+
+
 def _position_fixed(
     family: _Family, value: float, dist: Any, rows: Ranges
 ) -> Answer:
@@ -900,7 +1049,10 @@ def _position_fixed(
     terms = terms * rows.weight * (y - at)
     size = ROUNDING * np.sum(np.abs(terms))
     size += rounding * np.sum(rows.weight) * abs(at)
-    if np.sum(terms) > size:
+    total: float | None = float(np.sum(terms))
+    if abs(total) <= size:
+        total = _exact_about(family, age, rows)
+    if total is not None and total > 0:
         return Answer()
     law = f"the same chance of failure, {family.chance:.3g}, at every age"
     why = edge_law_refusal(
@@ -911,7 +1063,9 @@ def _position_fixed(
         advice,
     )
     ll = np.sum(rows.weight * np.where(failed, log_ff, log_sf))
-    return Answer(refusal=why, limit=LimitLaw(float(ll), law))
+    # (within rounding of level the fit has to beat that law)
+    refusal = None if total is None else why
+    return Answer(refusal=refusal, limit=LimitLaw(float(ll), law))
 
 
 def _offset_first_failure(dist: Any, rows: Ranges) -> Answer:
