@@ -19,3 +19,5 @@ set to the version to be tried.
 - `last2.py FROM TO`: as `last.py`, with covariates, three causes, and moves
   between two times. `diff.py`: what one head refuses that the one before it
   (its outputs in `old/`) fitted.
+- `better.py FROM TO`: how often a panel fit that ends at a peak is below an
+  answer that `maximum_check()` finds.
