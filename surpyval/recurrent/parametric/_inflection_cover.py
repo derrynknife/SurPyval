@@ -237,6 +237,11 @@ class _Shapes:
         """A ceiling over each of ``cells``, and the value at its middle."""
         raise NotImplementedError
 
+    def falls(self, cells: NDArray) -> NDArray:
+        """Whether what is covered is proven to fall in ``beta``, from 0 on,
+        over each of ``cells``."""
+        return np.zeros(len(cells), dtype=bool)
+
     def halved(self, cells: NDArray) -> NDArray:
         """Each of ``cells`` in two, across the side along which the functions
         bend most."""
@@ -492,7 +497,7 @@ class Own(NamedTuple):
 
     low: NDArray
     high: NDArray
-    count: NDArray
+    counts: NDArray
     timed: NDArray
     start: NDArray
     end: NDArray
@@ -527,13 +532,13 @@ def own_of(data: Any, s: dict, last: float) -> Own:
     group = np.cumsum(new) - 1
     first = np.flatnonzero(new)
     begins, ends = start[first], end[np.append(first[1:], who.size) - 1]
-    count, timed = count[order], timed[order] > 0
+    count, exact = count[order], timed[order] > 0
     seen = count > 0
     return Own(
-        np.where(timed, end, start)[seen] / last,
+        np.where(exact, end, start)[seen] / last,
         end[seen] / last,
         count[seen],
-        timed[seen],
+        exact[seen],
         begins[group][seen] / last,
         ends[group][seen] / last,
     )
@@ -569,7 +574,7 @@ def steep(own: Own, b: float) -> float:
             reach[counted] - b * away[:, counted],
         )
     value = value + many * np.log(b)
-    value = value + np.minimum(0.0, rest) @ own.count[counted]
+    value = value + np.minimum(0.0, rest) @ own.counts[counted]
     return float(np.max(value))
 
 
@@ -603,8 +608,8 @@ def _place(b: float, psi: float, first: float) -> tuple[Any, NDArray]:
     beta = 0.25 * b * b
     sigma = 0.5 * b * (1.0 - psi) / (1.0 + psi)
     C, S, *_ = _swing(np.array([beta]), np.array([first]))
-    sigma = (beta * S + sigma * C) / (C + sigma * S)
-    return Early, np.array([beta, float(sigma[0, 0])])
+    here = (beta * S + sigma * C) / (C + sigma * S)
+    return Early, np.array([beta, float(here[0, 0])])
 
 
 def _back(chart: Any, z: NDArray, first: float) -> tuple[float, float]:
