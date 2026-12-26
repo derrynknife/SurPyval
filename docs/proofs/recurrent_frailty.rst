@@ -104,7 +104,7 @@ same point. By Lemma 2 :math:`L` rises. (:math:`b` stays above 0: if nothing is
 watched from :math:`-\infty` and :math:`d_b < 0`, take a small multiple of
 :math:`d`.) :math:`\blacksquare`
 
-**Lemma 4** (no way out at a bounded variance). *Let there be no direction, and
+**Lemma 4.** (no way out at a bounded variance). *Let there be no direction, and
 let* :math:`|\phi_k| \to \infty` *with* :math:`0 \le \theta_k \le \Theta`.
 *Then* :math:`L(\phi_k, \theta_k) \to -\infty`.
 
@@ -132,7 +132,7 @@ Each event has :math:`w_e \cdot d \le s_g`. So a bracket is at most
 every event has :math:`w_e \cdot d = 0`: a direction. So the sum is below 0, and
 a small :math:`\varepsilon` leaves it there. :math:`\blacksquare`
 
-**Lemma 5** (a rate for each cluster). *Suppose that some event is before the end
+**Lemma 5.** (a rate for each cluster). *Suppose that some event is before the end
 of its window. Then*
 
 .. math::
@@ -163,7 +163,7 @@ So every term is bounded for bounded :math:`b` and for :math:`b < 0`. As
 :math:`b (q_e - v_e) - \log b`. A line beats a logarithm.
 :math:`\blacksquare`
 
-**Theorem 2** (enough, gamma and log-normal). *Let there be no direction, and let
+**Theorem 2.** (enough, gamma and log-normal). *Let there be no direction, and let
 some event be before the end of its window. For a power law, let something be
 watched from age 0. Then there is a best answer, with a finite variance.*
 
@@ -191,7 +191,7 @@ bounded, the :math:`A_g` of a window from :math:`-\infty` tends to infinity,
 :math:`\psi` to :math:`-\infty`, and no other term grows. So these points are
 also closed, and :math:`L` has a highest value on them. :math:`\blacksquare`
 
-**Theorem 3** (needed, gamma and log-normal). *If every event is at the last*
+**Theorem 3.** (needed, gamma and log-normal). *If every event is at the last*
 :math:`v` *that was watched in its own cluster, and some cluster has two events
 or more, then* :math:`L` *has no upper bound.*
 
@@ -225,9 +225,10 @@ P(w \le -l)`, and :math:`l / b` is bounded, so it is bounded below.
 The sum grows as :math:`\sum_{n_g \ge 1} (n_g - 1) \log b`.
 :math:`\blacksquare`
 
-Theorems 19 to 22 are on the data between Theorems 2 and 3.
+What is left, without a direction, are the data where every event is at the end of
+its window, and Theorem 3 does not apply. Theorems 19 to 22 are on them.
 
-**Theorem 4** (inverse Gaussian, exact). *Let something be watched from age 0 if
+**Theorem 4.** (inverse Gaussian, exact). *Let something be watched from age 0 if
 the process is a power law. There is a best answer if and only if there is no
 direction.*
 
@@ -265,7 +266,7 @@ such a point, with :math:`\tilde \phi` held, :math:`L` changes by
 :math:`G \kappa + O(\kappa^2) > 0`. (Each :math:`\tilde A_g > 0`, where
 :math:`\Lambda` is smooth.) :math:`\blacksquare`
 
-**Theorem 5** (a power law, everything watched late). *Let nothing be watched
+**Theorem 5.** (a power law, everything watched late). *Let nothing be watched
 from age 0, and let the other hypotheses of Theorem 2 or 4 hold. Then* :math:`L`
 *is defined and continuous for every real* :math:`b`, *and has a highest value
 on* :math:`b \ge 0`. *Let* :math:`E` *be its supremum on* :math:`b = 0`. *There is
@@ -365,12 +366,25 @@ A *climb* is that of the page "Proofs That a Fit Has a Solution".
 
 **Theorem 8.** *At a given* :math:`\theta`, *where there is no direction (and for
 a power law something is watched from age 0), a climb in* :math:`\phi` *converges
-to the best one from any start. Over* :math:`\theta` *as well it need not.*
+to the best one from any start. Over* :math:`\theta` *as well a climb can be held
+at a peak that is not the best: with the data of Theorem 7 there are a ball around*
+:math:`(1, 0)` *and a level* :math:`\ell_0 < L(1, 0)`, *such that no climb that is
+held at* :math:`\theta \ge 0`, *starts in the ball above* :math:`\ell_0`, *never
+falls, and takes steps shorter than half the ball's radius leaves the ball. Nor
+does a continuous one.*
 
 *Proof.* The points as good as the start are closed and bounded (Lemma 4), and
 one point has a slope of 0 (Theorem 6). The proof of Theorem 4 on that page uses
-no more. With the data of Theorem 7 a climb from near :math:`(1, 0)` ends there.
-:math:`\blacksquare`
+no more.
+
+For the second let :math:`r` be such that :math:`L < L(1, 0)` at every other point
+with :math:`\theta \ge 0` within :math:`r` of :math:`(1, 0)`, the peak of Theorem
+7, and that the higher point is not among them. On the points with
+:math:`\theta \ge 0` whose distance is from :math:`r / 2` to :math:`r`, a closed
+and bounded set, :math:`L` has a highest value :math:`\ell_0 < L(1, 0)`. A step
+shorter than :math:`r / 2`, or a continuous path, out of the ball of radius
+:math:`r / 2` comes to a point of that set first, where :math:`L \le \ell_0`. A
+climb that started above :math:`\ell_0` is never there. :math:`\blacksquare`
 
 The fit in hand
 ---------------
@@ -379,7 +393,7 @@ Let :math:`P(\theta)` be the highest of :math:`L(\cdot, \theta)`. The package
 solves for it at a few variances, and proves from each a ceiling on
 :math:`P` at all the others.
 
-**Lemma 6** (gamma). *With* :math:`d = n - m`, *for* :math:`1 + d \theta > 0`,
+**Lemma 6.** (gamma). *With* :math:`d = n - m`, *for* :math:`1 + d \theta > 0`,
 
 .. math::
 
@@ -419,7 +433,7 @@ a product of two positive functions that fall. :math:`\blacksquare`
 At :math:`\theta = 0` the derivative is :math:`(d^2 - n) / 2`, as
 :math:`f(0) = \frac12`.
 
-**Theorem 9** (one ceiling for every variance). *Let* :math:`p_1, \dots, p_r` *be
+**Theorem 9.** (one ceiling for every variance). *Let* :math:`p_1, \dots, p_r` *be
 points, and* :math:`G_j` *the slope of* :math:`L(\cdot, \theta_i)` *at*
 :math:`p_j`. *Let weights* :math:`\omega_j \ge 0` *that add up to 1 have*
 :math:`\sum \omega_j G_j = 0`. *Let* :math:`m_{gj} = A_g E[u \mid \text{data}]`
@@ -432,8 +446,8 @@ m_{gj}`. *With* :math:`T = \sum_j \omega_j [L(p_j, \theta_i) - G_j \cdot p_j]`,
     - J(n_g, \bar m_g, \theta_i) \right]
     \qquad \text{for every } \theta .
 
-*For the log-normal and the inverse Gaussian also, for every*
-:math:`\theta > 0`, *with* :math:`\sigma = \sum_j \omega_j \, \partial L /
+*For the log-normal and the inverse Gaussian also, where* :math:`\theta_i > 0`,
+*for every* :math:`\theta > 0`, *with* :math:`\sigma = \sum_j \omega_j \, \partial L /
 \partial \theta (p_j, \theta_i) + G / 2 \theta_i`,
 
 .. math::
@@ -479,11 +493,11 @@ in Lemma 2, :math:`L + \frac G2 \log \theta` is concave in
 where the solver stopped: :math:`L(p_j) \le L(p) + \nabla L(p) \cdot (p_j - p)`,
 as in the proofs of the other models.
 
-**Lemma 7** (next to a variance of 0). *Let* :math:`\theta_i = 0`, *where*
+**Lemma 7.** (next to a variance of 0). *Let* :math:`\theta_i = 0`, *where*
 :math:`m_g = A_g`, *and* :math:`d = n - m`.
 
 (a) *Log-normal:* :math:`\partial J / \partial \theta \le \frac12 [d^2 - m / (1 +
-\theta m) + e]`, *with* :math:`\beta = \theta / (1 + \theta m)^2 < 1` *and*
+\theta m) + e]` *where* :math:`\beta = \theta / (1 + \theta m)^2 < 1`, *with*
 :math:`e = \frac{\theta m^2}{1 + \theta m} \cdot \frac{\beta}{1 - \beta}`.
 
 (b) *Inverse Gaussian: let* :math:`q = n (n - 1) / 2`, *and let*
@@ -550,8 +564,36 @@ that Lemma 6 gives of its derivative over the part. Together with
 *Rounding.* The arithmetic is ordinary double precision, not intervals. What
 rounding can take from the sums, :math:`32` units in the last place of the sizes
 of their terms, is left free, and where it is above :math:`10^{-7}` nothing is
-proven. The slopes :math:`G_j` have to differ from each other as the second
-derivative says, to half their size. That these allowances are enough is not
+proven. (The gap that is reported is without that allowance.) The slopes
+:math:`G_j` have to differ from each other as the second derivative says, to
+half their size.
+
+A computed slope is not the true one. For the height :math:`T` that is allowed
+for as in Theorem 6 of the page "Proofs That a Fit Has a Solution": in standard
+errors, with the points at the distance :math:`\eta` and slopes off by
+:math:`\rho = \eta / 4 d` at most, some weights :math:`\omega'` cancel the true
+slopes, and :math:`T \le L(p) + \max_j (|G_j - G_0| + 2 \rho) |p_j - p|`, with
+:math:`G_0` the slope at :math:`p`. The :math:`\bar m_g` are mixed with the
+weights :math:`\omega` that cancel the computed slopes. By Theorem 9 those of
+:math:`\omega'`, :math:`\bar m'_g`, give a bound. As :math:`J` is convex in
+:math:`m`, and its derivative there is the best :math:`l`, :math:`l^*(m,
+\theta)`, the two bounds differ by at most
+
+.. math::
+
+    \sum_g |\bar m'_g - \bar m_g| \cdot
+    | l^*(\bar m'_g, \theta) - l^*(\bar m_g, \theta_i) | .
+
+If the slopes are off by :math:`\rho_1` the weights differ by about
+:math:`4 d \rho_1 / \eta` at most in all, so the first factors add up to no more
+than that times the sum over :math:`g` of :math:`\max_j |m_{gj} - \bar m_g|`.
+The code adds this to the height with :math:`\rho_1 = 10^{-12}` and 40 in the
+place of the second factor. That is an *assumption*, that the slopes are right to
+:math:`10^{-12}` standard errors: for :math:`n` events a sum is off by some
+:math:`10^{-16} n`, and a standard error is some :math:`1 / \sqrt n`. The same
+holds for :math:`\sigma`, which is mixed with the weights too.
+
+That these allowances are enough is not
 proven: it is an estimate of the error of a sum, not a bound of every operation.
 The log-normal integral is by the trapezoidal rule, with an error of about
 :math:`10^{-12}`, also estimated and not enclosed.
@@ -615,12 +657,13 @@ any point a larger :math:`\theta` is better, and there is no best. If every
 \mu)` has its highest at :math:`\mu = N_1 / (N_1 + N_0)`, with every
 :math:`\theta` equally good. :math:`\blacksquare`
 
-**Theorem 12.** *At a given* :math:`\theta` *there is one peak in* :math:`\mu`.
-*Over both there can be two.*
+**Theorem 12.** *Let some trial be an event and some not. At a given*
+:math:`\theta` *there is one peak in* :math:`\mu`. *Over both there can be two.*
 
 *Proof.* The sum is strictly concave in :math:`\mu`. For the second part take the
 data of Theorem 7 with :math:`R T_g` trials in the place of the exposure
-:math:`T_g`, for a whole number :math:`R`, and look at the likelihood in
+:math:`T_g`, for a whole number :math:`R` that is a multiple of 10 (so that these
+are whole), and look at the likelihood in
 :math:`(m, t)`, where :math:`\mu = m / R` and :math:`\theta = m t / R`. A source
 adds, less the constant :math:`-x \log R`,
 
@@ -639,7 +682,7 @@ There :math:`(1, 0)` has a slope below 0 in :math:`t` and a second derivative be
 point :math:`(1, 1)` stays higher than it. By Theorem 11 there is a highest point,
 elsewhere. :math:`\blacksquare`
 
-**Theorem 13** (the fit in hand). *Let* :math:`\mu_i` *be any mean, and*
+**Theorem 13.** (the fit in hand). *Let* :math:`\mu_i` *be any mean, and*
 :math:`\lambda(\theta)^2 = L_\mu^2 / (-L_{\mu \mu})` *at*
 :math:`(\mu_i, \theta)`. *Where* :math:`\lambda < 1`,
 :math:`P(\theta) \le L(\mu_i, \theta) - \lambda - \log(1 - \lambda)`.
@@ -671,7 +714,7 @@ with a :math:`\phi` for each type side by side, and :math:`A_g` the sum of the
 types' integrals: :math:`w` is that of the type, with zeros for the others.
 Lemmas 1 to 4 and Theorems 1, 6, 8 and 9 hold as they stand.
 
-**Theorem 14** (enough). *Let there be no direction, and let each type whose
+**Theorem 14.** (enough). *Let there be no direction, and let each type whose
 baseline has a* :math:`b` *have an event before the end of its item's window. Let
 each power law have something watched from age 0. Then there is a best answer.*
 
@@ -690,7 +733,9 @@ The baseline is a jump :math:`h_k > 0` at each event time, or, with Efron's ties
 at risk of the :math:`j`-th with the weight :math:`1 - j / m`,
 :math:`j = 0, \dots, m - 1`. So :math:`\phi = (\log h, \beta)`, and
 :math:`A_g` is a finite sum of exponentials: of :math:`w \cdot \phi` with
-:math:`w = (e_k, z)`, over the rows of :math:`g` at risk at jump :math:`k`. The
+:math:`w = (e_k, z)`, over the rows of :math:`g` at risk at jump :math:`k`. A
+cluster that is at risk at no jump has no event and adds nothing; it is left out,
+so that every :math:`A_g > 0`. The
 events add the sum of :math:`\log h_k` over them, and of :math:`\beta \cdot z`.
 
 **Theorem 15.** *For a gamma or a log-normal frailty there is a best answer, with
@@ -754,6 +799,9 @@ Then at :math:`p + t \delta`, :math:`L - L(p) < \lambda t - t^2 / 4`, for
 :math:`t = 2 \lambda`. The slope along :math:`\delta` there is below
 :math:`\lambda - \frac12 \cdot 2 \lambda = 0`, so as :math:`L` is concave it is
 lower beyond. :math:`\blacksquare`
+
+The code asks for :math:`2 \lambda W \le 0.005` as well: its bounds on
+:math:`\bar m_g` and :math:`V_g` within that distance rest on it.
 
 **Lemma 8.** *For the gamma* :math:`K = 1` *will do, and* :math:`0 < V \le m`.
 *For the log-normal* :math:`0 < V \le m` *and* :math:`|\partial V / \partial l|
@@ -820,7 +868,13 @@ the :math:`G_j`. :math:`\blacksquare`
 
 Whether there is a best answer is proven only fit by fit: where the ceilings
 cover every variance, they are planes that bound the points as good as the fit,
-so these are a bounded set. It is a condition on the fit and not on the data.
+so these are a bounded set. The set of the coefficients is that with
+:math:`s' > 0` at each event. A spline that falls between two events is a member,
+though it is no cumulative intensity; so a bound over all members is one over the
+splines that rise, and the fit in hand has to be one of these. The set is open
+where an :math:`s'` tends to 0, and :math:`L \to -\infty` there, so that the
+points as good as the fit are a closed set. It is a condition on the fit and not
+on the data.
 
 Nested frailty
 --------------
@@ -829,7 +883,7 @@ An item :math:`j` of cluster :math:`c` has the factor :math:`v_c \, u_{cj}`,
 both gamma with mean 1 and the variances :math:`\theta_c` and
 :math:`\theta_i`.
 
-**Theorem 18** (enough). *Let there be no direction, let some event be before the
+**Theorem 18.** (enough). *Let there be no direction, let some event be before the
 end of its window, and for a power law let something be watched from age 0. Then
 there is a best answer, with both variances finite.*
 
@@ -876,7 +930,7 @@ number of its windows that end there, :math:`\ell` the shortest of all those
 windows (infinite where they are from age 0 on a power law), and
 :math:`x_g = (1, z_g)`. Let :math:`E` be the clusters with an event.
 
-**Theorem 19** (enough, gamma and log-normal). *Let there be no direction, let
+**Theorem 19.** (enough, gamma and log-normal). *Let there be no direction, let
 some event be before* :math:`v_g` *in its cluster, and for a power law let
 something be watched from age 0. Then there is a best answer, with a finite
 variance.*
@@ -893,7 +947,7 @@ What is left is every event at the :math:`v_g` of its cluster. With two or more
 in one cluster there is no best answer (Theorem 3). So let each cluster have one
 event at most, :math:`m` in all.
 
-**Theorem 20** (gamma, exact). *Let there be no direction, let every event be at
+**Theorem 20.** (gamma, exact). *Let there be no direction, let every event be at
 the* :math:`v_g` *of its cluster, with one at most to a cluster, and for a power
 law let something be watched from age 0. Let*
 
@@ -1001,7 +1055,7 @@ with :math:`\delta / b` replaced by :math:`\ell` and without its last sums, so
 that :math:`L \le -m \log(\theta \ell) - \sum_E \log I_e`; that this is below
 :math:`B` at :math:`\Theta` is checked too.
 
-**Theorem 21** (log-normal, exact). *Let the data be as in Theorem 20. Let*
+**Theorem 21.** (log-normal, exact). *Let the data be as in Theorem 20. Let*
 :math:`B` *be the supremum, over* :math:`\eta` *and* :math:`\rho > 0`, *of the
 log-likelihood of a Normal regression of the ends,*
 
@@ -1045,7 +1099,7 @@ exponential moments up to an order of a half at least, and one of them is of siz
 Each value of the regression is a limit of :math:`L` in the same way. The end of
 the proof is that of Theorem 20. :math:`\blacksquare`
 
-**Theorem 22** (enough, log-normal). *In Theorem 21 let there be no covariates,
+**Theorem 22.** (enough, log-normal). *In Theorem 21 let there be no covariates,
 let every cluster have an event, one window, and be watched from age 0 on a power
 law, and let the ends* :math:`v_g` *not be all the same. If*
 :math:`\sum_g (v_g - \bar v)^3 < 0`, *there is a best answer.*
@@ -1080,7 +1134,7 @@ power law without a frailty, and :math:`P_1` that with the covariate
 log-normal ones, and :math:`\Lambda` the supremum of that with a log-normal
 frailty of their own, over :math:`\rho`, :math:`q > 0` and the scale.
 
-**Theorem 23** (exact). *Let some recurrent event be before the end of its unit,
+**Theorem 23.** (exact). *Let some recurrent event be before the end of its unit,
 let the recurrent events with the covariate* :math:`y_g` *have no direction, and
 let the* :math:`y_g` *not be all the same. There is a best answer if and only if
 some point reaches the larger of* :math:`B = P_1 + N` *and* :math:`B' = P_0 +
@@ -1143,7 +1197,7 @@ is a point of the model, where :math:`L` is continuous. Both suprema are limits 
 :math:`L` at points of the model. The end is that of Theorem 20.
 :math:`\blacksquare`
 
-**Theorem 24** (enough). *Let* :math:`\mu_g` *be the expected counts of the best
+**Theorem 24.** (enough). *Let* :math:`\mu_g` *be the expected counts of the best
 fit of the recurrent events with the covariate* :math:`y_g`, *whose coefficient is
 not 0. If*
 
@@ -1198,7 +1252,7 @@ number just above :math:`P`, as in Theorem 9. With :math:`a = 1 / \theta` let
 :math:`c(a) = a \log a - \log \Gamma(a)`, and let :math:`F` be the digamma
 function.
 
-**Lemma 9** (between). :math:`P - C \, c(1 / \theta_c) - N c(1 / \theta_i)` *is
+**Lemma 9.** (between). :math:`P - C \, c(1 / \theta_c) - N c(1 / \theta_i)` *is
 convex in* :math:`(1 / \theta_c, 1 / \theta_i)`. *So for* :math:`a_1 \le 1 /
 \theta_c \le a_2` *and* :math:`b_1 \le 1 / \theta_i \le b_2`, :math:`P` *is at
 most its highest value at the four corners plus*
@@ -1222,7 +1276,7 @@ the square of the length over 8 times the largest :math:`|c''|`. By
 :math:`F'(a) - 1 / a = \int_0^\infty e^{-a t} \big( \frac t{1 - e^{-t}} - 1 \big)
 dt` that is at the lower end. :math:`\blacksquare`
 
-**Lemma 10** (next to 0). *Let* :math:`\kappa(\theta) = \log(1 / \theta) - F(1 /
+**Lemma 10.** (next to 0). *Let* :math:`\kappa(\theta) = \log(1 / \theta) - F(1 /
 \theta)`, *which is above 0 and tends to 0 with* :math:`\theta`. *For*
 :math:`\theta_c \le \delta` *and any* :math:`\theta_i`, :math:`P(\theta_c,
 \theta_i) \le P(\delta, \theta_i) + n \kappa(\delta)`. *The same holds for*
@@ -1252,7 +1306,7 @@ The likelihood at :math:`\delta` is the mean over :math:`\beta` of
 :math:`k` add up to :math:`n`. It holds at each :math:`\phi`, so for the suprema,
 and as :math:`\theta \to 0` for a variance of 0. :math:`\blacksquare`
 
-**Theorem 25** (the fit in hand). *Let there be a best answer by Theorem 18. If
+**Theorem 25.** (the fit in hand). *Let there be a best answer by Theorem 18. If
 the best variances are both above 0, then for every* :math:`\epsilon > 0`
 *finitely many ceilings show that nothing is more than* :math:`\epsilon` *above a
 fit that is best.*
@@ -1275,6 +1329,119 @@ It takes a few hundred ceilings, on request. Where a best variance is 0 it does
 not end: :math:`P` falls from there more slowly than :math:`n \kappa` rises, or
 may. That a nested fit at a variance of 0 is the best is not proven.
 
+How many peaks, over all data and for given data
+------------------------------------------------
+
+**Theorem 26.** (no limit over all data). *For every* :math:`K` *there are data
+without covariates for which the log-likelihood has* :math:`K` *peaks or more at
+variances above 0: for* ``CrowAMSAA``, ``Duane`` *and* ``CoxLewis`` *with a gamma, a
+log-normal or an inverse Gaussian frailty, for* ``RecurrentCoxFrailty`` *with a
+gamma or a log-normal one, and for both kinds of* ``pooled_rate``.
+
+*Proof.* As in Theorem 7 let every item be watched over the same ages, with a
+cluster of :math:`T_g` items. The likelihood is a product of one of the ages
+(which has one peak, reached if the ages are not all at the end, and does not hold
+:math:`\theta`) and one of the counts :math:`D_g`, with the exposures
+:math:`T_g` and one level :math:`l`. So it is enough to find peaks of the second in
+:math:`(l, \theta)`.
+
+*The data.* Let :math:`B > 4 K`, :math:`R` a whole number, :math:`a_j = R^j` and
+:math:`t_j^2 = B a_j`, :math:`j = 1, \dots, K`. For a whole number :math:`M` let
+:math:`e = 1 / M R^K`. For each :math:`j` take two clusters of
+:math:`T = 1 / e a_j = M R^{K - j}` items, with :math:`D` the whole numbers nearest
+to :math:`T e^{t_j \sqrt e}` and :math:`T e^{-t_j \sqrt e}`.
+
+*The limit.* Write :math:`l = m \sqrt e` for the log of the rate,
+:math:`\theta = e s` and :math:`w = x \sqrt e` for the log of the factor. A
+cluster adds a constant and the log of the mean over :math:`x` of
+:math:`\exp[-D h(w + l - \log(D / T))]`, :math:`h(y) = e^y - 1 - y`. As
+:math:`e \to 0`, :math:`D e \to 1 / a_j`, and rounding moves
+:math:`\log(D / T)` by the order :math:`e`. So the exponent tends to
+:math:`-(x + m \mp t_j)^2 / 2 a_j`. The law of :math:`x` tends to the Normal with
+the variance :math:`s`: for the log-normal it is that; and
+:math:`(w - e^w + 1) / \theta` and :math:`-w / 2 - (\cosh w - 1) / \theta` tend to
+:math:`-x^2 / 2 s`. All of these are concave in :math:`x`, and densities whose logs
+are concave and converge at each point, to one with a finite integral above 0, have
+integrals that converge; also along any sequence of :math:`(m, s)` with a limit,
+:math:`s > 0`. So the cluster adds, but for a constant,
+
+.. math:: -\tfrac12 \log(a_j + s) - \frac{(m \mp t_j)^2}{2 (a_j + s)} ,
+
+uniformly for :math:`(m, s)` in a closed and bounded set with :math:`s > 0`. The
+sum over the clusters is highest at :math:`m = 0`. As each side is concave in
+:math:`m`, the highest values over :math:`m` converge too, uniformly for
+:math:`s` in a closed range above 0, to
+
+.. math:: F(s) = -\sum_j \Big[ \log(a_j + s) + \frac{t_j^2}{a_j + s} \Big] .
+
+*The peaks of F.* :math:`-s F'(s)` is the sum of :math:`s / (a_j + s)` less that of
+:math:`s t_j^2 / (a_j + s)^2`. At :math:`s = a_i` the first is below :math:`K` and
+the second at least :math:`B / 4 > K`, so :math:`F' > 0`. At
+:math:`s = a_i \sqrt R` the first is at least :math:`\frac12`, and the second at
+most :math:`B \sum_j \min(a_j / s, s / a_j) \le 2 B R^{-1/2} / (1 - 1 / R)`, below
+:math:`\frac12` for a large :math:`R`: :math:`F' < 0`. So :math:`F` is higher
+somewhere between :math:`a_i` and :math:`a_i \sqrt R` than at both, for each
+:math:`i`. For a small :math:`e` so is :math:`P(\theta)`, which has a peak between.
+It is one of :math:`L`: the best :math:`l` is continuous in :math:`\theta`, and no
+other :math:`l` is higher.
+
+*The other models.* For ``RecurrentCoxFrailty`` every item is at risk at every
+jump, so that :math:`A_g` is :math:`T_g` times the sum of the jumps, and the shares
+of the jumps split off as the ages do. For ``pooled_rate`` for rates :math:`T_g` is
+the exposure. For probabilities let :math:`R'` be the factor on the trials in the
+proof of Theorem 12: as it grows the likelihood tends to that of the counts,
+uniformly on bounded sets with the level off 0, and a finite number of peaks,
+each higher than a closed curve about it, stay. :math:`\blacksquare`
+
+**Theorem 27.** (a ceiling for given data). *Let the likelihood of the counts be as
+in Theorem 26, with a gamma frailty:* :math:`G'` *different exposures, and*
+:math:`n` *the most events of a cluster. It has at most*
+
+.. math:: 1 + 3 (n + 3) (n + 13)^{2 G' + 2} \, 2^{(G' + 1)(2 G' + 1)}
+
+*peaks.*
+
+*Proof.* Let :math:`x` be the log of the level, :math:`\theta = e^y`, and
+:math:`T_1, \dots, T_{G'}` the exposures. Take the chain :math:`X = e^x`,
+:math:`Y = e^y`, :math:`r_g = 1 / (1 + T_g X Y)`, :math:`f_g = \log(1 + T_g X Y)`.
+The derivatives of each in :math:`x` and in :math:`y` are polynomials in those up to
+it, of degree 4 at most: :math:`\partial r_g = -T_g X Y r_g^2` and
+:math:`\partial f_g = T_g X Y r_g`. So it is a Pfaffian chain of the length
+:math:`2 G' + 2` on the whole plane. With :math:`\Delta = \prod_{k < n} (1 + k Y)`,
+
+.. math::
+
+    \frac{\partial L}{\partial x} = \sum_g \big[ n_g - (1 + n_g Y) T_g X r_g
+    \big] , \qquad
+    Y \Delta \frac{\partial L}{\partial y} = \Delta \sum_g \Big[ \sum_{k < n_g}
+    \frac{k Y^2}{1 + k Y} + f_g - (1 + n_g Y) T_g X Y r_g \Big]
+
+are polynomials in the chain, of the degrees 3 and :math:`n + 3` at most
+(:math:`\Delta` has the degree :math:`n - 1`, and the :math:`k = 0` term is 0). By
+Khovanskii's theorem (1991) two such equations of the degrees :math:`\beta_1` and
+:math:`\beta_2`, with a chain of the length :math:`r` and the degree
+:math:`\alpha`, have at most :math:`2^{r (r - 1) / 2} \beta_1 \beta_2 (2 \alpha +
+\beta_1 + \beta_2 - 1)^r` solutions at which their Jacobian is not 0. That is the
+number in the statement, less 1.
+
+Peaks need not be such solutions. Suppose that there are :math:`N` at
+:math:`\theta > 0`, each a closed bounded set of points of one height, with a
+neighbourhood on whose edge :math:`L` is lower (the points where the slope of an
+analytic function is 0 form such sets apart from each other; at the best level
+:math:`L(\cdot, \theta)` has one point for each :math:`\theta`, and
+:math:`P(\theta)` is not constant on an interval, or it would be constant, and it
+tends to :math:`-\infty`). Add :math:`\epsilon_1 x + \epsilon_2 y` to :math:`L`.
+For small :math:`\epsilon` each neighbourhood still holds a highest point, off its
+edge. By Sard's theorem, for almost every :math:`\epsilon` every point with slope 0
+has a second derivative that is not singular. The two equations gain
+:math:`\epsilon_1` and :math:`\epsilon_2 Y \Delta`, and no degree. So
+:math:`N` is at most Khovanskii's number. One more peak can be at
+:math:`\theta = 0`. :math:`\blacksquare`
+
+The number is finite and far from sharp: it is no help in a search. With windows
+that differ, or covariates, the exposures are not fixed multiples of one level, and
+no ceiling is worked out here.
+
 What is not proven
 ------------------
 
@@ -1286,8 +1453,8 @@ What is not proven
   Theorems 14 and 18.
 - *A power law with everything watched late*: a condition in the ages alone for
   Theorem 5. It is decided for each sample, by the ceilings.
-- *Peaks*: the most there can be, for any of these models; whether there can be
-  two for the log-normal and the inverse Gaussian; how many can be equally good.
+- *Peaks*: a ceiling on their number for given data beyond those of Theorem 27; how
+  many can be equally good.
 - *Nested frailty*: that a fit with a variance of 0 is the best.
 - *Positive stable frailty*: everything. The law of :math:`\log u` has a
   log-concave density only for an index of a half or less (Simon 2012), so
