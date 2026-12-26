@@ -360,8 +360,9 @@ _NEARLY_FLAT = 0.1
 
 class _AtOnce:
     """The limit of a transition's law whose shape runs to 0: its cumulative
-    hazard is that of ``model`` at the time ``at``, all of it at the start. A
-    unit makes the move at once, or never."""
+    hazard is that of ``model`` at the time ``at``, all of it at the start of
+    the clock. A unit that is in the state then makes the move at once, or
+    never."""
 
     def __init__(self, model: Any, at: float) -> None:
         self.model, self.at = model, at
@@ -375,7 +376,9 @@ class _AtOnce:
         return np.zeros(np.shape(t))
 
 
-def flag_at_once(joint: Any, lik: Any, tm: Any, times: npt.NDArray) -> Any:
+def flag_at_once(
+    joint: Any, lik: Any, tm: Any, times: npt.NDArray, clock: str
+) -> Any:
     """The joint fit without covariates, with each transition flagged whose
     law has run off to :class:`_AtOnce`: a warning that there is no finite
     maximum, naming it, ``maximum = "no finite maximum"``, and ``nan`` for its
@@ -414,11 +417,17 @@ def flag_at_once(joint: Any, lik: Any, tm: Any, times: npt.NDArray) -> Any:
     if not gone:
         return joint
     names = tm.transition_names()
+    # (on the forward clock a unit that comes to the state later has no
+    # hazard of that move any more)
+    who, when = "a unit", "at once"
+    if clock == "forward":
+        who = "a unit that is in the state at the start of the clock"
+        when = "then"
     warn_no_maximum(
         "the law of "
         + ", ".join(
-            f"{names[h]} runs off to a limit, by which a unit makes that move "
-            f"at once (with the chance {p:.3g}) or never (the log-likelihood "
+            f"{names[h]} runs off to a limit, by which {who} makes that move "
+            f"{when} (with the chance {p:.3g}) or never (the log-likelihood "
             f"{max(up, 0.0):.2g} higher there than at the fit)"
             for h, p, up in gone
         ),
@@ -734,6 +743,7 @@ class _PanelFit:
                 cls._likelihood(pdata, fitters, clock, max_moves),
                 pdata.tm,
                 _times_told_of(pdata, clock),
+                clock,
             )
         if joint.maximum != "no finite maximum" and left > _LEFT:
             joint = replace(joint, maximum="unverified")

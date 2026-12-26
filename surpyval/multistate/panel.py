@@ -1204,8 +1204,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             _constant_rates.refuse(
                 data, out._gap_design(False), out.covariance_names
             )
-        from surpyval.multistate._panel_likelihood import has_cycle
-
         n_obs = lik.n_obs
         passed: list[float] = [-np.inf]  # (what is higher, and ran off)
         usual = _Usual(out, lik, passed)
@@ -1214,6 +1212,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         )
         theta = _second_look(lik, theta, theta0, data, out._layout, usual)
         H = out._layout.H
+        if _ever_faster(lik, theta, data.tm, H) or (
+            Pq == H and np.any(_run_offs(lik, theta[:Pq], H)[1])
+        ):
+            theta = _slower_end(lik, theta, H, usual)
         maximum = reached(True)
         names = data.tm.transition_names()
         to_0, to_inf, _ = _run_offs(lik, theta[:Pq], H)
@@ -1238,11 +1240,15 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 ok = is_local_minimum(
                     lik.fun, lik.jac, lik.hess, theta, obj_scale=n_obs
                 )
-            faster = (
-                hidden is None
-                and has_cycle(data.tm)
-                and _ever_faster(lik, theta, H)
-            )
+            faster = _ever_faster(lik, theta, data.tm, H)
+            if (
+                faster
+                and _constant_rates.has_maximum(data, out._gap_design(False))[
+                    0
+                ]
+            ):
+                # (there is a best one, no more than next to nothing above)
+                faster = False
             if faster:
                 maximum = "no finite maximum"
             elif not ok:
@@ -1273,7 +1279,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "the intensities of all moves rise together: the likelihood "
                 "is no lower with rates without end, by which each visit "
                 "forgets the one before and only the shares of the states "
-                "seen count",
+                "seen count, and searches from slower rates found none that "
+                "are better",
                 "The estimates, their standard errors and bounds are "
                 "meaningless",
                 "take visits closer together, or leave out a transition",
@@ -3034,29 +3041,111 @@ def _run_offs(
     over every gap's covariates and periods, in units of the mean gap."""
     owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
     logq = lik.engine.layout.design(lik.U[owner], period) @ theta
+    to_inf = np.max(logq, axis=0) > -_RUNAWAY_LOG_Q
+    if lik.hidden is None and theta.size == H and not np.any(to_inf):
+        to_inf = _faster_together(lik, theta)
     return (
         np.min(logq, axis=0) < _RUNAWAY_LOG_Q,
-        np.max(logq, axis=0) > -_RUNAWAY_LOG_Q,
+        to_inf,
         bool(np.any(np.abs(theta[H:]) > _RUNAWAY_BETA)),
     )
+
+
+def _faster_together(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
+    """Which moves, but not all, have intensities that rise together without
+    end: those of more than fifty in a gap, if the likelihood is no lower, but
+    for 1e-6, with them a thousand times as high, and is lower with them a
+    thousand times as low. (Two states that are left for each other ever
+    faster are as one, whichever the units are seen in; of all moves
+    :func:`_ever_faster` asks.)"""
+    fast = theta > np.log(50.0)
+    if np.any(fast) and not np.all(fast) and _no_lower(lik, theta, fast):
+        return fast
+    return np.zeros(theta.size, dtype=bool)
+
+
+def _no_lower(
+    lik: _Likelihood, theta: npt.NDArray, which: npt.NDArray
+) -> bool:
+    """Whether the likelihood is no lower, but for 1e-6, with the intensities
+    ``which`` a thousand times as high, and is lower with them a thousand
+    times as low (or it tells nothing of them)."""
+    from surpyval.utils.warnings import ignoring_warnings
+
+    faster, slower = np.array(theta), np.array(theta)
+    faster[: which.size][which] += np.log(_FASTER)
+    slower[: which.size][which] -= np.log(_FASTER)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        level = lik.fun(theta) + 1e-6
+        return bool(lik.fun(faster) <= level and not lik.fun(slower) <= level)
 
 
 #: How many times as fast all moves are made, for the limit of rates without
 #: end.
 _FASTER = 1e3
+#: The rates looked at, and those searched from, where a search has come to
+#: that limit.
+_LOOKED_AT, _TRIED = 400, 8
 
 
-def _ever_faster(lik: _Likelihood, theta: npt.NDArray, H: int) -> bool:
-    """Whether the likelihood is no lower, but for 1e-6, with all ``H``
-    intensities a thousand times as high: visits that forget the ones before,
-    of which only the shares of the states seen count. A search that has come
-    there is not at a peak, though it is as flat as one to the last places."""
+def _ever_faster(
+    lik: _Likelihood, theta: npt.NDArray, tm: TransitionMatrix, H: int
+) -> bool:
+    """Whether a search has come to intensities without end: the likelihood is
+    no lower, but for 1e-6, with all ``H`` a thousand times as high, and is
+    lower with all a thousand times as low (or it tells nothing of them). At
+    that limit visits forget the ones before, and only the shares of the
+    states seen count; so every state has to lead to every other. It is as
+    flat there as at a peak, to the last places."""
+    if lik.hidden is not None or not _all_lead_to_all(tm):
+        return False
+    return _no_lower(lik, theta, np.ones(H, dtype=bool))
+
+
+def _all_lead_to_all(tm: TransitionMatrix) -> bool:
+    """Whether every state can be come to from every other."""
+    leads = np.eye(tm.n_states, dtype=bool)
+    leads[tm.from_index(), tm.to_index()] = True
+    for _ in range(tm.n_states):
+        leads = (leads.astype(int) @ leads.astype(int)) > 0
+    return bool(np.all(leads))
+
+
+def _slower_end(
+    lik: _Likelihood, theta: npt.NDArray, H: int, usual: _Usual
+) -> npt.NDArray:
+    """The highest end of searches from intensities that are not without end,
+    or ``theta``, of which all or some have come there (:func:`_ever_faster`,
+    :func:`_run_offs`). A higher peak
+    can be next to nothing above that limit, and anywhere: the likelihood is
+    looked at for many intensities, drawn alike each time, of up to some ten
+    moves in a gap, and the search is made from the best of them, to its
+    end."""
+    from scipy.optimize import minimize
+
     from surpyval.utils.warnings import ignoring_warnings
 
-    faster = np.array(theta)
-    faster[:H] += np.log(_FASTER)
+    draw = np.random.default_rng(0).uniform(-4.0, 2.5, (_LOOKED_AT, H))
     with np.errstate(all="ignore"), ignoring_warnings():
-        return bool(lik.fun(faster) <= lik.fun(theta) + 1e-6)
+        starts = np.tile(theta, (_LOOKED_AT, 1))
+        starts[:, :H] = draw
+        value = np.array([lik.fun(start) for start in starts])
+        value = np.where(np.isfinite(value), value, np.inf)
+        for k in np.argsort(value, kind="stable")[:_TRIED]:
+            if not np.isfinite(value[k]):
+                break
+            # (to a slope far smaller than a fit's: the way to such a peak is
+            # all but level)
+            at = _climbed(lik, starts[k])
+            res = minimize(
+                lik.fun, at, jac=lik.jac, method="BFGS", options={"gtol": 1e-9}
+            )
+            end = res.x if lik.fun(res.x) <= lik.fun(at) else at
+            if lik.fun(end) < lik.fun(theta) - 1e-9 and usual.better(
+                end, theta
+            ):
+                theta = end
+    return theta
 
 
 def _scoring(
@@ -3325,8 +3414,7 @@ def _second_look(
     With two states and no covariates the likelihood is looked at on a grid
     (``_two_way_proof.highest_seen``). With more, and a way back, the search
     is made again from rates ten and a hundred times as fast, where the first
-    ran off or stopped short of a peak; and from slower ones, where it came to
-    rates without end (:func:`_ever_faster`)."""
+    ran off or stopped short of a peak."""
     from surpyval.multistate import _two_way_proof
     from surpyval.multistate._panel_likelihood import has_cycle
     from surpyval.univariate.parametric.fitters import is_local_minimum
@@ -3347,18 +3435,13 @@ def _second_look(
         ran = _run_offs(lik, theta, H)
         with np.errstate(all="ignore"), ignoring_warnings():
             peak = not (np.any(ran[0]) or np.any(ran[1]) or ran[2])
-            fast = _ever_faster(lik, theta, H)
-            if (
-                peak
-                and not fast
-                and is_local_minimum(
-                    lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
-                )
+            if peak and is_local_minimum(
+                lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
             ):
                 return theta
         starts = []
-        for times in (0.1, 0.3) if fast else (10.0, 100.0):
-            start = np.array(theta if fast else theta0)
+        for times in (10.0, 100.0):
+            start = np.array(theta0)
             start[:H] += np.log(times)
             starts.append(start)
     return _highest_of(lik, theta, starts, usual)
