@@ -55,6 +55,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
 from .._fit_skeleton import optimise_ph
+from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -267,18 +268,17 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "MixtureCure takes the latency's distribution (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_of_ours(latency) not in LATENCIES:
         raise ValueError(
             "Mixture-cure regression is not available with a {} latency: "
             "the time to failure of the susceptible units is one of {} "
             "(lifetimes on the positive half-line).".format(
-                name, ", ".join(LATENCIES)
+                shown_name(latency), ", ".join(LATENCIES)
             )
         )
 

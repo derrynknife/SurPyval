@@ -50,10 +50,12 @@ from ._maximum_exists import (
     read_data,
 )
 from .fitters import offset_step
-from .fitters._truncated_maximum import limit_to_beat as truncated_limit
 from .fitters._truncated_maximum import (
     best_limit,
     likelihood_at,
+)
+from .fitters._truncated_maximum import limit_to_beat as truncated_limit
+from .fitters._truncated_maximum import (
     own_end_proves_none,
     truncated_rows,
     windows_decide,

@@ -82,3 +82,61 @@ def test_the_name_changes_nothing(kind):
     other, _ = _fit(kind, "Mine", x, Z)
     np.testing.assert_array_equal(model.params, other.params)
     assert model.maximum == other.maximum
+
+
+def _by_calendar_year(first):
+    """Ages that grow by ``e^0.3`` a year, with the year as the covariate."""
+    rng = np.random.default_rng(20261226)
+    Z = first + rng.integers(0, 5, 30).astype(float)
+    x = 5.0 * np.exp(0.3 * (Z - first)) * rng.weibull(1.6, 30)
+    return np.round(x, 3), Z
+
+
+@pytest.mark.parametrize("kind", ["AFT", "PH"])
+@pytest.mark.parametrize("first", [2018.0, 400.0])
+def test_nor_with_a_covariate_far_from_0(kind, first):
+    """The log of the age, and that of the baseline's hazard, were our
+    Weibull's where a factor is beyond 1e70, or the hazard 1e50: a wrong
+    model, with no warning."""
+    x, Z = _by_calendar_year(first)
+    model, said = _fit(kind, "Weibull", x, Z)
+    other, as_said = _fit(kind, "Mine", x, Z)
+    np.testing.assert_array_equal(model.params, other.params)
+    assert model.maximum == other.maximum and said == as_said
+    row = [[first]]
+    for name in ("sf", "ff", "hf", "Hf", "df"):
+        ours = getattr(model, name)([2.0, 5.0], row)
+        np.testing.assert_array_equal(
+            ours, getattr(other, name)([2.0, 5.0], row)
+        )
+    np.testing.assert_array_equal(
+        model.qf([0.1, 0.5], row), other.qf([0.1, 0.5], row)
+    )
+
+
+@pytest.mark.parametrize("kind", ["AFT", "PH"])
+@pytest.mark.parametrize("factor", [200.0, -200.0])
+def test_the_likelihood_is_the_laws_own(kind, factor):
+    """At ages and factors far out, against the law itself with the factor
+    taken into its scale."""
+    law = _mine("Weibull")
+    fitter = getattr(surv, kind)(law)
+    b = 3.0
+    shape = 2 * b / (1 + b)
+    # (a scale that brings the ages back, by the log)
+    by = factor if kind == "AFT" else factor / shape
+    alpha = 5.0 * np.exp(by)
+    x, Z = np.array([2.0, 4.0, 7.0]), np.ones((3, 1))
+    H = (x / 5.0) ** shape
+    with np.errstate(all="ignore"):
+        got = fitter.Hf(x, Z, alpha, b, factor)
+    np.testing.assert_allclose(got, H, rtol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "model", ["MixtureCure", "PromotionTimeCure", "ZeroInflated"]
+)
+def test_it_is_not_replaced_by_ours(model):
+    """These build their model from the name: they took our Weibull."""
+    with pytest.raises(ValueError, match="Weibull .of your own."):
+        getattr(surv, model)(_mine("Weibull"))

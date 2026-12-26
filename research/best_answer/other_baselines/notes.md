@@ -183,3 +183,9 @@ baseline with 98% of its failures in 0.025 of the range of the ages or less (ord
 of 1e16 and "no finite maximum". Now none of them moves. The 12 say "local maximum", warn, name `center=True`, and
 `maximum_check()` gives the higher point; the 3 are as they were. The line is drawn at 0.05 (`closes_on_one_age`).
 Where the first search settles nowhere, the look still helps (4 end higher).
+
+## What of the conformance suite was run on this branch
+
+For PH, PO, AFT and Logistic cases: the maximum, stopped-search, proof-record and Wald tests; of `test_options.py` the fresh-fit,
+estimation and bootstrap cases, the quick cases, and of the slow ones on bounds every 70th in the order collected (the first, the
+71st ...). The other slow ones, 7,089 of 7,192, were not run on this branch.

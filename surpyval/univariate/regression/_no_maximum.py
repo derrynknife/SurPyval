@@ -48,6 +48,7 @@ from surpyval.utils.no_maximum_proof import (
 from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from ._held_logistic import outrun
+from ._log_age import name_of_ours
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -149,12 +150,6 @@ class Answer(NamedTuple):
     #: that none of the family is, where the data do not settle whether one
     #: of the family is better.
     to_beat: float | None = None
-
-
-def _known_name(dist: Any) -> str:
-    """The name that the proofs know ``dist`` by: ``""`` for a distribution
-    of the user's own, whatever it is called."""
-    return (canonical_name(dist) or "") if is_own(dist) else ""
 
 
 def _behind(fitter: Any) -> Any:
@@ -361,7 +356,7 @@ def refuse_no_maximum(
     words = COVARIATES if words is None else words
     if not any(key in fixed for key in fitter.param_map):
         _refuse_own_end(fitter.dist, data, fixed)
-    name = _known_name(fitter.dist)
+    name = name_of_ours(fitter.dist)
     counts = bool(getattr(fitter.dist, "discrete", False))
     shown = canonical_name(fitter.dist) or ""
     if counts:
@@ -471,7 +466,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     is itself a sum and has to stay above 0: a direction can end there."""
     life = fitter.life_model
     form = life._linear_form()
-    name = _known_name(fitter.dist)
+    name = name_of_ours(fitter.dist)
     link = None if form is None else _LIFE_LINKS[form.of_log].get(name)
     if (
         form is None
