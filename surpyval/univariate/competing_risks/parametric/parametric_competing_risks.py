@@ -3226,6 +3226,15 @@ def _check_whole_offsets(models: dict) -> None:
         if not part:
             continue
         gamma = float(model.gamma)
+        # (only a binary fraction, 0.5 or 0.25, is taken from a time
+        # without rounding: 4.1 - 0.1 is under 4, and the count is missed)
+        if part * 1024 != np.round(part * 1024):
+            raise ValueError(
+                f"Cause {k!r} is on counts with an offset gamma = "
+                f"{gamma:g}, whose counts cannot be told from the times "
+                "beside them: use a whole offset, or measure the times of "
+                "every cause in a unit in which it is one."
+            )
         first = describe(model).first
         assert first is not None
         for j, other in models.items():

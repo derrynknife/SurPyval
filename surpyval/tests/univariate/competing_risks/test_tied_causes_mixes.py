@@ -318,6 +318,17 @@ def test_an_offset_between_counts_that_others_meet_is_refused(first, second):
         ParametricCompetingRisks.from_fitted({"a": first, "b": second})
 
 
+@pytest.mark.parametrize("gamma", [0.1, 0.3])
+def test_an_offset_that_rounding_misses_is_refused(gamma):
+    with pytest.raises(ValueError, match="whole offset"):
+        ParametricCompetingRisks.from_fitted(
+            {
+                "a": Geometric.from_params([0.4], gamma=gamma),
+                "b": Weibull.from_params([6, 1.7]),
+            }
+        )
+
+
 @pytest.mark.parametrize(
     "causes",
     [
