@@ -75,5 +75,6 @@ Working notes, in commits of their own. The theorems are in
 
 Each compares with a likelihood written out again and a direct search, for a
 minute, from a seed given as the first argument: `cells.py` (the ceiling and
-the tail), `groups.py`, `g1.py`, `ari.py`, `one_number.py`. In all of them
+the tail), `rounding.py` (the error of the slope in b and of the value against 250
+digits: at most 0.07% of the room of Theorem 14, 4500 cases, seeds 1 to 3), `groups.py`, `g1.py`, `ari.py`, `one_number.py`. In all of them
 nothing was found above a proven ceiling.
