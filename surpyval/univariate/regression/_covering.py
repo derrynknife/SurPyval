@@ -43,6 +43,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import least_squares
 from scipy.special import expit, log_expit, log_ndtr
 
 from surpyval.utils.aliases import canonical_name
@@ -187,6 +188,36 @@ def _log_linear(model: Any) -> "_Terms | None":
     return _Terms(link or "", log, True, Z, float(a), float(b), g, back)
 
 
+def _with_life(
+    model: Any, form: Any, stress: Array, life: Array, spread: "float | None"
+) -> Array:
+    """The parameters of an accelerated life model whose (log) life at each
+    unit's stress is ``life``, less the power of the stress that goes with the
+    age; its own coefficients are found from the fit's. (They are only told of
+    where the likelihood itself is higher at them.)"""
+    fitter = model.model
+    phi = np.asarray(model.phi_params, dtype=float)
+    if form.power:
+        life = life + form.power * np.log(stress[:, 0])
+
+    def off(p: Array) -> Array:
+        at = np.asarray(fitter.life_model.phi(stress, *(p * unit)), float)
+        at = np.log(at.ravel()) if form.of_log else at.ravel()
+        return np.where(np.isfinite(at), at - life, 1e6)
+
+    unit = np.where(phi != 0, np.abs(phi), 1.0)
+    found = least_squares(
+        off, phi / unit, xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=500
+    )
+    out = np.array(model.params, dtype=float)
+    out[model.k_dist :] = found.x * unit
+    if spread is not None:
+        for key, at in fitter.dist.param_map.items():
+            if key != fitter.life_parameter:
+                out[at] = spread
+    return out
+
+
 def _life(model: Any) -> "_Terms | None":
     """The terms of an accelerated life model, its life read off at each unit's
     stress: a sum of terms, it gives their coefficients back."""
@@ -223,8 +254,12 @@ def _life(model: Any) -> "_Terms | None":
         # (a life or a term that is not finite: nothing is said)
         return None
     if constant_rate:
+
+        def rate(a: float, b: float, g: Array) -> Array:
+            return _with_life(model, form, stress, -(a + Z @ g), None)
+
         return _Terms(
-            "cloglog", False, False, Z, -theta[0], 0.0, -theta[1:], None
+            "cloglog", False, False, Z, -theta[0], 0.0, -theta[1:], rate
         )
     own = [
         float(value)
@@ -232,6 +267,11 @@ def _life(model: Any) -> "_Terms | None":
         if key != fitter.life_parameter
     ]
     b = own[0] if name == "Weibull" else 1 / own[0]
+
+    def back(a: float, b: float, g: Array) -> Array:
+        spread = b if name == "Weibull" else 1 / b
+        return _with_life(model, form, stress, -(a + Z @ g) / b, spread)
+
     return _Terms(
         link or "",
         form.of_log,
@@ -240,7 +280,7 @@ def _life(model: Any) -> "_Terms | None":
         -b * theta[0],
         b,
         -b * theta[1:],
-        None,
+        back,
     )
 
 
@@ -672,15 +712,18 @@ def check(model: Any) -> MaximumCheck:
             # there being a best one)
             named = _named("Theorem 4") if found.exists else ""
             answer = MaximumCheck.beaten(
-                found.params, better, exists=found.exists
+                found.params,
+                better,
+                "fit again with them as init= to reach them",
+                exists=found.exists,
             )
             return replace(answer, theorem=named)
         why = "other parameters are better, too far out for the likelihood "
         why += "here to be worked out at them"
-        if model.kind == ACCELERATED_LIFE:
+        if found.params is not None and np.all(np.isfinite(found.params)):
             why = "other parameters are better, by "
-            why += f"{found.higher_by:.3g} in the log-likelihood; for an "
-            why += "accelerated life model they are not named"
+            why += f"{found.higher_by:.3g} in the log-likelihood, and could "
+            why += "not be worked out for this model"
         if found.exists:
             answer = MaximumCheck.exists(why)
             return replace(answer, theorem=_named("Theorem 4"))

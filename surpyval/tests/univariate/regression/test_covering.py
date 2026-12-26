@@ -9,8 +9,18 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.regression import Eyring, Linear, Power
-from surpyval.univariate.regression._covering import exists, maximum_of
+from surpyval.univariate.regression import (
+    Eyring,
+    InversePower,
+    Linear,
+    Power,
+    _covering,
+)
+from surpyval.univariate.regression._covering import (
+    Maximum,
+    exists,
+    maximum_of,
+)
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.theorems import is_read
 
@@ -340,22 +350,35 @@ def test_a_search_that_ends_at_the_edge_names_no_parameters(unit):
     assert found.params is None or np.all(np.isfinite(found.params))
 
 
-def test_an_accelerated_life_model_says_that_better_ones_are_not_named():
+@pytest.mark.parametrize("life", [Power, Eyring, InversePower])
+def test_the_better_parameters_of_an_accelerated_life_model(life):
     x = [6.7, 21.1, 13.2, 26.2, 19.5, 27.4]
     stress = np.array([[0.65], [0.89], [1.06], [1.49], [1.1], [0.99]])
     c = [0, 0, 1, 1, 0, 0]
     tl = [3.75, -INF, 12.02, 20.16, 9.7, -INF]
     tr = [10.73, 26.43, INF, 54.55, INF, INF]
-    model = fit(sp.AcceleratedLife(sp.Weibull, Power), x, stress, c, tl, tr)
-    found = maximum_of(model)
-    assert found.exists
-    if not found.verified:
-        # (the same model as an accelerated failure time names them)
-        assert found.higher_by == pytest.approx(0.0677, abs=1e-3)
-        answer = model.maximum_check()
-        assert answer.status == "exists" and "not named" in answer.why
-        assert "too far out" not in answer.why
-    best = -found.higher_by + model.neg_ll()
-    aft = fit(sp.WeibullAFT, x, np.log(stress), c, tl, tr)
-    aft = aft.neg_ll() - maximum_of(aft).higher_by
-    assert best == pytest.approx(aft, abs=1e-5)
+    fitter = sp.AcceleratedLife(sp.Weibull, life)
+    model = fit(fitter, x, stress, c, tl, tr)
+    answer = model.maximum_check()
+    assert "too far out" not in answer.why
+    if life is Power:
+        assert answer.by == pytest.approx(0.0677, abs=1e-3)
+    if answer.status == "beaten":
+        assert "init=" in answer.why
+        there = log_likelihood(model, answer.params)
+        assert there + model.neg_ll() == pytest.approx(answer.by)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = fitter.fit(
+                x, Z=stress, c=c, tl=tl, tr=tr, init=answer.params
+            )
+    assert model.maximum_check().status == "proven"
+
+
+def test_better_parameters_that_cannot_be_named_are_not_far_out(monkeypatch):
+    model = fit(sp.WeibullPH, *data(5))
+    near = Maximum(True, False, 0.1, np.array(model.params), 0.1)
+    monkeypatch.setattr(_covering, "maximum_of", lambda model: near)
+    answer = _covering.check(model)
+    assert answer.status == "exists"
+    assert "by 0.1" in answer.why and "too far out" not in answer.why
