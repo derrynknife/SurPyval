@@ -401,9 +401,13 @@ def solve_penalised(
 
 #: The least curvature of a peak in the coefficients of the standardised
 #: covariates, per row: below it a coefficient's standard error is above
-#: 3e4 over the root of the number of rows, and a likelihood that has levelled
-#: off has a curvature of any sign, of the size of its rounding.
-_LEAST_CURVATURE = 1e-9
+#: 1e6 over the root of the number of rows, and a likelihood that has levelled
+#: off has a curvature of any sign, of the size of its rounding (1e-15).
+_LEAST_CURVATURE = 1e-12
+
+#: The same for one from differences of the gradient, whose rounding is
+#: divided by their steps.
+_LEAST_BY_DIFFERENCES = 1e-9
 
 #: The furthest a Newton step may go from a peak, in the same units: on a
 #: likelihood that levels off as ``exp(-b)`` it goes 1, however far out.
@@ -411,12 +415,16 @@ _NEWTON_STEP = 0.1
 
 
 def curves_at_a_peak(
-    H: npt.NDArray, g: npt.NDArray, coefficients: npt.NDArray
+    H: npt.NDArray,
+    g: npt.NDArray,
+    coefficients: npt.NDArray,
+    least: float = _LEAST_CURVATURE,
 ) -> bool:
     """Whether a minimum of an objective per row, with the Hessian ``H`` and
     the gradient ``g`` there, is one in its ``coefficients`` (a mask; those
     of standardised covariates), and not a stretch on which the objective
-    has levelled off as they run away. There the gradient is 0 and the
+    has levelled off as they run away: the curvature there is no more than
+    ``least``, or a Newton step is long. There the gradient is 0 and the
     curvature above 0 or below it as the rounding falls.
 
     >>> import numpy as np
@@ -447,7 +455,7 @@ def curves_at_a_peak(
         curvature = curvature - H[np.ix_(at, rest)] @ follow
         slope = slope - follow.T @ g[rest]
     values, axes = np.linalg.eigh(0.5 * (curvature + curvature.T))
-    if not values[0] > _LEAST_CURVATURE:
+    if not values[0] > least:
         return False
     step = (axes.T @ slope) / values
     return bool(np.max(np.abs(step)) <= _NEWTON_STEP)
@@ -542,7 +550,16 @@ def _solve_once(
         active = _active(theta, split, k)
         H = smooth_hess(theta)[np.ix_(active, active)]
         pd = (
-            curves_at_a_peak(H, g[active], np.isin(active, pen))
+            curves_at_a_peak(
+                H,
+                g[active],
+                np.isin(active, pen),
+                (
+                    _LEAST_CURVATURE
+                    if hessian == "exact"
+                    else _LEAST_BY_DIFFERENCES
+                ),
+            )
             if active.size
             else True
         )

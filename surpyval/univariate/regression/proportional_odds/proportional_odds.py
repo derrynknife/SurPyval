@@ -141,7 +141,7 @@ from .._fit_skeleton import (
     covariate_center,
 )
 from .._no_maximum import PENALISE_IT
-from .._penalised import PenalisedModelMixin
+from .._penalised import PenalisedModelMixin, curves_at_a_peak
 from .._prediction import (
     ConditionalSurvivalMixin,
     paired_probabilities,
@@ -1809,7 +1809,19 @@ class ProportionalOdds_(FitterRepr):
                 )
         maximum = reached(True)
         if kept.size:
-            maximum = _check_maximum(S, scale[kept], kept, converged, n_iter)
+            unit = np.sqrt(scale[kept] * float(n.sum() / lik.d.sum()))
+            maximum = _check_maximum(
+                S,
+                scale[kept],
+                kept,
+                converged,
+                n_iter,
+                curves_at_a_peak(
+                    S / np.outer(unit, unit),
+                    der["grad_gamma"] / (unit * np.sqrt(n.sum())),
+                    np.ones(kept.size, dtype=bool),
+                ),
+            )
 
         cov_k = _inverse_information(S)
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -2194,6 +2206,7 @@ def _check_maximum(
     kept: npt.NDArray,
     converged: bool,
     n_iter: int,
+    curved: bool,
 ) -> str:
     """One warning when the profile likelihood has no finite maximum or
     the iteration did not converge, and the model's ``maximum``: ``"no
@@ -2210,7 +2223,10 @@ def _check_maximum(
     coefficient whose profile information ``S`` has fallen below ``1e-8``
     of ``scale``, the number of events times the covariate's variance (of
     the order of the information about it, which on an ordinary fit is a
-    fraction of that), is taken to have run away."""
+    fraction of that), is taken to have run away. Coefficients that run
+    away together can each keep their information: the iteration then ends
+    where the likelihood is level to rounding, which is no maximum either
+    (``curved`` false, :func:`~.._penalised.curves_at_a_peak`)."""
     collapsed = _collapsed(S, scale)
     if collapsed.size:
         warn_no_maximum(
@@ -2229,6 +2245,16 @@ def _check_maximum(
             "the profile likelihood's Newton-Raphson iteration stopped after "
             "{} step(s) without reaching its tolerance".format(n_iter),
             "check the covariates for extreme values, or rescale them",
+        )
+        return "unverified"
+    if not curved:
+        warn_unverified(
+            "The ProportionalOdds fit",
+            "the profile likelihood is level where the search stopped, as "
+            "where coefficients run away together",
+            "check whether a combination of the covariates separates the "
+            "events from the survivors, or fit with a penalty "
+            "(penalizer=0.1)",
         )
         return "unverified"
     return reached(True)

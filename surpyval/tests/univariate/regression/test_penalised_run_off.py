@@ -2,9 +2,12 @@
 whatever sign the rounding gives its curvature.
 
 A fit with ``penalizer=0`` (or one that leaves the coefficients that run away
-all but unpenalised) ended where the gradient was 0 and the curvature was
-1e-15 and not -1e-15, and said that it had passed the checks of a maximum:
-on one kind of processor and not on another."""
+all but unpenalised), and a plain ``ProportionalOdds`` fit, ended where the
+gradient was 0 and the curvature 1e-15 and not -1e-15, and said that they had
+passed the checks of a maximum: on one kind of processor and not on
+another."""
+
+import warnings
 
 import numpy as np
 import pytest
@@ -39,15 +42,17 @@ def test_the_stretch_that_a_likelihood_levels_off_on_is_no_peak(far):
 
 
 @pytest.mark.parametrize("far", [21.95562262, 25.0, 30.0, 40.0])
-@pytest.mark.parametrize("noise", [1e-16, 1e-15, 1e-14, 1e-12])
+@pytest.mark.parametrize("noise", [1e-16, 1e-15, 1e-14, 1e-13])
 def test_nor_is_it_with_a_curvature_above_0_by_rounding(far, noise):
     # The matrix that decided it on one processor: 0.6 across the run, and
-    # along it what rounding leaves
+    # along it exp(-far), of which the slope is as much, or what rounding
+    # leaves
     along = np.array([1.0, 1.0]) / np.sqrt(2)
     across = np.array([1.0, -1.0]) / np.sqrt(2)
     left = max(noise, float(np.exp(-far)))
     H = 0.6 * np.outer(across, across) + left * np.outer(along, along)
-    assert not curves_at_a_peak(H, np.array([noise, -noise]), BOTH)
+    g = np.exp(-far) * along + noise * across
+    assert not curves_at_a_peak(H, g, BOTH)
 
 
 def test_peaks_are_still_peaks():
@@ -60,7 +65,7 @@ def test_peaks_are_still_peaks():
     H = np.array([[1e-16, 1e-9], [1e-9, 0.2]])
     assert curves_at_a_peak(H, np.zeros(2), np.array([False, True]))
     # nor where the ridge with it leaves the coefficient nothing
-    H = np.array([[1e-16, 1e-9], [1e-9, 1e-2 + 1e-12]])
+    H = np.array([[1e-16, 1e-9], [1e-9, 1e-2 + 1e-13]])
     assert not curves_at_a_peak(H, np.zeros(2), np.array([False, True]))
     assert not curves_at_a_peak(np.diag([np.nan, 1.0]), np.zeros(2), BOTH)
 
@@ -111,6 +116,48 @@ def test_other_level_stretches(name, x, tl, Z):
     with pytest.warns(UserWarning, match="did not reach a verified maximum"):
         model = getattr(sp, name).fit(x, Z, tl=tl, penalizer=0.0)
     assert model.maximum == "unverified"
+
+
+PLAIN = [
+    (
+        [3, 6, 4, 4, 2],
+        [2, 1, 0, 2, 1],
+        [[1, -1], [0, 1], [0, 1], [1, -1], [-1, -1]],
+    ),
+    ([3, 6, 2, 4, 6], [0, 0, 1, 0, 2], Z.tolist()),
+]
+
+
+@pytest.mark.parametrize("x, tl, Z", PLAIN)
+def test_a_plain_fit_asks_the_same(x, tl, Z):
+    # Each coefficient alone keeps its information: together they have none
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = sp.ProportionalOdds.fit(x, Z, tl=tl)
+    assert model.maximum == "unverified"
+
+
+def test_a_plain_fit_that_converged_on_a_level_stretch():
+    # The step to where it stopped was short enough on some processor: the
+    # check is called with what it was given
+    S = np.array([[1.0, -1.0], [-1.0, 1.0]]) + 1e-15
+    scale, kept = np.ones(2), np.arange(2)
+    with pytest.warns(UserWarning, match="level where the search stopped"):
+        assert po._check_maximum(S, scale, kept, True, 9, False) == (
+            "unverified"
+        )
+    assert po._check_maximum(S, scale, kept, True, 9, True) == "not proven"
+
+
+def test_covariates_that_are_nearly_the_same_have_a_peak():
+    rng = np.random.default_rng(11)
+    z = rng.normal(size=200)
+    Z = np.column_stack([z, z + 1e-4 * rng.normal(size=200)])
+    x = np.ceil(np.exp(rng.logistic(size=200) + 0.5 * z) * 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        plain = sp.ProportionalOdds.fit(x, Z)
+        free = sp.ProportionalOdds.fit(x, Z, penalizer=0.0)
+    assert plain.maximum == free.maximum == "not proven"
 
 
 def test_a_peak_far_out_is_kept():
