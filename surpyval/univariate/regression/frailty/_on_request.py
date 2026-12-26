@@ -326,6 +326,8 @@ def theorem_of_fit(model: Any) -> str:
     :func:`check`, is the best."""
     if type(model).__name__ == _COX:
         return _read(f"{PAGE}: Theorems 9, 11 and 12")
+    if _inspected(model) is not None:
+        return _read(f"{PAGE}: Theorems 9a, 10, 15, 17 and 19a")
     return _read(f"{PAGE}: Theorems 9 and 10")
 
 

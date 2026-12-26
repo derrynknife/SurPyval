@@ -1602,9 +1602,11 @@ data = "Some units inspected: left or interval censored rows"
 measure = "likelihood"
 exists = "when proven"
 exists_on = "up to 400 rows and 60 groups"
-proven = "no"
+proven = "some"
+on = "by model.maximum_check() alone"
 where = [
     "univariate/regression/frailty/_inspected_existence.py",
+    "univariate/regression/frailty/_inspected_variance_proof.py",
     "univariate/regression/frailty/_on_request.py",
 ]
 cases = ["WeibullFrailty[interval]"]
@@ -1618,6 +1620,7 @@ just_enough = [
 [row.proofs]
 existence = ["proofs/frailty: Theorem 17"]
 none = ["proofs/frailty: Theorem 16"]
+fit = ["proofs/frailty: Theorem 9a", "proofs/frailty: Theorem 10", "proofs/frailty: Theorem 15", "proofs/frailty: Theorem 17", "proofs/frailty: Theorem 19a"]
 
 [[row]]
 section = "Frailty"
