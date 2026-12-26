@@ -61,8 +61,10 @@ import numpy.typing as npt
 from scipy.optimize import linprog, minimize
 
 from surpyval.utils.linalg import finite_pinv
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
+from .._baseline_exists import NO_DATA
 from .._fit_skeleton import covariate_center
 from ._concave_baseline import (
     Rows,
@@ -361,11 +363,13 @@ def cover(
         return Cover(beta, -np.inf, None, 0, why)
 
     if rows is None or rows.allowed.shape[0] != 1:
-        return fails("right truncation, or several causes")
+        return fails(
+            "there is no slower proof for right truncation or several causes"
+        )
     if p not in (1, 2):
-        return fails("one covariate or two")
+        return fails("the slower proof is for one covariate or two")
     if not np.all(rows.n >= 1):
-        return fails("a row counts for less than one unit")
+        return fails("the slower proof is for rows of one unit or more")
     data = _Data(rows, Z)
     if data.ended is None or not data.failed.size:
         return fails("no failure tells of the coefficients")
@@ -374,7 +378,7 @@ def cover(
         value = data.at(beta)[2]
         region = _region(np.array(far), value) if far else None
         if region is None:
-            return fails("the coefficients are not bounded")
+            return fails("the units compared do not bound the coefficients")
         middle = 0.5 * (region[0] + region[1])
         half = 0.5 * (region[1] - region[0])
         best = Cover(beta, value, None, 0)
@@ -387,7 +391,8 @@ def cover(
         while queue:
             _, _, at, h = heapq.heappop(queue)
             if looked >= limit:
-                return best._replace(boxes=looked, why="too many boxes")
+                why = "too many boxes were needed"
+                return best._replace(boxes=looked, why=why)
             looked += 1
             top = _ceiling_far(gs, at, h)
             if top > best.value:
@@ -424,14 +429,13 @@ def higher_peak(
 ) -> "tuple[npt.NDArray, npt.NDArray] | None":
     """The coefficients at a higher peak than ``value``, the log-likelihood of
     the fit at ``beta``, with the best increments there (one for each atom);
-    ``None`` where none is seen, for a likelihood known to be concave, and for
-    data past :data:`_SMALL`.
+    ``None`` where none is seen, where the units compared do not bound the
+    coefficients, and for data past :data:`_SMALL`.
 
     The profile is looked at at :data:`_LOOKS` places along each covariate's
     line through the fit, over the box outside which nothing is as high as the
-    fit (or eight times one over the covariate's spread either way, where the
-    units compared give no such box), and its highest few peaks are climbed. It
-    can miss one: :func:`cover` cannot."""
+    fit, and its highest few peaks are climbed. It can miss one: :func:`cover`
+    cannot."""
     beta = np.ravel(np.asarray(beta, dtype=float))
     p = beta.size
     if rows is None or rows.allowed.shape[0] != 1 or p == 0:
@@ -444,9 +448,11 @@ def higher_peak(
         if data.ended is None or not data.failed.size:
             return None
         far = data.far()
-        wide = 8.0 / np.maximum(np.std(Z, axis=0), 1e-300)
         region = _region(np.array(far), value) if far else None
-        low, high = (-wide, wide) if region is None else region
+        if region is None:
+            # (the coefficients may have no best value to climb to)
+            return None
+        low, high = region
         low = np.minimum(low, beta)
         high = np.maximum(high, beta)
         for j in range(p):
@@ -460,17 +466,59 @@ def higher_peak(
             tops = np.flatnonzero(
                 (heights > around[:-2]) & (heights > around[2:])
             )
-            for k in tops:
-                if line[k] != beta[j]:
-                    found.append((heights[k], looks[k]))
+            # (the fit's own among them: its search may have stopped short)
+            found += [(heights[k], looks[k]) for k in tops]
         out = None
         for _, at in sorted(found, key=lambda top: -top[0])[:_STARTS]:
             top, height = data.climb(at)
-            if height > value + HIGHER:
+            far_out = np.any(top < low) or np.any(top > high)
+            if height > value + HIGHER and not far_out:
                 value = height
                 d = data.at(top)[0]
                 out = top, data.everywhere(d, top)
     return out
+
+
+def maximum_check(model: Any) -> MaximumCheck:
+    """``model.maximum_check()`` of an ``IntervalCoxPH`` model, or a ``CoxPH``
+    one of the full likelihood, that its fit did not prove. Where a higher
+    point is found the model's ``maximum`` is ``"local maximum"`` from then
+    on.
+
+    Examples
+    --------
+    A unit that entered at 3 lies in the interval of a failure from 1 to 4,
+    so the likelihood is not known to be concave:
+
+    >>> from surpyval import IntervalCoxPH
+    >>> x = [[1, 4], [2, 6], [3, 3], [5, 5], [2, 7], [6, 6], [7, 7], [4, 5]]
+    >>> model = IntervalCoxPH.fit(
+    ...     x, [0, 1, 0, 1, 0, 0, 1, 1], c=[2, 2, 0, 0, 2, 0, 1, 2],
+    ...     tl=[0, 0, 2, 3, 0, 4, 2, 0],
+    ... )
+    >>> model.maximum, model.maximum_check().status
+    ('not proven', 'proven')
+    """
+    if model._fit_data is None:
+        return MaximumCheck.not_known(NO_DATA)
+    found = check(model)
+    short = found.value - model.log_likelihood
+    if short > PROVEN_WITHIN:
+        model.maximum = "local maximum"
+        beta = model.betas[0] if hasattr(model, "betas") else model.beta
+        better = np.array(beta, dtype=float)
+        better[~np.isnan(better)] = found.beta
+        why = "at these coefficients, with their best baseline"
+        if found.gap is not None:
+            why += f", nothing is higher by more than {found.gap:.1g}"
+        exists = None if found.gap is None else True
+        return MaximumCheck.beaten(better, short, why, exists=exists)
+    if found.gap is None:
+        return MaximumCheck.not_known(found.why)
+    return MaximumCheck.proven(
+        max(found.gap + short, 0.0),
+        "a ceiling on the likelihood over every value of the coefficients",
+    )
 
 
 def check(model: Any) -> Cover:
@@ -481,9 +529,6 @@ def check(model: Any) -> Cover:
 
     Examples
     --------
-    A unit that entered at 3 lies in the interval of a failure from 1 to 4,
-    so the likelihood is not known to be concave:
-
     >>> from surpyval import IntervalCoxPH
     >>> from surpyval.univariate.regression.proportional_hazards import (
     ...     _profile_cover,
@@ -502,11 +547,6 @@ def check(model: Any) -> Cover:
     from .cox_npmle import CoxNPMLEModel
 
     data = model._fit_data
-    if data is None:
-        raise ValueError(
-            "The check needs the data the model was fitted to, which a model "
-            "restored from a dictionary does not keep. Refit it."
-        )
     if isinstance(model, CoxNPMLEModel):
         s = build(
             data.xl,

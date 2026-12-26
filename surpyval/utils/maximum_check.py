@@ -100,7 +100,25 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 )
 
 # -- regression, parametric and semi-parametric
-_REGRESSION: tuple[ProofEntry, ...] = ()
+_REGRESSION: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "IntervalCoxPHModel",
+        exists="surpyval.univariate.regression._baseline_exists:"
+        "interval_cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+    ),
+    ProofEntry(
+        "CoxNPMLEModel",
+        exists="surpyval.univariate.regression._baseline_exists:cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+    ),
+    ProofEntry(
+        "ProportionalOddsModel",
+        exists="surpyval.univariate.regression._baseline_exists:odds_exists",
+    ),
+)
 
 # -- frailty, of lives and of recurrent events
 _FRAILTY: tuple[ProofEntry, ...] = ()

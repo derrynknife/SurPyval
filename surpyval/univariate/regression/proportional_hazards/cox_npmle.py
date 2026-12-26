@@ -685,10 +685,11 @@ def _refuse_runoff(
         )
 
 
-def _climb_on(fit: _Fit) -> None:
+def _climb_on(fit: _Fit) -> bool:
     """Take the fit to a higher peak, where one is seen along the profile
     (:func:`._profile_cover.higher_peak`), for one cause without right
-    truncation: with late entry the likelihood can have two."""
+    truncation: with late entry the likelihood can have two. Whether it
+    did."""
     best = fit.solution
     peak = _profile_cover.higher_peak(
         _concave_baseline.rows_of_structure(fit.s, fit.rows.n),
@@ -697,12 +698,14 @@ def _climb_on(fit: _Fit) -> None:
         best.value,
     )
     if peak is None:
-        return
+        return False
     theta = fit.lik.join(peak[0], peak[1][None, :])
     with np.errstate(all="ignore"):
         found = engine.maximise(fit.lik, theta, tol=fit.tol)
-    if found.value > best.value:
-        fit.solution = found
+    if not found.value > best.value:
+        return False
+    fit.solution = found
+    return True
 
 
 def _proven_gap(fit: _Fit) -> float | None:
@@ -761,9 +764,9 @@ def fit_npmle(
     cols = coefficient_names(_Named(feature_names), p)
     names = _names(causes, single, [cols[i] for i in kept])
     gap = _proven_gap(fit) if fit.s.verdict == EXISTS else None
+    if gap is None and fit.s.verdict == EXISTS and _climb_on(fit):
+        gap = _proven_gap(fit)
     if gap is None:
-        if fit.s.verdict == EXISTS and kept.size:
-            _climb_on(fit)
         maximum = _check_maximum(fit, scale, names)
     else:
         maximum = reached(True, proven=True)

@@ -39,10 +39,10 @@ The models of the conformance suite, by the two answers for the data that each i
      - No
      - Models
    * - Tested before the fit
-     - 56
+     - 59
      - 13
      - 8
-     - 77
+     - 80
    * - Known where the fit is proven
      - 17
      - 54
@@ -51,13 +51,13 @@ The models of the conformance suite, by the two answers for the data that each i
    * - The data decide it
      - 0
      - 0
-     - 10
-     - 10
+     - 12
+     - 12
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 133
+     - 133
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -749,20 +749,41 @@ Semi-parametric regression
      - Yes
      -
      - ``utils/maximum_proof.py``, :doc:`Parametric Estimation`
-   * - ``CoxPH`` by its full likelihood, ``IntervalCoxPH``
-     - Interval censored or right truncated
+   * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
+     - One cause: any censoring without truncation, or failures at known ages and right censored rows with late entry
      - Likelihood
-     - Not known
-     - No
+     - Tested before the fit: a coefficient that the units compared leave out of the likelihood has no single best value, and nothing is said
+     - Yes
      -
-     -
-   * - ``ProportionalOdds``
-     - Any that it takes
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``
+   * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
+     - One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where each failure is known to one step of the baseline, or to steps at which no other cause can strike
      - Likelihood
-     - Not known
+     - Known where the fit is proven: some data proven to have none are refused
+     - Yes
+     -
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``
+   * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
+     - A unit entered inside the interval of a failure; several causes that can strike in one failure's interval; or right truncation
+     - Likelihood
+     - The data decide it: some data proven to have none are refused; proven to have one in most of the rest, and else not known
+     - No: ``maximum_check()`` proves it for one cause without right truncation, with one covariate or two
      - No
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, ``univariate/regression/proportional_hazards/_profile_cover.py``
+   * - ``ProportionalOdds``, without a penalty
+     - Failures and right censored rows; late entry only before the first failure
+     - Likelihood
+     - Tested before the fit
+     - Yes
      -
-     -
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_odds/_proof.py``
+   * - ``ProportionalOdds``, without a penalty
+     - Some unit entered after the first failure
+     - Likelihood
+     - The data decide it: some data proven to have none are refused; proven to have one in most of the rest, and else not known
+     - No
+     - No
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``
 
 *What the data need for a best answer to exist*
 
@@ -771,6 +792,35 @@ Semi-parametric regression
   - *Exactly when:* At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail have the largest value of all at risk (all the same value, with Breslow's or Efron's ties), and at one of them some other unit at risk has a smaller one. A group in which nobody failed is such a combination.
   - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``
   - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``
+
+- **IntervalCoxPH, and CoxPH by its full likelihood** (One cause: any censoring without truncation, or failures at known ages and right censored rows with late entry)
+
+  - *Exactly when:* No covariate, and no combination of them, separates the units that had failed from those still running. Compare each unit known to have failed by some time with each known to be running at that time or later (with late entry, with each that was under watch and running at the time of the failure): some failure has to have a higher value than some unit that it is compared with, and some failure a lower one, whichever covariate or combination is taken. A failure in an interval had failed by its end, and was running at its start. A group in which nothing failed is separated; so are groups whose failures all come before every other group's.
+  - *Just enough:* ``sp.IntervalCoxPH.fit([1, 2, 1, 2], [0, 0, 1, 1], c=[-1, 1, -1, 1])``, ``sp.IntervalCoxPH.fit([1, 2, 3], [1, 0, 2])``
+  - *Just short:* ``sp.IntervalCoxPH.fit([1, 2, 2, 1], [0, 0, 1, 1], c=[-1, 1, 1, 1])``, ``sp.IntervalCoxPH.fit([1, 2, 3], [0, 1, 2])``
+
+- **IntervalCoxPH, and CoxPH by its full likelihood** (One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where each failure is known to one step of the baseline, or to steps at which no other cause can strike)
+
+  - *Enough:* The condition for one cause, of each cause by itself: its failures, compared with every unit that was running through all of the time in which the failure may lie, whatever that unit failed of later.
+  - *There is none where:* A covariate separates the failures of one cause from the units that they are compared with.
+  - *Just short:* ``sp.CoxPH.fit([[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [6, 6]], [0, 0, 1, 1, 1, 1], c=[0, 0, 0, 0, 2, 1], e=['a', 'a', 'b', 'b', 'b', None])``
+
+- **IntervalCoxPH, and CoxPH by its full likelihood** (A unit entered inside the interval of a failure; several causes that can strike in one failure's interval; or right truncation)
+
+  - *Enough:* The condition of the row above; and under right truncation also a failure, of a unit that would have been seen however late it failed, inside each window that closes. With one covariate it is enough that some failure has, at each time at which it may lie, a unit running then with a higher value, and some failure one with a lower.
+  - *There is none where:* Without right truncation: a covariate separates the units running at each time from the failures that may lie at it.
+  - *Just enough:* ``sp.IntervalCoxPH.fit([[1, 4], [2, 6], [3, 3], [5, 5], [2, 7], [6, 6], [7, 7], [4, 5]], [0, 1, 0, 1, 0, 0, 1, 1], c=[2, 2, 0, 0, 2, 0, 1, 2], tl=[0, 0, 2, 3, 0, 4, 2, 0])``
+
+- **ProportionalOdds, without a penalty** (Failures and right censored rows; late entry only before the first failure)
+
+  - *Exactly when:* No covariate, and no combination of them, separates the failures from the units at risk with them: some failure has a higher value than another unit still under watch at its age, or failing at it, and some failure a lower one, whichever covariate or combination is taken. (Units censored before the first failure say nothing.)
+  - *Just enough:* ``sp.ProportionalOdds.fit([1, 2, 3], [1, 0, 2])``, ``sp.ProportionalOdds.fit([1, 1], [0, 1])``
+  - *Just short:* ``sp.ProportionalOdds.fit([1, 2, 3], [0, 1, 2])``, ``sp.ProportionalOdds.fit([1, 2, 2], [0, 1, 0], c=[0, 1, 1])``
+
+- **ProportionalOdds, without a penalty** (Some unit entered after the first failure)
+
+  - *Enough:* The condition without late entry, with each failure compared only with the units that were under watch before the first failure.
+  - *There is none where:* A covariate has the same value in every failure, and that value is the highest, or the lowest, among the units under watch with one of them.
 
 Frailty
 -------

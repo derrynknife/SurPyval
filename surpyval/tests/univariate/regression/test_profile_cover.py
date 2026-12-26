@@ -133,14 +133,18 @@ def test_no_coefficient_on_a_grid_is_above_a_proven_maximum():
     assert proven >= 10
 
 
+#: Seven units whose profile has a peak of -2.70478 at a coefficient of 0.42,
+#: falls beyond it, and rises to one 0.9 higher, far out.
+TWO_PEAKS = {
+    "x": np.array([[5.0, 5], [4, 4], [5, 7], [1, 4], [6, 6], [3, 5], [4, 4]]),
+    "Z": np.array([-1.03, 1.4, 0.36, 1.76, 0.31, 0.32, 0.21]),
+    "c": np.array([1, 1, 2, 2, 1, 2, 1]),
+    "tl": np.array([4.0, -inf, 4, 0, 5, -inf, -inf]),
+}
+
+
 def test_the_higher_of_two_peaks_is_found_and_proven():
-    """The fit's search stops at -2.70478, at a coefficient of 0.42. The
-    profile falls beyond it, and rises to a peak 0.9 higher, far out."""
-    x = np.array([[5.0, 5], [4, 4], [5, 7], [1, 4], [6, 6], [3, 5], [4, 4]])
-    Z = np.array([-1.03, 1.4, 0.36, 1.76, 0.31, 0.32, 0.21])
-    c = np.array([1, 1, 2, 2, 1, 2, 1])
-    tl = np.array([4.0, -inf, 4, 0, 5, -inf, -inf])
-    fit, rows = fitted(x, Z, c, tl)
+    fit, rows = fitted(*TWO_PEAKS.values())
     near, dip = (its_profile(fit, np.array([b])) for b in (0.42, 0.5))
     assert near == pytest.approx(-2.704781, abs=1e-6)
     assert dip < near - 0.002
@@ -149,13 +153,30 @@ def test_the_higher_of_two_peaks_is_found_and_proven():
     assert out.value == pytest.approx(-1.80302, abs=1e-5)
     assert out.beta[0] == pytest.approx(10.56, abs=0.1)
     assert its_profile(fit, out.beta) == pytest.approx(out.value, abs=1e-6)
-    # (said as it is of the fit)
-    for fitter in (IntervalCoxPH, CoxPH):
-        model = fitter.fit(x, Z, c=c, tl=tl)
-        assert model.maximum == "not proven"
-        found = profile.check(model)
-        assert found.gap is not None
-        assert found.value > model.log_likelihood + 0.9
+
+
+@pytest.mark.parametrize("fitter", [IntervalCoxPH, CoxPH])
+def test_the_fit_goes_to_the_higher_peak(fitter):
+    model = fitter.fit(**TWO_PEAKS)
+    assert model.log_likelihood == pytest.approx(-1.8030196, abs=1e-6)
+    assert model.params[0] == pytest.approx(10.558, abs=0.01)
+    assert model.maximum == "not proven"
+    answer = model.maximum_check()
+    assert answer.status == "proven"
+    assert answer.gap <= PROVEN_WITHIN
+
+
+@pytest.mark.parametrize("fitter", [IntervalCoxPH, CoxPH])
+def test_a_fit_at_the_lower_peak_is_said_to_be_beaten(fitter, monkeypatch):
+    monkeypatch.setattr(profile, "_SMALL", 0)
+    model = fitter.fit(**TWO_PEAKS)
+    assert model.log_likelihood == pytest.approx(-2.704781, abs=1e-6)
+    assert model.maximum == "not proven"
+    answer = model.maximum_check()
+    assert answer.status == "beaten" and answer.maximum_exists
+    assert answer.by == pytest.approx(0.90176, abs=1e-4)
+    assert answer.params[0] == pytest.approx(10.56, abs=0.1)
+    assert model.maximum == "local maximum"
 
 
 def test_what_it_does_not_cover_it_says():
@@ -165,7 +186,10 @@ def test_what_it_does_not_cover_it_says():
         made = fitted(*small(rng, 3))
     fit, rows = made
     out = profile.cover(rows, fit.lik.Z, fit.solution.beta)
-    assert (out.gap, out.why) == (None, "one covariate or two")
+    assert (out.gap, out.why) == (
+        None,
+        "the slower proof is for one covariate or two",
+    )
     assert profile.cover(None, fit.lik.Z, [0.0]).gap is None
     while True:
         made = fitted(*small(rng, 1))
@@ -174,4 +198,4 @@ def test_what_it_does_not_cover_it_says():
             few = profile.cover(rows, fit.lik.Z, fit.solution.beta, most=1)
             if few.boxes:
                 break
-    assert (few.gap, few.why) == (None, "too many boxes")
+    assert (few.gap, few.why) == (None, "too many boxes were needed")

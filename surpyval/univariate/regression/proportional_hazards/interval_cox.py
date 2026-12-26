@@ -1688,10 +1688,10 @@ def _refuse_runoff(data: _Data, kept: npt.NDArray) -> None:
     )
 
 
-def _climb_on(fit: _Fit) -> None:
+def _climb_on(fit: _Fit) -> bool:
     """Take the fit to a higher peak, where one is seen along the profile
     (:func:`._profile_cover.higher_peak`): with late entry the likelihood can
-    have two."""
+    have two. Whether it did."""
     best = fit.solution
     peak = _profile_cover.higher_peak(
         _concave_baseline.rows_of_atoms(fit.atoms, fit.data.n),
@@ -1700,11 +1700,13 @@ def _climb_on(fit: _Fit) -> None:
         best.value,
     )
     if peak is None:
-        return
+        return False
     with np.errstate(all="ignore"):
         found = maximise(fit.lik, peak[0], peak[1][: fit.lik.k], tol=fit.tol)
-    if found.value > best.value:
-        fit.solution = found
+    if not found.value > best.value:
+        return False
+    fit.solution = found
+    return True
 
 
 def _proven_gap(fit: _Fit) -> float | None:
@@ -1752,9 +1754,9 @@ def _fit_rows(data: _Data, tol: float, center: bool) -> IntervalCoxPHModel:
             "read the curve only where units were at risk",
         )
     gap = _proven_gap(fit) if verdict == EXISTS else None
+    if gap is None and verdict == EXISTS and _climb_on(fit):
+        gap = _proven_gap(fit)
     if gap is None:
-        if verdict == EXISTS and kept.size:
-            _climb_on(fit)
         maximum = _check_maximum(fit, scale, kept)
     else:
         maximum = reached(True, proven=True)

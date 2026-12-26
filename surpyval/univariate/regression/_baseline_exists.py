@@ -48,17 +48,18 @@ G exp(eta)``.
   G_j e)^2`` goes to 0 as ``G_j`` does to infinity with ``G_{tl} <= G_{j-1}``
   bounded. So there is a highest point.
 
-**What this leaves.** For one cause without truncation, for failures known to
-their atom, and for proportional odds without late entry, the pairs are those
-of ``_baseline_runoff``: every set of data has a maximum by the one, or none
-(or no single one) by the other, but for what rounding hides. Between the two
-are the failures whose interval holds an entry or another cause's atoms, the
-closing windows, and proportional odds with late entry. Of those the answer is
-``None`` where neither proof holds."""
+**What this leaves.** For one cause without truncation, or with every failure
+known to its atom, and for proportional odds without late entry, the pairs are
+those of ``_baseline_runoff``: every set of data has a maximum by the one, or
+none (or no single one) by the other, but for what rounding hides. Between the
+two are the failures whose interval holds an entry or another cause's atoms,
+the closing windows, and proportional odds with late entry. Of those the answer
+is ``None`` where neither proof holds.
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -73,10 +74,14 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 if TYPE_CHECKING:
     from .proportional_hazards._cs_npmle import Structure
     from .proportional_hazards._interval_npmle import Atoms
+    from .proportional_hazards.cox_npmle import _Rows
+    from .proportional_hazards.interval_cox import _Data
 
 #: The most pairs that are looked at: more are thinned out evenly
 #: (any of them that bound the coefficients prove it).
-_MOST_PAIRS = 200_000
+_MOST_PAIRS = 20_000
+#: How many are tried first.
+_FEW = 500
 _EPS = float(np.finfo(float).eps)
 
 
@@ -94,6 +99,7 @@ OPEN = (
     "no proof either way: the units compared leave some combination of the "
     "covariates free"
 )
+NO_DATA = "the model does not keep the data it was fitted to"
 GAP = "the truncated data leave part of the baseline undetermined"
 WINDOW = "a closing window holds no failure with an open one"
 
@@ -110,11 +116,11 @@ def _bounded(apart: npt.NDArray) -> bool:
     p = apart.shape[1]
     if not p:
         return True
+    if len(apart) > _FEW and _bounded(apart[:: 1 + len(apart) // _FEW]):
+        return True
     apart = apart[np.any(apart != 0, axis=1)]
     if not len(apart):
         return False
-    if len(apart) > _MOST_PAIRS:
-        apart = apart[:: 1 + len(apart) // _MOST_PAIRS]
     scale = np.abs(apart).max(axis=0)
     if not np.all(scale > 0):
         return False
@@ -218,29 +224,26 @@ def odds_exist(
     return True if _bounded(_pairs(low, high, Z, holds)) else None
 
 
-def interval_cox_exists(
-    x: npt.ArrayLike,
-    Z: npt.ArrayLike,
-    c: "npt.ArrayLike | None" = None,
-    n: "npt.ArrayLike | None" = None,
-    tl: "npt.ArrayLike | None" = None,
-) -> Answer:
-    """Whether ``IntervalCoxPH.fit`` of these data has a best fit.
+def interval_cox_exists(model: Any) -> "Answer":
+    """Whether the data of a fitted ``IntervalCoxPH`` model have a best fit.
 
     Examples
     --------
-    >>> from surpyval.univariate.regression._baseline_exists import (
-    ...     interval_cox_exists,
-    ... )
+    >>> from surpyval import IntervalCoxPH
     >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
-    >>> interval_cox_exists(x, [0, 1, 0, 1, 0, 1], c=[2, 2, 2, 2, 2, 0]).exists
+    >>> model = IntervalCoxPH.fit(x, [0, 1, 0, 1, 0, 1], c=[2, 2, 2, 2, 2, 0])
+    >>> model.maximum_exists
     True
-    >>> interval_cox_exists([1, 2, 3, 3], [0, 0, 1, 1], c=[0, 0, 1, 1]).exists
-    False
     """
+    if model._fit_data is None:
+        return Answer(None, NO_DATA)
+    return interval_rows_exist(model._fit_data)
+
+
+def interval_rows_exist(data: "_Data") -> "Answer":
+    """:func:`interval_cox_exists`, of the rows as the fit reads them."""
     from .proportional_hazards import interval_cox as fit
 
-    data = fit._validate(x, Z, c, n, tl)
     kept = np.setdiff1d(np.arange(data.Z.shape[1]), fit._aliased(data)[0])
     s = structure_of(
         fit.find_atoms(data.xl, data.xr, data.c, data.tl, data.n), data.n
@@ -275,31 +278,27 @@ def structure_of(atoms: "Atoms", n: npt.NDArray) -> "Structure":
     )
 
 
-def cox_exists(
-    x: npt.ArrayLike,
-    Z: npt.ArrayLike,
-    c: "npt.ArrayLike | None" = None,
-    n: "npt.ArrayLike | None" = None,
-    tl: "npt.ArrayLike | None" = None,
-    tr: "npt.ArrayLike | None" = None,
-    e: "npt.ArrayLike | None" = None,
-    masked: str = "refuse",
-) -> Answer:
-    """Whether ``CoxPH.fit`` of these data by the full likelihood has a best
-    fit.
+def cox_exists(model: Any) -> "Answer":
+    """Whether the data of a ``CoxPH`` model fitted by the full likelihood
+    have a best fit.
 
     Examples
     --------
-    >>> from surpyval.univariate.regression._baseline_exists import (
-    ...     cox_exists,
-    ... )
+    >>> from surpyval import CoxPH
     >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
-    >>> cox_exists(x, [0, 1, 0, 1, 0, 1], c=[2, 2, 2, 2, 2, 0]).exists
+    >>> model = CoxPH.fit(x, [0, 1, 0, 1, 0, 1], c=[2, 2, 2, 2, 2, 0])
+    >>> model.maximum_exists
     True
     """
+    if model._fit_data is None:
+        return Answer(None, NO_DATA)
+    return cox_rows_exist(model._fit_data, model.causes, model.single)
+
+
+def cox_rows_exist(rows: "_Rows", causes: list, single: bool) -> "Answer":
+    """:func:`cox_exists`, of the rows as the fit reads them."""
     from .proportional_hazards import cox_npmle as fit
 
-    rows, causes, single = fit.parse(x, Z, c, n, tl, tr, e, masked)
     kept = np.setdiff1d(np.arange(rows.Z.shape[1]), fit._aliased(rows)[0])
     s = fit.engine.build(
         rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, len(causes)
@@ -314,38 +313,44 @@ def cox_exists(
     return answer
 
 
-def odds_model_exists(
-    x: npt.ArrayLike,
-    Z: npt.ArrayLike,
-    c: "npt.ArrayLike | None" = None,
-    n: "npt.ArrayLike | None" = None,
-    tl: "npt.ArrayLike | None" = None,
-) -> Answer:
-    """Whether ``ProportionalOdds.fit`` of these data has a best fit.
+def odds_exists(model: Any) -> "Answer":
+    """Whether the data of a fitted ``ProportionalOdds`` model have a best
+    fit; not known of a penalised one, which maximises something else.
 
     Examples
     --------
-    >>> from surpyval.univariate.regression._baseline_exists import (
-    ...     odds_model_exists,
-    ... )
-    >>> odds_model_exists([1, 2, 3, 4], [0, 1, 0, 1]).exists
+    >>> from surpyval import ProportionalOdds
+    >>> ProportionalOdds.fit([1, 2, 3, 4], [0, 1, 0, 1]).maximum_exists
     True
-    >>> odds_model_exists([1, 2, 3, 3], [0, 0, 1, 1], c=[0, 0, 1, 1]).exists
-    False
     """
+    data = model._fit_data
+    if data is None:
+        return Answer(None, NO_DATA)
+    if model.penalty is not None:
+        return Answer(None, "nothing is known of the penalised likelihood")
+    return odds_rows_exist(*(data[k] for k in ("x", "Z", "c", "n", "tl")))
+
+
+def odds_rows_exist(
+    x: npt.NDArray,
+    Z: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+) -> "Answer":
+    """:func:`odds_exists`, of the rows as the fit reads them."""
     from .proportional_odds import proportional_odds as fit
 
-    x_, c_, n_, tl_, Z_ = fit._validate(x, Z, c, n, tl)
-    times = np.unique(x_[c_ == 0])
-    seen = np.searchsorted(times, x_, side="right")
-    entered = np.searchsorted(times, tl_, side="right")
-    told = (n_ > 0) & (seen > entered)
-    aliased = fit._po_aliased(Z_[told], n_[told], 1.0)[0]
-    kept = np.setdiff1d(np.arange(Z_.shape[1]), aliased)
+    times = np.unique(x[c == 0])
+    seen = np.searchsorted(times, x, side="right")
+    entered = np.searchsorted(times, tl, side="right")
+    told = (n > 0) & (seen > entered)
+    aliased = fit._po_aliased(Z[told], n[told], 1.0)[0]
+    kept = np.setdiff1d(np.arange(Z.shape[1]), aliased)
     return _answer(
         EXISTS,
-        lambda: fit._refuse_runoff((x_, Z_, c_, n_, tl_), kept, ""),
-        lambda: odds_exist(x_, c_, n_, tl_, Z_[:, kept]),
+        lambda: fit._refuse_runoff((x, Z, c, n, tl), kept, ""),
+        lambda: odds_exist(x, c, n, tl, Z[:, kept]),
     )
 
 

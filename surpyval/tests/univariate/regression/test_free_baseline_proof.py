@@ -13,7 +13,10 @@ from surpyval.univariate.regression import _baseline_exists as exists
 from surpyval.univariate.regression.proportional_hazards import (
     _concave_baseline as concave,
 )
-from surpyval.univariate.regression.proportional_hazards import interval_cox
+from surpyval.univariate.regression.proportional_hazards import (
+    cox_npmle,
+    interval_cox,
+)
 from surpyval.univariate.regression.proportional_odds import (
     proportional_odds as odds,
 )
@@ -48,6 +51,21 @@ def sample(rng, kind, causes=1):
         names[c == 1] = None
         keywords["e"] = names
     return x, Z, keywords
+
+
+def answer(name, x, Z, c=None, tl=None, tr=None, e=None):
+    """Whether there is a maximum, asked of the data as the fit reads them:
+    also of data that the fit refuses."""
+    Z = np.asarray(Z, dtype=float).reshape(len(x), -1)
+    if name == "hazards":
+        rows = interval_cox._validate(x, Z, c, None, tl)
+        return exists.interval_rows_exist(rows)
+    if name == "odds":
+        x, c, n, tl, Z = odds._validate(x, Z, c, None, tl)
+        return exists.odds_rows_exist(x, Z, c, n, tl)
+    return exists.cox_rows_exist(
+        *cox_npmle.parse(x, Z, c, None, tl, tr, e, "refuse")
+    )
 
 
 def quiet_fit(fitter, x, Z, keywords):
@@ -291,7 +309,7 @@ def test_an_infinite_last_hazard_does_not_hide_a_maximum():
     Z = [1, 1, 1, 2, 2, 0, 0, 0, 1, 1, 0, 2]
     c = [2, 2, 2, 1, 1, 1, 2, 2, 1, 2, 0, 1]
     tl = [-inf, -inf, 4, -inf, 0, 1, -inf, -inf, -inf, -inf, 3, 3]
-    assert exists.interval_cox_exists(x, Z, c=c, tl=tl).exists is True
+    assert answer("hazards", x, Z, c=c, tl=tl).exists is True
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = IntervalCoxPH.fit(x, Z, c=c, tl=tl)
@@ -302,32 +320,32 @@ def test_an_infinite_last_hazard_does_not_hide_a_maximum():
 @pytest.mark.parametrize("kind", ["wide", "exact late", "odds"])
 def test_where_the_likelihood_is_concave_the_data_decide(kind):
     """Data are refused, or have a maximum that the fit is proven to have
-    reached, unless its search says that it stopped short; but for those that
+    reached, but for a few whose maximum is far out; and but for those that
     leave a coefficient out of the likelihood."""
     rng = np.random.default_rng([20261231, len(kind)])
     seen, short = {True: 0, False: 0}, 0
     for _ in range(80):
         x, Z, keywords = sample(rng, kind)
-        fitter, ask = IntervalCoxPH, exists.interval_cox_exists
+        fitter, name = IntervalCoxPH, "hazards"
         if kind == "odds":
             x, fitter = x[:, 0], ProportionalOdds
-            ask = exists.odds_model_exists
+            name = "odds"
         try:
-            answer = ask(x, Z, **keywords)
+            found = answer(name, x, Z, **keywords)
         except ValueError:
             continue
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            if answer.exists is False:
+            if found.exists is False:
                 seen[False] += 1
                 with pytest.raises(ValueError):
                     fitter.fit(x, Z, **keywords)
-            elif answer.exists:
+            elif found.exists:
                 seen[True] += 1
                 model = fitter.fit(x, Z, **keywords)
                 # (a maximum far out, in data all but separated)
-                short += model.maximum == "unverified"
-                assert model.maximum in ("verified", "unverified")
+                short += model.maximum != "verified"
+                assert model.maximum != "no finite maximum"
     assert seen[True] >= 30 and seen[False] > 0
     assert short <= seen[True] // 20
 
@@ -350,10 +368,10 @@ def test_a_maximum_that_is_proven_to_exist_is_not_at_infinity(causes, window):
                 (c != 1) & (rng.random(len(x)) < 0.4), late, inf
             )
         try:
-            answer = exists.cox_exists(x, Z, **keywords)
+            found = answer("cox", x, Z, **keywords)
         except ValueError:
             continue
-        if not answer.exists:
+        if not found.exists:
             continue
         model = quiet_fit(CoxPH, x, Z, keywords)
         if getattr(model, "estimator", "") != "NPMLE":
@@ -408,8 +426,8 @@ def engine_profile(lik, beta, theta):
 def test_separated_data_have_none():
     x, group = [1, 2, 3, 3], [0, 0, 1, 1]
     c = [0, 0, 1, 1]
-    for ask in (exists.interval_cox_exists, exists.odds_model_exists):
-        assert ask(x, group, c=c).exists is False
+    for name in ("hazards", "odds"):
+        assert answer(name, x, group, c=c).exists is False
     with pytest.raises(NoFiniteMaximumError):
         IntervalCoxPH.fit(x, group, c=c)
 
