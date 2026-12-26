@@ -1,7 +1,6 @@
 """``utils.box_proof`` against a separate search: a fine grid and scipy, on
 functions with several peaks, in one to three parameters."""
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -9,6 +8,8 @@ from scipy.optimize import minimize
 from surpyval.utils import box_proof as bp
 from surpyval.utils import enclosures as en
 from surpyval.utils.enclosures import Iv
+
+mp = pytest.importorskip("mpmath")
 
 
 class _Numpy:

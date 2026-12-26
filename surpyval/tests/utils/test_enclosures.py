@@ -2,12 +2,13 @@
 mpmath to 60 digits, of each function and of its first two derivatives, and
 are not much wider than they have to be."""
 
-import mpmath as mp
 import numpy as np
 import pytest
 
 from surpyval.utils import enclosures as en
 from surpyval.utils.enclosures import Iv, Jet
+
+mp = pytest.importorskip("mpmath")
 
 DIGITS = 60
 
@@ -342,3 +343,24 @@ def test_the_log_of_a_sum(starts):
                         assert value <= f.hi[k, r] + slack
                         if part is point:
                             assert f.hi[k, r] - f.lo[k, r] < 1e-10
+
+
+def test_the_normal_between_two_points_far_out():
+    """Both in one tail, near and far apart, on either side."""
+    a = np.array([8.0, 30.0, 30.0, 200.0, -30.1, -200.5, 5.0])
+    b = a + np.array([1e-6, 0.1, 50.0, 1e-3, 0.1, 0.5, 1e-9])
+    out = en.log_ndtr_between(
+        Jet(Iv(a), {0: Iv(1.0)}), Jet(Iv(b), {1: Iv(1.0)})
+    )
+    with mp.workdps(DIGITS):
+        for i in range(a.size):
+            # (erfc keeps its digits far out, from the side of the tail)
+            near, far = sorted(abs(mp.mpf(v)) for v in (a[i], b[i]))
+            root = mp.sqrt(2)
+            mass = (mp.erfc(near / root) - mp.erfc(far / root)) / 2
+            exact = mp.log(mass)
+            assert out.v.lo[i] - 1e-20 <= exact <= out.v.hi[i] + 1e-20
+            assert out.v.hi[i] - out.v.lo[i] < 1e-5
+            slope = -mp.npdf(mp.mpf(a[i])) / mass
+            assert out.g[0].lo[i] <= slope * (1 - mp.mpf(10) ** -20)
+            assert slope * (1 + mp.mpf(10) ** -20) <= out.g[0].hi[i]
