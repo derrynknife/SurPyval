@@ -65,7 +65,7 @@ lemma linLik_three {b : ℝ} (hb : 0 < b) (k : ℝ × (Fin 1 → ℝ)) :
     simp only [Row.inLogRate, Row.logLik, Row.seenChance, Row.windowChance, between]
     rw [log_dens_scaleAt hb (exp_pos s) (exp_pos _), surv_zero hb,
       surv_scaleAt hb (exp_pos s) zero_le_one, one_rpow, one_mul, p1, h1, log_exp, cutPart]
-    ring
+    ring_nf
   have last : ∀ s : ℝ, Row.inLogRate ⟨.failedAt 1, 0, ⊤, 1⟩ b s = log b + s - exp s := by
     intro s
     simp only [Row.inLogRate, Row.logLik, Row.seenChance, Row.windowChance]
