@@ -96,6 +96,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._cox_frailty_engine import FAMILIES, THETA_MAX, CoxFrailtyEngine, State
+from ._cox_frailty_proof import prove_cox_frailty
 from ._cox_runoff import refusing_runoffs
 from .recurrent_cox import (
     ANDERSEN_GILL,
@@ -322,6 +323,12 @@ def _fit_frailty(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
+    gap = None
+    if theta is not None and maximum == "not proven":
+        # (concave at a given theta; over every theta the proof takes longer
+        # than the fit: _cox_frailty_proof.check_recurrent_cox_frailty)
+        gap = prove_cox_frailty(engine, found, given=True).gap
+        maximum = reached(True, proven=gap is not None)
     beta = found.beta / sd
     # The baseline at each event time (Efron's jumps there together), at
     # the covariates' means, then at Z = 0
@@ -348,6 +355,7 @@ def _fit_frailty(
     model._neg_ll = -found.loglik
     model.log_likelihood_no_frailty = null.loglik
     model.maximum = maximum
+    model.maximum_gap = gap
     model.n_items = len(set(rows["i"].tolist()))
     model.n_events = int((c == 0).sum())
     model.cluster_ids = list(labels)
@@ -434,6 +442,9 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
     _neg_ll: float
     log_likelihood_no_frailty: float
     maximum: str = "unknown"
+    #: The most by which the log-likelihood can be higher anywhere, where
+    #: that is proven: at a ``theta`` that was given.
+    maximum_gap: "float | None" = None
     n_items: int
     n_events: int
     #: The clusters, in the order of :meth:`frailties`, with their events
@@ -1377,6 +1388,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         Field("_neg_ll", FLOAT),
         Field("log_likelihood_no_frailty", FLOAT),
         Field("maximum", RAW),
+        Field("maximum_gap", FLOAT, optional=True),
         Field("n_items", INT),
         Field("n_events", INT),
         Field("cluster_ids", Codec(NATIVE.dump, _ids_from_json)),

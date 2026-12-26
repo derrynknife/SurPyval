@@ -694,11 +694,16 @@ def fit_nested_frailty(
         ignoring_warnings(message="The shared-frailty fit"),
     ):
         by_item = fit_shared_frailty(
-            dist, data, "gamma", regression=regression
+            dist, data, "gamma", regression=regression, _part=True
         )
         with ignoring_warnings():
             by_cluster = fit_shared_frailty(
-                dist, data, "gamma", of_item, regression=regression
+                dist,
+                data,
+                "gamma",
+                of_item,
+                regression=regression,
+                _part=True,
             )
     edges = [(by_cluster, _edge(by_cluster, 0)), (by_item, _edge(by_item, 1))]
     ran_off = by_item.maximum == "no finite maximum"

@@ -49,7 +49,7 @@ def test_gamma_frailty_is_the_negative_binomial_fit_of_the_counts(fitter):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = fitter.fit(x, i, c, frailty="gamma")
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.theta == pytest.approx(R_THETA, rel=1e-4)
     assert float(model.cif(T_END)) == pytest.approx(R_MEAN, rel=1e-6)
     events = x[c == 0]

@@ -68,6 +68,10 @@ from numpy.typing import ArrayLike
 from surpyval._likelihood_ratio.search import central_gradient
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
+from surpyval.recurrent._frailty_proof import (
+    no_best_shape,
+    prove_shared,
+)
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
@@ -106,12 +110,17 @@ from surpyval.univariate.regression.frailty.families import (
     whole_counts,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.frailty_proof import Verdict
 from surpyval.utils.linalg import no_wald_at_an_end
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    estimates_only,
+    estimates_only_active,
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_unverified,
 )
@@ -687,6 +696,50 @@ def _baseline_start(data: Any, dist: Any) -> npt.NDArray:
         )
 
 
+def _settled(
+    full: tuple,
+    without: tuple,
+    n_obs: float,
+    prove: Any,
+    ran_off: bool,
+) -> "tuple[npt.NDArray, bool, bool, float | None]":
+    """What the search with a frailty and the one ``without`` (each with its
+    best answer) come to: the parameters, whether ``theta`` is at its
+    boundary 0, whether they pass the checks of a maximum, and the gap that
+    is proven (``None`` for none). The proof is not made where only the
+    estimates are used."""
+    (search, best), (null, res0) = full, without
+    k = search.k
+    null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
+    ll_null = -float(res0.fun)
+    for _ in range(3):
+        std = null_nat.copy()
+        ll_full = -np.inf
+        verified = False
+        if best is not None and np.isfinite(best.fun) and best.fun < 1e300:
+            verified = _is_maximum(search, best.x, n_obs)
+            std = np.asarray(getval(search.natural(best.x)), dtype=float)
+            ll_full = -float(best.fun)
+        # theta at its boundary 0: the model without frailty.
+        boundary = bool(not (ll_full > ll_null + 1e-8) or std[k] < 1e-6)
+        if boundary:
+            std = null_nat.copy()
+            std[k] = 0.0
+            verified = _is_maximum(null, res0.x, n_obs)
+        if ran_off or (verified and estimates_only_active()):
+            return std, boundary, verified, None
+        gap, better, *_ = prove(std)
+        if better is None or not better[1] > 0:
+            break
+        # A better fit turned up on the way: the search goes on from there
+        with np.errstate(all="ignore"):
+            res = minimise(search, search.search(better[0]))
+        if not res.fun < -max(ll_full, ll_null) - PROVEN_WITHIN:
+            break
+        best = res
+    return std, boundary, verified, gap
+
+
 def fit_shared_frailty(
     dist: Any,
     data: Any,
@@ -694,6 +747,7 @@ def fit_shared_frailty(
     cluster: Any = None,
     init: ArrayLike | None = None,
     regression: bool = False,
+    _part: bool = False,
 ) -> SharedFrailtyModel:
     """
     Fit a shared-frailty Poisson process with the baseline intensity
@@ -784,6 +838,9 @@ def fit_shared_frailty(
     # Each coefficient searched in its covariate's own scale
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
+    ran_off = ran_off or refuse_or_flag(
+        no_best_shape(dist, layout, Zk / sd, family, _part)
+    )
     lik_s = _Likelihood(dist, layout, Zk / sd, family)
     units = (
         np.asarray(dist._search_units(data), dtype=float)
@@ -860,20 +917,28 @@ def fit_shared_frailty(
         res = minimise(search, u0)
         if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
             best = res
-    std = null_nat.copy()
-    ll_full = -np.inf
-    verified = False
-    if best is not None and np.isfinite(best.fun) and best.fun < 1e300:
-        verified = _is_maximum(search, best.x, n_obs)
-        std = np.asarray(getval(search.natural(best.x)), dtype=float)
-        ll_full = -float(best.fun)
-    boundary = False
-    if not (ll_full > ll_null + 1e-8) or std[k] < 1e-6:
-        # theta at its boundary 0: the model without frailty.
-        boundary = True
-        std = null_nat.copy()
-        std[k] = 0.0
-        verified = _is_maximum(null, res0.x, n_obs)
+    std, boundary, verified, gap = _settled(
+        (search, best),
+        (null, res0),
+        n_obs,
+        # (an end of a nested frailty is where its search starts: a proof
+        # that follows the likelihood out would only take the start too far)
+        lambda at: (
+            Verdict(None, None, "an end of a nested frailty")
+            if _part
+            else prove_shared(
+                dist,
+                layout,
+                Zk / sd,
+                at,
+                family,
+                in_fit=True,
+                neg_ll=_FloatLikelihood(lik_s),
+            )
+        ),
+        ran_off,
+    )
+    if boundary:
         warnings.warn(
             "The frailty variance theta is estimated at its boundary 0: "
             f"the {layout.n_clusters} clusters' counts differ no more "
@@ -885,6 +950,7 @@ def fit_shared_frailty(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
+    verified = verified or gap is not None
     if not ran_off:
         ran_off = dist._ran_to_its_limit(std[:k], verified)
     params = np.full(k + 1 + p, np.nan)
@@ -899,7 +965,10 @@ def fit_shared_frailty(
     out.regression = bool(regression)
     out.feature_names = names
     out.how = "MLE"
-    out.maximum = "no finite maximum" if ran_off else reached(verified)
+    out.maximum = (
+        "no finite maximum" if ran_off else reached(verified, gap is not None)
+    )
+    out.maximum_gap = None if ran_off else gap
     if not verified and not ran_off:
         warn_unverified("The shared-frailty fit")
     lik = _Likelihood(dist, layout, layout.Z, family)
@@ -981,9 +1050,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     cluster_ids : list
         The clusters, in the order of :meth:`frailties`.
     maximum : str
-        ``"not proven"`` where the fit's answer passed the checks of a
-        maximum (it has no proof that no other fits better), otherwise
-        ``"unverified"``.
+        ``"verified"`` where the fit is proven to be the maximum, over every
+        intensity and every ``theta`` there is; ``"not proven"`` where it
+        passed the checks of one; otherwise ``"unverified"``.
+    maximum_gap : float or None
+        The most by which the log-likelihood can be higher anywhere, where
+        that is proven (at most 1e-6).
 
     Examples
     --------
@@ -1012,6 +1084,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     regression: bool
     feature_names: list | None
     maximum: str
+    maximum_gap: float | None = None
     how: str
     #: The fitted histories as a SurpyvalData with units i
     #: (``_event_data`` keeps what the fits work on).
@@ -1483,9 +1556,14 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         dist, family, regression = self.dist, self.family, self.regression
 
         def refit(drawn: Any, clusters: dict) -> Any:
-            fit = fit_shared_frailty(
-                dist, drawn, family, cluster=clusters, regression=regression
-            )
+            with estimates_only():
+                fit = fit_shared_frailty(
+                    dist,
+                    drawn,
+                    family,
+                    cluster=clusters,
+                    regression=regression,
+                )
             if not regression:
                 return fit
             return checked(self, fit, drawn.Z, _coefficients)
@@ -2328,7 +2406,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 if ids is None
                 else np.asarray(self.cluster_exposure, dtype=float).tolist()
             ),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         return stamp_schema(out)
 
@@ -2386,6 +2464,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         if held is not None:
             out._held = np.asarray(held, dtype=bool)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         ids = model_dict.get("cluster_ids")
         if ids is None:
             out.cluster_ids = None

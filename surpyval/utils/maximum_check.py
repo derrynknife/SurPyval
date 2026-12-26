@@ -180,6 +180,7 @@ _REGRESSION: tuple[ProofEntry, ...] = (
 
 # -- frailty, of lives and of recurrent events
 _SHARED = "surpyval.univariate.regression.frailty._on_request"
+_RECORD = "surpyval.recurrent._frailty_record"
 _FRAILTY: tuple[ProofEntry, ...] = (
     ProofEntry(
         "FrailtyModel",
@@ -199,6 +200,25 @@ _FRAILTY: tuple[ProofEntry, ...] = (
         f"{_SHARED}:check",
         ("partial likelihood",),
     ),
+    ProofEntry(
+        "SharedFrailtyModel",
+        exists=f"{_RECORD}:shared_exists",
+        check=f"{_RECORD}:check_shared_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificFrailty",
+        exists=f"{_RECORD}:causes_exist",
+        check=f"{_RECORD}:check_causes_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry(
+        "RecurrentCoxFrailtyModel",
+        exists=f"{_RECORD}:cox_exists",
+        check=f"{_RECORD}:check_cox_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry("JointFrailtyModel", exists=f"{_RECORD}:joint_exists"),
 )
 
 # -- non-parametric

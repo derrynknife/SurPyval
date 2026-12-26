@@ -23,8 +23,10 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_unverified,
 )
@@ -876,9 +878,14 @@ class PooledRate:
         (``sum events / sum exposure``), ``lower``, ``upper`` (Jeffreys).
     maximum : str
         Whether ``method="MLE"`` found a maximum of the likelihood:
-        ``"not proven"`` where it passes the checks at the population it
-        reports, and ``"unverified"`` where it does not (it warned);
-        ``"not applicable"`` for ``"Bayes"``, or with no population.
+        ``"verified"`` where the population it reports is proven to be the
+        best, whatever the spread, ``"not proven"`` where it passes the
+        checks of a maximum, and ``"unverified"`` where it does not (it
+        warned); ``"not applicable"`` for ``"Bayes"``, or with no
+        population.
+    maximum_gap : float or None
+        The most by which the log-likelihood can be higher anywhere, where
+        that is proven (at most 1e-6).
     heterogeneity : dict
         ``chi2``, ``df`` and ``p_value`` of Pearson's test that every
         source has one rate, and ``I2``; ``None`` values with one source.
@@ -904,6 +911,7 @@ class PooledRate:
         self.pooled: bool = False
         self.message: str = ""
         self.maximum: str = "not applicable"
+        self.maximum_gap: float | None = None
         self.population_params: dict | None = None
         self.average: dict | None = None
         self.predictive: dict | None = None
@@ -1042,8 +1050,31 @@ class PooledRate:
             est, alo, ahi = (float(v) for v in fam.from_loc(qs))
             out.average = {"estimate": est, "lower": alo, "upper": ahi}
         else:
+            from surpyval.univariate._pooled_rate_proof import (
+                prove_population,
+                spread_runs_off,
+            )
+
+            if fam is _Binomial and spread_runs_off(x, T):
+                seen = ", ".join(
+                    f"{e:g} of {t:g}" for e, t in zip(x[:6], T[:6])
+                ) + (", ..." if x.size > 6 else "")
+                raise NoFiniteMaximumError(
+                    "pooled_rate with method='MLE' has no maximum: the "
+                    "likelihood keeps rising as the sources' spread grows "
+                    "without end (every source had only events, or none: "
+                    f"{seen}). Use "
+                    "method='Bayes', whose prior bounds the spread, or give "
+                    "sources with more trials."
+                )
             loc, u, ll_hat, at_peak = _mle(fam, x, T, check=True)
-            out.maximum = reached(at_peak)
+            mean, spread = float(fam.from_loc(loc)), float(np.exp(-u))
+            if fam is _Binomial:
+                spread *= mean
+            gap = prove_population(fam.kind, x, T, mean, spread).gap
+            at_peak = at_peak or gap is not None
+            out.maximum = reached(at_peak, gap is not None)
+            out.maximum_gap = gap
             if not at_peak:
                 warn_unverified(
                     "The fit of the population of sources (pooled_rate with "
@@ -1341,7 +1372,7 @@ class PooledRate:
             "labels": list(self.labels),
             "pooled": bool(self.pooled),
             "message": self.message,
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
             "population_params": to_native(self.population_params),
             "average": to_native(self.average),
             "predictive": to_native(self.predictive),
@@ -1402,6 +1433,7 @@ class PooledRate:
         out.maximum = restored_maximum(
             d, "unknown" if searched else "not applicable"
         )
+        out.maximum_gap = restored_gap(d)
         out.population_params = d["population_params"]
         out.average = d["average"]
         out.predictive = d["predictive"]

@@ -17,7 +17,8 @@ them. A system watched from a later start gives back ``exp(s)`` at that
 start, which is convex. So where every system is watched from time 0 the
 log-likelihood is concave, a peak of it is its maximum, and the fit is
 proven to be that (:mod:`surpyval.utils.maximum_proof`); with late entry it
-is not known to be.
+is not known to be. Covariates add a linear term to ``s``, and change nothing;
+nor does a frailty at a given variance (:mod:`surpyval.utils.frailty_proof`).
 
 The likelihood reads the slope ``s'`` at the failures alone. Between them
 the best spline can fall, where the intensity would be negative: such a fit
@@ -244,9 +245,11 @@ class SplineNHPP(NHPPFitter):
     is concave, and with the knots among the failures, where ``fit`` places
     them, the fit is proven to be its maximum (``maximum`` is
     ``"verified"``). Knots given well before the first failure can leave it
-    no maximum, and the fit is then not called verified. With late entry,
-    covariates or a frailty it is ``"not proven"``: with late entry there can
-    be more than one peak, and the search starts from several places. Where
+    no maximum, and the fit is then not called verified. So it is with
+    covariates that stay as they are, and with a gamma, lognormal or inverse
+    Gaussian frailty of one level. With late entry, or covariates that change,
+    it is ``"not proven"``: with late entry there can be
+    more than one peak, and the search starts from several places. Where
     no system at all was watched from time 0 the likelihood can also rise
     without end as the spline flattens; where the search found nothing
     likelier than that the fit warns, and ``maximum`` is ``"no finite

@@ -9,6 +9,7 @@ from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._convergence import better_result
+from surpyval.recurrent._frailty_proof import prove_spline
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric import Duane
 from surpyval.recurrent.parametric.counting_process import CountingProcess
@@ -325,8 +326,9 @@ class ProportionalIntensityNHPP(
             lambda: self._baseline_start(data, dist),
             init,
             watched_of(data),
-            lambda params, held: prove_intensity(
-                dist, data, params, data.Z, held
+            lambda params, held: (
+                prove_spline(dist, data, params, np.asarray(data.Z), held)
+                or prove_intensity(dist, data, params, data.Z, held)
             ),
         )
 

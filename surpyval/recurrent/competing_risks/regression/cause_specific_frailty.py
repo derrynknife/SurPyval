@@ -96,7 +96,11 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -319,9 +323,13 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         Each item's number of events of any type, and the number expected
         of it at frailty 1.
     maximum : str
-        What the fit reached: ``"not proven"`` where it passed its checks
-        (its likelihood is not known to have one peak alone),
-        ``"unverified"`` or ``"no finite maximum"``.
+        What the fit reached: ``"verified"`` where it is proven to be the
+        maximum, over every intensity and every ``theta`` there is,
+        ``"not proven"`` where it passed its checks, ``"unverified"`` or
+        ``"no finite maximum"``.
+    maximum_gap : float or None
+        The most by which the log-likelihood can be higher anywhere, where
+        that is proven (at most 1e-6).
 
     Examples
     --------
@@ -364,6 +372,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
     n_covariates: int
     feature_names: list | None = None
     maximum: str = "unknown"
+    maximum_gap: "float | None" = None
     how: str = "MLE"
     item_ids: list | None = None
     item_events: npt.NDArray | None = None
@@ -448,6 +457,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         # (a theta held at 0 comes back from its log scale as -0)
         out.params = found_at["params"] + 0.0
         out.maximum = found_at["maximum"]
+        out.maximum_gap = found_at["maximum_gap"]
         if found_at["theta_zero"]:
             _warn_theta_zero(len(h.items))
         out._held = np.isnan(out.params)
@@ -2043,7 +2053,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
                 "item_ids": to_native(list(self.item_ids or [])),
                 "item_events": self.item_events.tolist(),
                 "item_exposure": self.item_exposure.tolist(),
-                **maximum_entry(self.maximum),
+                **maximum_entry(self.maximum, self.maximum_gap),
             }
         )
 
@@ -2089,6 +2099,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
             )
         out._held = np.asarray(model_dict["held"], dtype=bool)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out.item_ids = [label_from_native(v) for v in model_dict["item_ids"]]
         out.item_events = np.asarray(
             dict_numbers(model_dict, "item_events"), float
