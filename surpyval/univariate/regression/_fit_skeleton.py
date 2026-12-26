@@ -1008,8 +1008,11 @@ def alias_coefficients(
     constant column is aliased where the family has an intercept -- where
     adding a constant to the linear predictor moves the baseline
     parameters and nothing else (:data:`ORIGIN_MAPS`, a scale family, as
-    R's ``survreg`` and ``lm`` treat an intercept) -- and otherwise only a
-    column of zeros is. Columns whose coefficient the caller fixed are
+    R's ``survreg`` and ``lm`` treat an intercept), and none of the parameters
+    it moves is fixed -- and otherwise only a column of zeros is. (With the
+    baseline's scale held at its value where every covariate is 0, an
+    indicator for each group says how far each is from that, and all of them
+    are determined.) Columns whose coefficient the caller fixed are
     offsets, left out.
 
     With ``center`` the model is one of the columns less their means, so
@@ -1043,7 +1046,14 @@ def alias_coefficients(
         rows = Rows(Zf, intercept=centred)
         return free[aliased_columns(gram, rows, constant)]
 
-    intercept = origin_entry(kind, fitter.dist) is not None
+    entry = origin_entry(kind, fitter.dist)
+    baseline = list(getattr(fitter, "param_map", {}))
+    intercept = entry is not None and not (
+        fixed and any(baseline[i] in fixed for i in entry[0])
+    )
+    if any(name in fixed for name in baseline):
+        # (the rate that would take a constant in)
+        absorbs = None
     aliased = found(intercept or center)
     if center:
         # (an Exponential's rate takes in a constant about the means)
