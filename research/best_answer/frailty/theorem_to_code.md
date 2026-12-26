@@ -51,3 +51,11 @@ rows were not broken.
 
 The hypotheses (a penalty, a variance given, another law, late entry, units
 inspected, strata) are held by `test_frailty_claims.py`.
+
+For late entry by groups (`_late_existence.py`, Theorems 20 and 21): the definition of
+escaping, every choice of the largest entry atom tried, against the answer on 5,000 small
+data sets (`late_existence.py`): never said where a direction escapes or gathers, and said
+for 1,979 of the 2,013 that have a best answer by the theorem. Of the breaks made there on
+purpose (the levels, the failures not below 0, which groups are kept, the failure watched
+from the start, gathering), a test failed each time; `_spanning` alone is not told apart,
+as the prover does not answer yes for such data either.
