@@ -434,7 +434,8 @@ def _checked_distance(distance: float) -> float:
 
 class Existence(NamedTuple):
     """Whether there is a best value, the reason, and the written theorem
-    that says so, if there is one."""
+    that says so, if there is one. Read them by name (``answer.exists``): a
+    tuple of two does not hold them."""
 
     exists: "bool | None"
     why: str = ""
