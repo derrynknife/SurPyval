@@ -36,6 +36,9 @@ parameter at a value is, where it is a linear equation in them.
   exact failures the likelihood is not known to be concave, and a fit is
   proven by a ceiling over the shape (``fitters.gamma_proof``, which has the
   argument).
+- *Beta, any censoring*, with one of its shapes held at 1 or more
+  (:func:`_beta_with_one_held`). With both free it is proven by a ceiling
+  (``fitters.beta_proof``).
 - *BirnbaumSaunders, any censoring*: ``z = u sqrt(x) - v / sqrt(x)`` is
   linear in ``u`` and ``v``, and so is its slope in ``x``.
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
@@ -327,8 +330,10 @@ def coordinates(
     known = _FAMILIES.get(family_of(dist))
     if known is None:
         return None
-    if known == (_NATURAL,) and family_of(dist) == "Gamma_":
+    if family_of(dist) == "Gamma_":
         known += _gamma_censored(data, fixed)
+    if family_of(dist) == "Beta_" and len(fixed) == 1:
+        known += _beta_with_one_held(fixed)
     kinds = kinds_of_data(data, dist.support)
     for each in known:
         if kinds <= each.data and set(fixed) <= set(each.held):
@@ -436,6 +441,20 @@ def _gamma_censored(
     if set(fixed) == {1}:
         return (_NATURAL._replace(data=_ANY),)
     return (_LOG_MEAN._replace(data=gamma_data(data, 0 in fixed)),)
+
+
+def _beta_with_one_held(
+    fixed: "dict[int, float]",
+) -> "tuple[Coordinates, ...]":
+    """The coordinates for a Beta's censored rows with one of its shapes held
+    at 1 or more: the other shape. In ``alpha`` the log of the chance of a
+    range has the second derivative ``Var(log x | range) - Var(log x)``. The
+    log density of ``y = log x`` is ``alpha y + (beta - 1) log(1 - e^y)``, and
+    concave for ``beta`` from 1 up: a range has the smaller variance. (The
+    other way round it is ``log(1 - x)``.) Below 1 it is not concave, and
+    nothing is claimed."""
+    ((_, value),) = fixed.items()
+    return (_NATURAL._replace(data=_ANY),) if value >= 1 else ()
 
 
 def regression_coordinates(

@@ -39,7 +39,7 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
     [
         # Families with no proof on these data
         (sp.Gamma, LIVES, CENSORED, {"tl": 0.5}),
-        (sp.Beta, UNIT, CENSORED, {}),
+        (sp.Beta, UNIT, CENSORED, {"tl": 1e-3}),
         (sp.GeneralizedGamma, LIVES, CENSORED, {}),
         # ... with a limited share, or zeros, on data that have none
         (sp.Weibull, LIVES, CENSORED, {"lfp": True, "tl": 0.5}),
@@ -81,6 +81,7 @@ def test_a_regression_with_no_proof_is_not_proven(fit):
         (sp.Weibull, LIVES, CENSORED, {}),
         (sp.Gamma, LIVES, None, {}),
         (sp.Gamma, LIVES, CENSORED, {}),
+        (sp.Beta, UNIT, CENSORED, {}),
         (sp.GeneralizedGamma, LIVES, None, {}),
         (sp.Exponential, LIVES, CENSORED, {"tl": 0.5}),
         (sp.Weibull, LIVES, CENSORED, {"lfp": True}),
