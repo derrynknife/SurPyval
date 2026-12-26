@@ -406,7 +406,9 @@ def test_a_row_too_unlikely_for_floating_point_proves_nothing(name):
     data = close_lives_and_an_early_one()
     fitter = getattr(surv, name)
     best = quiet_fit(fitter, **data)
-    assert best.maximum == ("verified" if name in PROVEN else "not proven")
+    # (GumbelAFT: the covariate names two groups)
+    proven = name in PROVEN or name == "GumbelAFT"
+    assert best.maximum == ("verified" if proven else "not proven")
     with pytest.warns(UserWarning, match="too small for floating point"):
         short = fitter.fit(**data, init=CLOSE[name])
     assert short.maximum == "unverified"

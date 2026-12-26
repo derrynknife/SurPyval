@@ -98,6 +98,7 @@ from ._far_start import (
     law_of,
     without_windows,
 )
+from ._grouped_ages import grouped_coordinates
 from ._likelihood import tail_is_known
 from ._no_maximum import (
     COVARIATES,
@@ -2265,9 +2266,11 @@ def _log_linear_coordinates(
     dist = fitter.dist
     if type(dist) is SplineBaseline:
         return spline_coordinates(dist.knots, dist.scale, data, params, held)
-    return regression_coordinates(
-        kind, dist, data, params.size - fitter.k_dist, held
-    )
+    k_coef = params.size - fitter.k_dist
+    known = regression_coordinates(kind, dist, data, k_coef, held)
+    if known is None:
+        known = grouped_coordinates(kind, dist, data, k_coef, held)
+    return known
 
 
 #: What is said of an answer at which a row's probability is not known.
