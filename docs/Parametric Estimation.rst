@@ -1325,6 +1325,15 @@ proof is as sharp for a billion units as for ten.
 measure: whether there is a best answer at all, whether the fit is proven to be
 it, and where the argument is.
 
+The growth models have a proof of another kind, as their log-likelihood can have
+two peaks. With the scale at its best it is a convex function less a convex
+function of the shape, so on any range of shapes it lies below a straight line.
+Ranges that cover every shape, each with its line no higher than the fit, are a
+ceiling whatever the number of peaks. *Two* curves can then be the best: where
+2 failures are counted between 1 and 3 in one system, and 6 and 3 by 5 in two
+others, two different ``YamadaDelayedS`` curves are equally likely, and
+``model.maximum_check()`` gives the other one.
+
 A fit that is not proven to be the maximum can still have a proof that there is
 one: ``model.maximum_exists`` is then ``True``. It is ``False`` where it is
 proven that there is none, and ``None`` where neither is known.

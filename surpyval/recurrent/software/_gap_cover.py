@@ -71,7 +71,7 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 _ROUNDING = 32.0 * float(np.finfo(float).eps)
 #: The most triangles looked at, and the most numbers in a table of them.
-_CELLS = 40_000
+CELLS = 40_000
 _TABLE = 1_000_000
 #: How often a cell that is not done is halved before it is looked at again.
 _HALVINGS = 2
@@ -236,7 +236,13 @@ def _halved(plane: GapPlane, cells: NDArray) -> NDArray:
     )
 
 
-def cover(plane: GapPlane, value: float, margin: float, limit: bool) -> Found:
+def cover(
+    plane: GapPlane,
+    value: float,
+    margin: float,
+    limit: bool,
+    most_cells: int = CELLS,
+) -> Found:
     """A ceiling of ``P`` that is at most ``value + margin``, and below
     ``value`` at the sides that no model reaches. With ``limit``, ``value`` is
     the highest there is on the side ``x_2 = 0``, and what is shown is that
@@ -256,7 +262,7 @@ def cover(plane: GapPlane, value: float, margin: float, limit: bool) -> Found:
     most = max(1, _TABLE // plane.n)
     while len(cells):
         seen += len(cells)
-        if seen > _CELLS:
+        if seen > most_cells:
             return Found(None, None)
         parts = [
             plane.ceilings(cells[k : k + most])
@@ -290,7 +296,9 @@ def _plane(gaps: Any) -> GapPlane:
     return GapPlane(gaps.t, gaps.since, gaps.g)
 
 
-def prove_gaps(gaps: Any, params: Any) -> tuple[float | None, NDArray | None]:
+def prove_gaps(
+    gaps: Any, params: Any, most: int = CELLS
+) -> tuple[float | None, NDArray | None]:
     """The most that the log-likelihood of any model of ``gaps`` (a
     ``littlewood_verrall._Gaps``) can be above that of ``params``, ``alpha``
     and the two ends of ``psi``, and ``None``; or ``None`` and those of a
@@ -306,7 +314,7 @@ def prove_gaps(gaps: Any, params: Any) -> tuple[float | None, NDArray | None]:
         value -= plane.n * (at - float(np.log1p(at)))
         if not np.isfinite(value):
             return None, None
-        found = cover(plane, value, PROVEN_WITHIN, False)
+        found = cover(plane, value, PROVEN_WITHIN, False, most)
     if found.top is not None:
         size = plane.n * 4.0 + abs(value)
         return not_below_rounding(max(found.top - value, 0.0), size), None

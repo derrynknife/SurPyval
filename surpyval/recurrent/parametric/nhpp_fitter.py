@@ -13,7 +13,10 @@ from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
 from surpyval.recurrent.parametric._best_shape import closest_shape
-from surpyval.recurrent.parametric._growth_proof import prove_shape
+from surpyval.recurrent.parametric._growth_proof import (
+    another_best,
+    prove_shape,
+)
 from surpyval.recurrent.parametric._no_best_fit import (
     LIMIT_MARGIN,
     least_squares_edge,
@@ -605,6 +608,12 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         if not held_by_the_model(params, held, best.fun, res.fun):
             return res, None, True, None
         return best, gap, False, None
+
+    def _as_good(self, model: Any) -> np.ndarray | None:
+        """Other parameters that are as likely as those of ``model``, a fit
+        that is proven to be the best, where some are
+        (``_growth_proof.another_best``)."""
+        return another_best(self, model)
 
     def _ceiling_of(
         self, data: EventHistoryData, params: np.ndarray

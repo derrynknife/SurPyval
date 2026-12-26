@@ -316,6 +316,63 @@ def best_curve(dist: Any, data: Any) -> NDArray | None:
     return params if np.all(np.isfinite(params)) else None
 
 
+def another_best(dist: Any, model: Any) -> NDArray | None:
+    """The parameters of a second curve that is as likely as ``model``'s, the
+    best there is, to 1e-6: another peak of the likelihood, over a grid of
+    every shape. ``None`` where none is found, or the model is not judged.
+
+    Examples
+    --------
+    Two failures between 1 and 3 in one system, and 6 and 3 by 5 in two
+    others: a curve can expect 2 and 4.5 as it slows, or as it speeds up.
+
+    >>> from surpyval.recurrent import RayleighDefects
+    >>> from surpyval.recurrent.parametric._growth_proof import another_best
+    >>> model = RayleighDefects.fit(
+    ...     [[1, 3], [0, 5], [0, 5]], i=[1, 2, 3], c=[2] * 3, n=[2, 6, 3],
+    ...     tl=[1, 0, 0],
+    ... )
+    >>> other = another_best(RayleighDefects, model)
+    >>> for K, c in sorted([model.params.tolist(), other.tolist()]):
+    ...     print(round(K, 2), round(c, 2))
+    4.5 0.79
+    6.18 3.1
+    """
+    from surpyval.utils.model_data import event_data
+
+    data = event_data(model)
+    fit = None if data is None else _likelihood(dist, data)
+    if fit is None:
+        return None
+    with np.errstate(all="ignore"):
+        k, s = _shape_of(fit.kind, np.asarray(model.params), fit.watch.last)
+        best = _value(fit.charts[k], s)
+        for j, chart in enumerate(fit.charts):
+            of = chart.of
+            unit = of.unit if chart.upto == np.inf else 1.0
+            at = unit * 2.0 ** np.arange(-30.0, 40.0, 0.125)
+            at = at[at <= chart.upto]
+            C, D = of.values(at)
+            value = C.at - D.at
+            peaks = np.flatnonzero(
+                (value[1:-1] > value[:-2] + 1e-12)
+                & (value[1:-1] > value[2:] + 1e-12)
+            )
+            for i in (peaks + 1).tolist():
+                there = at[i - 1 : i + 2]
+                for _ in range(8):
+                    there = np.linspace(there[0], there[-1], 33)
+                    C, D = of.values(there)
+                    m = int(np.clip(np.argmax(C.at - D.at), 1, 31))
+                    top = float(C.at[m] - D.at[m])
+                    there = there[m - 1 : m + 2]
+                apart = j != k or abs(float(there[1]) / s - 1.0) > 1e-2
+                if apart and top > best - PROVEN_WITHIN:
+                    params = _scaled(fit, (j, float(there[1])))
+                    return params if np.all(np.isfinite(params)) else None
+    return None
+
+
 def _limits(fit: _Fit) -> dict[str, float]:
     """What the likelihood tends to as the shape goes to each end that is no
     curve of the model."""

@@ -39,15 +39,15 @@ The models of the conformance suite, by the two answers for the data that each i
      - No
      - Models
    * - Tested before the fit
-     - 56
-     - 13
-     - 8
-     - 77
+     - 61
+     - 14
+     - 5
+     - 80
    * - Known where the fit is proven
      - 17
      - 54
-     - 0
-     - 71
+     - 1
+     - 72
    * - The data decide it
      - 0
      - 0
@@ -56,8 +56,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 134
+     - 134
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -883,23 +883,79 @@ Recurrent events
      - Failures at known times
      - Likelihood
      - Tested before the fit
-     - No
+     - Yes
      -
-     - ``recurrent/parametric/software_growth.py``, ``recurrent/parametric/_no_best_fit.py``, :doc:`Software Reliability Growth`
-   * - ``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall``; ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` on counts over intervals
-     - Any that they take
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``, ``recurrent/parametric/software_growth.py``
+   * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects`` and ``MusaOkumoto``, also on an ``EffortClock``
+     - Counts over intervals, alone or with failures at known times
      - Likelihood
-     - Not known: some data proven to have none are refused
-     - No
+     - Tested before the fit
+     - Yes
      -
-     - :doc:`Software Reliability Growth`
-   * - ``ChangePoint``
-     - At a time that is estimated
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``
+   * - ``MusaOkumoto``
+     - Failures at known times
      - Likelihood
-     - Not known: for some of them there is none: a burst at one failure
-     - No: at a time that is given, a constant rate that changes has a formula
+     - Tested before the fit
+     - Yes
+     -
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``
+   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``
+     - Counts over intervals, alone or with failures at known times
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``
+   * - ``LittlewoodVerrall``
+     - Any that it takes
+     - Likelihood
+     - Tested before the fit
+     - On some data: all but some with gaps a thousand times as long as others
+     -
+     - ``recurrent/software/_gap_cover.py``
+   * - ``InflectionS``
+     - Any but right truncated
+     - Likelihood
+     - Known where the fit is proven: ``maximum_exists`` says that there is none on most data where the likelihood rises to a limit; the fit of those warns
+     - No: ``maximum_check()`` proves most
+     -
+     - ``recurrent/parametric/_inflection_cover.py``
+   * - ``ChangePoint`` of ``GoelOkumoto`` or ``CoxLewis``
+     - One system's failures at known times; ``tau`` given or estimated
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``recurrent/parametric/_change_point_proof.py``
+   * - ``ChangePoint``: other models, several systems, or counts
+     - ``tau`` given or estimated
+     - Likelihood
+     - Not known: for some of them there is none where ``tau`` is estimated: a burst at one failure
+     - No: a constant rate that changes has a formula
      -
      - ``recurrent/parametric/clocks.py``
+   * - ``LloydLipow``
+     - Failures and trials by stage
+     - Likelihood
+     - Always
+     - Yes
+     -
+     - ``recurrent/_stage_proof.py``
+   * - ``CrowAMSAADiscrete``
+     - Failures and trials by configuration
+     - Likelihood
+     - Tested before the fit
+     - No: ``maximum_check()`` proves most, but not all where every trial of a configuration failed
+     -
+     - ``recurrent/discrete_growth.py``, ``recurrent/_stage_proof.py``
+   * - ``GompertzGrowth``, ``ModifiedGompertzGrowth``
+     - Failures and trials by stage
+     - Likelihood
+     - Not known
+     - No
+     -
+     -
    * - ``JelinskiMoranda``
      - Any that it takes
      - Likelihood
@@ -966,13 +1022,51 @@ Recurrent events
 
 - **GoelOkumoto, YamadaDelayedS, RayleighDefects** (Failures at known times)
 
-  - *Exactly when:* The failures come earlier, on average, than the process that the model tends to would put them over the time watched. For one system watched from 0 to T, their mean time is below T / 2 for ``GoelOkumoto`` and 2 T / 3 for ``YamadaDelayedS``, and the mean of its square below T^2 / 2 for ``RayleighDefects``.
+  - *Exactly when:* The failures come earlier, on average, than the process that the model tends to would put them over the time watched. For one system watched from 0 to T, their mean time is below T / 2 for ``GoelOkumoto`` and 2 T / 3 for ``YamadaDelayedS``, and the mean of its square below T^2 / 2 for ``RayleighDefects``. For stretches watched from s to e, those are sum(e^2 - s^2) / (2 sum(e - s)), 2 sum(e^3 - s^3) / (3 sum(e^2 - s^2)) and sum(e^4 - s^4) / (2 sum(e^2 - s^2)).
   - *Just enough:* ``sp.recurrent.GoelOkumoto.fit([1, 2, 3, 10])``, ``sp.recurrent.YamadaDelayedS.fit([3, 4, 5, 10])``, ``sp.recurrent.RayleighDefects.fit([3, 4, 5, 10])``
   - *Just short:* ``sp.recurrent.GoelOkumoto.fit([1, 8, 9, 10])``, ``sp.recurrent.YamadaDelayedS.fit([1, 8, 9, 10])``, ``sp.recurrent.RayleighDefects.fit([1, 8, 9, 10])``
 
-- **InflectionS, MusaOkumoto, EffortClock, LittlewoodVerrall; GoelOkumoto, YamadaDelayedS and RayleighDefects on counts over intervals** (Any that they take)
+- **GoelOkumoto, YamadaDelayedS, RayleighDefects and MusaOkumoto, also on an EffortClock** (Counts over intervals, alone or with failures at known times)
 
-  - *There is none where:* For ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects``: every event was counted in the first interval watched.
+  - *Enough:* The same, with an event that was counted over an interval taken at the mean time that the limiting process would give it there (the middle of the interval, for ``GoelOkumoto`` and ``MusaOkumoto``); and some event counted in an interval that does not begin where the first watch does. Where all systems were watched over the same time that is exact for all but ``MusaOkumoto``. On an ``EffortClock``, with the effort spent in place of the time.
+  - *There is none where:* Every event was counted in the first interval watched; or no curve is as likely as the process that the model tends to, which is tested over all of them.
+
+- **MusaOkumoto** (Failures at known times)
+
+  - *Exactly when:* Some curve is more likely than a constant rate and, where no system was watched from 0, than a rate that falls as 1 / t: every curve is tested against the two. It is enough that the failures' mean time is below that of a constant rate over the time watched (T / 2 for one system watched from 0 to T) and, where no system was watched from 0, that their mean of 1 / t is below sum(1 / s - 1 / e) / sum(log(e / s)), over the stretches from s to e.
+  - *Just enough:* ``sp.recurrent.MusaOkumoto.fit([1, 2, 3, 10])``
+  - *Just short:* ``sp.recurrent.MusaOkumoto.fit([1, 8, 9, 10])``
+
+- **CrowAMSAA, Duane, CoxLewis** (Counts over intervals, alone or with failures at known times)
+
+  - *Enough:* Some event was counted in an interval that begins after the first watch does, and some in one that ends before the last does. For ``CrowAMSAA`` and ``Duane``, some system was watched from 0 as well; where none was, some curve has to be more likely than a rate that falls as 1 / t, which is tested over all of them.
+  - *There is none where:* Every event was counted in the first interval watched, or in the last.
+
+- **LittlewoodVerrall** (Any that it takes)
+
+  - *Enough:* The gaps are more scattered than exponential times whose mean changes steadily. With the best such means m_i, the squares of gap / m_i have a mean above 2, where the test ended at a failure (else sum(r^2) / 2 is above the sum of r over the gaps, r^2 with the time since the last failure as well). And, where the test ended at a failure, the likelihood is not higher still as psi falls to 0 at the next one, as it is for gaps that shrink to nothing.
+  - *There is none where:* Fewer than two failures, or two at one time; or no model is as likely as those exponential times, or as the limit in which psi is 0 at the next failure, which is tested over all of them.
+
+- **InflectionS** (Any but right truncated)
+
+  - *Exactly when:* Some curve is more likely than all that the model only tends to: a rate that falls as 1 / (k + t)^2 (a constant one among them), one that rises exponentially, and a jump. So the failures either thin out faster than 1 / (k + t)^2, or come faster at first and then thin out.
+  - *Just enough:* ``sp.recurrent.InflectionS.fit([4, 9, 12, 14, 17, 19, 21, 24, 28, 35, 40], c=[0] * 10 + [1])``
+  - *Just short:* ``sp.recurrent.InflectionS.fit([0.5, 4.25, 5], c=[0, 0, 1])``
+
+- **ChangePoint of GoelOkumoto or CoxLewis** (One system's failures at known times; ``tau`` given or estimated)
+
+  - *Enough:* Failures on both sides of the change (three different times on each, where ``tau`` is estimated: the estimate is defined so). That is all for ``CoxLewis``. For ``GoelOkumoto`` also, at the best change of a constant rate, n1^2 u1 + n2^2 u2 is below (n1^2 + n2^2) / 2, with n1 failures before it and n2 after, and u1 and u2 how far on average they are through their part of the test, from 0 to 1.
+  - *There is none where:* For ``GoelOkumoto``: no curve is as likely as a constant rate that changes, which is tested over all of them.
+
+- **LloydLipow** (Failures and trials by stage)
+
+  - *Enough:* Nothing more than the fit asks: its parameters are a closed set.
+
+- **CrowAMSAADiscrete** (Failures and trials by configuration)
+
+  - *Exactly when:* A failure after the first configuration, and one before the last.
+  - *Just enough:* ``sp.recurrent.CrowAMSAADiscrete.fit([1, 1, 0], [5, 5, 5])``
+  - *Just short:* ``sp.recurrent.CrowAMSAADiscrete.fit([2, 0, 0], [5, 5, 5])``, ``sp.recurrent.CrowAMSAADiscrete.fit([0, 0, 2], [5, 5, 5])``
 
 - **JelinskiMoranda** (Any that it takes)
 
@@ -1215,13 +1309,13 @@ Other measures
      - No
      -
      -
-   * - Intensity models with ``how="MSE"``
+   * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``, ``InflectionS``, ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` with ``how="MSE"``
      - Any that they take
      - MSE
-     - Not known
-     - No
+     - Known where the fit is proven
+     - On some data: all but those that a curve fits exactly, or to rounding, and an ``InflectionS`` no closer than c t / (k + t), which warns
      -
-     -
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_inflection_cover.py``
    * - ``DegradationAnalysis``: the paths
      - Any that it takes
      - MSE
@@ -1243,6 +1337,10 @@ Other measures
 - **Every family with how="MOM"** (Failures)
 
   - *Still refused by a count:* all
+
+- **GoelOkumoto, YamadaDelayedS, RayleighDefects, MusaOkumoto, InflectionS, CrowAMSAA, Duane and CoxLewis with how="MSE"** (Any that they take)
+
+  - *There is none where:* The mean cumulative function is the same at every time after 0; for the power laws and ``CoxLewis`` also where it is 0 before the last.
 
 Models that maximise nothing
 ----------------------------

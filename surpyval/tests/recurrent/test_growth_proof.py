@@ -4,6 +4,7 @@ likelihoods and squared errors written out here, apart from the package, over
 a fine grid of shapes. The seeds were fixed before the results were seen."""
 
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -452,3 +453,15 @@ def test_truncated_data_at_the_limit_warn():
         ).exists
         is None
     )
+
+
+def test_a_mean_time_that_rounding_hides():
+    # The failure is just before the middle, 8e8 units after 0: the mean of its
+    # square is late by rounding alone, and the data were refused
+    start, x, end = 810922619.1962613, 810922621.8710449, 810922624.823649
+    data = handle_xicn([x, end], c=[0, 1], tl=start, as_recurrent_data=True)
+    early = Fraction(x) ** 2 < (Fraction(start) ** 2 + Fraction(end) ** 2) / 2
+    assert early and best_answer(RayleighDefects, data).exists
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert RayleighDefects.fit(data).params.size == 2

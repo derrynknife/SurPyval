@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -76,6 +77,12 @@ from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 #: What ``LIMIT_MARGIN`` is to the log-likelihood, by least squares: a share
 #: of the MCF's own sum of squares.
 CURVE_MARGIN = 1e-9
+#: How close two mean times are, as a share, to be compared in fractions
+#: (times the digits lost), and the keys of the stretches watched in the
+#: likelihood's split of the data.
+_CLOSE = 1e-9
+_STARTS = ("x_left_prev", "x_i_l", "x_o_prev", "x_right_prev")
+_ENDS = ("x_left", "x_i_r", "x_o", "x_right")
 #: The most cells looked at to prove that no ``InflectionS`` is the best (a
 #: second or so; it usually takes a thousand).
 _LOOKED = 100_000
@@ -316,39 +323,6 @@ def mean_time_decides(fitter: Any, data: EventHistoryData) -> bool:
     return exact_history(s) is not None or one_watch(s)
 
 
-def growth_exists(model: Any) -> bool | tuple[bool, str] | None:
-    """Whether the likelihood that a Goel-Okumoto, delayed S-shaped or
-    Rayleigh ``model`` was fitted by has a highest value, for
-    ``maximum_exists``: with exact event times it is concave, and it has one
-    exactly where the failures come earlier, on average, than the limit
-    would put them. (As ``b`` grows it falls without end, but where every
-    event is at the earliest time watched.) ``None`` for any other.
-
-    Examples
-    --------
-    >>> from surpyval.recurrent import GoelOkumoto
-    >>> from surpyval.recurrent.parametric.software_growth import (
-    ...     growth_exists,
-    ... )
-    >>> growth_exists(GoelOkumoto.fit([1, 2, 3, 10]))[0]
-    True
-    """
-    fitter, data = model.dist, getattr(model, "_event_data", None)
-    concave = ("GoelOkumoto", "YamadaDelayedS", "RayleighDefects")
-    if type(fitter).__name__ not in concave or data is None:
-        return None
-    history = exact_history(fitter._on_clock(data.split_for_nhpp_likelihood()))
-    means = fitter._mean_times(data)
-    if history is None or means is None:
-        return None
-    start, _, events = history
-    if not events.max() > start.min():
-        return None
-    if means[0] < means[1]:
-        return True, "the failures come earlier than the limit would put them"
-    return False, fitter._no_growth(*means)
-
-
 def refuse_late(fitter: Any, data: EventHistoryData) -> None:
     """Refuse data whose failures come no earlier, on average, than the
     limit of the growth model ``fitter`` would put them, where that
@@ -357,7 +331,7 @@ def refuse_late(fitter: Any, data: EventHistoryData) -> None:
     means = fitter._mean_times(data)
     if means is None:
         return
-    late = means[0] >= means[1]
+    late = _is_late(fitter, data, means)
     if late and mean_time_decides(fitter, data):
         raise NoFiniteMaximumError(fitter._no_growth(*means))
     if run_offs_are_kept() or not (late or fitter._reciprocal_limit):
@@ -365,6 +339,42 @@ def refuse_late(fitter: Any, data: EventHistoryData) -> None:
     if no_best_curve(fitter, data):
         limits = fitter._limit_log_likelihoods(data)
         raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
+
+
+def _is_late(fitter: Any, data: Any, means: tuple) -> bool:
+    """Whether the failures' mean time is no earlier than the limit's, the two
+    being ``means``: in fractions where they are close, as rounding can hide
+    which is the greater of two times long after 0."""
+    seen, limit = means
+    p, m = fitter._limit_power, fitter._limit_moment
+    s = fitter._on_clock(data.split_for_nhpp_likelihood())
+    low = np.concatenate([np.ravel(s[k]) for k in _STARTS]).astype(float)
+    high = np.concatenate([np.ravel(s[k]) for k in _ENDS]).astype(float)
+    # (the digits that a difference of two powers of nearly the same time has
+    # lost)
+    lost = max(
+        float(np.sum(high**q) / np.sum(high**q - low**q)) for q in (p, p + m)
+    )
+    if abs(seen - limit) > _CLOSE * lost * abs(limit):
+        return seen >= limit
+
+    def exact(*keys: str) -> list[Fraction]:
+        return [Fraction(float(v)) for k in keys for v in np.ravel(s[k])]
+
+    total, moment = Fraction(0), Fraction(0)
+    for t in exact("x_o"):
+        total, moment = total + 1, moment + t**m
+    share = Fraction(p, p + m)
+    starts, ends = exact("x_left_prev", "x_i_l"), exact("x_left", "x_i_r")
+    for lo, hi, n in zip(starts, ends, exact("n_left", "n_i")):
+        if n > 0:
+            rise = (hi ** (p + m) - lo ** (p + m)) / (hi**p - lo**p)
+            total, moment = total + n, moment + n * share * rise
+    starts += exact("x_o_prev", "x_right_prev")
+    ends += exact("x_o", "x_right")
+    top = sum(b ** (p + m) - a ** (p + m) for a, b in zip(starts, ends))
+    exposure = sum(b**p - a**p for a, b in zip(starts, ends))
+    return moment * exposure >= total * share * top
 
 
 def fit_against_limits(
