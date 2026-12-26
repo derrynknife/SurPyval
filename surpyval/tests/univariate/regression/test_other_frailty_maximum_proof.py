@@ -17,6 +17,7 @@ from surpyval import (
     WeibullFrailty,
     from_dict,
 )
+from surpyval.univariate.regression.frailty import _on_request
 from surpyval.univariate.regression.frailty import _other_variance_proof as op
 from surpyval.univariate.regression.frailty._on_request import (
     has_maximum,
@@ -270,7 +271,8 @@ def test_a_better_point_is_in_the_models_own_order():
     model.dist_params, model.beta = np.exp(res.x[:k]), res.x[k:]
     model._neg_ll, model.maximum = res.fun, "not proven"
     model.maximum_gap = None
-    found = model.maximum_check()
+    # (maximum_check() itself says nothing of parameters changed by hand)
+    found = _on_request.check(model)
     assert found.status == "beaten" and found.params[-1] == 0
     assert found.params.size == len(model.parameter_names)
     better = fitter._neg_ll_of(found.params, data, model.beta.size)
