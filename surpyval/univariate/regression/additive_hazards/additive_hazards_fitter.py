@@ -100,6 +100,7 @@ from surpyval.utils.no_maximum import (
     UNPROVEN,
     estimates_only_active,
     reached,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -871,29 +872,35 @@ class AdditiveHazardsFitter(
         floor: npt.ArrayLike,
         params: tuple[Any, Any, list[int], Any],
         fixed: dict,
-    ) -> tuple[Any, bool, float | None] | None:
+    ) -> tuple[tuple[Any, bool, float | None] | None, float | None]:
         """The answer of a search from a higher peak over the shapes than the
         one ``found``, where there is one (``_other_shapes``: with late entry,
         on a Weibull or a Gompertz baseline), as :meth:`_derivative_free`'s;
-        ``None`` where there is none, or the search ends no higher. One that
-        ends beside the peak, but short of what its own checks ask for (at a
-        shape next to 0 the scale is a number like 1e-20), is taken as not
-        verified: it is a peak over the shapes all the same. ``params`` is as
-        :meth:`_proven`'s. A bootstrap's refits go the same way."""
+        ``None`` where there is none. And how much higher the likelihood is
+        there, where the search did not end at a peak and the first answer
+        stays.
+
+        It is taken only at finite parameters that nothing near them, of what
+        the model allows, is above (``_other_shapes.is_peak``): inside the
+        support or on its boundary. One that the search's own checks do not
+        settle (at a shape next to 0 the scale is a number like 1e-20) is
+        taken as not verified. ``params`` is as :meth:`_proven`'s. A
+        bootstrap's refits go the same way."""
         to_search, params_of, free, bounds = params
         rows = _other_shapes.rows_from(self, data, fixed)
         if rows is None:
-            return None
+            return None, None
         here = np.asarray(params_of(found[0].x), dtype=float)
         level = -float(true_neg_ll(found[0].x))
         if not (np.all(np.isfinite(here)) and np.isfinite(level)):
-            return None
+            return None, None
         there = _other_shapes.higher_peak(rows, here, level)
         if there is None:
-            return None
+            return None, None
         start = np.asarray(to_search(there), dtype=float)[free]
-        if not -float(true_neg_ll(start)) > level:
-            return None
+        rise = -float(true_neg_ll(start)) - level
+        if not rise > 0:
+            return None, None
         res, converged = self._gradient_first(
             fun, true_neg_ll, start, n_obs, floor=floor
         )
@@ -908,12 +915,11 @@ class AdditiveHazardsFitter(
                 floor,
                 (params_of, free, bounds),
             )
-        if not converged and held is None:
-            end = np.asarray(params_of(res.x), dtype=float)
-            if not _other_shapes.beside(rows, end, there):
-                return None
-        higher = -float(true_neg_ll(res.x)) > level
-        return (res, converged, held) if higher else None
+        end = np.asarray(params_of(res.x), dtype=float)
+        height = -float(true_neg_ll(res.x))
+        if height > level and _other_shapes.is_peak(rows, end, height):
+            return (res, converged, held), None
+        return None, rise
 
     def _proven(
         self,
@@ -1369,7 +1375,7 @@ class AdditiveHazardsFitter(
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
                 )
-            other = self._at_another_shape(
+            other, rise = self._at_another_shape(
                 data,
                 fun,
                 true_neg_ll,
@@ -1514,6 +1520,16 @@ class AdditiveHazardsFitter(
             # The likelihood has no highest point (``_ridge``,
             # ``_earlier_ridge``)
             maximum = "local maximum"
+
+        if rise is not None and maximum == "not proven":
+            maximum = "local maximum"
+            warn_local_maximum(
+                "the log-likelihood is higher by about "
+                f"{as_weighted(rise, data.n, data.w):.3g} at another shape, "
+                "where the search ended at no peak",
+                "The estimates are those of the peak that it reached first",
+                "see `maximum_check()` for the other parameters",
+            )
 
         # beta'Z is added to the hazard: the link has no multiplier phi.
         reg_model = CovariateLink("Additive [beta'Z]", pmap)

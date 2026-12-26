@@ -45,6 +45,10 @@ _SHAPES = {
 _ABOUT = np.array([0.6, 1.0, 1.6])
 #: How much higher another peak has to be to be gone to.
 HIGHER = 1e-4
+#: How far a peak is held against its neighbours, as a share of the shape, and
+#: how much they may be above it by what the search leaves.
+_NEAR = (1e-3, 1e-2, 5e-2)
+_SHORT = 1e-6
 #: How far below its height the curve may be read while it is looked at.
 _ROUGH = 1e-5
 
@@ -140,8 +144,15 @@ def higher_peak(
     return found
 
 
-def beside(rows: Rows, one: npt.NDArray, other: npt.NDArray) -> bool:
-    """Whether two sets of parameters are at nearly the same shape."""
-    if rows.law is WEIBULL:
-        return bool(abs(np.log(one[1] / other[1])) < 0.1)
-    return bool(abs(one[0] - other[0]) * np.max(rows.x) < 0.3)
+def is_peak(rows: Rows, params: npt.NDArray, level: float) -> bool:
+    """Whether ``params``, of the log-likelihood ``level``, are finite and as
+    high as any that the model allows near them: those with a hazard of 0 at a
+    unit that did not fail included. At each shape near theirs the highest of
+    all is known, so the shape alone has to be moved."""
+    if not np.all(np.isfinite(params)):
+        return False
+    weibull = rows.law is WEIBULL
+    s = float(params[1] if weibull else params[0] * np.max(rows.x))
+    size = s if weibull else max(abs(s), 1.0)
+    near = [s + way * step * size for step in _NEAR for way in (-1, 0, 1)]
+    return all(value(rows, at)[0] <= level + _SHORT for at in near)

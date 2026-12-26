@@ -213,3 +213,49 @@ def test_better_parameters_are_those_of_the_package(growth, some):
     there = -float(model.model.neg_ll(model.data, *better.params))
     assert there + worse._neg_ll == pytest.approx(better.by, abs=1e-5)
     assert better.by == pytest.approx(1e3, abs=1e-4)
+
+
+def test_a_higher_peak_on_the_boundary_of_the_support():
+    # A falling hazard at first; the higher one rises, with a cumulative
+    # hazard of 0 at the entry of a unit
+    x, Z, c, tl = _data(199)
+    model = _fit(x, Z, c, tl, law=sp.Gompertz)
+    assert model.params[0] > 4 and model.held_at is not None
+    assert -model.neg_ll() == pytest.approx(-9.20779, abs=1e-4)
+    # Nothing that the model allows near it is higher
+    rng, tried = np.random.default_rng(5), 0
+    for _ in range(4000):
+        size = 10 ** rng.uniform(-6, -1)
+        a, b, *beta = model.params * (1 + size * rng.normal(size=4))
+        more, e = Z @ beta, np.maximum(tl, 0)
+        h = b * np.exp(a * x) + more
+        at_x = b * np.expm1(a * x) / a + x * more
+        at_e = b * np.expm1(a * e) / a + e * more
+        if min(h.min(), at_x.min(), at_e.min()) < 0:
+            continue
+        tried += 1
+        level = np.sum(np.log(h[c == 0])) - np.sum(at_x - at_e)
+        assert level <= -model.neg_ll() + 1e-8
+    assert tried > 1000
+
+
+def test_an_end_that_is_no_peak_is_not_taken(monkeypatch):
+    x, Z, c, tl = _data(47)
+    monkeypatch.setattr(_other_shapes, "is_peak", lambda *args: False)
+    with pytest.warns(UserWarning, match="higher by about 0.013"):
+        model = sp.WeibullAH.fit(x, Z, c=c, tl=tl)
+    assert model.maximum == "local maximum"
+    assert -model.neg_ll() == pytest.approx(LOWER[47][0], abs=1e-4)
+    assert model.maximum_exists is True
+    assert model.maximum_check().status == "beaten"
+
+
+def test_what_is_a_peak():
+    x, Z, c, tl = _data(47)
+    model = _fit(x, Z, c, tl)
+    rows = _shape_ceiling.rows_of(model)
+    level, there = -model.neg_ll(), np.array(model.params)
+    assert _other_shapes.is_peak(rows, there, level)
+    for shape in (1.9, 2.1):
+        level, there = _other_shapes.value(rows, shape)
+        assert not _other_shapes.is_peak(rows, there, level)
