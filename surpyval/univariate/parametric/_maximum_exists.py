@@ -1587,7 +1587,12 @@ def covered(
     if hr != 1 and name in _NO_HAZARD_RATIO:
         return None
     if name == "Hypoexponential_" and base is dist and dist.k > 2:
-        return partial(_more_stages, surv_data)
+        from ._fit_inputs import too_few_distinct
+
+        # (whether some three are above the best two is known only after a
+        # search, of seconds: too few failures are counted before it)
+        few = too_few_distinct(surv_data, dist.k) is not None
+        return None if few else partial(_more_stages, surv_data)
     if name == "Hypoexponential_":
         if base is not dist or dist.k != 2:
             return None

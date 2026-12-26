@@ -426,10 +426,11 @@ def test_a_fit_with_an_option_is_not_read(family, options):
     assert read_data(getattr(sp, family), data, **options) is None
 
 
-def test_no_hypoexponential_is_refused_for_a_count_of_its_failures():
-    # (three stages have a maximum where they are above the best two)
-    three = sp.Hypoexponential.fit(x=[3, 8], c=[0, 1], stages=3)
-    assert three.maximum == "not proven" and three.maximum_exists is True
+def test_three_stages_keep_the_count_and_two_do_not():
+    # (three have a maximum where some are above the best two, which only a
+    # search can say)
+    with pytest.raises(NoFiniteMaximumError, match="distinct non-right"):
+        sp.Hypoexponential.fit(x=[3, 8], c=[0, 1], stages=3)
     two = sp.Hypoexponential.fit(x=[[1, 3], [8, 8]], c=[2, 1], stages=2)
     assert two.maximum == "verified"
 

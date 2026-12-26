@@ -59,8 +59,7 @@ def test_the_count_is_not_asked_where_the_data_are_read():
     """One failure and running units: each was refused for having fewer
     different failures than parameters, and each has a maximum."""
     x, c = [4, 2, 6, 9], [0, 1, 1, 1]
-    three = quiet_fit(sp.Hypoexponential, x, c, stages=3)
-    assert three.maximum == "not proven" and three.maximum_exists is True
+    assert sp.Hypoexponential.fit(x, c, stages=2).maximum == "verified"
     assert sp.Gompertz.fit(x, c).maximum == "verified"
 
 
@@ -75,7 +74,8 @@ def test_the_count_is_not_asked_where_the_data_are_read():
         lambda: sp.PromotionTime(sp.Weibull).fit([4, 9], [0, 1], tl=1),
         lambda: sp.PromotionTime(sp.LogLogistic).fit([3, 5, 9], [0, 0, 1]),
         lambda: sp.Hypoexponential.fit([4, 9], [0, 1], tl=1, stages=2),
-        # (three stages, where two have no best answer)
+        # (three stages: only a search can say whether they beat two)
+        lambda: sp.Hypoexponential.fit([4, 9], [0, 1], stages=3),
         lambda: quiet_fit(
             sp.Hypoexponential, [4, 4, 9], [-1, -1, 1], stages=3
         ),
@@ -431,3 +431,26 @@ def test_a_flat_share_is_compared_in_whole_numbers(extra, flat):
     rows = Ranges(np.array(start), np.array(end), n, failed)
     assert is_flat(rows) == flat
     assert not is_flat(rows._replace(weight=n / 7))
+
+
+@pytest.mark.parametrize(
+    "law",
+    [
+        *("Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic"),
+        *("Gumbel", "GumbelLEV", "Gamma", "Beta", "Gompertz", "Exponential"),
+        *("Rayleigh", "BirnbaumSaunders", "InverseGaussian", "Poisson"),
+        *("Geometric", "DiscreteWeibull", "NegativeBinomial"),
+        "BetaGeometric",
+    ],
+)
+def test_a_class_of_the_users_own_is_read_as_no_family(law):
+    """Whatever it is called: its density can be any."""
+    from surpyval.univariate.parametric._maximum_exists import covered
+
+    ours = getattr(sp, law)
+    theirs = type(ours)
+    mine = type(theirs.__name__, (theirs,), {"__module__": "mine"})(law)
+    x = [0.2, 0.4, 0.7] if law == "Beta" else [2, 3, 5]
+    data = sp.SurpyvalData(x)
+    assert covered(ours, data) is not None
+    assert covered(mine, data) is None

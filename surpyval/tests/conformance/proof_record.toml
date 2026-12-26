@@ -551,16 +551,18 @@ where = [
 ]
 cases = []
 examples = [
-    "sp.Hypoexponential.fit([4, 2, 6, 9], c=[0, 1, 1, 1], stages=3)",
+    "sp.Hypoexponential.fit([4, 5, 6, 9, 9], c=[0, 0, 0, 1, 1], stages=3)",
 ]
 needs = "Some three rates are at least as likely as the best two, the laws that three stages run to as one takes no time. There can be a peak of three that is not. (Of more stages the same holds, with the best of one fewer, which is not itself known to be that.)"
 needs_is = "exact"
 just_enough = [
-    "sp.Hypoexponential.fit([4, 9], c=[0, 1], stages=3)",
+    "sp.Hypoexponential.fit([3, 4, 5, 8], c=[0, 0, 0, 1], stages=3)",
 ]
 just_short = [
     "sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=3)",
 ]
+counted = "all"
+counted_fits = ["sp.Hypoexponential.fit([4, 2, 6, 9], c=[0, 1, 1, 1], stages=3)"]
 
 [row.proofs]
 existence = ["proofs/counts: Theorem 9"]
