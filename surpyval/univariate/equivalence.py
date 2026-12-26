@@ -112,7 +112,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.univariate import _equivalence_bounds
+from surpyval.univariate import _equivalence_bounds, _equivalence_proof
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
     ic_sample_size,
@@ -128,12 +128,17 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    estimates_only_active,
     fit_anyway,
     fitted_anyway,
     maximum_entry,
     quiet_maximum_warnings,
     reached,
+    restored_gap,
     restored_maximum,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -1477,7 +1482,7 @@ def _refit(fitter: EquivalenceFitter, d: _Data, init: Any) -> EquivalenceModel:
     if d.names:
         with quiet_maximum_warnings():
             model = _fit(fitter, d, init, coarse=False)
-        if model.maximum == "not proven" and model.k > 0.05 * d.k_ref():
+        if model.maximum in PASSED_CHECKS and model.k > 0.05 * d.k_ref():
             return model
     return _fit(fitter, d, init)
 
@@ -1487,10 +1492,14 @@ def _fit(
     d: _Data,
     init: Any = None,
     coarse: bool = True,
+    again: int = 3,
+    near: bool = False,
 ) -> EquivalenceModel:
     """The fit. Without ``coarse`` it searches from ``init`` alone, and
     not from the best of a coarse profile over ``k`` too, nor compares the
-    answer with ``k = 0``."""
+    answer with ``k = 0``. Where the proof of the answer meets a better one
+    it is searched from there, up to ``again`` times; ``near`` searches
+    from ``init`` alone, but for ``k = 0``."""
     from surpyval.univariate.parametric.fitters import (
         is_local_minimum,
         preconditioned_bfgs,
@@ -1498,9 +1507,11 @@ def _fit(
 
     dist = fitter.dist
     names = d.names
-    kept = _estimable(d)
+    kept, given = _estimable(d), d
     d = d.with_covariates(kept)
     _refuse_separated(d)
+    _equivalence_proof.refuse_one_age(fitter.name, dist, d)
+    _equivalence_proof.refuse_every_k(dist, d)
     n_dist, spread = len(dist.bounds), np.std(d.Z, axis=0)
     k_ref = d.k_ref()
     can_be_zero = (
@@ -1513,7 +1524,9 @@ def _fit(
     null = None
     if coarse:
         candidates, null = _coarse_profile(dist, d, k_ref, can_be_zero)
-    starts = [max(candidates, key=lambda t: t[0])] if coarse else []
+    starts = []
+    if coarse and not near:
+        starts = [max(candidates, key=lambda t: t[0])]
     if init is not None:
         init = np.asarray(init, dtype=float).ravel()
         wanted = [*fitter.parameter_names, *names]
@@ -1522,6 +1535,9 @@ def _fit(
                 f"init holds {len(wanted)} values, {wanted}; got "
                 f"{init.size}."
             )
+        if near:
+            # (a peak at k = 0 is found from next to it)
+            init[n_dist] = max(init[n_dist], 1e-6 * k_ref)
         if init[n_dist] > 0:
             at = np.append(init[:n_dist], init[n_dist + 1 :][kept])
             # (an aliased coefficient's nan is not among them)
@@ -1594,7 +1610,61 @@ def _fit(
             ):
                 maximum = "unverified"
 
-    a, b = d.clocks
+    gap = None
+    if not (fitted_anyway() or estimates_only_active()):
+        proof = _equivalence_proof.judge(
+            fitter.name, dist, d, theta[:n_dist], k_hat, theta[n_dist:]
+        )
+        if proof.refusal is not None:
+            # (a limit does better than any answer: an ordinary peak short
+            # of it is kept, and said to be no more than that)
+            if maximum in PASSED_CHECKS and proof.at_peak:
+                maximum = "local maximum"
+            elif proof.better is None or not again:
+                raise NoFiniteMaximumError(proof.refusal)
+        if proof.better is not None and maximum != "local maximum" and again:
+            start = np.zeros(n_dist + 1 + len(names))
+            start[: n_dist + 1] = proof.better[: n_dist + 1]
+            start[n_dist + 1 + kept] = proof.better[n_dist + 1 :]
+            from surpyval.univariate.regression._aliasing import (
+                collect_aliased,
+            )
+
+            with collect_aliased():
+                near = proof.refusal is not None
+                return _fit(fitter, given, start, coarse, again - 1, near)
+        if proof.gap is not None and maximum in PASSED_CHECKS:
+            maximum, gap = reached(True, proven=True), proof.gap
+
+    _say_maximum(maximum, k_hat, d.clocks)
+
+    model = EquivalenceModel()
+    model.dist = dist
+    fitted = np.concatenate([theta[:n_dist], [k_hat], theta[n_dist:]])
+    model.params = np.full(n_dist + 1 + len(names), np.nan)
+    estimated = np.append(np.arange(n_dist + 1), n_dist + 1 + kept)
+    model.params[estimated] = fitted
+    model.feature_names = names or None
+    model.clocks = d.clocks
+    model.data = d.to_arrays()
+    model._data = d
+    model.maximum, model.maximum_gap = maximum, gap
+    model._neg_ll = float(
+        -_log_lik(dist, d, list(theta[:n_dist]), k_hat, theta[n_dist:])
+    )
+    model._null_neg_ll = None if null is None else float(-null[0])
+    model._ic_n = None
+    model._covariance = _covariance(dist, d, fitted)
+    if kept.size < len(names) and model._covariance is not None:
+        whole = np.full((model.params.size,) * 2, np.nan)
+        whole[np.ix_(estimated, estimated)] = model._covariance
+        model._covariance = whole
+    return model
+
+
+def _say_maximum(maximum: str, k_hat: float, clocks: Any) -> None:
+    """The warning of what the fit's answer is not."""
+    a, b = clocks
     if maximum == "no finite maximum":
         warn_no_maximum(
             f"k, what one unit of {b} is worth in {a}, runs off towards "
@@ -1607,29 +1677,13 @@ def _fit(
         )
     elif maximum == "unverified":
         warn_unverified("The equivalent-scale fit")
-
-    model = EquivalenceModel()
-    model.dist = dist
-    fitted = np.concatenate([theta[:n_dist], [k_hat], theta[n_dist:]])
-    model.params = np.full(n_dist + 1 + len(names), np.nan)
-    estimated = np.append(np.arange(n_dist + 1), n_dist + 1 + kept)
-    model.params[estimated] = fitted
-    model.feature_names = names or None
-    model.clocks = d.clocks
-    model.data = d.to_arrays()
-    model._data = d
-    model.maximum = maximum
-    model._neg_ll = float(
-        -_log_lik(dist, d, list(theta[:n_dist]), k_hat, theta[n_dist:])
-    )
-    model._null_neg_ll = None if null is None else float(-null[0])
-    model._ic_n = None
-    model._covariance = _covariance(dist, d, fitted)
-    if kept.size < len(names) and model._covariance is not None:
-        whole = np.full((model.params.size,) * 2, np.nan)
-        whole[np.ix_(estimated, estimated)] = model._covariance
-        model._covariance = whole
-    return model
+    elif maximum == "local maximum":
+        warn_local_maximum(
+            f"the likelihood is higher still as k goes to infinity, where "
+            f"{b} alone explains the failures and {a} adds nothing",
+            "The answer is the best peak short of that",
+            f"compare it with the distribution fitted to {b} alone",
+        )
 
 
 def _refuse_separated(d: _Data) -> None:
@@ -2068,6 +2122,9 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     clocks: tuple
     data: Any
     maximum: str
+    #: The most the log-likelihood can be below its highest value, where
+    #: that is proven (``maximum`` is then ``"verified"``)
+    maximum_gap: float | None = None
     _covariance: Any
     _null_neg_ll: Any
     _neg_ll: Any
@@ -3103,7 +3160,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                 None if self._null_neg_ll is None else float(self._null_neg_ll)
             ),
             "ic_n": self._ic_sample_size_or_none(),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance).tolist()
@@ -3152,6 +3209,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         out._null_neg_ll = None if null is None else float(null)
         out._ic_n = cls._restored_ic_n(model_dict)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out.data = None
         if model_dict.get("feature_names"):
             from surpyval.univariate.regression.regression_data import (
