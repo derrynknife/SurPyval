@@ -378,8 +378,8 @@ def _plane(p: _Problem, boxes: Array, c: float) -> _Bounds:
         by = law.bend_below(b1 + 0.0 * place)
         by = np.where(starts, law.bend_above(b2 + a2 * place), by)
         other = other + place * (place * ra + rb) * by
-    most = s.in_a + np.where(p.closed, more, other)
-    down = _down(p, None, most, s.slope_off) < 0
+    highest = s.in_a + np.where(p.closed, more, other)
+    down = _down(p, None, highest, s.slope_off) < 0
     return bounds._replace(down=down & (boxes[:, 0] == 0))
 
 
@@ -1382,8 +1382,9 @@ class Verdict(NamedTuple):
 
 def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     """Whether ``params`` maximise the likelihood of ``dist``, one of the
-    families of a place and a spread or a Gompertz, on truncated ``data`` (a
-    ``SurpyvalData``), over every parameter value there is.
+    families of a place and a spread, a Gompertz, Gamma, Beta or
+    InverseGaussian, on truncated ``data`` (a ``SurpyvalData``), over every
+    parameter value there is.
 
     Examples
     --------
@@ -1405,6 +1406,10 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
         from .windowed_gompertz import check_gompertz
 
         return check_gompertz(data, params)
+    if type(dist).__name__ in ("Gamma_", "Beta_", "InverseGaussian_"):
+        from .windowed_natural import check_natural
+
+        return check_natural(dist, data, params)
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
@@ -1451,7 +1456,7 @@ def check_fit_with_zeros(
     split = split_zeros(data)
     if split is None or not 0.0 <= f0 < 1.0:
         return Verdict(None, None, "the zeros do not split off")
-    short = zero_share(split, f0)[1]
+    short = float(zero_share(split, f0)[1])
     found = check_fit(dist, split.rest, params)
     if found.gap is None:
         return found
@@ -1471,7 +1476,7 @@ def has_maximum(
     r"""Whether the likelihood of ``dist`` has a maximum on truncated
     ``data``, and why; ``None`` where it is not known. For the families of a
     place and a spread no fit is asked for. ``params`` is one, where there is
-    one, which a Gompertz's limits are held to.
+    one, which the limits of the others are held to.
 
     *Gamma and Beta.* Let ``k`` be the Gamma's shape and ``v`` its rate, so
     that its density is ``x^(k - 1) e^(-v x)``. As they run off, the law
@@ -1494,10 +1499,11 @@ def has_maximum(
     has the same limits, its second shape in the place of ``v`` and 1 in the
     place of infinity.
 
-    *BirnbaumSaunders and InverseGaussian.* Not known, but for data that one
-    age explains or that only touch at one: as ``alpha`` grows, or the mean
+    *BirnbaumSaunders and InverseGaussian.* As ``alpha`` grows, or the mean
     does, they tend to laws that give every kind of row some probability, so
-    no rows rule those out.
+    no rows rule those out. An InverseGaussian is known to have a maximum
+    where a fit is proven to be it (:func:`check_fit`), and a BirnbaumSaunders
+    is not known to have one.
 
     Examples
     --------
@@ -1526,6 +1532,9 @@ def has_maximum(
 
         return gompertz_has_maximum(data, params)
     if limit is None:
+        # (a proof goes over the limits too)
+        if params is not None and check_fit(dist, data, params).gap:
+            return True, _BEATEN
         return None, ""
     if not limits_bound(dist, data):
         return None, "a failure at the end of its own window"

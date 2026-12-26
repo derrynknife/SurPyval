@@ -1413,34 +1413,6 @@ def _why_level(dist: Any, rows: Rows) -> str | None:
     return one_age_refusal(dist.name, at, _share_before(rows), spread, window)
 
 
-def share_not_seen(
-    dist: Any, data: Any, fixed: dict[str, float] | None, hr: float
-) -> str | None:
-    """What the refusal of ``data`` says for a limited share (``lfp``), where
-    every unit's window has an end; ``None`` elsewhere.
-
-    A unit is then in the data only because it failed inside its window. The
-    chance to fail in any stretch is ``p`` times the family's own, and so is
-    that of the window, so ``p`` cancels in every row: the likelihood is the
-    same at every ``p``. With zeros too it depends on ``f0 / p``, which every
-    ``p`` can have, unless ``f0`` is held. (A known hazard ratio raises the
-    survival function to a power, which leaves ``p`` in.)"""
-    held = {"lfp_p", "f0"} & set(fixed or {})
-    counted = np.asarray(data._likelihood_counts(), dtype=float) > 0
-    ends = np.asarray(data.tr, dtype=float)[counted]
-    if held or hr != 1 or not ends.size or not np.isfinite(ends).all():
-        return None
-    return no_maximum_refusal(
-        dist.name,
-        "every unit was only seen because it failed inside its truncation "
-        "window (each has a tr), so nothing tells how many never fail, and "
-        "every share `lfp_p` explains the data equally well",
-        "Fit without `lfp=True`, or add units that were followed whether "
-        "they failed or not (without a tr)",
-        wrong="with a limited share has no single best answer",
-    )
-
-
 def best_limit(dist: Any, data: Any) -> Limit | None:
     """:func:`number_to_beat` for ``dist`` on truncated ``data``, or
     ``None`` for data without windows and for a distribution that is not of

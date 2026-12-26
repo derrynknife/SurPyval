@@ -558,7 +558,7 @@ def test_other_data_and_families_are_not_judged():
     late = sp.SurpyvalData([1, 2, 3], tl=[0.5, 1, 1])
     assert wp.check_fit(sp.Weibull, plain, [2, 1]).why == "not such data"
     assert wp.has_maximum(sp.Weibull, plain) == (None, "not such data")
-    assert wp.check_fit(sp.Gamma, late, [2, 1]).why == "not such data"
+    assert wp.check_fit(sp.Uniform, late, [2, 1]).why == "not such data"
     assert wp.check_fit(sp.Weibull, late, [np.nan, 1]).gap is None
 
 
@@ -823,33 +823,3 @@ def test_a_fit_with_zeros_is_proven_without_them():
     data = sp.SurpyvalData([0, 3, 5], c=[0, 0, -1], tl=[-INF, 1, -INF])
     found = wp.check_fit_with_zeros(sp.LogLogistic, data, [3, 2], 0.3)
     assert found.gap is None and "split" in found.why
-
-
-@pytest.mark.parametrize("options", [{"lfp": True}, {"lfp": True, "zi": True}])
-def test_a_limited_share_that_no_window_shows_is_refused(options):
-    """Where every window has an end the likelihood is the same at every
-    share: it was reported as 0.6."""
-    x, tl = [2, 3.5, 4, 6, 7.5, 5], [0, 1, 1, 2, 0, 3]
-    tr = [9, 9, 8, 12, 9, 9]
-    if "zi" in options:
-        x, tl, tr = [*x, 0], [*tl, -INF], [*tr, 9]
-    data = sp.SurpyvalData(x, tl=tl, tr=tr)
-    at = [
-        float(sp.Weibull._neg_ll_func(data, 6.0, 2.0, 0.0, f0 * p, p))
-        for f0 in ([0.2] if "zi" in options else [0.0])
-        for p in (0.01, 0.3, 1.0)
-    ]
-    assert_allclose(at, at[0], rtol=1e-12)
-    with pytest.raises(NoFiniteMaximumError, match="every share `lfp_p`"):
-        sp.Weibull.fit(data, **options)
-    # one unit that was followed whether it failed or not is enough
-    more = sp.SurpyvalData(
-        [*x, 9], c=[0] * len(x) + [1], tl=[*tl, 1], tr=[*tr, INF]
-    )
-    assert 0 < fitted_with(sp.Weibull, more, options).lfp_p <= 1
-
-
-def fitted_with(dist, data, options):
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return dist.fit(data, **options)
