@@ -13,12 +13,12 @@ open Set Filter Topology
 
 namespace Surpyval
 
-/-- `x` is a point of `S` with a neighbourhood in which every other point of `S` is lower. -/
-def IsPeak {X : Type*} [TopologicalSpace X] (f : X → ℝ) (S : Set X) (x : X) : Prop :=
+/-- A *peak* of `f`: `x` is a point of `S` with a neighbourhood in which every other point of `S` is lower. -/
+def IsPeakOf {X : Type*} [TopologicalSpace X] (f : X → ℝ) (S : Set X) (x : X) : Prop :=
   x ∈ S ∧ ∀ᶠ y in 𝓝 x, y ∈ S → y ≠ x → f y < f x
 
-/-- `x` is a point of `S` with a neighbourhood in which no point of `S` is higher. -/
-def IsTop {X : Type*} [TopologicalSpace X] (f : X → ℝ) (S : Set X) (x : X) : Prop :=
+/-- A *top* of `f`: `x` is a point of `S` with a neighbourhood in which no point of `S` is higher. -/
+def IsTopOf {X : Type*} [TopologicalSpace X] (f : X → ℝ) (S : Set X) (x : X) : Prop :=
   x ∈ S ∧ ∀ᶠ y in 𝓝 x, y ∈ S → f y ≤ f x
 
 /-- `f` rises strictly on `J` up to `a`, a point of `J`, and falls strictly from there on. -/
@@ -128,8 +128,8 @@ theorem ridge_continuous (hI : IsOpen I) (hJ : IsOpen J)
       (continuousAt_id.prodMk (cr b hb))
 
 /-- A top is on the ridge. -/
-lemma IsTop.on_ridge (hJ : IsOpen J) (H : HasRidge ℓ I J) {b a : ℝ}
-    (h : IsTop (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a)) :
+lemma IsTopOf.on_ridge (hJ : IsOpen J) (H : HasRidge ℓ I J) {b a : ℝ}
+    (h : IsTopOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a)) :
     b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b := by
   obtain ⟨⟨hb, ha⟩, hev⟩ := h
   simp only at hb ha
@@ -162,8 +162,8 @@ lemma IsTop.on_ridge (hJ : IsOpen J) (H : HasRidge ℓ I J) {b a : ℝ}
         (self_mem_nhdsWithin (s := Iio a))).exists
     exact absurd (hr.2.2 ⟨hdJ, le_of_lt hdr⟩ ⟨ha, hgt.le⟩ hda) (not_lt.mpr hd)
 
-lemma IsPeak.isTop {X : Type*} [TopologicalSpace X] {f : X → ℝ} {S : Set X} {x : X}
-    (h : IsPeak f S x) : IsTop f S x := by
+lemma IsPeakOf.isTop {X : Type*} [TopologicalSpace X] {f : X → ℝ} {S : Set X} {x : X}
+    (h : IsPeakOf f S x) : IsTopOf f S x := by
   refine ⟨h.1, ?_⟩
   filter_upwards [h.2] with y hy hyS
   rcases eq_or_ne y x with rfl | hne
@@ -181,8 +181,8 @@ lemma tendsto_ridge (hI : IsOpen I) (hJ : IsOpen J)
 /-- **Theorem 1 (b), for tops.** -/
 theorem isTop_iff (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J) {b a : ℝ} :
-    IsTop (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a) ↔
-      b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b ∧ IsTop (curve ℓ J) (ridgeSet ℓ I J) b := by
+    IsTopOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a) ↔
+      b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b ∧ IsTopOf (curve ℓ J) (ridgeSet ℓ I J) b := by
   constructor
   · intro h
     obtain ⟨hb, rfl⟩ := h.on_ridge hJ H
@@ -201,8 +201,8 @@ theorem isTop_iff (hI : IsOpen I) (hJ : IsOpen J)
 peak of `ℓ*`. -/
 theorem isPeak_iff (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J) {b a : ℝ} :
-    IsPeak (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a) ↔
-      b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b ∧ IsPeak (curve ℓ J) (ridgeSet ℓ I J) b := by
+    IsPeakOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a) ↔
+      b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b ∧ IsPeakOf (curve ℓ J) (ridgeSet ℓ I J) b := by
   constructor
   · intro h
     obtain ⟨hb, rfl⟩ := h.isTop.on_ridge hJ H
@@ -224,8 +224,8 @@ theorem isPeak_iff (hI : IsOpen I) (hJ : IsOpen J)
 each peak of the curve there is one. -/
 theorem peaks_bijOn (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J) :
-    BijOn Prod.fst {q | IsPeak (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) q}
-      {b | IsPeak (curve ℓ J) (ridgeSet ℓ I J) b} := by
+    BijOn Prod.fst {q | IsPeakOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) q}
+      {b | IsPeakOf (curve ℓ J) (ridgeSet ℓ I J) b} := by
   refine ⟨?_, ?_, ?_⟩
   · rintro ⟨b, a⟩ h
     exact ((isPeak_iff hI hJ hc H).mp h).2.2
@@ -237,8 +237,8 @@ theorem peaks_bijOn (hI : IsOpen I) (hJ : IsOpen J)
 /-- So there are as many of the one as of the other (`⊤` if there is no end of them). -/
 theorem peaks_encard (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J) :
-    {q | IsPeak (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) q}.encard =
-      {b | IsPeak (curve ℓ J) (ridgeSet ℓ I J) b}.encard := by
+    {q | IsPeakOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) q}.encard =
+      {b | IsPeakOf (curve ℓ J) (ridgeSet ℓ I J) b}.encard := by
   have h := peaks_bijOn hI hJ hc H
   rw [← h.image_eq, h.injOn.encard_image]
 
