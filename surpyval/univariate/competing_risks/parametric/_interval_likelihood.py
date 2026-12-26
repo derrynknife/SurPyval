@@ -49,21 +49,19 @@ from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
 from surpyval.univariate.competing_risks._alone import (
-    TOGETHER,
     lacks,
-    proven_none,
+    refusal,
     seen_by,
     spread_out,
-    together,
 )
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
+from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fit_anyway,
-    fitted_anyway,
     quiet_maximum_warnings,
     reached,
     warn_unverified,
@@ -659,7 +657,7 @@ def start(
     c = np.asarray(c)
     out = []
     doubts = {}
-    found = together(dists, causes, x, c, n, e, t[:, 0])
+    why = refusal(dists, causes, x, c, n, e, t[:, 0])
     for k, dist in zip(causes, dists):
         mine = label_mask(e, k)
         c_k = np.where(mine & (c != 1), c, 1).astype(int)
@@ -675,7 +673,7 @@ def start(
             except NoFiniteMaximumError:
                 low = float(dist.support[0])
                 seen = seen_by(k, causes, low, x, c, n, e, t[:, 0])
-                if found or proven_none(dist, seen, low):
+                if why:
                     raise
                 doubts[f"cause {k!r}"] = lacks(seen)
                 own = c_k[keep] != 1
@@ -684,6 +682,6 @@ def start(
                     model = dist.fit(x=x_k, c=flags, n=np.tile(n_k, 5))
         out.append(np.ravel(np.asarray(model.params, dtype=float)))
     # (each cause alone has a best law)
-    if found and not fitted_anyway():
-        raise NoFiniteMaximumError(TOGETHER[found])
+    if why and refusal_wanted():
+        raise NoFiniteMaximumError(why)
     return np.concatenate(out), doubts

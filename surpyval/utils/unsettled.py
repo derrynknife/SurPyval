@@ -11,7 +11,7 @@ import warnings
 from collections.abc import Callable
 from typing import Any
 
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, fitted_anyway
 from surpyval.utils.warnings import collecting_warnings
 
 
@@ -23,7 +23,8 @@ def searched(
     advice: str,
 ) -> Any:
     """What ``search()`` finds, if there are no ``doubts`` or its ``state`` is
-    that of a maximum, and otherwise a ``ValueError``. ``doubts`` says, by the
+    that of a maximum, and otherwise a ``ValueError`` (but for a fit that is
+    to be made anyway: ``no_maximum.fit_anyway``). ``doubts`` says, by the
     name of each part of the data that alone has no best answer, what the data
     lack; ``what`` names the fit and ``advice`` says what to do.
 
@@ -35,7 +36,7 @@ def searched(
     >>> searched(lambda: "unverified", str, {}, "", "")
     'unverified'
     """
-    if not doubts:
+    if not doubts or fitted_anyway():
         return search()
     with collecting_warnings() as said:
         found = search()

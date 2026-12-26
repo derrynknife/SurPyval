@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate import _constant_rates
+from surpyval.multistate import _answers, _constant_rates
 from surpyval.multistate._entry import (
     refuses_misclassification,
     refuses_surpyval_data,
@@ -1277,6 +1277,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
         spells = pl.midpoint_spells(pdata)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
+        _answers.refuse_lives(cls, pdata.tm, clock, fitters, pdata, None)
         alone = _constant_rates.one_way_fits(pdata, fitters, clock)
         found: list = []
 

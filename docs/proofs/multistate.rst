@@ -791,6 +791,9 @@ not be alone. And it stays away from :math:`b_k = 0`, where the density at a kno
 :math:`\ell_k` is bounded above, so that the points with :math:`\ell \ge v` are in a product of such sets, closed and bounded, and :math:`\ell` is continuous.
 :math:`\blacksquare`
 
+With a given slope it holds for units that entered late as well: each chance is divided by that of reaching the entry, which is again a product over the causes, and :math:`\ell_k` still goes to :math:`-\infty` at both ends if some unit was known
+to run on for a while after its entry. With a slope of its own a late entry is not covered.
+
 It holds for any number of causes. It is *not* needed: a cause can fail it, and the causes together have a best answer, where its law, to gather, would have to do so in
 another cause's window. SurPyval says that there is none only by
 
@@ -862,6 +865,26 @@ whole axis. So :math:`\ell(\theta_s) > \ell(\theta)` for a small :math:`s`, and 
    and :math:`S_k(\tau)` is at least 1 minus the sum asked. So :math:`z_k` at :math:`\tau` stays below some number, and at :math:`\sigma` it is lower by :math:`b_k (y_\tau - y_\sigma)`. As the slopes of the laws that
    give a chance to the ages before :math:`\sigma` grow without end, that chance goes to 0, and so does :math:`P_0`. The chances between :math:`\sigma` and :math:`\tau` then tend to what was asked. :math:`\blacksquare`
 
+**Theorem 26.** (Inside the last window.) *Let there be two causes,* :math:`k` *and* :math:`j`, *each with a law that has a density above 0 on its whole axis, no unit have entered after the start, and the family of*
+:math:`k` *have laws that gather at any age inside the support, as those of a location and a slope do. Let all the failures of* :math:`k`, *and at least one, be in one window* :math:`(L, R]`, *and every other unit be one of
+these: failed from* :math:`j`, *or from a cause not known, in the same window; failed from* :math:`j` *at* :math:`L` *or before, at a known age or in a window; or last known to be running at* :math:`L` *or before. Then there is no best
+answer.*
+
+*Proof.* Take any laws, and let :math:`p` and :math:`q` be the chances of a failure in :math:`(L, R]` from :math:`k` and from :math:`j`. As :math:`p = \int_L^R f_k S_j` and :math:`S_j` falls, :math:`p < S_j(L)`. And
+:math:`q = \int_L^R f_j S_k < S_j(L) - S_j(R)`, and :math:`p + q < S_j(L)`. Let all of :math:`k` be at one age :math:`t` in the window. Its chance is then :math:`S_j(t)`, that of :math:`j` is
+:math:`S_j(L) - S_j(t)`, and that of a failure there from either is :math:`S_j(L)`.
+
+If :math:`p < S_j(R)` take :math:`t` near :math:`R`: the first is above :math:`p`, and the second as near as one likes to :math:`S_j(L) - S_j(R) > q`. If :math:`p \ge S_j(R)` there is a :math:`t`
+in :math:`(L, R]` with :math:`S_j(t) = p`, and the second is :math:`S_j(L) - p > q`; a slightly earlier :math:`t` leaves it above :math:`q` and makes the first higher than :math:`p`. The third is above
+:math:`S_j(L) S_k(L) - S_j(R) S_k(R)`, what it was. Every row from :math:`L` or before had a factor :math:`S_k \le 1`, at the age or within the window, which is now 1. So no row loses, and those of :math:`k` gain. The
+laws of :math:`k` that gather at :math:`t` give chances that tend to all these, so one of them is better: the rows in the window are higher by some margin, and so are those before, if they had any factor below 1. If they had none, or
+the gathering law leaves them one, their loss goes to 0 while the gain does not. So the laws taken are not best, whatever they are. :math:`\blacksquare`
+
+With two other causes that both failed in the window this does not hold as it stands: the share of each there need not be kept by one age :math:`t`.
+
+*A law that gathers inside a window.* Where a cause alone has no best law and nothing is proven of the causes together, a fit in which that law, but for a thousandth, lies inside one window that holds all its failures is not
+taken for an answer. This is a rule, and not a theorem.
+
 *Near a limit.* Let every unit have been found failed, of a known cause, in windows that end and of which any two are the same or do not meet, and none have entered after the start. Then the chances of the windows, each with its cause, have a sum below 1 under every member. So :math:`\ell` is
 below :math:`\sum n_i \log (n_i / n)`, with :math:`n_i` the units of one window and cause. A search that comes to that number has not found a best answer: it is on its way to a limit.
 
@@ -931,7 +954,7 @@ there is a best answer, and the fit is below it by no more than the ceiling in :
 
 *What rests on a computation.* The integrals are taken by quadrature, and are taken to be right to :math:`10^{-10}` of themselves, for each window: an estimate, which holds near the fit and not at every
 parameter value (far off, where the other cause has ended all but every life before the window's own law starts, they can be worse), and which is added to the ceiling.
-So are the ends beyond which an integral is cut, where less than :math:`e^{-40}` of it is left, and the rounding of the matrix. These are not proven step by step.
+So are the ends beyond which an integral is cut, where less than :math:`e^{-40}` of it is left, the rounding of the matrix, and the integrals of the bounds of Theorem 23, whose functions have corners, and to which no error is added. These are not proven step by step.
 
 *Covariates* that act on :math:`z_k` linearly (proportional hazards of a Weibull, accelerated life, proportional odds of a LogLogistic) change nothing in Theorems 21 to 23: :math:`a_k` is a linear function of
 the parameters for each row.

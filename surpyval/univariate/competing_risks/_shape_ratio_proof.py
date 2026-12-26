@@ -967,10 +967,12 @@ def _z_of(law: Law, H: npt.NDArray) -> npt.NDArray:
     """The ``z`` at which the cumulative hazard is ``H``."""
     from scipy.special import ndtri_exp
 
-    if law is SEV:
-        return np.log(H)
-    if law is LOGISTIC:
-        return np.log(np.expm1(H))
+    # (a hazard of 0 is at minus infinity, which gives up the proof)
+    with np.errstate(divide="ignore"):
+        if law is SEV:
+            return np.log(H)
+        if law is LOGISTIC:
+            return np.log(np.expm1(H))
     return -np.asarray(ndtri_exp(-H))
 
 

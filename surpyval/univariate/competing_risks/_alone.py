@@ -50,6 +50,12 @@ is no single best answer. Where some law gives a chance to the ages before the
 window that all units failed in, none are: that chance costs, and gets as near
 to 0 as one likes with the shares as they are.
 
+**The law gathers inside the last window** (:func:`in_the_last_window`). Of two
+causes, let all the failures of one be in the last window, which no unit is
+known to have outlived. The chance of its failures there is a mean of the
+other's survival over the ages of the window: put it all at the age at which
+the other's survival is that mean. No row loses, and the others' gain.
+
 The theorems are in ``docs/proofs/multistate.rst``.
 """
 
@@ -92,6 +98,8 @@ _MOVED = (
     "Gompertz",
 )
 
+#: How little of a law outside a window is next to nothing.
+_OUTSIDE = 1e-3
 #: How far a failure is moved, for rows to start a search from.
 _ABOUT = (0.8, 0.9, 1.0, 1.12, 1.25)
 
@@ -269,9 +277,111 @@ def together(
             if name not in _SCALES or np.any(opens != opens[0]):
                 return None
             early = True
+    seen = np.asarray(e, dtype=object)[c != 1]
+    if not all(np.any(label_mask(seen, k)) for k in causes):
+        # (a move that no unit made: a share of 0, which no law gives)
+        return None
     if early or np.all(failed):
         return "none"
     return None if all(name in _RATES for name in names) else "many"
+
+
+def in_the_last_window(
+    dists: list,
+    causes: list,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    e: npt.NDArray,
+    entry: "npt.NDArray | None",
+) -> Any:
+    """The one of two causes, all of whose failures are in the last window,
+    that is proven to have no best law beside the other (the module
+    docstring); else ``None``."""
+    from surpyval.univariate.parametric._fit_inputs import (
+        POINT_MASS_FAMILIES,
+    )
+
+    names = [own_name(dist) for dist in dists]
+    if len(causes) != 2 or not all(name in _MOVED for name in names):
+        return None
+    for k, dist, name in zip(causes, dists, names):
+        start = float(dist.support[0])
+        rows = seen_by(k, causes, start, x, c, n, e, entry)
+        own = rows.own
+        if (
+            name not in POINT_MASS_FAMILIES
+            or not np.any(own)
+            or not np.all(rows.window[own])
+            or np.any(rows.entry > start)
+        ):
+            continue
+        low, high = rows.low[own][0], rows.high[own][0]
+        same = rows.window & (rows.low == low) & (rows.high == high)
+        before = ~rows.unknown & (
+            np.where(rows.failed, rows.high, rows.low) <= low
+        )
+        if np.all(same[own]) and np.all(same | before):
+            return k
+    return None
+
+
+def refusal(
+    dists: list,
+    causes: list,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    e: npt.NDArray,
+    entry: "npt.NDArray | None",
+) -> "str | None":
+    """Why there is proven to be no best answer, or no single one; ``None``
+    where it is not proven."""
+    data = (x, c, n, e, entry)
+    found = together(dists, causes, *data)
+    if found:
+        return TOGETHER[found]
+    edge = in_the_last_window(dists, causes, *data)
+    if edge is None:
+        for k, dist in zip(causes, dists):
+            start = float(dist.support[0])
+            if proven_none(dist, seen_by(k, causes, start, *data), start):
+                edge = k
+                break
+        else:
+            return None
+    return (
+        "The likelihood of the causes together has no maximum on this data: "
+        f"whatever the laws of the others, that of {edge!r} explains the data "
+        "ever better as it runs to an edge of its family. " + ADVICE
+    )
+
+
+def gathered(
+    models: dict,
+    causes: list,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    e: npt.NDArray,
+    entry: "npt.NDArray | None",
+) -> bool:
+    """Whether a cause's fitted law lies, but for next to nothing, inside a
+    window that holds all its failures: nothing holds its spread there."""
+    for k in causes:
+        model = models[k]
+        rows = seen_by(
+            k, causes, float(model.dist.support[0]), x, c, n, e, entry
+        )
+        own = rows.own
+        if not np.any(own) or not np.all(rows.window[own]):
+            continue
+        low, high = np.max(rows.low[own]), np.min(rows.high[own])
+        if low < high:
+            within = np.diff(np.ravel(model.ff(np.array([low, high]))))[0]
+            if within > 1.0 - _OUTSIDE:
+                return True
+    return False
 
 
 def _ends(x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:

@@ -8,6 +8,7 @@ proofs of this area, asked of a fitted model (the table ``PROOFS`` of
 from __future__ import annotations
 
 from functools import partial
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -15,7 +16,9 @@ import numpy as np
 from surpyval.multistate import _constant_rates as rates
 from surpyval.univariate.competing_risks._alone import (
     every_cause_alone,
+    in_the_last_window,
     proven_none,
+    refusal,
     seen_by,
 )
 from surpyval.univariate.competing_risks._alone import (
@@ -30,7 +33,9 @@ from surpyval.univariate.competing_risks._constant_rates import (
 from surpyval.univariate.competing_risks._constant_rates import (
     rows_of as constant_rate_rows,
 )
+from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 _PAGE = "proofs/multistate"
 _FIRST = "Proofs That a Fit Has a Solution: Theorems 5 and 6"
@@ -74,6 +79,10 @@ def _of_causes(labels: list, dists: list, data: tuple) -> Existence:
         if proven_none(dist, seen, start):
             why = f"the law of {k!r} does ever better as it runs to its edge"
             return Existence(False, why, _by(20))
+    k = in_the_last_window(dists, labels, x, c, n, e, entry)
+    if k is not None:
+        why = f"the law of {k!r} does ever better as it gathers"
+        return Existence(False, why, _by(26))
     return Existence(None, _NOT_ALONE)
 
 
@@ -200,6 +209,34 @@ def _of_one_state(model: Any) -> Existence:
         )
     dists = [m.dist for m in model._models()]
     return _of_causes(found[0], dists, found[1])
+
+
+def refuse_lives(
+    cls: type, tm: Any, clock: str, fitters: list, panel: Any, data: Any
+) -> None:
+    """Refuse a fit by SurPyval's class ``cls`` of units that leave one state
+    for good, to visits (``panel``) or to moves between two times (``data``),
+    where there is proven to be no best answer, or no single one."""
+    ours = f"{cls.__module__}.".startswith("surpyval.")
+    if not ours or not refusal_wanted() or rates.constant_fitters(fitters):
+        return
+    found = rates.lives_of(
+        SimpleNamespace(
+            transitions=tm,
+            clock=clock,
+            _panel=panel,
+            _data=data,
+            _regression=False,
+        )
+    )
+    if found is None:
+        return
+    labels, (x, c, n, e, entry) = found
+    names = dict(zip(labels, tm.transition_names()))
+    e = np.array([names.get(k) for k in e], dtype=object)
+    why = refusal(fitters, list(names.values()), x, c, n, e, entry)
+    if why:
+        raise NoFiniteMaximumError(why)
 
 
 def _design_at(models: list, Z: Any, gaps: Any) -> Any:

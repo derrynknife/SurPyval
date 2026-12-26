@@ -464,6 +464,10 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             starts, together, doubts = cls._starting_fits(
                 data, Z, fitters, clock, lik
             )
+            if together.size and not cls._regression:
+                from surpyval.multistate import _answers
+
+                _answers.refuse_lives(cls, data.tm, clock, fitters, None, data)
             if together.size:
                 joint = searched(
                     lambda: cls._fit_together(

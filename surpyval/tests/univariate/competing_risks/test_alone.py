@@ -10,7 +10,7 @@ from surpyval.univariate.competing_risks import (
     ParametricCompetingRisks,
     _alone,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The windows of cause "a" reach past the only one of "b"
@@ -264,10 +264,9 @@ def test_a_law_before_one_of_two_windows_is_not_covered():
     rows, c = [[0, 2], [1, 2], [2, 2]], [2, 2, 1]
     causes = ["a", "b", None]
     assert _together(rows, c, causes, [surv.Normal, W]) is None
-    # (from the start of every law, and not only from 0)
-    assert (
-        _together(rows[::2], c[::2], ["a", None], [surv.Normal, W]) == "none"
-    )
+    # a cause without a failure, of which the best share is 0
+    one = [[0, 2], [0, 2], [2, 2]], c, ["a", "a", None]
+    assert _together(*one, [surv.Normal, W]) is None
     early = [[2, 2], [2, 2], [0, 0]], [-1, -1, 1], ["a", "b", None]
     assert _together(*early, [surv.Normal, W]) is None
 
@@ -286,7 +285,8 @@ def test_a_search_on_its_way_to_a_limit_is_refused():
         rows_ = np.vstack([x[:3], other])
         assert not _alone.at_a_limit(rows_, c, n, e, since, 0.0, 0.0)
     with pytest.raises(ValueError, match="whether there is one is not known"):
-        _fit(rows, list("abbb"), None, {"a": W, "b": L})
+        # (of three causes, for which nothing is proven)
+        _fit([*rows, [1, 5]], list("abbdd"), None, L)
 
 
 @pytest.mark.parametrize(
@@ -310,12 +310,19 @@ def test_a_search_on_its_way_to_a_limit_is_refused():
 )
 def test_no_such_limit_for_other_data(windows, causes, entry, most):
     """The fit is higher than the shares of the windows would allow."""
-    with ignoring_warnings():
-        model = ParametricCompetingRisks.fit(
-            np.array(windows, dtype=float), causes, c=[2] * 7, tl=entry
-        )
-    assert model.maximum == "not proven"
+    x = np.array(windows, dtype=float)
+    with ignoring_warnings(), fit_anyway():
+        model = ParametricCompetingRisks.fit(x, causes, c=[2] * 7, tl=entry)
     assert model.neg_ll() < most - 0.1
+    since = np.zeros(7) if entry is None else np.array(entry)
+    e = np.array(causes, dtype=object)
+    n = np.ones(7)
+    assert not _alone.at_a_limit(x, [2] * 7, n, e, since, 0.0, model.neg_ll())
+    if entry is None:
+        # an ordinary peak, which is given
+        assert model.maximum == "not proven"
+        given = ParametricCompetingRisks.fit(x, causes, c=[2] * 7)
+        assert given.neg_ll() == pytest.approx(model.neg_ll(), abs=1e-9)
 
 
 def test_a_family_that_need_not_gather_is_not_covered():
@@ -324,3 +331,85 @@ def test_a_family_that_need_not_gather_is_not_covered():
     rows, c = [[1, 3], [1, 3], [3, 3]], [2, 2, 1]
     assert _together(rows, c, ["a", "b", None], [W, W]) == "none"
     assert _together(rows, c, ["a", "b", None], [W, G]) is None
+
+
+@pytest.mark.parametrize("dist", [W, L])
+@pytest.mark.parametrize(
+    "windows, causes, n",
+    [
+        (
+            [[0, 1], [1, 2], [2, 4], [4, 6], [6, 7], [6, 7]],
+            "aaaaab",
+            [7, 8, 3, 5, 1, 8],
+        ),
+        ([[0, 1], [1, 3], [3, 6], [6, 9], [6, 9]], "aaaab", [2, 3, 2, 1, 8]),
+        # with a unit running before the window, and a cause not known in it
+        ([[0, 1], [6, 9], [6, 9], [6, 9], [5, 5]], "aab??", [2, 3, 2, 1, 8]),
+    ],
+)
+def test_all_of_one_cause_in_the_last_window(windows, causes, n, dist):
+    """The law gathers inside the window (Theorem 26)."""
+    e = [None if k == "?" else k for k in causes]
+    x = np.array(windows, dtype=float)
+    c = np.where(x[:, 0] == x[:, 1], 1, 2)
+    args = x, c, np.array(n), np.array(e, dtype=object), None
+    law = _alone.in_the_last_window([dist, dist], ["a", "b"], *args)
+    assert law == "b"
+    with pytest.raises(NoFiniteMaximumError):
+        ParametricCompetingRisks.fit(x, e, c=c, n=n, dist=dist)
+    # not where a unit outlived the window, a third cause was in it, or one
+    # not known failed before it
+    for row, k, flag in (([9, 9], None, 1), ([0, 1], None, 2)):
+        more = np.vstack([x, row]), np.append(c, flag), np.append(n, 1)
+        after = *more, np.append(args[3], [k]), None
+        assert (
+            _alone.in_the_last_window([dist, dist], ["a", "b"], *after) is None
+        )
+    three = [dist] * 3, ["a", "b", "d"]
+    assert _alone.in_the_last_window(*three, *args) is None
+
+
+def test_no_law_does_as_well_as_one_gathered_in_the_last_window():
+    """Theorem 26 on the chances themselves, by sums over a fine axis."""
+    t = np.linspace(0, 12, 240001)[1:]
+    rng = np.random.default_rng(26)
+    low, high = 3.0, 5.0
+    inside = (t > low) & (t <= high)
+    step = t[1] - t[0]
+    for _ in range(20):
+        a, b = (
+            surv.Weibull.from_params(
+                [rng.uniform(1.5, 8), rng.uniform(0.6, 6)]
+            )
+            for _ in range(2)
+        )
+        S, f = a.sf(t), a.df(t)
+        p = float(np.sum(b.df(t) * S * inside) * step)
+        q = float(np.sum(f * b.sf(t) * inside) * step)
+        at = np.linspace(low, high, 20001)[1:-1]
+        theirs, ours = float(a.sf(low)) - a.sf(at), a.sf(at)
+        assert np.any((ours > p) & (theirs > q))
+
+
+def test_a_law_that_shrinks_inside_a_window_is_no_peak():
+    """With a cause not known before the window nothing is proven, and the
+    law of "b" runs off."""
+    windows = [[0, 1], [0, 1], [1, 2], [1, 2], [1, 2]]
+    causes, n = ["a", None, "a", "b", None], [4, 1, 5, 6, 1]
+    x = np.array(windows, dtype=float)
+    with pytest.raises(ValueError, match="is not known") as err:
+        ParametricCompetingRisks.fit(x, causes, c=[2] * 5, n=n)
+    assert not isinstance(err.value, NoFiniteMaximumError)
+
+
+def test_the_theorems_are_asked_before_every_search():
+    """One failure of "b", found at a first look: by itself it has a law, of
+    a spread that is ever wider (Theorem 20, part 3)."""
+    x = np.array([[0, 2], [3, 4], [5, 6], [6, 6], [7, 7]], dtype=float)
+    causes, c = ["b", "a", "a", None, None], [2, 2, 2, 1, 1]
+    data = x, np.array(c), np.ones(5), np.array(causes, dtype=object), None
+    if _alone.refusal([L, L], ["a", "b"], *data):
+        with pytest.raises(NoFiniteMaximumError):
+            ParametricCompetingRisks.fit(x, causes, c=c, dist=L)
+    else:
+        raise AssertionError("the example is no longer one")

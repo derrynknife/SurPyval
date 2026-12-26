@@ -52,6 +52,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.competing_risks._alone import (
     ADVICE,
     at_a_limit,
+    gathered,
 )
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
@@ -2953,6 +2954,14 @@ class ParametricCompetingRisks(
             lambda fit: (
                 "unverified"
                 if at_a_limit(x, c, n, e, t[:, 0], begins, fit.neg_ll)
+                or gathered(
+                    {
+                        k: d.from_params(p)
+                        for k, d, p in zip(causes, dists, fit.params)
+                    },
+                    causes,
+                    *(x, c, n, e, t[:, 0]),
+                )
                 else fit.maximum
             ),
             doubts,
