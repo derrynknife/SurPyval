@@ -39,13 +39,45 @@ reaches.
 The ``p_k`` in it are at most ``exp(2 r A)`` times those at the fit, ``A`` the
 largest there is, and that is asked to be small.
 
+The derivatives of a row's log chance in ``z``, for its bounds (``_bounds``):
+
+*Failures.* ``log g`` has the second and third derivatives -1 and 0 for the
+normal law; ``-e^z`` twice for the smallest extreme value law; and for the
+logistic one, whose ``log g = log G + log S``, twice those of ``log G``. With
+``G`` in ``(0, 1)`` these are ``-G (1 - G)``, at most 1/4, and ``-G (1 - G) (1
+- 2 G)``, at most ``sqrt(3) / 18``.
+
+*Rows of the normal law's* ``log G``. Let ``l = g / G`` and ``w = z + l``. For
+a normal ``Z`` the mean of ``Y = z - Z`` given ``Y > 0`` is ``w > 0`` and its
+variance ``V = 1 - l w``. So ``w' = V > 0``, the second derivative is ``-l w``,
+between -1 and 0, and the third is ``T = w p - l V`` for ``p = l w < 1``. The
+mean of what is left of ``Y`` past an age falls with the age, as its density is
+log-concave, so ``E Y^2 <= 2 w^2`` and ``V <= w^2``. Hence ``|T| <= w p <= w``,
+at most ``sqrt(2 / pi)`` for ``z <= 0``. For ``z > 0``, ``T = l (z^2 - 1) + 3 z
+l^2 + 2 l^3`` with ``l <= 2 g(z)``: ``l z^2 <= 0.59``, ``3 z l^2 <= 0.82`` and
+``l (2 l^2 - 1) <= 0.22``, and ``T >= -l >= -0.8``. So ``|T| < 5/3``.
+
+*Rows of the smallest extreme value law's* ``log G = log(1 - exp(-t))``, ``t =
+e^z``. Its first derivative is ``h = t / (e^t - 1)``, and ``1 - t / 2 <= h <= 1
+- t / 2 + t^2 / 12``. With ``s = t + h - 1``, between ``t / 2`` and ``t / 2 +
+t^2 / 12``, the second is ``-h s``. It is at most 1/2 in size, as ``(t / 2 +
+t^2 / 12) / (1 + t / 2 + t^2 / 6 + t^3 / 24) <= 1/2`` comes to ``6 <= 12 / t +
+t^2 / 2``, whose right side is above 7. The third is ``h (s (s + h) - t)``. As
+``s + h >= 1`` it is at least ``-t h / 2 > -0.4``. As ``h <= 2 / (2 + t)``, ``s
+(s + h) - t`` is at most ``t (t^3 + t^2 - t - 2) / (t + 2)^2``, so the third is
+below 1 if ``t^4 + t^3 <= (t + 2)^2 (1 + t / 2 + t^2 / 6 + t^3 / 24 + t^4 /
+120)``. Of the right side less the left all terms are above 0 but ``-0.6334
+t^4``, and ``t^3 / 3 + 0.075 t^5 >= 0.316 t^4`` and ``11 t^2 / 3 + t^6 / 120 >=
+0.349 t^4``. So it is.
+
 Rounding is allowed for as in :mod:`.fitters.one_peak`.
 
 Better than one law
 -------------------
 The best single law's likelihood is known to within its own proof
 (:mod:`.fitters.concave`), so a mixture above that by more is better than every
-one (:func:`better_than_one_law`).
+one (:func:`better_than_one_law`). It has to be by 1e-6 more, and by more than
+the two sums can be off by rounding: two equal parts are the one law itself.
 
 Open: whether the peak is the highest of those with no part shrunk onto a
 failure, of which there are often several; and which data have none.
@@ -141,20 +173,18 @@ def _bounds(
     )
     exact = kind == 0
     if law == "normal":
-        # (that of log S: at most 1, and 0.2957)
-        return first, np.ones_like(low), np.where(exact, 0.0, 0.3)
+        return first, np.ones_like(low), np.where(exact, 0.0, 5.0 / 3.0)
     if law == "logistic":
-        # (log g is log G plus log S; theirs are at most 1/4 and 0.0963)
+        # (sqrt(3) / 18 is 0.0962)
         return (
             first,
             np.where(exact, 0.5, 0.25) * np.ones_like(low),
             np.where(exact, 0.2, 0.1) * np.ones_like(low),
         )
-    # The extreme value laws: 1 - e^z and -e^z, or their mirror images, and
-    # log(1 - exp(-e^z)), whose second and third are at most 0.413 and 0.427
+    # The extreme value laws, or their mirror images
     up = np.exp(high) if law == "smallest" else np.exp(-low)
     other = kind == (-1 if law == "smallest" else 1)
-    return first, np.where(other, 0.45, up), np.where(other, 0.45, up)
+    return first, np.where(other, 0.5, up), np.where(other, 1.0, up)
 
 
 class Peak(NamedTuple):
@@ -338,7 +368,11 @@ def better_than_one_law(dist: Any, data: Any, neg_ll: float) -> "bool | None":
     one = dist.fit(data)
     if one.maximum != "verified" or one.maximum_gap is None:
         return None
-    return bool(-neg_ll > -float(one.neg_ll()) + one.maximum_gap)
+    alone = float(one.neg_ll())
+    # (sums of as many logs as there are units, each good to some 1e-15)
+    size = float(np.sum(data.n)) + abs(neg_ll) + abs(alone)
+    margin = PROVEN_WITHIN + 1e-12 * size
+    return bool(alone - neg_ll > one.maximum_gap + margin)
 
 
 def check_mixture(model: Any) -> MaximumCheck:

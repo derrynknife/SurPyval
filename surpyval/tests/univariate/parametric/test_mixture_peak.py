@@ -99,3 +99,18 @@ def test_a_single_law_is_not_beaten_by_itself():
     data = surv.SurpyvalData(x)
     one = surv.Normal.fit(data)
     assert better_than_one_law(surv.Normal, data, one.neg_ll()) is False
+
+
+def test_two_equal_parts_are_no_better_than_the_one_law():
+    """They are that law, whatever the rounding of the two likelihoods."""
+    rng = np.random.default_rng(9)
+    for i in range(12):
+        dist = getattr(surv, NAMES[i % len(NAMES)])
+        x = rng.weibull(2, 25) * 9 + 1
+        one = dist.fit(x)
+        model = surv.MixtureModel(dist, 2)
+        model.data, model._truncated = surv.SurpyvalData(x), False
+        twice = np.array([one.params, one.params], dtype=float)
+        same = float(model.neg_ll_of(np.array([0.3, 0.7]), twice))
+        assert not better_than_one_law(dist, model.data, same)
+        assert not better_than_one_law(dist, model.data, same - 1e-9)
