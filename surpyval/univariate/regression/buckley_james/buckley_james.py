@@ -66,7 +66,7 @@ from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import (
     aliased_bound,
@@ -142,7 +142,7 @@ def aliased_design_columns(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     """
     Zc = Z - (w[:, None] * Z).sum(axis=0) / w.sum()
     gram = (w[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 def bj_covariance(
@@ -183,7 +183,7 @@ def bj_covariance(
     A = (wu[:, None] * Zc).T @ Zc
     # Full rank judged as the fit judges aliasing: each column scaled by
     # its spread, so that its units do not matter
-    if aliased_columns(A, int(u.sum()), constant_columns(Z[u])).size:
+    if aliased_columns(A, Z[u], constant_columns(Z[u])).size:
         return None
     return sigma2 * np.linalg.inv(A)
 
@@ -728,7 +728,8 @@ class BuckleyJames_(FitterRepr):
             n,
             censoring=(
                 "Buckley-James supports only observed (c=0) and "
-                "right-censored (c=1) data."
+                "right-censored (c=1) data. "
+                + who_takes("inspected", "regression")
             ),
         )
         # The rows in one order, every column sorted, so the fit (and its

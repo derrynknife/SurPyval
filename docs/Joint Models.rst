@@ -542,8 +542,8 @@ of 0.7 mm/s; each mm/s multiplies the hazard by :math:`e^{0.9} = 2.5`.
     print(fleet.summary())
 
 Each record holds its readings, and checks them: a reading after the
-item's failure or censoring, or before it came under observation, is
-refused, naming the item. A new reading of an item still running is added
+item's failure or censoring, or before age 0, is refused, naming the item.
+A new reading of an item still running is added
 with ``update_markers`` (after ``extend``-ing it to that age), which returns a
 new record:
 
@@ -795,6 +795,23 @@ accounts for having seen only the ones that reached that age; items in
 the data only because they failed by an age (a recall of failed units, say)
 are ``right_truncation``-ed, likewise.
 
+Readings from before an item came under observation count too: one taken at the
+factory, say, for a pump that joined the records at 400 days. Give them with
+the others, at the ages they were taken. They say where the pump's marker
+started, which later readings tell only by a line drawn back: in 40 simulated
+fleets of 150 pumps that entered at 100 to 600 days, the average level at age 0
+was known twice as closely with them (a standard deviation of 0.041 from fleet
+to fleet, 0.090 without).
+
+This is for items that entered whatever their marker read. **Items put under
+watch because a reading was high are fitted wrongly**, with their earlier
+readings or without: the ones with low readings are missing, and nothing in the
+data says so. In 40 fleets of pumps that entered at their first reading above
+3.8, a scale ``alpha`` of 1,300 came out at 2,215 on average with every reading
+and at 1,807 with those from the entry on, and a marker effect of 1.10 at 1.50
+and 1.43. Take in the pumps that were not singled out too, each from the age
+its records start.
+
 Readings below a limit
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1016,9 +1033,10 @@ is harder to identify than another, the modes' estimates are biased.
 
 What is refused, each saying what to do: a mode on an item still
 running, a mode with fewer failures
-than it has parameters of its own (the message gives the counts),
-``"alpha"`` in ``shared``, and the accelerated survival part
-(``JointAFT``). The two-stage estimate (`A quick first look: the two-stage
+than it has parameters of its own (the message gives the counts), and
+``"alpha"`` in ``shared``. The accelerated survival part takes modes too,
+each with an effective age of its own (:ref:`below <joint-aft-modes>`).
+The two-stage estimate (`A quick first look: the two-stage
 fit`_) takes modes where every failure is at a known age by a known mode and
 they share nothing, and refuses the rest. Data with one mode only, or with no event
 types, give the model of one kind of failure, exactly as before. Each
@@ -2079,7 +2097,10 @@ Five things to know:
   the search found, ``maximum`` is ``"no finite maximum"``, a warning
   gives both, and the parameters are those at a small shape (about
   0.005), with no standard errors. This is strong evidence that there is
-  no best fit, and not a proof.
+  no best fit, and not a proof. With failure modes the limit is not worked
+  out: a fit that ends short of a maximum (``"unverified"``) with a mode's
+  ``beta`` below 0.05 names the mode in a warning, and the fit of that mode
+  by itself, the other modes' failures as items still running, works it out.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for
@@ -2124,6 +2145,94 @@ small: the marker effect for the line and the exponential (above),
 ``alpha`` +0.7% (0.4%) for the line and +2.1% (0.9%) for the quadratic,
 and the exponential's ``corr_a_b``, +0.011 (0.005). The per-parameter
 table is ``scripts/studies/joint_recovery/table.txt``.
+
+.. _joint-aft-modes:
+
+Faster ageing with failure modes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A stress need not use up every kind of life at the same rate: heat may age
+a motor's winding quickly and leave its bearing alone. With the failures'
+modes (``e=``, as in :ref:`failure modes <joint-failure-modes>`) each mode
+:math:`k` has a clock of its own, the effective age
+
+.. math::
+
+    A_{ik}(t) = \int_0^t \exp\left(\gamma_k' z_i
+    + \zeta_{k} \bigl(m_i(s) - r\bigr)\right) ds, \qquad
+    S_i(t) = \prod_k \exp\left(-\left(\frac{A_{ik}(t)}{\alpha_k}
+    \right)^{\beta_k}\right),
+
+and the item fails by whichever mode comes first. The clocks do not add up;
+the modes' cumulative hazards do. The parameters are named as before
+(``"winding: marker_effect"``), ``exp`` of an effect being how many times as
+fast the item ages *towards that mode* for each unit of the reading, and
+they share only what ``shared=`` names. A mode that the reading does not
+follow (its effect held at 0) is a plain Weibull accelerated life model of
+its own failures.
+
+.. jupyter-execute::
+
+    def motors(n, seed):
+        """Motors read four times a year for up to 5 years: a winding
+        that ages exp(0.7) times as fast for each 10 degrees above 80,
+        and a bearing that the temperature does not touch."""
+        rng = np.random.default_rng(seed)
+        fine = np.linspace(0.0, 5.0, 2001)
+        x, c, e, markers = [], [], [], []
+        for _ in range(n):
+            a, b = rng.normal(7.6, 0.6), rng.normal(0.3, 0.2)
+            rate = np.exp(0.7 * (a + b * fine - 8.0))
+            steps = (rate[1:] + rate[:-1]) / 2 * np.diff(fine)
+            used = np.concatenate([[0.0], np.cumsum(steps)])
+            life = 5.0 * rng.weibull(2.5)  # in the winding's effective age
+            winding = np.interp(life, used, fine, right=np.inf)
+            bearing = 7.0 * rng.weibull(1.5)
+            age = min(winding, bearing, 5.0)
+            x.append(age)
+            c.append(int(age == 5.0))
+            e.append(None if age == 5.0 else
+                     "winding" if winding < bearing else "bearing")
+            read = np.arange(0.0, age, 0.25)
+            noisy = a + b * read + rng.normal(0.0, 0.2, read.size)
+            markers.append(dict(zip(read.tolist(), noisy.tolist())))
+        return {"x": x, "c": c, "e": e, "markers": markers}
+
+
+    motor_model = WeibullJointAFT.fit(
+        **motors(200, seed=7), marker_reference=8.0, unit="years"
+    )
+    motor_model.summary()[["coef", "se(coef)", "exp(coef)"]].round(3).tail(6)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _p = dict(zip(motor_model.parameter_names, motor_model.params))
+    _se = dict(zip(motor_model.parameter_names, motor_model.standard_errors()))
+    for _name, _truth in [
+        ("winding: alpha", 5.0), ("winding: beta", 2.5),
+        ("winding: marker_effect", 0.7), ("bearing: alpha", 7.0),
+        ("bearing: beta", 1.5), ("bearing: marker_effect", 0.0),
+    ]:
+        assert abs(_p[_name] - _truth) < 3.5 * _se[_name], _name
+
+The temperature here is in tens of degrees. Every kind of item is taken, as
+in the proportional hazards model: failed at a known age or found failed
+between two inspections, by a known mode or an unknown one, still running,
+truncated. An item found failed by mode :math:`k` between two ages counts the
+chance :math:`\int h_{ik}(s) S_i(s)\, ds` between them, with the hazard of
+that mode's own clock. The chance of each mode for a running motor is
+``cif``:
+
+.. jupyter-execute::
+
+    motor = motor_model.predict(markers={0.0: 8.1, 1.0: 8.6, 2.0: 9.1}, given=2.0)
+    for mode in motor.modes:
+        print(mode, motor.cif([3.0, 4.0], mode).round(3))
+
+A fit's cost grows with the number of modes, as the proportional hazards
+model's does.
 
 How well it recovers the truth
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2399,7 +2508,8 @@ effect shared is nested in the fit without, so
 never shared (it depends on where the covariates are centred). Lags,
 weights, ``compare_links(..., marker=)``, predictions, bounds and saving
 work as without modes; the survival is that of every mode together.
-``JointAFT`` does not take modes yet, as with one marker.
+``JointAFT`` takes modes with several markers too: each mode has its own
+rate of ageing, set by its own effects of the markers.
 
 The modes are not fitted one at a time. Each item's path is uncertain,
 and it is integrated over once with every mode's hazard in the
@@ -2945,15 +3055,15 @@ The joint model (#891) is the standard one. It has:
   ``path_covariates``;
 - failures, right, left and interval censoring, with left and right
   truncation;
-- competing failure modes with the proportional hazards part (the
-  failures' event types): a baseline, coefficients and effects for each
-  mode (with several markers an effect of each marker's link), any of
+- competing failure modes (the failures' event types), with either
+  survival part: a baseline, coefficients and effects for each mode, and
+  in the accelerated part an effective age for each (with several markers an effect of each marker's link), any of
   them shared (``shared=``), see :ref:`failure modes
   <joint-failure-modes>`;
-- predictions for one item given its readings, with Wald (delta method)
-  bounds, as arrays (``sf``, ``ff``, ``cb``) or as one item's dynamic
-  prediction (``predict``: the hazard, remaining life, the smoothed and
-  projected marker, and draws);
+- predictions for one item given its readings, as arrays with Wald (delta
+  method), likelihood-ratio and bootstrap bounds (``sf``, ``ff``, ``cb``), or
+  as one item's dynamic prediction with Wald bounds (``predict``: the hazard,
+  remaining life, the smoothed and projected marker, and draws);
 - the accuracy of those predictions at an age over a window (dynamic AUC,
   Brier score and calibration in ``surpyval.metrics``, with
   cross-validation by unit);

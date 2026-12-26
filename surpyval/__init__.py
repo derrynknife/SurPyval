@@ -849,6 +849,46 @@ _MOVED = {
     ),
 }
 
+#: The public subpackages a name that is not here is looked for in, so
+#: that the error says where it is.
+_HOMES = (
+    "surpyval.multivariate",
+    "surpyval.recurrent",
+    "surpyval.multistate",
+    "surpyval.degradation",
+    "surpyval.test_planning",
+    "surpyval.univariate.regression",
+    "surpyval.univariate.competing_risks",
+    "surpyval.univariate.joint",
+    "surpyval.univariate.nonparametric",
+    "surpyval.univariate.parametric",
+    "surpyval.datasets",
+)
+
+
+def _home_of(name: str) -> str | None:
+    """The first of ``_HOMES`` with ``name`` among its public names
+    (``__all__``, or without one what it has of SurPyval's own), or
+    ``None``."""
+    from importlib import import_module
+    from types import ModuleType
+
+    if name.startswith("_"):
+        return None
+    for home in _HOMES:
+        module = import_module(home)
+        value = getattr(module, name, None)
+        if value is None or isinstance(value, ModuleType):
+            continue
+        made = getattr(value, "__module__", type(value).__module__)
+        if name in getattr(module, "__all__", ()) or (
+            not hasattr(module, "__all__")
+            and str(made).startswith("surpyval.")
+        ):
+            return home
+    return None
+
+
 if not TYPE_CHECKING:  # keep the type checker's view of the module exact
 
     def __getattr__(name: str) -> Any:
@@ -885,6 +925,11 @@ if not TYPE_CHECKING:  # keep the type checker's view of the module exact
             message = (
                 "module 'surpyval' has no attribute {n!r}: it is in "
                 "{m} (from {m} import {n})".format(n=name, m=_ELSEWHERE[name])
+            )
+        elif (home := _home_of(name)) is not None:
+            message = (
+                f"module 'surpyval' has no attribute {name!r}: it is in "
+                f"{home} (from {home} import {name})"
             )
         else:
             raise AttributeError(

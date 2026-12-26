@@ -148,7 +148,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 #: The lifetime distributions an equivalent-scale model takes: those on
 #: the positive half-line that are closed under a change of scale, so that
@@ -808,7 +808,7 @@ def _aliased(d: _Data) -> np.ndarray:
         return np.empty(0, dtype=int)
     centred = d.Z - np.average(d.Z, axis=0, weights=d.n)
     gram = (centred * d.n[:, None]).T @ centred
-    return aliased_columns(gram, len(d.Z), constant_columns(d.Z))
+    return aliased_columns(gram, d.Z, constant_columns(d.Z))
 
 
 def _log_lik(dist: Any, d: _Data, theta: Any, k: Any, beta: Any = None) -> Any:
@@ -1163,7 +1163,7 @@ class EquivalenceFitter:
                 raise ValueError(
                     f"Rows {rows} are right truncated (a finite tr, or a "
                     "finite upper bound in t): the two-clock fit takes late "
-                    "entry only. Leave the upper bounds at inf."
+                    "entry only. On one clock, " + who_takes("tr")
                 )
         try:
             size = len(np.atleast_1d(np.asarray(x, dtype=float)))
@@ -1994,7 +1994,7 @@ class LifeAtUsage:
         ``model.mean_cb_at_usage(rate, **kwargs)`` (its ``method``, Wald by
         default, among them)."""
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
-        return self.model.mean_cb_at_usage(self.rate, **kwargs)
+        return self.model.mean_cb_at_usage(self.rate, Z=self.Z, **kwargs)
 
     def __repr__(self) -> str:
         covariates = "" if self.Z is None else f", Z={self.Z.tolist()}"
@@ -2969,17 +2969,21 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         method: str = "wald",
         n_boot: int = 1000,
         random_state: Any = None,
+        *,
+        Z: Any = None,
     ) -> Any:
         """
         Bounds on the mean life along a usage path, :meth:`mean_at_usage`:
         on the first clock, of units used at each ``rate`` (at a rate of 0,
-        the mean of the combined age, :meth:`mean`).
+        the mean of the combined age, :meth:`mean`), with the covariates
+        ``Z`` for a model fitted with some.
 
         The kinds of bound are those of :meth:`quantile_cb_at_usage`, over
         every parameter (``k`` included), on the log of the mean for the
         Wald bound. A mean that is infinite at the estimates has no Wald
         bound: ``nan``, with a warning; the others give its lower bound
-        where the data allow a finite one.
+        where the data allow a finite one. ``Z`` is the covariates of a
+        model fitted with some: one row for every rate, or one each.
 
         Examples
         --------
@@ -3010,7 +3014,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         if rb.size == 0:
             return np.empty(shape + ((2,) if two else ()))
         out = _equivalence_bounds.mean_life_band(
-            self, rb, method, alpha_ci, bound, n_boot, random_state
+            self, rb, method, alpha_ci, bound, n_boot, random_state, Z
         )
         return _reshape(out, shape, two)
 

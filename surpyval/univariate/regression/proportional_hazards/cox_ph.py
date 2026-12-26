@@ -57,8 +57,10 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters
 
 from .._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     covariate_columns,
@@ -174,7 +176,7 @@ def _cox_aliased(
         relative = np.diag(info) / spread
     flat = ~(relative > max(p, Z.shape[0]) * np.finfo(float).eps)
     return aliased_columns(
-        info, Z.shape[0], constant_columns(Z, strata) | flat, spread
+        info, Rows(Z, strata), constant_columns(Z, strata) | flat, spread
     )
 
 
@@ -1008,9 +1010,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
     (R's ``basehaz(fit, centered = FALSE)``), or, with ``center=True``, at
     the means, stored as the model's ``center``. Supports right censoring, left
     truncation (delayed entry), stratification and time-varying
-    covariates in start-stop form; left- and interval-censored data are
-    refused, as the partial likelihood has no term for them (use
-    ``IntervalCoxPH``, or a parametric regression model).
+    covariates in start-stop form. Left- and interval-censored rows and
+    right truncation, which the partial likelihood has no term for, are
+    fitted by the full likelihood with a non-parametric baseline
+    (:meth:`fit` says which options that takes).
     ``CoxPH`` is an instance of this class; its fit methods return a
     :class:`~surpyval.univariate.regression.semi_parametric_regression_model.SemiParametricRegressionModel`.
     """
@@ -1134,6 +1137,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                     h0[t] = np.exp(-log_r[t]) * np.sum(1.0 / steps)
         return unique_x, r, d, h0
 
+    @refuses_other_letters("e", "t", "tr")
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -1298,6 +1303,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             **options,
         )
 
+    @refuses_other_letters("e", "t", "tr", "xl", "xr")
     def fit_bayes_from_df(
         self,
         df: Any,
@@ -1379,6 +1385,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             **options,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_case_cohort(
         self,
@@ -1435,6 +1442,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tol=tol,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_nested_case_control(
         self,
@@ -1540,12 +1548,9 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         c: array-like, optional
             The censoring indicator. 0 if observed (event),
             1 if right-censored. Defaults to all observed. An exactly
-            observed time must be finite. Left-censored
-            (-1) and interval-censored (2) rows raise a ``ValueError``: the
-            partial likelihood has no term for them, so fit such data with
-            ``IntervalCoxPH`` (the Cox model with a non-parametric
-            baseline on the Turnbull intervals) or a parametric
-            regression model (e.g. ``WeibullPH``) instead.
+            observed time must be finite. Left-censored (-1) and
+            interval-censored (2) rows are fitted by the full likelihood,
+            as said above.
         n: array-like, optional
             The number of observations at each time point.
         tl: array-like, optional
@@ -1873,7 +1878,13 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
 
         for name, value, instead in (
             ("strata", strata, "put the stratum in Z"),
-            ("w", w, "weights are not built for this route"),
+            (
+                "w",
+                w,
+                "weights are not built for this route, but the parametric "
+                "regressions (WeibullPH, WeibullAFT) take them with every "
+                "kind of censoring and truncation",
+            ),
             (
                 "time_interaction",
                 time_interaction,
@@ -2181,7 +2192,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         tr, t : array_like, optional
             Refused when they truncate on the right (a finite upper
             bound): the partial likelihood has no term for right
-            truncation, as for :meth:`fit`. The parametric penalised fits
+            truncation (:meth:`fit` without a penalty takes it, by the full
+            likelihood). The parametric penalised fits
             (``WeibullPH.fit_penalised`` and the other PH, AFT and PO
             families) take it. A ``t`` with no upper bounds gives the left
             truncation ``tl``.

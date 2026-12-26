@@ -102,6 +102,7 @@ from surpyval.univariate.competing_risks.labels import (
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.regression._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     dataframe_covariates,
@@ -827,7 +828,12 @@ def _search_coefficients(
             _information_at_zero(Z[part.rows], n[part.rows], part.sets)
             for part in fitted
         ),
-        Z.shape[0],
+        Rows(
+            Z_raw[rows],
+            np.repeat(
+                np.arange(len(fitted)), [part.rows.size for part in fitted]
+            ),
+        ),
         constant_columns(Z_raw),
         n_events * (n @ Z**2) / n.sum(),
     )

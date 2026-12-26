@@ -24,7 +24,7 @@ from __future__ import annotations
 import copy
 import inspect
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from typing import Any, overload
 
@@ -242,28 +242,32 @@ def refuse_unsupported_weights(
     ...     print(str(error)[:47])
     BuckleyJames.fit does not take weights (w) yet:
     """
-    if hasattr(owner, "fit"):
-        cls = owner if isinstance(owner, type) else type(owner)
-        name = cls.__name__.rstrip("_")
-    else:
-        owner = None
-        name = (qualname.rsplit(".", 1)[0] or "This model").rstrip("_")
-    if name.endswith(("Fitter", "Regression")):
-        # A class behind several public fitters (WeibullDistributional,
-        # RoystonParmarPH, ...): the instance's own name says which.
-        given = getattr(owner, "name", None)
-        if isinstance(given, str) and given.isidentifier():
-            name = given
-        else:
-            name = name.removesuffix("Fitter")
+    from surpyval.utils.ways_out import SAMPLED, public_name
+
+    name = public_name(owner, qualname)
     method = qualname.rsplit(".", 1)[-1]
     fit = getattr(owner, "fit", None)
-    if method != "fit" and fit is not None:
+    takes: Collection[str] = ()
+    if fit is not None:
         try:
-            fit_takes_w = "w" in inspect.signature(fit).parameters
+            takes = inspect.signature(fit).parameters
         except (TypeError, ValueError):
-            fit_takes_w = False
-        if fit_takes_w:
+            pass
+    # (a fit with no counts of its own is not sent to them)
+    counts = " (identical units can be given as counts, n)"
+    counts = counts if "n" in takes or not takes else ""
+    if method != "fit" and fit is not None:
+        weighted = "w" in takes and not getattr(
+            owner, "_refuses_weights", False
+        )
+        if weighted and method in SAMPLED:
+            return WeightedRefusal(
+                f"{name}.{method} does not take weights ({argument}): the "
+                "weights of a sampled cohort follow from how it was drawn. "
+                f"For the whole cohort, with weights of your own, use "
+                f"{name}.fit(x, Z, c=c, w=w)."
+            )
+        if weighted and method.endswith("_from_df"):
             return WeightedRefusal(
                 f"{name}.{method} does not take weights ({argument}) yet, "
                 f"but {name}.fit does: pass the columns as arrays, "
@@ -272,9 +276,8 @@ def refuse_unsupported_weights(
     return WeightedRefusal(
         f"{name}.{method} does not take weights ({argument}) yet: weighted "
         f"fitting is not built for this model. Fit it without "
-        f"{argument} (identical units can be given as counts, n), or, for "
-        f"weighted data, use one of the models that take w: "
-        f"{TAKES_WEIGHTS}."
+        f"{argument}{counts}, or, for weighted data, use one of the models "
+        f"that take w: {TAKES_WEIGHTS}."
     )
 
 

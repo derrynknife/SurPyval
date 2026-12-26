@@ -78,7 +78,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_alpha_ci, no_covariance_error
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
 from .._concordance import ConcordanceMixin
@@ -121,7 +121,8 @@ def _validate(
         n,
         censoring=(
             "The additive hazards model supports only observed (c=0) and "
-            "right-censored (c=1) data."
+            "right-censored (c=1) data. "
+            + who_takes("inspected", "regression")
         ),
     )
     if np.any(x_arr < 0):
@@ -162,7 +163,7 @@ def _aliased(
         return np.arange(Z.shape[1])
     Zc = Z - (exposure @ Z) / total
     spread = exposure @ Zc**2
-    return aliased_columns(A, Z.shape[0], constant_columns(Z), spread)
+    return aliased_columns(A, Z, constant_columns(Z), spread)
 
 
 class _Sums(NamedTuple):

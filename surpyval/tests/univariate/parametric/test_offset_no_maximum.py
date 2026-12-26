@@ -397,6 +397,27 @@ def test_627_a_runaway_still_runs_where_nothing_beats_the_limit():
     assert model.maximum == "no finite maximum"
 
 
+def test_a_maximum_that_the_search_has_not_reached_is_looked_for():
+    # Fifteen points from a Normal: the search stopped on its way, at an
+    # offset of -19, where it fits worse than the Normal, and was called a
+    # runaway. Its maximum is near -222, 0.0016 better than the Normal
+    # (the profile over the offset, in closed form).
+    x = np.random.default_rng([20261225, 620, 8])
+    x = x.normal(100, 5, int(x.choice([15, 40, 150])))
+
+    def profile(gamma):
+        logs = np.log(x - gamma)
+        spread = np.log(2 * np.pi * np.e * logs.var())
+        return logs.sum() + x.size * spread / 2
+
+    best = min(profile(g) for g in np.linspace(-400, -100, 61))
+    assert best < sp.Normal.fit(x).neg_ll() - 0.0015
+    model, rec = _fit(sp.LogNormal, x=x)
+    assert not rec, [str(w.message)[:60] for w in rec]
+    assert model.maximum == "local maximum"
+    assert model.neg_ll() < best + 1e-6
+
+
 def test_627_the_comparison_with_the_limit_has_a_tolerance():
     # A point within rounding of the limit (1.8e-7 better, where the
     # family is computed far out) is on the way to it; one clearly

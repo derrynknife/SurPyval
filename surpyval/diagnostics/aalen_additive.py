@@ -276,8 +276,7 @@ def falls(
     which = np.asarray(which).ravel()
     weight = np.bincount(which, weights=n, minlength=uniq.shape[0])
     total = float(weight.sum())
-    X = model._rows(uniq)
-    B = model._coefficients()
+    X, (B, C) = model._design(model._rows(uniq)), model._curves()
     k = B.shape[0]
     H = B @ X.T  # (event times, rows)
     H_star = np.maximum.accumulate(np.maximum(H, 0.0), axis=0)
@@ -290,7 +289,6 @@ def falls(
     scale = np.maximum(np.abs(H_star).max(axis=0, initial=0.0), 1.0)
     fell = (H_star - H > 1e-10 * scale).any(axis=0)
     out["any_share"] = float(weight @ fell) / total
-    C = np.where(np.isnan(model._B_cov), 0.0, model._B_cov)
     se = np.sqrt(np.einsum("rq,qp,rp->r", X, C[-1], X)) if k else np.zeros(0)
     if k == 0 or not np.all(se > 0):
         why = (
@@ -307,7 +305,8 @@ def falls(
         )
         return out
     observed = _drawdown(H) / se
-    W = model._resampled(int(n_sim), as_generator(random_state))
+    rng = as_generator(random_state)
+    W = model._resampled(int(n_sim), rng, middle=True)
     W = np.where(np.isnan(W), 0.0, W)  # (draws, times, terms)
     step = max(1, _CHUNK // max(1, n_sim * k))
     largest = np.zeros(n_sim)

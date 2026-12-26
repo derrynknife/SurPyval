@@ -162,18 +162,20 @@ def _check_the_proof(model, state):
         ), f"a part's maximum={said!r} with maximum_gap={held!r}"
     if hasattr(model, "to_dict"):
         saved = sp.from_dict(model.to_dict())
-        assert (saved.maximum, getattr(saved, "maximum_gap", None)) == (
-            state,
-            gap,
-        )
+        again = getattr(saved, "maximum_gap", None)
+        assert (saved.maximum, again is None) == (state, gap is None)
+        # (a model that keeps its data is fitted again from them)
+        assert gap is None or again == pytest.approx(gap, abs=1e-12)
 
 
-def _check(case, model, said, data):
+def _check(case, model, said, data, short=np.inf):
     """The property for ``model``, fitted with the warnings ``said``;
     ``data`` is the case's fixture, or ``None`` for a starved fit, whose
     data only the starve knows (a family whose check needs the fixture --
     the model keeps neither its data nor its likelihood -- is then not
-    checked independently)."""
+    checked independently). ``short`` is how far its log-likelihood is
+    known to be below the maximum: a fit proven to be within
+    ``maximum_gap`` of it can still be on a slope that this check sees."""
     state = getattr(model, "maximum", None)
     assert state in MAXIMUM_STATES, f"maximum is {state!r}"
     assert state in FITTED, (
@@ -203,6 +205,9 @@ def _check(case, model, said, data):
         ), f"held_at={held!r}, but the fit said: {said}"
     assert ordinary_maximum(model) == (state in AT_A_MAXIMUM and held is None)
     if state not in AT_A_MAXIMUM or case.name in NOT_DIFFERENTIABLE:
+        return
+    gap = getattr(model, "maximum_gap", None)
+    if gap is not None and short <= gap:
         return
     searches = SEARCHES[type(model).__name__](model, data)
     for search in searches or ():
@@ -579,8 +584,12 @@ def _search_parametric(model, data, name=""):
         reported += list(model.params)
         reported += [model.lfp_p] if lfp else []
         reported += [model.f0] if zi else []
+        searched = np.asarray(inv(const(x)), float)
+        if type(dist).__name__ == "Hypoexponential_":
+            # (the rates are reported in order, and searched in any)
+            searched = np.sort(searched)
         np.testing.assert_allclose(
-            np.asarray(inv(const(x)), float),
+            searched,
             reported,
             rtol=1e-12,
             err_msg="the search vector is not at the reported parameters",
@@ -930,7 +939,7 @@ def _search_multistate_cox(model, data):
     return _search_cox(model.cox, None)
 
 
-def _search_multistate_joint(model, lik, n_obs, units=None):
+def _search_multistate_joint(model, lik, n_obs, seen=None):
     """The likelihood ``lik`` of a jointly fitted parametric multi-state
     model, over every transition's parameters on the scale the fit
     searches (the log of positive parameters), with the gradient and
@@ -938,14 +947,14 @@ def _search_multistate_joint(model, lik, n_obs, units=None):
     on a fixed grid, or tanh-sinh integrals, both smooth in the
     parameters), each step of a component's own size: ``max(|x|,
     unit)``, a regression coefficient's unit its covariate's (where
-    ``units`` gives them; else 1)."""
+    ``seen``, the covariates and the times, gives them; else 1)."""
     from surpyval.multistate._joint import Packer, coefficient_units
     from surpyval.utils.linalg import numerical_hessian
 
     pack = Packer.of(model._models())
     floor = np.ones(pack.k)
-    if units is not None:
-        got = coefficient_units(model._models(), units)
+    if seen is not None:
+        got = coefficient_units(model._models(), *seen)
         floor = floor if got is None else got
 
     def fun(theta):
@@ -985,7 +994,7 @@ def _search_interval_multistate(model):
         model,
         model._interval_likelihood(),
         float(np.sum(model._data.n)),
-        units=model._Z if model._regression else None,
+        (model._Z, model._data.x) if model._regression else None,
     )
 
 
@@ -1210,12 +1219,12 @@ def _search_parametric_panel_multistate(model, data):
     """The joint panel likelihood of every transition's parameters (see
     :func:`_search_multistate_joint`), each coefficient in its
     covariate's units."""
-    panel = model._panel
+    seen = None
+    if model._regression:
+        panel = model._panel
+        seen = (panel.Z[panel.intervals() - 1], panel.x)
     return _search_multistate_joint(
-        model,
-        model._panel_likelihood(),
-        float(model.n_obs),
-        units=panel.Z[panel.intervals() - 1] if model._regression else None,
+        model, model._panel_likelihood(), float(model.n_obs), seen
     )
 
 
@@ -1867,17 +1876,18 @@ def _search_equivalence(model, data):
     the model's parameters, in the logs of the positive ones and of k, and
     the covariates' coefficients; a k fitted at 0 is held out, and the
     likelihood must fall as k moves off it."""
-    if data is None:
-        return None
     from surpyval.univariate.equivalence import _Data, _log_lik
 
-    d = _Data(
-        data["x"],
-        data["x2"],
-        data.get("c"),
-        data.get("n"),
-        Z=data.get("Z"),
-    )
+    if data is None:  # (a starved fit: the model keeps its data)
+        d = model._data
+    else:
+        d = _Data(
+            data["x"],
+            data["x2"],
+            data.get("c"),
+            data.get("n"),
+            Z=data.get("Z"),
+        )
     dist = model.dist
     at = len(dist.parameter_names)
     positive = [b[0] == 0 for b in dist.bounds]

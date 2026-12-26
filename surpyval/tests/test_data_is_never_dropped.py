@@ -1,7 +1,9 @@
 """Data a fit was given and did not use, without a word (principle 1).
 
 Found by giving every registered model every letter of the data model
-(#1602, item 9).
+(#1602, item 9); ``conformance/test_data_forms.py`` keeps the rule for the
+registered fits. These are the drops themselves, and the ones the registry
+does not reach (an option of the fit, another entry point).
 """
 
 import numpy as np
@@ -9,9 +11,17 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+import surpyval.degradation as dg
+import surpyval.ml as ml
 import surpyval.multistate as ms
+import surpyval.recurrent as rc
 from surpyval import life_models
 from surpyval.bayes import log_likelihood_fn, prior
+from surpyval.multivariate import (
+    Clayton,
+    Dabrowska,
+    MultivariateSurpyvalData,
+)
 from surpyval.pymc.likelihood import as_surpyval_data
 
 # Repeated failures of three units, each row a stretch of its unit's life
@@ -150,3 +160,306 @@ def test_a_regression_in_pymc_keeps_the_covariates_of_its_data():
     causes = sp.SurpyvalData(x, Z=Z, e=["a", "b", "a"])
     with pytest.raises(ValueError, match="^likelihood takes no event types"):
         as_surpyval_data("likelihood", causes, takes_covariates=True)
+
+
+INTENSITIES = [
+    rc.CrowAMSAA,
+    rc.Duane,
+    rc.CoxLewis,
+    rc.GoelOkumoto,
+    rc.CauseSpecificNHPP,
+]
+
+
+@pytest.mark.parametrize("fitter", INTENSITIES, ids=lambda f: str(f)[:20])
+def test_least_squares_does_not_take_right_truncation(fitter):
+    x = [3.0, 9, 20, 35, 12, 18, 30, 40]
+    i, c = [1] * 4 + [2] * 4, [0, 0, 0, 1] * 2
+    data = dict(x=x, i=i, c=c, how="MSE")
+    if fitter is rc.CauseSpecificNHPP:
+        data["e"] = ["a", "a", "a", None] * 2
+    fitter.fit(**data)
+    with pytest.raises(ValueError, match="right truncation"):
+        fitter.fit(**data, tr=41.0)
+
+
+def test_least_squares_names_the_method_that_takes_the_data():
+    x = [3.0, 9, 20, 35, 12, 18, 30, 40]
+    data = dict(x=x, i=[1] * 4 + [2] * 4)
+    c = np.array([0, 0, 0, 1] * 2)
+    t = np.column_stack([np.zeros(8), np.full(8, 41.0)])
+    with pytest.raises(ValueError, match="how='MLE'"):
+        rc.CrowAMSAA.fit(**data, c=c, t=t, how="MSE")
+    plain = rc.CrowAMSAA.fit(**data, c=c)
+    assert not np.allclose(
+        rc.CrowAMSAA.fit(**data, c=c, t=t).params, plain.params
+    )
+    # A count left censored at x was put at x, as an event there is
+    left = np.where(np.arange(8) % 4 == 0, -1, c)
+    with pytest.raises(ValueError, match="left-censored.*how='MLE'"):
+        rc.CrowAMSAA.fit(**data, c=left, how="MSE")
+    assert not np.allclose(
+        rc.CrowAMSAA.fit(**data, c=left).params, plain.params
+    )
+    # Late entry is in the MCF, and stays
+    rc.CrowAMSAA.fit(**data, c=c, tl=[2.0] * 4 + [11.0] * 4, how="MSE")
+
+
+def test_an_event_time_with_a_window():
+    # Not failed at 2, failed by 4, that unit watched from 3: the event is
+    # in (3, 4]. The window was ignored, and the answer 3.
+    fit = sp.ExactEventTime.fit
+    inf = np.inf
+    window = [[-inf, inf], [3.0, inf]]
+    with pytest.raises(ValueError, match=r"truncation \(t\).*c=1 at the left"):
+        fit([2, 4], c=[1, -1], t=window)
+    with pytest.raises(ValueError, match="truncation"):
+        fit(sp.SurpyvalData([2, 4], c=[1, -1], tl=[-inf, 3.0]))
+    # ... as the message says to write it
+    assert fit([2, 4, 3], c=[1, -1, 1]).params == 3.5
+    # No bound is no window
+    assert fit([2, 4], c=[1, -1], t=[[-inf, inf]] * 2).params == 3
+    with pytest.raises(ValueError, match="the two checks it is"):
+        fit([[2, 2], [3, 4]], c=[1, 2])
+
+
+def test_states_in_landmark_data():
+    # Stays in different states were pooled as if in one
+    x, c = [5.0, 8, 12, 15, 20, 7, 9, 14], [0, 0, 1, 0, 1, 0, 0, 1]
+    Z = [[0.0], [1.0]] * 4
+    data = sp.SurpyvalData(x, c=c, Z=Z, s=["ill", "well"] * 4)
+    for fit in (
+        lambda: sp.landmark(data, at=4.0, horizon=10.0),
+        lambda: sp.LandmarkCox.fit(data, at=4.0, horizon=10.0),
+    ):
+        with pytest.raises(ValueError, match="in one state.*MultiState"):
+            fit()
+    one = sp.SurpyvalData(x, c=c, Z=Z, s=["well"] * 8)
+    assert len(sp.landmark(one, at=4.0, horizon=10.0)) == 8
+    # A unit's stretches are still taken
+    stretches = sp.SurpyvalData(
+        x=[3.0, 9, 8], c=[1, 0, 0], tl=[0.0, 3, 0], i=[1, 1, 2],
+        Z=[[0.0], [1.0], [0.0]],
+    )  # fmt: skip
+    assert len(sp.landmark(stretches, at=4.0, horizon=10.0)) == 2
+
+
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda data: sp.Binomial.fit(data, n_trials=5),
+        sp.Bernoulli.fit,
+        sp.FixedEventProbability.fit,
+        ml.SurvivalTree.fit,
+        ml.RandomSurvivalForest.fit,
+        Dabrowska.fit,
+        lambda data: dg.DestructiveDegradation.fit(data, [1.0], threshold=1),
+        ms.ParametricPanelMultiState.fit,
+        ms.ParametricPanelMultiState.fit_bayes,
+        ms.ParametricPanelMultiStateRegression.fit,
+        ms.ParametricPanelMultiStateRegression.fit_bayes,
+    ],
+)
+def test_a_fit_of_arrays_says_so(fit):
+    # numpy's "setting an array element with a sequence", or "Z is
+    # required" of data that held it
+    data = sp.SurpyvalData([1.0, 2, 3], c=[0, 0, 1], Z=[[0.0], [1.0], [2.0]])
+    with pytest.raises(TypeError, match="not a SurpyvalData"):
+        fit(data)
+
+
+def test_pairs_where_one_time_is_read():
+    # Two trials' counts, or an interval: read as four counts
+    with pytest.raises(ValueError, match="one per row.*Turnbull"):
+        sp.Binomial.fit([[1, 2], [2, 2]], n_trials=5)
+    pairs = np.ones((4, 2, 2)) * np.arange(1.0, 5)[:, None, None]
+    with pytest.raises(ValueError, match="by its ends, xl and xr"):
+        Clayton.fit(pairs)
+    with pytest.raises(ValueError, match="by its ends, xl and xr"):
+        Clayton.fit(pairs.tolist())
+    with pytest.raises(ValueError):
+        Clayton.fit([])
+    x, Z = [[3.0, 5.0], [6.0, 6.0]], [[0.0], [0.0]]
+    with pytest.raises(ValueError, match="ProportionalIntensityNHPP"):
+        rc.AndersenGill.fit(x, Z, [1, 1])
+
+
+@pytest.mark.parametrize(
+    "letter, instead",
+    [
+        ("tl", "take truncation as t, of shape"),
+        ("tr", "take truncation as t, of shape"),
+        ("e", "CompetingRisks"),
+        ("i", "one row"),
+        ("s", "MultiState"),
+        ("a", "JointFrailty"),
+        ("Z", "CoxFrailty"),
+        ("w", "Weibull.fit"),
+    ],
+)
+def test_letters_that_rows_of_two_lives_do_not_have(letter, instead):
+    # Python's TypeError, which offered 't' for 'tl'
+    with pytest.raises(ValueError, match=rf"\b{letter}\b.*{instead}"):
+        MultivariateSurpyvalData(np.ones((3, 2)), **{letter: [1, 2, 3]})
+    with pytest.raises(TypeError, match="colour"):
+        MultivariateSurpyvalData(np.ones((3, 2)), colour=[1, 2, 3])
+
+
+def test_columns_of_a_frame_a_fit_does_not_take():
+    log = pd.DataFrame(
+        {"x": [3.0, 9.0, 4.0, 8.0], "lo": [2.0, 9.0, 3.0, 8.0], "w": 1.0}
+    )
+    log = log.assign(i=[1, 1, 2, 2], c=[0, 1, 0, 1], died=[0, 1, 0, 0])
+    rows = dict(i_col="i", c_col="c", terminal_col="died")
+    fit = rc.JointFrailty.fit_from_df
+    # "unhashable type: 'list'"
+    with pytest.raises(ValueError, match="ProportionalIntensityNHPP"):
+        fit(log, None, xl_col="lo", xr_col="x", **rows)
+    # Python's TypeError; and the fit has no counts to offer
+    with pytest.raises(ValueError, match="w_col.*KaplanMeier") as said:
+        fit(log, "x", w_col="w", **rows)
+    assert "counts" not in str(said.value)
+    with pytest.raises(ValueError, match="w_col.*counts, n.*KaplanMeier"):
+        Dabrowska.fit_from_df(log, ["x", "lo"], w_col="w")
+
+
+@pytest.mark.parametrize("name", ["ARA", "GeneralizedRenewal"])
+def test_a_bayesian_repair_fit_takes_late_entry(name):
+    # It hands tl to the model's fit, among its options
+    log = pd.DataFrame(
+        {
+            "x": [3.0, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60],
+            "i": [1] * 6 + [2] * 5,
+            "c": [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+            "tl": [2.4] * 6 + [3.2] * 5,
+        }
+    )
+    fitter = getattr(rc, name)
+    x, i, c, tl = (log[k].to_numpy() for k in ("x", "i", "c", "tl"))
+    late = fitter.fit_bayes(x, i, c=c, tl=tl)
+    named = fitter.fit_bayes_from_df(log, "x", "i", c_col="c", tl_col="tl")
+    np.testing.assert_allclose(named.params, late.params)
+    plain = fitter.fit_bayes(x, i, c=c)
+    assert np.max(np.abs(late.params / plain.params - 1.0)) > 0.1
+    with pytest.raises(ValueError, match="does not take tr"):
+        fitter.fit_bayes(x, i, c=c, tr=np.full(11, 70.0))
+
+
+def _says(fit, *args, **kwargs):
+    with pytest.raises(ValueError) as said:
+        fit(*args, **kwargs)
+    return str(said.value)
+
+
+def test_a_bayesian_fit_names_its_own_model_by_its_fit():
+    # "This fit takes no left truncation ... WeibullFrailty takes it", of
+    # WeibullFrailty.fit_bayes
+    x, g = np.arange(1.0, 13), np.arange(12) % 3
+    frame = pd.DataFrame({"x": x, "g": g, "tl": x - 0.5})
+    data = sp.SurpyvalData(x, tl=x - 0.5)
+    fit = sp.WeibullFrailty.fit_bayes
+    said = _says(fit, data, groups=g)
+    assert said.startswith("This Bayesian fit (fit_bayes) takes no left")
+    own = "By maximum likelihood, WeibullFrailty.fit{} takes left truncation"
+    assert own.format("(data)") in said
+    sides = np.column_stack([x - 0.5, x + 9])
+    said = _says(fit, x, groups=g, t=sides)
+    assert own.format("") in said and "WeibullPH" in said
+    fit = sp.WeibullFrailty.fit_bayes_from_df
+    said = _says(fit, frame, "x", "g", tl_col="tl")
+    assert own.format("_from_df") in said
+    # ... which is so
+    by_fit = sp.WeibullFrailty.fit(data, groups=g)
+    named = sp.WeibullFrailty.fit_from_df(frame, "x", "g", tl_col="tl")
+    np.testing.assert_allclose(named.params, by_fit.params, rtol=1e-6)
+
+
+def test_a_bayesian_multi_state_fit_names_its_own_model_by_its_fit():
+    stays = dict(
+        x=[2.0, 5, 3, 4, 6, 1, 7],
+        e=["ill", "dead", "dead", None, "ill", "dead", None],
+    )
+    state = ["well", "ill", "well", "well", "well", "ill", "ill"]
+    fit = ms.ParametricMultiState.fit_bayes
+    own = "ParametricMultiState.fit, by maximum likelihood, takes "
+    flags, late = np.zeros(7), np.full(7, 30.0)
+    assert own + "right" in _says(fit, **stays, state=state, tr=late)
+    assert own + "a move" in _says(fit, **stays, state=state, c=flags)
+    pairs = dict(stays, x=np.column_stack([np.zeros(7), stays["x"]]))
+    both = "ParametricMultiState.fit and ParametricMultiStateRegression.fit"
+    assert both in _says(fit, **pairs, state=state)
+    data = sp.SurpyvalData(**stays, s=state, i=range(7), tr=late)
+    assert "By maximum likelihood, " + both in _says(fit, data)
+
+
+@pytest.mark.parametrize(
+    "fitter, held, needed",
+    [
+        (sp.Weibull, "Z", ""),
+        (sp.Weibull, "e", ""),
+        (sp.Weibull, "m", "i"),
+        (sp.RoystonParmar, "Z", ""),
+        (sp.RoystonParmar, "w", ""),
+        (sp.WeibullPH, "e", "Z"),
+        (sp.WeibullPH, "m", "iZ"),
+        (sp.WeibullFrailty, "tr", ""),
+        (rc.ProportionalIntensityHPP, "e", "iZ"),
+        (rc.JelinskiMoranda, "Z", "i"),
+        (rc.JelinskiMoranda, "w", "i"),
+        (rc.LittlewoodVerrall, "tr", "i"),
+    ],
+)
+def test_a_bayesian_fit_of_data_says_that_it_is_one(fitter, held, needed):
+    # The checks it shares with ``fit`` spoke of "This fit"
+    x = np.arange(1.0, 13)
+    letters = {
+        "Z": np.zeros((12, 1)),
+        "e": ["worn", "burst"] * 6,
+        "tr": x + 9,
+        "w": np.full(12, 1.5),
+        "i": np.arange(12) if held == "m" else np.ones(12, dtype=int),
+        "m": sp.Measurements({0: {0.5: 1.0}}),
+    }
+    data = sp.SurpyvalData(x, **{k: letters[k] for k in (held, *needed)})
+    said = _says(fitter.fit_bayes, data)
+    assert said.startswith("This Bayesian fit (fit_bayes) takes no ")
+    names_others = " take" in said.partition(". ")[2]
+    assert names_others == said.endswith(
+        "(By their fit: a fit_bayes may not.)"
+    )
+
+
+def test_a_case_cohort_fit_reads_no_late_entry():
+    # -inf is "not left truncated" in every fit; this one refused it
+    x = np.array([2.0, 3.0, 5.0, 7.0, 8.0, 9.0, 11.0, 12.0])
+    Z = np.array([1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])
+    c = np.array([0, 0, 0, 1, 0, 1, 1, 1])
+    subcohort = np.array([0, 1, 1, 1, 0, 1, 1, 1], bool)
+    given = dict(c=c, subcohort=subcohort, cohort_size=20)
+    plain = sp.CoxPH.fit_case_cohort(x, Z, **given)
+    tl = np.full(8, -np.inf)
+    same = sp.CoxPH.fit_case_cohort(x, Z, tl=tl, **given)
+    np.testing.assert_allclose(same.params, plain.params)
+    tl[0] = 1.0
+    late = sp.CoxPH.fit_case_cohort(x, Z, tl=tl, **given)
+    np.testing.assert_allclose(late.params, plain.params)
+
+
+@pytest.mark.parametrize(
+    "letter, way",
+    [
+        ("w", "use CoxPH.fit"),
+        ("n", "its own row"),
+        ("tr", "With the whole cohort"),
+        ("e", "FineGray"),
+    ],
+)
+def test_a_fit_to_a_sampled_cohort_refuses_a_letter(letter, way):
+    # Python's TypeError: "unexpected keyword argument"
+    ones = np.ones(4)
+    with pytest.raises(ValueError, match=way):
+        sp.CoxPH.fit_case_cohort(
+            [1.0, 2, 3, 4], ones, ones, 9, **{letter: ones}
+        )
+    with pytest.raises(ValueError, match=way):
+        sp.CoxPH.fit_nested_case_control(ones, ones, ones, **{letter: ones})
