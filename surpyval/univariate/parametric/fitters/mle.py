@@ -25,6 +25,7 @@ from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
 )
+from surpyval.univariate.parametric.fitters._one_curve import Top, peaks_of
 from surpyval.univariate.parametric.fitters._share_law import (
     power_law_with_share,
 )
@@ -2413,6 +2414,29 @@ def _over_an_entry(
     return start if limit is None or higher(value, limit) else None
 
 
+def _higher_on_the_curve(
+    model: "Parametric",
+    search: _Search,
+    neg_ll: float,
+    peaks: "list[Top]",
+) -> npt.NDArray | None:
+    """The parameters to search again from, where the highest of ``peaks``,
+    those of a family with one best second parameter at each value of the
+    first (``_one_curve``), is above the answer of ``search``. Where the search
+    ran off, that peak has to beat every simpler law that the family tends to
+    as well."""
+    if not peaks or not np.isfinite(neg_ll):
+        return None
+    top = peaks[0]
+    if not higher(-top.log_likelihood, neg_ll):
+        return None
+    if search.runaway or search.falling:
+        limit = best_limit(model.dist, model.surv_data)
+        if limit is not None and not limit.beaten_by(top.log_likelihood):
+            return None
+    return top.params
+
+
 def _off_a_level(
     model: "Parametric", u_full: npt.NDArray
 ) -> npt.NDArray | None:
@@ -2552,6 +2576,14 @@ def mle(model: "Parametric") -> Any:
             if proven
             else _over_an_entry(model, search, fun, args, u_full, neg_ll_val)
         )
+        # (a family whose peaks can all be found)
+        results["_peaks"] = []
+        if not proven and _is_plain(model):
+            peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
+            results["_peaks"] = peaks
+            results["_higher_peak"] = _higher_on_the_curve(
+                model, search, neg_ll_val, peaks
+            )
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)

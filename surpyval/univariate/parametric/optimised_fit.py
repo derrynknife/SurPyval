@@ -38,6 +38,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._other_peaks import other_peaks_of, warn_of_a_near_one
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
@@ -1198,6 +1199,9 @@ turnbull_estimator, hr
         # (nothing is proven of an answer that is not the maximum)
         gap = results.get("maximum_gap")
         results["maximum_gap"] = gap if model.maximum == "verified" else None
+        model._other_peaks = other_peaks_of(
+            model.maximum, results, surv_data.n, surv_data.w
+        )
         # The parameters the search found running off, each nan
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a
         # refit's parameters there (#1684).
@@ -1275,6 +1279,7 @@ turnbull_estimator, hr
                 setattr(model, k, v)
 
         self._set_support(model, offset)
+        warn_of_a_near_one(model)
         if surv_data.weighted:
             from ._weighted import make_robust
 
