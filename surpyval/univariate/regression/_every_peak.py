@@ -128,7 +128,7 @@ class _Climb:
 
     def _of(self, keep: Array) -> Curve:
         """The rows of one group, as a sample of their own."""
-        rows = (
+        rows: Any = (
             v[keep] if isinstance(v, np.ndarray) else v for v in self.curve
         )
         return Curve(*rows)._replace(density=0.0)
@@ -534,9 +534,11 @@ def peaks_of(
             if np.linalg.matrix_rank(X) < X.shape[1]:
                 return None
 
+            own = terms.back
+
             def back(a: float, b: float, g: Array) -> Array:
                 g = g / unit
-                return terms.back(a - float(middle @ g), b, g)
+                return own(a - float(middle @ g), b, g)
 
             climb = _Climb(curve, X)
             here = -float(fitter.neg_ll(data, *params))

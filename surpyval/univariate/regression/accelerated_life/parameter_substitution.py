@@ -1403,10 +1403,11 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             model.maximum = verdict.maximum
             model.maximum_gap = verdict.gap
             passed = verdict.maximum in PASSED_CHECKS
-            if passed and higher_than(peaks, float(res.fun), True, HIGHER):
+            higher = higher_than(peaks, float(res.fun), True, HIGHER)
+            if passed and higher:
                 # (one that the search from it did not arrive at)
-                gain = float(res.fun) + peaks[0].log_likelihood
-                say_local(model, peaks[0].params, gain, data, None)
+                gain = float(res.fun) + higher[0].log_likelihood
+                say_local(model, higher[0].params, gain, data, None)
             keep_other_peaks(
                 model,
                 peaks,
