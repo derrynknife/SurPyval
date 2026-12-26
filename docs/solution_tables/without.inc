@@ -12,32 +12,32 @@
      - Any mix with an exact failure or an interval
      - Only units found failed or still running
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
+     - Tested, argued
+     - Tested, argued
+     - Tested, argued
+     - Tested, argued
    * - Exponential, Rayleigh, Poisson, Geometric, BirnbaumSaunders
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
+     - Tested, argued
+     - Tested, argued
+     - Tested, argued
+     - Tested, argued
    * - InverseGaussian
-     - Tested, proven
-     - Tested, proven
+     - Tested, argued
+     - Tested, argued
      - Mostly tested
      - Mostly tested
    * - Gamma, Beta
-     - Tested, proven
+     - Tested, argued
      - Tested
      - Tested
      - Tested
    * - Gompertz
-     - Tested, proven
-     - Tested, proven
+     - Tested, argued
+     - Tested, argued
      - Tested
      - Mostly tested
    * - GeneralizedGamma
-     - Tested, proven (but for near ties with a limit, and with weights)
+     - Tested, argued (but for near ties with a limit, and with weights)
      - Open
      - Open
      - Open
@@ -62,7 +62,7 @@
      - Tested
      - Tested (as the family)
    * - Uniform
-     - Tested, proven
+     - Tested, argued
      - Not taken
      - Not taken
      - Not taken

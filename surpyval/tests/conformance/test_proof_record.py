@@ -62,6 +62,7 @@ KEYS = {
     *("proven", "on", "peak", "peak_on", "where"),
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
+    *("on_request", "peaks", "climb", "climb_on", "proofs"),
     *("counted", "counted_fits"),
 }
 
@@ -169,6 +170,62 @@ def test_a_proof_that_is_lost_fails():
         _held_to(model, ROW_OF["Weibull"])
 
 
+#: A theorem as a row names it: its page, and what it is called there
+THEOREM = re.compile(
+    r"(?P<page>.+): (?P<name>(Theorem|Lemma|Proposition|Corollary) \d+[a-z]?)"
+)
+#: The end of a proof
+QED = "\\blacksquare"
+
+
+def _written_out(place, docs):
+    """Whether the theorem ``place`` is on its page, with a proof before the
+    next one, or why not (``""`` where it is)."""
+    found = THEOREM.fullmatch(place)
+    if found is None:
+        return f"{place!r} is not 'page: Theorem 2'"
+    path = docs / f"{found['page']}.rst"
+    if not path.is_file():
+        return f"there is no page {path.name}"
+    after = path.read_text(encoding="utf-8").split(f"**{found['name']}.", 1)
+    if len(after) == 1:
+        return f"{path.name} has no {found['name']}"
+    proof = re.split(r"(?m)^\*\*(?:Theorem|Lemma|Prop|Cor)", after[1])[0]
+    if "Proof" not in proof or QED not in proof:
+        return f"{found['name']} on {path.name} has no proof written out"
+    return ""
+
+
+def test_a_claim_names_a_theorem_that_is_written_out():
+    """What a row calls proven is a theorem with its proof on the page that
+    it names (a claim that names none is only called argued)."""
+    docs = ROOT / "docs"
+    if not docs.is_dir():
+        pytest.skip("the installed package has no documentation")
+    named = [
+        place
+        for row in ROWS
+        for places in row.get("proofs", {}).values()
+        for place in places
+    ] + [place for line in LINES for place in line.get("proof", [])]
+    wrong = [why for place in named if (why := _written_out(place, docs))]
+    assert not wrong, wrong
+
+
+def test_what_counts_as_written_out(tmp_path):
+    (tmp_path / "area.rst").write_text(
+        "**Theorem 1.** *It is so.*\n\n*Proof.* See. "
+        ":math:`\\blacksquare`\n\n"
+        "**Theorem 2.** *It is believed to be so.*\n\nNot proven.\n\n"
+        "**Lemma 3** (*of old*). *So.*\n"
+    )
+    assert _written_out("area: Theorem 1", tmp_path) == ""
+    assert "no proof" in _written_out("area: Theorem 2", tmp_path)
+    assert "has no Theorem 4" in _written_out("area: Theorem 4", tmp_path)
+    assert "no page" in _written_out("other: Theorem 1", tmp_path)
+    assert "is not" in _written_out("area", tmp_path)
+
+
 def _fitted_to(text):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -259,6 +316,26 @@ def test_a_row_is_whole(row):
     assert row["exists"] in EXISTS and row["proven"] in PROVEN
     # "on some data" says which
     assert row["proven"] != "some" or row.get("on")
+    # the four statements: a theorem is of a claim that is made
+    proofs = row.get("proofs", {})
+    assert set(proofs) <= {"existence", "peaks", "climb", "fit"}
+    assert all(proofs.values()), "an empty list of theorems"
+    assert str(row.get("peaks", "one")) in (
+        "one",
+        "more than one",
+        "no limit",
+    ) or (re.fullmatch(r"at most \d+", row["peaks"]))
+    assert row.get("climb", "yes") in ("yes", "no")
+    assert "climb_on" not in row or row.get("climb") == "yes"
+    claims_of = {
+        "existence": {"needs", "none_where"} & row.keys()
+        or row["exists"] in ("always", "depends", "no"),
+        "peaks": "peaks" in row,
+        "climb": "climb" in row,
+        "fit": row["proven"] != "no" or "on_request" in row,
+    }
+    for statement in proofs:
+        assert claims_of[statement], f"a theorem on {statement}, and no claim"
     # what the data need, and which half of it is proven
     assert ("needs" in row) == ("needs_is" in row)
     assert row.get("needs_is", "exact") in ("exact", "enough")

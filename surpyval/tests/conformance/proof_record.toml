@@ -28,7 +28,7 @@
 #   exists_on what "exists" leaves out, or is only true of (optional)
 #   needs     what the data need for a best answer to exist, in plain words
 #   needs_is  "exact" where there is one exactly when that is so, or "enough"
-#             where it is proven only that there then is one
+#             where it is known only that there then is one
 #   none_where  data proven to have none, where needs is not the whole story
 #   just_enough, just_short  fits, as Python, on the one side of the condition
 #             and on the other, as near to it as can be: the first are fitted
@@ -44,6 +44,17 @@
 #   on        the data on which it is, for "some"; else what to add (optional)
 #   peak      where there can be no best answer ("depends" or "no"): is a peak
 #             near the fit proven? "yes", "some" (say where in peak_on) or "no"
+#   on_request  the data on which model.maximum_check() can prove the fit,
+#             where the fit does not do so by itself (optional)
+#   peaks     how many peaks there can be, on any data: "one", "at most k" (a
+#             number), "more than one" or "no limit"; left out where not known
+#   climb     does a climb reach the best answer from any start? "yes" or "no";
+#             left out where not known. climb_on says from which, where not any
+#   proofs    the written theorems, by what they prove: existence, peaks, climb
+#             and fit (the fit in hand), each a list of "page: Theorem 2", the
+#             page by its path under docs without .rst. A claim is called
+#             proven only where it names one; without, it is "argued". What
+#             only samples support is no claim: leave it out
 #   where     the argument: modules (from the package's root) and pages of the
 #             documentation; may be empty only where nothing is claimed
 #   cases     the registered cases whose own fits are of this row. Every case
@@ -2081,6 +2092,8 @@ silent = true
 #   cells     for the first two tables: the state on each kind of row, by
 #             window. A fit to standard data in every cell, of every family in
 #             families (with the arguments fit), is held to it
+#   proof     the theorems behind "proven" in its cells, as in proofs above;
+#             without one the page says "argued"
 #   notes     what a cell adds, by window ("none", "left", "right", "both") or,
 #             without truncation, by kind of row
 #   needs, state  the other cells of the other tables

@@ -11,29 +11,29 @@
      - Right truncation
      - Both
    * - Exponential, Rayleigh
-     - Proven
-     - Proven
-     - Proven
+     - Argued
+     - Argued
+     - Argued
    * - Weibull, Gumbel
-     - Mostly tested; proven on failures and running units
+     - Mostly tested; argued on failures and running units
      - Mostly tested
      - Mostly tested
    * - LogNormal, Normal
-     - Mostly tested; proven on failures and running units
-     - Mostly tested; proven on failures only
-     - Mostly tested; proven on failures only
+     - Mostly tested; argued on failures and running units
+     - Mostly tested; argued on failures only
+     - Mostly tested; argued on failures only
    * - LogLogistic, Logistic, GumbelLEV, DiscreteWeibull
      - Mostly tested
      - Mostly tested
      - Mostly tested
    * - Gompertz
-     - Proven on failures and running units, else open
+     - Argued on failures and running units, else open
      - Open
      - Open
    * - Uniform (failures only)
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
+     - Tested, argued
+     - Tested, argued
+     - Tested, argued
    * - Every other family
      - Open
      - Open

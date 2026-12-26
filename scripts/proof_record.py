@@ -29,16 +29,6 @@ RECORD_PATH = ROOT / "surpyval" / "tests" / "conformance" / "proof_record.toml"
 
 TABLES_PATH = ROOT / "docs" / "solution_tables"
 
-#: The answers, as the page prints them.
-EXISTS = {
-    "always": "Always",
-    "tested": "Tested before the fit",
-    "when proven": "Known where the fit is proven",
-    "depends": "The data decide it",
-    "no": "No",
-    "not known": "Not known",
-}
-PROVEN = {"yes": "Yes", "some": "On some data", "no": "No"}
 MEASURES = {
     "likelihood": "Likelihood",
     "partial likelihood": "Partial likelihood",
@@ -48,6 +38,13 @@ MEASURES = {
     "MOM": "MOM",
     "estimating equations": "Estimating equations",
     "none": "None",
+}
+#: The four statements that are wanted of each model, with their columns.
+STATEMENTS = {
+    "existence": "Is there a best answer?",
+    "peaks": "How many peaks?",
+    "climb": "Does a climb reach it?",
+    "fit": "Is the fit in hand it?",
 }
 
 
@@ -117,21 +114,80 @@ def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
         add("")
 
 
-def _totals(add: Any, rows: list[dict[str, Any]]) -> None:
-    counts: Counter = Counter()
-    for row in rows:
-        counts[(row["exists"], row["proven"])] += len(row.get("cases", []))
-    body = []
-    for exists, words in EXISTS.items():
-        line = [counts[(exists, proven)] for proven in PROVEN]
-        if any(line):
-            body.append([words, *map(str, line), str(sum(line))])
-    _table(
-        add,
-        ["Is there a best answer?", *PROVEN.values(), "Models"],
-        body,
-        [40, 15, 15, 15, 15],
+def _claim(row: dict[str, Any], statement: str) -> str:
+    """What ``row`` claims of a statement, or ``""`` where that is open."""
+    if statement == "existence":
+        claims = {"exact": "Exact condition", "enough": "Enough"}
+        if "needs_is" in row:
+            return claims[row["needs_is"]]
+        if row["exists"] in ("depends", "no") or "none_where" in row:
+            return "None on some data"
+        return ""
+    if statement == "peaks":
+        said = str(row.get("peaks", ""))
+        return said[:1].upper() + said[1:]
+    if statement == "climb":
+        said = {"yes": "Yes", "no": "No"}.get(row.get("climb", ""), "")
+        more = row.get("climb_on", "")
+        return f"{said}, {more}" if more else said
+    said = {"yes": "At the fit", "some": "At the fit", "no": ""}[row["proven"]]
+    if "on_request" in row:
+        asked = f"on request: {row['on_request']}"
+        said = f"{said}; {asked}" if said else asked[0].upper() + asked[1:]
+    return said
+
+
+def _status(row: dict[str, Any], statement: str) -> str:
+    """``"proven"`` where a written theorem is named, ``"argued"`` for a
+    claim without one, and ``"open"``."""
+    if not _claim(row, statement):
+        return "open"
+    named = row.get("proofs", {}).get(statement)
+    return "proven" if named else "argued"
+
+
+def _cell(row: dict[str, Any], statement: str) -> str:
+    if row["measure"] == "none":
+        return "--"
+    status = _status(row, statement)
+    if status == "open":
+        return "Open"
+    text = f"{_claim(row, statement)}, *{status}*"
+    if statement == "fit":
+        notes = [row.get("on", "")]
+        if "peak" in row and row["peak"] != "no":
+            notes.append(f"a peak: {row.get('peak_on', 'yes')}")
+        said = "; ".join(note for note in notes if note)
+        text += f" ({said})" if said else ""
+    return text
+
+
+def _named(places: dict[str, list[str]]) -> str:
+    """The theorems of a row, each once, by page."""
+    pages: dict[str, list[str]] = {}
+    for place in dict.fromkeys(p for named in places.values() for p in named):
+        page, _, theorem = place.partition(": ")
+        pages.setdefault(page, []).append(theorem)
+    return "; ".join(
+        f":doc:`{page}` ({', '.join(theorems)})"
+        for page, theorems in pages.items()
     )
+
+
+def _argument(row: dict[str, Any]) -> str:
+    named = _named(row.get("proofs", {}))
+    return "; ".join(text for text in (named, _where(row["where"])) if text)
+
+
+def _totals(add: Any, rows: list[dict[str, Any]]) -> None:
+    body = []
+    for statement, title in STATEMENTS.items():
+        counts: Counter = Counter()
+        for row in rows:
+            counts[_status(row, statement)] += len(row.get("cases", []))
+        kinds = ("proven", "argued", "open")
+        body.append([title, *(str(counts[kind]) for kind in kinds)])
+    _table(add, ["", "Proven", "Argued", "Open"], body, [55, 15, 15, 15])
 
 
 def render() -> str:
@@ -146,11 +202,10 @@ def render() -> str:
     _heading(add, "Proof Record", "=")
     add(
         "A fit looks for the parameter values that are the best by some "
-        "measure, the likelihood most often. Two things can be asked of it: "
-        "whether any values are the best at all, and whether the fit's are. "
-        "This page is the record of what is proven of both, for every model "
-        "and measure. :doc:`Parametric Estimation` explains the proofs, "
-        'under "Proof of the maximum".'
+        "measure, the likelihood most often. This page is the record, for "
+        "every model, kind of data and measure, of what is known of the best "
+        "answer and of the fit, and on what grounds. :doc:`Parametric "
+        'Estimation` explains the arguments, under "Proof of the maximum".'
     )
     add("")
     add(
@@ -165,61 +220,39 @@ def render() -> str:
     add(
         "Whether there is one depends on the data. Under each table is what "
         "they need, where that is known: a condition that decides it "
-        "(*exactly when*), or one that is proven to be *enough*, with the "
-        "data that are proven to have none. Data that fall short are "
+        "(*exactly when*), or one that is *enough*, with the data that have "
+        "none. Data that fall short are "
         "refused, and the fits beside each condition are on the two sides of "
         "it. *Still refused by a count* names the fits that are refused where "
         "they have fewer distinct failures than parameters to fit. That is a "
         "rule of thumb and no proof."
     )
     add("")
-    add("*Is there a best answer?*")
-    add("")
-    for word, meaning in (
-        ("always", "there is one, on any data that the fit takes."),
-        (
-            "tested",
-            "the data are tested before the fit, and refused where they "
-            "leave none. Where the data do not settle it, the fit has to be "
-            "better than every simpler law that it could run to.",
-        ),
-        (
-            "when proven",
-            "a fit that is proven to be the best shows that there is one. "
-            "Of any other it is known only on the data that the row names.",
-        ),
-        (
-            "depends",
-            "there is none on some data, where other values are always "
-            "better. The model says so: its ``maximum_exists`` is "
-            "``False``. Where its ``maximum`` is ``'local maximum'`` the fit "
-            "is the usual estimate, a peak; where it is ``'no finite "
-            "maximum'`` the search found none.",
-        ),
-        ("no", "other values are always better, whatever the data."),
-        ("not known", "no proof either way. It is no sign of a fault."),
-    ):
-        add(f"- *{EXISTS[word]}*: {meaning}")
-    add("")
     add(
-        "*Is the fit proven to be it?* *Yes* is on the data that the row "
-        "names, wherever they have a best answer. *No* does not say that the "
-        "fit is wrong: it passed the checks where the search stopped, or it "
-        "says that it did not. A known hazard ratio (``hr=``) is left out of "
-        "every row."
+        "Four things are asked of each model, kind of data and measure. "
+        "*Is there a best answer?* A condition on the data that decides it "
+        "(*exact*), one that is *enough*, or the data on which there is "
+        "*none*. *How many peaks* can there be, on any data? *Does a climb "
+        "reach it*, from any start? And *is the fit in hand it*: a proof made "
+        "of the numbers that were returned, *at the fit* or *on request*, by "
+        "``maximum_check()``. A fit so proven shows that there is a best "
+        "answer too, whatever is known of the condition."
     )
     add("")
     add(
-        "*Is a peak near it proven?* is asked where there can be no best "
-        "answer: whether the fit is proven to be at a peak all the same, and "
-        "in which region that is the highest."
+        "Each answer is *proven*, *argued* or *open*. It is **proven** only "
+        "where a written theorem is named, whose proof can be read with "
+        "pencil and paper. It is **argued** where the reasoning is in the "
+        "code's documentation or a chapter of the guide and has not been "
+        "written out so. No number of samples makes either. *Open* is no sign "
+        "of a fault in the fit. A known hazard ratio (``hr=``) is left out of "
+        "every row."
     )
     add("")
     _heading(add, "Totals", "-")
     add(
-        "The models of the conformance suite, by the two answers for the "
-        "data that each is registered with, and by whether the fit is "
-        "proven. Those that maximise nothing are left out."
+        "The models of the conformance suite, on the data that each is "
+        "registered with. Those that maximise nothing are left out."
     )
     add("")
     _totals(add, [row for row in rows if row["measure"] != "none"])
@@ -227,43 +260,19 @@ def render() -> str:
         _heading(add, section, "-")
         _table(
             add,
-            [
-                "Models",
-                "Data",
-                "Measure",
-                "Is there a best answer?",
-                "Is the fit proven to be it?",
-                "Is a peak near it proven?",
-                "The argument",
-            ],
+            ["Models", "Data", "Measure", *STATEMENTS.values(), "Where"],
             [
                 [
                     row["models"],
                     row["data"],
                     MEASURES[row["measure"]],
-                    (
-                        "Nothing is maximised"
-                        if row["measure"] == "none"
-                        else _answer(
-                            EXISTS[row["exists"]], row.get("exists_on", "")
-                        )
-                    ),
-                    (
-                        _answer("", row.get("on", "")).removeprefix(": ")
-                        if row["measure"] == "none"
-                        else _answer(PROVEN[row["proven"]], row.get("on", ""))
-                    ),
-                    (
-                        _answer(PROVEN[row["peak"]], row.get("peak_on", ""))
-                        if "peak" in row
-                        else ""
-                    ),
-                    _where(row["where"]),
+                    *(_cell(row, statement) for statement in STATEMENTS),
+                    _argument(row),
                 ]
                 for row in rows
                 if row["section"] == section
             ],
-            [22, 13, 9, 18, 18, 9, 11],
+            [20, 12, 8, 12, 9, 9, 17, 13],
         )
         _needs(add, [row for row in rows if row["section"] == section])
     return "\n".join(lines).rstrip() + "\n"
@@ -324,6 +333,8 @@ TABLES: dict[str, tuple[str, list[str], list[int]]] = {
 
 
 def _state(state: str, note: str = "") -> str:
+    """A cell; ``proven`` in it is ``argued`` for a line that names no
+    theorem (:func:`solution_table`)."""
     text = state[0].upper() + state[1:]
     return f"{text} ({note})" if note else text
 
@@ -363,6 +374,11 @@ def solution_table(name: str) -> str:
             cells = [line["covers"]]
         else:
             cells = [line["needs"], line["state"]]
+        if "cells" in line and not line.get("proof"):
+            cells = [
+                cell.replace("proven", "argued").replace("Proven", "Argued")
+                for cell in cells
+            ]
         body.append([line["models"], *cells])
     lines = [
         ".. This table is written by scripts/proof_record.py from",
