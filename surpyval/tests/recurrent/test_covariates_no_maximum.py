@@ -32,6 +32,8 @@ from surpyval.recurrent import (
     GoelOkumoto,
     ProportionalIntensityHPP,
     ProportionalIntensityNHPP,
+    RayleighDefects,
+    YamadaDelayedS,
 )
 from surpyval.recurrent.regression._separation import no_maximum, watched_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -146,6 +148,27 @@ def power_law_has_a_maximum(systems):
         return slope > Decimal("1e-50")
 
 
+def growth_slope(systems, p, m):
+    """The slope of the log-likelihood of a growth model from its limit, a
+    rate of ``t**(p - 1)`` with a scale for each group, as the rate comes to
+    fall with ``t**m``; ``None`` where a group has no event. There is a
+    maximum exactly where it is above 0."""
+    groups = {}
+    for entry, end, times, z in systems:
+        groups.setdefault(z, []).append((entry, end, times))
+    slope = Fraction(0)
+    for own in groups.values():
+        times = [t for s in own for t in s[2]]
+        if not times:
+            return None
+        span = sum(Fraction(b**p - a**p, p) for a, b, _ in own)
+        moment = sum(
+            Fraction(b ** (p + m) - a ** (p + m), p + m) for a, b, _ in own
+        )
+        slope += len(times) * moment / span - sum(t**m for t in times)
+    return slope
+
+
 def small_systems(ages, entries, events, levels):
     one = [
         (entry, end, times, z)
@@ -183,7 +206,7 @@ def said(baseline, systems):
 # One covariate, and two
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
-    "baseline", [None, Duane, CrowAMSAA, CoxLewis, GoelOkumoto], ids=str
+    "baseline", [None, Duane, CrowAMSAA, CoxLewis], ids=str
 )
 def test_two_groups(baseline):
     counts = {True: 0, False: 0}
@@ -191,11 +214,32 @@ def test_two_groups(baseline):
         if baseline in (Duane, CrowAMSAA):
             exists = power_law_has_a_maximum(systems)
         else:
-            # (for Goel-Okumoto, what the covariates alone prove)
             exists = not runs_off(*columns(systems, baseline is CoxLewis))
         counts[exists] += 1
         assert (said(baseline, systems) is None) == exists, systems
     assert min(counts.values()) > 40
+
+
+@pytest.mark.parametrize(
+    "baseline, p, m",
+    [(GoelOkumoto, 1, 1), (YamadaDelayedS, 2, 1), (RayleighDefects, 2, 2)],
+    ids=str,
+)
+def test_two_groups_of_a_growth_model(baseline, p, m):
+    counts = {True: 0, False: 0}
+    ties = 0
+    for systems in SMALL:
+        slope = growth_slope(systems, p, m)
+        if slope == 0:
+            # No maximum, and too near to one for floats to tell
+            ties += 1
+            assert said(baseline, systems) is None, systems
+            continue
+        exists = slope is not None and slope > 0
+        counts[exists] += 1
+        assert (said(baseline, systems) is None) == exists, systems
+    assert min(counts.values()) > 20
+    assert ties > 5 or p == 2
 
 
 @pytest.mark.parametrize("baseline", [None, CoxLewis], ids=str)
@@ -400,7 +444,10 @@ def test_fixed_covariates_are_the_same_either_way():
 def test_counts_of_a_group_with_no_event(baseline):
     # Two groups, each inspected twice: there is a maximum for a constant
     # rate exactly where both had an event, whenever they had it. For the
-    # others a group with none is as clear, and the rest is left to the fit
+    # others a group with none is as clear, and the rest is left to the fit,
+    # but for a growth model, as the groups were watched over the same time:
+    # there the events, each at the middle of its interval, come before the
+    # middle of the watch, and not all in the first intervals
     def fitted(x, Z, **rows):
         if baseline is None:
             return ProportionalIntensityHPP.fit(x, Z, **rows)
@@ -415,7 +462,11 @@ def test_counts_of_a_group_with_no_event(baseline):
         data = handle_xicn(x, n=n, Z=Z, as_recurrent_data=True, **rows)
         why = no_maximum(baseline, watched_of(data), np.array([0]), ["g"])
         both = sum(n[:2]) > 0 and sum(n[2:]) > 0
-        assert (why is None) == both
+        if baseline is GoelOkumoto and both:
+            middle = Fraction(sum(np.multiply(n, (5, 15, 4, 14)).tolist()), 2)
+            late = middle - 5 * sum(n)
+            both = late <= 0 and n[1] + n[3] > 0
+        assert (why is None) == both, n
     with pytest.raises(NoFiniteMaximumError, match="'coef_0' runs off"):
         fitted(x, Z, n=[2, 1, 0, 0], **rows)
     if baseline is None:
