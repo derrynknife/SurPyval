@@ -50,6 +50,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -460,10 +461,20 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             lik = _interval.IntervalLikelihood(
                 data, clock, cls._row_hazard(Z, True), _lows(fitters)
             )
-            starts, together = cls._starting_fits(data, Z, fitters, clock, lik)
+            starts, together, doubts = cls._starting_fits(
+                data, Z, fitters, clock, lik
+            )
             if together.size:
-                joint = cls._fit_together(
-                    data, Z, fitters, lik, starts, together
+                joint = searched(
+                    lambda: cls._fit_together(
+                        data, Z, fitters, lik, starts, together
+                    ),
+                    lambda fit: fit.maximum,
+                    doubts,
+                    f"{cls.__name__}.fit",
+                    "Provide more such moves, at known times or in intervals "
+                    "at more than one age, or fit that transition an "
+                    "Exponential.",
                 )
             if together.size < len(starts):
                 joint = _joint.with_apart(joint, starts, together)
@@ -531,9 +542,10 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
     @classmethod
     def _starting_fits(
         cls, data: SpellData, Z: Any, fitters: list, clock: str, lik: Any
-    ) -> tuple[list, npt.NDArray]:
-        """Each transition's own fit, and which ones (positions) are to be
-        fitted together from there.
+    ) -> tuple[list, npt.NDArray, dict]:
+        """Each transition's own fit, which ones (positions) are to be fitted
+        together from there, and what the data lack for those of which it is
+        not known whether they have a best law (``utils.unsettled``).
 
         A transition whose likelihood is a factor of the whole
         (``lik.apart``) is fitted to it, intervals and all, and that is its
@@ -548,6 +560,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         apart = lik.apart() & (data.tr is None)
         pairs, names = data.tm.transitions, data.tm.transition_names()
         found: list = []
+        doubts: dict = {}
         models: dict = {}
         said: dict = {}
         unsure = []
@@ -564,7 +577,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         for h in others:
             with quiet_maximum_warnings(), collecting_warnings() as warned:
                 models[pairs[h]] = cls._starting_fit(
-                    data, Z, fitters, clock, lik, h, found
+                    data, Z, fitters, clock, lik, h, found, doubts
                 )
             for w in warned:
                 if not str(w.message).startswith(_ON_THE_EDGE):
@@ -592,7 +605,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                     message, w.category, w.filename, w.lineno
                 )
         cls._warn_found(found)
-        return starts, np.flatnonzero(~apart)
+        return starts, np.flatnonzero(~apart), doubts
 
     @classmethod
     def _starting_fit(
@@ -604,6 +617,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         lik: Any,
         h: int,
         found: list,
+        doubts: dict,
     ) -> Any:
         """The model from which the search for the ``h``-th transition's
         starts: its fit to the moves of unknown time put half way through
@@ -641,6 +655,15 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             carry=None,
         )
         rows_of = Z.iloc if hasattr(Z, "iloc") else Z
+        try:
+            return cls._fit_transitions(
+                rough, rows_of[rows], fitters, clock, this, found
+            )[pair]
+        except NoFiniteMaximumError:
+            doubts[f"the transition {pair!r}"] = (
+                "its moves, put at the middle of their intervals, are at too "
+                "few distinct ages"
+            )
         # (rows made up to start from: nothing to refuse the data by)
         with fit_anyway():
             return cls._fit_transitions(

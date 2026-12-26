@@ -49,6 +49,8 @@ from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
 from surpyval.univariate.competing_risks._alone import (
+    TOGETHER,
+    lacks,
     proven_none,
     seen_by,
     spread_out,
@@ -61,6 +63,7 @@ from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fit_anyway,
+    fitted_anyway,
     quiet_maximum_warnings,
     reached,
     warn_unverified,
@@ -641,18 +644,22 @@ def start(
     n: npt.NDArray,
     e: npt.NDArray,
     t: npt.NDArray,
-) -> npt.NDArray:
+) -> tuple[npt.NDArray, dict[str, str]]:
     """Starting values: each cause fitted on its own, its own windows kept
     as they are, another cause's window right censored at its lower end
     (a left-censored row of another cause, which says only that the unit
     reached its entry, left out), as if the causes did not compete inside
     the windows. A cause that alone has no best law is refused where it is
     proven that the causes together have none either
-    (:mod:`~surpyval.univariate.competing_risks._alone`)."""
+    (:mod:`~surpyval.univariate.competing_risks._alone`). Of any other such
+    cause the second value says what the data lack (:mod:`~surpyval.utils.
+    unsettled`)."""
     x = np.asarray(x, dtype=float)
     X = np.column_stack([x, x]) if x.ndim == 1 else x
     c = np.asarray(c)
     out = []
+    doubts = {}
+    found = together(dists, causes, x, c, n, e, t[:, 0])
     for k, dist in zip(causes, dists):
         mine = label_mask(e, k)
         c_k = np.where(mine & (c != 1), c, 1).astype(int)
@@ -668,13 +675,15 @@ def start(
             except NoFiniteMaximumError:
                 low = float(dist.support[0])
                 seen = seen_by(k, causes, low, x, c, n, e, t[:, 0])
-                if proven_none(dist, seen, low) or together(
-                    dists, causes, x, c, n, e, t[:, 0]
-                ):
+                if found or proven_none(dist, seen, low):
                     raise
+                doubts[f"cause {k!r}"] = lacks(seen)
                 own = c_k[keep] != 1
                 x_k, flags = spread_out(X_k[keep], c_k[keep], own, low)
                 with fit_anyway():
                     model = dist.fit(x=x_k, c=flags, n=np.tile(n_k, 5))
         out.append(np.ravel(np.asarray(model.params, dtype=float)))
-    return np.concatenate(out)
+    # (each cause alone has a best law)
+    if found and not fitted_anyway():
+        raise NoFiniteMaximumError(TOGETHER[found])
+    return np.concatenate(out), doubts

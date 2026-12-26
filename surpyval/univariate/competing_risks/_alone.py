@@ -46,7 +46,9 @@ still running then, stretching any laws far enough about it gives higher ones:
 no laws are best. And if every unit was looked at at one age only, found failed
 or running, the data say no more than the chance of each cause by then. Laws of
 any shapes reach the best chances, if each can be moved along the ages: there
-is no single best answer.
+is no single best answer. Where some law gives a chance to the ages before the
+window that all units failed in, none are: that chance costs, and gets as near
+to 0 as one likes with the shares as they are.
 
 The theorems are in ``docs/proofs/multistate.rst``.
 """
@@ -207,6 +209,23 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
     return running - failed > rounding
 
 
+#: The refusals of what :func:`together` finds.
+TOGETHER = {
+    "none": (
+        "The likelihood of the causes together has no maximum on this data: "
+        "every failure can have been at one age, and laws ever more "
+        "concentrated about it explain the data ever better. Provide "
+        "failures at known ages, or in windows that do not share an age."
+    ),
+    "many": (
+        "The likelihood of the causes together has no single best answer on "
+        "this data: every unit was seen at one age only, and laws of any "
+        "shapes fit the shares seen equally well. Provide looks at more than "
+        "one age, or fit each cause an Exponential."
+    ),
+}
+
+
 def together(
     dists: list,
     causes: list,
@@ -221,7 +240,7 @@ def together(
     all move at once (the module docstring); else ``None``."""
     names = [own_name(dist) for dist in dists]
     starts = [float(dist.support[0]) for dist in dists]
-    rows = seen_by(causes[0], causes, max(starts), x, c, n, e, entry)
+    rows = seen_by(causes[0], causes, min(starts), x, c, n, e, entry)
     failed = rows.failed
     if not np.any(failed) or np.any(failed & ~rows.window):
         return None
@@ -232,22 +251,75 @@ def together(
     scales = {_SCALES.get(name) for name in names}
     if len(scales) == 1 and None not in scales and last < first:
         # (windows that are the whole support say nothing of when)
-        told = (rows.low > max(starts)) | np.isfinite(rows.high)
+        told = (rows.low > min(starts)) | np.isfinite(rows.high)
         return "none" if np.any(told) else None
     if not all(name in _MOVED for name in names) or not np.isfinite(first):
         return None
-    if len(set(starts)) > 1 and np.any(np.asarray(c) == 2):
-        # (what is a window from the start for one law is not for another)
-        return None
-    if np.any(rows.low[failed] > max(starts)) or np.any(
-        rows.high[failed] != first
+    if np.any(rows.high[failed] != first) or np.any(
+        rows.low[~failed] != first
     ):
         return None
-    if np.all(failed):
+    c = np.asarray(c)
+    opens = np.where(c == 2, _ends(x)[0], -np.inf)[c != 1]
+    early = False
+    for name, start in zip(names, starts):
+        if np.any(opens > start):
+            # (this law gives a chance to the ages before the window)
+            if name not in _SCALES or np.any(opens != opens[0]):
+                return None
+            early = True
+    if early or np.all(failed):
         return "none"
-    if np.any(rows.low[~failed] != first):
-        return None
     return None if all(name in _RATES for name in names) else "many"
+
+
+def _ends(x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+    x = np.asarray(x, dtype=float)
+    return (x, x) if x.ndim == 1 else (x[:, 0], x[:, 1])
+
+
+def at_a_limit(
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    e: npt.NDArray,
+    neg_ll: float,
+) -> bool:
+    """Whether a fit with ``neg_ll`` has come to the most that there is for
+    these windows, which no laws reach: every unit was found failed, in
+    windows that are the same or apart."""
+    c, n = np.asarray(c), np.asarray(n, dtype=float)
+    low, high = _ends(x)
+    if not np.all(c == 2):
+        return False
+    windows = np.unique(np.column_stack([low, high]), axis=0)
+    if np.any(windows[1:, 0] < windows[:-1, 1]):
+        return False
+    count: dict = {}
+    for row in zip(low, high, e, n):
+        count[row[:3]] = count.get(row[:3], 0.0) + row[3]
+    units = np.array(list(count.values()))
+    most = float(np.sum(units * np.log(units / units.sum())))
+    return -neg_ll > most - 1e-5 * max(1.0, units.sum())
+
+
+#: What to do about data that :func:`lacks` speaks of.
+ADVICE = (
+    "Provide failures of that cause at known ages, or in windows that open "
+    "at more than one age after the start, or fit it a distribution of one "
+    "parameter (Exponential)."
+)
+
+
+def lacks(rows: Alone) -> str:
+    """What the data lack for the law of one cause, which alone has no best
+    one on them: ``rows`` as it sees them."""
+    own = rows.own
+    if np.all(rows.window[own] & (rows.low[own] <= rows.entry[own])):
+        return "every failure from it was found at a unit's first inspection"
+    if np.max(rows.low[own]) <= np.min(rows.high[own]):
+        return "one age fits every failure from it"
+    return "its failures are at too few distinct ages"
 
 
 def _ranges(rows: Alone, start: float) -> Any:

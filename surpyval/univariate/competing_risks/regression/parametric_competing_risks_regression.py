@@ -154,6 +154,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -172,6 +173,7 @@ from surpyval.utils.wald_maximum import (
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
+from .._alone import ADVICE
 from ..parametric._bounds import (
     Refit,
     bca,
@@ -1995,7 +1997,9 @@ class ParametricCompetingRisksRegression(
         fitters = _cause_fitters(model, causes)
         inits = _cause_inits(init, causes)
         with collect_aliased() as aliased:
-            begun = joint.starts(causes, fitters, inits, x, Z, e, c, n, tl)
+            begun, doubts = joint.starts(
+                causes, fitters, inits, x, Z, e, c, n, tl
+            )
         warn_collected(aliased, "in the fit of each cause")
         power = constant_power_of(
             [cause.model.distribution for cause in begun]
@@ -2004,7 +2008,15 @@ class ParametricCompetingRisksRegression(
         if power is not None:
             rows = constant_rate_rows(causes, x, c, n, e, tl, power)
             refuse_constant_rates(rows, begun, Z)
-        found = joint.fit(begun, x, Z, e, c, n, tl)
+        found = searched(
+            lambda: joint.fit(begun, x, Z, e, c, n, tl),
+            lambda fit: combined_maximum(
+                m.maximum for m in fit.models.values()
+            ),
+            doubts,
+            "ParametricCompetingRisksRegression.fit",
+            ADVICE,
+        )
         if rows is not None:
             cls._prove(found, rows, Z)
         out = cls()

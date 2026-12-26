@@ -1381,7 +1381,7 @@ Competing risks and multi-state
 - **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
 
   - *Enough:* (*written, not read*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`) Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units.
-  - *There is none where:* (*argued*) Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or one age is inside the window of every unit
+  - *There is none where:* (*argued*) Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window
   - *Just enough:* ``sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["a", "b", "a", "b", "b", "a", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricCompetingRisks.fit([[1, 2], [3, 4], [5, 6]], ["a", "a", "b"], c=[2, 2, 2], dist=sp.Weibull)``
 

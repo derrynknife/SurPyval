@@ -86,6 +86,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._alone import lacks, seen_by
 from ..parametric._interval_likelihood import (
     GL_W,
     GL_X,
@@ -754,7 +755,7 @@ def starts(
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray | None,
-) -> list[Cause]:
+) -> tuple[list[Cause], dict[str, str]]:
     """Each cause's regression fitted on its own with every window as a
     time at its middle, a failure there for the cause's own and a censoring
     for any other's (or one with no cause recorded): the starting values
@@ -765,7 +766,9 @@ def starts(
 
     Data with no maximum because of the cause are refused first, by the
     rows as they were given (:mod:`._no_maximum`): that the middles of its
-    windows are one age, say, tells nothing of the data."""
+    windows are one age, say, tells nothing of the data. The second value
+    says what the data lack for a cause that alone has none, where it is not
+    proven that there is none (:mod:`~surpyval.utils.unsettled`)."""
     xl, xr = _ends(x)
     entry = np.full(c.shape, -np.inf) if tl is None else np.asarray(tl)
     window = (c == -1) | (c == 2)
@@ -773,15 +776,21 @@ def starts(
     for k in labels:
         nameless &= ~label_mask(e, k)
     out = []
+    doubts = {}
     for k in labels:
         _check_family(k, fitters[k])
         lo = float(fitters[k].dist.support[0])
         lower = np.maximum(np.where(c == -1, entry, xl), lo)
         middle = np.where(np.isfinite(lower), 0.5 * (lower + xr), xr)
         own = label_mask(e, k) & (c != 1)
-        refuse_one_age(
-            k, fitters[k].dist, *_from_cause(own, nameless, xl, xr, c), n
-        )
+        dist = fitters[k].dist
+        refuse_one_age(k, dist, *_from_cause(own, nameless, xl, xr, c), n)
+        seen = seen_by(k, labels, lo, x, c, n, e, tl)
+        try:
+            # (a law at the very start of another's window)
+            refuse_one_age(k, dist, *_from_cause(own, ~own, xl, xr, c), n)
+        except NoFiniteMaximumError:
+            doubts[f"cause {k!r}"] = lacks(seen)
         since = np.maximum(entry, lo)
         _refuse_separated(
             k,
@@ -828,10 +837,14 @@ def starts(
             spread = np.concatenate(about)
             spread = np.where(spread > late, spread, np.tile(times, 3))
             # (rows made up to start from: nothing to refuse the data by)
-            with fit_anyway():
+            try:
                 model = fitted(spread, np.tile(flags, 3), 3)
+            except NoFiniteMaximumError:
+                doubts[f"cause {k!r}"] = lacks(seen)
+                with fit_anyway():
+                    model = fitted(spread, np.tile(flags, 3), 3)
         out.append(Cause.of(k, model))
-    return out
+    return out, doubts
 
 
 def _from_cause(

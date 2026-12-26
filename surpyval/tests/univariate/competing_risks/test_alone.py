@@ -82,7 +82,14 @@ def test_no_best_answer(rows, c):
 def test_gathering_later_than_the_window_opens_proves_nothing(rows, causes, c):
     for cause in "ab":
         assert not _none(rows, causes, c, cause=cause)
-    assert np.isfinite(_fit(rows, causes, c).neg_ll())
+    try:
+        model = _fit(rows, causes, c)
+    except ValueError as err:
+        # (the search came to no peak, and nothing is claimed of the data)
+        assert not isinstance(err, NoFiniteMaximumError)
+        assert "whether there is one is not known" in str(err)
+    else:
+        assert model.maximum == "not proven"
 
 
 def test_a_window_that_starts_at_the_known_age_is_not_enough():
@@ -111,10 +118,12 @@ def test_an_exponential_of_first_looks_alone():
 
 def test_few_ages_of_a_family_with_more_parameters():
     """Three parameters for one window: too few to be known well, which does
-    not prove that there is no best answer."""
+    not prove that there is no best answer; and the search finds none."""
     rows = [[1, 2], [3, 4], [5, 6], [8, 8]]
-    model = _fit(rows, ["a", "a", "b", None], [2, 2, 2, 1], surv.ExpoWeibull)
-    assert np.isfinite(model.neg_ll())
+    args = rows, ["a", "a", "b", None], [2, 2, 2, 1], surv.ExpoWeibull
+    with pytest.raises(ValueError, match="is not known.*cause 'b'") as err:
+        _fit(*args)
+    assert not isinstance(err.value, NoFiniteMaximumError)
 
 
 def test_moves_that_a_law_cannot_be_spread_by_do_not_refuse_the_data():
@@ -214,3 +223,61 @@ def test_what_is_not_proven_of_all_the_laws_at_once():
     # a known age
     known = [[0, 3], [2, 2]], [2, 0], ["a", "b"]
     assert _together(*known, [W, W]) is None
+
+
+def test_a_late_entry_is_not_covered():
+    """A chance given the entry can be higher than the limit is."""
+    x, c = np.array([[0, 3], [1, 3], [3, 3]], dtype=float), np.array([2, 2, 1])
+    e = np.array(["a", "b", None], dtype=object)
+    for rows in (x, np.array([[0, 3], [1, 4], [0.5, 3.5]])):
+        c_k = c if rows is x else np.array([2, 2, 2])
+        e_k = e if rows is x else np.array(["a", "b", "a"], dtype=object)
+        # the second unit entered at 1
+        entry = np.array([-np.inf, 1.0, -np.inf])
+        got = [
+            _alone.together([W, W], ["a", "b"], rows, c_k, np.ones(3), e_k, t)
+            for t in (None, np.full(3, -np.inf), entry)
+        ]
+        assert got[2] is None
+        assert got[0] == got[1]
+    assert got[0] == "none"
+
+
+@pytest.mark.parametrize(
+    "rows, c, dists",
+    [
+        # a Normal gives a chance to the ages before 0, or before 1
+        ([[0, 2]] * 4 + [[2, 2]] * 3, [2] * 4 + [1] * 3, (surv.Normal, W)),
+        ([[1, 2]] * 4 + [[2, 2]] * 3, [2] * 4 + [1] * 3, (surv.Gumbel, L)),
+        ([[0, 5]] * 4, [2] * 4, (surv.Normal, surv.Exponential)),
+    ],
+)
+def test_a_law_that_begins_before_the_only_window(rows, c, dists):
+    """The third part of Theorem 25: the shares seen are never reached."""
+    causes = ["a", "b", "b", "b", None, None, None][: len(rows)]
+    assert _together(rows, c, causes, list(dists)) == "none"
+    with pytest.raises(NoFiniteMaximumError):
+        _fit(rows, causes, c, dict(zip("ab", dists)))
+
+
+def test_a_law_before_one_of_two_windows_is_not_covered():
+    rows, c = [[0, 2], [1, 2], [2, 2]], [2, 2, 1]
+    causes = ["a", "b", None]
+    assert _together(rows, c, causes, [surv.Normal, W]) is None
+    # (from the start of every law, and not only from 0)
+    assert (
+        _together(rows[::2], c[::2], ["a", None], [surv.Normal, W]) == "none"
+    )
+    early = [[2, 2], [2, 2], [0, 0]], [-1, -1, 1], ["a", "b", None]
+    assert _together(*early, [surv.Normal, W]) is None
+
+
+def test_a_search_on_its_way_to_a_limit_is_refused():
+    """All found failed, in two windows: the best chances have a sum of 1."""
+    rows = [[1, 5], [0, 1], [1, 5], [1, 5]]
+    args = np.array(rows, dtype=float), [2] * 4, np.ones(4), list("abbb")
+    most = 4 * np.log(4) - 2 * np.log(2)
+    assert _alone.at_a_limit(*args, most + 1e-7)
+    assert not _alone.at_a_limit(*args, most + 1e-3)
+    with pytest.raises(ValueError, match="whether there is one is not known"):
+        _fit(rows, list("abbb"), None, {"a": W, "b": L})

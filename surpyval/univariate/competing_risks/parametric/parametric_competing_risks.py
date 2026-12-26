@@ -49,6 +49,10 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.univariate.competing_risks._alone import (
+    ADVICE,
+    at_a_limit,
+)
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
     block_diagonal,
@@ -132,6 +136,7 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -2939,9 +2944,20 @@ class ParametricCompetingRisks(
         if power is not None:
             rows = constant_rate_rows(causes, x, c, n, e, t[:, 0], power)
             refuse_constant_rates(rows)
+        doubts: dict = {}
         if init is None:
-            init = joint.start(causes, dists, x, c, n, e, t)
-        found = joint.fit(data, init)
+            init, doubts = joint.start(causes, dists, x, c, n, e, t)
+        found = searched(
+            lambda: joint.fit(data, init),
+            lambda fit: (
+                "unverified"
+                if at_a_limit(x, c, n, e, fit.neg_ll)
+                else fit.maximum
+            ),
+            doubts,
+            "ParametricCompetingRisks.fit",
+            ADVICE,
+        )
         fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
         state, gap = found.maximum, None
         if rows is not None and state == reached(True):
