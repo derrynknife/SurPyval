@@ -443,7 +443,7 @@ jobs:
   #
   # Not on a push (the maintainer's decision of 19 December 2026): on the
   # release and nightly. It starts once every test part has finished,
-  # passed or failed (``needs`` with ``!cancelled()``), so its nineteen
+  # passed or failed (``needs`` with ``!cancelled()``), so its twenty
   # jobs never compete with the test parts for the twenty jobs the
   # account runs at once; on the release it adds its longest job, about
   # 40 minutes (39 in run 50515459090, 42 in run 50860711974), to the

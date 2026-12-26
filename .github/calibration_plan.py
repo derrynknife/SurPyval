@@ -1487,6 +1487,17 @@ SMOKE_OWN: tuple[Group, ...] = (
         job_timeout=40,
         test_timeout=1800,
     ),
+    # Two fits, the same in a smoke run as in full: 19 to 29 minutes on a
+    # runner beside other tests (24 and 25 Dec 2026), of the 40 that a
+    # shared job allows a test, and it held up that job when it started
+    # last (55 of 60 minutes locally, 26 Dec 2026).
+    Group(
+        "smoke-joint-spread",
+        (_c("test_joint_spread_at_zero.py"),),
+        workers="0",
+        job_timeout=75,
+        test_timeout=4200,
+    ),
     # A vine censored in any series: the study's 20 smoke replicates,
     # 254 s on one local core (16 Dec 2026), so 11 to 17 minutes on a
     # runner; its one fit of four series is weekly only (WEEKLY_ONLY).
