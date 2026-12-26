@@ -1401,14 +1401,14 @@ class ParametricRegressionModel(
             out += (
                 "\nMaximum             : local. The likelihood has no "
                 "highest point for this data:"
-                "\n                      the covariates set the first failures "
-                "apart, and it"
+                "\n                      the covariates set the first "
+                "failures apart, and it"
                 "\n                      rises without limit as the baseline "
                 "closes on their age."
                 "\n                      These are the usual estimates. To be "
                 "sure of a best fit"
-                "\n                      use another baseline, hold a parameter "
-                "with fixed=, or"
+                "\n                      use another baseline, hold a "
+                "parameter with fixed=, or"
                 "\n                      use CoxPH."
             )
         elif self._no_highest_point:
