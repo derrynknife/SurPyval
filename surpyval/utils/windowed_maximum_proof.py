@@ -68,6 +68,12 @@ from .no_maximum_proof import (
 
 #: Nothing is told of a comparison closer than this share of its terms.
 _MARGIN = 1e-10
+#: The least that a likelihood has to bend in each direction at a point taken
+#: for its top, as a share of what it bends in all (:func:`_top`).
+_LEAST_BEND = 1e-14
+#: The margin there is with covariates, at the least: the rounding of ``x'k``
+#: can move such a top by a few 1e-9 of its size.
+_BLURRED = 1e-8
 #: A rate this small beside the largest is at the corner of ``max(x'k, 0)``.
 _CORNER = 1e-7
 
@@ -173,7 +179,8 @@ def _seen(model: Model, rows: Rows) -> Seen:
 
 def _climb(f: Concave, k: Array, steps: int = 200) -> Array | None:
     """The top of the concave ``f``, from ``k``; ``None`` where the search
-    does not arrive.
+    does not arrive. (It can stop short of it where ``f`` hardly bends along
+    some direction: :func:`_top` is for what an answer rests on.)
 
     Near the top, what a step promises is lost in the rounding of the
     values of ``f``: the last steps are taken whole, without comparing them,
@@ -215,6 +222,35 @@ def _climb(f: Concave, k: Array, steps: int = 200) -> Array | None:
     return None
 
 
+def _top(f: Concave, k: Array) -> Array | None:
+    """The top of the concave ``f`` from ``k`` (:func:`_climb`), where it is
+    certain to be one; else ``None``. What is said of the data rests on it.
+
+    ``_climb`` steps with ``1e-14`` of the curvature's trace added in every
+    direction. Where ``f`` bends far less than that along one (two covariates
+    that agree to 1e-11), its steps along it are cut to nothing and it stops,
+    though ``f`` still rises that way. So the curvature has to be
+    ``_LEAST_BEND`` of its trace in each direction, as much as is added: a
+    step is then half of the whole one at least, and so is what it promises,
+    and little promised is little missing. And ``|k|`` is at most
+    ``_LEAST_BEND ** -0.5`` times what the curvature makes of it, so that the
+    rounding of ``x'k`` moves the top by a few 1e-9 of its size, which
+    ``_BLURRED`` allows for: no top is so far out that the sums keep no digit.
+
+    (The regressions leave out a column that the others give to 1e-7, so no
+    fit is known that was answered wrongly without this.)"""
+    k_top = _climb(f, k)
+    if k_top is None or k_top.size == 1:
+        # (one number: far out the terms cannot cancel, and the damping is a
+        # share of the only curvature there is)
+        return k_top
+    bend = -f(k_top)[2]
+    if not bend.size or not np.all(np.isfinite(bend)):
+        return None
+    least = float(np.linalg.eigvalsh(bend)[0])
+    return k_top if least >= _LEAST_BEND * float(np.trace(bend)) else None
+
+
 def _log_certain(x: Array) -> Array:
     """:math:`\\log(1 - e^{-x})`, for ``x`` above 0."""
     with np.errstate(divide="ignore"):
@@ -253,7 +289,7 @@ def _flat_cloglog(seen: Seen) -> tuple[float, Array] | None:
 
     k = np.zeros(X.shape[1])
     k[0] = np.log(n[seen.failed].sum() / float(n @ (w + E)))
-    top = _climb(f, k)
+    top = _top(f, k)
     return None if top is None else (f(top)[0], top)
 
 
@@ -385,7 +421,7 @@ def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
         start = V.T @ k
         if not np.all((X @ (V @ start))[P] > 0):
             continue
-        top = _climb(held_there, start)
+        top = _top(held_there, start)
         if top is None:
             continue
         eta = X @ (V @ top)
@@ -557,11 +593,11 @@ def _flat(seen: Seen, link: str) -> _Way | None:
     if k is None:
         return _CLOSED
     slope, clear = _slope(late, link, k)
-    if slope > late.margin and clear:
+    near = late.margin if alone else max(late.margin, _BLURRED)
+    if slope > near and clear:
         return _Way(value, rises=True)
     top = link == "probit" and (
-        bool(seen.exact.all() and slope < -late.margin)
-        or _early_in_every_group(seen)
+        bool(seen.exact.all() and slope < -near) or _early_in_every_group(seen)
     )
     if not top and alone and not new.any():
         top = _no_rising_hazard_is_better(seen, link, k)
@@ -632,13 +668,14 @@ def _ended(seen: Seen) -> _Way | None:
         slope = X.T @ (n * (mean - seen.s))
         return total, slope, -(X.T * (n * variance)) @ X
 
-    top = _climb(f, k)
+    top = _top(f, k)
     if top is None:
         return None
     square = _tilted(seen, X @ top)[2]
     slope = 0.5 * float(n @ (square - seen.s**2))
     size_of = 0.5 * float(n @ (square + seen.s**2))
-    near = seen.margin * size_of
+    near = seen.margin if size == 1 else max(seen.margin, _BLURRED)
+    near = near * size_of
     return _Way(f(top)[0], slope > near, slope < -near, why="window")
 
 

@@ -22,7 +22,7 @@ from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
 )
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
-from surpyval.utils.windowed_maximum_proof import windowed_proof
+from surpyval.utils.windowed_maximum_proof import Seen, _flat, windowed_proof
 
 mp = pytest.importorskip("mpmath")
 
@@ -806,3 +806,32 @@ def test_not_asked_without_a_window(monkeypatch):
 
     monkeypatch.setattr(_no_maximum, "windowed_proof", asked)
     sp.LogNormalAFT.fit(x=[15, 16, 12, 17, 19, 14], Z=Z)
+
+
+# -- a top that is one --------------------------------------------------------
+
+
+@pytest.mark.parametrize("apart, told", [(2.0**-10, True), (2.0**-40, False)])
+def test_no_answer_from_a_climb_that_stops_short(apart, told):
+    """Three groups, two of which differ by ``apart`` in one covariate. The
+    best flat law gives each group its own rate, failures over time watched,
+    and its slope tells whether there is a maximum. A climb whose steps are
+    damped moves the two nearly equal groups together, and stopped at another
+    law: of 200 samples 12 were answered wrongly."""
+    group = np.array([0, 0, 1, 1, 2, 2, 2])
+    X = np.array([[1, 0, 0], [1, 1, 1], [1, 0, apart]], float)[group]
+    ones, none = np.ones(7), np.full(7, INF)
+    for seed in range(200):
+        rng = np.random.default_rng([21, seed])
+        s = np.round(rng.random(7), 2) + 0.01
+        entry = np.round(s * rng.random(7), 2) * 0.9
+        seen = Seen(s, s.copy(), entry, none, X, ones, 1e-10, 0.0)
+        watched = s - entry
+        rate = (np.bincount(group) / np.bincount(group, watched))[group]
+        slope = np.sum(s / rate + 1 / rate**2)
+        slope -= np.sum((s**2 - entry**2) / 2 + watched / rate)
+        with np.errstate(all="ignore"):
+            way = _flat(seen, "probit")
+        assert (way is not None) is told
+        if way is not None:
+            assert (way.rises, way.top) == (slope > 0, slope < 0)
