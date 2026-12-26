@@ -126,7 +126,7 @@ _NO_LR = (
 _METHOD_NAMES = {"peng-huang": "Peng-Huang", "portnoy": "Portnoy"}
 
 
-def _grid(step: float) -> npt.NDArray:
+def level_grid(step: float) -> npt.NDArray:
     """The levels ``step, 2 step, ...`` below 1."""
     count = int(np.floor((1.0 - _TAU_TOL) / step))
     return np.round(np.arange(1, count + 1) * step, 12)
@@ -560,7 +560,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         Y, delta, Z, n = data
         p = Z.shape[1]
         kept = np.flatnonzero(~np.isin(np.arange(p), self.aliased))
-        grid = _grid(self.step)
+        grid = level_grid(self.step)
         grid = grid[grid <= upto + _TAU_TOL]
 
         def refit(resample: Resample) -> _Process:
@@ -1241,7 +1241,7 @@ class QuantileRegression_(FitterRepr):
             )
         kept = np.setdiff1d(np.arange(p), aliased)
         taus, intercepts, slopes = fit_process(
-            Y, delta, Z_a[:, kept], n_a, _grid(step), method
+            Y, delta, Z_a[:, kept], n_a, level_grid(step), method
         )
         if taus.size == 0:
             raise ValueError(

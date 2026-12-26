@@ -411,7 +411,7 @@ def pose(
 # -- the answers -------------------------------------------------------------
 
 
-def _windowed(dist: Any, tl: float, tr: float, offset: bool) -> bool:
+def windowed(dist: Any, tl: float, tr: float, offset: bool) -> bool:
     """Whether the data are seen through a window: one given that cuts
     something of the family's support off. A support without ends of its own
     (a Uniform's are its parameters, and its ``support`` is not a number) is
@@ -476,7 +476,7 @@ def best_exists(
     >>> best_exists(sp.Weibull, spacings_of([7.0, 12.0], [0, 0], [1, 1]))
     (True, '')
     """
-    if _windowed(dist, *window, offset):
+    if windowed(dist, *window, offset):
         return None, "the data are seen through a window"
     if family_of(dist) == "Uniform_" and not offset and not fixed:
         if _uniform(rows) is None:
@@ -541,7 +541,7 @@ def prove_best(
     >>> proof.holds, proof.short_by < 1e-6
     (True, True)
     """
-    if _windowed(dist, *window, offset):
+    if windowed(dist, *window, offset):
         return None
     if family_of(dist) == "Uniform_" and not offset and not fixed:
         return _prove_uniform(rows, np.asarray(params, dtype=float))

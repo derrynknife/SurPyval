@@ -256,13 +256,13 @@ def level_gaps(model: Any) -> "list[Level]":
     It is a proof level by level: of the process as a whole there is no one
     measure."""
     from .quantile._process import ON_LINE, fit_process
-    from .quantile.quantile_regression import _grid
+    from .quantile.quantile_regression import level_grid
 
     Y, delta, Z, n = model._need_data()
     kept = np.setdiff1d(np.arange(Z.shape[1]), model.aliased)
     seen: list = []
     taus, start, slopes = fit_process(
-        Y, delta, Z[:, kept], n, _grid(model.step), model.method, seen
+        Y, delta, Z[:, kept], n, level_grid(model.step), model.method, seen
     )
     # What is proven is of these levels: the model's own must be the same, in
     # the log times that they give the units
@@ -329,10 +329,12 @@ def buckley_james_step(
 ) -> npt.NDArray:
     """What one round of the Buckley-James iteration makes of the slope
     ``gamma``, less ``gamma``: 0 at a root."""
-    from .buckley_james.buckley_james import _impute, _wls_slope
+    from .buckley_james.buckley_james import impute_censored, weighted_slope
 
     gamma = np.atleast_1d(np.asarray(gamma, dtype=float))
-    return _wls_slope(Z, _impute(Y, delta, Z @ gamma, w), w) - gamma
+    return (
+        weighted_slope(Z, impute_censored(Y, delta, Z @ gamma, w), w) - gamma
+    )
 
 
 class Root(NamedTuple):
@@ -418,12 +420,12 @@ def cox_aalen_gap(model: Any) -> "float | None":
     data; ``None`` where other covariates than groups are additive, or it is
     not proven."""
     from ._risk_set_least_squares import own_units
-    from .cox_aalen.cox_aalen import _groups, _pieces
+    from .cox_aalen.cox_aalen import additive_groups, score_pieces
 
     x, c, n, tl, Z = model._fit_data
     add = np.setdiff1d(model.additive, model.aliased).astype(int)
     mult = np.setdiff1d(model.multiplicative, model.aliased).astype(int)
-    groups = _groups(own_units(Z[:, add]).U)
+    groups = additive_groups(own_units(Z[:, add]).U)
     if groups is None:
         return None
     if not mult.size:
@@ -433,7 +435,7 @@ def cox_aalen_gap(model: Any) -> "float | None":
     beta = model.beta[np.searchsorted(model.multiplicative, mult)]
     beta = beta * units.size
     X = np.eye(int(groups.max()) + 1)[groups]
-    pieces = _pieces(x, c, n, tl, X, Zm, beta, model.x)
+    pieces = score_pieces(x, c, n, tl, X, Zm, beta, model.x)
     events = float(n[(c == 0) & (x <= model.x[-1])].sum())
     return grouped_gap(groups, pieces["U"], pieces["I"], Zm, events)
 

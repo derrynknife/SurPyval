@@ -29,10 +29,10 @@ from . import (
 from ._least_squares_starts import laws_over
 from .offset_spacings import best_offset
 from .spacings_proof import (
-    _windowed,
     best_exists,
     prove_best,
     spacings_of,
+    windowed,
 )
 
 
@@ -430,7 +430,7 @@ def _prove(
     most (``fitters.spacings_proof``); as it is, and ``None``, where there
     is no proof. An answer that is more than ``PROVEN_WITHIN`` short is
     taken the rest of the way by Newton's method first."""
-    from .mle import _held_values
+    from .mle import held_values
 
     if not np.all(np.isfinite(res.x)):
         return res, None
@@ -442,7 +442,7 @@ def _prove(
             spacings_of(x, c, n),
             info["inv_trans"](info["const"](res.x)),
             bool(model.offset),
-            _held_values(model),
+            held_values(model),
             (model.tl, model.tr),
         )
         if proven is None or not proven[0].holds:
@@ -464,35 +464,44 @@ def _no_best(model: "Parametric") -> "str | None":
     """The law that the product of spacings keeps rising towards, where it
     is proven from the data that no member has the highest
     (``spacings_proof.best_exists``)."""
-    from .mle import _held_values
+    from .mle import held_values
 
     data = model.data
     exists, law = best_exists(
         model.dist,
         spacings_of(data["x"], data["c"], data["n"]),
         bool(model.offset),
-        _held_values(model),
+        held_values(model),
         (model.tl, model.tr),
     )
     return law if exists is False else None
+
+
+#: The median age above which a search that did not settle is made again at a
+#: scale of 1. It is for the Gompertz, which can stop short at large ages: of
+#: 30 samples none at a median of about 1e-4 to 100, 4 at 1000 and 11 at 10000.
+#: So whether there is a second search depends on the unit of the ages. An
+#: ExpoWeibull can stop short at any scale, by some 1e-5 in the mean log
+#: spacing, and warns; a second search there doubles its time for that
+_SCALE_TO_SEARCH_AGAIN = 100.0
 
 
 def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
     """The parameters of the same fit made to the ages divided by their
     median, and whether they are a verified peak there (a fit warns of any
     other); ``None`` where the fit has more to it than ages, or where their
-    median is 100 or less, at which no search stops short for its unit. The
+    median is 100 or less (:data:`_SCALE_TO_SEARCH_AGAIN`). The
     spacings are chances, the same in any unit, and the density at a tied
     failure is a constant times what it was: the best answer is the same law.
     But a Gompertz of ages in the ten thousands has a rate of 1e-5, and the
     search stopped short of the best there."""
     data = model.surv_data
     middle = float(np.median(np.abs(data.x[np.isfinite(data.x)])))
-    if not (np.isfinite(middle) and middle > 100.0):
+    if not (np.isfinite(middle) and middle > _SCALE_TO_SEARCH_AGAIN):
         return None
     if model.offset or len(model.fitting_info["fixed_idx"]):
         return None
-    if _windowed(model.dist, model.tl, model.tr, False):
+    if windowed(model.dist, model.tl, model.tr, False):
         return None
     from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -695,12 +704,12 @@ def _by_theorem(
 ) -> MaximumCheck:
     """``proof`` with the written theorems that it rests on."""
     from ..._other_theorems import named, of_spacings
-    from .mle import _held_values
+    from .mle import held_values
 
     data = model.data
     rows = spacings_of(data["x"], data["c"], data["n"])
     window = (model.tl, model.tr)
-    held = bool(_held_values(model))
+    held = bool(held_values(model))
     exists, fit = of_spacings(
         model.dist, rows, bool(model.offset), held, window
     )

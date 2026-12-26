@@ -37,12 +37,12 @@ _NO_RULE = "SurPyval has no proof for this family and these options"
 def _held(model: Any) -> "dict[int, float] | None":
     """The parameters held at their values, by position; ``None`` where the
     model does not say (one restored from a dictionary)."""
-    from .fitters.mle import _held_values
+    from .fitters.mle import held_values
 
     info = getattr(model, "fitting_info", None)
     if not info or "fixed_idx" not in info:
         return None
-    return _held_values(model)
+    return held_values(model)
 
 
 def _said(known: "bool | None", why: str, theorem: str = "") -> MaximumCheck:
@@ -334,12 +334,12 @@ def moments_exist(model: Any) -> Existence:
 def check_moments(model: Any) -> MaximumCheck:
     """The proof of a fit by moments: how far its own are from the
     sample's."""
-    from .fitters.mom import _MATCHED
+    from .fitters.mom import MATCHED
 
     known = moments_exist(model)
     res = getattr(model, "res", None)
     off = 0.0 if res is None else float(res.fun)
-    if known.exists and off <= _MATCHED:
+    if known.exists and off <= MATCHED:
         # (that the moments agree is seen, to a tolerance, and no theorem)
         said = MaximumCheck.proven(off, known.why)
         return replace(said, exists_theorem=known.theorem)

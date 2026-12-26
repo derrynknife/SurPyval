@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from .parametric.fitters.concave import family_of
-from .parametric.fitters.spacings_proof import _windowed
+from .parametric.fitters.spacings_proof import windowed
 
 _PAGE = "proofs/other_measures"
 
@@ -69,7 +69,7 @@ def of_spacings(
     it."""
     family = family_of(dist)
     failed = bool(rows.ages.size)
-    if _windowed(dist, *window, offset):
+    if windowed(dist, *window, offset):
         one = family in _ONE and failed and not (held or offset)
         return (named(25), named(25)) if one else ("", "")
     if offset:

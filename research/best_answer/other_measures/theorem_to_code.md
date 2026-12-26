@@ -33,7 +33,7 @@ under `surpyval/univariate/`; `fitters/` is `parametric/fitters/`.
 | two ages | the member through both points | `_through_both` | the inverse of each law |
 | 19 | half of `r' A^-1 r` | `regression/_measure_proof.py`, `quadratic_gap` | the half |
 | 21 | 0.51 `U' H^-1 U` | `gehan_gap` | the smoothing is a covariance, in the covariates' units |
-| 22 | groups | `regression/cox_aalen/cox_aalen.py`, `_groups` | as many distinct rows as columns, the constant among them |
+| 22 | groups | `regression/cox_aalen/cox_aalen.py`, `additive_groups` | as many distinct rows as columns, the constant among them |
 | 23 | the primal less the dual | `level_gaps`, `_dual` | the model's own coefficients, not only a refit's |
 | 24 | the root of a piece | `root_beside` | the sign: `beta` is minus the slope of the page |
 | 25 | the fit in a window, by the planes of the likelihood | `fitters/spacings_proof.py`, `prove_in_window` | the condition on the middles of the rows is not used by the code |

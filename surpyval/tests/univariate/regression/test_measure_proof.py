@@ -238,12 +238,15 @@ def test_a_cox_aalen_fit_with_groups_is_a_stratified_cox_fit():
     n, tl = np.ones(80), np.full(80, -np.inf)
     X = np.column_stack([np.ones(80), group])
     times = np.unique(x[(c == 0) & (x <= model.x[-1])])
-    pieces = cox_aalen._pieces(x, c, n, tl, X, Z, model.beta, times)
-    groups = cox_aalen._groups(X)
+    pieces = cox_aalen.score_pieces(x, c, n, tl, X, Z, model.beta, times)
+    groups = cox_aalen.additive_groups(X)
     args = (pieces["U"], pieces["I"], Z, float(np.sum(c == 0)))
     assert grouped_gap(groups, *args) <= 1e-6
     # Another additive covariate leaves no groups, and no measure
-    assert cox_aalen._groups(np.column_stack([np.ones(80), Z[:, 0]])) is None
+    assert (
+        cox_aalen.additive_groups(np.column_stack([np.ones(80), Z[:, 0]]))
+        is None
+    )
     assert grouped_gap(None, *args) is None
 
 
