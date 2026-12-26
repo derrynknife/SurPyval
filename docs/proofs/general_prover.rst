@@ -43,6 +43,10 @@ The statements, in the order in which other pages may want to cite them:
      - What "proven", "higher", "only_one" and "exists" each state.
    * - Theorem 6
      - What "local maximum" states.
+   * - Theorem 7
+     - How many peaks there are, exactly.
+   * - Theorem 8
+     - Peaks, pits and saddles balance: a check on the count.
 
 What is assumed
 ---------------
@@ -651,6 +655,104 @@ which the code checks, and that the ends of the parameter space were given where
 
 It says nothing of the rest of the parameter space, where :math:`L` may be higher, or have no ceiling. That is
 what makes it the statement to use for a likelihood that is known to have none (mixtures, offsets).
+
+How many peaks
+--------------
+
+This is for one data set, and answers another question than Theorem 5: not whether the fit is the highest point,
+but how many peaks there are at all. It is done by ``surpyval/utils/_peak_count.py``, and no fit uses it. Call a point
+at which :math:`L` is finite and every slope exists and is 0 a *level point*. A peak inside the parameter space, at
+which :math:`L` has slopes, is one.
+
+Let :math:`R` be a box as before, now with a width in every parameter. It is cut into boxes, and a box :math:`X` with
+centre :math:`c` is dealt with in one of these ways.
+
+1. *No level point.* :math:`U(X) < \infty`, all :math:`D_i(X)` are bounded, and one of them does not hold 0.
+2. *A Newton step.* All ranges over :math:`X` are bounded. Take any invertible matrix :math:`Y`, and let
+   :math:`N(X)` be the box with
+
+   .. math::
+
+       N(X)_i \supseteq c_i - (Y \nabla L(c))_i + \sum_j (1 - Y M)_{ij} (x_j - c_j)
+       \quad \text{for all } x \in X \text{ and all } M \in H(X) .
+
+   If :math:`N(X)` does not meet :math:`X`, there is no level point in it. Otherwise :math:`X` may be cut to
+   :math:`X \cap N(X)`.
+3. *At most one.* With the half widths :math:`r_j` of :math:`X`, :math:`\sum_j |(1 - Y M)_{ij}| \, r_j < r_i` for every
+   :math:`i` and every :math:`M \in H(X)`. If then :math:`N(X)` is inside :math:`X`, away from its faces, there is exactly one.
+4. *Halved.*
+
+**Theorem 7.** *Each of the statements in 1 to 3 is true. Suppose that the division ends, every box being closed because it
+has no level point, or because it lies in a box* :math:`W` *that has exactly one, whose place has been found to be inside*
+:math:`R` *or outside. Then the level points of* :math:`L` *in* :math:`R` *are those found, one for each different one. If
+moreover the slope of* :math:`L` *is nowhere zero in the parameter space outside* :math:`R`, *and* :math:`L` *has slopes at each of
+its peaks there, the number of peaks inside the parameter space is the number of level points at which every eigenvalue of the
+second derivative is below 0.*
+
+*Proof.* 1. By Lemma 5(a) all slopes exist on :math:`X` and lie in their ranges.
+
+2. Let :math:`x \in X` be a level point. The second derivatives are bounded on :math:`X`, so the slopes are continuous on the segment
+from :math:`c` to :math:`x`, with derivatives in :math:`H(X)`, and
+
+.. math::
+
+    \nabla L(x) - \nabla L(c) = M (x - c) , \qquad M = \int_0^1 \nabla^2 L(c + s (x - c)) \, ds .
+
+:math:`M` is in :math:`H(X)`, as an average of matrices whose entries are in given ranges has its entries in them. With
+:math:`\nabla L(x) = 0`, :math:`x = c - Y \nabla L(c) + (1 - Y M)(x - c)`, which is in :math:`N(X)`.
+
+3. In the norm :math:`\max_i |v_i| / r_i`, :math:`1 - Y M` makes every vector shorter. So :math:`Y M v = 0` only for
+:math:`v = 0`, and :math:`M` can be inverted. Two level points :math:`x` and :math:`x'` of :math:`X` would have
+:math:`M (x - x') = 0` for some :math:`M \in H(X)`: they are the same. The map
+:math:`x \mapsto x - Y \nabla L(x)` is continuous, and by the calculation in 2 it takes :math:`X` into :math:`N(X)`. If that is in
+:math:`X`, the map has a fixed point by Brouwer's theorem, and there :math:`Y \nabla L(x) = 0`. As :math:`Y` can be inverted
+(:math:`Y M` can), it is a level point.
+
+*The count.* No point of :math:`R` is lost in halving or in cutting to :math:`N(X)`, but for points that are not level. So each level
+point of :math:`R` is in a closed box, and is one that was found. Two that were found are different points: their places are boxes
+that do not meet. Where the code cannot tell two apart, or a point from the edge of :math:`R`, it gives no count.
+
+*The peaks.* At a peak with slopes they are 0, so it is a level point, and in :math:`R`. There :math:`M = \nabla^2 L` can be inverted.
+By Taylor's theorem it is a peak if all eigenvalues are below 0, and not if one is above. :math:`\blacksquare`
+
+*The signs of the eigenvalues* are read from the range :math:`H` over the small box in which the point was found. If in
+:math:`T = V^{\mathsf T} M V` each entry of the diagonal is larger in absolute value than the others of its row together, for all
+:math:`M` in the range, :math:`T` can be inverted, and so can :math:`V`. Shrink the others to 0. On the way no eigenvalue passes 0. So
+:math:`T` has as many above 0 as its diagonal has, and :math:`M` has as many as :math:`T` (Sylvester's law of inertia).
+
+**Theorem 8.** *Suppose that* :math:`L` *is twice continuously differentiable on* :math:`R`, *and falls away through every face: its slope in*
+:math:`x_i` *is above 0 on the whole face* :math:`x_i = a_i`, *and below 0 on* :math:`x_i = b_i`, *for each* :math:`i`. *If its second
+derivative can be inverted at each level point, there are finitely many, and*
+
+.. math::
+
+    \sum_{\text{level points}} (-1)^{k} = 1 ,
+
+*where* :math:`k` *is the number of eigenvalues of* :math:`\nabla^2 L` *above 0. With one parameter, peaks less pits are 1. With two,*
+
+.. math::
+
+    \text{peaks} + \text{pits} - \text{saddles} = 1 .
+
+*Proof.* Level points are isolated, as :math:`\nabla^2 L` can be inverted there, and none is on the edge of :math:`R`. In a closed and
+bounded set there are then finitely many. For :math:`0 \le s \le 1` let :math:`F_s(x) = -(1 - s) \nabla L(x) + s (x - c)`, with
+:math:`c` the centre of :math:`R`. On the face :math:`x_i = b_i` the :math:`i`-th entries of :math:`-\nabla L` and of :math:`x - c` are both
+above 0, and on :math:`x_i = a_i` both are below. So :math:`F_s` is not 0 on the edge of :math:`R` for any :math:`s`, and the degree of
+Brouwer is the same for :math:`F_0` as for :math:`F_1`. That of :math:`F_1 = x - c` is 1. That of :math:`F_0 = - \nabla L` is the sum over its
+zeros of the sign of the determinant of :math:`-\nabla^2 L`, which is :math:`(-1)^k`: each eigenvalue of
+:math:`\nabla^2 L` above 0 is one of :math:`-\nabla^2 L` below 0. :math:`\blacksquare`
+
+The sum comes with the count, and costs nothing. Where the hypothesis on the faces holds and it is not 1, there is a mistake. That
+it is 1 is no proof that the count is right: a peak and a saddle that were both missed would not show.
+
+*What stops it.* If the second derivative at a level point *cannot* be inverted (:math:`-x^4` at 0, or a ridge, where the data do not
+determine the parameters), no box that holds the point is ever closed: its slopes hold 0, and so does the determinant. Then there is no
+count, and the code says so. It cannot say that a count is impossible, only that it has none. Such points are the exception. When the data
+change little by little, a peak and a saddle meet at one and vanish; just before that they are close together, and the boxes
+between them small.
+
+*What it leaves out.* A peak on an edge of the parameter space itself (a frailty variance of 0) is not a level point. Nor is a peak at
+which :math:`L` has a corner; near one the slopes have no bound, or it is not in the hypotheses.
 
 What is not proven here
 -----------------------
