@@ -36,6 +36,11 @@ def IsPHPeak (rows : List (PHRow p)) (alpha beta : ℝ) (gamma : Fin p → ℝ) 
   0 < alpha ∧ 0 < beta ∧ ∀ᶠ q : ℝ × ℝ × (Fin p → ℝ) in 𝓝 (alpha, beta, gamma),
     q ≠ (alpha, beta, gamma) → phLogLik rows q.1 q.2.1 q.2.2 < phLogLik rows alpha beta gamma
 
+/-- A *top*: near it no point is higher. A level stretch consists of tops, and every peak is one. -/
+def IsPHTop (rows : List (PHRow p)) (alpha beta : ℝ) (gamma : Fin p → ℝ) : Prop :=
+  0 < alpha ∧ 0 < beta ∧ ∀ᶠ q : ℝ × ℝ × (Fin p → ℝ) in 𝓝 (alpha, beta, gamma),
+    phLogLik rows q.1 q.2.1 q.2.2 ≤ phLogLik rows alpha beta gamma
+
 /-! ## Checks of the definitions -/
 
 lemma phScale_pos {alpha beta : ℝ} {gamma z : Fin p → ℝ} (ha : 0 < alpha) :

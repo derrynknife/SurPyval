@@ -1,5 +1,6 @@
 import SurpyvalProofs.Existence
 import SurpyvalProofs.OnePeakPH
+import SurpyvalProofs.Separation
 
 /-!
 # When a Weibull regression without truncation has a best answer
@@ -8,8 +9,8 @@ import SurpyvalProofs.OnePeakPH
 has a known age, or some range starts after the age `0`. Then there is a best answer exactly if
 
 * no *rule* explains every row (`RuleExplains`): a rule gives each unit an age whose log is linear in its covariates; and
-* no mix of the covariates is *one-sided* (`OneSided`): not above 0 for each unit that is known to have lived to some age,
-  not below 0 for each known to have failed by some age, and not 0 for all.
+* the covariates do not *separate* the rows (`NotSeparated`, in `Separation.lean`): no mix of them is at most 0 for each unit
+  known to have lived to some age and at least 0 for each known to have failed by some age, but the empty one.
 
 (`ph_best_iff_no_windows`; there is only one, `ph_one_best_no_windows`.) This is Corollary 3 of
 `docs/proofs/truncated_regressions.rst` for the Weibull, and a little more: there some failure has a known age.
@@ -27,33 +28,29 @@ variable {p : ℕ}
 def IsPHBest (rows : List (PHRow p)) (alpha beta : ℝ) (gamma : Fin p → ℝ) : Prop :=
   0 < alpha ∧ 0 < beta ∧ ∀ a b g, 0 < a → 0 < b → phLogLik rows a b g ≤ phLogLik rows alpha beta gamma
 
-/-- What is known of the unit starts later than its window: it is known to have lived to some age. -/
-def Row.StartsInside (row : Row) : Prop :=
-  match row.seen with
-  | .failedAt x => row.l < x
-  | .running x => row.l < x
-  | .failedBy _ => False
-  | .failedBetween a _ => row.l < a
-
-/-- What is known of the unit ends sooner than its window: it is known to have failed by some age. -/
-def Row.EndsInside (row : Row) : Prop :=
-  match row.seen with
-  | .failedAt x => (x : WithTop ℝ) < row.r
-  | .running _ => False
-  | .failedBy x => (x : WithTop ℝ) < row.r
-  | .failedBetween _ b => (b : WithTop ℝ) < row.r
-
 /-- Some rule explains every row: an age for each unit whose log is linear in its covariates. -/
 def RuleExplains (rows : List (PHRow p)) : Prop :=
   ∃ (c : ℝ) (kappa : Fin p → ℝ), ∀ r ∈ rows, r.row.ExplainedBy (exp (c + kappa ⬝ᵥ r.z))
 
 /-- Some mix of the covariates, with a 1 in front, is not above 0 for each row that starts inside its window, not
-below 0 for each that ends inside, and not 0 for some row that says something. -/
+below 0 for each that ends inside, and not 0 for some row that says something. With covariates of full rank that is the
+opposite of `NotSeparated` (`notSeparated_iff`). -/
 def OneSided (rows : List (PHRow p)) : Prop :=
   ∃ (c : ℝ) (kappa : Fin p → ℝ),
     (∀ r ∈ rows, r.row.StartsInside → c + kappa ⬝ᵥ r.z ≤ 0) ∧
     (∀ r ∈ rows, r.row.EndsInside → 0 ≤ c + kappa ⬝ᵥ r.z) ∧
     ∃ r ∈ rows, r.row.Says ∧ c + kappa ⬝ᵥ r.z ≠ 0
+
+lemma notSeparated_iff {rows : List (PHRow p)} (hf : FullRank rows) :
+    NotSeparated rows ↔ ¬OneSided rows := by
+  constructor
+  · rintro hn ⟨c, kappa, h1, h2, r, -, -, hne⟩
+    obtain ⟨rfl, rfl⟩ := hn c kappa fun r hr => ⟨h1 r hr, h2 r hr⟩
+    exact hne (by rw [zero_dotProduct, add_zero])
+  · intro ho c kappa hk
+    refine hf c kappa fun r hr hs => ?_
+    by_contra hne
+    exact ho ⟨c, kappa, fun r hr => (hk r hr).1, fun r hr => (hk r hr).2, r, hr, hs, hne⟩
 
 /-! ## The log-likelihood in the chart -/
 
@@ -603,8 +600,9 @@ end
 after the age 0. -/
 theorem ph_best_iff_no_windows {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal)
     (hw : ∀ r ∈ rows, r.row.NoWindow) (hf : FullRank rows) (h2 : ∃ r ∈ rows, r.row.TwoEnds) :
-    (∃ a b g, IsPHBest rows a b g) ↔ ¬RuleExplains rows ∧ ¬OneSided rows :=
-  ⟨fun hb => ⟨fun hr => none_if_rule h hw h2 hr hb, fun ho => none_if_oneSided h hw ho hb⟩,
+    (∃ a b g, IsPHBest rows a b g) ↔ ¬RuleExplains rows ∧ NotSeparated rows := by
+  rw [notSeparated_iff hf]
+  exact ⟨fun hb => ⟨fun hr => none_if_rule h hw h2 hr hb, fun ho => none_if_oneSided h hw ho hb⟩,
     fun hc => ph_best_exists h hw hf hc.1 hc.2 h2⟩
 
 lemma IsPHBest.isPHTop {rows : List (PHRow p)} {a b : ℝ} {g : Fin p → ℝ} (h : IsPHBest rows a b g) :
@@ -622,7 +620,7 @@ theorem ph_one_best_no_windows {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.ro
     {a b a' b' : ℝ} {g g' : Fin p → ℝ} (hb : IsPHBest rows a b g) (hb' : IsPHBest rows a' b' g') :
     (a, b, g) = (a', b', g') := by
   have hc := (ph_best_iff_no_windows h hw hf h2).mp ⟨a, b, g, hb⟩
-  exact ph_one_top_no_windows h hw (Or.inr (rankOfEnds_of h hw hf hc.1 hc.2)) hb.isPHTop hb'.isPHTop
+  exact ph_one_top_no_windows h hw (Or.inr (rankOfEnds_of h hw hf hc.1 ((notSeparated_iff hf).mp hc.2))) hb.isPHTop hb'.isPHTop
 
 end Surpyval
 

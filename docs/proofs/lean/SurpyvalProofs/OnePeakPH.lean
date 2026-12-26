@@ -26,11 +26,6 @@ variable {p : ℕ}
 
 /-! ## What is said of a point, and of the covariates -/
 
-/-- A *top*: near it, in all the parameters at once, no point is higher. -/
-def IsPHTop (rows : List (PHRow p)) (alpha beta : ℝ) (gamma : Fin p → ℝ) : Prop :=
-  0 < alpha ∧ 0 < beta ∧ ∀ᶠ q : ℝ × ℝ × (Fin p → ℝ) in 𝓝 (alpha, beta, gamma),
-    phLogLik rows q.1 q.2.1 q.2.2 ≤ phLogLik rows alpha beta gamma
-
 /-- A *flat point*: all the slopes of the log-likelihood are 0 there. -/
 def IsPHFlat (rows : List (PHRow p)) (alpha beta : ℝ) (gamma : Fin p → ℝ) : Prop :=
   0 < alpha ∧ 0 < beta ∧ HasFDerivAt (fun q : ℝ × ℝ × (Fin p → ℝ) => phLogLik rows q.1 q.2.1 q.2.2)

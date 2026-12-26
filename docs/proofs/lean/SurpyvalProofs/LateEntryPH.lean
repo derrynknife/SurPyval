@@ -5,7 +5,7 @@ import SurpyvalProofs.ExistencePH
 
 `WeibullPH` on failures at known ages and units still running, each under watch from an age of its own, with any number of
 covariates of full rank. That there is one peak at most is in `OnePeakPH.lean`. There is a best answer exactly if no rule explains
-every row (`RuleExplains`), no mix of the covariates is one-sided (`OneSided`), and,
+every row (`RuleExplains`), the covariates do not separate the rows (`NotSeparated`), and,
 
 * if some unit was watched from the age `0` on, nothing more (`ph_best_iff_from_start`);
 * if every unit came late, the likelihood rises from the *edge* (`ph_best_iff_late`).
@@ -529,9 +529,10 @@ lemma ball_bound {f : ℝ × ℝ × (Fin p → ℝ) → ℝ} (hc : Continuous f)
     (hM e (mem_closedBall_zero_iff.mpr he)).trans (by linarith [le_abs_self M])⟩
 
 /-- **Some unit was watched from the start.** Failures at known ages and units still running, late entry, covariates of full
-rank: there is a best answer exactly if no rule explains every row and no mix of the covariates is one-sided. -/
+rank: there is a best answer exactly if no rule explains every row and the covariates do not separate the rows. -/
 theorem ph_best_iff_from_start (hk : FullRank rows) (hs : ∃ r ∈ rows, r.row.Says ∧ r.row.l = 0) :
-    (∃ a b g, IsPHBest rows a b g) ↔ ¬RuleExplains rows ∧ ¬OneSided rows := by
+    (∃ a b g, IsPHBest rows a b g) ↔ ¬RuleExplains rows ∧ NotSeparated rows := by
+  rw [notSeparated_iff hk]
   obtain ⟨r0, hrow0, hs0, hl0⟩ := hs
   refine ⟨fun hb => ⟨fun hr => none_if_rule_followed h hf ⟨r0, hrow0, hs0⟩ hr hb,
     fun ho => none_if_oneSided_followed h hf ho hb⟩, fun ⟨hr, ho⟩ => ?_⟩
@@ -874,10 +875,11 @@ lemma edge_has_best (hk : FullRank rows) (hr : ¬RuleExplains rows) (ho : ¬OneS
   exact ⟨q.1, q.2, fun c' k' => hq (c', k')⟩
 
 /-- **Every unit came late.** Failures at known ages and units still running, covariates of full rank: there is a best
-answer exactly if no rule explains every row, no mix of the covariates is one-sided, and the log-likelihood rises from the best law
+answer exactly if no rule explains every row, the covariates do not separate the rows, and the log-likelihood rises from the best law
 whose hazard is constant in the log of the age. -/
 theorem ph_best_iff_late (hk : FullRank rows) : (∃ a b g, IsPHBest rows a b g) ↔
-    ¬RuleExplains rows ∧ ¬OneSided rows ∧ RisesFromEdge rows := by
+    ¬RuleExplains rows ∧ NotSeparated rows ∧ RisesFromEdge rows := by
+  rw [notSeparated_iff hk]
   have hs := rank_says hk
   constructor
   · intro hbest
