@@ -9,8 +9,9 @@
 > not treat a gap as work that is scheduled. Last brought up to date on
 > 25 Dec 2026, against the code that becomes 0.36.
 
-Every model is fully specified by picking one value on each of the orthogonal
-axes below.
+The atlas holds models: tests between groups, test plans, adjusted curves and
+forecasts have no place on it. Every model is fully specified by picking one
+value on each of the orthogonal axes below.
 
 ## The axes
 
@@ -111,6 +112,7 @@ Worked classifications:
 | ParametricCompetingRisks | univariate | single_event | competing | terminal | none | continuous | parametric |
 | CompetingRisks (CIF) | univariate | single_event | competing | terminal | none | continuous | nonparametric |
 | ParametricCompetingRisksRegression | univariate | single_event | competing | terminal | with | continuous | parametric |
+| CoxPH with causes (`e=`: a Cox model for each cause, for interval-censored and right-truncated rows too) | univariate | single_event | competing | terminal | with | continuous | semiparametric |
 | Fine–Gray, CRPH | univariate | single_event | competing | terminal | with | continuous | semiparametric |
 | NonParametricCounting (MCF) | univariate | recurrent | single | recurrent | none | continuous | nonparametric |
 | TerminalMCF (Ghosh and Lin's mean of recurrent events ended by a terminal event) | univariate | recurrent | single | recurrent + terminal | none | continuous | nonparametric |
