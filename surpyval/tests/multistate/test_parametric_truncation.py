@@ -11,7 +11,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
-from surpyval import Weibull, WeibullPH
+from surpyval import Geometric, Poisson, Weibull, WeibullPH
 from surpyval.multistate import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -386,3 +386,26 @@ def test_the_gradient_of_the_truncated_likelihood(covariates, monkeypatch):
         steps = 2e-5 * np.eye(at.size)
         expected = [(value(at + e) - value(at - e)) / 4e-5 for e in steps]
         assert_allclose(exact(like, pack, at), expected, rtol=1e-6, atol=1e-6)
+
+
+def test_right_truncation_on_counts_is_refused_naming_the_way_out():
+    rng = np.random.default_rng(1)
+    x = rng.poisson(1.7, 3000).astype(float)
+    tr = rng.integers(1, 6, 3000).astype(float)
+    seen = (x <= tr) & (x > 0)
+    x, tr = x[seen], tr[seen]
+    n = x.size
+    for dist in (Poisson, Geometric):
+        with pytest.raises(ValueError, match=r"own fit\(x, tr=...\)"):
+            ParametricMultiState.fit(
+                x,
+                ["b"] * n,
+                ["a"] * n,
+                i=np.arange(n),
+                tr=tr,
+                tl=np.zeros(n),
+                dist=dist,
+            )
+    # the way the refusal names recovers the mean
+    own = Poisson.fit(x, tl=np.zeros(n), tr=tr)
+    assert_allclose(own.params[0], 1.7, rtol=0.1)
