@@ -1938,9 +1938,9 @@ where = [
 cases = [
     "ParametricCompetingRisks[interval]",
 ]
-needs = "Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units."
+needs = "Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start."
 needs_is = "enough"
-none_where = "Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window; or, of two causes, all the failures of one were in the last window, which no unit is known to have outlived"
+none_where = "Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or, where no unit entered after the start: one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window; or, of two causes, all the failures of one were in the last window, by the opening of which every other unit was last known to be working or had failed, but for those that failed in that same window"
 just_enough = [
     "sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], [\"a\", \"b\", \"a\", \"b\", \"b\", \"a\", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)",
 ]
@@ -2020,8 +2020,37 @@ fit = ["proofs/multistate: Theorem 18", "Proofs That a Fit Has a Solution: Theor
 
 [[row]]
 section = "Competing risks and multi-state"
+models = "``ParametricMultiState``, ``ParametricPanelMultiState``"
+data = "Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where the condition here holds"
+proven = "no"
+on_request = "two ways, no late entry (gives up on some)"
+where = [
+    "multistate/_answers.py",
+    "univariate/competing_risks/_alone.py",
+    "univariate/competing_risks/_shape_ratio_proof.py",
+]
+cases = []
+needs = "What ``ParametricCompetingRisks`` needs of the same units, each way out as a cause."
+needs_is = "enough"
+none_where = "It is so for ``ParametricCompetingRisks``"
+just_enough = [
+    "sp.ParametricMultiState.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], [\"b\", \"d\", \"b\", \"d\", \"d\", \"b\", None], [\"a\"] * 7, dist=sp.Weibull)",
+]
+just_short = [
+    "sp.ParametricMultiState.fit([[1, 2], [3, 4], [5, 6]], [\"b\", \"b\", \"d\"], [\"a\"] * 3, dist=sp.Weibull)",
+]
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 19", "proofs/multistate: Theorem 20", "proofs/multistate: Theorem 25", "proofs/multistate: Theorem 26"]
+fit = ["proofs/multistate: Theorem 22", "proofs/multistate: Theorem 23"]
+
+[[row]]
+section = "Competing risks and multi-state"
 models = "``ParametricMultiState``, ``ParametricMultiStateRegression``"
-data = "The same, with shapes, covariates or several ways"
+data = "Moves between two times, or units seen only because they reached a state, any other: with covariates, shapes or several ways"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
@@ -2079,7 +2108,7 @@ where = [
     "multistate/_illness_proof.py",
 ]
 cases = []
-needs = "Every state that is left was seen at some visit that is not its unit's first."
+needs = "Every state that is left was seen at some visit that is not its unit's first, with no move at a known time and no change of the rates."
 needs_is = "enough"
 none_where = "No visit but a unit's first saw a state that is left only for final states, and a unit must have left it"
 just_enough = [
@@ -2100,7 +2129,7 @@ fit = ["proofs/multistate: Theorem 6", "proofs/multistate: Theorem 15", "proofs/
 [[row]]
 section = "Competing risks and multi-state"
 models = "``PanelMultiState``"
-data = "Two states, each left for the other, visits at equal gaps"
+data = "Two states, each left for the other, visits at equal gaps, with visits to each state that are followed by another"
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
@@ -3029,8 +3058,8 @@ state = "As each fit"
 [[line]]
 table = "others"
 models = "The same, fitted together (interval or left censored rows); panel multi-state models"
-needs = "Not known"
-state = "Open"
+needs = "With constant rates: some unit known to have spent time in each state that is left, and for most ways back a little more. With shapes: failures from each cause that no one age fits. Not known for wrongly recorded states and most other data"
+state = "Condition checked where one is known; the fit for most constant rates, and for two causes on request"
 
 [[line]]
 table = "others"

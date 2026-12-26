@@ -37,10 +37,10 @@ last changed this file. "CRP" is `surpyval/utils/constant_rates_proof.py`,
 | 18, `D - N`, `T`, `I` | TR `reached_of` (106), `_log_chance` (81), `gap_of` (145) | `N` taken off once for each move on the way |
 | 19 | AL `every_cause_alone` (382), `alone_is_enough` (363) | another cause's window: running at its start |
 | 20 | AL `proven_none` (154) | another cause's window: at its *end* (2), at its start, strictly before (1) |
-| 21, 22 | SR `Likelihood._bounded` (386), `_in_windows` (286) | the pivot is the start with the lower ratio and the end with the upper; ratios are turned over for the second cause |
-| 22, multipliers | SR `_highest` (473) | the sign of a wall; `nu` below 0 lets it go |
-| 23 | SR `_least_information` (619) | `small / high` below, `large / low` above; the factor 2 for two laws; `R` in `d` |
-| 23, outside the box | SR `_over_every_ratio` (856) | all `2 d` half spaces |
+| 21, 22 | SR `Likelihood._bounded` (394), `_in_windows` (294) | the pivot is the start with the lower ratio and the end with the upper; ratios are turned over for the second cause |
+| 22, multipliers | SR `_highest` (487) | the sign of a wall; `nu` below 0 lets it go |
+| 23 | SR `_least_information` (633) | `small / high` below, `large / low` above; the factor 2 for two laws; `R` in `d` |
+| 23, outside the box | SR `_over_every_ratio` (870) | all `2 d` half spaces |
 | 24 | `multistate/_mirrored.py` (22) | logits against another base |
 | 25 | AL `together` (230) | an entry by the start of the support is none; a window from the start for one law need not be so for another |
 | after 25, near a limit | AL `at_a_limit` (282) | causes not known, late entries, windows without an end |
