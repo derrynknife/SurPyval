@@ -580,3 +580,44 @@ def test_none_is_said_in_any_unit(name, unit):
     x = unit * np.array([10.0, 14.0, 16.0, 17.0, 17.5, 18.0])
     rows = spacings_of(x, np.zeros(6), np.ones(6))
     assert best_offset(getattr(sp, name), rows).exists is False
+
+
+def test_none_is_not_read_from_a_piece_that_reaches_a_running_unit():
+    # Offsets of the piece down to 0.8 reach the unit still running at 80,
+    # whose row counts as 0 there: at the limit law too, where it is below 0
+    x = [97, 98.4, 99.2, 99.7, 100.1, 100.4, 100.7, 101.3963782159867, 80]
+    rows = spacings_of(x, [0] * 8 + [1], np.ones(9))
+    over = offset_spacings._Offsets(sp.Weibull, rows)
+    with np.errstate(all="ignore"):
+        limit = over.best_at(1.0, over.start(1.0))
+        at = np.r_[limit[2], 0.0]
+        for f, whole in ((0.8, False), (0.9, True)):
+            over_it = over.above(over.piece(1.0, f), at)[0] - limit[0]
+            assert (over_it == 0) is whole
+            end = over.best_at(f, limit[2])
+            assert over.ceiling(1.0, f, limit, end)[1] is whole
+    assert best_offset(sp.Weibull, rows).exists is False
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Rayleigh"])
+def test_a_best_answer_in_a_window_by_the_middles_of_the_rows(name):
+    # Theorem 25: the mean of the middles of the rows' ranges, of the age or
+    # half its square, before the middle of the window
+    dist, rng, met = getattr(sp, name), np.random.default_rng(16), set()
+    for _ in range(40):
+        x = np.unique(np.round(2 + 6 * rng.beta(*rng.choice([1, 3], 2), 4), 2))
+        ends = np.r_[2.0, x, 8.0]
+        y = ends if name == "Exponential" else ends**2 / 2
+        exists = np.mean((y[1:] + y[:-1]) / 2) < (y[0] + y[-1]) / 2
+        first = {"Exponential": 1 / y, "Rayleigh": ends}[name][1]
+        rates = first * (np.geomspace(1e-5, 1e2, 4001))
+        values = [
+            -dist.neg_mean_D(
+                x, np.zeros(x.size), np.ones(x.size), 2.0, 8.0, rate
+            )
+            for rate in rates[::20]
+        ]
+        flat = 0 if name == "Exponential" else -1
+        assert (np.nanmax(values) > values[flat] + 1e-9) == exists
+        met.add(bool(exists))
+    assert met == {True, False}

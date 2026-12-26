@@ -82,9 +82,10 @@ The last piece, up to ``s = 1 / D``, has no chord for the first age: the
 chances that it is a bound of are taken from 0 there, which is above them.
 
 *None, near the limit law.* On the first piece, from ``s = 0``, all bounds
-touch at the limit law. Where the ceiling falls as ``t`` rises from 0 at the
-best ``(a, b)`` it is, being concave, below the limit law's measure all over
-the piece, and no offset in the piece reaches it.
+touch at the limit law, if no offset in it reaches a unit still running (whose
+row is then counted as 0 all over the piece). Where the ceiling falls as ``t``
+rises from 0 at the best ``(a, b)`` it is, being concave, below the limit law's
+measure all over the piece, and no offset in the piece reaches it.
 
 A search finds that ``(a, b)``, ``p``, to some digits only, and the slope is
 wanted at the very best, ``p*``. Two facts give a bound on it
@@ -458,7 +459,10 @@ class _Offsets:
             top = settled(with_push(push, 0.0), begin)
             if top is None:
                 return None
-            return top, e == 1.0 and self.falls(piece, low[2])
+            # (a unit still running that an offset of the piece reaches is
+            # counted as 0 on all of it: above its row at the start too)
+            whole = bool(np.all(self.q(self.rows.right, f) > 0))
+            return top, e == 1.0 and whole and self.falls(piece, low[2])
 
         # On the other end
         def on_end(v: _Array) -> tuple:
