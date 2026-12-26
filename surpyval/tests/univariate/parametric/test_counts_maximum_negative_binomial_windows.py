@@ -351,3 +351,104 @@ def test_the_check_knows_what_it_does_not_cover(options):
     assert check.status in ("not known", "proven")
     if "hr" in options:
         assert check.status == "not known"
+
+
+#: Data on which the search ran to a Poisson past a maximum hardly above it,
+#: with the size of the best member and how far it is above
+_PAST = {
+    "0.17": (
+        dict(
+            x=[1, 2, 1, 1, 1, 1],
+            c=[0, -1, 0, 1, 0, 0],
+            n=[4, 4, 2, 1, 4, 1],
+            tr=[7, 5, 12, 6, 2, 11],
+        ),
+        0.174670,
+        4.6e-4,
+    ),
+    "379": (
+        dict(
+            x=[2, 3, 2, 1, 2, 6, 3, 6, 1, 6, 2, 1, 3, 1, 4],
+            c=[0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 1, 1, 1, 0],
+            n=[3, 5, 5, 1, 2, 5, 3, 2, 4, 2, 2, 2, 4, 4, 5],
+            tl=[0, 0, 0, 0, 0, 0, 2, 5, 0, 5, 0, 0, 2, 0, 0],
+        ),
+        379.32,
+        2.9e-4,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _PAST)
+def test_a_maximum_hardly_above_an_edge_is_found(name):
+    data, size, above = _PAST[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.NegativeBinomial.fit(**data)
+    assert model.params[0] == pytest.approx(size, rel=1e-3)
+    best = max(edge[0] for edge in nbw.edges(nbw.windowed(model.surv_data)))
+    assert -model.neg_ll() - best == pytest.approx(above, rel=0.05)
+    assert model.maximum == "not proven"
+    assert model.maximum_check().status == "proven"
+
+
+def test_the_rounding_allowed_for_holds_far_from_the_start():
+    """Units that entered at 1,000 to 2,900: the logs of the masses before
+    their entry are large, and cancel."""
+    rng = np.random.default_rng(20286)
+    with mp.workdps(60):
+        for _ in range(12):
+            low = rng.integers(1000, 2900, 4).astype(float)
+            first = low + rng.integers(0, 30, 4)
+            last = np.where(rng.random(4) < 0.4, np.inf, first)
+            rows = (first, last, low, np.full(4, np.inf), np.ones(4))
+            a, q = np.exp(rng.uniform(-3, 3)), 1 - np.exp(rng.uniform(-7, -3))
+            u, v = np.log([a]), np.log([q])
+            value, off = nbw._Rows(*rows).at(u, v)
+            if np.isnan(value[0]):
+                continue
+            exact = _late(rows, mp.exp(mp.mpf(u[0])), mp.exp(mp.mpf(v[0])))
+            assert abs(mp.mpf(float(value[0])) - exact) <= off[0] < 1e-6
+
+
+def _late(rows, a, q):
+    """The log-likelihood of late entries from hypergeometric tails."""
+
+    def log_rising(e, y):
+        # the log of w_e(y)
+        r = a / q
+        return (
+            mp.loggamma(r + y)
+            - mp.loggamma(r + e)
+            - mp.loggamma(y + 1)
+            + mp.loggamma(e + 1)
+            + (y - e) * mp.log(q)
+        )
+
+    def log_tail(k):
+        return mp.log(mp.hyp2f1(k + a / q, 1, k + 1, q))
+
+    total = mp.mpf(0)
+    for first, last, low, _, _ in zip(*rows):
+        total += log_rising(low, first) - log_tail(low)
+        total += log_tail(first) if np.isinf(last) else 0
+    return total
+
+
+def test_a_maximum_on_a_long_ridge_is_not_said_to_run_off():
+    """At ``r = 347`` Newton's method does not converge along ``r``, which
+    looks like a run to the Poisson: 7.7e-5 lower, and the ceiling proves the
+    fit."""
+    data = sp.SurpyvalData(
+        [3, 5, 5, 5, 6, 4, 6, 2],
+        [0, 0, 0, 0, 0, 0, 1, 0],
+        [1, 1, 3, 3, 1, 1, 1, 2],
+        tl=[2, 2, 4, 4, 4, 3, 5, 0],
+        tr=[7, np.inf, np.inf, 15, 29, np.inf, np.inf, np.inf],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.NegativeBinomial.fit(data)
+    assert model.maximum == "verified" and model.maximum_exists is True
+    assert model.params[0] == pytest.approx(347.4, rel=1e-3)
+    assert model.maximum_gap <= PROVEN_WITHIN

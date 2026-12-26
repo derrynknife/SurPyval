@@ -44,7 +44,7 @@ one itself. "Best answer" means a member at which :math:`\ell` is highest.
 Three lemmas
 ------------
 
-**Lemma 1 (edges).** *Let the parameters range over an open set* :math:`U`, *and
+**Lemma 1. Edges.** *Let the parameters range over an open set* :math:`U`, *and
 let* :math:`\ell` *be continuous there. Suppose that every sequence in* :math:`U`
 *has a part along which either the parameters tend to a point of* :math:`U`, *or*
 :math:`\ell` *tends to its value,* :math:`-\infty` *included, at a law of a set*
@@ -60,7 +60,7 @@ take a sequence with :math:`\ell \to M`. Along a part of it the parameters tend 
 point of :math:`U`, as the edge laws are at most :math:`\ell(\theta_0) < M`. By
 continuity :math:`\ell` is :math:`M` there. :math:`\blacksquare`
 
-**Lemma 2 (climbs).** *In Lemma 1 let* :math:`\ell` *be smooth, and let a climb (as
+**Lemma 2. Climbs.** *In Lemma 1 let* :math:`\ell` *be smooth, and let a climb (as
 in Theorem 4 of the first page) start at a member more likely than every law in*
 :math:`E`. *Then every point that it gathers at is a member at which the slope of*
 :math:`\ell` *is zero. If there is only one such point as likely as the start or
@@ -71,7 +71,7 @@ inside :math:`U`: a sequence of them has a part that tends to a point of :math:`
 the edge laws are less likely. The proof of Theorem 4 uses nothing else.
 :math:`\blacksquare`
 
-**Lemma 3 (variances).** *Let* :math:`Y` *have a mass function* :math:`f` *on
+**Lemma 3. Variances.** *Let* :math:`Y` *have a mass function* :math:`f` *on
 consecutive whole numbers with* :math:`f(y + 1) / f(y)` *not rising in* :math:`y`,
 *and a finite variance. Let* :math:`A` *be a set of consecutive numbers of positive
 chance. Then* :math:`\mathrm{Var}(Y \mid A) \le \mathrm{Var}(Y)`. *Where the ratio
@@ -115,12 +115,12 @@ same law. In both the end is a member. The other end, :math:`\mu = \infty` or
 
 **Theorem 1.** *For the Poisson and for the Geometric:*
 
-(a) *If no row starts late, the best answer is* :math:`\mu = 0`, *or*
+*(a) If no row starts late, the best answer is* :math:`\mu = 0`, *or*
 :math:`p = 1`. *It is the only one.*
 
-(b) *If no row ends, there is none.*
+*(b) If no row ends, there is none.*
 
-(c) *Else there is exactly one best answer, inside the range. It is the only point
+*(c) Else there is exactly one best answer, inside the range. It is the only point
 at which the slope is zero, and there is no other peak.*
 
 *Proof.* (a) Every row allows 0, so at the end every row is certain and
@@ -215,11 +215,11 @@ Let :math:`N_w` be the law, for :math:`0 \le w \le 1`, under which :math:`y = 0`
 chance :math:`1 - w`, and :math:`y` is above every number with the chance :math:`w`: the
 unit fails at its first trial or never.
 
-**Theorem 3 (existence).**
+**Theorem 3. Existence.**
 
-(a) *If no row starts late, or no row ends, there is no best answer.*
+*(a) If no row starts late, or no row ends, there is no best answer.*
 
-(b) *Else there is one if and only if some NegativeBinomial is at least as likely as
+*(b) Else there is one if and only if some NegativeBinomial is at least as likely as
 the best Poisson of* :math:`y` *and, where no row both starts late and ends, as the best*
 :math:`N_w`.
 
@@ -340,7 +340,7 @@ outside, just where :math:`D` is above 0. Therefore
 With other rows Theorem 3 (b) is the condition. Theorem 2 names data without a best
 answer. No shorter condition is proven.
 
-**Theorem 5 (one peak at each** :math:`r` **).** *Let some row end and some row start late.
+**Theorem 5. One peak at each size.** *Let some row end and some row start late.
 At a given* :math:`r`, :math:`\ell` *is concave in* :math:`\log(q / p)`. *It has one
 highest point and no other point where its slope is zero.*
 
@@ -373,15 +373,74 @@ Where the slope is zero a concave function is highest, so all of those points fo
 interval on which :math:`\ell` is constant. But :math:`\ell` is analytic, and would be
 constant everywhere. So the interval is one point. :math:`\blacksquare`
 
-**How many peaks, over both.** For counts seen exactly: one. That is Anscombe's conjecture
-of 1950, for which proofs were published by Simonsen (1976, 1980), by Levin and Reeds (1977,
-with the variation-diminishing property of the Laplace transform) and by Aragón, Eberly
-and Eberly (1992). They are cited, and have not been checked for this page. With censored
-rows: not proven. No bound on the number of peaks is known here, and no data with two.
+**Theorem 5a. One peak, for counts seen exactly.** *Let every count be seen exactly, with* :math:`s^2 > \bar y > 0`. *Write*
+:math:`M = \lceil \bar y \rceil` *and* :math:`e = \frac1N \sum n_i \max(y_i - M, 0)`. *If* :math:`\bar y \le 1`, *or* :math:`\bar y`
+*is a whole number, or* :math:`e \ge \frac12 (\bar y + 1 - M)^2`, *then* :math:`\ell` *has exactly one point at which its slope is
+zero, the best answer.* (:math:`e \ge \frac12` is always enough.)
+
+*Proof.* Write :math:`m = \bar y`. Where the slope is zero the mean is :math:`m`, and :math:`P'(r) = 0` with the :math:`P` of Theorem
+4. There is such a point by Theorem 4. It is to be shown that :math:`P'` has at most one zero.
+
+Let :math:`\phi(u) = \frac1N \sum n_i e^{-y_i u}`, and :math:`T(u) = 1 - (1 - e^{-u}) (1 - e^{-m u}) / u`. The formula of Theorem 4 is
+
+.. math::
+
+    P'(r) = N \int_0^\infty e^{-r u} \, \frac{T(u) - \phi(u)}{1 - e^{-u}} \, du .
+
+:math:`\phi(u)` is the integral of :math:`e^{-u t}` over the mass that the counts put at each :math:`t`, and :math:`T(u)` that over a mass 1
+at 0, less the length on [0, 1], plus the length on :math:`[m, m + 1]`. Both have the total 1 and the first moment :math:`m`. So their
+difference, integrated twice from 0, is a continuous function :math:`K` that is 0 beyond some point, and :math:`\phi(u) - T(u) = u^2
+\int_0^\infty e^{-u t} K(t) \, dt`. With E the mean and P the share over the counts,
+
+.. math::
+
+    K(t) = \mathrm{E} \max(t - y, 0) - t + B(t) - A(t) ,
+
+where :math:`B(t) = t^2 / 2` up to 1 and :math:`t - \frac12` beyond, and :math:`A(t)` is 0 up to :math:`m`, :math:`(t - m)^2 / 2` on
+:math:`[m, m + 1]` and :math:`t - m - \frac12` beyond.
+
+*Sign changes.* If a function :math:`g` changes sign :math:`k` times on :math:`(0, \infty)`, then :math:`G(r) = \int_0^\infty e^{-r u} g(u) \,
+du` has at most :math:`k` zeros in :math:`r > 0`, counted with their order. For :math:`k = 0` this is clear, if :math:`g` is not 0
+throughout. For :math:`k \ge 1` let :math:`u_0` be a change. The derivative of :math:`e^{r u_0} G(r)` is :math:`-e^{r u_0} \int e^{-r u} (u -
+u_0) g(u) \, du`, whose function changes sign :math:`k - 1` times. So it has at most :math:`k - 1` zeros, and by Rolle's theorem :math:`G`
+at most one more. Used twice, from :math:`K` to :math:`T - \phi` and from that to :math:`P'`, this says that :math:`P'` has at most as many
+zeros as :math:`K` has sign changes. So it is enough that :math:`K` changes sign once at most.
+
+*The pieces of* :math:`K`. Let :math:`\pi = \mathrm{P}(y > 0) > 0`. On :math:`0 \le t \le \min(1, m)`, :math:`K = t (t / 2 - \pi)`: it is below 0 at
+first, and once above 0 it stays so. On :math:`[m, m + 1]`, from 1 on, as :math:`\mathrm{E} \max(t - y, 0) = t - m + \mathrm{E} \max(y - t,
+0)`,
+
+.. math::
+
+    K(t) = \mathrm{E} \max(y - t, 0) - \tfrac12 (m + 1 - t)^2 .
+
+Between two whole numbers the first term is linear, so there :math:`K` is concave. Beyond :math:`m + 1`, :math:`K = \mathrm{E} \max(y - t, 0)
+\ge 0`. At :math:`m + 1` from below the slope of :math:`K` is :math:`-\mathrm{P}(y \ge m + 1) \le 0`, and :math:`K \ge 0`. So on :math:`[M, m +
+1]`, where there is no whole number inside, :math:`K` is concave, and at the right end it does not rise and is not below 0. Therefore: if
+:math:`K(M) \ge 0` it is not below 0 there, and if :math:`K(M) < 0` it changes sign once, from below to above.
+
+*First case,* :math:`m \ge 1`. On :math:`[1, m]`, :math:`K = \mathrm{E} \max(t - y, 0) - \frac12` does not fall. So on :math:`[0, m]`, :math:`K` is
+below 0 at first and once above 0 stays so.
+
+- If :math:`m` is a whole number, :math:`M = m`. If :math:`K(m) < 0`, :math:`K` was never above 0 before, and changes sign once after. If
+  :math:`K(m) \ge 0` it is not below 0 after.
+- If not, :math:`[m, M]` is one more piece, on which :math:`K` is concave. :math:`K(M) = e - \frac12 (m + 1 - M)^2`, which is at least 0 by
+  hypothesis. So :math:`K` is not below 0 from :math:`M` on. If :math:`K(m) \ge 0`, it is not below 0 on :math:`[m, M]` either. If
+  :math:`K(m) < 0`, it was never above 0 before, and on :math:`[m, M]` it changes sign once at most.
+
+*Second case,* :math:`m < 1`. Then :math:`M = 1`. On :math:`[m, 1]`, :math:`K = t (m - \pi) - m^2 / 2`, which does not fall, as :math:`m \ge \pi`
+for whole numbers. So on [0, 1], :math:`K` is below 0 at first and once above 0 stays so. If :math:`K(1) < 0` it was never above 0 before, and
+changes sign once after. If :math:`K(1) \ge 0` it is not below 0 after. :math:`\blacksquare`
+
+**How many peaks, over both.** For counts seen exactly with :math:`s^2 > \bar y`: one, by Theorem 5a, on the data that it covers. It leaves out
+samples in which nearly every count is at most :math:`M` and the excess above is slight. That there is one peak for them too is Anscombe's
+conjecture of 1950, for which proofs were published by Simonsen (1976, 1980), by Levin and Reeds (1977) and by Aragón, Eberly and Eberly
+(1992). They are cited, and have not been checked for this page. With censored rows: not proven. No bound on the number of peaks is known here,
+and no data with two.
 
 **Convergence.** Where Theorem 3 gives a best answer, a climb from a member more likely
 than the edge laws gathers only at points whose slope is zero (Lemma 2). For counts seen
-exactly it then converges to the best answer, if the cited theorem is granted. With
+exactly it then converges to the best answer where Theorem 5a holds, and on the rest if the cited theorem is granted. With
 censored rows that it does so is not proven.
 
 The NegativeBinomial in windows
@@ -405,7 +464,7 @@ The masses make sense at the edges too: at :math:`q = 0` they are a Poisson's wi
 :math:`a`; at :math:`a = 0` and :math:`e \ge 1` they are :math:`q^{y - e} e / y`, the *log-series* law;
 at :math:`q = 1` their sum is finite only if the window ends.
 
-**Theorem 16 (no best answer).** *If every row has* :math:`s_i = e_i`, *or every row* :math:`b_i =
+**Theorem 16. No best answer.** *If every row has* :math:`s_i = e_i`, *or every row* :math:`b_i =
 d_i`, *there is no best NegativeBinomial.*
 
 *Proof.* Let :math:`a` and :math:`q` tend to 0. Every ratio :math:`(a + q j) / (j + 1)` does, and the sums
@@ -414,19 +473,19 @@ converge geometrically, so all of the mass of a window goes to :math:`e_i`. In t
 :math:`d_i` goes to 0. In the second case :math:`\ell \to 0`. But a member gives every number of the
 window a chance above 0, and each row leaves one out, so :math:`\ell < 0`. :math:`\blacksquare`
 
-**Theorem 17 (existence).** *In all other cases there is a best NegativeBinomial if and only if some
+**Theorem 17. Existence.** *In all other cases there is a best NegativeBinomial if and only if some
 member is at least as likely, in the same windows, as every one of these edge laws:*
 
-(a) *the Poissons with a mean above 0;*
+*(a)* *the Poissons with a mean above 0;*
 
-(b) *if no row with* :math:`e_i = 0` *has* :math:`s_i \ge 1`: *the laws with* :math:`a = 0` *and* :math:`0 < q <
+*(b)* *if no row with* :math:`e_i = 0` *has* :math:`s_i \ge 1`: *the laws with* :math:`a = 0` *and* :math:`0 < q <
 1`, *which are the log-series law in a window with* :math:`e_i \ge 1` *and gather at 0 in one with*
 :math:`e_i = 0`;
 
-(c) *if every row that ends has a window that ends: the laws with* :math:`q = 1` *and* :math:`0 < a <
+*(c)* *if every row that ends has a window that ends: the laws with* :math:`q = 1` *and* :math:`0 < a <
 \infty`, *under which a row that does not end is certain;*
 
-(d) *if every row that ends has a window that ends, or has* :math:`e_i = s_i = 0`, *and no row with*
+*(d)* *if every row that ends has a window that ends, or has* :math:`e_i = s_i = 0`, *and no row with*
 :math:`e_i = 0 < s_i` *ends: the laws under which a unit seen from the start in a window without an end fails at its first
 trial with the chance* :math:`1 - w`, *or never; one seen from the start in a window that ends fails at the
 first; and one that entered at* :math:`e_i \ge 1` *has masses in proportion to* :math:`1 / y` *in a window
@@ -459,7 +518,7 @@ No single peak at each :math:`r` is claimed, as Theorem 5 was without windows. I
 log of the chance of the window is taken off. How many peaks there can be is not known here, and so not that a
 climb reaches the best.
 
-**Theorem 18 (two convex functions).** *Let* :math:`u = \log a` *and* :math:`v = \log q`, *with* :math:`v < 0`, *or*
+**Theorem 18. Two convex functions.** *Let* :math:`u = \log a` *and* :math:`v = \log q`, *with* :math:`v < 0`, *or*
 :math:`v \le 0` *if every window ends. Then* :math:`\ell = C(u, v) - W(u, v)`, *with* :math:`C = \sum n_i \log \sum_{y \in
 A_i} w_{e_i}(y)` *and* :math:`W = \sum n_i \log \sum_{y = e_i}^{d_i} w_{e_i}(y)` *both convex in* :math:`(u, v)` *together,
 and both rising in* :math:`u` *and in* :math:`v`.
@@ -469,14 +528,14 @@ and both rising in* :math:`u` *and in* :math:`v`.
 both, and its log is convex (the log of a sum of exponentials of linear functions; for infinite sums, as a limit).
 :math:`\blacksquare`
 
-**Theorem 19 (the ceiling over a box).** *On the box* :math:`u_0 \le u \le u_1`, :math:`v_0 \le v \le v_1`:
+**Theorem 19. The ceiling over a box.** *On the box* :math:`u_0 \le u \le u_1`, :math:`v_0 \le v \le v_1`:
 
-(a) :math:`\ell \le \max_k [C(\kappa_k) - \Lambda(\kappa_k)]` *over its four corners* :math:`\kappa_k`, *for any plane*
+*(a)* :math:`\ell \le \max_k [C(\kappa_k) - \Lambda(\kappa_k)]` *over its four corners* :math:`\kappa_k`, *for any plane*
 :math:`\Lambda` *that is nowhere above* :math:`W`, *such as a tangent plane of it;*
 
-(b) :math:`\ell \le C(u_1, v_1) - W(u_0, v_0)`, *and the same holds for the sum over some of the rows alone;*
+*(b)* :math:`\ell \le C(u_1, v_1) - W(u_0, v_0)`, *and the same holds for the sum over some of the rows alone;*
 
-(c) *the chance of* :math:`y \le b` *in a window is highest at* :math:`(u_0, v_0)`, *so* :math:`\ell` *is at most the sum over the
+*(c)* *the chance of* :math:`y \le b` *in a window is highest at* :math:`(u_0, v_0)`, *so* :math:`\ell` *is at most the sum over the
 rows that end of* :math:`n_i \log P(y \le b_i)` *there.*
 
 *The same holds for a box on an edge* (:math:`u_0 = -\infty` *or* :math:`v_0 = -\infty`), *with the plane in (a) level across
@@ -499,13 +558,21 @@ start in a window without an end. Those of them that may have failed at the firs
 after it at most :math:`w`. The best :math:`w` has the closed form given below for :math:`r` near 0. To this is added the ceiling (a), (b) or
 (c) of the other rows that end, by themselves.
 
-**The fit in hand.** The code covers the whole of :math:`-\infty \le u \le \infty`, :math:`-\infty \le v \le 0` with boxes, and halves each
-until its ceiling is at most the fit's log-likelihood plus :math:`9 \cdot 10^{-7}`, or, for a box that touches an edge, at most the
-fit's log-likelihood itself. If this ends, every edge law is less likely than the fit. So there is a best answer, by Theorem 17,
-and the fit is within :math:`10^{-6}` of it. If it does not end within 20,000 boxes the answer is "not known".
+**Theorem 20. The cover.** *Leave out the data of Theorem 16. Let finitely many boxes cover* :math:`-\infty \le u \le \infty`,
+:math:`-\infty \le v \le 0`, *and let a member have the log-likelihood* :math:`\ell_0`. *If one of the ceilings above is at most*
+:math:`\ell_0` *on each box that touches an edge, and at most* :math:`\ell_0 + \delta` *on each of the others, there is a best answer, and none
+is above* :math:`\ell_0 + \delta`.
+
+*Proof.* Every member is in a box, which is the second part. An edge law is a limit of members that come to lie in the boxes that touch an edge, as
+:math:`(u, v)` tends to one. So its log-likelihood is at most :math:`\ell_0`, and the member is at least as likely as every edge law. Theorem 17
+gives the first part. :math:`\blacksquare`
+
+**The fit in hand.** The code halves each box until its ceiling is low enough, with the fit's log-likelihood for :math:`\ell_0` and :math:`\delta = 9
+\cdot 10^{-7}`. If this ends, the fit is within :math:`10^{-6}` of the best. If it does not within 20,000 boxes the answer is "not known".
 
 This is a cover by computed ceilings: what is enclosed is :math:`C` and :math:`W` at points, as in *Rounding* above, and the tail of
-the sums comes from the library's incomplete beta function, whose error is measured and not proven. The best law on each edge, which
+the sums comes from the library's incomplete beta function, whose error is measured and not proven. For units that entered after many trials the terms of the logs are large and cancel, and
+their size is counted. The best law on each edge, which
 the warning of a fit without a best answer names, is found by a search. It is a floor and no ceiling, and "there is a best answer" is
 never said on its strength.
 
@@ -531,11 +598,11 @@ chance is
     \prod_{t \le j < s} \rho_j \quad \text{or} \quad
     \prod_{t \le j < s} \rho_j \Big( 1 - \prod_{s \le j \le b} \rho_j \Big) .
 
-**Theorem 6 (existence).**
+**Theorem 6. Existence.**
 
-(a) *Without late entry there is no best answer if no row ends, or if no row starts late.*
+*(a) Without late entry there is no best answer if no row ends, or if no row starts late.*
 
-(b) *Let some row end, and let some unit seen from the start* (:math:`t = 0`) *be known to have
+*(b) Let some row end, and let some unit seen from the start* (:math:`t = 0`) *be known to have
 passed its first trial. Then there is a best answer if and only if some BetaGeometric is at
 least as likely as the best Geometric and, where no row that ends has* :math:`s \ge 1`, *as
 the best* :math:`N_w`.
@@ -551,7 +618,9 @@ have to be reached, and:
 
 - at :math:`\pi = 0` no unit ever fails, and a row that ends is impossible;
 - at :math:`\pi = 1` no unit seen from the start passes its first trial, and one did;
-- at :math:`\theta = 0` the law is the Geometric with :math:`p = \pi`;
+- at :math:`\theta = 0` the law is the Geometric with :math:`p = \pi`, and there is a best one, with late entry too: a trial
+  is passed with the same chance :math:`1 - p` whatever came before, so a row is one of Theorem 1 with its counts taken from
+  its entry, and case (c) holds;
 - at :math:`\theta = \infty` it is :math:`N_w` with :math:`w = 1 - \pi`, under which a
   failure after the first trial is impossible.
 
@@ -577,7 +646,7 @@ This is enough and is not shown to be needed. Counts seen exactly with :math:`s^
 y (\bar y + 1)` are left open by it, and are settled by Theorem 6. Theorem 2 names data
 without a best answer.
 
-**Theorem 8 (one peak at each** :math:`\theta` **).** *Under the hypotheses of Theorem 6,*
+**Theorem 8. One peak at each** :math:`\theta`. *Under the hypotheses of Theorem 6 (b),*
 :math:`\ell` *at a given* :math:`\theta` *is strictly concave in* :math:`\pi`, *and has one
 highest point.*
 
@@ -601,7 +670,7 @@ The life is a sum of :math:`k` independent Exponential stages with the rates
 :math:`x`, which adds its log density, a unit running at an age, or a failure in a range of
 ages :math:`(l, r]`. The rows that say nothing are left out.
 
-**Theorem 9 (existence).** *Let some unit have failed, and some row not allow a failure right
+**Theorem 9. Existence.** *Let some unit have failed, and some row not allow a failure right
 after age 0. Then there is a best law with* :math:`k \ge 2` *stages if and only if some such
 law is at least as likely as every law with* :math:`k - 1` *stages.*
 
@@ -651,7 +720,7 @@ For two stages write the rates as :math:`\mu (1 \pm c)` with :math:`\mu > 0` and
     f(x) = \mu (1 - c^2) \, e^{-z} \, \frac{\sinh(c z)}{c} , \qquad
     S(x) = e^{-z} \left( \cosh(c z) + \frac{\sinh(c z)}{c} \right) .
 
-**Theorem 11 (one peak at each** :math:`c` **).** *Under the hypotheses of Theorem 9* :math:`\ell`
+**Theorem 11. One peak at each** :math:`c`. *Under the hypotheses of Theorem 9* :math:`\ell`
 *is concave in* :math:`\log \mu` *at a given* :math:`c`, *and has one highest point.*
 
 *Proof.* The life is :math:`X / \mu`, where the log of the density of :math:`v = \log X` is
@@ -666,11 +735,12 @@ For two stages write the rates as :math:`\mu (1 \pm c)` with :math:`\mu > 0` and
 
 as :math:`1 - e^{-2 w} \le 2 w`. So the density of :math:`v` is log-concave. A failure at a known
 age adds the log of it at :math:`\log x + \log \mu`. A range adds the log of its integral over an
-interval that moves with :math:`\log \mu`, concave by Prékopa's theorem. The first two cases of
+interval that moves with :math:`\log \mu`, concave by Prékopa's theorem; a unit still running is a range without an upper
+end. The first two cases of
 the proof of Theorem 9 give :math:`\ell \to -\infty` both ways, and the end is that of Theorem 5.
 :math:`\blacksquare`
 
-**Theorem 12 (more than one peak).** *Let the failures be at known ages, with the mean*
+**Theorem 12. More than one peak.** *Let the failures be at known ages, with the mean*
 :math:`\bar x` *and the variance* :math:`s^2`, *divided by* :math:`N`. *Two equal stages with the
 rate* :math:`2 / \bar x` *are a point of zero slope for any data. They are a peak if* :math:`s^2 /
 \bar x^2 < 1/2`, *and none if it is above. There are data with two peaks or more: seven failures
@@ -690,7 +760,7 @@ ratio :math:`\overline{x^2} / \bar x^2` is :math:`1.470 < 1.5`. So equal rates a
 that is above it: another peak. :math:`\blacksquare`
 
 The most peaks that two stages can have is not known here. So a climb can stop at a peak that is
-not the highest: started at equal rates it does not move at all. Of three stages or more only
+not the highest: started at equal rates it moves in :math:`\mu` alone, and never leaves :math:`c = 0`. Of three stages or more only
 Theorem 9 is proven.
 
 ``Discretize``
@@ -730,7 +800,7 @@ For the NegativeBinomial, the BetaGeometric and two stages of a Hypoexponential 
 :math:`s` here, is settled by concavity at each value of the other, :math:`x`. The ceiling over both
 rests on this.
 
-**Theorem 15 (the chord).** *Let* :math:`P(x) = \max_s L(x, s)` *for* :math:`x_0 \le x \le x_1`, *with*
+**Theorem 15. The chord.** *Let* :math:`P(x) = \max_s L(x, s)` *for* :math:`x_0 \le x \le x_1`, *with*
 :math:`L` *twice differentiable in* :math:`x`, *and let* :math:`K \ge 0` *be such that*
 :math:`\partial^2 L / \partial x^2 \ge -K` *for every* :math:`x` *in the range and every* :math:`s`
 *that is best at some* :math:`x` *in it. With* :math:`w = x_1 - x_0` *and* :math:`\lambda = (x - x_0) /
@@ -755,26 +825,34 @@ K w^2`.
 The bracket is :math:`w^2 \lambda (1 - \lambda)`, and :math:`L(x_j, s^*) \le P(x_j)`. The rest is the
 highest point of a parabola on :math:`0 \le \lambda \le 1`. :math:`\blacksquare`
 
-**Lemma 4 (P from above).** *Where* :math:`L(x, \cdot)` *is concave, with the slope* :math:`g` *at*
+**Lemma 4. P from above.** *Where* :math:`L(x, \cdot)` *is concave, with the slope* :math:`g` *at*
 :math:`s_0` *and one of the other sign, or zero, at* :math:`s_1`, :math:`P(x) \le L(x, s_0) + |g| \, |s_1
 - s_0|`.
 
 *Proof.* The best :math:`s` is between the two, and there :math:`L` is below its tangent at
 :math:`s_0`. :math:`\blacksquare`
 
-**Lemma 5 (sums).** *The log of a sum, or an integral, of positive functions* :math:`f_j(x)` *has a second
+**Lemma 5. Sums.** *The log of a sum, or an integral, of positive functions* :math:`f_j(x)` *has a second
 derivative of at least the mean of those of* :math:`\log f_j`, *weighted by* :math:`f_j`.
 
 *Proof.* It is that mean and the variance of the first derivatives under the same weights.
 :math:`\blacksquare`
 
 The code halves ranges of :math:`x` until the ceiling of each is at most the fit's log-likelihood plus
-:math:`9 \cdot 10^{-7}`, or says that the fit is not proven. The covers and the constants :math:`K` are
-these.
+:math:`9 \cdot 10^{-7}`, or says that the fit is not proven. The next three theorems say that this covers everything, and
+give the constants :math:`K`.
 
-**The NegativeBinomial.** Here :math:`N = \sum n_i`.
+**Theorem 15a. The NegativeBinomial.** *Under the hypotheses of Theorem 3 (b), let a member have a log-likelihood*
+:math:`\ell_0` *above that of the best Poisson, and let the bound of (iii) below be under* :math:`\ell_0` *at some* :math:`r_* \le
+1`. *Let the ceiling of Theorem 15 be at most* :math:`\ell_0 + \delta` *on each of a chain of ranges that covers* :math:`0 \le \theta \le
+1`, *with* :math:`x = \theta` *and the* :math:`K` *of (i), and on each of one that covers* :math:`r_* \le r \le 1`, *with* :math:`x = r` *and
+the* :math:`K` *of (ii). Then there is a best answer, and none is above* :math:`\ell_0 + \delta`.
 
-*From the Poisson to* :math:`r = 1`: :math:`x = \theta` *in* [0, 1], :math:`s = \log m`. In the formula for
+*Proof.* The three parts cover every :math:`r > 0`, and at each :math:`r` Theorem 5 covers every :math:`p`. By (iii) the
+member is above every :math:`N_w` too, so Theorem 3 says that there is a best answer. It remains to show the three bounds. Here :math:`N =
+\sum n_i`.
+
+(i) *From the Poisson to* :math:`r = 1`: :math:`x = \theta` *in* [0, 1], :math:`s = \log m`. In the formula for
 :math:`\log f` above :math:`\frac1\theta \log(1 + m \theta) = \int_0^m du / (1 + u \theta)`. So
 
 .. math::
@@ -814,31 +892,38 @@ range has narrower limits: :math:`\mathrm{E}[y \mid A]` rises with :math:`r` at 
 of the range, at most what it is at :math:`r = 1 / \theta_0` and :math:`q / p = M \theta_1`. Where even then the
 means are below :math:`M` on average, every best :math:`m` is.)
 
-*Below* :math:`r = 1`: :math:`x = r`, :math:`s = \log(q / p)`. There :math:`\log f` is :math:`\sum_{j < y} \log(r +
+(ii) *Below* :math:`r = 1`: :math:`x = r`, :math:`s = \log(q / p)`. There :math:`\log f` is :math:`\sum_{j < y} \log(r +
 j) + r \log p` and terms without :math:`r`, so its second derivative is :math:`-\sum_{j < y} (r + j)^{-2}`. On
 :math:`[r_0, r_1]` take :math:`K` as the sum of :math:`n_i \sum_{j < b_i} (r_0 + j)^{-2}`, with the whole series
 for a unit still running.
 
-*Near* :math:`r = 0`. For :math:`y \ge 1` and :math:`r \le 1`, :math:`f(y) \le r \prod_{i = 1}^{y - 1} \frac{r +
+(iii) *Near* :math:`r = 0`. For :math:`y \ge 1` and :math:`r \le 1`, :math:`f(y) \le r \prod_{i = 1}^{y - 1} \frac{r +
 i}{i + 1} \le r`. So a row that starts late and ends has a chance of at most :math:`\min(1, r (b - s + 1))`. Let :math:`w =
 P(y \ge 1)`. The other rows that end have a chance of at most :math:`1 - w + r B`, with :math:`B` the largest
 :math:`b_i` of them, and those that do not end of at most :math:`w`. With the weights :math:`n_E` and :math:`n_L` of these
 two kinds, :math:`n_E \log(1 + r B - w) + n_L \log w` is highest at :math:`w = \min(1, (1 + r B) \, n_L / (n_E +
 n_L))`. The sum of all of these logs, at that :math:`w`, does not fall as :math:`r` rises. So where it is below the fit's
 log-likelihood at one :math:`r_*`, it is so at every smaller :math:`r`. There is such an :math:`r_*` if some row starts late
-and ends, as its log goes to :math:`-\infty`; and if none does, wherever the fit is above every :math:`N_w`.
+and ends, as its log goes to :math:`-\infty`; and if none does, exactly where the member is above every :math:`N_w`.
+:math:`\blacksquare`
 
-The three parts cover every :math:`r > 0`, and Theorem 5 covers every :math:`p` at each. The code also asks that the
-fit be above the best Poisson and above the bound near :math:`r = 0`. So where it says ``"verified"`` a best answer
-exists, by Theorem 3, and the fit is within :math:`10^{-6}` of it. The ranges can run out before that: with a single failure
-among units still running after many trials the limit :math:`m_1` is far above the best :math:`m`, and :math:`K` with it.
-Then the fit is not proven.
+The code takes the fit's log-likelihood for :math:`\ell_0`, and checks each hypothesis. So where it says ``"verified"`` a best answer
+exists, and the fit is within :math:`10^{-6}` of it. The ranges can run out before that: with a single failure among units still running
+after many trials the limit :math:`m_1` is far above the best :math:`m`, and :math:`K` with it. Then the fit is not proven.
 
-**The BetaGeometric.** :math:`s = \pi`.
+**Theorem 15b. The BetaGeometric.** *Under the hypotheses of Theorem 6 (b), let a member have a log-likelihood* :math:`\ell_0` *above that of the
+best Geometric, and let the bound of (iii) below be under* :math:`\ell_0` *at some* :math:`\varphi_* \le 1`. *Let the ceiling of Theorem 15 be at
+most* :math:`\ell_0 + \delta` *on each of a chain of ranges that covers* :math:`0 \le \theta \le 1`, *with* :math:`x = \theta` *and the*
+:math:`K` *of (i), and on each of one that covers* :math:`\varphi_* \le \varphi \le 1`, *with* :math:`x = \varphi = 1 / \theta` *and that of (ii).
+Then there is a best answer, and none is above* :math:`\ell_0 + \delta`.
 
-*From the Geometric to* :math:`\theta = 1`: :math:`x = \theta`. A trial passed bends by :math:`-(j / (1 - \pi + j
-\theta))^2 + (j / (1 + j \theta))^2`, and a trial failed by :math:`(j / (1 + j \theta))^2`. *Beyond*, in :math:`x =
-\varphi = 1 / \theta = a + b`: :math:`\rho_0 = 1 - \pi` does not bend, and for :math:`j \ge 1`, as :math:`\rho_j = ((1 -
+*Proof.* The parts cover every :math:`\theta > 0`, and at each Theorem 8 covers every :math:`\pi`. By (iii) the member is above every
+:math:`N_w` too, so Theorem 6 says that there is a best answer. In the bounds :math:`s = \pi`.
+
+(i) *From the Geometric to* :math:`\theta = 1`: :math:`x = \theta`. A trial passed bends by :math:`-(j / (1 - \pi + j
+\theta))^2 + (j / (1 + j \theta))^2`, and a trial failed by :math:`(j / (1 + j \theta))^2`. 
+
+(ii) *Beyond*, in :math:`x = \varphi = 1 / \theta = a + b`: :math:`\rho_0 = 1 - \pi` does not bend, and for :math:`j \ge 1`, as :math:`\rho_j = ((1 -
 \pi) \varphi + j) / (\varphi + j)` and :math:`1 - \rho_j = \pi \varphi / (\varphi + j)`, a trial passed bends by
 
 .. math::
@@ -848,8 +933,9 @@ Then the fit is not proven.
 and a failure on it by :math:`-\varphi^{-2} + (\varphi + j)^{-2}`. A failure on trial 0 has the chance :math:`\pi` and
 does not bend. The chance of a failure on one of several trials is the
 sum of those of each. By Lemma 5 the row bends down by no more than it would with the most trials passed among the
-terms below 0 and the fewest trials entered among those above. Each term is taken at the end of the range where it is
-least.
+terms below 0 and the fewest trials entered among those above. For the failure itself the term in :math:`\varphi` is
+:math:`-\varphi^{-2} + (\varphi + b)^{-2}`, that of the last trial, which is the least of them. Each term is taken at the end
+of the range where it is least.
 
 *The best* :math:`\pi`. For a failure on a known trial :math:`i` the slope in :math:`\pi` is :math:`1 / \pi - \sum_{t \le
 j < i} (1 - \pi + j \theta)^{-1}`, and for one of several trials a mean of such. So the slope of :math:`\ell` is at
@@ -858,14 +944,17 @@ known to have passed :math:`j`. This falls with :math:`\pi` and rises with :math
 :math:`\theta` of a range is above every best :math:`\pi` in it. With the latest trials instead of the earliest, its root
 at the smallest :math:`\theta` is below them all.
 
-*Near* :math:`\varphi = 0`. A failure on a trial from :math:`s \ge 1` to :math:`b` has a chance of at most
+(iii) *Near* :math:`\varphi = 0`. A failure on a trial from :math:`s \ge 1` to :math:`b` has a chance of at most
 :math:`\varphi \sum_{j = s}^{b} 1 / j`, as :math:`1 - \rho_j \le \varphi / j`. Where there is no such row, one that ends has
 at most :math:`\pi + \varphi \sum_{j = 1}^{b} 1 / j`, a unit from the start that passed its first trial at most :math:`1
-- \pi`, and any other row at most 1. The bound is that of the NegativeBinomial with :math:`w = 1 - \pi`.
+- \pi`, and any other row at most 1. The bound is that of the NegativeBinomial with :math:`w = 1 - \pi`. :math:`\blacksquare`
 
-The parts cover every :math:`\theta > 0`, and Theorem 8 every :math:`\pi`. The rest is as above, with Theorem 6.
+**Theorem 15c. Two stages.** *Under the hypotheses of Theorem 9 with* :math:`k = 2`, *let a member have a log-likelihood* :math:`\ell_0` *above that
+of the best Exponential,* :math:`\ell_1`. *Let* :math:`\varepsilon_* = 1 - e^{-(\ell_0 - \ell_1) / N}` *and* :math:`c_* = (1 - \varepsilon_*) / (1 +
+\varepsilon_*)`. *Let the ceiling of Theorem 15, with* :math:`x = c`, :math:`s = \log \mu` *and the* :math:`K` *below, be at most* :math:`\ell_0 +
+\delta` *on each of a chain of ranges that covers* :math:`0 \le c \le c_*`. *Then there is a best answer, and none is above* :math:`\ell_0 + \delta`.
 
-**The Hypoexponential with two stages.** :math:`x = c`, :math:`s = \log \mu`. :math:`\sinh(c z) / (c z)` is the mean of
+*Proof.* Theorem 9 says that there is a best answer, and Theorem 11 covers every :math:`\mu` at each :math:`c`. :math:`\sinh(c z) / (c z)` is the mean of
 :math:`e^{c z v}` for :math:`v` even over :math:`(-1, 1)`, and :math:`e^z S = \cosh(c z) + z \cdot \sinh(c z) / (c z)` a sum of
 such exponentials with weights above 0. Their logs are convex in :math:`c`. So a unit still running does not bend down.
 By Lemma 5 a failure, at a known age or in a range, bends down by no more than :math:`\log(1 - c^2)` does, and :math:`K =
@@ -873,9 +962,9 @@ F \cdot 2 (1 + c_1^2) / (1 - c_1^2)^2` serves on :math:`[c_0, c_1]`, with :math:
 
 *Next to* :math:`c = 1`. With :math:`\lambda` the smaller rate and :math:`\varepsilon` its ratio to the larger, the
 density is at most :math:`1 / (1 - \varepsilon)` times that of the Exponential with the rate :math:`\lambda` (Theorem 10),
-and so is the chance of every row. So :math:`\ell` is at most that of the best Exponential and :math:`-N \log(1 -
-\varepsilon)`. If the fit is above the best Exponential, all of this is below the fit's up to some :math:`\varepsilon >
-0`. The rest is a range :math:`0 \le c \le c_* < 1`, and Theorem 11 covers every :math:`\mu`.
+and so is the chance of every row. So :math:`\ell \le \ell_1 - N \log(1 - \varepsilon)`, which rises with
+:math:`\varepsilon` and is :math:`\ell_0` at :math:`\varepsilon_*`. The ratio of the rates is at most :math:`\varepsilon_*` where :math:`c \ge
+c_*`. :math:`\blacksquare`
 
 :math:`K` grows without limit as :math:`c_1 \to 1`. Where the fit's own rates are some thousands apart, or some hundreds
 with many failures, the ranges run out and the fit is not proven.
@@ -891,8 +980,10 @@ What is not proven here
 -----------------------
 
 - How many peaks a NegativeBinomial with censored rows or a BetaGeometric can have, and so that a climb reaches the best
-  one. How many two stages of a Hypoexponential can have at most. The theorem cited for the NegativeBinomial on counts
-  seen exactly has not been checked.
+  one. How many two stages of a Hypoexponential can have at most. The theorem cited for the NegativeBinomial on the
+  counts seen exactly that Theorem 5a leaves out has not been checked.
+- A BetaGeometric for which every unit that passed its first trial entered late, and some row ends. Then :math:`\pi = 1`, that is
+  :math:`b = 0`, is one more edge to reach, which Theorem 6 leaves out.
 - That there is *no* best answer where the fit runs to an edge law on data that Theorems 1 to 4 and 14 do not settle. The
   ceilings say only that nothing is more than :math:`10^{-6}` above the edge law.
 - Whether a member can be exactly as likely as the best edge law and no more. In the "if and only if" theorems above such a

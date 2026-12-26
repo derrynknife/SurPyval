@@ -230,3 +230,184 @@ def test_proportional_odds_on_counts_can_have_two_peaks(a, b, beta, value):
     )
     assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(3.3150885007, abs=1e-6)
+
+
+# -- the hypotheses of the theorems -------------------------------------------
+
+#: Data that the plain theorem refuses, or says to have a best answer
+_NEITHER = {
+    "NegativeBinomial": (sp.NegativeBinomial, [3, 4, 4, 5], None, {}),
+    "Geometric": (sp.Geometric, [1, 1, 1, 1], None, {}),
+    "BetaGeometric": (sp.BetaGeometric, [1, 1, 1, 9], None, {}),
+    "two stages": (sp.Hypoexponential, [5, 8, 3], None, {"stages": 2}),
+    "three stages": (sp.Hypoexponential, [5, 8, 3], None, {"stages": 3}),
+    "PromotionTime, some": (
+        sp.PromotionTime(sp.Gamma),
+        [2, 2.5, 9, 9],
+        [0, 0, 1, 1],
+        {},
+    ),
+    "PromotionTime, none": (
+        sp.PromotionTime(sp.Gamma),
+        [1, 2, 3, 4, 5, 5],
+        [0, 0, 0, 0, 0, 1],
+        {},
+    ),
+    "Discretize": (sp.Discretize(sp.Weibull), [4, 5], None, {}),
+}
+
+
+def _says(name, **options):
+    """What the data are said to do: ``"none"``, or ``maximum_exists``."""
+    dist, x, c, stages = _NEITHER[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            model = dist.fit(x, c, **stages, **options)
+        except NoFiniteMaximumError:
+            return "none"
+    return model.maximum_exists
+
+
+def test_the_plain_theorems_speak_of_these_data():
+    said = {name: _says(name) for name in _NEITHER}
+    none = {"NegativeBinomial", "PromotionTime, none", "Discretize"}
+    assert said == {n: "none" if n in none else True for n in _NEITHER}
+
+
+@pytest.mark.parametrize(
+    "name, options",
+    [
+        # a window
+        ("NegativeBinomial", dict(tl=[2] * 4)),
+        ("NegativeBinomial", dict(tr=[5] * 4)),
+        ("Geometric", dict(tr=[3] * 4)),
+        ("BetaGeometric", dict(tr=[10] * 4)),
+        ("two stages", dict(tl=[1] * 3)),
+        ("two stages", dict(tr=[9] * 3)),
+        ("three stages", dict(tl=[1] * 3)),
+        ("PromotionTime, some", dict(tr=[20.0] * 4)),
+        ("PromotionTime, none", dict(tl=[0.5] * 6)),
+        ("Discretize", dict(tl=[2, 2])),
+        # a parameter held
+        ("two stages", dict(fixed={"lambda_1": 1.0})),
+        ("three stages", dict(fixed={"lambda_1": 1.0})),
+        ("PromotionTime, some", dict(fixed={"alpha": 1.0})),
+        ("PromotionTime, none", dict(fixed={"beta": 3.0})),
+        # a known hazard ratio
+        ("NegativeBinomial", dict(hr=2.0)),
+        ("BetaGeometric", dict(hr=2.0)),
+        ("two stages", dict(hr=2.0)),
+        ("three stages", dict(hr=2.0)),
+        ("PromotionTime, some", dict(hr=2.0)),
+        ("PromotionTime, none", dict(hr=2.0)),
+        # a limited share, and an offset
+        ("NegativeBinomial", dict(lfp=True)),
+        ("PromotionTime, some", dict(lfp=True)),
+        ("PromotionTime, none", dict(lfp=True)),
+        ("two stages", dict(offset=True)),
+    ],
+)
+def test_nothing_is_said_where_a_hypothesis_is_not_met(name, options):
+    """The fit is of another likelihood than the theorem's."""
+    assert _says(name, **options) is None
+
+
+def test_a_theorem_of_its_own_can_speak_for_a_held_parameter():
+    # one number is left, which only moves the mass later or earlier
+    assert _says("NegativeBinomial", fixed={"r": 2.0}) is True
+    assert _says("NegativeBinomial", fixed={"p": 0.4}) is True
+    assert _says("BetaGeometric", fixed={"a": 1.0}) is True
+    assert _says("Discretize", fixed={"beta": 2.0}) is True
+
+
+def test_a_share_that_can_fail_is_1_where_every_unit_failed():
+    # (and then the theorem without one holds)
+    assert _says("two stages", lfp=True) is True
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        some = sp.Hypoexponential.fit(
+            [5, 8, 3, 9], [0, 0, 0, 1], stages=2, lfp=True
+        )
+    assert some.maximum_exists is None
+
+
+def test_zeros_are_taken_apart_before_a_theorem_is_asked():
+    with pytest.raises(NoFiniteMaximumError, match="Poisson of x - 1"):
+        sp.NegativeBinomial.fit([0, 0, 3, 4, 4, 5], zi=True)
+    with pytest.warns(UserWarning):
+        # (with zeros the end of the range is no law of the fit's)
+        model = sp.Geometric.fit([0, 0, 1, 1], zi=True)
+    assert model.maximum_exists is None
+
+
+def test_weights_that_are_not_whole_are_the_theorems_own():
+    """The theorems take any weights above 0, and the condition is of the
+    weighted variance."""
+    x = [3, 4, 4, 5, 14]
+    y, results = np.array(x) - 1, {}
+    for last in (0.01, 0.9):
+        w = np.array([1, 1, 1, 1, last])
+        mean = np.average(y, weights=w)
+        above = np.average((y - mean) ** 2, weights=w) > mean
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                sp.NegativeBinomial.fit(x, w=w)
+                results[last] = True
+            except NoFiniteMaximumError:
+                results[last] = False
+        assert results[last] == above
+    assert results == {0.01: False, 0.9: True}
+
+
+# -- signs next to 0 ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("first, exists", [(2002002, True), (2002001, False)])
+def test_a_variance_next_to_the_mean_is_compared_in_whole_numbers(
+    first, exists
+):
+    """The difference is 1e-13 of its terms. In whole numbers ``n * sum(n y^2)
+    - sum(n y)^2 - n * sum(n y)`` is 2, or -4,000,000."""
+    n = [first, 2000, 2000001]
+    y = [0, 1, 2]
+    units, one, two = (sum(b * a**m for a, b in zip(y, n)) for m in range(3))
+    assert (units * two - one**2 - units * one > 0) == exists
+    if not exists:
+        with pytest.raises(NoFiniteMaximumError, match="Poisson"):
+            sp.NegativeBinomial.fit([1, 2, 3], n=n)
+        return
+    model = quiet_fit(sp.NegativeBinomial, [1, 2, 3], n=n)
+    assert model.maximum_exists is not False
+
+
+def test_weights_that_could_have_been_rounded_are_not_refused():
+    """With these weights the variance is the mean, 0.6, in decimals, and in
+    doubles either can be the larger."""
+    y, w = np.array([0, 1, 3]), np.array([0.52, 0.42, 0.06])
+    assert np.average(y, weights=w) == pytest.approx(0.6)
+    assert np.average((y - 0.6) ** 2, weights=w) == pytest.approx(0.6)
+    model = quiet_fit(sp.NegativeBinomial, y + 1, w=w)
+    assert model.maximum_exists is None
+    # and in whole numbers it is a tie, of which there is none
+    with pytest.raises(NoFiniteMaximumError):
+        sp.NegativeBinomial.fit(y + 1, n=[52, 42, 6])
+
+
+@pytest.mark.parametrize("extra, flat", [(0, True), (1, False)])
+def test_a_flat_share_is_compared_in_whole_numbers(extra, flat):
+    """At 2 the share found failed is 1 / 3, as over all, or 1 unit of 3e8
+    below it: a law that rises by as little is then more likely."""
+    from surpyval.univariate.parametric._maximum_exists import (
+        Ranges,
+        is_flat,
+    )
+
+    inf = np.inf
+    start, end = [-inf, 2.0, -inf, 5.0], [2.0, inf, 5.0, inf]
+    n = np.array([1e8, 2e8 + extra, 1e8, 2e8])
+    failed = np.array([True, False, True, False])
+    rows = Ranges(np.array(start), np.array(end), n, failed)
+    assert is_flat(rows) == flat
+    assert not is_flat(rows._replace(weight=n / 7))

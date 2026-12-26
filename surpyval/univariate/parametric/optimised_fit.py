@@ -1125,6 +1125,13 @@ turnbull_estimator, hr
         )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
+        if runaway and seeks and not (offset or zi or lfp or fixed or hr != 1):
+            gap = self._gap_where_it_ran(surv_data, results)
+            if gap is not None:
+                # (not on its way to a limit: at the top of a long ridge)
+                results["maximum_gap"] = gap
+                runaway, warning, unverified = [], None, False
+                maximum = "verified"
         if runaway and maximum != "no finite maximum":
             # (nothing is said in a bootstrap's refits, nor worked out)
             fits = not maximum_warnings_quiet() and (
@@ -1286,7 +1293,11 @@ turnbull_estimator, hr
         if above is None:
             return results
         with ignoring_warnings():
-            found = from_start(above)
+            try:
+                found = from_start(above)
+            except (ValueError, ArithmeticError, RuntimeError):
+                # (the search that was there is kept)
+                return results
         return self._better_fit(model, results, *found)
 
     def _searched_again(

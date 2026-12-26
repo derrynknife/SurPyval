@@ -100,6 +100,8 @@ _MOST_CELLS = 20000
 _AT_ONCE = 512
 #: The width in ``u`` of a cell for which convexity is enough
 _SMALL = 0.5
+#: How near the best law at an edge a fit is looked at again
+_NEXT_TO = 0.01
 #: The step of the slopes' brackets
 _STEP = 1e-4
 #: The log of an ``a`` that stands for 0
@@ -214,22 +216,24 @@ class _Rows:
             total += part @ n
             size += (1.0 + np.cumsum(np.abs(logs), axis=1)[:, b - a - 1]) @ n
         if sums.from_.size:
-            t = self.tails(sums.from_, u, v)
+            t, terms = self.tails(sums.from_, u, v)
             total += t @ sums.n_from
-            size += (1.0 + np.abs(t)) @ sums.n_from
+            size += (1.0 + np.abs(t) + terms[:, None]) @ sums.n_from
         return total, size
 
-    def tails(self, k: _Array, u: _Array, v: _Array) -> _Array:
-        """log of 1 + rho_k + rho_k rho_(k + 1) + ..., at each of ``k``."""
+    def tails(self, k: _Array, u: _Array, v: _Array) -> tuple[_Array, _Array]:
+        """log of 1 + rho_k + rho_k rho_(k + 1) + ..., at each of ``k``, and
+        at each point the size of the logs that it was worked out from."""
         a, q = np.exp(u), np.exp(v)
         low, last = int(k[0]), int(k[-1])
-        log_t = self._tail(last, a, v)
+        log_t, size = self._tail(last, a, v)
         if low == last:
-            return log_t[:, None]
+            return log_t[:, None], size
         j = np.arange(low, last, dtype=float)
         rho = (a[:, None] + q[:, None] * j) / (j + 1.0)
         log_w = np.zeros((u.size, last - low + 1))
         np.cumsum(np.log(rho), axis=1, out=log_w[:, 1:])
+        size = size + np.sum(np.abs(np.log(rho)), axis=1)
         # the masses from the first count on, each in terms of the largest,
         # and their sums from the end
         log_w[:, -1] += log_t
@@ -249,10 +253,11 @@ class _Rows:
             for m in range(last - 1, low - 1, -1):
                 log_t = np.logaddexp(0.0, log_rho[:, m - low] + log_t)
                 out[np.ix_(lost, at == m - low)] = log_t[:, None]
-        return out
+        return out, size
 
-    def _tail(self, k: int, a: _Array, v: _Array) -> _Array:
-        """The last of them, from the chance of ``k`` or more."""
+    def _tail(self, k: int, a: _Array, v: _Array) -> tuple[_Array, _Array]:
+        """The last of them, from the chance of ``k`` or more, and the size of
+        its terms."""
         q, p = np.exp(v), -np.expm1(v)
         low = q < 0.5
         with np.errstate(all="ignore"):
@@ -260,7 +265,7 @@ class _Rows:
             small = q < 1e-15
             whole = -a * log_p / q
             if k == 0:
-                return whole
+                return whole, np.abs(whole)
             # Where each term is less than half the one before they are added
             # up, as they are where the chance is too small to have digits
             most = np.maximum((a + q * k) / (k + 1.0), q)
@@ -268,6 +273,7 @@ class _Rows:
             r = a / q
             j = np.arange(k, dtype=float)
             before = np.log((a[:, None] + q[:, None] * j) / (j + 1.0))
+            each = np.sum(np.abs(before), axis=1)
             before = np.cumsum(before, axis=1)
             # The chance is 1 less those of the counts before, where that
             # leaves its digits
@@ -299,7 +305,9 @@ class _Rows:
         few |= deep
         # (nan where it is not known: no ceiling is taken from it)
         lost = ~few & ~(chance > _LEAST)
-        return np.where(lost, np.nan, np.maximum(log_t, 0.0))
+        # (terms added one by one have the size of their sum)
+        size = np.where(few, 0.0, np.abs(whole) + each)
+        return np.where(lost, np.nan, np.maximum(log_t, 0.0)), size
 
     def seen(self, u: _Array, v: _Array) -> tuple[_Array, _Array]:
         steps = self.steps(u, v)
@@ -580,13 +588,62 @@ def edges(rows: _Rows) -> "list[Edge]":
             )
         found.append(best)
     rest = rows.others
-    if rows.early and (rest is None or rest.all_far):
+    possible = rest is None or (rest.all_far and not rest.past[0] > 0)
+    if rows.early and possible:
         w = rows.late / (rows.late + rows.early)
         split = special.xlogy(rows.late, w) + rows.early * np.log1p(-w)
         if rest is not None:
             split += rest.at(np.array([_NONE]), np.zeros(1))[0][0]
         found.append(Edge(float(split), "first or never", w))
     return found
+
+
+def member_above(
+    surv_data: Any, log_likelihood: float
+) -> "npt.NDArray | None":
+    """A member, ``r`` and ``p``, more likely than ``log_likelihood``, where a
+    look over a grid of them and a climb from its best finds one: a search can
+    run to an edge past a maximum that is hardly higher than it. (Only for a
+    fit next to the best law at an edge: the look takes half a fit's time.)"""
+    rows = windowed(surv_data)
+    if rows is None:
+        return None
+    best_edge = max(edge.log_likelihood for edge in edges(rows))
+    if log_likelihood > best_edge + _NEXT_TO:
+        return None
+    u, v = np.meshgrid(
+        np.linspace(-12.0, 9.0, 43), -np.exp(np.linspace(-9.0, 2.5, 47))
+    )
+    at = np.column_stack([u.ravel(), np.log(-v.ravel())])
+
+    def value(points: _Array) -> _Array:
+        with np.errstate(all="ignore"):
+            out = rows.at(points[:, 0], -np.exp(points[:, 1]))[0]
+        return np.where(np.isnan(out), -np.inf, out)
+
+    values = value(at)
+    best, top = None, -np.inf
+    steps = np.array([(i, j) for i in range(-2, 3) for j in range(-2, 3)])
+    for start in np.argsort(values)[::-1][:3]:
+        here, high, width = at[start], values[start], 0.25
+        for _ in range(60):
+            near = here + width * steps
+            found = value(near)
+            i = int(np.argmax(found))
+            if found[i] > high:
+                here, high = near[i], found[i]
+            if np.max(np.abs(steps[i])) < 2:
+                width *= 0.5
+            if width < 1e-7:
+                break
+        if high > top:
+            best, top = here, high
+    # (one that an edge law beats is on the way there)
+    margin = 1e-9 * max(1.0, abs(log_likelihood))
+    if best is None or not top > max(log_likelihood, best_edge) + margin:
+        return None
+    log_q = -np.exp(best[1])
+    return np.array([np.exp(best[0] - log_q), -np.expm1(log_q)])
 
 
 def shortfall(surv_data: Any, params: npt.ArrayLike) -> "float | None":

@@ -475,6 +475,17 @@ class FitInputsMixin:
         if fixed or zi:
             return
         region = self._point_mass_region(surv_data, offset, lfp)
+        if region is not None and self.name == "Uniform":
+            x = np.asarray(surv_data.x, dtype=float)
+            if x.ndim == 1 and np.min(x) < np.max(x):
+                # (no time explains these: the first is at its own limit)
+                raise NoFiniteMaximumError(
+                    "The Uniform likelihood has no maximum on this data: the "
+                    f"first failure ({np.min(x):g}) is at the end of its own "
+                    "window (x equal to its tr), and its density there grows "
+                    "without end as the lower end of the distribution comes "
+                    "up to it. Check that tr, or leave the row out."
+                )
         if region is not None:
             raise NoFiniteMaximumError(
                 f"The {self.name} likelihood has no maximum on this data: "
@@ -1386,6 +1397,15 @@ class FitInputsMixin:
         knows to be more likely than the maximum-likelihood fit
         ``results`` (``_neg_ll``), searched from once more; ``None`` by
         default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
+        return None
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """How far a fit whose search looked like running off to a limit is
+        below the maximum, at most, where the family can prove that it is at
+        it all the same; ``None`` by default. A slower proof than that of
+        every fit (:meth:`_ceiling_above_fit`) can serve, for the few."""
         return None
 
     def _ceiling_above_fit(
