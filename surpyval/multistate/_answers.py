@@ -218,10 +218,59 @@ def check_states(model: Any) -> MaximumCheck:
     )
     two = model.transitions.n_states == 2
     numbers = (22, 23) if not constant else (12,) if two else (15, 16)
-    return _of_gap(
+    found = _of_gap(
         rates.checked_gap(model),
         "a ceiling over every value of the parameters",
         _by(*numbers),
+    )
+    return _searched_again(model) if found.status == "not known" else found
+
+
+def _searched_again(model: Any) -> MaximumCheck:
+    """What a search from every further start finds
+    (:mod:`surpyval.multistate._starts`), of the fits that have some."""
+    from surpyval.multistate._starts import every_start
+    from surpyval.utils.no_maximum import (
+        PASSED_CHECKS,
+        fit_anyway,
+        quiet_maximum_warnings,
+    )
+    from surpyval.utils.warnings import ignoring_warnings
+
+    none = MaximumCheck.not_known(
+        "the ceilings on the likelihood that SurPyval has do not cover this "
+        "model and data, or gave up"
+    )
+    with every_start(), fit_anyway(), quiet_maximum_warnings():
+        with ignoring_warnings():
+            if getattr(model, "_hidden", None) is not None:
+                shared = [j for j, b in enumerate(model.shared) if b]
+                other = type(model)._fit(
+                    model._data,
+                    list(model.covariate_names),
+                    shared,
+                    model._hidden,
+                    model._on_intensities,
+                )
+            elif (
+                getattr(model, "_panel", None) is not None
+                and not model._regression
+                and model._fitters is not None
+            ):
+                other = model._refit_panel(model._panel)
+            else:
+                return none
+    by = float(model.neg_ll() - other.neg_ll())
+    if by > 1e-6 and other.maximum in PASSED_CHECKS:
+        better = dict(
+            zip(other.covariance_names, np.ravel(other._estimates()).tolist())
+        )
+        return MaximumCheck.beaten(
+            better, by, "a search from another start ended higher"
+        )
+    return MaximumCheck.not_known(
+        "no ceiling on the likelihood is known for this model and data; "
+        "searches from further starts ended no higher"
     )
 
 

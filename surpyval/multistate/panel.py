@@ -54,6 +54,7 @@ from surpyval.multistate._hidden_covariates import (
     named_columns_of,
 )
 from surpyval.multistate._mirrored import as_named
+from surpyval.multistate._starts import every_start_active
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -3091,21 +3092,36 @@ class _Usual:
         self.model, self.lik, self.passed = model, lik, passed
 
     def __call__(self, theta: npt.NDArray) -> bool:
+        if self.model._without_end(self.lik, theta):
+            return False
+        return self._at_a_limit(theta) or self._at_a_peak(theta)
+
+    def doubted(self, theta: npt.NDArray) -> bool:
+        """Whether an end leaves a doubt that it is the highest: it is at no
+        peak, or a rate or a probability is at a limit of its range."""
+        return (
+            self.model._without_end(self.lik, theta)
+            or self._at_a_limit(theta)
+            or not self._at_a_peak(theta)
+        )
+
+    def _at_a_limit(self, theta: npt.NDArray) -> bool:
+        layout = self.model._layout
+        if np.any(_run_offs(self.lik, theta[: layout.P], layout.H)[0]):
+            return True
+        hidden = self.model._hidden
+        return hidden is not None and bool(self.model._hidden_edge(theta))
+
+    def _at_a_peak(self, theta: npt.NDArray) -> bool:
         from surpyval.univariate.parametric.fitters import is_local_minimum
 
-        model, lik = self.model, self.lik
-        if model._without_end(lik, theta):
-            return False
-        P, H = model._layout.P, model._layout.H
-        if np.any(_run_offs(lik, theta[:P], H)[0]):
-            return True
-        if model._hidden is not None and model._hidden_edge(theta):
-            return True
-        return bool(
-            is_local_minimum(
-                lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+        lik = self.lik
+        with np.errstate(all="ignore"):
+            return bool(
+                is_local_minimum(
+                    lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+                )
             )
-        )
 
     def better(self, end: npt.NDArray, best: npt.NDArray) -> bool:
         """Whether ``end``, which is higher, is taken in place of ``best``."""
@@ -3166,8 +3182,9 @@ def _searched(
     usual: "_Usual | None" = None,
 ) -> npt.NDArray:
     """Where the search from ``theta`` ends: Fisher scoring, BFGS where that
-    does not converge, and Newton steps where neither ends on a peak; or a
-    higher end of a search from one of ``others`` (:func:`_highest_of`)."""
+    does not converge, and Newton steps where neither ends on a peak. Where
+    that leaves a doubt (``usual``; :mod:`._starts`), a higher end of a search
+    from one of ``others`` (:func:`_highest_of`)."""
     from surpyval.utils.warnings import ignoring_warnings
 
     with np.errstate(all="ignore"), ignoring_warnings():
@@ -3178,7 +3195,9 @@ def _searched(
         theta = _finished(lik, theta)
     lik.patience = min(_PATIENCE, max(10, len(taken) // 2))
     if len(others):
-        theta = as_named(lik, _highest_of(lik, theta, others, usual))
+        if usual is None or usual.doubted(theta) or every_start_active():
+            theta = _highest_of(lik, theta, others, usual)
+        theta = as_named(lik, theta)
     return theta
 
 

@@ -18,6 +18,7 @@ from surpyval.multistate._entry import (
     refuses_surpyval_data,
 )
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._starts import every_start_active
 from surpyval.multistate.parametric import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -1228,16 +1229,25 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         spells = pl.midpoint_spells(pdata)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
         alone = _constant_rates.one_way_fits(pdata, fitters, clock)
-        starts = [alone or _exponential_starts(pdata, fitters)]
-        if alone is None and not estimates_only_active():
-            starts += cls._middle_starts(spells, fitters, clock)
         found: list = []
-        for start in starts:
+
+        def search(start: list) -> str:
             with collecting_warnings() as said:
                 joint = cls._search(
                     pdata, fitters, clock, start, max_moves, alone
                 )
             found.append((joint, said))
+            return joint.maximum
+
+        doubt = (
+            search(alone or _exponential_starts(pdata, fitters))
+            not in PASSED_CHECKS
+        )
+        # (a clean stop is seldom beaten: maximum_check() asks)
+        if alone is None and not estimates_only_active():
+            if doubt or every_start_active():
+                for start in cls._middle_starts(spells, fitters, clock):
+                    search(start)
         # (the first, but for one that is higher: and an ordinary answer, where
         # the first is one, as a fit that runs off says nothing of the hazards)
         joint, said = found[0]

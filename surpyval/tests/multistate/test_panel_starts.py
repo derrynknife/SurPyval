@@ -14,6 +14,7 @@ from surpyval import (
 )
 from surpyval.multistate import panel
 from surpyval.multistate._mirrored import _exchanged, as_named
+from surpyval.multistate._starts import every_start
 from surpyval.tests.multistate._misclassified import simulate
 
 STATES = ("healthy", "ill", "dead")
@@ -243,7 +244,8 @@ def test_nor_is_one_with_a_distribution_for_each_move(monkeypatch):
     monkeypatch.setattr(
         ParametricPanelMultiState, "_search", classmethod(second_runs_off)
     )
-    model = ParametricPanelMultiState.fit(**data, dist=LogNormal)
+    with every_start():
+        model = ParametricPanelMultiState.fit(**data, dist=LogNormal)
     assert len(found) == 2
     assert model.neg_ll() == pytest.approx(found[0].neg_ll, abs=1e-6)
     assert model.maximum == "local maximum"
@@ -315,3 +317,50 @@ def test_the_first_search_does_not_hang_on_the_last_places_of_the_gaps():
     )
     assert model.neg_ll() == pytest.approx(21.773409, abs=1e-6)
     assert model.maximum == "not proven"
+
+
+def test_a_clean_stop_is_searched_again_on_request(monkeypatch):
+    """A fit goes on from further starts where the first search left a doubt;
+    of the others ``maximum_check()`` asks. Here as if there were none."""
+    for seed in range(20):
+        data = _visits(seed, 12)
+        with monkeypatch.context() as patch:
+            patch.setattr(panel, "_other_starts", lambda *a: [])
+            one = _fit(*data)
+        many = _fit(*data)
+        if many.neg_ll() < one.neg_ll() - 0.1:
+            break
+    else:
+        pytest.fail("no sample whose further starts end higher")
+    monkeypatch.setattr(panel._Usual, "doubted", lambda self, theta: False)
+    model = _fit(*data)
+    assert model.neg_ll() == pytest.approx(one.neg_ll(), abs=1e-6)
+    check = model.maximum_check()
+    assert check.status == "beaten"
+    assert check.by == pytest.approx(one.neg_ll() - many.neg_ll(), abs=1e-3)
+    assert set(check.params) == set(many.covariance_names)
+    # and where nothing is higher it says that it looked
+    assert "ended no higher" in many.maximum_check().why
+
+
+def test_a_second_search_only_after_a_doubt(monkeypatch):
+    x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
+    keep = s != "dead"
+    data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=MOVES[::2])
+    from dataclasses import replace
+
+    search = ParametricPanelMultiState._search.__func__
+    for said, searches in (("not proven", 1), ("unverified", 2)):
+        found = []
+
+        def as_said(cls, *args):
+            joint = replace(search(cls, *args), maximum=said)
+            found.append(joint)
+            return joint
+
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                ParametricPanelMultiState, "_search", classmethod(as_said)
+            )
+            ParametricPanelMultiState.fit(**data, dist=LogNormal)
+        assert len(found) == searches
