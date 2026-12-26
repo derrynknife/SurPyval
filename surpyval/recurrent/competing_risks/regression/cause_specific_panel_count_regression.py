@@ -567,8 +567,8 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         ... )
         >>> betas, _ = model.bootstrap(200, random_state=1)
         >>> ratio = np.exp(betas[:, 1, 0] - betas[:, 0, 0])
-        >>> np.nanquantile(ratio, [0.05, 0.95]).round(1)
-        array([1.2, 3.4])
+        >>> np.nanquantile(ratio, [0.05, 0.95]).round(2)
+        array([1.25, 3.4 ])
         """
         check_boot_args(n_boot)
         key = (int(n_boot), seed_key(random_state))
