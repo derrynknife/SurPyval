@@ -256,7 +256,7 @@ At the shape 0.6 some point has :math:`\ell > -23.39`, and at 2.35 another. At t
 Take the highest point of :math:`\ell` over the shapes up to 1.2. It is above :math:`-23.39`, so its shape is below 1.2, and it is a peak of :math:`\ell`. The highest over the shapes
 from 1.2 on is another. :math:`\blacksquare`
 
-The peaks are at the shapes 0.60 and 2.35, and are as high as each other to within 0.002. In the first the baseline explains the early failures, and in the second the
+The peaks are at the shapes 0.60 and 2.35, and are as high as each other to within 0.003. In the first the baseline explains the early failures, and in the second the
 coefficient does, with a baseline for the late ones. So a climb can stop at the lower one: that a fit is at a peak is not enough.
 
 The fit in hand
