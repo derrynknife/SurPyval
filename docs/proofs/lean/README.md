@@ -15,6 +15,10 @@ theorem says what it should: its statement and the definitions in it.
   window without an end, which adds a straight line (`sample_strict_rate`). If some row says something, the log-likelihood
   rises strictly up to one best rate and falls strictly from there on, or it is strictly monotone (`rate_shape`). It does not
   say which, nor anything on two shapes.
+- `SurpyvalProofs/NoWindows.lean`: a Weibull without truncation, any mix of failures, running units, units found failed and
+  ranges. If a failure has a known age, or the ranges have two different ends, two tops are the same point
+  (`one_top_no_windows`), and a top is higher than every other Weibull (`top_is_best_no_windows`). It does not say that there is
+  a top. Without the condition there can be a whole curve of best answers (`two_tops_at_one_age`).
 
 With Lean installed, `lake exe cache get` and `lake build` check them. `#print axioms` at the end of a file must not
 name `sorryAx`, which would stand for a step left out.
