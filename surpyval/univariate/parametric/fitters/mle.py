@@ -45,6 +45,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
     coordinates,
     flat_of,
+    lost_proof_tells,
     prove_in,
 )
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
@@ -2546,7 +2547,9 @@ def mle(model: "Parametric") -> Any:
         results["maximum_gap"] = 0.0 if len(init) == 0 else gap
         results["_proven"] = proven
         # (whether there would be a proof if this were a maximum)
-        results["_unproven"] = known is not None and not proven
+        results["_unproven"] = (
+            known is not None and not proven and lost_proof_tells(model.dist)
+        )
         results["_higher_peak"] = (
             None
             if proven

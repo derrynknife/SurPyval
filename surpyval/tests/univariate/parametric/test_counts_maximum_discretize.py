@@ -4,6 +4,8 @@ there is a maximum, the same fit and the same proof."""
 
 import warnings
 
+import autograd
+import mpmath as mp
 import numpy as np
 import pytest
 
@@ -193,6 +195,76 @@ def test_a_ceiling_of_the_familys_own_is_taken_over(monkeypatch):
     model = sp.Discretize(sp.Gamma).fit([1, 2, 4, 6, 9])
     assert model.maximum == "verified" and model.maximum_gap == 2e-7
     assert set(asked) == {(0, 4)}
+
+
+def _exact_log_mass(name, k, a, b):
+    """``log(F(k) - F(k - 1))`` at the working precision of mpmath."""
+
+    def ff(x):
+        if x <= 0:
+            return mp.mpf(0)
+        if name == "BirnbaumSaunders":
+            z = (mp.sqrt(x / b) - mp.sqrt(b / x)) / a
+            return mp.erfc(-z / mp.sqrt(2)) / 2
+        return -mp.expm1(-((x / a) ** b))
+
+    return mp.log(ff(mp.mpf(k)) - ff(mp.mpf(k - 1)))
+
+
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("BirnbaumSaunders", (0.82942588, 38.33354145)),
+        ("BirnbaumSaunders", (0.05, 60.0)),
+        ("Weibull", (40.0, 9.0)),
+        ("Weibull", (3.0, 0.8)),
+    ],
+)
+def test_an_early_count_keeps_its_digits(name, params):
+    """The difference of two survivals next to 1 had three of a chance of
+    1.8e-13, and the slopes of the likelihood jumped by as much."""
+    dist = sp.Discretize(getattr(sp, name))
+    counts = np.array([1.0, 2.0, 3.0, 5.0, 10.0, 40.0, 90.0])
+    log_df = dist.log_df(counts, *params)
+    slopes = autograd.jacobian(lambda p: dist.log_df(counts, *p))(
+        np.array(params)
+    )
+    with mp.workdps(400):
+        for i, k in enumerate(counts):
+            exact = _exact_log_mass(name, k, *map(mp.mpf, params))
+            if exact < -1e4:
+                continue
+            assert log_df[i] == pytest.approx(float(exact), rel=1e-12)
+            for j in range(2):
+                way = tuple(int(n == j) for n in range(2))
+                slope = mp.diff(
+                    lambda a, b: _exact_log_mass(name, k, a, b), params, way
+                )
+                assert slopes[i, j] == pytest.approx(float(slope), rel=1e-9)
+
+
+@pytest.mark.parametrize("name", PROVEN)
+@pytest.mark.parametrize("x, c", [(0, 1), ([0, np.inf], 2)])
+def test_a_row_that_says_nothing_does_not_lose_the_proof(name, x, c):
+    dist = sp.Discretize(getattr(sp, name))
+    counts = [1, 1, 2, 3, 3, 6, 9, 9, 9]
+    cens = [0, 0, 0, 0, 0, 0, 1, 1, 1]
+    rows = [[k, k] for k in counts]
+    more = dist.fit([*rows, np.broadcast_to(x, 2)], [*cens, c])
+    plain = dist.fit(counts, cens)
+    assert more.maximum == plain.maximum == "verified"
+    assert more.params == pytest.approx(plain.params, rel=1e-3)
+
+
+def test_three_thousand_units_are_proven():
+    """Some of these were "unverified": an early count's slope was wrong."""
+    dist = sp.Discretize(sp.BirnbaumSaunders)
+    for seed in range(5):
+        rng = np.random.default_rng([12, seed])
+        t = np.ceil(rng.gamma(2.5, 20, 3000))
+        end = np.ceil(rng.uniform(2, 200, 3000))
+        model = dist.fit(np.minimum(t, end), (t > end).astype(int))
+        assert model.maximum == "verified"
 
 
 def test_weights_are_kept():

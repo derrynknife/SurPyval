@@ -334,6 +334,26 @@ def family_of(dist: Any) -> str:
     return kind.__name__ if kind.__module__.startswith(ours) else ""
 
 
+def lost_proof_tells(dist: Any) -> bool:
+    """Whether a fit of ``dist`` that passes the checks where it stopped, and
+    is not proven though its likelihood is concave, is taken not to be a
+    maximum. So for the families of :data:`_FAMILIES`. Of a ``Discretize``, a
+    PromotionTime and a NegativeBinomial with ``r`` held, a proof lost (in
+    rounding, say) leaves the fit "not proven": their data are tested for a
+    maximum by other means.
+
+    Examples
+    --------
+    >>> from surpyval import Discretize, Weibull
+    >>> from surpyval.univariate.parametric.fitters.concave import (
+    ...     lost_proof_tells,
+    ... )
+    >>> lost_proof_tells(Weibull), lost_proof_tells(Discretize(Weibull))
+    (True, False)
+    """
+    return family_of(dist) in _FAMILIES
+
+
 def coordinates(
     dist: Any, data: Any, fixed: "dict[int, float]"
 ) -> "Coordinates | None":

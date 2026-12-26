@@ -96,6 +96,35 @@ def test_three_stages_are_held_to_the_best_two():
     assert three.maximum_exists is None
 
 
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda x, c: sp.Discretize(sp.Weibull).fit(x, c),
+        lambda x, c: sp.PromotionTime(sp.Gamma).fit(x, c),
+        lambda x, c: sp.PromotionTime(sp.Weibull).fit(x, c),
+        lambda x, c: sp.NegativeBinomial.fit(x, c, fixed={"r": 2.0}),
+        lambda x, c: sp.NegativeBinomial.fit(x, c),
+        lambda x, c: sp.BetaGeometric.fit(x, c),
+        lambda x, c: sp.Hypoexponential.fit(x, c, stages=2),
+    ],
+)
+def test_a_lost_proof_leaves_the_fit_not_proven_in_silence(fit, monkeypatch):
+    from surpyval.univariate.parametric import _chord_ceiling
+    from surpyval.univariate.parametric.fitters import mle
+    from surpyval.univariate.regression.distributional import _one_shape
+
+    x, c = [1, 1, 1, 2, 3, 4, 9, 9, 9], [0, 0, 0, 0, 0, 0, 1, 1, 1]
+    assert fit(x, c).maximum == "verified"
+    monkeypatch.setattr(mle, "prove_in", lambda *a, **k: None)
+    monkeypatch.setattr(_chord_ceiling, "ceiling", lambda *a, **k: None)
+    monkeypatch.setattr(
+        _one_shape, "prove", lambda *a, **k: _one_shape.Found(None)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert fit(x, c).maximum == "not proven"
+
+
 # -- a law of the user's own --------------------------------------------------
 
 
