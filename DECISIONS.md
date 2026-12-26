@@ -779,9 +779,9 @@ Design decisions made while working on the open issues, with the reason for each
 | The quantile and shape bounds of truncated PH, PO and log-time AFT regressions with a location-scale baseline are looked at in the coordinates of `regression/_linear_region.py` before the shared searches. An end that the searches had right is theirs to the last bit; a side seen to have no end is not searched for; where the look cannot tell the end but went past the bound, the bound has the "found a point further out" warning. | proposed | The region's valleys are straight there and keep their digits; the shared search is unchanged. | done |
 | The longer time (up to 10 s for a `LogNormalPH`) is accepted. | proposed | The bound was wrong in silence without it. | done |
 | `cb` on `sf`, `ff` and `Hf` of a truncated PH, PO or log-time AFT regression is taken from the level at that time in `regression/_linear_region.py`; an end the searches had right stays theirs. | proposed | The region is straight there; the shared search is unchanged. | done |
-| Times share what was seen of the region, but a short cut counts only where it agrees with the search or shows no end. | proposed | A bound is the same whatever else was asked. | done |
+| Times share what was seen of the region, but a short cut counts only where it agrees with the search or shows no end. | proposed | A bound is the same whatever else was asked. | withdrawn: the short cut is taken out (26 Dec 2026) |
 | `hf` and `df` keep the searches' bound and warn where a value 0.1% past it is in the region. A lower bound under 1e-9 of the estimate is taken as 0, with no warning. | proposed | The level alone does not give them; a point beyond a gap proves nothing. | done |
-| Ordinary fits taking up to twice as long for `sf`, and two to four times for `hf` and `df`, is accepted. | proposed | The bounds were wrong in silence. | done |
+| Ordinary fits taking longer is accepted: for `sf` two to seven times, and ten to twenty for a `LogNormalPH` or `LogisticPH` (timed against 0.35 on 26 Dec 2026; up to twice was said before). | delegated (the coordinating session) | The bounds were wrong in silence. | done |
 
 ### Early failures among units that all entered late (25 Dec 2026)
 
