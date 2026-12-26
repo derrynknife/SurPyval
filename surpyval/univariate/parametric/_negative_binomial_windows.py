@@ -77,8 +77,8 @@ The size of each log's terms is kept, and :data:`_ULPS` units of their last
 place allowed for. A log near 0 is counted as 1, as that is what its number is
 rounded to, and a running sum of logs adds half a unit of itself at every step.
 ``a`` and ``q`` stand at ``exp(-200)`` for 0, where ``W`` is higher than on the
-edge by far less than the allowance. That scipy's function keeps to that is measured, and not
-proven: a proof rests on it.
+edge by far less than the allowance. That scipy's function keeps to that is
+measured, and not proven: a proof rests on it.
 """
 
 from __future__ import annotations
