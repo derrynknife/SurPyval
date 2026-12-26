@@ -631,6 +631,29 @@ as* :math:`\theta \to 0` *where there is no best. If the bounds* :math:`W` *and*
 
 The line is a guess, by plain numbers, and need not be right: a bad one makes :math:`U` larger, never wrong. Where the best :math:`\theta` is 0, or next to it, the line is held at a small :math:`\theta`.
 
+**Theorem 10a.** (Sharper, with one more derivative.) *Let the hazard be* :math:`\theta e^{b y}`, :math:`\varphi = \log \theta`, *and take the piece and the line of Theorem 10, with* :math:`|b - m| \le h` *on the piece.
+For a stretch* :math:`J` *let* :math:`s_J` *be* :math:`\varphi_1` *and the mean of* :math:`y` *in it under* :math:`e^{b y}`, *and* :math:`v_J` *the variance there. For a stretch from* :math:`- \infty` *to* :math:`q`, *where* :math:`b > 0`, *these are* :math:`q - 1/b` *and* :math:`1 / b^2`. *With* :math:`\gamma = \psi - \chi` *the
+row of a range has, along the line,*
+
+.. math::
+
+    D = - z_0 s_0 + \eta(z_1) s_1 - \eta(z_2) s_2 , \qquad D' = - z_0 (s_0^2 + v_0) + \eta(z_1) v_1 - \gamma(z_1) s_1^2 - \eta(z_2) v_2 + \gamma(z_2) s_2^2 ,
+
+.. math::
+
+    S = \ell_\varphi = - z_0 + \psi(z_2) - \psi(z_1) , \qquad S' = - z_0 s_0 + \gamma(z_2) s_2 - \gamma(z_1) s_1 .
+
+*For a failure at the known age* :math:`p` *the terms with* :math:`z_1` *are left out, and* :math:`D` *has* :math:`\varphi_1 + p` *more. Let* :math:`K \ge D'` *and* :math:`K' \ge |S'|` *on the piece, for the sums over all rows. Then Theorem 10 holds with*
+
+.. math:: W = \ell(m, \varphi_0) + |D(m)| \, h + \tfrac12 \max(K, 0) \, h^2 , \qquad S^\pm = \max(\pm S(m), 0) + K' h ,
+
+*and, if* :math:`K < 0`, *with* :math:`W = \ell(m, \varphi_0) + D(m)^2 / (2 |K|)` *as well.*
+
+*Proof.* On the line :math:`\log z_J` has the slope :math:`s_J`, whose slope is :math:`v_J`. The slope of :math:`\log(1 - e^{-z})` in :math:`\log z` is :math:`\eta(z)`, and that of :math:`\psi = 1 - \eta` is :math:`\gamma` (proof of Theorem 4). That gives the four formulas. The bounds are Taylor's: :math:`\ell(b, \varphi(b)) \le \ell(m, \varphi_0) +
+D(m) \delta + \frac12 K \delta^2` with :math:`\delta = b - m`. For :math:`K < 0` the right side is highest at :math:`\delta = D(m) / |K|`. :math:`\blacksquare`
+
+The last form is what settles the piece with the peak: if :math:`m` is close to it, :math:`D(m)` is next to 0, and the piece need not be short.
+
 **Theorem 11.** *(The ends.) (a) On* :math:`(0, v]` *the bound of Theorem 10 holds with* :math:`\ell` *itself bounded in the place of* :math:`W`, *and a* :math:`\varphi` *that does not move. The rows have limits as* :math:`b \to 0`, *in the scale of* :math:`\theta` *if a unit watched from
 the start was not simply found failed, and in that of* :math:`\theta b` *if there is none; in the second case units watched from the start add at most 0 and are left out.*
 
@@ -692,7 +715,7 @@ for* (:math:`10^{-6}` here), however many peaks there are. If one time explains 
      - 368
      - 2.1 s
 
-(``ceiling.py``. For the last three :math:`p_0 = 0.9`, :math:`p = \frac12`, :math:`c = 1`, :math:`d = 9`, :math:`n = 20`. They have few different rows. The logs of the ages, as the computer has them, are taken for the data. **The result for one set of data rests on a computation**, with the assumption on ``exp``, ``expm1`` and
+(``ceiling.py``, with the bounds of Theorem 10 and not yet those of 10a. For the last three :math:`p_0 = 0.9`, :math:`p = \frac12`, :math:`c = 1`, :math:`d = 9`, :math:`n = 20`. They have few different rows. The logs of the ages, as the computer has them, are taken for the data. **The result for one set of data rests on a computation**, with the assumption on ``exp``, ``expm1`` and
 ``log`` made above; the bound in (c) is worked out in plain numbers with a margin of :math:`10^{-9}` of its size, and so is the
 value at the point found.)
 
