@@ -260,8 +260,9 @@ def _share(link: str, A: Array, zero: Array, n: Array, at: Array) -> _Share:
     # (the second derivative only places the points of the proof)
     steps = 1e-5 * np.eye(at.size) / np.max(np.abs(A), axis=0)
     sizes = np.sum(steps, axis=0)
-    H = np.array([slope(at + h) - slope(at - h) for h in steps]) / 2
-    gap = concave_state(slope, at, -(H + H.T) / 2 / sizes)[1]
+    H = np.array([slope(at + h) - slope(at - h) for h in steps])
+    H = H / (2 * sizes[:, None])
+    gap = concave_state(slope, at, -(H + H.T) / 2)[1]
     return _Share(value, gap)
 
 

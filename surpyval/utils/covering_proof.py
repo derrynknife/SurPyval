@@ -108,7 +108,7 @@ Array = npt.NDArray
 TOLERANCE = PROVEN_WITHIN
 #: Newton steps for a cell's plane, and how many of them a cell is given that
 #: no plane can settle, to learn where it is best cut.
-_STEPS, _MORE = 12, 3
+_STEPS, _MORE = 20, 3
 #: The half width of the first box, in standard errors.
 _BOX = 4.0
 #: One cut in so many goes to a cell's longest edge, so that none stays long

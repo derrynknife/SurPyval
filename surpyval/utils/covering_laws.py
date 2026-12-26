@@ -851,7 +851,7 @@ class _HazardPlanes:
         mu0, b0 = law._middle(mu, b, weight)
         B0 = b0[:, None]
         # a tangent to the hazard is taken where it is not beyond use
-        t = np.where(law.lived, _stretch(law.l, law.S, B0)[0], B0 * law.S)
+        t = np.where(law.lived, _stretch(law.l, law.S, B0)[0], -np.inf)
         mu0 = mu0 - np.maximum(mu0 + t - _HELD, 0)
         self.mu0, self.B0 = mu0, B0
         self.ran, self.mean = law._ran(mu0, B0)
