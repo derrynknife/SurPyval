@@ -77,6 +77,8 @@ _LEFT = 1e-17
 #: The margin there is with covariates, at the least: what is left, and the
 #: rounding of ``x'k``, can each move a slope by a few 1e-9 of its size.
 _BLURRED = 1e-8
+#: And that for "there is none", which refuses data: a hundred times as much.
+_REFUSES = 1e-6
 #: A rate this small beside the largest is at the corner of ``max(x'k, 0)``.
 _CORNER = 1e-7
 
@@ -240,7 +242,10 @@ def _top(f: Concave, k: Array) -> Array | None:
     What the whole step still promises there, ``missing``, is the square of
     the distance to the top as the curvature measures it. A slope taken at
     this point is off by that distance times its own size in the same measure,
-    so by 3e-9 of its terms where ``missing`` is ``_LEFT``. And ``|k|`` is at
+    so by some 6e-9 of its terms at the most where ``missing`` is ``_LEFT``.
+    (Worked out for exact failures and the flat law of a LogNormal; for the
+    other functions that constant is not written out. A refusal has room for
+    a hundred times as much, ``_REFUSES``.) And ``|k|`` is at
     most ``_LEAST_BEND ** -0.5`` times what the curvature makes of it, so that
     the rounding of ``x'k`` adds a few 1e-9: ``_BLURRED`` allows for both, and
     no top is so far out that the sums keep no digit.
@@ -607,8 +612,9 @@ def _flat(seen: Seen, link: str) -> _Way | None:
     near = late.margin if alone else max(late.margin, _BLURRED)
     if slope > near and clear:
         return _Way(value, rises=True)
+    far = late.margin if alone else max(late.margin, _REFUSES)
     top = link == "probit" and (
-        bool(seen.exact.all() and slope < -near) or _early_in_every_group(seen)
+        bool(seen.exact.all() and slope < -far) or _early_in_every_group(seen)
     )
     if not top and alone and not new.any():
         top = _no_rising_hazard_is_better(seen, link, k)
@@ -685,9 +691,11 @@ def _ended(seen: Seen) -> _Way | None:
     square = _tilted(seen, X @ top)[2]
     slope = 0.5 * float(n @ (square - seen.s**2))
     size_of = 0.5 * float(n @ (square + seen.s**2))
-    near = seen.margin if size == 1 else max(seen.margin, _BLURRED)
-    near = near * size_of
-    return _Way(f(top)[0], slope > near, slope < -near, why="window")
+    near, far = (
+        size_of * (seen.margin if size == 1 else max(seen.margin, least))
+        for least in (_BLURRED, _REFUSES)
+    )
+    return _Way(f(top)[0], slope > near, slope < -far, why="window")
 
 
 # -- no exact failure ---------------------------------------------------------
