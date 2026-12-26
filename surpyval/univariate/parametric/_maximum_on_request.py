@@ -10,7 +10,9 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.weights import as_weighted
 
 
 class Shown(NamedTuple):
@@ -109,3 +111,64 @@ def _of_a_beta4(unbounded: Any, dist: Any, surv_data: Any) -> Shown | None:
         f"nears the {which} failure at a known age with {shape} below 1. A "
         "fit with both ends away from the data is a local maximum",
     )
+
+
+def _plain(model: Any) -> bool:
+    """Whether every parameter is free, with no option on the fit."""
+    from ._bootstrap import _fixed
+
+    return not (
+        model.offset
+        or model.lfp
+        or model.zi
+        or float(model.hr) != 1
+        or _fixed(model)
+    )
+
+
+def one_sample_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a ``Parametric``: what :func:`shown` says.
+
+    Examples
+    --------
+    >>> from surpyval import ExpoWeibull
+    >>> x = [2, 3, 4, 5, 5, 6, 7, 9, 12, 20, 8, 15]
+    >>> model = ExpoWeibull.fit(x, c=[0] * 10 + [1] * 2)
+    >>> check = model.maximum_check()
+    >>> check.status, check.gap <= 1e-6
+    ('proven', True)
+    """
+    if not _plain(model):
+        return MaximumCheck.not_known(
+            "SurPyval has no slower proof for a fit with an option or a "
+            "fixed parameter"
+        )
+    model._ensure_surv_data()
+    data = model.surv_data
+    said = shown(model.dist, data, model.params)
+    if said is None:
+        return MaximumCheck.not_known(
+            "SurPyval has no slower proof for this family and these data"
+        )
+    if said.gap is not None:
+        gap = as_weighted(said.gap, data.n, data.w)
+        return MaximumCheck.proven(float(gap or 0.0), said.reason)
+    if said.exists is None:
+        return MaximumCheck.not_known(said.reason)
+    made = MaximumCheck.exists if said.exists else MaximumCheck.none
+    return made(said.reason)
+
+
+def beta4_exists(model: Any) -> Existence:
+    """Whether a Beta4's likelihood has a highest value: not where it has no
+    upper limit (``_beta4_maximum``); else not known."""
+    if type(model.dist).__name__ != "Beta4_" or not _plain(model):
+        return Existence(None)
+    try:
+        model._ensure_surv_data()
+    except ValueError:
+        return Existence(None, "the model does not have its data")
+    said = shown(model.dist, model.surv_data, model.params)
+    if said is None:
+        return Existence(None)
+    return Existence(said.exists, said.reason)

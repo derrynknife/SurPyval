@@ -11,12 +11,8 @@ log density of ``u`` is
     c(k) + B(k, u), \quad c(k) = k\log k - k - \log\Gamma(k + 1), \quad
     B(k, u) = u - k (e^{u/k} - 1).
 
-``B`` is jointly concave in ``(k, u)``: ``k (e^{u/k} - 1)`` is the perspective
-of a convex function. A failure adds ``log rho + B(k, rho y - a) + c(k)``. Any
-other row adds ``c(k)`` and the log of the integral of ``e^B`` over the ``u``
-between ``rho s - a`` and ``rho e - a``, a convex set in ``(rho, a, u)``, and
-such an integral of a log-concave function is log-concave in what is left
-[Prekopa1973]_. So with ``N`` the units,
+``B`` is jointly concave in ``(k, u)``, and so, for ``N`` units and rows of any
+kind (``_gamma_shape_lemma``),
 
     the log-likelihood is ``N c(k)`` plus a jointly concave function of
     ``(k, rho, a)``,
@@ -62,6 +58,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import gammainc, gammaincc
 
+from ._gamma_shape_lemma import known
 from ._generalized_gamma_maximum import _h
 from ._power_law_limit import GENERALIZED_GAMMA, cut_off
 from ._shape_profile import (
@@ -73,6 +70,7 @@ from ._shape_profile import (
     around,
     cells,
     climb,
+    flat_law,
     or_less,
     scaled,
     shapes,
@@ -200,12 +198,6 @@ def parameters(data: Scaled, at: tuple) -> tuple[float, float, float]:
     return data.least + data.centre + a * sigma, sigma, Q
 
 
-def _c(k: npt.NDArray) -> npt.NDArray:
-    """``k log k - k - log Gamma(k + 1)``, which falls from 0 and is
-    convex (its second derivative is ``1/k - psi'(k + 1) > 0``)."""
-    return _h(np.asarray(k, dtype=float)) - np.log(k)
-
-
 def _shapes(
     rows: Rows,
     Q: npt.NDArray,
@@ -222,7 +214,7 @@ def _shapes(
 
 def _cells(units: float, s: Shapes) -> npt.NDArray:
     """``cells`` of ``s``, whose ``|Q|`` fall, in ``k = 1 / Q^2``."""
-    return cells(s, 1 / s.shape**2, lambda k: units * _c(k))
+    return cells(s, 1 / s.shape**2, lambda k: units * known(k))
 
 
 def _near_the_cut(
@@ -520,12 +512,12 @@ def ceiling(
             grid = np.r_[grid, at * np.exp(away), at * np.exp(-away)]
             grid = np.r_[grid, at]
         grid = grid[(grid >= 0.9 * Q0) & (grid <= Q0 * 1.35**10)]
-        known = settled[0 if sign > 0 else 1]
-        if known > 0:
+        below = settled[0 if sign > 0 else 1]
+        if below > 0:
             # (from the largest shape that is settled on)
-            top = max(known**-0.5 * (1 + 1e-9), Q0)
-            more = np.geomspace(Q0, top, 2 + int(4 * np.log(top / Q0)))
-            grid = np.r_[grid[grid < top], more, top * 1.2]
+            top = max(below**-0.5 * (1 + 1e-9), Q0)
+            extra = np.geomspace(Q0, top, 2 + int(4 * np.log(top / Q0)))
+            grid = np.r_[grid[grid < top], extra, top * 1.2]
         grid = np.unique(grid)[::-1]
         s = _path(rows, sign * grid, start, r, cuts)
         note(s.low, s.shape, s.rho, s.a)
@@ -535,7 +527,7 @@ def ceiling(
             up = _cells(units, s)
             # (the last cells, past Q0, are those of 1.)
             inside = np.r_[True, np.abs(s.shape[:-1]) > Q0]
-            inside &= ~(1 / s.shape**2 <= known)
+            inside &= ~(1 / s.shape**2 <= below)
             high = np.flatnonzero(inside & ~(up < target))
             if not len(high):
                 highest = max(highest, float(np.max(up[inside])))
@@ -692,10 +684,7 @@ def exists(data: Scaled, params: Any = None, full: bool = True) -> Verdict:
             t = terms(_LAW, rows, *(np.array([v]) for v in given))
             if t.value[0] - t.error[0] > best:
                 best, at = float(t.value[0] - t.error[0]), given
-        flat = -np.inf
-        if not len(rows.x) and not len(rows.s):
-            up, down = float(rows.n_l.sum()), float(rows.n_r.sum())
-            flat = up * np.log(up / units) + down * np.log(down / units)
+        flat = flat_law(rows)
         margin = 1e-9 * max(1.0, units)
         above = max(*(-np.inf if v is None else v.high for v in limits), flat)
         if best > above + margin:
@@ -772,6 +761,19 @@ def exists(data: Scaled, params: Any = None, full: bool = True) -> Verdict:
     return Verdict(
         False, "every member is below a law that none of them reaches", found
     )
+
+
+def best_limit(data: Scaled) -> float:
+    """What no law that the family tends to has a log-likelihood above, on
+    the ages."""
+    rows = data.rows
+    with np.errstate(all="ignore"):
+        cuts = (
+            cut_off(side, GENERALIZED_GAMMA)
+            for side in (rows, rows.mirrored())
+        )
+        high = [-np.inf if v is None else v.high for v in cuts]
+    return data.on_the_ages(max(*high, flat_law(rows)))
 
 
 @lru_cache(maxsize=64)

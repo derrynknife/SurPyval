@@ -332,3 +332,24 @@ def test_no_rise_is_refused(dist):
     x = [1, 2, 3, 4, 5, 6]
     with pytest.raises(NoFiniteMaximumError, match="mean log age"):
         dist.fit(x, c=[-1, -1, 1, -1, 1, 1])
+
+
+def test_the_gamma_is_a_slice_of_the_lemma():
+    """A Gamma of shape ``k`` and rate ``L`` is ``rho = k``, ``a = -k log(L /
+    k)``, term by term; and with as many failures as other rows the known part
+    is concave."""
+    mp = pytest.importorskip("mpmath")
+    rng = np.random.default_rng(20261239)
+    with mp.workdps(40):
+        for _ in range(50):
+            k, L = (mp.mpf(float(v)) for v in rng.lognormal(0, 1.5, 2))
+            x = mp.mpf(float(rng.lognormal()))
+            u = k * mp.log(x) + k * mp.log(L / k)
+            assert abs(k * mp.exp(u / k) / (L * x) - 1) < 1e-30
+            c = k * mp.log(k) - k - mp.loggamma(k + 1)
+            gamma = k * mp.log(L) + k * mp.log(x) - L * x - mp.loggamma(k)
+            assert abs(
+                mp.log(k) + c + u - k * (mp.exp(u / k) - 1) - gamma
+            ) < 1e-30 * (1 + abs(gamma))
+            curve = 2 / k - mp.psi(1, k) - mp.psi(1, k + 1)
+            assert curve < 0

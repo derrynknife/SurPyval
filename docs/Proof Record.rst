@@ -41,8 +41,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Tested before the fit
      - 56
      - 13
-     - 8
-     - 77
+     - 10
+     - 79
    * - Known where the fit is proven
      - 17
      - 54
@@ -53,11 +53,16 @@ The models of the conformance suite, by the two answers for the data that each i
      - 0
      - 10
      - 10
+   * - No
+     - 0
+     - 0
+     - 2
+     - 2
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 134
+     - 134
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -137,7 +142,7 @@ One sample, by maximum likelihood
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - GeneralizedGamma
-     - Failures, without weights
+     - Failures, with or without weights
      - Likelihood
      - Tested before the fit
      - On some data: all but near a tie with a law that the family tends to
@@ -146,10 +151,10 @@ One sample, by maximum likelihood
    * - GeneralizedGamma
      - Any other
      - Likelihood
-     - Not known
-     - No
+     - Tested before the fit: not known where the best law that the family tends to is cut off between two ages or at the end of an interval, and no member is found above it
+     - No: model.maximum_check() proves it, wherever there is a best answer, in about the time of the fit (written down, not read by anyone else yet)
      -
-     -
+     - ``univariate/parametric/_generalized_gamma_censored.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
    * - NegativeBinomial, BetaGeometric
      - Without windows, any censoring
      - Likelihood
@@ -178,7 +183,28 @@ One sample, by maximum likelihood
      - No
      -
      - ``univariate/parametric/_maximum_exists.py``
-   * - ExpoWeibull, GeneralizedF, Beta4, a CustomDistribution, a PromotionTime
+   * - ExpoWeibull
+     - Without windows, any censoring
+     - Likelihood
+     - Tested before the fit: not known where no member is found above a Frechet law, or above a power law that is cut off between two ages or at the end of an interval
+     - No: model.maximum_check() proves it, wherever there is a best answer, in one to a few times the time of the fit (written down, not read by anyone else yet)
+     -
+     - ``univariate/parametric/_expo_weibull_maximum.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
+   * - GeneralizedF
+     - Without windows, any censoring
+     - Likelihood
+     - Not known: model.maximum_check() proves on most data with one that there is a best answer; data are refused where every row is left or right censored and the units found failed do not have the higher mean log age
+     - No
+     -
+     - ``univariate/parametric/_generalized_f_maximum.py``
+   * - Beta4
+     - Without windows: failures, with or without right censored rows
+     - Likelihood
+     - No: the likelihood has no upper limit as an end of the support closes on a failure, with its shape below 1; a fit with both ends away from the data is at a peak of its own
+     - No
+     - No
+     - ``univariate/parametric/_beta4_maximum.py``
+   * - a CustomDistribution, a PromotionTime
      - Without windows, any censoring
      - Likelihood
      - Not known
@@ -276,7 +302,7 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Gompertz.fit([4, 5])``, ``sp.Gompertz.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
   - *Just short:* ``sp.Gompertz.fit([5, 5])``, ``sp.Gompertz.fit([10, 20], c=[-1, 1])``
 
-- **GeneralizedGamma** (Failures, without weights)
+- **GeneralizedGamma** (Failures, with or without weights)
 
   - *Exactly when:* Some member of the family is more likely than both of the laws that it tends to: the best power law that ends at the last failure, and the best Pareto law from the first. The fit works it out over every parameter value; there is no simpler condition on the ages. Few failures often fall short.
   - *Just enough:* ``sp.GeneralizedGamma.fit([4, 7, 9, 12, 15, 21, 8, 10])``
@@ -284,7 +310,9 @@ One sample, by maximum likelihood
 
 - **GeneralizedGamma** (Any other)
 
-  - *Still refused by a count:* all
+  - *Exactly when:* Some member of the family is more likely than every law that it tends to: the best power law that stops at an age, the best Pareto law from one, and, where every row is left or right censored, the same chance of failure at every age. So no single age may explain every row, and on left and right censored rows alone the units found failed must have the higher mean log age. The fit works out the rest over every parameter value. Two different failures can be enough.
+  - *Just enough:* ``sp.GeneralizedGamma.fit([[2, 3], [5, 5], [3, 3], [8, 8]], c=[2, 0, 1, 1], n=[2, 3, 1, 1])``
+  - *Just short:* ``sp.GeneralizedGamma.fit([3, 5, 4, 4.5], c=[0, 0, 1, 1])``, ``sp.GeneralizedGamma.fit([1, 2, 3, 4, 5, 6], c=[-1, -1, 1, -1, 1, 1])``
 
 - **NegativeBinomial, BetaGeometric** (Without windows, any censoring)
 
@@ -309,9 +337,19 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Discretize(sp.Weibull).fit([4, 6])``
   - *Just short:* ``sp.Discretize(sp.Weibull).fit([4, 5])``, ``sp.Discretize(sp.Weibull).fit([5, 5])``
 
-- **ExpoWeibull, GeneralizedF, Beta4, a CustomDistribution, a PromotionTime** (Without windows, any censoring)
+- **ExpoWeibull** (Without windows, any censoring)
 
-  - *Still refused by a count:* ExpoWeibull, GeneralizedF, Beta4
+  - *Exactly when:* Some member of the family is more likely than every law that it tends to: the best power law that stops at an age, the best Frechet law, and, where every row is left or right censored, the same chance of failure at every age. So no single age may explain every row, and on left and right censored rows alone the units found failed must have the higher mean log age. The fit works out the rest. Two different failures can be enough.
+  - *Just enough:* ``sp.ExpoWeibull.fit([[2, 8], [1, 2], [5, 5], [3, 3], [8, 8]], c=[2, 2, 1, 1, 1], n=[3, 1, 1, 1, 1])``
+  - *Just short:* ``sp.ExpoWeibull.fit([3, 5, 9])``, ``sp.ExpoWeibull.fit([1, 2, 3, 4, 5, 6], c=[-1, -1, 1, -1, 1, 1])``
+
+- **GeneralizedF** (Without windows, any censoring)
+
+  - *Still refused by a count:* all
+
+- **Beta4** (Without windows: failures, with or without right censored rows)
+
+  - *Still refused by a count:* all
 
 - **Uniform** (Failures (it takes no other rows), with or without truncation)
 

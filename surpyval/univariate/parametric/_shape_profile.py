@@ -516,6 +516,24 @@ class Scaled(NamedTuple):
     centre: float
     spread: float
 
+    def on_the_ages(self, value: float) -> float:
+        """A log-likelihood of densities on the scaled log ages as one of
+        densities on the ages."""
+        x, n = self.rows.x, self.rows.n_x
+        logs = self.least + self.centre + self.spread * x
+        return value - float(np.sum(n * (logs + np.log(self.spread))))
+
+
+def flat_law(rows: Rows) -> float:
+    """The log-likelihood of the best law with the same chance of failure at
+    every age; ``-inf`` where a row is a failure at a known age or an
+    interval."""
+    if len(rows.x) or len(rows.s):
+        return -np.inf
+    up, down = float(rows.n_l.sum()), float(rows.n_r.sum())
+    n = up + down
+    return up * float(np.log(up / n)) + down * float(np.log(down / n))
+
 
 def scaled(start: Any, end: Any, weight: Any) -> Scaled | None:
     """The rows whose ranges of ages are ``start`` to ``end`` (equal for a

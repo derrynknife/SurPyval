@@ -98,6 +98,7 @@ from ._shape_profile import (
     around,
     cells,
     climb,
+    flat_law,
     or_less,
     scaled,
     shapes,
@@ -560,15 +561,16 @@ class Verdict(NamedTuple):
     member: tuple[float, float, float] | None = None
 
 
-def _looked(rows: Rows, start: tuple, wide: bool) -> Shapes:
+def _looked(rows: Rows, start: tuple, wide: bool, down: bool) -> Shapes:
     """The best members at some shapes: a few about a Weibull (``mu = 1``),
-    or many on the way to either limit."""
+    or many on the way to the power law (``down``) or the Frechet law."""
     lam = np.array([-1.5, -0.5, 0.0, 1.0, 2.0, 3.0])
-    if wide:
-        lam = np.r_[
-            np.arange(-12.0, 6.0, 0.5),
-            [6, 8, 10, 13, 17, 22, 30, 40, 55, 75, 100, 150, 220, 330],
-        ]
+    if wide and down:
+        lam = np.arange(-12.0, 1.0, 0.5)
+    elif wide:
+        lam = np.arange(0.0, 6.0, 0.5)
+        far = [6, 8, 10, 13, 17, 22, 30, 40, 55, 75, 100, 150, 220, 330]
+        lam = np.r_[lam, far]
     return _path(rows, lam, start, RADIUS)
 
 
@@ -601,10 +603,7 @@ def exists(data: Scaled, fit: Any = None) -> Verdict:
                 best, at = value, given
         frechet = shapes(_FRECHET, rows, zero, weibull.rho, weibull.a, RADIUS)
         power = cut_off(rows, EXPO_WEIBULL)
-        flat = -np.inf
-        if not len(rows.x) and not len(rows.s):
-            up, down = float(rows.n_l.sum()), float(rows.n_r.sum())
-            flat = up * np.log(up / n) + down * np.log(down / n)
+        flat = flat_law(rows)
         margin = 1e-9 * max(1.0, n)
         cut = -np.inf if power is None else power.value
         above = max(
@@ -616,7 +615,7 @@ def exists(data: Scaled, fit: Any = None) -> Verdict:
         for wide in (False, True):
             if best > above + margin:
                 break
-            s = _looked(rows, start, wide)
+            s = _looked(rows, start, wide, cut > float(frechet.high[0]))
             i = int(np.argmax(s.low))
             if s.low[i] > best:
                 best = float(s.low[i])
@@ -668,6 +667,20 @@ def exists(data: Scaled, fit: Any = None) -> Verdict:
     return Verdict(
         False, "every member is below a law that none of them reaches", found
     )
+
+
+def best_limit(data: Scaled) -> float:
+    """What no law that the family tends to has a log-likelihood above, on
+    the ages."""
+    rows = data.rows
+    zero, one = np.zeros(1), np.ones(1)
+    y = np.concatenate([rows.x, rows.r, rows.l, rows.s, rows.e])
+    with np.errstate(all="ignore"):
+        middle = np.array([float(np.mean(y))])
+        frechet = shapes(_FRECHET, rows, zero, one, middle, RADIUS)
+        power = cut_off(rows, EXPO_WEIBULL)
+    high = -np.inf if power is None else power.high
+    return data.on_the_ages(max(float(frechet.high[0]), high, flat_law(rows)))
 
 
 @lru_cache(maxsize=64)

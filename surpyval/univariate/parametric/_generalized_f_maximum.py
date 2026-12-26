@@ -65,6 +65,7 @@ from ._shape_profile import (
     Scaled,
     Shapes,
     cells,
+    flat_law,
     or_less,
     shapes,
     terms,
@@ -267,14 +268,12 @@ def exists(data: Scaled, params: Any) -> Verdict:
                 "tends to",
             )
         target = value - margin
-        if not len(rows.x) and not len(rows.s):
-            up, down = float(rows.n_l.sum()), float(rows.n_r.sum())
-            if not up * np.log(up / n) + down * np.log(down / n) < target:
-                return Verdict(
-                    None,
-                    "the member is no higher than the same chance of failure "
-                    "at every age",
-                )
+        if not flat_law(rows) < target:
+            return Verdict(
+                None,
+                "the member is no higher than the same chance of failure at "
+                "every age",
+            )
         found = gg.exists(data)
         if found.member is None:
             return Verdict(None, "no GeneralizedGamma was found to compare")
