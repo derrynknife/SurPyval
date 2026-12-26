@@ -1909,6 +1909,8 @@ class Parametric(
         elif getattr(out, "_neg_ll", None) is not None:
             del out._neg_ll
             out._no_likelihood_reason = rescale.NO_LIKELIHOOD
+        # (the same fit in another unit: what is proven of it holds)
+        out._keep_proven(anew=True)
         return out
 
     def _rescale_data_into(self, out: Parametric, d: float) -> None:

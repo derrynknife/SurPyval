@@ -274,6 +274,10 @@ class Ranges(NamedTuple):
     start: npt.NDArray
     end: npt.NDArray
     weight: npt.NDArray
+    #: Whether its unit is known to have failed. A range can have no end for
+    #: one that did, up to the end of the support, which with a limited share
+    #: is not a unit that is still running
+    failed: npt.NDArray
 
     @property
     def one_sided(self) -> bool:
@@ -308,7 +312,7 @@ def failure_ranges(
     # A weighted likelihood's rows count by their weights
     if surv_data.likelihood_weights is not None:
         weight = weight * surv_data.likelihood_weights
-    return Ranges(start[says], end[says], weight[says])
+    return Ranges(start[says], end[says], weight[says], c[says] != 1)
 
 
 def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
@@ -317,7 +321,8 @@ def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
     weight = np.asarray(surv_data.n, dtype=float)
     if surv_data.likelihood_weights is not None:
         weight = weight * surv_data.likelihood_weights
-    return Ranges(x, np.where(surv_data.c == 1, np.inf, x), weight)
+    running = np.asarray(surv_data.c) == 1
+    return Ranges(x, np.where(running, np.inf, x), weight, ~running)
 
 
 def rounding_share(scale: str | None) -> float:
@@ -743,10 +748,9 @@ _FAILED_OR_NEVER = (
 
 
 def _limited_share(family: _Family, dist: Any, rows: Ranges) -> Answer:
-    failed = np.isfinite(rows.end)
     gathers = _one_time(
         dist,
-        Ranges(*(v[failed] for v in rows)),
+        Ranges(*(v[rows.failed] for v in rows)),
         family,
         _FAILED_OR_NEVER,
     )
@@ -1472,7 +1476,9 @@ def covered(
     if np.any(tl > (-np.inf if offset else low)):
         return None
     if options:
-        if hr != 1:
+        if hr != 1 or (lfp and np.any(np.isfinite(tr))):
+            # (seen only as it failed by the end of the support, a unit is
+            # one that can fail)
             return None
         return _option_reader(dist, surv_data, offset, lfp, zi, fixed)
     if hr != 1 and name in _NO_HAZARD_RATIO:
