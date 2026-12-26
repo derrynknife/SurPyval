@@ -30,6 +30,10 @@ theorem says what it should: its statement and the definitions in it.
 - `SurpyvalProofs/ManyPeaks.lean`, `many_peaks`: Theorem 8 of `counting_peaks.rst` for the Weibull. For every `K` there are data,
   whole numbers of units found failed and units still running, on which the likelihood has at least `K` peaks: `K` different
   points, each higher than every other point near it.
+- `SurpyvalProofs/ThreePeaks.lean`, `three_peaks`: Theorem 7 of `counting_peaks.rst`. On the 200 units of its table the likelihood
+  of a Weibull has at least three peaks, with shapes between 1/20 and 2/5, between 2/5 and 2, and between 2 and 8. The numbers are
+  enclosed by interval arithmetic that Lean checks (`dyadic_interval`), so nothing rests on a program outside it. That there are
+  no more than three is not proven.
 
 With Lean installed, `lake exe cache get` and `lake build` check them. `#print axioms` at the end of a file must not
 name `sorryAx`, which would stand for a step left out.
