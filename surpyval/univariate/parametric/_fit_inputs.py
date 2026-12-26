@@ -17,7 +17,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 
 import surpyval
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -429,6 +429,17 @@ class FitInputsMixin:
         if fixed or zi:
             return
         region = self._point_mass_region(surv_data, offset, lfp)
+        if region is not None and self.name == "Uniform":
+            x = np.asarray(surv_data.x, dtype=float)
+            if x.ndim == 1 and np.min(x) < np.max(x):
+                # (no time explains these: the first is at its own limit)
+                raise NoFiniteMaximumError(
+                    "The Uniform likelihood has no maximum on this data: the "
+                    f"first failure ({np.min(x):g}) is at the end of its own "
+                    "window (x equal to its tr), and its density there grows "
+                    "without end as the lower end of the distribution comes "
+                    "up to it. Check that tr, or leave the row out."
+                )
         if region is not None:
             raise NoFiniteMaximumError(
                 f"The {self.name} likelihood has no maximum on this data: "
@@ -478,10 +489,12 @@ class FitInputsMixin:
         Weibull ``beta`` of 455.6 (a Normal ``sigma`` of 0.037), in
         silence.
         """
-        if self.discrete or canonical_name(
-            self
-        ) not in _POINT_MASS_FAMILIES | (
-            _OFFSET_POINT_MASS_FAMILIES if offset else frozenset()
+        if (
+            self.discrete
+            or not is_own(self)
+            or canonical_name(self)
+            not in _POINT_MASS_FAMILIES
+            | (_OFFSET_POINT_MASS_FAMILIES if offset else frozenset())
         ):
             return None
         lower, upper, c = _row_sets(surv_data)
@@ -563,6 +576,8 @@ class FitInputsMixin:
             return True
         if zi or lfp or canonical_name(self) not in _ONE_SIDED_FAMILIES:
             return False
+        if not is_own(self):
+            return False
         lower, upper, _ = _row_sets(surv_data)
         # (with an offset the family starts at the offset, not at its
         # support's edge, and can start below any value)
@@ -615,10 +630,12 @@ class FitInputsMixin:
         maximum on (1, 3] and (3, 5], a log-likelihood within 1e-8 of the
         limit's log(1/4).
         """
-        if self.discrete or canonical_name(
-            self
-        ) not in _POINT_MASS_FAMILIES | (
-            _OFFSET_POINT_MASS_FAMILIES if offset else frozenset()
+        if (
+            self.discrete
+            or not is_own(self)
+            or canonical_name(self)
+            not in _POINT_MASS_FAMILIES
+            | (_OFFSET_POINT_MASS_FAMILIES if offset else frozenset())
         ):
             return None
         lower, upper, c = _row_sets(surv_data)
