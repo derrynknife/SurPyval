@@ -22,7 +22,7 @@ second too, as the log of an integral of a log-concave function over a range who
 two ages, or one exact row, make it strict.
 *Far out.* Along `s (p, q)`, `z_t` goes to `+inf` for `t > q/p` and to `-inf` for `t < q/p`: the law gathers at `q/p`. A row that doesn't hold that age goes to
 `-inf`. If no age explains every row, `l` goes to `-inf` in every direction, and for a concave function that is closed
-that means that its level sets are bounded: `l` has a highest point on `Q`, and one on each edge.
+that means that its level sets are bounded: `l` has a highest point on `Q`, and one on each edge. (The directions are taken from the corner, where `l` can be `-inf`: for a closed concave function a direction along which it goes to `-inf` from one point where it is finite does so from every such point.)
 *The edges.* `u = 0` is the law with `F = Phi(-v/sqrt(t))`, under which half never fail; `v = 0` that under which half fail at once; neither is
 a member. If the highest point of `Q` is on `u = 0`, it is the best point there, and `l` doesn't rise from it. The other way round: let
 `l` not rise in `u` from the best point of `u = 0`. If that has `v > 0`, the slope in `v` is 0 there; so by concavity it is the highest of `Q`, and the only one by
@@ -55,7 +55,8 @@ log-convex, so `R'' R > R'^2`, and `log(R(d) + R(s))` is convex in `s`. (d) `log
 rows alone there is one exactly when `rise > 0`, and it is the only stationary point. (iv) For any rows: if `rise <= 0`, no member with `p <= p_0` is above the edge's best.
 (If one age explains every row: none, but for the level case, as in Theorem 1.)*
 
-**Proof.** *The ways out.* `m` to a finite number and `p` to 0, or `m` to infinity and `p` to a finite number: the law gathers at 0. `p` to infinity, `m` finite: all fail after any age.
+**Proof.** *`p_0`.* By (d), strictly, as the density is strictly log-concave; and `V` goes to `-inf` as `p` goes to 0 or to `inf`, as some row has `l > 0` and some `r < inf`. So there is one `p_0`.
+*The ways out.* `m` to a finite number and `p` to 0, or `m` to infinity and `p` to a finite number: the law gathers at 0. `p` to infinity, `m` finite: all fail after any age.
 Both to infinity, `p/m` to `t` in `[0, inf]`: the standard deviation over the mean, `1/sqrt(p m)`, goes to 0: gathers at `t`. In all of these some row goes to `-inf`; an exact row's density grows at most
 as a power of `p` and `m` while a row that is missed falls exponentially. What is left is `m` to 0 with `p` to a number: `V(p)`. So a member that is at or above `V(p_0)` proves a highest point, and without one there is none.
 *(i)* By (1) a row with `r < inf` has the slope `p` in `m` at `m = 0`, and one still running, `1 - e^(pm) int_0^l e^(-m^2 s/2) f_(p,0)`, the slope `-p F_0/(1 - F_0)`. The sum is `p_0 rise`: positive, so some member is above `V(p_0)`.
