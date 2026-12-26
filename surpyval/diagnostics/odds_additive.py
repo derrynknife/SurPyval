@@ -824,6 +824,11 @@ _CENSORED_INSTEAD = (
 
 def _validate(model: Any) -> None:
     label = "ProportionalOdds" if _is_po(model) else "AdditiveHazards"
+    from surpyval.univariate.regression._penalised import refuse_if_penalised
+
+    # A penalised fit has no p-values, and these checks are all tests; the
+    # message is the one its covariance gives.
+    refuse_if_penalised(model)
     if _is_parametric(model):
         label = "this model"
         if getattr(model, "data", None) is None or getattr(
@@ -852,14 +857,6 @@ def _validate(model: Any) -> None:
                 "times, which a right-truncated row cannot be split by. "
                 + _CENSORED_INSTEAD
             )
-    else:
-        from surpyval.univariate.regression._penalised import (
-            refuse_if_penalised,
-        )
-
-        # A penalised semi-parametric fit has no p-values; the message is
-        # the one its covariance gives.
-        refuse_if_penalised(model)
     if not _is_parametric(model) and getattr(model, "_fit_data", None) is None:
         raise ValueError(
             "diagnose() needs the data the model was fitted to, which a "
