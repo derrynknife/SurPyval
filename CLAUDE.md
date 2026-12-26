@@ -104,7 +104,7 @@ On CI a push to `dev` takes about 50 to 55 minutes and the release run
 about 2 hours or more (both estimated): it adds the four-part samples
 and, after the tests, the calibration smoke run.
 
-The calibration studies take about 20 runner-hours in all (the smoke
+The calibration studies take about 70 runner-hours in all (the smoke
 run, nightly and on the release, takes minutes a job); run the studies a
 change touches, not all of them. For a change,
 run the tests for what it touches (`-k` on the conformance suite), its
