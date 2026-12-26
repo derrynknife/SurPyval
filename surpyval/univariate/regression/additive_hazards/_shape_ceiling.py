@@ -31,6 +31,7 @@ from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils import enclosures as en
 from surpyval.utils.box_proof import evaluate
 from surpyval.utils.enclosures import Iv
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.weights import as_weighted
 
 from ..kinds import ADDITIVE_HAZARD
@@ -220,7 +221,10 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
         unit = np.where(np.isfinite(unit), unit, 0.0)
         G = G * unit[:, :, None]
         D = np.einsum("kij,kj->kij", G, W).transpose(0, 2, 1)
-        M = np.linalg.pinv(G @ D)
+        GD = G @ D
+        sound = np.all(np.isfinite(GD), axis=(1, 2))
+        M = np.full_like(GD, np.nan)
+        M[sound] = finite_pinv(GD[sound])
         # Columns of D: the moves; first what is missing at c, then its slope
         want = np.empty((k, d))
         want[:, 0] = e @ n
@@ -375,9 +379,10 @@ def next_to_0(rows: Rows, end: float, q: "tuple[Array, Array]") -> float:
     with np.errstate(all="ignore"):
         unit = 1.0 / np.sqrt(np.sum(Z * D, axis=0))
         D = D * unit
-        M = np.linalg.pinv((Z * unit).T @ D)
-    if not (np.all(np.isfinite(D)) and np.all(np.isfinite(M))):
+        ZD = (Z * unit).T @ D
+    if not (np.all(np.isfinite(D)) and np.all(np.isfinite(ZD))):
         return np.inf
+    M = finite_pinv(ZD)
     lack = [
         ((Iv(x) * Z[:, j] * n).sum() - (Iv(on_h) * Z[:, j]).sum()) * unit[j]
         for j in range(p)
