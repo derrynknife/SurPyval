@@ -88,7 +88,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
-from ._covered import best_start, rises_without_limit
+from ._covered import best_start, nothing_bounded, rises_without_limit
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -3883,7 +3883,11 @@ def fit_log_linear(
             verdict, init_t = _from_another(
                 searched,
                 transform,
-                best_start(kind, fitter.dist, data),
+                (
+                    best_start(kind, fitter.dist, data)
+                    if nothing_bounded(phi_bounds, data.Z)
+                    else None
+                ),
                 verdict,
                 init_t,
             )

@@ -20,6 +20,12 @@ Row :math:`i` also has a list of covariates :math:`x_i`. Throughout:
 
 A covariate that breaks (R) is left out of a fit (its coefficient is ``nan``).
 
+Throughout, too, the covariates act through :math:`e^{\beta' x}`, each coefficient can be
+any number unless it is said to be held, and what is maximised is the likelihood itself.
+Nothing here is about a fit with a penalty, with bounds on its coefficients or with another
+function of the covariates: such a fit can have a best answer where the likelihood here has
+none, and ``model.maximum_check()`` says "not known" of it.
+
 .. contents::
    :local:
    :depth: 1

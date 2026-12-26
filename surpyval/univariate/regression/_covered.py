@@ -275,6 +275,50 @@ def _data_of(model: Any) -> Any:
     return data
 
 
+def _what_the_theorems_are_about(model: Any) -> bool:
+    """Whether what ``model`` maximised is what the proofs are about: the
+    likelihood itself, with no penalty, of covariates that act through
+    ``exp(beta'Z)``, each coefficient free over the whole line. (A custom
+    ``phi`` or ``phi_bounds``, or a ``penalizer``, can give a best answer to
+    data that have none without it, and the other way round.)"""
+    from ._fit_skeleton import LogLinearPhi
+
+    if getattr(model, "penalty", None) is not None:
+        return False
+    if getattr(model.reg_model, "phi", None) is not LogLinearPhi.phi:
+        return False
+    return nothing_bounded(
+        getattr(model.model, "phi_bounds", ()), model.data.Z
+    )
+
+
+def nothing_bounded(bounds: Any, Z: Any) -> bool:
+    """Whether a link's ``phi_bounds``, for the covariates ``Z``, bound no
+    coefficient.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression._covered import nothing_bounded
+    >>> nothing_bounded(((None, None),), [[1.0]])
+    True
+    >>> nothing_bounded(lambda Z: ((0, None),) * Z.shape[1], [[1.0]])
+    False
+    """
+    if callable(bounds):
+        bounds = bounds(np.asarray(Z, dtype=float))
+    return all(
+        (low is None or low == -np.inf) and (high is None or high == np.inf)
+        for low, high in bounds
+    )
+
+
+#: What is said of a fit that they are not about.
+_NOT_ABOUT = (
+    "the proofs are about the likelihood without a penalty, and covariates "
+    "that act through exp(beta'Z) with coefficients that nothing bounds"
+)
+
+
 def rises_without_limit(model: Any) -> bool:
     """Whether the likelihood of a proportional hazards fit is proven to have
     no upper limit (:func:`._baseline_exists.no_upper_limit`), so that the fit
@@ -294,10 +338,15 @@ def rises_without_limit(model: Any) -> bool:
     """
     if getattr(model, "kind", None) != PROPORTIONAL_HAZARD or model.fixed:
         return False
+    if not _what_the_theorems_are_about(model):
+        return False
     params = np.asarray(model.params, dtype=float)
     data = _data_of(model)
-    if not np.all(np.isfinite(params)) or len(data.Z) > _MOST_ROWS:
+    if len(data.Z) > _MOST_ROWS:
         return False
+    if not np.all(np.isfinite(params)):
+        # (a column that says nothing; only the data count here)
+        params = np.ones(params.size)
     terms = _terms_of(model.kind, model.distribution, data, params, ())
     if terms is None:
         return False
@@ -321,6 +370,8 @@ def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":
     kind = getattr(model, "kind", None)
     if kind not in (*_LINKS, ACCELERATED_FAILURE_TIME) or model.fixed:
         return None
+    if not _what_the_theorems_are_about(model):
+        return None, _NOT_ABOUT
     data = _data_of(model)
     if kind == ACCELERATED_FAILURE_TIME:
         if not lost_quietly(kind, model.distribution):
@@ -366,6 +417,8 @@ def check_maximum(model: Any) -> MaximumCheck:
     """
     if getattr(model, "kind", None) not in _LINKS:
         return MaximumCheck.not_known("no proof is known for this model")
+    if not _what_the_theorems_are_about(model):
+        return MaximumCheck.not_known(_NOT_ABOUT)
     data = _data_of(model)
     said = baseline_exists(model)
     if isinstance(said, tuple) and said[0] is False:

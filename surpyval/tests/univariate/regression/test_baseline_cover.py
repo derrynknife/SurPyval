@@ -4,6 +4,7 @@ scipy alone, and the fits that it proves are at the top."""
 
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 from scipy import stats
@@ -19,7 +20,12 @@ from surpyval.univariate.regression._baseline_cover import (
 )
 from surpyval.univariate.regression._baseline_curves import curve_of
 from surpyval.univariate.regression._covered import cover_proof
+from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
+from surpyval.univariate.regression.proportional_hazards import (
+    proportional_hazards_fitter,
+)
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 LAWS = {
     "normal": stats.norm,
@@ -481,6 +487,58 @@ def test_a_fit_without_an_upper_limit_says_it_is_a_local_maximum():
         surv.LogisticPH, x, np.array([0.1, 0.9, 0, 1, 0.2])[:, None]
     )
     assert plain.maximum == "not proven"
+
+
+def _exp_of(Z, *params):
+    return anp.exp(anp.dot(Z, anp.array(params)))
+
+
+def _excess(Z, *params):
+    return 1.0 + anp.dot(Z, anp.array(params))
+
+
+@pytest.mark.parametrize(
+    "phi, bounds",
+    [
+        (_exp_of, ((-2.0, 2.0),)),
+        (LogLinearPhi.phi, ((-2.0, 2.0),)),
+        (LogLinearPhi.phi, lambda Z: ((-1.0, None),) * Z.shape[1]),
+        (_excess, ((0.0, None),)),
+    ],
+)
+def test_no_proof_is_taken_to_another_link_or_to_bounds(phi, bounds):
+    """With a coefficient that is bounded, or another ``phi``, the later
+    units' hazard cannot be held back as the baseline tightens."""
+    x, Z = APART
+    fitter = proportional_hazards_fitter.ProportionalHazardsFitter(
+        "Mine",
+        surv.Logistic,
+        phi,
+        "mine",
+        phi_bounds=bounds,
+        phi_param_map={"b": 0},
+        phi_init=lambda Z: np.array([0.1]),
+    )
+    m = quiet_fit(fitter, x, np.array(Z)[:, None])
+    assert m.maximum != "local maximum"
+    assert m.maximum_exists is None
+    found = m.maximum_check()
+    assert found.status == "not known" and "exp(beta'Z)" in found.why
+
+
+@pytest.mark.parametrize("name", ["LogisticPH", "NormalPO", "NormalAFT"])
+def test_no_proof_is_taken_to_a_penalised_fit(name):
+    """A penalty can give data a best answer that they lack without it."""
+    x, Z = ([4, 9], [0, 1]) if name == "NormalAFT" else APART
+    Z = np.array(Z, dtype=float)[:, None]
+    if name == "NormalAFT":
+        with pytest.raises(NoFiniteMaximumError):
+            surv.NormalAFT.fit(x, Z=Z)
+        x, Z = [4, 4, 9, 9], np.repeat(Z, 2, axis=0)
+    m = quiet_fit(getattr(surv, name), x, Z, penalizer=1.0)
+    assert m.maximum != "local maximum"
+    assert m.maximum_exists is not False
+    assert m.maximum_check().status != "none"
 
 
 def test_the_first_age_can_move_out_more_slowly():
