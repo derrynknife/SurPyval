@@ -10,47 +10,59 @@
      - What the data need
      - In the package
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
-     - No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*
-     - Tested, proven: any censoring; failures and running units with left truncation. Other truncation: open
+     - No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact, argued.*
+     - Condition checked, fit argued: any censoring; failures and running units with left truncation. Other truncation: open
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
-     - As above. *Exact.*
-     - Tested, proven: any censoring. Truncation: open
+     - As above. *Exact, argued.*
+     - Condition checked, fit argued: any censoring. Truncation: open
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``
-     - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact.*
-     - Tested, proven: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open
+     - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact, argued.*
+     - Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open
+   * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress
+     - Enough: units that failed or were still running at the lowest and at the highest stress, one that failed or was found failed between them, and no line through every failure (an Exponential does not need the last) (written, not read: :doc:`Theorem L4 </proofs/additive_distributional>`)
+     - Fit shown to be the best: any censoring but intervals, without windows (written, not read: :doc:`Theorem L1 </proofs/additive_distributional>`, :doc:`Theorem L2 </proofs/additive_distributional>`, :doc:`Theorem L3 </proofs/additive_distributional>`). Else open
+   * - ``AcceleratedLife`` with any other life model
+     - Not known in advance
+     - Fit argued at as many different stresses as the life model has parameters, for the distributions and data of the line above. Else open
    * - ``GammaAFT``, and ``AcceleratedLife`` of a Gamma
      - *None* where there is such a direction
-     - Proven on failures only, and on any censoring with the shape ``fixed``. Else open
+     - Fit argued on failures only, and on any censoring with the shape ``fixed``. Else open
    * - The other proportional hazards, accelerated failure time and proportional odds models, ``RoystonParmar``
      - *None* where there is such a direction
-     - Open (``RoystonParmar``, with or without covariates: proven where the fitted spline rises everywhere)
+     - Open (``RoystonParmar``, with or without covariates: argued where the fitted spline rises everywhere)
    * - Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``
      - Not known in advance
-     - Proven for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation
+     - Fit argued for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation
    * - The other parametric additive hazards models
-     - *None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one: the baseline can gather at that failure
-     - Known, and said (``"local maximum"``). Else open
+     - *None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure (written, not read: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) (written, not read: :doc:`Theorem A3 </proofs/additive_distributional>`)
+     - Known, and said (``"local maximum"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued). Else open
    * - ``Distributional`` regressions
-     - *None* where the spread can shrink to 0 at one end of a covariate
-     - Proven with covariates on the life only. Else open
+     - Where the covariates name groups, what each group needs by itself (written, not read: :doc:`Theorem D1 </proofs/additive_distributional>`). Else some data have *none*: every failure on one side of the middle of a covariate of the spread, and at it, is at the age that one line in the covariates of the life gives it (written, not read: :doc:`Theorem D3 </proofs/additive_distributional>`)
+     - Fit argued with covariates on the life only, and in groups. With one covariate on the spread, small samples of failures and running units, fit shown to be the best (written, not read: :doc:`Theorem D4 </proofs/additive_distributional>`, :doc:`Theorem D5 </proofs/additive_distributional>`, :doc:`Theorem D6 </proofs/additive_distributional>`). Else open
+   * - Zero-inflated regressions (``WeibullZeroInflated``, ...)
+     - Not known in advance
+     - Fit argued for the Weibull, LogNormal, LogLogistic and Exponential, where it is said which units failed at 0. ``GammaZeroInflated``: open
    * - Cure models (``WeibullMixtureCure``, ``WeibullPromotionTimeCure``, ...)
      - *None* where the covariates explain every failure age, or no unit was still running
-     - Proven with covariates on ``theta`` (promotion time), or that only name groups (mixture). Else open
+     - Fit argued with covariates on ``theta`` (promotion time), or that only name groups (mixture). Else open
    * - ``BinomialRegression``, ``DiscreteTimeRegression``
-     - No combination of the coefficients separates the outcomes. *Exact.*
-     - Tested, proven
+     - No combination of the coefficients separates the outcomes. *Exact, argued.*
+     - Condition checked, fit argued
    * - ``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models
-     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. *Exact.*
-     - Tested, proven
+     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) *Exact, argued.*
+     - Condition checked, fit argued
    * - ``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``
      - As for ``CoxPH``, but not worked out in advance
-     - Proven
+     - Fit argued
    * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``
      - Not known
      - Open
    * - Frailty models, ``CoxMixedEffects``
      - Not known
      - Open
-   * - ``ExcessHazard``, equivalent time scales, service ageing
+   * - ``ExcessHazard``
+     - Without covariates nothing. With one interval and groups: in every group more events than the population's rates explain, or in none (written, not read: :doc:`Theorem E3 </proofs/additive_distributional>`). Else *none* where the covariates separate the units with more events from the others (written, not read: :doc:`Theorem E4 </proofs/additive_distributional>`)
+     - Such data are refused. Fit shown to be the best without covariates, with one interval and groups, and where the likelihood is concave (written, not read: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>`). Else open
+   * - Equivalent time scales, service ageing
      - Not known; some data have *none*
      - Open

@@ -132,8 +132,8 @@ With no late units, condition 1 asks nothing. This is the case "no unit outlived
 the last failure, and some coefficients add to the hazard of every failure before
 it and take from none".
 
-**Theorem A2 (the baseline gathers at an earlier failure, and some failures
-lose).** *Let 1 and 2 of Theorem A1 hold, and let the baseline be a Weibull or a
+**Theorem A2.** (the baseline gathers at an earlier failure, and some failures
+lose) *Let 1 and 2 of Theorem A1 hold, and let the baseline be a Weibull or a
 Gumbel. Let* :math:`P` *be the failures before* :math:`A` *that are not helped,
 and* :math:`L` *the late failures, not both empty. If*
 
@@ -451,7 +451,7 @@ times, or a failure and a unit still running at a later time, are enough for a
 Normal, LogNormal, Logistic, LogLogistic and Gamma. For a Weibull or a Gumbel one
 such unit must also have been seen as late as the last failure of all.
 
-**Theorem A4 (a Weibull or a Gumbel, in groups).** *Suppose that every unit has at
+**Theorem A4.** (a Weibull or a Gumbel, in groups) *Suppose that every unit has at
 most one covariate that is not 0, and that one above 0. The units with covariate*
 :math:`j` *are group* :math:`j`, *the others group 0. If two units of group 0 failed
 at different times, and the units of every other group were not all seen at one time,
@@ -557,7 +557,7 @@ parameter searched. Let :math:`a = -s m`, so that :math:`z_i = a + s y_i`, and
 :math:`u_i = h_0(x_i) = s \, g(z_i) J_i`. The support is left out here: with fewer
 limits a ceiling is no lower.
 
-**Theorem A6 (a ceiling at every place and spread).** *Let* :math:`\mu_i > 0`,
+**Theorem A6.** (a ceiling at every place and spread) *Let* :math:`\mu_i > 0`,
 :math:`i \in F`, *have*
 
 .. math::
@@ -580,7 +580,7 @@ limits a ceiling is no lower.
 as that is where the slope in :math:`\beta` is 0, and the two sides are equal. So the
 ceiling touches.)
 
-**Theorem A7 (over a box).** *Let* :math:`(a_0, s_0)` *be the middle of a box with the
+**Theorem A7.** (over a box) *Let* :math:`(a_0, s_0)` *be the middle of a box with the
 half sides* :math:`\alpha` *and* :math:`\tau < s_0`. *With* :math:`\mu` *as above, and
 with* :math:`u_i^0`, :math:`z_i^0` *at the middle and* :math:`q = (\log g)'`, *no*
 :math:`C` *in the box is above the largest, over the four corners*
@@ -601,7 +601,7 @@ rises, so :math:`-G` is at most its tangent. The sum of an exponential of a line
 function and a linear function is convex, and a convex function over a box is highest
 at a corner. :math:`\blacksquare`
 
-**Theorem A8 (far off).** *Let* :math:`s_1 \le s \le s_2`.
+**Theorem A8.** (far off) *Let* :math:`s_1 \le s \le s_2`.
 
 1. *For* :math:`a \le A`, :math:`\ell \le \sum_F n_i (\mu_i \hat u_i - 1 - \log
    \mu_i)`, *with* :math:`\hat u_i` *the hazard with the factor* :math:`s_2` *and
@@ -644,7 +644,7 @@ added to the :math:`\mu_i` that multiply the :math:`u_i` and to the constant. *A
 and not proven:* that the library's ``exp``, ``log`` and ``log_ndtr`` are right to
 that share.
 
-**Theorem A9 (there is a peak).** *Let the strips cover* :math:`0 \le s \le S` *with
+**Theorem A9.** (there is a peak) *Let the strips cover* :math:`0 \le s \le S` *with
 the level* :math:`L + 10^{-6}`, *and let some ceilings on* :math:`0 \le s \le
 \epsilon` *and at* :math:`s = S` *be below* :math:`L`. *Then* :math:`\ell` *on the
 support has a peak with* :math:`s` *between* :math:`\epsilon` *and* :math:`S`, *at
@@ -674,7 +674,7 @@ bounded). But for any :math:`s \le \epsilon`, letting :math:`a \to -\infty` with
 :math:`a` stays bounded, :math:`\beta` does, by step 4 of Theorem A3.
 :math:`\blacksquare`
 
-**Theorem A10 (a peak beside the fit, by enclosures).** *Let* :math:`L` *be twice
+**Theorem A10.** (a peak beside the fit, by enclosures) *Let* :math:`L` *be twice
 differentiable on a closed box around the fit* :math:`p_0`. *Write*
 :math:`p = p_0 + T q`, *with* :math:`T T'` *near the inverse of the information. If
 at every point of the box the matrix of second derivatives in* :math:`q` *is within*
@@ -732,7 +732,7 @@ concave, and falls to :math:`-\infty`. :math:`\sigma_k` is its slope at 0. If th
 are events the slope falls strictly, and if not it is below 0 everywhere.
 :math:`\blacksquare`
 
-**Theorem E2 (where an excess of 0 is best at every coefficient).** *Suppose that for
+**Theorem E2.** (where an excess of 0 is best at every coefficient) *Suppose that for
 every distinct row* :math:`\zeta` *of the covariates*
 
 .. math::
@@ -749,7 +749,7 @@ so, the best answer is no excess anywhere, and no coefficient has an effect.*
 Call these intervals *settled*. They are the only ones that the code leaves out of a
 proof.
 
-**Theorem E3 (no covariates, or groups).** *Without covariates a best answer exists,
+**Theorem E3.** (no covariates, or groups) *Without covariates a best answer exists,
 and it is each interval's own. With one interval, and covariates that give each of*
 :math:`p + 1` *groups a rate of its own (their rows, with a 1 before each, are
 independent), let* :math:`\sigma^g` *be a group's slope at a rate of 0. A best answer
@@ -767,7 +767,7 @@ are 0, some :math:`(\lambda, \beta)` gives them. If they are mixed, none does, a
 numbers above 0 come as near to them as wanted: the upper limit is not reached.
 :math:`\blacksquare`
 
-**Theorem E4 (covariates that separate).** *Leave out the settled intervals. For an
+**Theorem E4.** (covariates that separate) *Leave out the settled intervals. For an
 interval* :math:`k` *and a distinct row* :math:`\zeta` *watched in it, let*
 :math:`\sigma_k^\zeta` *be the left side less the right side in Theorem E2. Suppose
 that numbers* :math:`\dot\theta_k` *and a* :math:`\dot\beta` *have*
@@ -810,7 +810,7 @@ answer. Six units with one covariate have a peak and a higher limit as :math:`\b
 0.02, 0.02, 0.002, 0.002, 1, 0.2). So a climb does not reach the best answer from every
 start. In the case of Theorem E5 every peak is a highest point.
 
-**Theorem E5 (concave data).** *Let every event outside the settled intervals have*
+**Theorem E5.** (concave data) *Let every event outside the settled intervals have*
 :math:`p_i = 0` *or* :math:`p_i D_{ik} \ge 1`. *Let the fit have* :math:`\lambda_k = 0`
 *in the settled intervals and in a set* :math:`V` *of others, and* :math:`\lambda_k =
 e^{\theta_k}` *in the rest,* :math:`R`. *Let*
@@ -848,7 +848,7 @@ above 0, and higher than the fit. The code asks for the condition on every event
 outside the settled intervals, and for :math:`\sigma_k < 0`, clear of rounding, at
 every point at which it lays a plane.
 
-**Theorem E6 (one covariate, a ceiling over a range).** *Let* :math:`P(\beta)` *be the
+**Theorem E6.** (one covariate, a ceiling over a range) *Let* :math:`P(\beta)` *be the
 highest log-likelihood over the rates at one covariate's coefficient. For*
 :math:`\beta \in [\beta_0 - \tau, \beta_0 + \tau]`
 
@@ -878,7 +878,7 @@ for: for any :math:`c_i > 0`,
 the :math:`c_i` large enough that :math:`\sum n_i a_i / c_i \le T_k` the right side less
 :math:`\lambda T_k` is highest at :math:`\lambda = 0`.
 
-**Theorem E7 (one covariate, existence).** *Let* :math:`P_+` *be the highest value over
+**Theorem E7.** (one covariate, existence) *Let* :math:`P_+` *be the highest value over
 the rates of the likelihood in which each interval keeps only its units with the
 largest covariate* :math:`z_k^*` *watched in it, each other event adding*
 :math:`n_i \log p_i`. *Then* :math:`P(\beta) \to P_+` *as* :math:`\beta \to \infty`,
@@ -899,7 +899,7 @@ is :math:`\sum n_i \log p_i` at every :math:`\beta`, and neither limit is below 
 limit is highest over rates that include 0. If it is below one of them everywhere, that limit
 is its upper limit, and is not reached. :math:`\blacksquare`
 
-**Theorem E8 (one covariate, far off).** *Let* :math:`B > 0`, *let* :math:`z_k^*` *be as in
+**Theorem E8.** (one covariate, far off) *Let* :math:`B > 0`, *let* :math:`z_k^*` *be as in
 Theorem E7 and* :math:`T_k^*` *the time watched, by weight, of the units at it in interval*
 :math:`k`. *For* :math:`\beta \ge B`
 
@@ -980,7 +980,7 @@ where :math:`l_i` is the log density :math:`h`, or the log of the chance of bein
 Solution`, whose :math:`h` is strictly concave and smooth, with its highest value at 0.
 So every :math:`l_i` is strictly concave, and the logs of chances are below 0.
 
-**Theorem D1 (groups).** *Let the rows of* :math:`w` *with a 1 before each be* :math:`G`
+**Theorem D1.** (groups) *Let the rows of* :math:`w` *with a 1 before each be* :math:`G`
 *distinct rows, independent, as many as there are parameters of the spread. Let*
 :math:`X_s` *be the rows* :math:`x_i` *of the group* :math:`s`, *and let the ranks of the*
 :math:`X_s` *add to the number of columns of* :math:`X`, *which are independent. Then
@@ -998,7 +998,7 @@ functions of separate variables is highest where each is. :math:`\blacksquare`
 (Each group is then a regression with one spread, or one law: Theorems 1 to 3 of
 :doc:`../Proofs That a Fit Has a Solution` where it has a place alone.)
 
-**Theorem D2 (existence).** *Suppose that for every direction* :math:`d \ne 0` *of*
+**Theorem D2.** (existence) *Suppose that for every direction* :math:`d \ne 0` *of*
 :math:`g` *no* :math:`m` *has* :math:`y_i = x_i' m` *at all failures with*
 :math:`w_i' d > 0`, *and that the* :math:`x_i` *of the failures span the whole space.
 Then there is a best answer.*
@@ -1035,7 +1035,7 @@ since the failures are on no plane. So :math:`\ell \to -\infty` if :math:`b_0 \t
 sequence, and :math:`\ell \to -\infty`. The points as good as any given one are then a
 closed and bounded set with :math:`b_0 > 0`. :math:`\blacksquare`
 
-**Theorem D3 (no upper limit).** *Suppose that some* :math:`d \ne 0` *and* :math:`m`
+**Theorem D3.** (no upper limit) *Suppose that some* :math:`d \ne 0` *and* :math:`m`
 *have: every failure with* :math:`w_i' d \ge 0` *is at* :math:`y_i = x_i' m`; *every
 running unit with* :math:`w_i' d \ge 0` *has* :math:`y_i \le x_i' m`, *and every one
 found failed* :math:`y_i \ge x_i' m`. *Then* :math:`\ell` *has no upper limit.*
@@ -1061,7 +1061,7 @@ at 0, 0.1, 0.2, 0.3 and at 4, 4.1, 4.2, 4.4, has two, near 0.153 and 4.17. With 
 the place of 4.4 the data are their own mirror image, and the two are equally good. So a
 climb need not reach the best answer.
 
-**Theorem D4 (a ceiling at every** :math:`g` **).** *Let* :math:`\psi_i(s) = \sup_z
+**Theorem D4.** (a ceiling at every :math:`g`) *Let* :math:`\psi_i(s) = \sup_z
 [l_i(z) - s z]`, *and* :math:`P(g)` *the highest* :math:`\ell` *at* :math:`g`. *Let
 numbers* :math:`s_i` *and a* :math:`g_0` *be such that* :math:`q_i = n_i s_i e^{w_i'
 g_0}` *has* :math:`\sum q_i x_i = 0` *and* :math:`K = -\sum q_i y_i > 0`. *Then for every*
@@ -1081,7 +1081,7 @@ g_0}` *has* :math:`\sum q_i x_i = 0` *and* :math:`K = -\sum q_i y_i > 0`. *Then 
 :math:`q_i` are level, :math:`K = R / b_0`, and the two sides are equal at
 :math:`d = 0`.)
 
-**Theorem D5 (over a box).** *With* :math:`t = w_i' d`, :math:`\psi_i(s_i e^{-t})` *is
+**Theorem D5.** (over a box) *With* :math:`t = w_i' d`, :math:`\psi_i(s_i e^{-t})` *is
 convex in* :math:`t` *for a failure, and* :math:`\psi_i(s_i e^{-t}) + t^2 / 2` *is for a
 unit running or found failed. So over a box of* :math:`d` *the ceiling of Theorem D4 is
 at most its largest value over the corners, each with*
@@ -1158,7 +1158,7 @@ highest. Then with :math:`y` the log age and :math:`r_i(t) = \log \rho_i(t)`
 and a constant, :math:`b` being 1 for an Exponential. Rows are failures (at least one),
 running units and units found failed, watched from the start.
 
-**Theorem L1 (a ceiling at every** :math:`t` **).** *Let* :math:`P(t)` *be the highest*
+**Theorem L1.** (a ceiling at every :math:`t`) *Let* :math:`P(t)` *be the highest*
 :math:`\ell` *at* :math:`t`. *Let* :math:`\sum n_i s_i = 0` *and* :math:`K(t) = -\sum n_i
 s_i (y_i - r_i(t)) > 0`. *Then* :math:`P(t) \le R \log(R / K(t)) - R + \sum n_i
 \psi_i(s_i)`, *and with* :math:`b = 1` *held,* :math:`P(t) \le \sum n_i \psi_i(s_i) -
@@ -1167,7 +1167,7 @@ K(t)`, *whatever the sign of* :math:`K`.
 *Proof.* :math:`l_i(z_i) \le s_i z_i + \psi_i(s_i)`, and :math:`\sum n_i s_i z_i = -b
 K(t)`. The rest is as in Theorem D4. :math:`\blacksquare`
 
-**Theorem L2 (over a range of** :math:`t` **).** *Let* :math:`q_j` *be the sum of the*
+**Theorem L2.** (over a range of :math:`t`) *Let* :math:`q_j` *be the sum of the*
 :math:`n_i s_i` *at the stress* :math:`j`, *with* :math:`r_j` *its* :math:`r`. *On* :math:`[t_1, t_2]` *with*
 :math:`0 < t_1`, :math:`t_2 < 1`, :math:`K` *is at least the smaller of its two values at
 the ends, with* :math:`q_j r_j(t)` *replaced by* :math:`q_j` *times a tangent of*
@@ -1183,7 +1183,7 @@ highest stress has :math:`r_j = \log t`, which rises, so for :math:`q_j \le 0`
 :math:`q_j r_j(t) \ge q_j r_j(t_2)`. Every other :math:`r_j` is finite at 0.
 :math:`\blacksquare`
 
-**Theorem L3 (existence).** *Suppose that ceilings from Theorems L1 and L2 on* :math:`(0,
+**Theorem L3.** (existence) *Suppose that ceilings from Theorems L1 and L2 on* :math:`(0,
 t_1]` *and on* :math:`[t_2, 1)` *are below* :math:`P(t)` *for some* :math:`t`, *and that*
 :math:`[t_1, t_2]` *is covered by finitely many ranges on each of which some* :math:`s_i`,
 *each inside the open range of slopes of its* :math:`l_i`, *have* :math:`\sum n_i s_i = 0`
@@ -1203,11 +1203,44 @@ with both signs. So :math:`\ell \le R \log b - \kappa b - \epsilon |a| + C`, whi
 So those points are a closed and bounded set with :math:`b > 0`. For an Exponential,
 :math:`b = 1` and the same bound is used for :math:`a` alone. :math:`\blacksquare`
 
-*This condition rests on a computation.* A condition on the ages alone, and what data have
-no best answer, is *open*. (At an end of :math:`t` the scale at one stress goes to 0. If a
-unit there is known to have lasted past some time it is lost: with every other scale kept
-that is :math:`\ell \to -\infty`. What needs the ceilings is the way there with :math:`b
-\to 0` or :math:`c \to \infty`.)
+*This condition rests on a computation.* The next one is on the data alone.
+
+**Theorem L4.** (existence, from the data) *Suppose that at the lowest stress and at the
+highest some unit failed at a known age or was still running, and that at some stress
+between them one failed at a known age or was found failed. Suppose too, but for an
+Exponential, that no* :math:`\alpha + \gamma S`, *0 or above at every stress tested, is the
+age of every failure at its stress. Then there is a best answer.*
+
+*Proof.* Let :math:`\alpha_0 = c (1 - t)` and :math:`\alpha_1 = c t` be the scales at the
+lowest and the highest stress. They are any two numbers above 0, one pair for each
+:math:`(c, t)`, and the scale of row :math:`i` is :math:`A_i = (1 - w_i) \alpha_0 + w_i
+\alpha_1`, with :math:`z_i = b (y_i - \log A_i)`. A failure adds at most :math:`n_i (\log b
++ C)`, less :math:`k |z_i|` as in Lemma 2 of the other page, and any other row at most 0.
+Take a sequence of :math:`(\alpha_0, \alpha_1, b)` that leaves every closed and bounded set
+of numbers above 0, and go to a part on which all three have limits in :math:`[0,
+\infty]`.
+
+- :math:`b \to 0`: the failures add at most :math:`R (\log b + C) \to -\infty`.
+- :math:`b` *has a limit between* (always so for an Exponential). If :math:`\alpha_0 \to 0`,
+  the unit at the lowest stress has :math:`z \to \infty`: the log density of a failure, and
+  the log of a running unit's chance, go to :math:`-\infty`. So too for
+  :math:`\alpha_1 \to 0` at the highest. If neither does, one of them goes to
+  :math:`\infty`, and with it every :math:`A_i` between. The unit there has :math:`z \to
+  -\infty`, and the log density of a failure, and the log of the chance of having failed,
+  go to :math:`-\infty`. Nothing else grows.
+- :math:`b \to \infty`. If some failure keeps :math:`|y_i - \log A_i| \ge \delta > 0` on a
+  part, then :math:`\ell \le R (\log b + C) - k n_i \delta b \to -\infty`. If none does,
+  every failure has :math:`A_i \to e^{y_i}`. If both limits of the scales are finite, the
+  line through them is 0 or above, and is the age of every failure at its stress, which was
+  ruled out. If one is :math:`\infty`, the unit between has :math:`A_i \to \infty`. It is not
+  a failure, as :math:`e^{y_i}` is finite, so it was found failed: its log chance is at most
+  :math:`C - k |z_i|` with :math:`|z_i| \ge b` from some point on (the chance of being below
+  :math:`z < 0` falls at least so fast, by Lemma 2), which outweighs :math:`R \log b`.
+
+So :math:`\ell \to -\infty` along a part of every such sequence, and the points as good as
+any given one are a closed and bounded set. :math:`\blacksquare`
+
+It is *enough*. What data have no best answer is *open*.
 
 **How many peaks.** At a given :math:`t` one, as :math:`\ell` is concave in :math:`(a,
 b)`. Over :math:`t` *more than one, the most not known*: Exponential failures at 0.048,
@@ -1230,5 +1263,5 @@ What is open here
 - ``ExcessHazard``: several covariates.
 - ``Distributional``: the data between Theorems D2 and D3; intervals and windows; a Gamma
   with a shape on covariates.
-- ``AcceleratedLife``: a condition on the data for a life on a line; several stresses in a
-  life that is a sum; intervals and windows; a life model of the user's own.
+- ``AcceleratedLife``: which data have no best answer, for a life on a line; several
+  stresses in a life that is a sum; intervals and windows; a life model of the user's own.

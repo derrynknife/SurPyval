@@ -2147,16 +2147,17 @@ class SerialisableMixin:
     @property
     def maximum_exists(self) -> bool | None:
         """Whether what the fit optimises (the likelihood, most often) has
-        a best value at all: ``True`` where it is proven that some
+        a best value at all: ``True`` where it is shown that some
         parameter values are the best, whether or not the fit is at them;
-        ``False`` where it is proven that none are, as others are always
+        ``False`` where it is shown that none are, as others are always
         better; ``None`` where neither is known, or where the parameters do
         not come from such a fit.
 
-        ``maximum`` says what the fit reached. One that is ``"verified"``
-        is proven to be the maximum, so there is one; one that is ``"not
-        proven"`` can have ``True`` here all the same.
-        :meth:`maximum_check` gives the reason.
+        ``maximum`` says what the fit reached. For one that is
+        ``"verified"`` the most that any others can be better by was worked
+        out, so there is one; one that is ``"not proven"`` can have ``True``
+        here all the same. :meth:`maximum_check` gives the reason, and the
+        written theorem where there is one.
 
         Examples
         --------
@@ -2179,20 +2180,22 @@ class SerialisableMixin:
         """Try to prove that the fit is the best there is, by an argument
         that is too slow to make at every fit, and say what came of it.
 
-        The answer is one of: proven the best, within how much; proven to be
-        at a peak, though it is not known to be the highest or there is no
-        highest; proven that there is a best one, but not that the fit is
-        it; beaten, with the better parameters; proven that there is none;
-        or not known, and why. Of a fit that solves equations it is whether
-        the fit is a root of them. A fit that is ``"verified"`` was proven
-        when it was made, and is not proven again. The model is not changed:
-        to use better parameters, fit again from them.
+        The answer is one of: the best, within how much; at a peak, though
+        it is not known to be the highest or there is no highest; that there
+        is a best one, but not that the fit is it; beaten, with the better
+        parameters; that there is none; or not known, and why. Of a fit that
+        solves equations it is whether the fit is a root of them. Printed, it
+        says *proven* only with the written theorem that it rests on
+        (``theorem``), and *argued* where there is none yet. A fit that is
+        ``"verified"`` was checked when it was made, and is not again. The
+        model is not changed: to use better parameters, fit again from them.
 
         Returns
         -------
         MaximumCheck
             The answer (``status``), with ``maximum_exists``, ``gap``,
-            ``by``, ``params``, ``distance``, ``region`` and ``why``.
+            ``by``, ``params``, ``distance``, ``region``, ``theorem`` and
+            ``why``.
 
         Raises
         ------
@@ -2205,7 +2208,7 @@ class SerialisableMixin:
         >>> import surpyval as surv
         >>> check = surv.Weibull.fit([4, 7, 9, 12, 15]).maximum_check()
         >>> check.status, check.why
-        ('proven', 'proven when the model was fitted')
+        ('proven', 'worked out when the model was fitted')
         """
         from surpyval.utils.maximum_check import maximum_check
 

@@ -407,6 +407,14 @@ class DistributionalFitter(
         log-likelihood is known to have several peaks."""
         return []
 
+    def _likelier_limit(
+        self, data: SurpyvalData, space: Any, res: Any
+    ) -> list[int]:
+        """The coefficients (by number) that run off where a limit of the
+        family is likelier than ``res``, the answer of a search that did not
+        arrive: no maximum is known then. Empty where no limit is."""
+        return []
+
     def _say_higher(self, rise: float) -> None:
         """The warning of a fit at a peak that the likelihood is ``rise``
         above elsewhere."""
@@ -2217,6 +2225,15 @@ def _settle(
             asked = level(verdict)
             if asked is not verdict:
                 return asked, None
+    if verdict.maximum == "unverified" and not estimates_only_active():
+        off = bound._likelier_limit(centred, space, verdict.res)
+        # (or of a fit asked for anyway, wherever its search stopped)
+        if off or (
+            not refuse and _proven_none(bound, rows, held, space, verdict)
+        ):
+            verdict = verdict._replace(
+                maximum="no finite maximum", runaway=off
+            )
     verdict = _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse)
     verdict = unless_proven(verdict)
     return verdict, higher

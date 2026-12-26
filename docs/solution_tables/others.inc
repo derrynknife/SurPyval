@@ -16,23 +16,23 @@
      - Not known
      - Open
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
-     - No combination of the coefficients separates the outcomes. *Exact.*
-     - Tested, proven
+     - No combination of the coefficients separates the outcomes. *Exact, argued.*
+     - Condition checked, fit argued
    * - Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins
      - *None* where both series are at the same fitted probability in every row, or every row is likeliest at perfect dependence
-     - Proven for most data
+     - Fit argued for most data
    * - Other copulas, vines, ``CopulaRegression``
      - Not known
-     - Open (the Gaussian copula of more series: proven on complete rows)
+     - Open (the Gaussian copula of more series: argued on complete rows)
    * - ``WienerProcess`` without stresses
      - Not known in advance
-     - Proven
+     - Fit argued
    * - ``GammaProcess``, ``DestructiveDegradation``, joint models
      - Not known; some data have *none*
      - Open
    * - ``Turnbull``
      - Not known
-     - Open (``BivariateTurnbull``: proven where the search ends close enough to the maximum)
+     - Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)
    * - ``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula
      - Nothing: they are not found by a search
      - --

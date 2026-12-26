@@ -11,29 +11,29 @@
      - Right truncation
      - Both
    * - Exponential, Rayleigh
-     - Proven
-     - Proven
-     - Proven
+     - Fit shown to be the best (argued)
+     - Fit shown to be the best (argued)
+     - Fit shown to be the best (argued)
    * - Weibull, Gumbel
-     - Mostly tested; proven on failures and running units
-     - Mostly tested
-     - Mostly tested
+     - Condition mostly checked (argued); fit shown to be the best on failures and running units (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - LogNormal, Normal
-     - Mostly tested; proven on failures and running units
-     - Mostly tested; proven on failures only
-     - Mostly tested; proven on failures only
+     - Condition mostly checked (argued); fit shown to be the best on failures and running units (argued)
+     - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
+     - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
    * - LogLogistic, Logistic, GumbelLEV, DiscreteWeibull
-     - Mostly tested
-     - Mostly tested
-     - Mostly tested
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - Gompertz
-     - Proven on failures and running units, else open
+     - Fit shown to be the best on failures and running units (argued), else open
      - Open
      - Open
    * - Uniform (failures only)
-     - Tested, proven
-     - Tested, proven
-     - Tested, proven
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
    * - Every other family
      - Open
      - Open
