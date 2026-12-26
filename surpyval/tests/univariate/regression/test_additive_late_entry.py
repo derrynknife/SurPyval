@@ -3,6 +3,7 @@ the higher peak at another shape, whether there is a best answer, and whether
 the fit is it (``docs/proofs/additive_weibull.rst``, theorems 11 to 17)."""
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ import pytest
 import surpyval as sp
 from surpyval.univariate.regression.additive_hazards import (
     _other_shapes,
+    _peak,
     _shape_ceiling,
 )
 from surpyval.utils.no_maximum import estimates_only
@@ -175,3 +177,39 @@ def test_a_users_own_class_is_not_told_what_is_proven_of_ours():
         said.append(" ".join(str(w.message) for w in caught))
     assert "no highest point" in said[0]
     assert "no highest point" not in said[1]
+
+
+@pytest.mark.parametrize("some", [True, False])
+@pytest.mark.parametrize("growth", [-0.7, -0.1, 0.0, 0.4])
+def test_better_parameters_are_those_of_the_package(growth, some):
+    # (a falling hazard's scale is counted from the first entry in the
+    # ceiling, and from 0 in the package)
+    rng = np.random.default_rng([48, 2])
+    Z = np.tile([0.0, 1.0], 25)[:, None]
+    x = np.minimum(
+        rng.exponential(size=50),
+        rng.exponential(size=50) / (1e-9 + 0.1 * Z[:, 0]),
+    )
+    x = x + 0.1
+    cut = np.quantile(x, 0.8)
+    c, x = (x > cut).astype(int), np.minimum(x, cut)
+    entry = x * rng.uniform(0.05, 0.6, 50)
+    if some:
+        entry[::3] = 0
+    model = _fit(x, Z, c, entry, law=sp.Gompertz)
+    rows = _shape_ceiling.rows_of(model)
+    level, params = _other_shapes.value(rows, growth * x.max())
+    assert params[0] == pytest.approx(growth)
+    there = -float(model.model.neg_ll(model.data, *params))
+    assert there == pytest.approx(level, abs=1e-6)
+    # And what maximum_check() gives a fit below the best
+    worse = SimpleNamespace(
+        model=model.model,
+        data=model.data,
+        _neg_ll=model._neg_ll + 1e3,
+        params=model.params,
+    )
+    better = _peak._better(worse, rows, growth)
+    there = -float(model.model.neg_ll(model.data, *better.params))
+    assert there + worse._neg_ll == pytest.approx(better.by, abs=1e-5)
+    assert better.by == pytest.approx(1e3, abs=1e-4)
