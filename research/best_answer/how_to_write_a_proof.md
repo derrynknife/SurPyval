@@ -46,3 +46,9 @@ Use its lemmas by name where they serve, and don't repeat them.
 
 The mathematics first, by hand, step by step, with a verdict on it alone. Then
 the code: does it do what the theorem says? Data are for the second question.
+
+For the code, start without data. Put each line that computes a bound beside its
+line in the theorem, and compare them factor by factor: the number of units, the
+weights, the signs, which end of an interval. One ceiling had left out the number
+of units. Hundreds of samples agreed with it, as the likelihood bends less than its
+bound; writing the proof out beside the code showed it.
