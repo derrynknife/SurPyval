@@ -209,9 +209,9 @@ def _on_one_curve(model: Any) -> str:
         return ""
     name = type(model.dist).__name__
     if name == "Gompertz_":
-        return f"{_CURVE_PAGE}: Theorems 10a, 11 and 12"
+        return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
     if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
-        return f"{_CURVE_PAGE}: Theorems 10a and 11"
+        return f"{_CURVE_PAGE}: Theorems 10a, 10b and 11"
     return ""
 
 

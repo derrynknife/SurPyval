@@ -1,6 +1,6 @@
 r"""A ceiling on the one curve of :mod:`._one_curve`: a proof that no member of
 the family is more than a stated amount above a fit
-(``docs/proofs/counting_peaks.rst``, Theorems 10 and 11).
+(``docs/proofs/counting_peaks.rst``, Theorems 10a, 10b, 11 and 12).
 
 The curve is the highest log-likelihood over ``k`` at each ``b``. Over a strip
 of ``b`` take a line :math:`c(b)` for the log of ``k``, close to the best. The
@@ -368,7 +368,9 @@ def _bend_in_k(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
     seen = Iv(_chi((Iv(window.lo) * up).lo)[0]) / up.square()
     longest = np.where(side.across.there, across.hi, 0.0)
     whole = Iv(_chi((Iv(longest) * down).hi)[1]) / down.square()
-    most = np.minimum(whole.hi, (Iv(longest).square() / 12.0).hi)
+    most = (Iv(longest).square() / 12.0).hi
+    # (the first is no bound where k can go to 0)
+    most = np.where(far[:, None] < 1.0, np.minimum(whole.hi, most), most)
     terms = Iv(np.where(side.window.there, seen.lo, 0.0)) - Iv(most)
     least = (Iv(max(alone, 0.0)) / up.square()).lo[:, 0]
     return ((side.n * terms).sum() + Iv(least)).lo

@@ -107,7 +107,7 @@ def test_what_a_better_k_adds_is_by_the_curvature_in_k():
     kinds = (side.before, side.across, side.window)
     at = [cc._known_at(one, np.array([[b]])) for one in kinds]
     sizes = [cc._sizes(one.log + Iv(np.array([[c]]))) for one in at]
-    for far in (1e-3, 0.3, 1.0):
+    for far in (1e-3, 0.3, 1.0, 5.0):
         least = cc._bend_in_k(side, sizes, np.array([far]))[0]
         with mp.workdps(40):
             _, v1, v2 = ([mp.mpf(float(v)) for v in z.mid[0]] for z in sizes)
@@ -125,8 +125,10 @@ def test_what_a_better_k_adds_is_by_the_curvature_in_k():
                     total += float(n) * part
                 return total
 
-            for share in (-0.999, -0.5, 0.0, 0.5, 1.0):
-                bend = -mp.diff(value, mp.mpf(1 + share * far), 2)
+            for x in (max(1 - 0.999 * far, 1e-3), 0.8, 1.0, 1 + far):
+                if abs(x - 1) > far:
+                    continue
+                bend = -mp.diff(value, mp.mpf(x), 2)
                 assert float(bend) >= least * (1 - 1e-9) - 1e-9
         if far == 1e-3:
             with mp.workdps(40):
@@ -169,7 +171,7 @@ def test_the_highest_of_many_peaks_is_proven_and_the_others_are_not(args):
     assert model.maximum == "verified" and model.maximum_gap <= 1e-6
     found = model.maximum_check()
     assert found.status == "proven" and found.maximum_exists is True
-    assert found.theorem == "proofs/counting_peaks: Theorems 10a and 11"
+    assert found.theorem == "proofs/counting_peaks: Theorems 10a, 10b and 11"
     curve = _curve("Weibull", data)
     for peak in model.other_peaks:
         b, log_k = oc.member_at(curve, peak.params)
@@ -200,7 +202,7 @@ def test_the_work_is_limited_and_more_is_done_on_request():
     assert found.status == "proven" and 0 <= found.gap <= 1e-6
     # (that there is a best one is known by other means)
     assert found.maximum_exists is True
-    assert "Theorems 10a and 11" in found.theorem
+    assert "Theorems 10a, 10b and 11" in found.theorem
     curve = _curve("Weibull", {"x": x, "tr": np.full(300, 12.0)})
     proof = cc.prove(curve, -model.neg_ll(), 2.0, most=13_000)
     assert proof.gap is None and "work" in proof.why
