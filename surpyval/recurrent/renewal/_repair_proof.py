@@ -86,7 +86,8 @@ class Answer(NamedTuple):
     spike: bool = False
     #: Whether that is as an item failed twice at one instant
     tied: bool = False
-    #: Whether an ordinary peak is ruled out too: refused before the search
+    #: Whether an ordinary peak is not to be looked for: refused before the
+    #: search
     no_peak: bool = False
     #: The law that is neared, in words, where there is a ``limit``
     law: str = ""
@@ -116,6 +117,9 @@ def _one_age(kind: str, q: float, within: str) -> Answer:
         "the same age, and no item reached a higher one)",
         "Give more failures, or a life whose shape is known "
         "(Exponential or Rayleigh)",
+        # (at q = 0 every time between failures is the same one, and there is
+        # nothing in them to search for)
+        no_peak=q == 0,
     )
 
 
@@ -397,7 +401,13 @@ class RepairProblem:
         if self.name == "Exponential":
             return None
         end = min(self.top, 14.0)
-        grid = np.r_[-np.inf, np.arange(-6.0, end + 0.025, 0.05)]
+        # (With a shape below 1 the likelihood rises from q = 0 like q to that
+        # power, and a peak can be just beside 0: at 4.5e-5, say.)
+        grid = np.r_[
+            -np.inf,
+            np.arange(-30.0, -6.1, 0.25),
+            np.arange(-6.0, end + 0.025, 0.05),
+        ]
         with np.errstate(all="ignore"):
             value, _, b = self.p.best_at(grid)
         # (nothing past the ends of the grid is known: its last is no peak)

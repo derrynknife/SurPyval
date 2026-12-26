@@ -42,7 +42,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import expit, log_ndtr
 
-from surpyval.recurrent.renewal._no_maximum import life_of
+from surpyval.recurrent.renewal._no_maximum import (
+    ROUNDING,
+    ages_of,
+    level_gaps,
+    life_of,
+)
 from surpyval.recurrent.renewal._repair_proof import Answer
 from surpyval.utils.maximum_proof import prove
 from surpyval.utils.no_maximum_proof import Model
@@ -102,6 +107,13 @@ class G1Problem:
         # (a row that ends as it began was not watched)
         seen = failed | (x > 0)
         self.x, self.failed = x[seen], failed[seen]
+        place = np.asarray(j, dtype=float) if trend else np.zeros(x.size)
+        #: The same for whether there is a maximum, but for their rounding
+        self.level = level_gaps(x, place)[seen]
+        #: What that rounding can be, as a share of each (of its age)
+        ages = ages_of(x, place)[seen]
+        with np.errstate(divide="ignore"):
+            self.close = ROUNDING * ages / self.x
         self.j = np.asarray(j, dtype=float)[seen]
         rows = np.zeros((x.size, 0)) if Z is None else np.asarray(Z, float)
         self.Z = rows[seen]
@@ -119,8 +131,10 @@ class G1Problem:
         """Whether there is a maximum."""
         if self.link is None:
             return self._other_life()
-        until = np.where(self.failed, self.x, np.inf)
-        rows = rows_of(self.x, until, np.column_stack([self.Z, self.j]))
+        if self.b is None and self._stretched():
+            return _TIGHTENS
+        until = np.where(self.failed, self.level, np.inf)
+        rows = rows_of(self.level, until, np.column_stack([self.Z, self.j]))
         found = prove_data(
             rows,
             Model(True, self.b is None, True, concave=True, link=self.link),
@@ -128,6 +142,24 @@ class G1Problem:
         if not found.why:
             return Answer(True if found.exists else None)
         return _TIGHTENS if found.why == "law" else _RUNS_OFF
+
+    def _stretched(self) -> bool:
+        """Whether one life, stretched by some ``q``, is every time that ended
+        in a failure but for the rounding of the ages, and no other time is
+        longer (Theorem 1's second case; ``has_maximum`` has it for exact
+        numbers). Without covariates."""
+        x, j, f = self.x, self.j, self.failed
+        if self.Z.shape[1] or not self.trend or np.any(x == 0):
+            return False
+        if np.unique(j[f]).size < 2:
+            return False
+        first = int(np.flatnonzero(f)[np.argmin(j[f])])
+        last = int(np.flatnonzero(f)[np.argmax(j[f])])
+        logs = np.log(x)
+        slope = (logs[last] - logs[first]) / (j[last] - j[first])
+        over = logs - logs[first] - slope * (j - j[first])
+        close = 4.0 * self.close
+        return bool(np.all(over <= close) and np.all(over[f] >= -close[f]))
 
     def _other_life(self) -> Answer:
         from surpyval.recurrent.renewal._no_maximum import _GATHERS
@@ -138,8 +170,8 @@ class G1Problem:
         if raising_direction(Model(False), alone, False) is not None:
             return _RUNS_OFF
         if self.name in _GATHERS:
-            until = np.where(self.failed, self.x, np.inf)
-            rows = rows_of(self.x, until, place)
+            until = np.where(self.failed, self.level, np.inf)
+            rows = rows_of(self.level, until, place)
             if raising_direction(Model(), rows, True) is not None:
                 return _TIGHTENS
         return Answer(None)

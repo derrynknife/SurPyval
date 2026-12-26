@@ -1137,3 +1137,66 @@ def test_a_fit_moves_to_a_peak_and_not_along_a_run_off(fitter, monkeypatch):
     )
     again = fitter.fit(x, Z, item, [*c, 0, 0, 0, 1])
     assert again._mle[2] < 1e3
+
+
+# -- what a user meets -------------------------------------------------------
+
+
+@pytest.mark.parametrize("length", [12.3, 1.1, 35.4, 28.3, 0.7, 10.0])
+@pytest.mark.parametrize(
+    "fitter, options",
+    [
+        *MODELS.values(),
+        (GeneralizedOneRenewal, {}),
+        (ARA, {"dist": Gamma}),
+        (GeneralizedOneRenewal, {"dist": LogNormal}),
+    ],
+)
+def test_equal_gaps_are_equal_whatever_their_last_digits(
+    fitter, options, length
+):
+    # 3 * 12.3 is 36.900000000000006. Nothing is warned of beside the refusal
+    x = [length, 2 * length, 3 * length]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        said = refusal(fitter, x, c=[0, 0, 1], **options)
+        refusal(fitter, [*x, 4 * length], **options)
+    assert "concentrates on one" in said
+
+
+def test_gaps_that_double_but_for_their_rounding_are_one_stretched_life():
+    said = refusal(GeneralizedOneRenewal, [1.1, 3.3, 7.7, 16.5])
+    assert "concentrates on one" in said
+    model = GeneralizedOneRenewal.fit([1.1, 3.3, 7.701, 16.5])
+    assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize("kijima", ["i", "ii"])
+def test_a_peak_just_beside_perfect_repair_is_found(kijima):
+    # With a shape below 1 the likelihood rises from q = 0, to a peak at 1e-4
+    x = [0.5, 6.17, 20.63, 25.21, 2.69, 3.5, 10.79, 2.93, 12.28, 12.36, 13.33]
+    item = [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2]
+    c = [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
+    with pytest.warns(UserWarning, match=r"minimal repair \(q = 1\) is like"):
+        model = GeneralizedRenewal.fit(x, item, c, kijima=kijima)
+    assert model.maximum == "local maximum" and 1e-6 < model.q < 1e-3
+    assert model.log_likelihood == pytest.approx(-22.363, abs=1e-3)
+
+
+def test_a_local_maximum_has_no_likelihood_ratio():
+    # Minimal repair is likelier than the peak that is kept
+    x = load_g1_kaminskiy_krivtsov()["x"]
+    with pytest.warns(UserWarning, match="likelier, by 0.08"):
+        model = GeneralizedRenewal.fit(x, kijima="ii")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        text = repr(model)
+    assert "Repair test: not available" in text and "p =" not in text
+    assert "Maximum: local. The likelihood has no highest point" in text
+    assert model.summary().loc["q"].isna().tolist() == [False] + [True] * 3
+    with pytest.warns(UserWarning, match="repair test is not available"):
+        tests = model.repair_test()
+    assert not tests.perfect.available and not tests.minimal.available
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
+        model.param_cb("q", method="lr")
+    assert np.all(np.isfinite(model.param_cb("alpha")))

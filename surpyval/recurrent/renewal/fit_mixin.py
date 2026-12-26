@@ -10,7 +10,10 @@ from scipy.optimize import OptimizeResult, minimize
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.renewal._search import renewal_search
-from surpyval.recurrent.renewal.renewal_model import event_positions
+from surpyval.recurrent.renewal.renewal_model import (
+    REPAIR_VALUES,
+    event_positions,
+)
 from surpyval.univariate.parametric.fitters import (
     bounds_convert,
     verified_maximum,
@@ -32,7 +35,7 @@ from surpyval.utils.no_maximum import (
     warn_unverified,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
-from surpyval.utils.warnings import collecting_warnings
+from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 
 def shows_repair(data: Any) -> bool:
@@ -261,6 +264,15 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         x = np.asarray(params, dtype=float)
         if not np.all(np.isfinite(x)):
             return x
+        with ignoring_warnings():
+            # (autograd's own, of a likelihood that is flat there)
+            return RenewalFitMixin._polished(neg_ll, x, bounds, n_obs)
+
+    @staticmethod
+    def _polished(
+        neg_ll: Callable, x: np.ndarray, bounds: list, n_obs: float
+    ) -> np.ndarray:
+        """:meth:`_polish_unverified`, for finite parameters ``x``."""
         scaled = RenewalFitMixin._in_units(neg_ll, bounds)
         if scaled is not None:
             in_units, units = scaled
@@ -653,9 +665,31 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             )
         warn_local_maximum(
             what,
-            "The reported parameters are the best near them",
+            "The reported parameters are the best near them"
+            + RenewalFitMixin._likelier_repairs(model),
             answer.advice[0].lower() + answer.advice[1:],
         )
+
+    @staticmethod
+    def _likelier_repairs(model: Any) -> str:
+        """Which of perfect and minimal repair is likelier than the ordinary
+        peak that ``model`` is at, in words (``""`` where neither is)."""
+        values = REPAIR_VALUES.get(model.kind, {})
+        reached, said = float(model.log_likelihood), []
+        for which in ("perfect", "minimal"):
+            value = values.get(which)
+            if value is None:
+                continue
+            name = values["label"] if which == "perfect" else "minimal"
+            starts = [np.asarray(model._mle[1:], dtype=float)]
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                lowest, _ = model._restricted_maximum(value, starts)
+            if -lowest > reached + 1e-6:
+                said.append(
+                    f"{name} repair ({model._restoration_param_name} = "
+                    f"{value:g}) is likelier, by {-lowest - reached:.3g}"
+                )
+        return ", though " + " and ".join(said) if said else ""
 
     @staticmethod
     def _warn_run_off(model: Any, said: Any) -> None:

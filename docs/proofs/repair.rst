@@ -64,6 +64,13 @@ that a constant and the others make up are left out, so that the vectors
 :math:`(1, z_r)` over the rows span their space. Some row is not its item's
 first: otherwise nothing depends on the repair, and every repair is as good.
 
+The theorems are about exact numbers, and a gap is worked out as a difference of
+two ages: of 12.3, 24.6 and 36.9 the third gap can come out as
+12.299999999999997. So where a condition asks whether two ages or gaps are the same,
+the code takes them as the same if they differ by less than :math:`2^{-50}` of the ages
+that they come from. Data that near to having no best answer are refused as if they had
+none: their likelihood is highest at a shape of :math:`10^{15}`.
+
 **Ages.** In the Kijima and ARA models a row starts at the age :math:`v_r` that
 the repairs left the item at, and ends at :math:`u_r = v_r + x_r`. With
 :math:`T` the time of the last failure before the row,

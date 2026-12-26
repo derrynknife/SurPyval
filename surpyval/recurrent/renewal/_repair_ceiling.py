@@ -100,6 +100,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.recurrent.renewal._no_maximum import ROUNDING
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum_proof import exactly
 
@@ -937,7 +938,8 @@ def one_age_at(h: History, highest: float) -> Fraction | None:
     """The ``q``, from 0 to ``highest``, at which every failure of a group is
     at one age and no row of the group ends at a higher one, in exact
     arithmetic (of the gaps as the decimals that the ages were written as);
-    ``None`` where there is none.
+    ``None`` where there is none. Ages that differ by less than the rounding of
+    those given are the same one.
 
     An item's first gap starts at age 0, so that age is every first failure's.
     A second failure is at ``q x1 + x2``, which leaves one ``q``; with no
@@ -945,17 +947,23 @@ def one_age_at(h: History, highest: float) -> Fraction | None:
     fails, place, group = h.fails, h.position, h.group.tolist()
     first = np.flatnonzero(fails & (place == 0)).tolist()
     ages: dict = {}
-    for r in first:
-        # (as given: the same number written twice is the same float)
-        if ages.setdefault(group[r], h.exact[r]) != h.exact[r]:
-            return None
-    ages = {name: exactly(x) for name, x in ages.items()}
     gaps = [exactly(v) for v in h.exact]
+    longest = max(
+        sum(gaps[r - int(place[r]) : r + 1]) for r in range(len(gaps))
+    )
+    close = Fraction(ROUNDING) * longest
+    for r in first:
+        if abs(ages.setdefault(group[r], gaps[r]) - gaps[r]) > close:
+            return None
     q = Fraction(0)
     second = np.flatnonzero(fails & (place == 1))
     if second.size:
         r = int(second[0])
         q = (ages[group[r]] - gaps[r]) / gaps[r - 1]
+        if abs(q) * gaps[r - 1] <= close:
+            q = Fraction(0)
+    # (a repair that makes an item older takes the rounding with it)
+    close *= 1 + abs(q)
     if q < 0 or q > highest:
         return None
     v = Fraction(0)
@@ -973,7 +981,7 @@ def one_age_at(h: History, highest: float) -> Fraction | None:
             v += sum((q**j * gaps[r - j] for j in range(1, k)), Fraction(0))
         if group[r] not in ages:
             continue
-        end = v + gaps[r]
-        if end > ages[group[r]] or (fails[r] and end != ages[group[r]]):
+        over = v + gaps[r] - ages[group[r]]
+        if over > close or (fails[r] and over < -close):
             return None
     return q
