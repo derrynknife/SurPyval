@@ -9,6 +9,7 @@ numpy and scipy, or its own closed form."""
 import copy
 import importlib
 import inspect
+import pickle
 import pkgutil
 import warnings
 from typing import Any
@@ -29,7 +30,10 @@ from surpyval.recurrent import (
 )
 from surpyval.recurrent.parametric import counting_process
 from surpyval.univariate.parametric import parametric_fitter
+from surpyval.univariate.parametric.optimised_fit import _within
 from surpyval.utils import own_law
+from surpyval.utils.aliases import is_own
+from surpyval.utils.own_law import is_a_law, law_unchanged
 
 BACKGROUND = 0.05
 X = [2.0, 4.0, 5.0, 7.0, 9.0, 13.0]
@@ -663,3 +667,174 @@ def test_no_family_of_the_package_takes_over_anothers_closed_form():
 def test_whose_a_class_is():
     assert own_law._ours(type(sp.Weibull))
     assert not own_law._ours(RateOnABackground)
+
+
+# -- whether a law is the package's (``utils.aliases.is_own``) ----------------
+
+
+OURS = [
+    (sp, name)
+    for name, law in list(vars(sp).items())
+    if is_a_law(law) and name not in ("Gauss", "Galton")
+] + [
+    (sp.recurrent, name)
+    for name, law in list(vars(sp.recurrent).items())
+    if is_a_law(law)
+]
+
+
+def _named(cls, name="Life"):
+    """An object of a class of the user's (a process takes no name)."""
+    try:
+        return cls(name)
+    except TypeError:
+        return cls()
+
+
+def _same_law(law):
+    class Same(type(law)):
+        """The same law."""
+
+        def describe(self):
+            return "the same law"
+
+    return Same
+
+
+@pytest.mark.parametrize("where, name", OURS)
+def test_a_class_that_changes_nothing_is_ours(where, name):
+    ours = getattr(where, name)
+    same = _named(_same_law(ours))
+    for law in (ours, same):
+        assert is_own(law)
+        assert is_own(copy.copy(law)) and is_own(copy.deepcopy(law))
+        assert law_unchanged(law)
+    # (a copy writes on the class)
+    assert is_own(_named(type(same)))
+    assert is_own(pickle.loads(pickle.dumps(ours)))
+
+
+@pytest.mark.parametrize("where, name", OURS)
+def test_a_class_or_object_with_a_change_is_not(where, name):
+    ours = getattr(where, name)
+
+    def other(self, *args, **kwargs):
+        raise AssertionError("not asked")
+
+    function = "Hf" if where is sp else "cif"
+    # its law, a method of its fit, a name that is not known, a hook
+    changes = {function: other, "fit": other, "_mine": other}
+    changes["__getattribute__"] = lambda self, n: object.__getattribute__(
+        self, n
+    )
+    for changed in changes.items():
+        cls = type("Changed", (_same_law(ours),), dict([changed]))
+        assert not is_own(_named(cls))
+
+    def another(law):
+        # (a deep copy of one of ours is that one)
+        made = object.__new__(type(law))
+        vars(made).update(vars(law))
+        return made
+
+    for law in (_named(_same_law(ours)), ours):
+        on_it = another(law)
+        assert is_own(on_it)
+        setattr(on_it, function, other)
+        assert not is_own(on_it)
+        for what in ("bounds", "support"):
+            kept = getattr(law, what)
+            if len(kept):
+                narrower = another(law)
+                setattr(narrower, what, ((0.1, 0.2),) * len(kept))
+                assert not is_own(narrower)
+        assert is_own(law)
+
+
+DATA = {
+    "failures": {"x": [4, 7, 9, 12, 15]},
+    "one failure": {"x": [1, 2, 3, 4], "c": [0, 1, 1, 1]},
+    "one time": {"x": [2, 3, 4], "tr": [2, 3, 4]},
+    "abutting": {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2]},
+    "offset": {"x": [4, 7, 9, 12, 15], "offset": True},
+}
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("data", DATA)
+@pytest.mark.parametrize("called", ["the family", "Life"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("Weibull", "Exponential", "Normal", "LogNormal", "Gamma", "Gumbel"),
+        *("Logistic", "LogLogistic", "Rayleigh", "Gompertz", "Uniform"),
+        "InverseGaussian",
+    ],
+)
+def test_the_same_law_under_any_name_has_the_same_answers(name, called, data):
+    called = name if called == "the family" else called
+
+    def answer(law):
+        try:
+            model = law.fit(**DATA[data])
+        except ValueError as refusal:
+            return type(refusal), str(refusal).replace(called, name)
+        check = model.maximum_check()
+        return (
+            *(model.maximum, model.maximum_exists, model.maximum_gap),
+            *(check.status, model.params.tolist()),
+        )
+
+    ours = getattr(sp, name)
+    same = _same_law(ours)(called)
+    assert same.canonical_name == ours.canonical_name
+    assert same.name == called
+    assert answer(same) == answer(ours)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("name", ["HPP", "CrowAMSAA", "GoelOkumoto"])
+def test_the_same_process_has_the_same_answers(name):
+    ours = getattr(sp.recurrent, name)
+    known = []
+    for process in (ours, _same_law(ours)()):
+        model = process.fit([1, 2, 3, 4, 6, 9, 14, 30])
+        bounds = model.param_cb(model.dist.parameter_names[0]).tolist()
+        known.append((model.maximum, model.maximum_exists, bounds))
+    assert known[0] == known[1]
+    assert known[0][1] is True
+
+
+def _narrow(name, bounds):
+    family = type(getattr(sp, name))
+
+    class Narrow(family):
+        def __init__(self, called):
+            super().__init__(called)
+            self.bounds = bounds
+
+    return Narrow("Narrow")
+
+
+@pytest.mark.parametrize("most", [0.05, 0.2])
+def test_a_range_of_ones_own_is_kept_to(most):
+    # The closed form gave 5 / 47 = 0.106 whatever the range, "verified"
+    law = _narrow("Exponential", ((0, most),))
+    model = law.fit(DATA["failures"]["x"])
+    assert model.params[0] == pytest.approx(min(most, 5 / 47), rel=1e-4)
+    assert model.maximum != "verified" and model.maximum_exists is None
+    assert not is_own(law)
+
+
+def test_a_start_of_the_family_is_moved_into_the_range():
+    law = _narrow("Weibull", ((0, None), (5, 6)))
+    model = law.fit(DATA["failures"]["x"])
+    assert 5 <= model.params[1] < 5.01
+    # (the scale that is best for that shape)
+    x = onp.array(DATA["failures"]["x"])
+    beta = model.params[1]
+    assert model.params[0] == pytest.approx(
+        onp.mean(x**beta) ** (1 / beta), rel=1e-4
+    )
+    ranges = ((0, 2), (0, 4), (0, None), (None, 5))
+    assert _within([1, 9, -1, 7], ranges).tolist() == [1, 2, 1, 4]

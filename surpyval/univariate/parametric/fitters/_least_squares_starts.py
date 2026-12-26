@@ -31,6 +31,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+from surpyval.utils.own_law import known_class
+
 _GRID = 12
 _POINTS = 12
 #: How many laws are gone down from
@@ -504,15 +506,15 @@ def limit_family(
         family = getattr(dist, "_offset_limit_family", None)
         if family is not None:
             limit = family()
-        if limit is None and type(dist).__name__ in _FAR_BELOW:
+        if limit is None and known_class(dist) in _FAR_BELOW:
             from surpyval.univariate import parametric
 
-            limit = getattr(parametric, _FAR_BELOW[type(dist).__name__])
+            limit = getattr(parametric, _FAR_BELOW[known_class(dist)])
         if limit is None:
             return None
         what = f"gamma falls without bound and it is a {limit.name}"
         advice = f"fit surpyval.{limit.name}"
-    elif type(dist).__name__ == "ExpoWeibull_":
+    elif known_class(dist) == "ExpoWeibull_":
         from surpyval.univariate.parametric import GumbelLEV
 
         limit = GumbelLEV

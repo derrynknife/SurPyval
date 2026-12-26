@@ -50,6 +50,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy import optimize, special
 
+from surpyval.utils.own_law import known_class
+
 if TYPE_CHECKING:
     from ._maximum_exists import Ranges
 
@@ -478,7 +480,7 @@ def least_squares_limit(
     after it and any one value at it. Points outside the support, where
     every member has the same chance, count the same for each law."""
     base = getattr(dist, "dist", dist)
-    name = type(base).__name__
+    name = known_class(base)
     low, high = base.support
     before, after = x <= low, x >= high
     outside = np.sum(ff[before] ** 2) + np.sum((1 - ff[after]) ** 2)

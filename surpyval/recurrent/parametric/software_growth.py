@@ -49,6 +49,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
+from surpyval.utils.own_law import known_class
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
@@ -322,7 +323,7 @@ def growth_exists(model: Any) -> bool | tuple[bool, str] | None:
     """
     fitter, data = model.dist, getattr(model, "_event_data", None)
     concave = ("GoelOkumoto", "YamadaDelayedS", "RayleighDefects")
-    if type(fitter).__name__ not in concave or data is None:
+    if known_class(fitter) not in concave or data is None:
         return None
     history = exact_history(fitter._on_clock(data.split_for_nhpp_likelihood()))
     means = fitter._mean_times(data)

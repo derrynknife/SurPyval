@@ -17,6 +17,8 @@ import numpy.typing as npt
 from scipy.optimize import minimize_scalar
 from scipy.special import log_ndtr
 
+from surpyval.utils.own_law import known_class
+
 from ._truncated_maximum import best_limit, runs_off
 
 #: How much higher (relative) a likelihood must be to count as higher: the
@@ -195,7 +197,7 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     by 7e-6."""
     if not len(data.n_t_unique):
         return ()
-    if type(dist).__name__ == "Gamma_":
+    if known_class(dist) == "Gamma_":
         law = _gamma_law(data, neg_ll)
         return (1,) if law is not None and not law[1] < 0 else ()
     limit = best_limit(dist, data)
@@ -455,12 +457,12 @@ def another_peak(
     ``alpha`` of 1.4 to 5 times the fit's, which is large itself: with a true
     ``alpha`` of 0.4 to 3.5 one fit in 37 had one, up to 0.7 higher. One
     further out than that is not found."""
-    if type(dist).__name__ == "Gamma_":
+    if known_class(dist) == "Gamma_":
         law = _gamma_law(data, neg_ll)
         if law is None or not law[1] < 0:
             return None
         return _above_the_gamma_law(dist, data, law[0])
-    if type(dist).__name__ != "BirnbaumSaunders_":
+    if known_class(dist) != "BirnbaumSaunders_":
         return None
     limit = birnbaum_saunders_limit(data)[0]
     log_alpha, log_beta = np.log(np.asarray(params, dtype=float))

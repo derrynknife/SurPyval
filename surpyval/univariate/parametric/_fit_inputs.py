@@ -503,7 +503,7 @@ class FitInputsMixin:
         if fixed or zi:
             return
         region = self._point_mass_region(surv_data, offset, lfp)
-        if region is not None and self.name == "Uniform":
+        if region is not None and canonical_name(self) == "Uniform":
             x = np.asarray(surv_data.x, dtype=float)
             if x.ndim == 1 and np.min(x) < np.max(x):
                 # (no time explains these: the first is at its own limit)
@@ -577,7 +577,7 @@ class FitInputsMixin:
             lower, upper, c = lower[kept], upper[kept], c[kept]
         if c.size == 0 or np.all(c == 1):
             return None
-        if self.name == "Uniform" and not np.any(c == 0):
+        if canonical_name(self) == "Uniform" and not np.any(c == 0):
             # Its own fit refuses these, saying it needs an exact value
             return None
         lo, hi = float(np.max(lower)), float(np.min(upper))

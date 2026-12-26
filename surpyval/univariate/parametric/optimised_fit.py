@@ -52,6 +52,29 @@ from .fitters.no_ceiling import offset_has_no_ceiling
 from .parametric import Parametric
 
 
+def _within(
+    init: npt.ArrayLike,
+    bounds: tuple[tuple[float | None, float | None], ...],
+) -> npt.NDArray:
+    """``init`` with each parameter that is not inside its range moved into
+    it: to the middle, or 1 from the end that a range with one has."""
+    start = np.array(np.atleast_1d(init), dtype=float)
+    if len(start) != len(bounds):
+        return start
+    for i, (low, high) in enumerate(bounds):
+        if (low is None or start[i] > low) and (
+            high is None or start[i] < high
+        ):
+            continue
+        if low is not None and high is not None:
+            start[i] = (low + high) / 2
+        elif low is not None:
+            start[i] = low + 1
+        elif high is not None:
+            start[i] = high - 1
+    return start
+
+
 def _search_units(
     init: npt.NDArray,
     bounds: tuple[tuple[float | None, float | None], ...],
@@ -1204,14 +1227,6 @@ turnbull_estimator, hr
             self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
-        if (
-            model.maximum == "verified"
-            and self._own_law()
-            and self._formula("_closed_form_mle") is None
-        ):
-            # (the proofs know a family by its class, and functions put on
-            # its object since have changed the law, #2360)
-            model.maximum = "not proven"
         # (nothing is proven of an answer that is not the maximum)
         gap = results.get("maximum_gap")
         results["maximum_gap"] = gap if model.maximum == "verified" else None
@@ -1891,6 +1906,9 @@ turnbull_estimator, hr
                     init = mps_offset_start(
                         self, surv_data, tl[0], tr[0], init
                     )
+                if self._own_law():
+                    # (the family's guess knows its own ranges only)
+                    init = _within(init, model.bounds)
 
             init = np.atleast_1d(init)
             if fixed and len(init) == len(not_fixed):

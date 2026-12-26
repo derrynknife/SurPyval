@@ -12,6 +12,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
+from surpyval.utils.aliases import name_of_the_family
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.own_law import (
@@ -945,7 +946,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         an alias (``Gauss`` and ``Galton`` give ``"Normal"`` and
         ``"LogNormal"``). The package identifies a distribution by it, so
         a model fitted with an alias behaves as one fitted with the
-        canonical name (see :mod:`surpyval.utils.aliases`).
+        canonical name (see :mod:`surpyval.utils.aliases`). So does a
+        subclass that changes nothing of the distribution but its name.
 
         Examples
         --------
@@ -953,7 +955,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         >>> sp.Gauss.canonical_name, sp.Weibull.canonical_name
         ('Normal', 'Weibull')
         """
-        return self.name
+        return name_of_the_family(self) or self.name
 
     @property
     def parameter_roles(self) -> dict[str, str]:
