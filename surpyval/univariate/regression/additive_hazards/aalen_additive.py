@@ -344,6 +344,8 @@ class AalenAdditiveModel(
     #: The rows fitted ``(x, c, n, tl, Z)``, for ``concordance`` and the
     #: resampling tests; not saved.
     _fit_data: tuple | None = None
+    #: Their weights, where the fit had them; not saved.
+    _fit_weights: npt.NDArray | None = None
     #: Where the fit stopped before the last event time (``X'YX``
     #: singular beyond it: too few units at risk to separate the
     #: covariates), else ``nan``; every prediction beyond it is ``nan``.
@@ -809,6 +811,10 @@ class AalenAdditiveModel(
         # Nothing happens at or before time 0.
         H_star = np.where(x <= 0, 0.0, H_star)
         return H_star, H, rows, x
+
+    def _covariate_width(self) -> int:
+        """The number of covariate columns the predictions take."""
+        return int(self.B.shape[1]) - 1
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
@@ -1789,6 +1795,7 @@ class AalenAdditive_(FitterRepr):
         )
         if w_arr is not None:
             model.weighted = True
+            model._fit_weights = w_arr
             model.effective_n = effective_sample_size(n, w_arr)
             warn_if_few_effective(n, w_arr)
         return model

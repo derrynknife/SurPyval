@@ -482,6 +482,10 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         """The survival ``1 - ff(x, Z)``; ``Z`` as for :meth:`ff`."""
         return 1.0 - self.ff(x, Z)
 
+    def _covariate_width(self) -> int:
+        """The number of covariate columns the predictions take."""
+        return int(self.coefs.shape[1])
+
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """The cumulative hazard ``-log sf(x, Z)``; ``Z`` as for
