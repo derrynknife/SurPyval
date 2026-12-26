@@ -1552,12 +1552,19 @@ def _writes_unit(to_dict: Callable[..., Any]) -> Callable[..., Any]:
             out["unit"] = unit
         if isinstance(out, dict):
             # Whether what it maximises has a highest point, of every model
-            from surpyval.utils.maximum_check import changed, existence_entry
+            from surpyval.utils.maximum_check import (
+                changed,
+                existence_entry,
+                only_own_laws,
+            )
 
             out.update(existence_entry(self))
-            if changed(self):
-                # (what was proven is not of the parameters it is saved with)
+            if changed(self) or not only_own_laws(self):
+                # (what was proven is not of the parameters, or of the
+                # distribution, that it is saved with)
                 out.pop("maximum_gap", None)
+                if out.get("maximum") == "verified":
+                    out["maximum"] = "not proven"
         return out
 
     setattr(wrapper, _UNIT_ATTR, True)

@@ -987,6 +987,25 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert ("proven" in repr(model.maximum_check())) <= ours
 
 
+@pytest.mark.parametrize("what", ["law", "parameters"])
+def test_a_fit_changed_by_hand_is_not_saved_as_verified(what):
+    """What was proven is not about the law, or the parameters, that the
+    dictionary has."""
+    model = sp.Weibull.fit(X)
+    before = model.to_dict()
+    assert before["maximum"] == "verified" and "maximum_gap" in before
+    if what == "law":
+        model.dist = _users(sp.Weibull)
+    else:
+        model.params = [1.0, 9.0]
+    saved = model.to_dict()
+    assert saved["maximum"] == "not proven" and "maximum_gap" not in saved
+    assert model.maximum_check().status != "proven"
+    # (that there is a best answer is about the data and the law alone)
+    assert saved.get("maximum_exists") is model.maximum_exists
+    assert model.maximum_exists is (None if what == "law" else True)
+
+
 @pytest.mark.filterwarnings("ignore::UserWarning")
 @pytest.mark.parametrize("name", ["HPP", "CrowAMSAA", "Duane"])
 @pytest.mark.parametrize("change", [False, True])
