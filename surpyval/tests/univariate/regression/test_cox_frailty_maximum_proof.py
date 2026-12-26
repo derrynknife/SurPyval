@@ -160,6 +160,27 @@ def test_a_peak_beside_the_one_at_no_frailty():
     assert highest(x, Z, c, g, ties) <= model.log_likelihood + 1e-6
 
 
+def test_a_frailty_is_not_missed():
+    """Six pairs, no two at one age: a peak without a frailty, and one 0.368
+    higher at a variance of 1.67. The fit used to return the first."""
+    x = [12, 10, 5, 6, 9, 11, 2, 4, 1, 3, 8, 7]
+    g = np.repeat(np.arange(6), 2)
+    Z = np.array(
+        [
+            [-0.63, -0.47, 1.12, 0.91, 0.20, -0.03]
+            + [0.30, 0.25, 0.50, -1.73, 0.84, 0.82],
+            [0.68, -0.97, -1.85, -0.27, -0.77, 1.44]
+            + [-2.16, -0.33, 0.21, 1.17, -0.61, 0.64],
+        ]
+    ).T
+    model = CoxFrailty.fit(x, Z=Z, groups=g)
+    none = CoxFrailty.fit(x, Z=Z, groups=g, theta=0)
+    np.testing.assert_allclose(model.theta, 1.672, atol=1e-3)
+    np.testing.assert_allclose(model.beta, [-0.347, -0.579], atol=1e-3)
+    higher = model.log_likelihood - none.log_likelihood
+    np.testing.assert_allclose(higher, 0.36826, atol=1e-5)
+
+
 def test_no_frailty_is_proven_best_in_the_fit():
     rng = np.random.default_rng(1)
     g = np.repeat(np.arange(30), 6)
