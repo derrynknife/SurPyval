@@ -63,6 +63,14 @@ theorem says what it should: its statement and the definitions in it.
   regression, and so is a point at which all slopes are 0 (`ph_top_is_best_followed`, `ph_flat_is_best_followed`, and the same
   with `no_windows`). It does not say that there is one. For one sample, without covariates, the last is
   `flat_is_best_followed` and `flat_is_best_no_windows`.
+- `SurpyvalProofs/ExistencePH.lean`: when a Weibull regression without truncation has a best answer. The covariates have full rank, and
+  some failure has a known age or some range starts after the age 0. There is a best answer exactly if no rule, an age for each unit
+  whose log is linear in its covariates, explains every row, and no mix of the covariates pushes every unit the way its row
+  allows (`ph_best_iff_no_windows`). There is only one (`ph_one_best_no_windows`).
+
+As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
+does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
+`Existence.lean` and 387 with one covariate for `ExistencePH.lean`.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
