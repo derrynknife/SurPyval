@@ -24,6 +24,14 @@
 #               "no"           there is none, whatever the data
 #               "not known"
 #   exists_on what "exists" leaves out, or is only true of (optional)
+#   needs     what the data need for a best answer to exist, in plain words
+#   needs_is  "exact" where there is one exactly when that is so, or "enough"
+#             where it is proven only that there then is one
+#   none_where  data proven to have none, where needs is not the whole story
+#   just_enough, just_short  fits, as Python, on the one side of the condition
+#             and on the other, as near to it as can be: the first are fitted
+#             and say that there is a best answer, the second are refused, or
+#             say that there is none
 #   proven    is the fit proven to be the best, where there is one?
 #               "yes", "some" (on the data named in on), or "no"
 #   on        the data on which it is, for "some"; else what to add (optional)
@@ -75,6 +83,19 @@ cases = [
     "LogNormal[complete]",
 ]
 examples = ["sp.Weibull.fit(X, c=C)"]
+needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Two failures at different ages do, or one failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV."
+needs_is = "exact"
+just_enough = [
+    "sp.Weibull.fit([4, 5])",
+    "sp.Weibull.fit([5, 8], c=[0, 1])",
+    "sp.Weibull.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
+]
+just_short = [
+    "sp.Weibull.fit([5, 5])",
+    "sp.Weibull.fit([5, 3], c=[0, 1])",
+    "sp.Weibull.fit([10, 20], c=[-1, 1])",
+    "sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -94,6 +115,16 @@ cases = [
     "Exponential[complete]",
 ]
 examples = ["sp.Exponential.fit(X, c=C)"]
+needs = "Some unit is known to have failed, and some unit to have lasted past age 0. One exact failure does both."
+needs_is = "exact"
+just_enough = [
+    "sp.Exponential.fit([5])",
+    "sp.Exponential.fit([5, 8], c=[-1, 1])",
+]
+just_short = [
+    "sp.Exponential.fit([5, 8], c=[1, 1])",
+    "sp.Exponential.fit([5, 8], c=[-1, -1])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -125,6 +156,13 @@ cases = [
     "Poisson",
     "Geometric",
 ]
+needs = "Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric)."
+needs_is = "exact"
+just_enough = [
+    "sp.Poisson.fit([0, 1])",
+    "sp.Geometric.fit([2])",
+]
+just_short = ["sp.Poisson.fit([3, 4], c=[1, 1])"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -139,6 +177,13 @@ where = [
     "Parametric Estimation",
 ]
 cases = ["BirnbaumSaunders"]
+needs = "No single failure time explains every row, and the likelihood rises from both of the laws that the family tends to: one with half of the units never failing, and one with half failing at once. The slope from each is worked out from the data. Failures alone at two ages are enough."
+needs_is = "exact"
+just_enough = ["sp.BirnbaumSaunders.fit([4, 5])"]
+just_short = [
+    "sp.BirnbaumSaunders.fit([5, 5])",
+    "sp.BirnbaumSaunders.fit([4, 5, 90, 90, 90], c=[0, 0, 1, 1, 1])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -156,6 +201,13 @@ where = [
 ]
 cases = ["InverseGaussian"]
 examples = ['sp.InverseGaussian.fit(X)']
+needs = "No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running. This is exact for failures and units still running; with other rows it is enough."
+needs_is = "exact"
+just_enough = ["sp.InverseGaussian.fit([4, 5])"]
+just_short = [
+    "sp.InverseGaussian.fit([5, 5])",
+    "sp.InverseGaussian.fit([4, 5, 100, 100, 100], c=[0, 0, 1, 1, 1])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -175,6 +227,17 @@ cases = [
     "Beta",
 ]
 examples = ["sp.Gamma.fit(X)"]
+needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x)))."
+needs_is = "exact"
+just_enough = [
+    "sp.Gamma.fit([4, 5])",
+    "sp.Beta.fit([0.4, 0.5])",
+]
+just_short = [
+    "sp.Gamma.fit([5, 5])",
+    "sp.Gamma.fit([10, 20], c=[-1, 1])",
+    "sp.Beta.fit([0.4, 0.5], c=[-1, 1])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -191,6 +254,17 @@ where = [
     "Parametric Estimation",
 ]
 cases = ["Gompertz"]
+needs = "No single failure time explains every row, and some row is an exact failure or an interval. With neither, it is enough that the share found failed at the youngest age is below the share over all ages."
+needs_is = "enough"
+none_where = "One failure time explains every row; or no row is an exact failure or an interval, and the share found failed among the units inspected up to an age is never below the share over all ages."
+just_enough = [
+    "sp.Gompertz.fit([4, 5])",
+    "sp.Gompertz.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
+]
+just_short = [
+    "sp.Gompertz.fit([5, 5])",
+    "sp.Gompertz.fit([10, 20], c=[-1, 1])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -206,6 +280,13 @@ where = [
     "Parametric Estimation",
 ]
 examples = ["sp.GeneralizedGamma.fit([4, 7, 9, 12, 15, 21, 8, 10])"]
+needs = "Some member of the family is more likely than both of the laws that it tends to: the best power law that ends at the last failure, and the best Pareto law from the first. The fit works it out over every parameter value; there is no simpler condition on the ages. Few failures often fall short."
+needs_is = "exact"
+just_enough = ["sp.GeneralizedGamma.fit([4, 7, 9, 12, 15, 21, 8, 10])"]
+just_short = [
+    "sp.GeneralizedGamma.fit([1, 2, 3])",
+    "sp.GeneralizedGamma.fit([4, 5, 6, 7])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -233,6 +314,11 @@ cases = [
     "NegativeBinomial",
     "BetaGeometric",
 ]
+needs = "The likelihood rises from the simpler law that the family tends to (a Poisson of x - 1, a Geometric), and, where no unit is known to have failed after 1, from a law whose units fail at 1 or never. For a NegativeBinomial on failures alone the first is that the variance of x (divided by n) is above the mean of x - 1."
+needs_is = "enough"
+none_where = "A NegativeBinomial on failures alone, with a variance not above the mean of x - 1; or no exact failure and no interval, and a share found failed that is never below its value over all ages."
+just_enough = ["sp.NegativeBinomial.fit([1, 1, 2, 9])"]
+just_short = ["sp.NegativeBinomial.fit([3, 4, 4, 5])"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -243,6 +329,13 @@ exists = "tested"
 proven = "no"
 where = ["univariate/parametric/_maximum_exists.py"]
 cases = ["Hypoexponential"]
+needs = "One failure after age 0."
+needs_is = "exact"
+just_enough = [
+    "sp.Hypoexponential.fit([5], stages=2)",
+    "sp.Hypoexponential.fit([5, 8], c=[0, 1], stages=2)",
+]
+just_short = ["sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=2)"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -253,6 +346,13 @@ exists = "tested"
 proven = "no"
 where = ["univariate/parametric/_maximum_exists.py"]
 cases = ["Discretize(Weibull)"]
+needs = "What the family behind it needs, with a failure at the count k read as one between k - 1 and k. So failures at 4 and 5 are not enough, as they touch at 4, and failures at 4 and 6 are."
+needs_is = "exact"
+just_enough = ["sp.Discretize(sp.Weibull).fit([4, 6])"]
+just_short = [
+    "sp.Discretize(sp.Weibull).fit([4, 5])",
+    "sp.Discretize(sp.Weibull).fit([5, 5])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -309,6 +409,11 @@ where = [
 ]
 cases = ["Weibull[xcnt]"]
 examples = ["sp.Weibull.fit(X, tl=1)", "sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
+needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
+needs_is = "enough"
+none_where = "One failure time explains every row; or no unit is known to have failed between two ages; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
+just_enough = ["sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])"]
+just_short = ["sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -356,6 +461,13 @@ cases = [
     "LogNormal[lfp]",
     "Weibull[lfp-counts]",
 ]
+needs = "With an exact failure: no single failure time explains every unit that failed. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need only a failure, and a unit that lasted past age 0.) Without an exact failure, for the first seven, some member has to be more likely than the best law whose units fail at one age or never."
+needs_is = "exact"
+just_enough = ["sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+just_short = [
+    "sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)",
+    "sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)",
+]
 
 [[row]]
 section = "One sample, with an option"
@@ -377,6 +489,10 @@ cases = [
     "Gamma[zi]",
     "LogNormal[zi]",
 ]
+needs = "Where no row but the zeros can be a zero: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a left censored row or an interval from 0 can be one too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single failure time explains the rows that cannot."
+needs_is = "exact"
+just_enough = ["sp.Weibull.fit([0, 4, 5], zi=True)"]
+just_short = ["sp.Weibull.fit([0, 5, 5], zi=True)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -392,6 +508,10 @@ where = [
     "Parametric Estimation",
 ]
 examples = ["sp.Weibull.fit([0, *X, 20, 20], c=[0, *C, 1, 1], lfp=True, zi=True)"]
+needs = "The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start."
+needs_is = "exact"
+just_enough = ["sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)"]
+just_short = ["sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -412,6 +532,8 @@ cases = [
     "LogNormal[offset]",
 ]
 examples = ["sp.LogNormal.fit(X, offset=True)"]
+none_where = "The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is proven."
+just_short = ["sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -423,6 +545,16 @@ proven = "no"
 where = ["univariate/parametric/_maximum_exists.py"]
 cases = ["Exponential[offset]"]
 examples = ['sp.Gompertz.fit(X, c=C, offset=True)']
+needs = "For the Exponential and the Rayleigh, some unit lasted beyond the first failure. For the Gompertz, failures at two different ages."
+needs_is = "exact"
+just_enough = [
+    "sp.Exponential.fit([4, 5], offset=True)",
+    "sp.Gompertz.fit([4, 5], offset=True)",
+]
+just_short = [
+    "sp.Exponential.fit([5, 5], offset=True)",
+    "sp.Gompertz.fit([4, 5], c=[0, 1], offset=True)",
+]
 
 [[row]]
 section = "One sample, with an option"
@@ -434,6 +566,11 @@ exists_on = "where the data do not settle it, the fit has to beat the limits"
 proven = "no"
 where = ["univariate/parametric/_maximum_exists.py"]
 examples = ['sp.InverseGaussian.fit(X, offset=True)']
+needs = "More than three failures for each one at the first age, and ages that are skewed to the right."
+needs_is = "enough"
+none_where = "Fewer than three failures for each one at the first age: two in all, say."
+just_enough = ["sp.InverseGaussian.fit([4, 5, 6, 9], offset=True)"]
+just_short = ["sp.InverseGaussian.fit([4, 5], offset=True)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -451,6 +588,16 @@ examples = [
     "sp.Weibull.fit(X, c=C, fixed={\"beta\": 2})",
     "sp.Normal.fit(X, c=C, fixed={\"mu\": 9})",
 ]
+needs = "With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it."
+needs_is = "exact"
+just_enough = [
+    'sp.Weibull.fit([5], fixed={"beta": 2})',
+    'sp.Weibull.fit([5], fixed={"alpha": 7})',
+]
+just_short = [
+    'sp.Weibull.fit([5, 8], c=[1, 1], fixed={"beta": 2})',
+    'sp.Weibull.fit([5], fixed={"alpha": 5})',
+]
 
 [[row]]
 section = "One sample, with an option"
@@ -467,6 +614,8 @@ where = [
 ]
 cases = ["MixtureModel"]
 examples = ["sp.MixtureModel.fit([1, 2, 3, 4, 6, 9, 20, 30, 33, 40], dist=sp.Exponential, m=2)"]
+none_where = "A component can shrink onto one failure at a known age. Those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot."
+just_short = ["sp.MixtureModel.fit([1, 2, 3, 4, 6, 9, 20, 30, 33, 40], dist=sp.Weibull, m=2)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -481,6 +630,11 @@ where = [
     "Parametric Estimation",
 ]
 cases = ["RoystonParmar"]
+none_where = "One failure time explains every row."
+just_short = [
+    "sp.RoystonParmar.fit([5, 5, 5])",
+    "sp.RoystonParmar.fit([5, 6, 3], c=[0, -1, 1])",
+]
 
 # ==== _REGRESSION =======================================================
 
@@ -507,6 +661,17 @@ examples = [
     'sp.PH(sp.Geometric).fit(X, Z=Z, c=C)',
     'sp.WeibullPH.fit(X, Z=Z, c=C, tl=1)',
 ]
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age."
+needs_is = "exact"
+just_enough = [
+    "sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])",
+    "sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])",
+]
+just_short = [
+    "sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
+    "sp.WeibullPH.fit([4, 9], Z=[[0], [1]])",
+    "sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -526,6 +691,13 @@ cases = [
     "PH[DiscreteWeibull]",
 ]
 examples = ['sp.AFT(sp.LogLogistic).fit(X, Z=Z, c=C)']
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running."
+needs_is = "exact"
+just_enough = ["sp.LogNormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]])"]
+just_short = [
+    "sp.LogNormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
+    "sp.LogNormalAFT.fit([4, 9], Z=[[0], [1]])",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -542,6 +714,8 @@ where = [
 ]
 cases = ["GammaAFT"]
 examples = ['sp.GammaAFT.fit(X, Z=Z)']
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+just_short = ["sp.GammaAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"
@@ -567,6 +741,10 @@ cases = [
     "WeibullAL[PowerExponential]",
     "WeibullAL[GeneralLogLinear]",
 ]
+needs = "As for the regressions above, with the terms of the life model as the covariates. With one stress: failures at two stresses, and two different ages at one of them, are enough."
+needs_is = "exact"
+just_enough = ["sp.AcceleratedLife(sp.Weibull, sp.life_models.Power).fit([9, 7, 4], Z=[1, 1, 2])"]
+just_short = ["sp.AcceleratedLife(sp.Weibull, sp.life_models.Power).fit([9, 4], Z=[1, 2])"]
 
 [[row]]
 section = "Parametric regression"
@@ -582,6 +760,10 @@ where = [
 ]
 cases = ["NormalAL[GeneralLinear]"]
 examples = ['sp.AcceleratedLife(sp.LogNormal, sp.life_models.Power).fit(Y, Z=S)']
+needs = "As for the regressions above, with the terms of the life model as the covariates. With one stress: failures at two stresses, and two different ages at one of them, are enough."
+needs_is = "exact"
+just_enough = ["sp.AcceleratedLife(sp.LogNormal, sp.life_models.Power).fit([9, 7, 4], Z=[1, 1, 2])"]
+just_short = ["sp.AcceleratedLife(sp.LogNormal, sp.life_models.Power).fit([9, 4], Z=[1, 2])"]
 
 [[row]]
 section = "Parametric regression"
@@ -596,6 +778,10 @@ where = [
     "Parametric Estimation",
 ]
 examples = ['sp.AcceleratedLife(sp.Logistic, sp.life_models.Linear).fit(Y, Z=S)']
+needs = "As for the regressions above, with the terms of the life model as the covariates. With one stress: failures at two stresses, and two different ages at one of them, are enough."
+needs_is = "exact"
+just_enough = ["sp.AcceleratedLife(sp.Logistic, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])"]
+just_short = ["sp.AcceleratedLife(sp.Logistic, sp.life_models.Linear).fit([9, 4], Z=[1, 2])"]
 
 [[row]]
 section = "Parametric regression"
@@ -643,6 +829,8 @@ cases = [
     "RoystonParmarPH",
     "RoystonParmarPO",
 ]
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+just_short = ["sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], [1]], c=[0, 0, 0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"
@@ -669,6 +857,8 @@ cases = [
     "GumbelPO",
     "PO[DiscreteWeibull]",
 ]
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"
@@ -704,6 +894,8 @@ cases = [
     "LogisticAH",
 ]
 examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
+none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen."
+just_short = ["sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])"]
 
 [[row]]
 section = "Parametric regression"
@@ -748,6 +940,7 @@ cases = [
     "GammaPromotionTimeCure",
     "ExponentialPromotionTimeCure",
 ]
+none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave)."
 
 [[row]]
 section = "Parametric regression"
@@ -769,6 +962,8 @@ cases = [
     "GammaMixtureCure",
     "ExponentialMixtureCure",
 ]
+none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave)."
+just_short = ["sp.WeibullMixtureCure.fit([4, 5, 9], Z=[[0], [0], [0]])"]
 
 [[row]]
 section = "Parametric regression"
@@ -817,7 +1012,7 @@ section = "Parametric regression"
 models = "``BinomialRegression``, ``DiscreteTimeRegression``, with any link"
 data = "Any that they take"
 measure = "likelihood"
-exists = "when proven"
+exists = "tested"
 proven = "yes"
 where = [
     "univariate/trials_maximum.py",
@@ -829,6 +1024,16 @@ cases = [
     "DiscreteTimeRegression[logit,constant]",
 ]
 examples = ['sp.BinomialRegression.fit([0, 1, 0, 1, 1, 0], [1] * 6, Z=S)']
+needs = "No combination of the coefficients separates the outcomes: none makes every outcome seen at least as likely, against each other one possible on its row, and one of them likelier."
+needs_is = "exact"
+just_enough = [
+    "sp.BinomialRegression.fit([0, 1, 0, 1], [1] * 4, Z=[1, 2, 3, 4])",
+    "sp.DiscreteTimeRegression.fit([1, 2, 3, 3], Z=[[1], [0], [1], [0]], c=[0, 0, 1, 1])",
+]
+just_short = [
+    "sp.BinomialRegression.fit([0, 0, 1, 1], [1] * 4, Z=[1, 2, 3, 4])",
+    "sp.DiscreteTimeRegression.fit([1, 2, 3, 3], Z=[[1], [1], [0], [0]], c=[0, 0, 1, 1])",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -864,6 +1069,7 @@ cases = [
     "GammaServiceAgeing",
     "ExponentialServiceAgeing",
 ]
+none_where = "Some rate puts every exact failure at one effective age, with every other row consistent with a failure there (not for the Exponential); or, with the exponential rate, every failure is at the longest time since a service; or, with the power rate and both of its parameters free, some failure is."
 
 [[row]]
 section = "Parametric regression"
@@ -881,7 +1087,7 @@ section = "Semi-parametric regression"
 models = "``CoxPH``, with any ties, strata, late entry and weights"
 data = "Any that it takes"
 measure = "partial likelihood"
-exists = "when proven"
+exists = "tested"
 proven = "yes"
 where = [
     "univariate/regression/proportional_hazards/cox_ph.py",
@@ -893,6 +1099,10 @@ cases = [
     "CoxPH[strata]",
     "LandmarkCox",
 ]
+needs = "At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail have the largest value of all at risk (all the same value, with Breslow's or Efron's ties), and at one of them some other unit at risk has a smaller one. A group in which nobody failed is such a combination."
+needs_is = "exact"
+just_enough = ["sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])"]
+just_short = ["sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])"]
 
 [[row]]
 section = "Semi-parametric regression"
@@ -1055,7 +1265,7 @@ section = "Recurrent events"
 models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them as its baseline"
 data = "Failures at known ages, with or without late entry; covariates may change with time"
 measure = "likelihood"
-exists = "when proven"
+exists = "tested"
 exists_on = "data proven to have none are refused"
 proven = "yes"
 where = [
@@ -1069,13 +1279,25 @@ cases = [
     "CoxLewis",
     "ProportionalIntensityNHPP",
 ]
+needs = "The events are not all at the latest age that any system was watched to. For ``CoxLewis``, nor all at the earliest age watched. For the other two, where no system was watched from 0, the events' mean log age is above sum(log(end)^2 - log(start)^2) / (2 sum(log(end) - log(start))) over the stretches watched. With covariates, also no combination of them that separates the events, as a group without an event does."
+needs_is = "exact"
+just_enough = [
+    "sp.recurrent.CrowAMSAA.fit([3, 8])",
+    "sp.recurrent.CoxLewis.fit([3, 8])",
+]
+just_short = [
+    "sp.recurrent.CrowAMSAA.fit([8, 8])",
+    "sp.recurrent.CoxLewis.fit([8, 8])",
+    "sp.recurrent.CrowAMSAA.fit([4, 5, 90], c=[0, 0, 1], tl=3)",
+    "sp.recurrent.ProportionalIntensityNHPP.fit([3, 8, 9], Z=[[0], [0], [1]], i=[1, 1, 2], c=[0, 0, 1])",
+]
 
 [[row]]
 section = "Recurrent events"
 models = "``HPP``, ``ProportionalIntensityHPP``"
 data = "Any but right truncated"
 measure = "likelihood"
-exists = "when proven"
+exists = "tested"
 exists_on = "data proven to have none are refused"
 proven = "yes"
 where = [
@@ -1086,6 +1308,16 @@ where = [
 cases = [
     "HPP",
     "ProportionalIntensityHPP",
+]
+needs = "At least one event. With covariates, also no combination of them that separates the events, as a group without an event does."
+needs_is = "exact"
+just_enough = [
+    "sp.recurrent.HPP.fit([5])",
+    "sp.recurrent.ProportionalIntensityHPP.fit([3, 8, 9], Z=[[0], [0], [1]], i=[1, 1, 2])",
+]
+just_short = [
+    "sp.recurrent.HPP.fit([5], c=[1])",
+    "sp.recurrent.ProportionalIntensityHPP.fit([3, 8, 9], Z=[[0], [0], [1]], i=[1, 1, 2], c=[0, 0, 1])",
 ]
 
 [[row]]
@@ -1103,7 +1335,37 @@ cases = ["SplineNHPP"]
 
 [[row]]
 section = "Recurrent events"
-models = "``GoelOkumoto``, ``YamadaDelayedS``, ``InflectionS``, ``MusaOkumoto``, ``RayleighDefects``, ``EffortClock``, ``LittlewoodVerrall``"
+models = "``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``"
+data = "Failures at known times"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+where = [
+    "recurrent/parametric/software_growth.py",
+    "recurrent/parametric/_no_best_fit.py",
+    "Software Reliability Growth",
+]
+cases = [
+    "GoelOkumoto",
+    "YamadaDelayedS",
+    "RayleighDefects",
+]
+needs = "The failures come earlier, on average, than the process that the model tends to would put them over the time watched. For one system watched from 0 to T, their mean time is below T / 2 for ``GoelOkumoto`` and 2 T / 3 for ``YamadaDelayedS``, and the mean of its square below T^2 / 2 for ``RayleighDefects``."
+needs_is = "exact"
+just_enough = [
+    "sp.recurrent.GoelOkumoto.fit([1, 2, 3, 10])",
+    "sp.recurrent.YamadaDelayedS.fit([3, 4, 5, 10])",
+    "sp.recurrent.RayleighDefects.fit([3, 4, 5, 10])",
+]
+just_short = [
+    "sp.recurrent.GoelOkumoto.fit([1, 8, 9, 10])",
+    "sp.recurrent.YamadaDelayedS.fit([1, 8, 9, 10])",
+    "sp.recurrent.RayleighDefects.fit([1, 8, 9, 10])",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall``; ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` on counts over intervals"
 data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
@@ -1111,14 +1373,12 @@ exists_on = "some data proven to have none are refused"
 proven = "no"
 where = ["Software Reliability Growth"]
 cases = [
-    "GoelOkumoto",
-    "YamadaDelayedS",
     "InflectionS",
     "MusaOkumoto",
-    "RayleighDefects",
     "EffortClock",
     "LittlewoodVerrall",
 ]
+none_where = "For ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects``: every event was counted in the first interval watched."
 
 [[row]]
 section = "Recurrent events"
@@ -1137,13 +1397,17 @@ section = "Recurrent events"
 models = "``JelinskiMoranda``"
 data = "Any that it takes"
 measure = "likelihood"
-exists = "when proven"
+exists = "tested"
 proven = "yes"
 where = [
     "recurrent/software/jelinski_moranda.py",
     "Parametric Estimation",
 ]
 cases = ["JelinskiMoranda"]
+needs = "The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test."
+needs_is = "exact"
+just_enough = ["sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])"]
+just_short = ["sp.recurrent.JelinskiMoranda.fit([1, 8, 9, 10])"]
 
 [[row]]
 section = "Recurrent events"
@@ -1163,6 +1427,8 @@ cases = [
     "CauseSpecificNHPP[HPP]",
     "CauseSpecificProportionalIntensity",
 ]
+needs = "What the fit of each cause needs by itself, in the rows above."
+needs_is = "exact"
 
 [[row]]
 section = "Recurrent events"
@@ -1183,6 +1449,8 @@ cases = [
     "WeiLinWeissfeld",
     "CauseSpecificAndersenGill",
 ]
+needs = "What ``CoxPH`` needs, of the start-stop rows."
+needs_is = "exact"
 
 [[row]]
 section = "Recurrent events"
@@ -1218,6 +1486,7 @@ cases = [
     "ProportionalIntensityARA",
     "ProportionalIntensityARI",
 ]
+none_where = "With covariates: some combination of them separates the items, as a group without a failure does; or the covariates explain every time between failures exactly, and no item ran longer without one."
 
 [[row]]
 section = "Recurrent events"
@@ -1270,6 +1539,10 @@ cases = [
     "ParametricMultiStateRegression",
     "ParametricMultiStateRegression[reset]",
 ]
+needs = "What the fit of each cause or transition needs by itself, in the rows above, where the units that left another way count as still running."
+needs_is = "exact"
+just_enough = ['sp.ParametricCompetingRisks.fit([4, 5, 6, 7], ["a", "a", "b", "b"], dist=sp.Weibull)']
+just_short = ['sp.ParametricCompetingRisks.fit([4, 5, 7], ["a", "a", "b"], dist=sp.Weibull)']
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -1291,7 +1564,7 @@ section = "Competing risks and multi-state"
 models = "``CompetingRisksProportionalHazards``, ``FineGray``, with strata, late entry and weights"
 data = "Any that they take"
 measure = "partial likelihood"
-exists = "when proven"
+exists = "tested"
 proven = "yes"
 where = [
     "univariate/competing_risks/regression/fine_gray.py",
@@ -1306,6 +1579,10 @@ cases = [
     "FineGray[cluster]",
     "FineGray[tl]",
 ]
+needs = "What ``CoxPH`` needs, of each cause. For ``FineGray`` the units that failed of another cause stay at risk to the end."
+needs_is = "exact"
+just_enough = ['sp.FineGray.fit([1, 2, 3, 4], [[0], [1], [0], [1]], ["a", "a", "a", "b"], event="a")']
+just_short = ['sp.FineGray.fit([1, 2, 3, 4], [[1], [1], [0], [0]], ["a", "a", "b", "b"], event="a")']
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -1323,6 +1600,8 @@ cases = [
     "MultiStateProportionalHazards[reset]",
     "MultiStateProportionalHazards[shared]",
 ]
+needs = "What ``CoxPH`` needs, of the stacked transitions."
+needs_is = "exact"
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -1399,6 +1678,7 @@ cases = [
     "ClaytonCopula[rotation=180]",
     "ClaytonCopula[margins=KaplanMeier]",
 ]
+none_where = "Every row is seen in both series and is at the same fitted probability in both; or every row is likeliest at perfect dependence, which no member of the family reaches."
 
 [[row]]
 section = "Copulas and other multivariate models"

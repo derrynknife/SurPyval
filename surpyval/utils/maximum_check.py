@@ -102,7 +102,12 @@ _FRAILTY: tuple[ProofEntry, ...] = ()
 _NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
 
 # -- recurrent events
-_RECURRENT: tuple[ProofEntry, ...] = ()
+_RECURRENT: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "ParametricRecurrenceModel",
+        exists="surpyval.recurrent.parametric.software_growth:growth_exists",
+    ),
+)
 
 # -- competing risks and multi-state
 _MULTI_STATE: tuple[ProofEntry, ...] = ()

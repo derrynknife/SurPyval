@@ -1085,7 +1085,9 @@ worth knowing what they are, because they explain the warnings you may see.
    search (step 3) are in the data's units, and the offset itself is
    multiplied by :math:`k`.
 5. **Checks.** Before an MLE search, SurPyval refuses data whose likelihood
-   is proven to have no maximum, and says why. An MLE fit refuses data that
+   is proven to have no maximum, and says why. :doc:`Proof Record` lists what
+   the data need, for every model, with data on either side of each condition.
+   An MLE fit refuses data that
    a single failure time explains completely -- an exact value at 0.5 and a
    value known only to be below 1, or the intervals :math:`(1, 3]` and
    :math:`(2, 4]` -- for the families that can concentrate on one point (a

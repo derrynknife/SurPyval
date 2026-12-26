@@ -82,6 +82,33 @@ def _heading(add: Any, text: str, line: str) -> None:
     add("")
 
 
+NEEDS = {"exact": "Exactly when", "enough": "Enough"}
+
+
+def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
+    """What the data need, a row of the table at a time."""
+    known = [row for row in rows if "needs" in row or "none_where" in row]
+    if not known:
+        return
+    add("*What the data need for a best answer to exist*")
+    add("")
+    for row in known:
+        add(f"- **{row['models'].replace('`', '')}** ({row['data']})")
+        add("")
+        if "needs" in row:
+            add(f"  - *{NEEDS[row['needs_is']]}:* {row['needs']}")
+        if "none_where" in row:
+            add(f"  - *There is none where:* {row['none_where']}")
+        for key, words in (
+            ("just_enough", "Just enough"),
+            ("just_short", "Just short"),
+        ):
+            if key in row:
+                fits = ", ".join(f"``{text}``" for text in row[key])
+                add(f"  - *{words}:* {fits}")
+        add("")
+
+
 def _totals(add: Any, rows: list[dict[str, Any]]) -> None:
     counts: Counter = Counter()
     for row in rows:
@@ -125,6 +152,15 @@ def render() -> str:
         "to be, ``False`` where none are, and ``None`` where neither is "
         "known. ``model.maximum_check()`` tries a proof that is too slow for "
         "every fit, where the model has one, and says what it found."
+    )
+    add("")
+    add(
+        "Whether there is one depends on the data. Under each table is what "
+        "they need, where that is known: a condition that decides it "
+        "(*exactly when*), or one that is proven to be *enough*, with the "
+        "data that are proven to have none. Data that fall short are "
+        "refused, and the fits beside each condition are on the two sides of "
+        "it."
     )
     add("")
     add("*Is there a best answer?*")
@@ -217,6 +253,7 @@ def render() -> str:
             ],
             [22, 13, 9, 18, 18, 9, 11],
         )
+        _needs(add, [row for row in rows if row["section"] == section])
     return "\n".join(lines).rstrip() + "\n"
 
 
