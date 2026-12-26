@@ -1,10 +1,11 @@
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
     from ..parametric import Parametric
@@ -17,7 +18,11 @@ from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )
 from surpyval.univariate.parametric.fitters import offset_step
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.univariate.parametric.fitters.plot_proof import straightest
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    maximum_warnings_quiet,
+)
 from surpyval.utils.validation import check_option
 
 #: Set while another fit reads its starting point off a probability plot.
@@ -173,6 +178,44 @@ def mpp_from_ecfd(
     return results
 
 
+def _best_offset(
+    dist: Any, x: npt.NDArray, y: npt.NDArray, gamma: float, cap: float
+) -> "tuple[float, float | None]":
+    """The offset with the straightest plot, and the most that another's
+    correlation can be above its own: ``gamma``, or the better one that a
+    look over every offset meets (``plot_proof``). As it is, and ``None``,
+    where that is not settled, and where the plot is straighter the lower the
+    offset, which is said."""
+    found = straightest(dist, x, y, gamma, cap)
+    if found is None or not found.exists:
+        if found is not None and found.exists is False:
+            _warn_no_best_offset(dist, gamma)
+        return gamma, None
+    if found.better is not None:
+        gamma = found.better
+        again = straightest(dist, x, y, gamma, cap)
+        return gamma, None if again is None else again.short_by
+    return gamma, found.short_by
+
+
+def _warn_no_best_offset(dist: Any, gamma: float) -> None:
+    if _STARTING_POINT.get() or maximum_warnings_quiet():
+        return
+    limit = dist._offset_limit_family()
+    advice = getattr(
+        limit, "offset_advice", f"fit surpyval.{limit.name} instead"
+    )
+    warnings.warn(
+        f"No best probability plot was found: the {dist.name}'s plot is "
+        "straighter the further gamma falls below the data, towards that of "
+        f"a {limit.name}, which no {dist.name} reaches. The reported gamma "
+        f"({gamma:.4g}) and the other parameters are where the search "
+        f"stopped; {advice}, or fit without the offset.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def mpp(model: "Parametric") -> dict[str, Any]:
     """
     MPP: Method of Probability Plotting
@@ -266,6 +309,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     else:
         y_ = F
 
+    gap: float | None = 0.0
     mask = (y_ != 0) & (y_ != 1)
     y_pp = y_[mask]
     x_pp = x_[mask]
@@ -308,7 +352,9 @@ def mpp(model: "Parametric") -> dict[str, Any]:
                 out = -pearsonr(dist.mpp_x_transform(x_pp - g), y_pp)[0]
             return out
 
-        res = minimize(fun, np.zeros(1))
+        with np.errstate(over="ignore", invalid="ignore"):
+            # (a search that runs off is spoken of once, below)
+            res = minimize(fun, np.zeros(1))
         u = float(res.x[0])
         # The correlation is very flat near its peak, and BFGS's stopping
         # test -- an absolute gradient of 1e-5 -- is met while ``u`` is
@@ -329,6 +375,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
             if np.isfinite(polish.fun) and polish.fun < res.fun:
                 u = float(polish.x)
         gamma = x_min - step * np.exp(-u)
+        gamma, gap = _best_offset(dist, x_pp, y_pp, float(gamma), x_min)
         x_pp = x_pp - gamma
 
     x_pp = dist.mpp_x_transform(x_pp)
@@ -348,5 +395,8 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         results["gamma"] = 0.0
 
     results["params"] = params
+    # The most that another offset's correlation can be above the fit's (a
+    # line without one is exact); None where that is not proven
+    results["_plot_gap"] = gap
 
     return results

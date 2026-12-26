@@ -31,6 +31,7 @@ from . import (
     search_floor,
 )
 from ._least_squares_starts import deeper_start, limit_family
+from .squares_proof import best_exists, least_squares_ceiling
 
 
 def mse_fun(
@@ -122,6 +123,41 @@ def _warn_of_limit(
     )
 
 
+def _prove(
+    model: "Parametric", x: npt.NDArray, ff: npt.NDArray, res: Any, args: tuple
+) -> "tuple[Any, float | None]":
+    """``res`` with its answer proven to have the least sum of squares of its
+    family, and the most that it can be above the least; or as it is, and
+    ``None``, where that is not proven (``squares_proof``). Where a member is
+    lower, it is that one."""
+    info = model.fitting_info
+    if model.offset or len(info["fixed_idx"]) or x.size > _MOST_PROVEN:
+        return res, None
+    at, value = res.x, float(res.fun)
+    for _ in range(2):
+        params = info["inv_trans"](info["const"](at))
+        found = least_squares_ceiling(model.dist, x, ff, params)
+        if found is None or found.short_by is None:
+            break
+        if found.better is None:
+            if not best_exists(model.dist, x, ff, value)[0]:
+                break
+            if at is not res.x:
+                res.x, res.fun, res.success = at, value, True
+            return res, found.short_by
+        at = info["transform"](found.better)
+        there = float(mse_fun(at, *args)) if np.all(np.isfinite(at)) else None
+        if there is None or not there < value:
+            break
+        value = there
+    return res, None
+
+
+#: More plotted points than this and the proof is left for later: it would
+#: take longer than the fit
+_MOST_PROVEN = 500
+
+
 def mse(model: "Parametric") -> Any:
     """
     MSE: Mean Square Error
@@ -131,6 +167,10 @@ def mse(model: "Parametric") -> Any:
     This is slightly different in that it fits it to untransformed data on
     the x and y axis. The MPP method fits the curve to the transformed data.
     This is simply fitting a the CDF sigmoid to the nonparametric estimate.
+
+    The first answer is held against every member at once where that is known
+    how to do (``squares_proof``), and is then proven to be the best. What
+    follows is for the other fits.
 
     On few points the sum of squares has more than one valley. A Gumbel
     fitted to failures at 3, 4, 5 and 19 stopped at 0.0729, in the valley of
@@ -188,6 +228,13 @@ def mse(model: "Parametric") -> Any:
         mse_fun, init, args, jac, hess, floor=search_floor(model)
     )
 
+    # Over every member, where that is known how to do
+    res, gap = _prove(model, np.asarray(x), np.asarray(F), res, args)
+    if gap is not None:
+        results = results_of(res, inv_trans(const(res.x)), offset)
+        results["_squares_gap"] = gap
+        return results
+
     # From a lower valley, if a look over the family finds one
     start = deeper_start(model, x, F, inv_trans(const(res.x)), float(res.fun))
     if start is not None:
@@ -216,4 +263,8 @@ def mse(model: "Parametric") -> Any:
     if limit is not None and not beats_limit(res):
         _warn_of_limit(model, params, limit, float(res.fun))
 
-    return results_of(res, params, offset)
+    results = results_of(res, params, offset)
+    # The most that the sum of squares can be above the least of any member;
+    # None where that is not proven
+    results["_squares_gap"] = None
+    return results

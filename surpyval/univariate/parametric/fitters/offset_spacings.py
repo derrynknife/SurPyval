@@ -182,24 +182,24 @@ class _Offsets:
 
     # -- the scale of the offsets: e = 1 - s D, 1 at the limit law ----------
 
-    def q(self, x: _Array, e: float) -> _Array:
+    # (``e`` can be a column of them: a row for each)
+
+    def q(self, x: _Array, e: Any) -> _Array:
         """``1 + s d``, with the digits of ``e`` kept at the first age."""
         return ((x - self.end) - e * (x - self.middle)) / self.D
 
-    def s(self, e: float) -> float:
+    def s(self, e: Any) -> Any:
         return (1.0 - e) / self.D
 
-    def y(self, x: _Array, e: float) -> _Array:
+    def y(self, x: _Array, e: Any) -> _Array:
         d, s = x - self.middle, self.s(e)
         small = np.abs(s * d) < 0.5
         u = np.where(small, s * d, 0.0)
         # log(1 + u) / u, 1 at 0
         ratio = np.where(u == 0, 1.0, np.log1p(u) / np.where(u == 0, 1.0, u))
-        if s == 0:
-            return d
         return np.where(small, d * ratio, np.log(self.q(x, e)) / s)
 
-    def dy(self, x: _Array, e: float) -> _Array:
+    def dy(self, x: _Array, e: Any) -> _Array:
         """The slope of ``y`` in ``s``."""
         d, s = x - self.middle, self.s(e)
         u = s * d

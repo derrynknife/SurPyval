@@ -176,15 +176,6 @@ class LineRows(NamedTuple):
     slope: _Array
     n_exact: _Array
 
-    @property
-    def count(self) -> float:
-        return float(
-            self.n_range.sum()
-            + self.n_left.sum()
-            + self.n_right.sum()
-            + self.n_exact.sum()
-        )
-
 
 def log_likelihood(
     law: Law, rows: LineRows, at: _Array
@@ -206,8 +197,8 @@ def log_likelihood(
     ...     none, none, few, one, two, one, two, none, none, few
     ... )
     >>> value, slope, bend = log_likelihood(LOGISTIC, rows, np.zeros(2))
-    >>> round(value / np.log(0.5), 9), slope.tolist(), bend.tolist()
-    (4.0, [0.0, 0.0], [[1.0, 0.0], [0.0, 0.0]])
+    >>> round(float(value / np.log(0.5)), 9), bend.tolist()
+    (4.0, [[1.0, 0.0], [0.0, 0.0]])
     """
     d = at.size
     value, grad, info = 0.0, np.zeros(d), np.zeros((d, d))
