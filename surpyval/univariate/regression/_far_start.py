@@ -48,6 +48,8 @@ told of a higher one that the other start finds.
 
 from __future__ import annotations
 
+import copy
+import functools
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -55,7 +57,11 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import root
 
-from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.weights import as_weighted
@@ -68,14 +74,20 @@ from .kinds import PROPORTIONAL_HAZARD, PROPORTIONAL_ODDS
 #: log-likelihood, and those of PH only from about 15 on. It doubles the time.
 _FAR = {PROPORTIONAL_ODDS: 4.0, PROPORTIONAL_HAZARD: 10.0}
 #: The most that the log of the baseline's odds (or cumulative hazard) goes
-#: at a time on the way from the start to ``Z = 0``.
+#: in the first step on the way from the start to ``Z = 0``.
 _STEP = 5.0
+#: The most steps on that way.
+_ROOTS = 100
 #: The level at which the slope of a family of one parameter is read: far
 #: enough down the lower tail that it no longer changes.
 _DEEP = -50.0
 #: The most that a baseline may bend away from its law (:func:`_bend`) and be
 #: like it.
 _ALIKE = 0.2
+#: The level at Z = 0 at which a family's likelihood is read for those beyond
+#: (the exponential of the rest must be a double), and the least that does.
+_DEEPEST = 600.0
+_DEEP_ENOUGH = 20.0
 #: The slope in the upper tail of a PH baseline, times how long before the time
 #: in the middle of the data the first failure was.
 _BEGINS = 1.3
@@ -184,16 +196,22 @@ class FarStart(NamedTuple):
     #: member of the family that floating point can hold is as wanted (a
     #: Weibull's scale of 1e-700).
     params: npt.NDArray | None
+    #: The one as far out towards it as floating point holds the family's
+    #: likelihood, with the share of the coefficients that gives, if any.
+    tip: npt.NDArray | None
     #: The negative log-likelihood of the law that it is meant to be close to,
-    #: and whether that is at a peak.
+    #: whether that is at a peak, and the numbers of its coefficients that run
+    #: off where it is not.
     neg_ll: float
     peak: bool
+    runs: tuple[int, ...]
     #: Whether the family is so like the law there that a coefficient has a
     #: finite estimate in the one if it has in the other.
     like: bool
-    #: About how much the log-likelihoods of that law and of the member of the
-    #: family that is meant to be close to it, or the last one towards it that
-    #: floating point can hold, can differ.
+    #: The negative log-likelihood of the family as far out as floating point
+    #: holds it, the rest of the way made up by a constant (:func:`_deep`), and
+    #: about how much that can differ from the family's so far out.
+    deep: float
     off: float
 
 
@@ -232,23 +250,14 @@ def far_start(
     # (not in ``quiet_maximum_warnings``: a baseline with no maximum is then
     # the start, at its limit, and the search can end there)
     with ignoring_warnings(), np.errstate(all="ignore"):
-        try:
-            law = close.fit(
-                data.x,
-                data.Z,
-                c=data.c,
-                n=data.n,
-                t=data.t,
-                w=data.w,
-                center=True,
-                fixed=held,
-            )
-        except NoFiniteMaximumError:
-            return FarStart(None, np.inf, False, False, np.inf)
-        except ValueError:
+        law = _fitted(
+            functools.partial(close.fit, center=True, fixed=held), data
+        )
+        if law is None:
             return None
         beta = np.asarray(law.params[2:], dtype=float)
         wanted = _level_and_slope(kind, close.dist, law.params[:2], t, logs)
+        means = float(wanted[0])
         # From the covariate means to Z = 0
         wanted[0] += up * float(beta @ law.center)
         if kind == PROPORTIONAL_HAZARD and wanted[0] > 0.0:
@@ -258,13 +267,26 @@ def far_start(
                 wanted[1] = np.log(_BEGINS / before)
         found, last = _member(kind, dist, params, wanted, t, logs)
         bend = _bend(kind, dist, last, t, logs, x[np.isfinite(x)])
+        deep, off, tip = _deep(
+            kind,
+            dist,
+            data,
+            params,
+            wanted,
+            (means, beta, law.center),
+            t,
+            logs,
+        )
     return FarStart(
         None if found is None else np.array([*found, *beta]),
+        tip,
         # (as the search has it, of the weights scaled to a mean of 1)
         float(law.neg_ll()) / as_weighted(1.0, data.n, data.w),
         law.maximum in PASSED_CHECKS,
+        _runs(law, 2),
         bend < _ALIKE,
-        float(np.sum(data.n)) * bend,
+        deep,
+        off,
     )
 
 
@@ -279,22 +301,94 @@ def _contained(kind: str, dist: Any, data: SurpyvalData) -> FarStart | None:
     name, own = known
     family = sp.PO if kind == PROPORTIONAL_ODDS else sp.PH
     with ignoring_warnings(), np.errstate(all="ignore"):
-        try:
-            found = family(getattr(sp, name)).fit(
-                data.x, data.Z, c=data.c, n=data.n, t=data.t, w=data.w
-            )
-        except NoFiniteMaximumError:
-            return FarStart(None, np.inf, False, False, np.inf)
-        except ValueError:
+        found = _fitted(family(getattr(sp, name)).fit, data)
+        if found is None:
             return None
         params = np.array([*own(*found.params[:2]), *found.params[2:]])
     return FarStart(
         params if np.all(np.isfinite(params)) else None,
+        None,
         float(found.neg_ll()) / as_weighted(1.0, data.n, data.w),
         found.maximum in PASSED_CHECKS,
+        _runs(found, 2),
         True,
-        0.0,
+        np.inf,
+        np.inf,
     )
+
+
+def _fitted(fit: Callable, data: SurpyvalData) -> Any:
+    """``fit`` of ``data``; where it refuses them as having no maximum, the
+    fit made all the same, which ends where next to nothing is left to gain;
+    ``None`` where there is no fit."""
+    given = {"c": data.c, "n": data.n, "t": data.t, "w": data.w}
+    try:
+        return fit(data.x, data.Z, **given)
+    except NoFiniteMaximumError:
+        try:
+            with fit_anyway():
+                return fit(data.x, data.Z, **given)
+        except ValueError:
+            return None
+    except ValueError:
+        return None
+
+
+def _runs(model: Any, k_dist: int) -> tuple[int, ...]:
+    """The numbers of the coefficients that run off in ``model``'s fit."""
+    gone = getattr(model, "_runaway", None) or {}
+    return tuple(sorted(i - k_dist for i in gone if i >= k_dist))
+
+
+def _deep(
+    kind: str,
+    dist: Any,
+    data: SurpyvalData,
+    params: npt.NDArray,
+    wanted: npt.NDArray,
+    law: "tuple[float, npt.NDArray, npt.NDArray]",
+    t: float,
+    logs: bool,
+) -> tuple[float, float, npt.NDArray | None]:
+    """``(neg_ll, off, tip)``: the negative log-likelihood of the member of the
+    family that has the slope wanted and is as deep in the tail as a double
+    holds, the level that it lacks put in the linear predictor; and how much it
+    differs from the same half as deep. The shape of a baseline over the data
+    changes as one over its depth, or faster, so that is about the most that it
+    can differ from the members beyond. ``law`` is its level at the covariate
+    means, its coefficients and those means. Both are infinite where no member
+    has the slope, or none is deep: the family is not close to its law.
+    ``tip`` is that member with as much of the coefficients as it has room
+    for (:class:`FarStart`)."""
+    import surpyval as sp
+
+    means, beta, center = law
+    here = _level_and_slope(kind, dist, params, t, logs)
+    goal = np.array([here[0], wanted[1]])
+    start, _ = _member(kind, dist, params, goal, t, logs)
+    if start is None:
+        return np.inf, np.inf, None
+    rows = copy.copy(data)
+    Z = np.asarray(data.Z, dtype=float) - center
+    rows.add_covariates(np.column_stack([Z, np.ones(len(Z))]))
+    fitter = (sp.PO if kind == PROPORTIONAL_ODDS else sp.PH)(dist)
+    up = 1.0 if kind == PROPORTIONAL_ODDS else -1.0
+    goal[0] = np.clip(wanted[0], -_DEEPEST, _DEEPEST)
+    _, last = _member(kind, dist, start, goal, t, logs)
+    goal[0] = 0.5 * _level_and_slope(kind, dist, last, t, logs)[0]
+    half, _ = _member(kind, dist, start, goal, t, logs)
+    way = float(wanted[0]) - means
+    share = (2.0 * float(goal[0]) - means) / way if way else 1.0
+    tip = np.array([*last, *(share * beta)])
+    if half is None or abs(goal[0]) < 0.5 * _DEEP_ENOUGH:
+        return np.inf, np.inf, tip
+    whole, less = (
+        float(fitter.neg_ll(rows, *p, *beta, up * (level - means)))
+        for p, level in ((last, 2.0 * goal[0]), (half, goal[0]))
+    )
+    if not (np.isfinite(whole) and np.isfinite(less)):
+        return np.inf, np.inf, tip
+    return whole, abs(whole - less), tip
 
 
 def _bend(
@@ -342,19 +436,34 @@ def _member(
     here = _level_and_slope(kind, dist, params, t, logs)
     if not np.all(np.isfinite([*here, *wanted])):
         return None, params
-    steps = int(abs(wanted[0] - here[0]) / _STEP) + 1
-    for share in np.arange(1, steps + 1) / steps:
-        goal = here + share * (wanted - here)
+    way = wanted - here
+    share, before = 0.0, None
+    step = min(1.0, _STEP / max(abs(float(way[0])), _STEP))
+    least = step / 64.0
+    for _ in range(_ROOTS):
+        # (steps that grow: a covariate of millions is a level of thousands)
+        there = min(1.0, share + step)
+        guess = u
+        if before is not None:
+            guess = u + (u - before[1]) * (there - share) / (share - before[0])
+        goal = here + there * way
         try:
             found = root(
                 lambda v: (
                     _level_and_slope(kind, dist, back(v), t, logs) - goal
                 )[: u.size],
-                u,
+                guess,
             )
+            reached = bool(np.all(np.abs(found.fun) < 1e-3))
         except (ValueError, ArithmeticError):
-            return None, back(u)
-        if not np.all(np.abs(found.fun) < 1e-3):
-            return None, back(u)
-        u = found.x
-    return back(u), back(u)
+            reached = False
+        if reached:
+            before = share, u
+            share, u, step = there, found.x, 2.0 * step
+            if share == 1.0:
+                return back(u), back(u)
+        else:
+            step *= 0.25
+            if step < least:
+                break
+    return None, back(u)

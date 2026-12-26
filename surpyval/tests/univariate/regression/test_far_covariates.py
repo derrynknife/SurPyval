@@ -13,6 +13,7 @@ from surpyval.univariate.regression.kinds import (
     PROPORTIONAL_HAZARD,
     PROPORTIONAL_ODDS,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
 def sample(k, mean, sd=1.0, n=60, slope=0.5):
@@ -276,7 +277,8 @@ def test_a_family_of_one_parameter_finds_the_higher_peak_or_says_so():
     x = 100 * np.exp((error - 2.4 / 365 * (z - 738182.5)) / 2) + 0.01
     model, said = _told(sp.PO(sp.Rayleigh), np.round(x, 2), z)
     assert model.maximum == "unverified"
-    assert "by about 8.77 in log-likelihood" in said
+    assert model.neg_ll() < 341.782
+    assert "in log-likelihood: use PO(LogLogistic)" in said
 
 
 def test_a_bootstraps_refits_have_one_start(monkeypatch):
@@ -302,3 +304,68 @@ def test_a_scale_near_1e200_does_not_end_in_a_linalg_error():
     z = 2000.0 + np.append(z, [24, 17, 22, 20, 16])
     model = quietly(sp.PH(sp.LogLogistic), x, z)
     assert model.neg_ll() == pytest.approx(100.716424, abs=1e-5)
+
+
+NOBODY_X = [12, 25, 31, 48, 55, 70, 83, 96, 110] + [150] * 7
+NOBODY_C = [0] * 10 + [1] * 6
+
+
+@pytest.mark.parametrize("add", [30, 2023, -500])
+@pytest.mark.parametrize(
+    "kind, name",
+    [
+        ("PO", "Weibull"),
+        ("PO", "LogNormal"),
+        ("PH", "LogNormal"),
+        ("PH", "LogLogistic"),
+    ],
+)
+def test_a_level_without_a_failure_is_said_however_it_is_coded(
+    kind, name, add
+):
+    # Coded 0/1 these data are refused; as the years 2023 and 2024 they
+    # passed as "no effect", 9 below what a coefficient that runs off gives
+    fitter = getattr(sp, kind)(getattr(sp, name))
+    z = np.repeat([0.0, 1.0], [10, 6])
+    with pytest.raises(NoFiniteMaximumError):
+        fitter.fit(NOBODY_X, z, c=NOBODY_C)
+    model, said = _told(fitter, NOBODY_X, z + add, c=NOBODY_C)
+    limit = {"PO": 51.1667, "PH": 50.3601}[kind]
+    if model.maximum == "no finite maximum":
+        assert "a covariate separates the events from the survivors" in said
+    else:
+        # (or it is where the family itself has as high a peak)
+        assert model.neg_ll() < limit + 0.01
+
+
+def test_a_covariate_of_millions_takes_no_longer():
+    # The way to Z = 0 was walked in 243,419 steps: 98 s
+    rng = np.random.default_rng(5)
+    z = 5e6 + rng.integers(0, 10, 25)
+    x = np.round(100 * rng.weibull(1.0, 25) + 1, 2)
+    calls = []
+    real = _far_start.root
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_far_start, "root", counted)
+        quietly(sp.PO(sp.Exponential), x, z)
+    assert 0 < len(calls) < 500
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal"])
+def test_a_lower_peak_with_a_level_of_1000_is_said(name):
+    # "Not proven" with next to no effect, 2 to 4 below what the family does
+    rng = np.random.default_rng([34, 1])
+    u = rng.integers(0, 2, 80) * 1.0
+    error = rng.logistic(size=80)
+    x = np.round(50 * np.exp((error - 0.7 * u) / 1.7) + 0.01, 2)
+    fitter = sp.PO(getattr(sp, name))
+    best = quietly(fitter, x, u + 200).neg_ll()
+    model, said = _told(fitter, x, u + 1000)
+    if model.neg_ll() > best + 0.1:
+        assert model.maximum == "unverified"
+        assert "a covariate is far from 0" in said

@@ -3220,9 +3220,9 @@ def _from_another(
     return verdict, start
 
 
-#: The most steps of :func:`_by_newton` in a round, and the most rounds.
+#: The most steps of :func:`_by_newton`, in all its rounds: a search that came
+#: to a peak took 64 at most.
 _NEWTON_STEPS = 100
-_NEWTON_ROUNDS = 10
 
 
 def _by_newton(
@@ -3258,7 +3258,8 @@ def _by_newton(
 
     best = None
     u = x / size
-    for _ in range(_NEWTON_ROUNDS):
+    left = _NEWTON_STEPS
+    while left > 0:
         # Each round in the units of the curvature where it starts, so that
         # the region trusted is as long as the ridge there
         try:
@@ -3274,13 +3275,14 @@ def _by_newton(
                 @ units,
                 method="trust-exact",
                 options={
-                    "maxiter": _NEWTON_STEPS,
+                    "maxiter": left,
                     "gtol": 1e-6,
                     "initial_trust_radius": 1.0,
                 },
             )
         except (ValueError, ArithmeticError, np.linalg.LinAlgError):
             break
+        left -= max(int(found.nit), 1)
         gained = np.inf if best is None else best.fun - found.fun
         if best is None or gained > 0.0:
             u = start + units @ found.x
@@ -3306,26 +3308,42 @@ def _searched_again(
     where it is not much higher than the law that ``far`` was made from
     (``_BETTER``). ``better`` is by how much the likelihood is higher where
     neither search got: at ``far`` itself, or, where that is out of floating
-    point's reach, that of the law, if the family comes close to it. A law that
-    runs off itself says nothing against an answer that does."""
+    point's reach, as near to it as the family can be followed. Where the law
+    has no maximum (nobody at one level has failed, say) and is higher, the
+    answer has none either, wherever the search ended."""
     if not far.peak and verdict.no_maximum:
         return verdict, start, None
-    there, off = far.neg_ll, far.off
-    if far.params is not None:
-        second = np.asarray(transform(far.params), dtype=float)
+    least = far.neg_ll - _BETTER
+    there, off = (far.deep, far.off) if far.deep > least else (np.inf, 0.0)
+    for params in (far.params, far.tip):
+        if params is None:
+            continue
+        second = np.asarray(transform(params), dtype=float)
         value = float(fun(second))
-        if np.isfinite(value) and value > far.neg_ll - _BETTER:
+        if not np.isfinite(value):
+            continue
+        if params is far.params and value > least:
             there, off = value, 0.0
         other = searched(second)
-        passes = other.maximum in PASSED_CHECKS
-        near = float(other.res.fun) > far.neg_ll - _BETTER
-        if (passes or near) and other.res.fun < verdict.res.fun:
-            return other, second, None
-        if passes:
-            return verdict, start, None
-    better = float(verdict.res.fun) - there
-    told = far.peak and better > max(_MISSED, off)
-    return verdict, start, better if told else None
+        near = other.maximum in PASSED_CHECKS or float(other.res.fun) > least
+        if near and other.res.fun < verdict.res.fun:
+            verdict, start = other, second
+        break
+    answer = float(verdict.res.fun)
+    if not far.peak:
+        if answer - min(there, far.neg_ll) > _MISSED:
+            verdict = verdict._replace(
+                maximum="no finite maximum",
+                runaway=list(far.runs),
+                baseline=(),
+            )
+        return verdict, start, None
+    better = answer - there
+    return verdict, start, better if better > max(_MISSED, off) else None
+
+
+def _law_runs_off(far: "FarStart | None") -> bool:
+    return far is not None and not far.peak
 
 
 def _determined(
@@ -3582,7 +3600,11 @@ def fit_log_linear(
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
             )
-        if ridge and verdict.gap is None:
+        if (
+            ridge
+            and verdict.gap is None
+            and not (verdict.no_maximum and _law_runs_off(law()))
+        ):
             verdict = _said_of_far(
                 verdict,
                 better,
