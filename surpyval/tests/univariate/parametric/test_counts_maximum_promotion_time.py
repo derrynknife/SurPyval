@@ -328,3 +328,15 @@ def test_a_member_above_the_edge_is_given_where_the_slope_says_so(latency):
         member = promotion_time_proof.member_above(law, data, edge)
         above = -law._neg_ll_func(data, *member, 0.0, 0.0, 1.0)
         assert above > edge.log_likelihood
+
+
+def test_a_best_answer_that_no_double_holds_is_not_denied():
+    """Its theta is past 1e308. That there is none was said of it, though
+    the slope at the Weibull proves one."""
+    x = [8.03, 3.37, 11.22, 28.69, 15.68, 4.23, 1.85, 2.2, 11.0, 19.7]
+    x += [1.94, 8.03, 7.01, 4.95, 14.18]
+    c = [int(i in (2, 5, 7, 11, 12, 14)) for i in range(15)]
+    with pytest.warns(UserWarning, match="There is a best answer, and this"):
+        model = sp.PromotionTime(sp.LogNormal).fit(x, c)
+    assert model.maximum == "unverified"
+    assert model.maximum_exists is True

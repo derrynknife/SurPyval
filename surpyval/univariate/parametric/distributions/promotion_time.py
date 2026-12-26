@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
     log1mexp,
 )
+from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -128,24 +129,64 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         """A member above the law whose hazard has no ceiling, where the
         slope there says that there is one and the search stopped next to
         that law: the likelihood is then level for a long way."""
-        from .._maximum_exists import failure_ranges, read_data
-        from ..fitters.promotion_time_proof import edge_of, member_above
+        from ..fitters.promotion_time_proof import member_above
 
         offset, zi, lfp, fixed = options
         if offset or zi or lfp or fixed or results.get("hr", 1.0) != 1.0:
             return None
+        edge = self._edge_below(surv_data)
+        reached = -float(results["_neg_ll"])
+        if edge is None or reached > edge.log_likelihood + 1e-4:
+            return None
+        return member_above(self, surv_data, edge)
+
+    def _edge_below(self, surv_data: SurpyvalData) -> Any:
+        """The law whose hazard has no ceiling (``edge_of``), for a plain fit
+        whose likelihood is proven to rise from it."""
+        from .._maximum_exists import ROUNDING, failure_ranges, read_data
+        from ..fitters.promotion_time_proof import edge_of
+
         if read_data(self, surv_data) is None:
             return None
         rows = failure_ranges(self, surv_data, False)
         failed = np.isfinite(rows.end)
         ages = np.where(failed, rows.end, rows.start)
         edge = edge_of(self, ages, failed, rows.weight)
-        reached = -float(results["_neg_ll"])
-        if edge is None or edge.slope <= 0:
-            return None
-        if reached > edge.log_likelihood + 1e-4:
-            return None
-        return member_above(self, surv_data, edge)
+        return edge if edge is not None and edge.slope > ROUNDING else None
+
+    def _surely_has_a_maximum(self, surv_data: SurpyvalData) -> bool:
+        return self._edge_below(surv_data) is not None
+
+    def _warn_of_search(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        unverified: bool,
+        reason: str | None,
+        plain: bool,
+    ) -> None:
+        """As every family's, and what the slope at the law whose hazard has
+        no ceiling proves."""
+        edge = self._edge_below(surv_data) if unverified and plain else None
+        if edge is None:
+            super()._warn_of_search(
+                surv_data, results, unverified, reason, plain
+            )
+            return
+        warn_unverified(
+            "The maximum-likelihood search",
+            reason,
+            advice=(
+                "read theta as a large number and no more, or fit that "
+                "law, a Weibull or a Rayleigh"
+                if "theta" in edge.what
+                else "read mu as a large number and no more"
+            ),
+            known=f"There is a best answer, and this fit stopped short of it: "
+            f"it is above {edge.what} (log-likelihood "
+            f"{edge.log_likelihood:.6g}), and can have parameters too large "
+            "for a number to hold",
+        )
 
     def Hf(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""Cumulative hazard, :math:`H(x) = \theta F_0(x)`, which rises

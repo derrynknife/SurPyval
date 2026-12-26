@@ -1402,6 +1402,11 @@ class FitInputsMixin:
         every fit (:meth:`_ceiling_above_fit`) can serve, for the few."""
         return None
 
+    def _surely_has_a_maximum(self, surv_data: SurpyvalData) -> bool:
+        """Whether the family knows, of a plain fit whose search ran off all
+        the same, that the likelihood has a maximum; not by default."""
+        return False
+
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
     ) -> float | None:

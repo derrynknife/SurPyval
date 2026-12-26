@@ -1299,14 +1299,17 @@ turnbull_estimator, hr
         """What is ``said`` of a search that ran off, or stopped where the
         checks could not verify it (which parameters ran, the warning, whether
         it is unverified, and the maximum), unless a ceiling proves of a
-        ``plain`` fit that it is at the top of a long ridge."""
+        ``plain`` fit that it is at the top of a long ridge; and "unverified"
+        of one that ran off though there is a maximum."""
         gap = None
         if (said[0] or said[2]) and plain:
             gap = self._gap_where_it_ran(surv_data, results)
-        if gap is None:
-            return said
-        results["maximum_gap"] = gap
-        return [], None, False, "verified"
+        if gap is not None:
+            results["maximum_gap"] = gap
+            return [], None, False, "verified"
+        if said[0] and plain and self._surely_has_a_maximum(surv_data):
+            return [], None, True, "unverified"
+        return said
 
     def _searched_again(
         self,
