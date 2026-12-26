@@ -511,7 +511,6 @@ def test_other_methods_keep_the_count(how):
         (sp.Weibull, dict(offset=True, lfp=True)),
         (sp.Weibull, dict(tl=[0, 10, 0])),
         (sp.ExpoWeibull, {}),
-        (sp.GeneralizedGamma, {}),
         (sp.GeneralizedF, {}),
         (sp.Discretize(sp.Beta), {}),
         (sp.Discretize(sp.ExpoWeibull), {}),
