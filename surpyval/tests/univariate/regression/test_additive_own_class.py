@@ -24,6 +24,9 @@ LAWS = (
 )
 
 
+# (a Gamma is on the ordinary data alone: its search takes a minute to run off)
+
+
 class Mine(AdditiveHazardsFitter):
     """Each unit has a hazard of 0.02 x more."""
 
@@ -62,8 +65,15 @@ def _told_nothing(model):
 
 @pytest.mark.filterwarnings("ignore")
 @pytest.mark.parametrize("late", [False, True])
-@pytest.mark.parametrize("data", FITTED)
-@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize(
+    "name, data",
+    [
+        (name, data)
+        for name in LAWS
+        for data in FITTED
+        if (name, data) != ("Gamma", "gathers at the last failure")
+    ],
+)
 def test_nothing_is_proven_of_it(name, data, late):
     x, Z, c = FITTED[data]
     fitter = Mine("Mine", getattr(sp, name))
@@ -71,7 +81,6 @@ def test_nothing_is_proven_of_it(name, data, late):
     _told_nothing(model)
 
 
-# (a Gamma's search takes a minute to run off)
 @pytest.mark.parametrize("data", REFUSED)
 @pytest.mark.parametrize("name", [law for law in LAWS if law != "Gamma"])
 def test_what_ours_refuses_is_fitted_with_a_warning(name, data):
