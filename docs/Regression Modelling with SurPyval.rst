@@ -6541,8 +6541,9 @@ For proportional odds, where a higher linear predictor means a *longer* life,
 negate it first; for any model, the predicted failure probability
 :math:`1 - S(t \mid Z)` at a fixed time is also a valid risk score. The
 ``concordance`` method makes that choice for each family (the linear
-predictor for Cox, Buckley-James, the frailty models and the Lin-Ying additive model; the
-cumulative hazard at the median time scored for the parametric families,
+predictor for Cox, Buckley-James, the rank fit, the frailty models and the Lin-Ying additive
+model; the mean of the cumulative hazard over the ages of failure for Aalen's additive model
+and Cox-Aalen; the cumulative hazard at the median time scored for the parametric families,
 which ranks exactly as the linear predictor with its sign). The pairs are counted in
 :math:`O(n \log n)`, so 50,000 subjects take a fraction of a second.
 Concordance only measures ranking; pair it with the Brier score, which also
