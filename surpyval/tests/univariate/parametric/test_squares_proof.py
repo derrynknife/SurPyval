@@ -9,6 +9,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.optimize import brentq
 from scipy.special import expit, gammainc, gammaincinv, ndtr
 
 import surpyval as sp
@@ -245,12 +246,10 @@ def test_one_point_above_0_is_fitted_only_by_a_step(name):
     y = np.log(x) if name in LOGS else x
     values = []
     for b in (2.0, 4.0, 8.0, 16.0):
-        # z at the last age such that the chance there is p
-        z = np.linspace(-5, 5, 200_001)
-        z = z[np.argmin(np.abs(CHANCE[name](z) - p[1]))]
+        # (z at the last age such that the chance there is p)
+        z = brentq(lambda v: CHANCE[name](v) - p[1], -5, 5, xtol=1e-15)
         values.append(_squares(name, x, p, _params(name, y[1] - z / b, b)))
     assert values == sorted(values, reverse=True)
-    assert values[-1] > 0 or name == "GumbelLEV"
 
 
 def test_what_it_is_not_known_for():

@@ -169,7 +169,7 @@ def test_no_best_answer_is_said(name):
     model, said = _quietly(lambda: dist.fit(x, c=c, how="MPS"))
     assert len(said) == 1
     assert "No finite maximum" in said[0]
-    assert model._proof is None
+    assert model.maximum_exists is False
 
 
 def test_a_law_that_gathers_there_is_above_every_member():

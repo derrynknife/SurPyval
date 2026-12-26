@@ -113,14 +113,14 @@ def test_a_fit_is_proven_or_says_that_there_is_no_best(name, rr):
             warnings.simplefilter("always")
             model = dist.fit(x, c=c, how="MPP", offset=True, rr=rr)
         said = [str(w.message) for w in caught]
-        if model._proof is None:
+        if model.maximum_exists is False:
             assert len(said) == 1
             assert "No best probability plot was found" in said[0]
             assert LIMITS[name].name in said[0]
         else:
             assert said == []
             assert model._proof.gap <= 1.1e-7
-        met.add(model._proof is None)
+        met.add(model.maximum_exists is False)
     assert met == {True, False}
 
 
