@@ -381,7 +381,7 @@ def test_a_saved_proof_that_is_none_is_refused(entry):
 
 
 def test_a_proof_and_a_quick_answer_are_both_saved():
-    model = sp.Hypoexponential.fit(X, c=[0, 0, 1, 0, 1], stages=2)
+    model = sp.Hypoexponential.fit(X, c=[0, 0, 1, 0, 1], stages=3)
     model._proof = MaximumCheck.peak(1e-4, region="inside")
     again = sp.from_dict(json.loads(model.to_json()))
     for each in (model, again):
@@ -778,9 +778,14 @@ def test_a_law_of_the_users_own_is_not_refused_by_its_name(options):
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_a_label_alone_does_not_say_that_there_is_none():
+    x, z = [4, 7, 9, 12, 5, 8, 11, 15], [0, 1, 2, 3, 4, 1, 0, 2]
+    model = sp.WeibullAH.fit(x, Z=z, c=[0, -1, 0, 1, 0, 0, 1, 0])
+    model.maximum, model._no_highest_point = "local maximum", True
+    assert model.maximum_exists is None
+    # an additive hazards fit's own proof does say so
     model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
     assert model.maximum == "local maximum"
-    assert model.maximum_exists is None
+    assert model.maximum_exists is False
     # an offset's comes from comparing the ages
     x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
     assert sp.Weibull.fit(x, offset=True).maximum_exists is False

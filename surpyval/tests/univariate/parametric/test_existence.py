@@ -126,9 +126,14 @@ def test_weights_are_those_of_the_fit():
 @pytest.mark.parametrize("seed", range(6))
 def test_an_offset_with_no_ceiling_says_so_whatever_the_search_found(seed):
     x = np.round(np.random.default_rng(seed).weibull(1.5, 8) * 10 + 2, 1)
-    model = _fit(sp.Weibull, x, c=[0] * 6 + [1] * 2, offset=True)
-    # (no unit is known to have failed by the first failure)
-    assert model.maximum_exists is False
+    # (no unit is known to have failed by the first failure. A fit that ends
+    # at no peak is refused; one at a peak is kept, and says so)
+    try:
+        model = _fit(sp.Weibull, x, c=[0] * 6 + [1] * 2, offset=True)
+    except NoFiniteMaximumError as refusal:
+        assert "without limit" in str(refusal)
+    else:
+        assert model.maximum_exists is False
 
 
 def _mixture(x, dist):
@@ -142,8 +147,9 @@ def test_a_mixture_that_can_shrink_says_so():
     model = _mixture(x, sp.Weibull)
     model.maximum, model._no_highest_point = "unverified", False
     assert model.maximum_exists is False
+    # (an Exponential cannot shrink onto a failure)
     model = _mixture(x, sp.Exponential)
-    assert model.maximum_exists is None
+    assert model.maximum_exists is True
 
 
 def test_an_answer_at_the_end_of_the_range():

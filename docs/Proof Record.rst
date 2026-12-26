@@ -225,8 +225,8 @@ One sample, by maximum likelihood
      - Exact condition, *argued*
      - Open
      - Open
-     - Open
-     - ``univariate/parametric/fitters/count_rows.py``, ``univariate/parametric/_maximum_exists.py``
+     - At the fit, *argued* (as for the family behind it on ranges, within its limit of work)
+     - ``univariate/parametric/fitters/count_rows.py``, ``univariate/parametric/fitters/gamma_proof.py``, ``univariate/parametric/fitters/gompertz_proof.py``, ``univariate/parametric/fitters/inverse_gaussian_proof.py``, ``univariate/parametric/_maximum_exists.py``
    * - ExpoWeibull
      - Without windows, any censoring
      - Likelihood

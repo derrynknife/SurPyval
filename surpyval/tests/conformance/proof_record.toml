@@ -686,9 +686,13 @@ data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the data do not settle it, the fit has to beat the simpler law"
-proven = "no"
+proven = "some"
+on = "as for the family behind it on ranges, within its limit of work"
 where = [
     "univariate/parametric/fitters/count_rows.py",
+    "univariate/parametric/fitters/gamma_proof.py",
+    "univariate/parametric/fitters/gompertz_proof.py",
+    "univariate/parametric/fitters/inverse_gaussian_proof.py",
     "univariate/parametric/_maximum_exists.py",
 ]
 cases = []
@@ -4828,7 +4832,7 @@ proven = "no"
 where = []
 examples = [
     "sp.Weibull.fit(X, how=\"MPS\", tl=2)",
-    "sp.ExpoWeibull.fit(X, how=\"MPS\")",
+    "sp.GeneralizedF.fit(X, how=\"MPS\")",
 ]
 counted = "all"
 counted_fits = ['sp.Weibull.fit(X, how="MPS")']
