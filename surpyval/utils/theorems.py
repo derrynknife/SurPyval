@@ -25,7 +25,7 @@ _READ = {
     "proofs/counts": "1-21, 23-25, 5a, 15a, 15b, 15c; Lemma 1-5",
     "proofs/degradation_joint": "1-21; Lemma 1-7",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
-    "proofs/frailty": "1-19, 9a, 13a, 17a, 19a; Lemma 1-5",
+    "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-18, 7a; Lemma 1-7",
     "proofs/general_prover": "1-8; Lemma 1-5",
     "proofs/growth": "1-23, 4a, 9a, 15a, 15b, 19a; Lemma 1-6",
