@@ -7,7 +7,12 @@ import numpy as np
 import pytest
 from scipy.optimize import minimize
 
-from surpyval.recurrent import CoxLewis, CrowAMSAA, ProportionalIntensityNHPP
+from surpyval.recurrent import (
+    CoxLewis,
+    CrowAMSAA,
+    ProportionalIntensityNHPP,
+    _nested_frailty_proof,
+)
 from surpyval.recurrent._frailty_proof import shared_histories
 from surpyval.recurrent._nested_frailty_proof import (
     Nested,
@@ -80,6 +85,23 @@ def test_the_integral_and_its_derivatives():
         np.testing.assert_allclose(
             minus[0], (slopes[d:] - slopes[:d]) / (2 * step), rtol=1e-4
         )
+
+
+@pytest.mark.parametrize(
+    "theta", [(85.8, 0.00255), (1e3, 1e-4), (1e-5, 0.3), (1e-7, 1e-3), (1, 1)]
+)
+def test_the_rule_is_as_near_as_the_proof_takes_it_to_be(monkeypatch, theta):
+    """The proof leaves 1e-11 free for each cluster. Against a rule with
+    steps of a quarter, at variances where the first one was 7.6e-10 off."""
+    rng = np.random.default_rng(20270109)
+    model = fit(rng, CrowAMSAA, 5)
+    h, of, phi, _ = parts(model)
+    nested, at = Nested(h, of), np.array([theta], dtype=float)
+    A = h.at(phi[None]).A
+    value = nested.posterior(A, at).value[0]
+    monkeypatch.setattr(_nested_frailty_proof, "_STEP", 0.15 / 4)
+    finer = nested.posterior(A, at).value[0]
+    np.testing.assert_allclose(value, finer, rtol=0, atol=5e-12)
 
 
 def test_the_two_bounds_that_reach_every_variance():

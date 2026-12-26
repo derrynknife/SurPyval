@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 282
    * - Is the fit in hand it?
-     - 23
-     - 2
+     - 25
+     - 0
      - 126
      - 145
 
@@ -1026,7 +1026,7 @@ Frailty
      - Enough, *proven*: :doc:`Theorem 18 </proofs/recurrent_frailty>`
      - Open
      - Open
-     - On request: fits with both variances above 0, *written, not read*: :doc:`Theorem 25 </proofs/recurrent_frailty>`
+     - On request: fits with both variances above 0, *proven*: :doc:`Theorem 25 </proofs/recurrent_frailty>`
      - ``recurrent/_nested_frailty_proof.py``, ``recurrent/_frailty_proof.py``
    * - ``RecurrentCoxFrailty``
      - Any that it takes

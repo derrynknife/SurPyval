@@ -1065,6 +1065,14 @@ with :math:`\delta / b` replaced by :math:`\ell` and without its last sums, so
 that :math:`L \le -m \log(\theta \ell) - \sum_E \log I_e`; that this is below
 :math:`B` at :math:`\Theta` is checked too.
 
+These conditions are hardest at the higher of the two numbers for :math:`T`, so
+where they hold for it they hold for :math:`T` itself. By the envelope
+:math:`\partial R / \partial T = m / T - \hat b / \theta`, and
+:math:`\hat b T / \theta \le m`, as :math:`\hat b` is where
+:math:`m - \hat b T / \theta = m \hat b \ell / (e^{\hat b \ell} - 1) \ge 0`: so
+:math:`R` rises with :math:`T`. :math:`\hat b` falls with it, and so does
+:math:`B`.
+
 **Theorem 21.** (log-normal, exact). *Let the data be as in Theorem 20. Let*
 :math:`B` *be the supremum, over* :math:`\eta` *and* :math:`\rho > 0`, *of the
 log-likelihood of a Normal regression of the ends,*
@@ -1453,13 +1461,14 @@ Khovanskii's theorem (1991) two such equations of the degrees :math:`\beta_1` an
 \beta_1 + \beta_2 - 1)^r` solutions at which their Jacobian is not 0. That is the
 number in the statement, less 1.
 
-Peaks need not be such solutions. Suppose that there are :math:`N` at
-:math:`\theta > 0`, each a closed bounded set of points of one height, with a
-neighbourhood on whose edge :math:`L` is lower (the points where the slope of an
-analytic function is 0 form such sets apart from each other; at the best level
-:math:`L(\cdot, \theta)` has one point for each :math:`\theta`, and
-:math:`P(\theta)` is not constant on an interval, or it would be constant, and it
-tends to :math:`-\infty`). Add :math:`\epsilon_1 x + \epsilon_2 y` to :math:`L`.
+Peaks need not be such solutions. By the proof of Theorem 6 there is one best
+:math:`x` at each :math:`y`, at which the second derivative in :math:`x` is below 0;
+so it is analytic in :math:`y`, and so is :math:`P`. A peak at :math:`\theta > 0` is
+a point where :math:`P'(y) = 0`. :math:`P` is not constant, as it tends to
+:math:`-\infty` with :math:`\theta` (Lemma 6, and some :math:`n_g \ge 1`). So these
+points are apart from each other, and each peak is strict. Take any finite number
+:math:`N` of them, with neighbourhoods apart from each other on whose edges
+:math:`L` is lower. Add :math:`\epsilon_1 x + \epsilon_2 y` to :math:`L`.
 For small :math:`\epsilon` each neighbourhood still holds a highest point, off its
 edge. By Sard's theorem, for almost every :math:`\epsilon` every point with slope 0
 has a second derivative that is not singular. The two equations gain

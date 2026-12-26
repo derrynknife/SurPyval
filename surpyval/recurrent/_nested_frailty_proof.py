@@ -60,13 +60,22 @@ _ROWS = 32
 #: What the integrand falls by (in logs) before it is cut off, and the most
 #: nodes over a cluster
 _FALLEN = 42.0
-_NODES = 3000
+_NODES = 6000
+#: The most between two nodes, on the log of a cluster's factor. The rule's
+#: error on ``exp(k y - e^y)`` is ``2 |Gamma(k + 2 pi i / step)| / Gamma(k)``,
+#: near enough: 4e-13 at the worst ``k``, and 1.8e-9 with twice this
+_STEP = 0.15
 
 
 def _height(a: Any) -> Any:
     """``c(a) - a``: the log of the highest density of the log of a gamma
-    factor."""
-    return a * np.log(a) - a - gammaln(a)
+    factor. (By Stirling's series where the terms would cancel.)"""
+    a = np.asarray(a, dtype=float)
+    part = 1.0 / a**2
+    series = (1.0 / 12.0 - part * (1.0 / 360.0 - part / 1260.0)) / a
+    with np.errstate(all="ignore"):
+        whole = a * np.log(a) - a - gammaln(a)
+    return np.where(a > 100.0, 0.5 * np.log(a / (2.0 * np.pi)) - series, whole)
 
 
 def _above_chord(low: float, high: float) -> float:
@@ -123,8 +132,9 @@ class Nested:
         its constants, and ``theta_i v A`` of each item."""
         z = (t * A)[:, :, None] * np.exp(y[:, self.of, :])
         each = (self.n + 1.0 / t)[:, :, None] * np.log1p(z)
-        rate = (self.N + a)[:, :, None]
-        return rate * y - a[:, :, None] * np.exp(y) - self._sum(each), z
+        # (with ``a`` added: the factor's own part is 0 at its highest)
+        own = a[:, :, None] * (np.expm1(y) - y)
+        return self.N[:, None] * y - own - self._sum(each), z
 
     def posterior(self, A: NDArray, of: NDArray) -> "_Posterior | None":
         """At the exposures ``A`` and the variances in the rows of ``of``."""
@@ -133,7 +143,8 @@ class Nested:
         most = self.n + 1.0 / t
         whole = self._sum(A) + a
         # The mode, by Newton's method held within bounds
-        low = np.log((self.N + a) / whole) - 1.0
+        largest = self._sum(t * A * most) + a
+        low = np.log((self.N + a) / largest) - 1e-6
         high = np.log1p(self.N / a) + 1.0
         # (the slope at ``low`` is above 0 and at ``high`` below)
         y = 0.5 * (low + high)
@@ -169,7 +180,7 @@ class Nested:
             else:
                 return None
             ends.append(at)
-        step = np.minimum(0.3, 0.7 * spread)
+        step = np.minimum(_STEP, 0.5 * spread)
         count = int(np.ceil(np.max((ends[1] - ends[0]) / step))) + 1
         if not count <= _NODES:
             return None
@@ -180,7 +191,7 @@ class Nested:
         # The rest of the rule to the left, a geometric series
         weight[:, :, 0] /= -np.expm1(-(self.N + a) * step)
         total = weight.sum(axis=2)
-        value = top + np.log(total * step) + _height(a) + a
+        value = top + np.log(total * step) + _height(a)
         weight /= total[:, :, None]
         given = most[:, :, None] * z / (1.0 + z)
         at = weight[:, self.of, :]
