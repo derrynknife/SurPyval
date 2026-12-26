@@ -2180,7 +2180,10 @@ def _settle(
                 return asked, None
     if verdict.maximum == "unverified" and not estimates_only_active():
         off = bound._likelier_limit(centred, space, verdict.res)
-        if off:
+        # (or of a fit asked for anyway, wherever its search stopped)
+        if off or (
+            not refuse and _proven_none(bound, rows, held, space, verdict)
+        ):
             verdict = verdict._replace(
                 maximum="no finite maximum", runaway=off
             )

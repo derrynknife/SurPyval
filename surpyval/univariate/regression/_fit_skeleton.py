@@ -1723,6 +1723,10 @@ def _no_maximum_message(
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
     ``values`` by name, where given), or both."""
+    if not verdict.runaway and not verdict.baseline:
+        # (proven from the data, and not seen by the search)
+        what = "these data are proven to have none"
+        return what, NO_MAXIMUM_ADVICE
     what = NO_MAXIMUM_WHAT.format(verdict.runaway)
     if not verdict.baseline:
         return what, NO_MAXIMUM_ADVICE
@@ -3405,7 +3409,8 @@ def _from_another(
 ) -> "tuple[SearchVerdict, npt.NDArray]":
     """``(verdict, start)`` of a fit searched from ``params`` too (if any):
     the answer from there and its start, where it passes the checks or runs
-    off, and is higher, else those given."""
+    off, and is higher, else those given. Of one that did not arrive, what a
+    search from there saw run off as high up as it (``_MISSED``) is said."""
     if params is None:
         return verdict, start
     second = np.asarray(transform(np.asarray(params)), dtype=float)
@@ -3415,6 +3420,16 @@ def _from_another(
         and other.res.fun < verdict.res.fun - GAIN_TOL
     ):
         return other, second
+    if (
+        other.no_maximum
+        and verdict.maximum == "unverified"
+        and other.res.fun < verdict.res.fun + _MISSED
+    ):
+        verdict = verdict._replace(
+            maximum="no finite maximum",
+            runaway=other.runaway,
+            baseline=other.baseline,
+        )
     return verdict, start
 
 
@@ -3544,7 +3559,7 @@ def _searched_again(
     family that is like it. Of another, which may never come near it, a higher
     one leaves the answer "unverified"."""
     if not far.peak and verdict.no_maximum:
-        return verdict, start, None
+        return _with_the_law(verdict, far), start, None
     least = far.neg_ll - _BETTER
     there, off = (far.deep, far.off) if far.deep > least else (np.inf, 0.0)
     for params in (far.params, far.tip):
@@ -3578,9 +3593,28 @@ def _searched_again(
                 baseline=(),
                 reason=_MAY_RUN_OFF.format(name),
             )
-        return verdict, start, None
+        return _with_the_law(verdict, far), start, None
     better = answer - there
     return verdict, start, better if better > max(_MISSED, off) else None
+
+
+def _with_the_law(
+    verdict: SearchVerdict, far: "FarStart | None"
+) -> SearchVerdict:
+    """``verdict``, where the law that the family comes to be far out
+    (``far``) has no maximum and is as likely as an answer that did not
+    arrive: then that has none either, and what runs off is what does in the
+    law. Where the search stopped on its way there, and so what it could say
+    of it, depends on the processor."""
+    if far is None or far.peak or not far.like or verdict.runaway:
+        return verdict
+    if verdict.maximum not in ("unverified", "no finite maximum"):
+        return verdict
+    if far.neg_ll > float(verdict.res.fun) + GAIN_TOL:
+        return verdict
+    return SearchVerdict(
+        verdict.res, "no finite maximum", verdict.derivatives, list(far.runs)
+    )
 
 
 def _law_runs_off(far: "FarStart | None") -> bool:
