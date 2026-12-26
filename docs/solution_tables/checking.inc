@@ -39,7 +39,7 @@
    * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``, ``InflectionS``, ``LittlewoodVerrall``, ``ChangePoint``; ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` on counts
      - The answer, or that there is none
    * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA`` and ``ARI`` with a Weibull, Exponential or Rayleigh life (``ARI``: any of its rates)
-     - The condition, and the answer, for most data
+     - The condition, and the answer, for most data; with at most one covariate that is a number
    * - Equivalent time scales, service ageing
      - The answer
    * - Competing risks and panel multi-state models with constant rates; two causes with intervals

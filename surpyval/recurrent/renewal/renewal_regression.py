@@ -29,7 +29,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from copy import copy
 from dataclasses import replace
-from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as anp
@@ -56,11 +55,16 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
+from surpyval.recurrent.renewal._g1_proof import G1Problem
 from surpyval.recurrent.renewal._no_maximum import (
     RunOff,
-    g1_shortfall,
+    life_of,
     refuse_no_repair,
     run_off,
+)
+from surpyval.recurrent.renewal._repair_proof import (
+    EndsOfRepair,
+    repair_problem,
 )
 from surpyval.recurrent.renewal._search import renewal_search
 from surpyval.recurrent.renewal.ara import ARA
@@ -100,10 +104,7 @@ from surpyval.univariate.regression._aliasing import (
     expand,
     fit_columns,
 )
-from surpyval.univariate.regression._fit_skeleton import (
-    Centring,
-    origin_entry,
-)
+from surpyval.univariate.regression._fit_skeleton import Centring, origin_entry
 from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 from surpyval.univariate.regression.regression_data import named_covariates
@@ -117,14 +118,12 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.linalg import scale_free_hessian
-from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.model_data import event_data
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     gap_entry,
     no_maximum_refusal,
-    reached,
     restored_gap,
     restored_maximum,
     warn_no_maximum,
@@ -166,14 +165,6 @@ def baseline_origin(dist: Any) -> Any:
     return _INTENSITY_ORIGINS.get(type(dist)) or origin_entry(
         PROPORTIONAL_HAZARD, dist
     )
-
-
-def _uncounted(dist: Any) -> Any:
-    """What ``validate_renewal_times`` reads of the life ``dist``, without
-    its number of parameters: the plain fits refuse data with fewer distinct
-    times between failures than that, some of which have a best fit. These
-    models refuse on a proof (``_no_maximum``)."""
-    return SimpleNamespace(name=dist.name, support=dist.support)
 
 
 def renewal_centring(dist: Any, center: np.ndarray) -> Centring | None:
@@ -472,6 +463,15 @@ class ProportionalReducedIntensityLikelihood:
         ):
             return None
         return ll, d_rho, grad
+
+
+def _problem_of(data: Any, dist: Any, ages: tuple, Z: np.ndarray) -> Any:
+    """What is known of a fit with the ages ``(kind, m)`` of its model
+    (``_repair_proof``)."""
+    found = repair_problem(data, dist, ages, Z)
+    if found is None and life_of(dist) == "Weibull":
+        return EndsOfRepair(data, dist, ages, Z)
+    return found
 
 
 class ProportionalLife:
@@ -1489,6 +1489,9 @@ class ProportionalRenewalFitter(
     _base: Any
     _restoration: tuple
     _fit_from_recurrent_data: Callable
+    #: What :func:`~surpyval.recurrent.renewal._repair_proof.repair_problem`
+    #: calls the model with given options, where it knows it
+    _ages: Callable | None = None
     #: The name of ``fit``'s argument for the baseline
     _life_argument = "dist"
 
@@ -1496,22 +1499,20 @@ class ProportionalRenewalFitter(
         self, data: Any, dist: Any, neg_ll: Callable, params: Any, *args: Any
     ) -> tuple:
         """The plain fits', where the data are not proven to have no
-        maximum. An answer that passes the checks is not proven to be the
-        highest: with the repair free the likelihood can have two peaks."""
+        maximum."""
         if dist.runs_off is not None:
             return params, "no finite maximum", dist.runs_off
         params, maximum, said = super()._judge_maximum(
             data, dist, neg_ll, params, *args
         )
-        if maximum == "verified":
-            maximum = reached(True)
+        dist.maximum_gap = getattr(neg_ll, "maximum_gap", None)
         return params, maximum, said
 
     @staticmethod
     def _warn_run_off(model: Any, said: Any) -> None:
         """The plain fits', or why the data have no maximum
         (``RunOff``)."""
-        if isinstance(said, str):
+        if not isinstance(said, RunOff):
             RenewalFitMixin._warn_run_off(model, said)
             return
         advice = said.advice
@@ -1634,7 +1635,7 @@ class ProportionalRenewalFitter(
     def _check_times(self, data: Any, dist: Any) -> None:
         """Refuse times (from each item's entry) the baseline has no
         likelihood for."""
-        validate_renewal_times(data, _uncounted(dist), type(self).__name__)
+        validate_renewal_times(data, dist, type(self).__name__)
 
     def _warn_unidentified(self, dist: Any) -> None:
         """Warn of a baseline that does not identify the repair."""
@@ -1694,11 +1695,18 @@ class ProportionalRenewalFitter(
             raise NoFiniteMaximumError(
                 no_maximum_refusal(name, runs_off.why, runs_off.advice)
             )
+        if runs_off is None and self._ages is not None:
+            ages = self._ages(options)
+            self._known_maximum(
+                neg_ll, lambda: _problem_of(data, dist, ages, Z_fit), name
+            )
         baseline_start = self._default_start(
             lambda: np.asarray(
                 self._initial_dist_params(data, dist), dtype=float
             ),
             init,
+            neg_ll,
+            lambda: self._seed(data, dist),
         )
         life = ProportionalLife(dist, Z_fit, names, runs_off)
         res, params = self._fit_restoration_ml(
@@ -1918,6 +1926,7 @@ class ProportionalIntensityRenewal(ProportionalRenewalFitter):
     >>> model = ProportionalIntensityRenewal.fit(x, Z, i, c)
     """
 
+    _ages = staticmethod(lambda options: (options["kijima"], 1.0))
     _base: Any = GeneralizedRenewal
     _restoration = ("q", (0, None), (0.0001, 1.0, 2.0), 0.0001)
 
@@ -2110,6 +2119,7 @@ class ProportionalIntensityARA(ProportionalRenewalFitter):
     >>> model = ProportionalIntensityARA.fit(x, Z, i, c, m=2)
     """
 
+    _ages = staticmethod(lambda options: ("ara", float(options["m"])))
     _base: Any = ARA
     _restoration = ("rho", (0, 1), (0.1, 0.5, 0.9), 0.99)
 
@@ -2551,24 +2561,29 @@ class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
     def _judge_maximum(
         self, data: Any, dist: Any, neg_ll: Callable, params: Any, *args: Any
     ) -> tuple:
-        """With a Weibull or Exponential baseline the model is a
+        """With a Weibull, Exponential or Rayleigh baseline the model is a
         proportional hazards regression whose maximum can be proven
-        (``g1_shortfall``): that is the answer, and how far it can be from
+        (``_g1_proof``): that is the answer, and how far it can be from
         the highest is kept. (Not for a bootstrap's refits, whose estimates
         alone are used.)"""
         dist.maximum_gap = None
         if dist.runs_off is None and refusal_wanted():
+            problem = G1Problem(
+                data.get_interarrival_times(),
+                event_positions(data.i),
+                np.asarray(data.c) == 0,
+                dist.dist,
+                dist.Z,
+            )
             at = np.asarray(params, dtype=float)
             for _ in range(2):
-                proof = g1_shortfall(
-                    data, dist.dist, dist.Z, -float(neg_ll(at))
-                )
-                if proof is None:
-                    break
-                if proof[1] <= PROVEN_WITHIN:
-                    dist.maximum_gap = proof[1]
+                gap, better = problem.settle(at, -float(neg_ll(at)))
+                if gap is not None:
+                    dist.maximum_gap = gap
                     return at, "verified", None
-                at = proof[0]
+                if better is None:
+                    break
+                at = better
         return super()._judge_maximum(data, dist, neg_ll, params, *args)
 
     def _check_baseline(self, dist: Any) -> None:
@@ -2578,7 +2593,7 @@ class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
     def _check_times(self, data: Any, dist: Any) -> None:
         validate_renewal_times(
             data,
-            _uncounted(dist),
+            dist,
             type(self).__name__,
             every_gap_from_new=True,
         )
