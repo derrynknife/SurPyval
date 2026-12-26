@@ -354,12 +354,15 @@ def check_shared(model: Any) -> Verdict:
     return told._replace(better=(better, told.better[1]))
 
 
-def has_maximum(model: Any) -> "tuple[bool | None, str]":
+def has_maximum(
+    model: Any, by_the_fit: bool = True
+) -> "tuple[bool | None, str]":
     """Whether the likelihood of a fitted ``SharedFrailtyModel``,
     ``NestedFrailtyModel`` or ``CauseSpecificFrailty`` has a maximum on its
     data, over every intensity and every variance, and why: ``True``,
-    ``False``, or ``None`` where it is not known."""
-    if getattr(model, "maximum_gap", None) is not None:
+    ``False``, or ``None`` where it is not known. Without ``by_the_fit`` a
+    fit that is proven to be the maximum is not taken as an answer."""
+    if by_the_fit and getattr(model, "maximum_gap", None) is not None:
         return True, "the fit is proven to be the maximum"
     lik = getattr(model, "_lik", None)
     if lik is None:
@@ -518,6 +521,16 @@ def no_best_shape(
     tied = tied_at_the_end(dist, layout, family)
     if tied is not None:
         return tied
+    if not Z.shape[1] and process_of(dist) is not None:
+        # (a direction: with covariates ``regression._separation`` has it)
+        if np.all(layout.x[layout.event] == layout.x.max()):
+            shape = getattr(dist, "_shape_parameter", "the shape")
+            return (
+                "The shared-frailty fit has no maximum: the likelihood keeps "
+                f"rising as {shape} runs off, whatever the variance of the "
+                "frailty (every event is at the very end of all that was "
+                "watched). Watch for longer, or fit HPP."
+            )
     law = _LAWS.get(family)
     found = shared_histories(dist, layout, Z)
     if law is None or found is None:

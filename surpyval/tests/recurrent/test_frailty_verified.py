@@ -467,6 +467,22 @@ def test_needs_an_event_before_the_end_of_its_watch(dist):
     assert has_maximum(model)[0] is not False
 
 
+@pytest.mark.parametrize("family", [*FAMILIES, "positive_stable"])
+@pytest.mark.parametrize("dist", [CrowAMSAA, CoxLewis])
+def test_every_event_at_the_end_of_all_that_was_watched(dist, family):
+    """No maximum with any frailty, as there is none without."""
+    with pytest.raises(NoFiniteMaximumError, match="very end"):
+        fitted(
+            lambda: dist.fit(
+                [14, 14, 14, 9], [1, 1, 2, 3], [0, 0, 0, 1], frailty=family
+            )
+        )
+    with pytest.raises(NoFiniteMaximumError, match="very end of all"):
+        fitted(
+            lambda: dist.fit([14, 14, 9], [1, 2, 3], [0, 0, 1], frailty=family)
+        )
+
+
 @pytest.mark.parametrize("law", ["gamma", "lognormal"])
 def test_events_tied_at_the_end_have_no_bound(law):
     """The likelihood itself, along the way that its refusal names."""
