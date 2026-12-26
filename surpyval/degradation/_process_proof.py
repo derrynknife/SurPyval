@@ -1039,7 +1039,7 @@ def _tied(dt: Array, dy: Array, z: Array) -> "bool | None":
     at_mean = np.array([v == mean for v in exact])
     if np.all(at_mean[dy != 0]):
         return True
-    s = z - float(mean)
+    s = np.array([float(v - mean) for v in exact])
     g = np.linspace(-60.0, 60.0, 2401)[:, None] / np.max(np.abs(s))
     total = np.exp(-g * s) @ (dy**2 / dt)
     best = total - np.sum(dy) ** 2 / (np.exp(g * s) @ dt)

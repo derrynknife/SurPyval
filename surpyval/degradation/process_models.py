@@ -2341,7 +2341,7 @@ class FirstPassageProcessModel(
             )
             if gap is None or gap > PROVEN_WITHIN:
                 return known("the triangles did not settle it")
-            return MaximumCheck.proven(gap, whole)
+            return MaximumCheck.proven(gap, whole, exists=None)
         if z is None:
             return known("rounding hides too much of the likelihood")
         s, _, scale = _stress_design(z, given.get("stress_ref"))
@@ -2358,7 +2358,7 @@ class FirstPassageProcessModel(
             )
         if gap is None or gap > PROVEN_WITHIN:
             return known("the cells ran out before all were settled")
-        return MaximumCheck.proven(gap, whole)
+        return MaximumCheck.proven(gap, whole, exists=None)
 
     def to_dict(self) -> dict:
         """Serialise this fitted process model to a plain dict (with the

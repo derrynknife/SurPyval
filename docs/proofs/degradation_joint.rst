@@ -643,8 +643,9 @@ the readings times that of a Weibull regression, which has no upper limit then (
 :math:`\lambda_i(\theta, C) \le c \, (1 + |\theta| + |C|)` *for an item that failed at a known age, and* :math:`\le 1` *for any other.*
 
 *Proof.* A chance is at most 1. On :math:`[T/2, T]` the log of the hazard, or of the clock's speed :math:`\psi`, changes with the age no faster
-than :math:`\kappa = c_1 (1 + |\theta| + |C|)`. (With a lag inside that stretch, take what is after it: the slope of a
-path that is followed later jumps there, from 0, which it still is at the lag itself.) *Proportional hazards:* :math:`h(T - x) \ge h(T) e^{- \kappa x}`, so :math:`H(T) \ge h(T) (1 - e^{-\kappa T / 2}) / \kappa
+than :math:`\kappa = c_1 (1 + |\theta| + |C|)`. (With a lag :math:`\delta` between :math:`T/2`
+and :math:`T` use :math:`[\delta, T]` in the place of :math:`[T/2, T]`: the path that is followed late starts at :math:`\delta`, where its value or slope may
+jump. An item that failed at :math:`\delta` or before is not touched by it.) *Proportional hazards:* :math:`h(T - x) \ge h(T) e^{- \kappa x}`, so :math:`H(T) \ge h(T) (1 - e^{-\kappa T / 2}) / \kappa
 \ge c_2 h(T) / (1 + \kappa)`, and :math:`h e^{- c_2 h / (1 + \kappa)} \le (1 + \kappa) / (c_2 e)`. *Accelerated:* the age used up :math:`A \ge c_2 \psi(T) / (1 +
 \kappa)` in the same way, and :math:`h_0(A) \psi(T) e^{- H_0(A)} \le \beta \alpha^{-\beta} A^{\beta - 1} \psi(T) e^{-(A / \alpha)^\beta} \le \frac{1 +
 \kappa}{c_2} \beta u e^{-u}`, :math:`u = (A / \alpha)^\beta`. *Several modes:* the hazard of one, with a survival that is at most its own; of
