@@ -414,22 +414,27 @@ it can matter, unless its entry says otherwise:
   taken with an offset, a limited-failure proportion or zero inflation: compare
   those bounds with ``method="bootstrap"`` (#2100).
   A regression's region can also run along a long, narrow ridge, where a
-  coefficient and the baseline run off together, or have a second one that the
-  search does not see from the first. A bound on a quantile, of ``cb`` on
-  any function, or on the baseline's shape (a
-  ``Weibull``'s ``beta``, a ``LogNormal``'s ``sigma``), of a proportional
-  hazards or proportional odds regression, or of an accelerated failure time one
-  on a log-time baseline, is therefore looked at again in coordinates in which
-  such a ridge is straight. On 143 random truncated fits, 1,707 of 1,714 such
-  ends of bounds on a quantile were right, 0 and infinity included; six of the
-  others had a warning, and one was 0.11% out (#2043). On 100 others, 796 of
-  800 ends of bounds on the survival were right, and the rest had a warning.
-  That covers the ``Exponential``, ``Rayleigh``, ``Weibull``,
-  ``Gumbel``, ``LogNormal``, ``Normal``, ``Logistic`` and ``LogLogistic``
-  baselines. A ``LogNormalPH``, ``NormalPH`` or ``LogisticPH`` can also tend to
-  a hazard that starts at a threshold, just before the first failure, and the
-  likelihood can then grow without limit. The region has no end that means
-  anything there: the bound is the one near the estimate, with a warning.
+  coefficient and the baseline run off together, or have further parts that the
+  search does not see from the first. A bound on a quantile, of ``cb`` on any
+  function, or on the baseline's shape (a ``Weibull``'s ``beta``, a
+  ``LogNormal``'s ``sigma``), of a proportional hazards or proportional odds
+  regression, or of an accelerated failure time one on a log-time baseline, is
+  therefore looked at again in coordinates in which such a ridge is straight.
+  With one or two covariates, a far more thorough look past 1,140 such ends, on
+  55 random truncated fits, found one that was short, and that one had a warning
+  (#2043).
+  With three covariates or more the region can have dozens of parts. On 26
+  random fits with three to five, none of 237 ends without a warning was short by
+  more than 0.1%, and five of the 86 with one were. A look can still miss a part,
+  though, and such a bound can take minutes. It warns where a look finds the
+  likelihood to be higher than at the estimates, which are then of a lower peak:
+  fit again from the ``init=`` that it names.
+  All this covers the ``Exponential``, ``Rayleigh``, ``Weibull``, ``Gumbel``,
+  ``LogNormal``, ``Normal``, ``Logistic`` and ``LogLogistic`` baselines. A
+  ``LogNormalPH``, ``NormalPH`` or ``LogisticPH`` can also tend to a hazard that
+  starts at a threshold, just before the first failure, and the likelihood can
+  then grow without limit. The region has no end that means anything there: the
+  bound is the one near the estimate, with a warning.
   Another bound of a regression on truncated data (``mean_cb``, ``rmst_cb``, a
   coefficient, along a covariate path, a ``Gamma`` baseline) can stop short along
   such a ridge, often with no warning. Compare these with
