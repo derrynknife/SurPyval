@@ -12,6 +12,18 @@ It builds on ``docs/Proofs That a Fit Has a Solution.rst``, *the first page*, an
 on ``docs/proofs/truncated.rst``, *the one-sample page*, whose words are used here:
 range, window, exact failure, starts inside, ends inside.
 
+What is proven, in short
+------------------------
+
+- Where some units are in the data whatever their age, failed at known ages (or between two), and are enough to tell the covariates' effects apart, there
+  is a best answer exactly when *no straight line through the (log) ages agrees with every row* (Corollary 1). Three weaker things are enough in general
+  (Theorem 7), and two kinds of data have none (Theorem 6).
+- There is one peak at most for a Weibull or a Gumbel on failures and running units with late entry, and for a LogNormal or a Normal on failures in any
+  windows (Theorem 10). In general there can be two, and for the logistic laws any number (Theorem 11).
+- So a fit is proven by a ceiling over every parameter value, worked out for the data in hand (Theorems 1 to 4). It proves at the same time that
+  there is a best answer. The same way it can be proven that there is none (Theorem 5).
+- What is not proven is in the last section: above all, data in which every unit entered late.
+
 The models and the data
 -----------------------
 
@@ -355,3 +367,388 @@ above 0,* :math:`\ell` *is nowhere on the cell above its largest value at a poin
 
 *Proof.* Each row is the sum of the terms named, by Lemma 4, the definition of the hazard and Lemma 10,
 and each term has a ceiling. :math:`n_i > 0`. :math:`\blacksquare`
+
+The cells cover everything
+--------------------------
+
+The parameters are the half-space :math:`b \ge 0` (or :math:`q \ge 0`) of :math:`d`
+coordinates; with :math:`b` held they are all of the :math:`d - 1` others, and what
+follows holds without its first face. The points with :math:`b = 0` are its edge and no
+parameters of the model.
+
+The first cells are a box and what lies beyond it. The box is a parallelepiped with one
+side, the *floor*, on :math:`b = 0`. It is cut into the :math:`d!` simplices that go from
+one of its corners to the opposite one along the edges, in each order. Let :math:`o` be a
+point inside the floor. For each simplex :math:`(u_1, \ldots, u_d)` on a side other than the
+floor, in the order of its path, there are the :math:`d` cells with the points
+:math:`u_1, \ldots, u_i` and the directions :math:`u_i - o, \ldots, u_d - o`.
+
+**Theorem 2.** *These cells cover the half-space, and cutting a cell leaves nothing out.*
+
+*Proof.* In the box's own coordinates, each from 0 to 1, a point lies in the simplex whose
+order is that of its coordinates by size. Take a point :math:`\theta` outside the box. The
+segment from :math:`o` to it leaves the box through a side, and not through the floor, as
+:math:`o` is inside the floor and :math:`b \ge 0` all along. So :math:`\theta - o = t (f -
+o)` with :math:`t \ge 1` and :math:`f = \sum \lambda_j u_j` on one of the simplices there.
+Put :math:`c_j = t \lambda_j`, whose sum is at least 1, and let :math:`i` be the first with
+:math:`c_1 + \ldots + c_i \ge 1`. With :math:`w_j = c_j` for :math:`j < i`, :math:`w_i = 1 -
+\sum_{j < i} c_j`, :math:`w_i' = c_i - w_i \ge 0` and :math:`w_j' = c_j` for :math:`j > i`,
+:math:`\theta = \sum_{j \le i} w_j u_j + \sum_{j \ge i} w_j' (u_j - o)`.
+
+A cell is cut at a point of an edge. *Between two points,* at the middle :math:`M`: the
+member with the weights :math:`w_1 \ge w_2` of the two is :math:`(w_1 - w_2) P_1 + 2 w_2 M`
+and the rest. *Between a point and a direction,* at :math:`M = P + g D`, :math:`g > 0`:
+:math:`w P + w' D` is :math:`(w - w'/g) P + (w'/g) M` if :math:`w' \le g w`, and :math:`w M +
+(w' - g w) D` if not. *Between two directions,* at :math:`M = p D_1 + q D_2`, :math:`p, q >
+0`: with :math:`m = \min(w_1' / p, w_2' / q)` it is :math:`m M` and what is left of one of
+them. Each is in one of the two halves. :math:`\blacksquare`
+
+Next to the fit
+---------------
+
+Close to its top the ceiling of a cell is above the fit unless the cell is very small. So the
+last bit is done in another way. Let :math:`\hat\theta` be the point asked about, :math:`S` a
+square root of the inverse of minus the second derivative there, near enough, and :math:`E`
+the ellipsoid of all :math:`\hat\theta + S w`, :math:`|w| \le R`, all of it in :math:`b > 0`. A
+linear function :math:`c'\theta` moves by at most :math:`R |S'c|` on it. A matrix :math:`N` that
+is above :math:`\nabla^2 \ell` all over :math:`E` is put together from the rows.
+
+For matrices, *above* means that the difference has no value below 0 as a quadratic form. For
+vectors :math:`t = t_0 + u` with :math:`u = \delta e`, :math:`|\delta| \le \Delta`, and
+any :math:`0 < \epsilon < 1`,
+
+.. math::
+
+    (1 - \epsilon) t_0 t_0' - (1/\epsilon - 1) \Delta^2 e e' \;\le\; t t' \;\le\;
+    (1 + \epsilon) t_0 t_0' + (1 + 1/\epsilon) \Delta^2 e e' . \qquad (1)
+
+**Lemma 14** (*logistic*). *With* :math:`c = (x_i, v)` *and* :math:`\pi(z) = e^z / (1 + e^z)^2`,
+*a term* :math:`w \zeta(z_v)` *has the second derivative* :math:`w \pi(z) c c'`. :math:`\pi`
+*falls with* :math:`|z|`, *so over* :math:`E` *it is between its values at* :math:`|\hat z| + R
+|S'c|` *and* :math:`\max(|\hat z| - R |S'c|, 0)`. :math:`\log b` *has* :math:`-1/b^2`, *and*
+:math:`J_{AB}''` *is the variance of* :math:`v`, *which falls as* :math:`b` *grows.*
+
+*Proof.* Only the last needs one. For a stretch of length :math:`w` and :math:`y = b w / 2` the
+variance is :math:`w^2 (1/(4 y^2) - 1 / (4 \sinh^2 y))`. Its slope in :math:`y` has the sign of
+:math:`\cosh y / \sinh^3 y - 1 / y^3`, which is not above 0, as :math:`(\sinh y / y)^3 \ge
+\cosh y` (Lazarević's inequality). :math:`\blacksquare`
+
+**Lemma 15** (*smallest value*). *With* :math:`\Delta(v) = R |S'(x_i, v)|`:
+
+*(a)* :math:`-H_{ls}` *has the second derivative* :math:`-\int_l^s e^{\mu + b v} (x_i, v)(x_i,
+v)' dv`, *and over* :math:`E` *that is at most* :math:`e^{-\max(\Delta(A), \Delta(s))}` *times its
+value at* :math:`\hat\theta` *with* :math:`A` *in the place of* :math:`l`, *for any* :math:`A` *from*
+:math:`l` *to* :math:`s`.
+
+*(b)* :math:`g(t)`, :math:`t = \mu + J(b)`, *has the second derivative* :math:`-f y \, \nabla t \nabla t' +
+f J'' e_b e_b'`, *with* :math:`f = f(H)`, *which falls in* :math:`H`, *and* :math:`y = H + f(H) - 1`,
+*which rises and is above 0. Over* :math:`E` *the hazard is between* :math:`e^{-m} \hat H` *and* :math:`e^m
+\hat H`, :math:`m = \max(\Delta(A), \Delta(B))`, *or from the start with* :math:`m = \Delta(B)` *and times*
+:math:`\hat b / b`. *So* :math:`f`, :math:`y`, :math:`J''` *and, by (1),* :math:`\nabla t \nabla t'` *are
+each between two bounds, and the end of each is taken that makes* :math:`g(t_{se})`, *or*
+:math:`-g(t_{lr})`, *bend up the most.*
+
+*Proof.* (a) At each :math:`v` the matrix is not below 0, and :math:`e^{\mu + b v}` falls by at most the
+factor :math:`e^{-\Delta(v)}`; :math:`\Delta` is convex in :math:`v`, as the length of a linear function,
+so it is largest at an end. Leaving out a part of the stretch raises the bound. (b) :math:`g' = f`, and
+:math:`dg'/dt = H f'(H) = f (1 - H - f)`. That :math:`y` rises: :math:`y = H - (1 - f)`, and :math:`1 - f(H) =
+H/2 + 1 - (H/2)\coth(H/2)` has a slope of at most :math:`1/2`. :math:`J'` rises with :math:`b`, so it is
+between its values at the ends of the range of :math:`b`; :math:`J''` falls, by Lemma 14.
+:math:`\blacksquare`
+
+**Lemma 16** (*normal*). *The second derivative of* :math:`I_{AB}` *is the covariance matrix* :math:`C` *of*
+:math:`F = (x_i v, v^2 / 2)` *in* :math:`(A, B)`. *Let* :math:`\omega(v)` *be the density there at*
+:math:`\hat\theta` *and* :math:`D(v) = R |S'F(v)|`. *Then all over* :math:`E`
+
+.. math::
+
+    \int \int \underline\omega(v) \underline\omega(v') Q \, dv \, dv' \;\le\; 2 C \;\le\; \int \int
+    \overline\omega(v) \overline\omega(v') Q \, dv \, dv' ,
+
+:math:`Q = (F - F')(F - F')'`, :math:`\overline\omega = \omega e^D / \int \omega e^{-D}`,
+:math:`\underline\omega = \omega e^{-D} / \int \omega e^D`.
+
+*Proof.* The covariance matrix is half the mean of :math:`Q` over two draws. The exponent of the density at
+:math:`v` moves by at most :math:`D(v)` over :math:`E`, and so does each number under the integral that it is
+divided by. :math:`\blacksquare`
+
+(The integrals are sums over 48 nodes. That is a computation, not a step of the proof: a density that is a
+Gaussian cut to a stretch is integrated far beyond the digits needed.)
+
+**Theorem 3.** *If* :math:`S' N S` *has no eigenvalue at or above 0,* :math:`\ell` *is strictly concave on*
+:math:`E`. *Take* :math:`d + 1` *points in* :math:`E`, *with the values and slopes of* :math:`\ell` *there, such
+that some mix of the slopes with weights above 0 is 0. Then the same mix of the tangent planes is a number that*
+:math:`\ell` *does not exceed on* :math:`E`.
+
+*Proof.* On the convex set :math:`E` a concave function is below each tangent plane, and so below any mix of
+them. :math:`\blacksquare`
+
+A fit that is the best answer
+-----------------------------
+
+**Theorem 4.** *Let a finite set of cells cover the half-space, and let* :math:`\hat\ell` *be the value at*
+:math:`\hat\theta`, :math:`b > 0`. *Let each cell lie in* :math:`E` *or have a ceiling without a slope above 0,
+and let* :math:`T` *be the largest of those ceilings and of Theorem 3's.*
+
+1. :math:`\ell \le T` *at every parameter value. So the fit is short of the highest value there is by at most*
+   :math:`T - \hat\ell`.
+2. *If each cell that has a direction, or a point with* :math:`b = 0`, *has a ceiling below* :math:`\hat\ell`,
+   *there is a highest point.*
+
+*Proof.* The first is Theorems 1 and 3. For the second, let :math:`U` be the union of the cells without a
+direction and with :math:`b > 0` at every point, and of :math:`E`. It is closed and bounded, as it is a union of
+finitely many such sets, and in :math:`b > 0`, where :math:`\ell` is continuous. So :math:`\ell` has a highest
+value on it. Everywhere else :math:`\ell < \hat\ell`, so :math:`\hat\theta` is in :math:`U`, and that value is the
+highest of all. :math:`\blacksquare`
+
+*Existence is part of what is proven here:* nothing about the data has to be known before. ``verified`` is said
+where both hold and :math:`T - \hat\ell \le 10^{-6}`. Where only the first is had, the gap is given and
+existence is "not known".
+
+If a higher point is met on the way, the search goes on with that in the place of :math:`\hat\theta`. What was
+settled stays settled, since the value only rises.
+
+A likelihood without a highest point
+------------------------------------
+
+**Theorem 5.** *Let finitely many cells cover the half-space, and let* :math:`\theta_1` *be any point with*
+:math:`b > 0`. *Suppose that each cell either has a ceiling below* :math:`\ell(\theta_1)`, *or there is a direction
+along which the slope of* :math:`\ell` *is not 0 at any of its points with* :math:`b > 0`. *Then there is no highest
+point.*
+
+*Proof.* At a highest point :math:`\ell \ge \ell(\theta_1)` and, as :math:`b > 0` there is an open set, every
+slope is 0. It would be in a cell of neither sort. :math:`\blacksquare`
+
+The slopes on a cell are bounded in two ways.
+
+**Lemma 17** (*slopes as numbers*). *On a cell with* :math:`\mu` *of a row between two values and* :math:`b` *between
+two, the row's slopes in* :math:`\mu` *and* :math:`b` *are between bounds that are found from these, for a row all of
+whose finite ages are at least 0:*
+
+- *logistic: sums of whole numbers times* :math:`e^z / (1 + e^z)`, *which rises with* :math:`z`; *in* :math:`b`
+  *each times* :math:`v`, *with* :math:`1/b`, *and the means* :math:`J_{se}'` *less* :math:`J_{lr}'`, *which rise with*
+  :math:`b`;
+- *smallest value: 1 for an exact failure, less* :math:`H_{ls}`, *with* :math:`f(H_{se})` *less* :math:`f(H_{lr})`;
+  *in* :math:`b` *each times its mean* :math:`J'`. :math:`H_{AB}` *rises with* :math:`\mu` *and, for* :math:`A \ge 0`,
+  *with* :math:`b`; *from the start it is* :math:`e^{\mu + b B} / b`, *least at* :math:`b = 1/B`;
+- *normal, a unit with* :math:`l \ge 0`: *the means of* :math:`v` *and* :math:`v^2/2` *in the window less those in
+  the range. All fall as* :math:`\mu` *and* :math:`q` *grow. For a unit that ran on in a window without an end the slopes
+  are* :math:`-\int_l^s h'(z) dv`, *between* :math:`-(s - l)` *and 0, and* :math:`-\int_l^s [v h' + (h - z h') / (2
+  \sqrt q)] dv`, *with* :math:`h - z h'` *between 0 and 1.*
+
+*Proof.* Each is the derivative of the row as written above. For the normal's means: the slope of the mean of
+:math:`v` in :math:`\mu` is minus the variance, in :math:`q` minus the covariance of :math:`v` and :math:`v^2/2`, which is
+not below 0 where both rise, that is for :math:`v \ge 0`; the same for :math:`v^2/2`. :math:`0 < h' < 1` is Sampford's.
+:math:`h - z h'` is above 0 by Lemma 11, and its slope :math:`-z h''` makes it highest at 0, where it is
+:math:`\sqrt{2/\pi}`. :math:`\blacksquare`
+
+**Lemma 18** (*slopes far out*). *Let a direction leave* :math:`b` *alone and move the predictor of the rows with the
+covariates* :math:`x_g` *by* :math:`w_g = x_g' d`. *On the points at which each* :math:`\mu_g` *with* :math:`w_g \ne 0` *has
+the sign of* :math:`w_g`, *or is 0,*
+
+.. math::
+
+    \text{slope along } d = \sum_g |w_g| \, e^{-|\mu_g|} \, c_g ,
+
+*with* :math:`c_g` *between two bounds that depend on* :math:`b_0 \le b \le b_1` *and on the least* :math:`|\mu_g|` *only, for*
+
+- *the logistic law, where the whole numbers that the slope tends to cancel in each group. A term is then* :math:`\pm 1`
+  *times* :math:`e^{-|\mu|} e^{\mp b v} / (1 + e^{-|z|})`, *with* :math:`e^{-|z|}` *read as* :math:`e^{\mp z}`;
+- *the smallest value's, for a hazard that falls to 0, in groups without a failure in a window without an upper end. The slope
+  in* :math:`\mu` *is* :math:`F(H_{lr}) - F(H_{se}) - H_{ls}`, :math:`F = 1 - f`, *and* :math:`H/2 - H^2/12 \le F(H) \le
+  H/2`.
+
+*Proof.* The first is algebra. For the second, an exact failure adds :math:`1 - f(H_{lr})` and no :math:`F(H_{se})`, a range
+:math:`f(H_{se}) - f(H_{lr})`; and :math:`F(H) = H/2 + 1 - (H/2) \coth(H/2)`, with :math:`1 \le u \coth u \le 1 + u^2/3`. Each
+:math:`H` is :math:`e^\mu` times an integral that depends on :math:`b`. :math:`\blacksquare`
+
+The slope is above 0 at every point of a cell if
+
+- for one group :math:`j` the sum of :math:`|w_g| c_g e^{|\mu_j| - |\mu_g|}` is, with the least :math:`c_g` and the end of
+  the range of the linear function :math:`|\mu_j| - |\mu_g|` that makes each term least; or
+- the cell lies where :math:`|\mu_g| \ge m` for each group that moves and :math:`b_0 \le b \le b_1`, and for the groups
+  that move to each side :math:`\sum_g |w_g| \underline c_g e^{\mp x_g' a} > 0` *for every* :math:`a`. With one covariate that is
+  a sum in one number :math:`a`. On a stretch of :math:`a` a term with :math:`\underline c_g > 0` is above its tangent and
+  the others above their chords; and beyond :math:`|a| = A`, over the exponential of the group at the end of the
+  range, the others only shrink. So finitely many numbers decide it. With more covariates it is said only where no
+  :math:`\underline c_g` is below 0.
+
+Rounding
+--------
+
+- *What is exact.* The covariates are taken as the fractions that the numbers in memory are, and so are the directions.
+  So the sign of each :math:`x_g' d` is exact, and a row's slope along a direction with :math:`b` still that is a whole number
+  times it is exactly 0 where it should be. The points are rounded, once for each corner.
+- *What is an estimate.* Every other plane is raised by :math:`1000 \cdot 2^{-52}` times the sum of the sizes of its terms, and
+  :math:`\hat\ell` lowered by as much. This is an allowance, not a bound worked out step by step. It also stands for the
+  points' rounding, by which two cells can miss each other by one part in :math:`10^{16}`, and for the special functions
+  (:math:`\Phi`, ``erfcx``). *That it is enough is not proven.*
+- "There is no highest point" needs in Theorem 5 a ceiling that is :math:`10^{-9}` below :math:`\ell(\theta_1)`, or a slope above
+  :math:`10^{-9}` times the sum of the sizes of its terms, beyond that allowance. No refusal of data rests on it: it is
+  said of a fit, on request.
+
+When there is a best answer
+---------------------------
+
+Theorem 4 finds out for the data in hand. These say it from the rows.
+
+A **rule** gives each unit a time that is linear in its covariates, :math:`t_i = x_i' \gamma`. It *explains every
+row* if :math:`s_i \le t_i` for each row that starts inside its window and :math:`t_i \le e_i` for each that ends
+inside. (For one sample a rule is one time.) The covariates have *full rank* if no :math:`\kappa \ne 0` has
+:math:`x_i' \kappa = 0` for every row. Without that some coefficients cannot be told apart, and there is no single best
+answer whatever the ages; those columns are to be left out first.
+
+**Theorem 6** (*there is none*). *There is no highest point*
+
+*(a) if some rule explains every row and some row is an exact failure:* :math:`\ell` *has no upper limit. Nor if some rule
+explains every row with* :math:`s_i < t_i` *for each that starts inside and* :math:`t_i < e_i` *for each that ends inside:*
+:math:`\ell` *comes as near to 0 as one likes;*
+
+*(b) if some* :math:`\kappa` *has* :math:`x_i' \kappa \le 0` *for each row that starts inside,* :math:`x_i' \kappa \ge 0` *for
+each that ends inside, and not 0 for every row.*
+
+*Proof.* (a) Take :math:`k = -b \gamma`, so that the mode of unit :math:`i` is at :math:`t_i`, and :math:`b \to \infty`. What a
+row adds then depends on its own unit alone, and is what the proof of the one-sample page's Theorem 3 finds for a time
+:math:`t_i` that explains it: an exact failure adds a number that grows without limit; a range adds :math:`o(1)` where
+:math:`t_i` is at neither of the ends that it has inside its window, and a bounded amount where it is. If none is exact,
+:math:`\ell \to 0`, and each row of each member adds less than 0.
+
+(b) Go from any :math:`(k, b)` to :math:`(k + u \kappa, b)`, :math:`u > 0`. As :math:`\log \varphi` is strictly concave,
+:math:`\varphi(z + \delta) / \varphi(z)` falls in :math:`z` for :math:`\delta > 0`: the law of a unit with :math:`x_i' \kappa > 0`
+is multiplied by a function that falls with the age. That raises the share of its window that is before any time inside it. Such a
+row does not start inside, so it ends inside, and gains. The mirror image holds for :math:`x_i' \kappa < 0`; an exact failure at the
+end of its window gains too, as the density at every earlier age falls against that at the end. The other rows stay as they are.
+So no point is the highest. :math:`\blacksquare`
+
+**Lemma 19.** *There is a* :math:`C`, *for given data, such that an exact failure adds at most* :math:`n_i [C + \log(1 + b) + \log(1 +
+|z_s|)]`.
+
+*Proof.* If :math:`z_s \ge 0`, the mode is not after :math:`s`, and Lemma 3 of the one-sample page gives :math:`\log \max(b, 1/(s - l)) + C`.
+If :math:`z_s < 0` and :math:`s < r`, its mirror image gives :math:`\log \max(b, 1/(r - s)) + C`. If :math:`z_s < 0` and :math:`s =
+r`, take the stretch before :math:`s` of length :math:`1 / (b \max(1, h_1))` cut to the window, :math:`h_1` the slope of
+:math:`\log \varphi` at :math:`z_s - 1`. The density falls on it by a factor of at most :math:`e`, so by Lemma 2 there the row adds at most
+:math:`1 + \log \max(1/(s - l), b \max(1, h_1))`; and :math:`h_1` is at most 1 for the logistic and the smallest value's law, and :math:`1 +
+|z_s|` for the normal. :math:`\blacksquare`
+
+**Theorem 7** (*enough*). *There is a highest point if these three hold.*
+
+1. *For every* :math:`\kappa \ne 0` *some row has* :math:`x_i' \kappa > 0`, *no late entry* (:math:`l_i = -\infty`) *and a finite*
+   :math:`s_i`; *or* :math:`x_i' \kappa < 0`, *no upper end of its window* (:math:`r_i = \infty`) *and a finite* :math:`e_i`.
+2. *Some exact failure, or some range with two finite ends, has a window with an end open.*
+3. *No rule explains every row.*
+
+*Proof.* Take points :math:`(k, b)`, :math:`b > 0`, that leave every closed and bounded set of the half-space. As on the first page it
+is enough that :math:`\ell \to -\infty` on a part of them. Let :math:`R = |(k, b)|`. By Lemma 19, and as a range adds at most 0, no row
+adds more than :math:`n_i (C + 2 \log(1 + C R))`.
+
+*R stays bounded.* Then :math:`b \to 0` on a part, and :math:`k \to k^*`. The row of 2 has a density, or a chance, of at most a constant times
+:math:`b`, while the chance of its window tends to :math:`\Phi(x_i' k^*)`, to 1 less that, or to 1. It adds :math:`-\infty`, and no other row
+grows.
+
+*R grows without limit.* On a part :math:`(k, b) / R \to (\kappa, \beta)`, of length 1, :math:`\beta \ge 0`.
+
+*If* :math:`\beta = 0`, :math:`\kappa \ne 0`. Take the row of 1. In the first case :math:`z_s = R (x_i' \kappa + o(1)) \to \infty`. So the
+chance of its window, which has no start, tends to 1, and the chance of its range, or its density, is at most :math:`(1 + b) A' e^{-B z_s}`,
+by Lemma 2 of the first page. It adds at most :math:`n_i (C + \log(1 + R) - c R)`, :math:`c > 0`. The second case is the mirror image.
+
+*If* :math:`\beta > 0`, let :math:`\gamma = -\kappa / \beta`. By 3 it does not explain some row: say it starts inside at :math:`s_i > t_i = x_i'
+\gamma`. Let :math:`c_i` be the later of :math:`l_i` and :math:`(t_i + s_i) / 2`. At every :math:`v \ge c_i`, :math:`z_v \ge R \beta (s_i - t_i)
+/ 4 \ge 1` from some point on, so the log of the density falls by at least a fixed multiple of :math:`R` a unit. By Lemma 1 of the one-sample
+page the row adds at most :math:`n_i (C - c R)`, :math:`c > 0`. A row that ends inside before :math:`t_i` is the mirror image.
+
+In both cases one row falls by a multiple of :math:`R` and the others gain no more than a multiple of :math:`\log R`. So :math:`\ell \to
+-\infty`. :math:`\blacksquare`
+
+**Corollary 1** (*exact both ways*). *Let some row be an exact failure, and let the units without a window that failed at a known age, or between
+two known ages, have covariates of full rank. Then there is a highest point if and only if no rule explains every row.*
+
+*Proof.* Each unit named has :math:`l = -\infty`, :math:`r = \infty` and finite :math:`s` and :math:`e`, and for every :math:`\kappa \ne 0` one of
+them has :math:`x_i' \kappa \ne 0`. So 1 and 2 of Theorem 7 hold, and with Theorem 6 (a) the third decides. :math:`\blacksquare`
+
+The other units may have any windows and be of any kind. In words: *some units that are in the data whatever their age, enough of them to tell
+the covariates' effects apart, and no straight line through the (log) ages that every row agrees with.* Two such units with a covariate of
+0 that failed at 2 and at 3, and one with a covariate of 1 that failed at 4, are just enough. Without the one that failed at 3 it is one too
+few: the rule that gives 2 and 4 explains the other two.
+
+**Corollary 2** (*late entry only*). *Let no window have an upper end. There is a highest point if some failure has a known age, no rule explains every
+row, and there is no* :math:`\kappa \ne 0` *with* :math:`x_i' \kappa \ge 0` *for each unit that failed by a known age and* :math:`x_i' \kappa \le 0` *for
+each unit watched from the start that is not only known to have failed by some age.*
+
+*Proof.* These are 1 to 3 of Theorem 7 for :math:`r_i = \infty`. :math:`\blacksquare`
+
+**Corollary 3** (*no windows*). *Let no unit have a window, and the covariates have full rank. If some row is an exact failure, there is a
+highest point if and only if no rule explains every row and no* :math:`\kappa` *is as in Theorem 6 (b).*
+
+*Proof.* If 1 of Theorem 7 fails for some :math:`\kappa \ne 0`, each row that starts inside, that is with a finite :math:`s_i`, has :math:`x_i' \kappa \le
+0` and each that ends inside :math:`\ge 0`; with full rank that is Theorem 6 (b). :math:`\blacksquare`
+
+**Theorem 8** (*Exponential*). *With* :math:`b` *held at 1, 1 of Theorem 7 alone is enough for a highest point, and there is none in the case of Theorem 6 (b).
+So without windows, and with full rank, there is one if and only if no* :math:`\kappa` *is as there.*
+
+*Proof.* The case :math:`\beta = 0` of the proof of Theorem 7 with :math:`b = 1`; the proof of Theorem 6 (b), which leaves :math:`b` alone; and Corollary 3's.
+:math:`\blacksquare`
+
+**Theorem 9** (*zero-inflated*). *Let a share* :math:`f_0(x)` *of the units fail at 0, with the logit, probit or complementary log-log of it linear in covariates,
+and let each row say whether its unit did: no unit is only known to have failed by some age, or seen through a window with an upper end, unless it entered after 0.
+Then the log-likelihood is* :math:`\ell_0 + \ell`: *that of the binary regression of "failed at 0" on the units that did not enter late, and that of this page on the
+units that did not fail at 0, with no parameter in common. There is a highest point if and only if both have one, a fit is short of it by the sum of what each part is, and*
+:math:`\ell_0` *is concave.*
+
+*Proof.* A unit that failed at 0 adds :math:`\log f_0`, one that worked :math:`\log(1 - f_0)` and its row's term; for a unit that entered late :math:`1 - f_0` cancels. A
+sum of functions of separate parameters is highest where each is. For :math:`\ell_0`, :math:`\log p` and :math:`\log(1 - p)` are concave in the predictor for each link: for
+the logit and the probit as logs of a log-concave law's chances, for the third they are :math:`\log(1 - e^{-e^\eta})`, by Lemma 5, and :math:`-e^\eta`. :math:`\blacksquare`
+
+How many peaks
+--------------
+
+**Theorem 10** (*one at most*). *With covariates of full rank* :math:`\ell` *has at most one point with a slope of 0, and such a point is its only highest, if*
+
+*(a) the law is the smallest value's, and each row is an exact failure or a unit still running, in a window without an upper end; or*
+
+*(b) the law is the normal, and each row is an exact failure, in any window; or*
+
+*(c) no unit has a window.*
+
+*Proof.* (a) In the coordinates of Lemma 6 a row is linear, :math:`\mu + b s` or 0, less :math:`H_{ls}`. The second derivative of :math:`H_{ls}` along
+:math:`(\kappa, \beta)` is :math:`\int_l^s e^{\mu + b v} (x_i' \kappa + \beta v)^2 dv`, with :math:`s > l`. If that is 0 for every row, :math:`\beta = 0` and :math:`x_i'
+\kappa = 0` for each, so :math:`\kappa = 0`: :math:`\ell` is strictly concave. (b) In those of Lemma 10 a row is linear less :math:`I_{lr}`, whose second derivative is the
+variance of :math:`x_i' \kappa v + \beta v^2 / 2` in the window. It is 0 for each row only if :math:`\kappa = 0` and :math:`\beta = 0`. (c) In :math:`(k, b)` each row is
+concave, by the first page's Lemma 1; for exact failures :math:`\log b` is strictly so in :math:`b`, and :math:`\log \varphi` in :math:`x_i' k + b s`. Where no row
+is exact, or the exact ones are of lower rank, the finite ends stand in, as in that page's Theorem 1: two points at the same height with a level line between them give each finite end the
+same :math:`z`. They are the same point if the ends' :math:`(x_i, v)` have full rank; if not, some :math:`(\kappa, \beta)` leaves :math:`\ell` as it is all along, and there is
+no single highest point. In each case the half-space :math:`b > 0` is convex, and the coordinates are one-to-one and smooth. :math:`\blacksquare`
+
+**Theorem 11** (*more than one*). *For each of the three laws there are regressions with a covariate, on units seen through windows, whose likelihood has two peaks at least. For the
+logistic there is no limit to their number.*
+
+*Proof.* The one-sample page's Theorems 9a and 10 give data, and closed regions of :math:`(k_0, b)` that do not meet, in each of which :math:`\ell_1` is somewhere higher than
+all over the border by some :math:`\delta > 0`. (For the highest point of Theorem 9a the region is that of the members nearly as good, which is closed and bounded.) Give those units the covariate 0, multiply their weights by
+:math:`N`, and add an exact failure at :math:`s` without a window with the covariate 1 and the weight 1. Its term is :math:`\log b + \log \varphi(z)`, :math:`z = k_0 + k_1 + b s`. Take :math:`z` in the place of
+:math:`k_1`, so that :math:`\ell = N \ell_1(k_0, b) + \log b + \log \varphi(z)`, and with each region the numbers :math:`|z| \le Z`. :math:`\log b` is bounded on the regions. So for a large :math:`N` the sum
+is lower on the border of each region than somewhere in it, and for a large :math:`Z` it is lower at :math:`|z| = Z` than at the mode. Its highest value on each is inside, and is a peak. :math:`\blacksquare`
+
+How many there can be for the smallest value's and the normal law is not known.
+
+A climb
+-------
+
+**Theorem 12.** *Let the data be of a kind in Theorem 10 and have 1 to 3 of Theorem 7. Then a climb, as defined on the first page, reaches the best answer from any start.*
+
+*Proof.* The points as good as the start are a closed and bounded set of the half-space, by the proof of Theorem 7, and there is one point there with a slope of 0. The first page's Theorem 4
+says the rest. :math:`\blacksquare`
+
+For other data it is false: by Theorem 11 there are data with a lower peak, from which a climb does not leave. So for those a fit is not known to be the best answer until Theorem 4 has been worked out for it.
+
+What is open
+------------
+
+- *Data on which 1 of Theorem 7 fails and Theorem 6 does not apply.* Then a direction :math:`\kappa` is held only by rows whose window is shut on the side that matters. As the parameters run off along it, the law of
+  each such unit tends to one that falls or rises exponentially, or to the odds of a logistic law, and :math:`\ell` to a finite limit. There is a best answer if some member is at least as good as the best such limit.
+  For one sample the one-sample page has the limits and, for some rows, an exact condition (its Theorems 1, 2, 7 and 8). For a regression *the limits are not listed here, and no condition on the rows is proven*. Every
+  regression in which all units entered late is of this kind for :math:`\kappa` the constant. Theorem 4 or 5 still decides many of them, one at a time.
+- *Data on which 2 fails*: every failure at a known age, and every range with two finite ends, has a window that is shut on both sides.
+- *A rule that explains every row, some* :math:`t_i` *at an end, and no exact failure.*
+- *That the search ends.* Theorem 4 is about a finite set of cells. That cutting cells comes to such a set whenever there is one highest point is not proven. The code stops after a number of cells and says "not known".
+- *The number of peaks* for the smallest value's and the normal law with windows that end, units found failed or ranges.
+- *Models that are not of this form:* the proportional odds of a Weibull, whose baseline is not of a family that the odds move within; a Normal in accelerated failure time, where covariates multiply the age and the
+  place adds to it; a cure share with late entry; zero-inflated rows that do not say whether their unit failed at 0.
