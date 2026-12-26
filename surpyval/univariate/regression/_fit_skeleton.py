@@ -80,6 +80,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
@@ -209,9 +210,12 @@ def make_objective(
 
     A ``functools.partial`` of a module-level function rather than a
     closure, so the accelerated life model, which keeps it as ``fun``,
-    pickles (#573).
+    pickles (#573). The rows that say nothing about the life are left out
+    (``utils.silent_rows``).
     """
-    return functools.partial(_objective, fitter, data, inv_trans, const)
+    return functools.partial(
+        _objective, fitter, telling(data, fitter), inv_trans, const
+    )
 
 
 def _objective(
@@ -2382,6 +2386,7 @@ def prove_verdict(
     if verdict.reason == _LEVEL:
         # (one of many with the highest likelihood there is)
         return verdict
+    data = telling(data, fitter)
     if verdict.maximum in PASSED_CHECKS and estimates_only_active():
         return verdict
     transform, natural = maps
@@ -3927,12 +3932,13 @@ def fit_log_linear(
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)
         if log_linear:
+            read = telling(data, fitter)
             verdict = prove_verdict(
                 fun,
                 verdict,
                 fitter,
                 lambda params, held: _log_linear_coordinates(
-                    kind, fitter, data, params, held
+                    kind, fitter, read, params, held
                 ),
                 data,
                 (transform, lambda u: inv_trans(const(u))),

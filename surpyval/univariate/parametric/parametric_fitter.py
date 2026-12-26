@@ -11,6 +11,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
+from surpyval.utils.aliases import is_own
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.shapes import numeric_array
@@ -206,6 +207,27 @@ def _untraced_plain(fn: Callable[..., Any]) -> Callable[..., Any]:
     return dispatch
 
 
+#: What is known at the start of the support whatever the parameters: there
+#: nothing has failed.
+_KNOWN_AT_START = frozenset({"sf", "ff", "Hf", "log_sf"})
+
+
+def _held_at_start(name: str, dist: Any, params: tuple) -> bool:
+    """Whether the function ``name`` of ``dist`` is taken as its value at the
+    start of the support, rather than evaluated there: while it is being
+    differentiated. The value is a constant, but the formula's derivative
+    need not be a number (``0 ** beta * log(0)`` in a Weibull's), and a unit
+    still running at 0 so spoiled the gradient of a whole fit (#2346). Not
+    where the start is itself a parameter, nor for a law of the user's
+    own, whose formula is what is known of it."""
+    return (
+        name in _KNOWN_AT_START
+        and any(isinstance(p, ArrayBox) for p in params)
+        and bool(onp.isfinite(dist.support[0]))
+        and is_own(dist)
+    )
+
+
 def _support_guarded(
     fn: Callable[..., Any], below: float, above: float
 ) -> Callable[..., Any]:
@@ -232,7 +254,10 @@ def _support_guarded(
         # wrappers were half the cost of a model's sf on a small array,
         # #642)
         x_arr = onp.asarray(x, dtype=float)
-        is_below = x_arr < lo
+        if _held_at_start(fn.__name__, self, params):
+            is_below = x_arr <= lo
+        else:
+            is_below = x_arr < lo
         is_above = x_arr > hi
         if not (is_below.any() or is_above.any()):
             return fn(self, x, *params)
@@ -404,9 +429,10 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
             # NaN check here and of the support guard's, from two
             # reductions where they take six numpy calls (#799).
             lo, hi = self._support_edges(*params)
-            if lo <= onp.minimum.reduce(x_arr, axis=None) and (
-                onp.maximum.reduce(x_arr, axis=None) <= hi
-            ):
+            least = onp.minimum.reduce(x_arr, axis=None)
+            if lo <= least and onp.maximum.reduce(x_arr, axis=None) <= hi:
+                if least == lo and _held_at_start(fn.__name__, self, params):
+                    return fn(self, x, *params)
                 return inside(self, x, *params)
         missing = onp.isnan(x_arr)
         if is_qf:
