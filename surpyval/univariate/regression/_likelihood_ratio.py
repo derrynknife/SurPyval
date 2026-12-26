@@ -1906,16 +1906,6 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             apart = abs(by_search()[1] - end.value)
             return bool(apart <= held.told_apart(end.value))
 
-        # (what other looks have seen saves most of the walk, but only where
-        # it comes to an end that the searches have too, or to none: a bound
-        # is not to depend on what else was asked for)
-        quick = held.short_way(way, crit)
-        if quick is not None and quick.seen:
-            if np.isinf(quick.value) or same(quick):
-                at_end = np.isinf(quick.value)
-                value = read(quick.value) if at_end else by_search()[0]
-                kept[key] = value, False
-                return kept[key]
         end, value = held.end(way, crit), None
         if end.seen and np.isfinite(end.value):
             end = held.reaches(way, crit, end, *by_search()[1:])

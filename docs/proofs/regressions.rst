@@ -187,9 +187,9 @@ every* :math:`\theta` *with* :math:`b > 0`.
 
 *Proof.* That of Theorem 5 of the first page. :math:`\blacksquare`
 
-*Not proven:* a bound on the rounding of the slopes :math:`g_j`. The code asks
-that they differ from each other as the second derivative says, which is a
-safeguard and not a bound.
+Theorem 6 of the first page, which is for any number of parameters, then allows for the
+rounding of the slopes. *Not proven,* as there: that each slope is computed to within the
+error that it allows for.
 
 **With the spread known.** ``ExponentialPH`` and ``ExponentialAFT`` have
 :math:`b = 1`, ``PH(Rayleigh)`` and ``AFT(Rayleigh)`` :math:`b = 2`, with the
@@ -873,11 +873,11 @@ What is not proven here
 -----------------------
 
 - *Truncation*, but for late entry in Part 2.
-- *Part 1:* a bound on the rounding of the slopes.
+- *Parts 1 to 3:* that the slopes are computed as closely as the ceiling allows for.
 - *Part 3:* groups without an exact failure; covariates that are measurements.
 - *Part 4:* what happens with a way out that is no separation; equality in Theorems 11 and
-  12; the most peaks there can be, and any condition for one
-  peak, and whether the odds can have two; data without an exact failure.
+  12; the most peaks there can be, any condition for one peak, and whether the odds can
+  have two; data without an exact failure.
 - *Part 5:* a bound on all rounding.
 - *Not treated:* a Gamma or a Gompertz baseline under the odds, a Gamma under the hazards, a
   DiscreteWeibull under the odds, and baselines of three parameters.
