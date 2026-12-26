@@ -546,13 +546,21 @@ def options_of(model: Any) -> "set[str]":
         LogLinearPhi.phi,
     ):
         found.add("link")
-    laws = (
-        getattr(model, name, None)
-        for name in ("dist", "distribution", "baseline")
-    )
-    if not all(is_own(law) for law in laws if hasattr(law, "canonical_name")):
+    if not all(is_own(law) for law in _laws(model)):
         found.add("distribution")
     return found
+
+
+def _laws(model: Any) -> Iterator[Any]:
+    """The distributions that ``model`` keeps, under whatever name, itself
+    or on the model of a life within it."""
+    within = [getattr(model, name, None) for name in ("model", "life_model")]
+    for holder in (model, *within):
+        kept = [*getattr(holder, "__dict__", {}).values()]
+        kept += [getattr(holder, name, None) for name in ("dist", "baseline")]
+        for law in kept:
+            if hasattr(law, "canonical_name") and hasattr(law, "log_df"):
+                yield law
 
 
 def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
