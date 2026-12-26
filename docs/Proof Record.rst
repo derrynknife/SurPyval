@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 2
      - 283
    * - Is the fit in hand it?
-     - 19
-     - 5
+     - 24
+     - 0
      - 125
      - 147
 
@@ -1145,7 +1145,7 @@ Recurrent events
      - Exact condition, *proven*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`
      - More than one, the most not known, *argued*
      - Open
-     - On request: one covariate that is a number, for most data, *written, not read*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>` (one covariate that is a number: on request)
+     - On request: one covariate that is a number, for most data, *proven*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>` (one covariate that is a number: on request)
      - ``recurrent/renewal/_repair_boxes.py``, ``recurrent/renewal/_no_maximum.py``
    * - ``ARI``, ``ProportionalIntensityARI``
      - Any of its baselines
@@ -1153,7 +1153,7 @@ Recurrent events
      - Exact condition, *proven*: :doc:`Theorem 12 </proofs/repair>`
      - More than one, the most not known, *argued*
      - Open
-     - On request: without covariates, with ones that name groups, or with one that is a number, *written, not read*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>`
+     - On request: without covariates, with ones that name groups, or with one that is a number, *proven*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>`
      - ``recurrent/renewal/_ari_proof.py``
    * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA``, and with covariates
      - Any other life

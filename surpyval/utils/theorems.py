@@ -20,6 +20,7 @@ READ = frozenset(
     {
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_REPAIR}: Theorem {k}" for k in range(1, 19)),
+        "proofs/general_prover: Theorem 5",
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
     }
 )
