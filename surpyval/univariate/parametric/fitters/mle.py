@@ -887,19 +887,19 @@ class _Judge(NamedTuple):
         thousand evaluations each: 7.5 s for a ``Discretize(LogNormal)`` on
         eight units."""
         limit, value = self._laws_at(x)
+        model = self.model
         return (
             limit is not None
             and not limit.beaten_by(value)
             and limit.log_likelihood - value < _NEAR_A_LAW
-            and member_above(self.model.dist, self.model.surv_data) is None
+            and member_above(model.dist, model.surv_data, hr=model.hr) is None
         )
 
     def _laws_at(self, x: npt.NDArray) -> "tuple[Limit | None, float]":
         """The best of the laws that a location-scale family tends to on
         truncated data, and the log-likelihood of ``x``; ``None`` for a fit
         of anything else, and where those laws do not bound the likelihood
-        (``limits_bound``). With a known hazard ratio only a law that the
-        rows prove is ``passed``, as the log-likelihood does not know it."""
+        (``limits_bound``)."""
         model = self.model
         if model is None or not _is_plain(model, any_hr=True):
             return None, np.nan
@@ -907,10 +907,9 @@ class _Judge(NamedTuple):
         limit = best_limit(dist, data)
         if limit is None or not limits_bound(dist, data):
             return None, np.nan
-        if model.hr != 1:
-            return (limit if limit.passed else None), np.nan
         with np.errstate(all="ignore"):
-            return limit, likelihood_at(dist, data, self.space[0](x))
+            params = self.space[0](x)
+            return limit, likelihood_at(dist, data, params, model.hr)
 
     def _verified_without(self, x: npt.NDArray, held: tuple) -> bool:
         """Whether ``x`` is a verified maximum in its components other
@@ -1188,9 +1187,9 @@ def _where_none_verified(
     Not where an end of the support is a parameter, a Uniform's: its best
     value is on the data, where the derivatives that its Wald bounds are
     made of end, and the first success is next to it. Nor on truncated data
-    with a known hazard ratio: this likelihood alone is compared with that
-    of the laws the family tends to, and far out its rounding, 1e-3, puts it
-    above them."""
+    with a known hazard ratio: far out this likelihood is mostly rounding
+    (1.5 too high for a LogLogistic with a shape of 3e-16), and the best of
+    the points is the one that it raises most."""
     edge = np.isnan(np.asarray(model.dist.support, float)).any()
     far = np.any(model.hr != 1) and np.any(np.isfinite(model.surv_data.t))
     if (edge or far) and first_success is not None:
@@ -1392,9 +1391,7 @@ def _search(
             by_limit = True
             break
         limit, value = judge._laws_at(best_result.x)
-        below = (
-            limit is not None and model.hr == 1 and not limit.beaten_by(value)
-        )
+        below = limit is not None and not limit.beaten_by(value)
 
     if best_result is not None and not (verified or runaway or by_limit):
         best_result, best_method, verified = _where_none_verified(
@@ -1820,23 +1817,10 @@ def _held_to_a_law(
     """:func:`_beside_a_limit` for the family's own parameters alone."""
     dist, data = model.dist, model.surv_data
     limit = best_limit(dist, data)
-    if model.hr != 1:
-        # The laws are the same, with the same log-likelihoods, but the look
-        # for a better member (``member_above``) does not know the ratio
-        if (
-            limit is None
-            or limit.passed
-            or search.runaway
-            or not np.isfinite(neg_ll)
-            or limit.beaten_by(-neg_ll)
-        ):
-            return search
-        return search._replace(
-            verified=False, runaway=runs_off(dist, limit), by_limit=True
-        )
     if limit is not None:
         return _held_to_the_limit(model, search, params, limit, provable)
-    if search.falling or not search.verified:
+    # (the others' laws and peaks are not known with a hazard ratio)
+    if search.falling or not search.verified or model.hr != 1:
         return search
     past = past_the_family(dist, data, neg_ll)
     if past:
@@ -1873,31 +1857,41 @@ def _held_to_the_limit(
     (a LogNormal on seven units was, at -3.199 where the other has -3.179):
     the search goes on from a member that is more likely than it, where a
     look finds one. (A short look, of 1 to 3 ms up to 1,000 rows, but where
-    the likelihood is nearly level.)"""
-    dist, data = model.dist, model.surv_data
+    the likelihood is nearly level.)
+
+    With a known hazard ratio the survival of ``z`` is one to a power: another
+    fixed law with a density whose log is concave (the sum of ``hr`` times
+    that of the family's own and ``1 - hr`` times that of its hazard, both
+    concave; for a ratio above 1, of the density's and the survival's). So
+    all of this holds, with the same three laws."""
+    dist, data, hr = model.dist, model.surv_data, model.hr
     settled = limit.log_likelihood == -np.inf
-    value = likelihood_at(dist, data, params)
+    value = likelihood_at(dist, data, params, hr)
     if settled or limit.beaten_by(value):
         if not limits_bound(dist, data):
             return search
         if search.verified:
             if not np.isfinite(value):
                 return search
-            start = member_above(dist, data, value, limit, climb=search.level)
+            start = member_above(
+                dist, data, value, limit, climb=search.level, hr=hr
+            )
             return (
                 search if start is None else search._replace(off_bound=start)
             )
-        start = member_above(dist, data)
+        start = member_above(dist, data, hr=hr)
     else:
         ran_off = bool(search.runaway or search.falling)
         # (a search that stopped near the limit has looked already)
         looked = search.by_limit and not ran_off
-        start = None if looked else member_above(dist, data)
+        start = None if looked else member_above(dist, data, hr=hr)
         if start is None:
             if limit.passed:
                 if provable:
                     level = limit._replace(log_likelihood=value)
-                    start = member_above(dist, data, value, level, climb=False)
+                    start = member_above(
+                        dist, data, value, level, climb=False, hr=hr
+                    )
                 return search._replace(
                     runaway=(), falling=(), by_limit=False, off_bound=start
                 )
