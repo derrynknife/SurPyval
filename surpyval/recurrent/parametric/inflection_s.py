@@ -71,12 +71,12 @@ def _warn_at_a_limit(model: Any, data: EventHistoryData) -> None:
         return
     warnings.warn(
         "The Inflection S-shaped model has no closest curve to these data "
-        f"that the search could find: its squared error ({error:.6g}) is no "
-        "less than that of the curve c t / (k + t), which the model tends to "
-        f"as b falls to 0 and psi to -1 ({limit:.6g}). The reported a, b and psi "
-        "are only where the search stopped, and the curve is that one to "
-        "within rounding. Fit GoelOkumoto or MusaOkumoto, which have fewer "
-        "parameters.",
+        "that the search could find: its squared error "
+        f"({error:.6g}) is no less than that of the curve c t / (k + t), "
+        "which the model tends to as b falls to 0 and psi to -1 "
+        f"({limit:.6g}). The reported a, b and psi are only where the search "
+        "stopped, and the curve is that one to within rounding. Fit "
+        "GoelOkumoto or MusaOkumoto, which have fewer parameters.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
