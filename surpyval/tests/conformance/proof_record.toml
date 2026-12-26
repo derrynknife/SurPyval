@@ -4898,29 +4898,251 @@ cases = ["BivariateTurnbull"]
 
 [[row]]
 section = "Degradation and joint models"
-models = "``WienerProcess``"
-data = "Any that it takes"
+models = "``GammaProcess``"
+data = "Without stresses, no increment of 0"
 measure = "likelihood"
-exists = "when proven"
-proven = "some"
-on = "without stresses"
-where = [
-    "degradation/process_models.py",
-    "Parametric Estimation",
+exists = "tested"
+needs = "At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice."
+needs_is = "exact"
+just_enough = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)",
+    "sp.degradation.GammaProcess.fit([0, 1, 0, 2], [0, 1, 0, 3], [1, 1, 2, 2], 20)",
 ]
-cases = ["WienerProcess"]
+just_short = [
+    "sp.degradation.GammaProcess.fit([0, 1], [0, 1], [1, 1], 20)",
+    "sp.degradation.GammaProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)",
+]
+proven = "yes"
+on = "readings with less than about 1e-5 of noise leave too few digits"
+peaks = "one"
+climb = "yes"
+where = [
+    "degradation/_process_proof.py",
+]
+cases = [
+    "GammaProcess",
+]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 1"]
+peaks = ["proofs/degradation_joint: Theorem 2"]
+climb = ["proofs/degradation_joint: Theorem 3"]
+fit = ["proofs/degradation_joint: Theorem 4"]
 
 [[row]]
 section = "Degradation and joint models"
-models = "``GammaProcess``, ``DestructiveDegradation``"
-data = "Any that they take"
+models = "``GammaProcess``"
+data = "Without stresses, some increments of 0"
+measure = "likelihood"
+exists = "tested"
+needs = "Two increments that are not 0 with different rates; or, where those all have one rate, some increment of 0 over a time in which that rate gives more than the resolution."
+needs_is = "exact"
+just_enough = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2, 4], [0, 1, 1, 4], [1, 1, 1, 1], 20)",
+    "sp.degradation.GammaProcess.fit([0, 1, 3], [0, 1, 1], [1, 1, 1], 20)",
+]
+just_short = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 1], [1, 1, 1], 20)",
+]
+proven = "some"
+on = "with maximum_check()"
+where = [
+    "degradation/_process_proof.py",
+    "degradation/_zero_proof.py",
+]
+examples = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2, 3, 4, 5], [0, 1, 1, 4, 5, 8], [1, 1, 1, 1, 1, 1], 20)",
+]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 1"]
+fit = ["proofs/degradation_joint: Theorem 7"]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``GammaProcess``"
+data = "With stresses"
+measure = "likelihood"
+exists = "tested"
+exists_on = "not known where only increments of 0 were read at some stress and yet hold its coefficient, or where the other increments are noise-free on some clock and one of 0 speaks against it"
+needs = "Increments at more different stresses than there are covariates, none of these a mix of the others. No coefficients that give every increment one rate on the stress clock: with one covariate and two stresses, some stress has increments of two rates. And of increments of 0 (one covariate): the others are at two stresses or more, or those of 0 are at stresses on both sides of the others' one."
+needs_is = "exact"
+just_enough = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])",
+]
+just_short = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])",
+    "sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])",
+]
+proven = "some"
+on = "with maximum_check(), without increments of 0; one or two covariates, and most data with three"
+peaks = "more than one"
+climb = "no"
+where = [
+    "degradation/_process_proof.py",
+]
+examples = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1, 2], [0, 1, 3, 0, 4, 6], [1, 1, 1, 2, 2, 2], 20, Z=[0, 0, 0, 1, 1, 1])",
+]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 1"]
+peaks = ["proofs/degradation_joint: Theorem 2"]
+climb = ["proofs/degradation_joint: Theorem 2"]
+fit = ["proofs/degradation_joint: Theorem 5", "proofs/degradation_joint: Theorem 6"]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``GammaProcess``"
+data = "Read off a gauge (``gauge=``)"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
-where = []
+where = [
+]
+examples = [
+    "sp.degradation.GammaProcess.fit([0, 1, 2, 3, 4, 5], [0, 1, 1, 4, 5, 8], [1, 1, 1, 1, 1, 1], 20, gauge=1)",
+]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``WienerProcess``"
+data = "Without stresses"
+measure = "likelihood"
+exists = "tested"
+needs = "At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice."
+needs_is = "exact"
+none_where = "A path that does not rise overall has a best answer too, a drift of 0 or below, and is refused as it need not reach the threshold."
+just_enough = [
+    "sp.degradation.WienerProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)",
+]
+just_short = [
+    "sp.degradation.WienerProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)",
+]
+proven = "yes"
+peaks = "one"
+where = [
+    "degradation/process_models.py",
+    "degradation/_process_proof.py",
+]
 cases = [
-    "GammaProcess",
+    "WienerProcess",
+]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 8"]
+peaks = ["proofs/degradation_joint: Theorem 9"]
+fit = ["proofs/degradation_joint: Theorem 8"]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``WienerProcess``"
+data = "With stresses"
+measure = "likelihood"
+exists = "tested"
+exists_on = "at the edge of the condition known only with one covariate, and there only where some clock is found to be better than the limit"
+needs = "Increments at more different stresses than there are covariates, none of these a mix of the others, and no coefficients that give every increment one rate on the stress clock. Where some increments are exactly 0 (one covariate): the mean stress of all increments is neither below the least stress at which something moved nor above the greatest."
+needs_is = "exact"
+just_enough = [
+    "sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])",
+]
+just_short = [
+    "sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])",
+    "sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])",
+]
+proven = "some"
+on = "one covariate; more with maximum_check()"
+peaks = "more than one"
+climb = "no"
+where = [
+    "degradation/_process_proof.py",
+]
+examples = [
+    "sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1, 2], [0, 1, 3, 0, 4, 6], [1, 1, 1, 2, 2, 2], 20, Z=[0, 0, 0, 1, 1, 1])",
+]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 8"]
+peaks = ["proofs/degradation_joint: Theorem 9"]
+climb = ["proofs/degradation_joint: Theorem 9"]
+fit = ["proofs/degradation_joint: Theorem 10"]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``DestructiveDegradation``"
+data = "A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring"
+measure = "likelihood"
+exists = "tested"
+needs = "For one best answer: three units or more with exact readings, measured at two times or more, that do not all lie on one path. (At a single time a whole line of paths is equally good, and the fit refuses to pick one.) With fewer exact readings, the censored readings must hold the path: moved in any direction for ever, its slope and spread included, it makes some reading less likely."
+needs_is = "exact"
+just_enough = [
+    "sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Normal')",
+]
+just_short = [
+    "sp.degradation.DestructiveDegradation.fit([1, 1, 1], [9, 7, 8], 2, distribution='Normal')",
+    "sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Normal')",
+]
+proven = "yes"
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start, or, with only censored readings, from one better than every flat law"
+where = [
+    "degradation/_destructive_proof.py",
+]
+cases = [
     "DestructiveDegradation",
+]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 11"]
+peaks = ["proofs/degradation_joint: Theorem 11"]
+climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``DestructiveDegradation``"
+data = "A Weibull or LogLogistic response"
+measure = "likelihood"
+exists = "tested"
+exists_on = "not known with exact readings at fewer than two times, or a reading known only to be below a level at a time outside theirs"
+needs = "Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs."
+needs_is = "enough"
+just_enough = [
+    "sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Weibull')",
+]
+just_short = [
+    "sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Weibull')",
+]
+none_where = "Every exact reading lies on one path, and no censored one speaks against it."
+proven = "some"
+on = "readings at just two times"
+peaks = "one"
+peaks_on = "for readings at just two times"
+where = [
+    "degradation/_destructive_proof.py",
+]
+examples = [
+    "sp.degradation.DestructiveDegradation.fit([1, 1, 1, 2, 2, 2], Y, 2, distribution='Weibull')",
+]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 12"]
+peaks = ["proofs/degradation_joint: Theorem 12"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``DestructiveDegradation``"
+data = "Any other response, such as a Gamma"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = [
+]
+examples = [
+    "sp.degradation.DestructiveDegradation.fit([1, 1, 2, 2, 3, 3], Y, 2, distribution='Gamma')",
 ]
 
 [[row]]
@@ -4930,8 +5152,9 @@ data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
 exists_on = "some data shown to have none are refused"
+none_where = "Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path. With a Weibull life of one failure mode and proportional hazards, a straight path whose start and slope are correlated, and the link on the value without a lag, and with no failure known only by an interval, also: twice the failures at the last known age are more than the items that outlived it; or every failure is at one age. And with these or a faster clock, where one age has more failures than the other failures and the items that outlived it together. The fit does not say so yet for these three: its answer is then the best near the data."
 proven = "no"
-where = ["univariate/joint/joint_ph.py"]
+where = ["univariate/joint/_exists.py", "univariate/joint/joint_ph.py"]
 cases = [
     "WeibullJointPH",
     "WeibullJointAFT",
@@ -4947,6 +5170,9 @@ cases = [
     "WeibullJointPH[markers]",
     "WeibullJointPH[markers+causes]",
 ]
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 18", "proofs/degradation_joint: Theorem 19", "proofs/degradation_joint: Theorem 22", "proofs/degradation_joint: Theorem 23", "proofs/degradation_joint: Theorem 25"]
 
 # ==== _OTHER_MEASURES ===================================================
 
@@ -5061,17 +5287,69 @@ proofs = { fit = ["proofs/growth: Theorem 23"] }
 [[row]]
 section = "Other measures"
 models = "``DegradationAnalysis``: the paths"
-data = "Any that it takes"
+data = "``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``"
+measure = "MSE"
+exists = "always"
+needs = "Each unit is read at as many different times as its path has parameters: two for a line, three for a quadratic. With fewer, any number of paths fit it equally well."
+needs_is = "exact"
+proven = "yes"
+where = ["degradation/_path_proof.py"]
+cases = ["DegradationAnalysis[linear]"]
+silent = true
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 13"]
+fit = ["proofs/degradation_joint: Theorem 13"]
+
+[[row]]
+section = "Other measures"
+models = "``DegradationAnalysis``: the paths"
+data = "A spline"
+measure = "MSE"
+exists = "always"
+needs = "One best path, and no other: readings at as many different times as it has parameters, and spread among its knots. (Bunched, they leave a bend free, and the path of the smallest parameters is given.)"
+needs_is = "enough"
+proven = "yes"
+where = ["degradation/_path_proof.py"]
+cases = ["DegradationAnalysis[spline]"]
+silent = true
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 13"]
+fit = ["proofs/degradation_joint: Theorem 13"]
+
+[[row]]
+section = "Other measures"
+models = "``DegradationAnalysis``: the paths"
+data = "``exponential``, ``power``"
+measure = "MSE"
+exists = "always"
+needs = "Each unit is read at two different times or more, every reading above 0."
+needs_is = "enough"
+proven = "no"
+on = "a private check proves it of most units"
+peaks = "more than one"
+where = ["degradation/_path_proof.py"]
+cases = ["DegradationAnalysis[power]"]
+silent = true
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 14"]
+peaks = ["proofs/degradation_joint: Theorem 14"]
+
+[[row]]
+section = "Other measures"
+models = "``DegradationAnalysis``: the paths"
+data = "``michaelis-menten``, ``offset-exponential``, ``gompertz``"
 measure = "MSE"
 exists = "not known"
+none_where = "An offset exponential, of a unit read at three times whose middle reading is the highest or the lowest."
 proven = "no"
-where = []
-cases = [
-    "DegradationAnalysis[linear]",
-    "DegradationAnalysis[power]",
-    "DegradationAnalysis[spline]",
-]
+where = ["degradation/_path_proof.py"]
 silent = true
+
+[row.proofs]
+existence = ["proofs/degradation_joint: Theorem 15"]
 
 # ==== no proof ==========================================================
 
@@ -5771,15 +6049,21 @@ state = "Open, but for that case"
 
 [[line]]
 table = "others"
-models = "``WienerProcess`` without stresses"
-needs = "Not known in advance"
-state = "Fit argued"
+models = "``GammaProcess``, ``WienerProcess``"
+needs = "Two increments of different rates on every stress clock; with increments of 0 and stresses, some more"
+state = "Condition checked ([[proofs/degradation_joint: Theorem 1; proofs/degradation_joint: Theorem 8]]). Fit checked ([[proofs/degradation_joint: Theorem 4; proofs/degradation_joint: Theorem 5; proofs/degradation_joint: Theorem 6; proofs/degradation_joint: Theorem 7; proofs/degradation_joint: Theorem 8; proofs/degradation_joint: Theorem 10]]): without stresses and, for the Wiener process, with one covariate; else with ``maximum_check()``. ``gauge=``: open"
 
 [[line]]
 table = "others"
-models = "``GammaProcess``, ``DestructiveDegradation``, joint models"
-needs = "Not known; some data have *none*"
-state = "Open"
+models = "``DestructiveDegradation``"
+needs = "Three exact readings at two times or more, not all on one path; or censored ones that hold the path"
+state = "Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked ([[proofs/degradation_joint: Theorem 11]]). Weibull, LogLogistic: a condition that is enough, fit checked at two times ([[proofs/degradation_joint: Theorem 12]]). Other responses: open"
+
+[[line]]
+table = "others"
+models = "Joint models"
+needs = "Not known; some data have *none*, such as a marker without noise"
+state = "Open; only the lifetime's parameters can run off ([[proofs/degradation_joint: Theorem 20]])"
 
 [[line]]
 table = "others"

@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 146
+     - 165
      - 1
      - 80
-     - 73
+     - 54
    * - How many peaks?
-     - 97
+     - 101
      - 0
      - 20
-     - 183
+     - 179
    * - Does a climb with halved steps reach it?
-     - 65
+     - 67
      - 0
      - 15
-     - 220
+     - 218
    * - Is the fit in hand it?
-     - 122
+     - 127
      - 0
-     - 101
-     - 77
+     - 100
+     - 73
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -2808,16 +2808,72 @@ Degradation and joint models
      - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - In the code and the guide
-   * - ``WienerProcess``
-     - Any that it takes
+   * - ``GammaProcess``
+     - Without stresses, no increment of 0
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/degradation_joint>`
+     - One, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
+     - Yes, *proven*: :doc:`Theorem 3 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 4 </proofs/degradation_joint>` (readings with less than about 1e-5 of noise leave too few digits)
+     - ``degradation/_process_proof.py``
+   * - ``GammaProcess``
+     - Without stresses, some increments of 0
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/degradation_joint>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/degradation_joint>` (with maximum_check())
+     - ``degradation/_process_proof.py``, ``degradation/_zero_proof.py``
+   * - ``GammaProcess``
+     - With stresses
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/degradation_joint>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
+     - No, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/degradation_joint>`, :doc:`Theorem 6 </proofs/degradation_joint>` (with maximum_check(), without increments of 0; one or two covariates, and most data with three)
+     - ``degradation/_process_proof.py``
+   * - ``GammaProcess``
+     - Read off a gauge (``gauge=``)
      - Likelihood
      - Open
      - Open
      - Open
-     - At the fit, *argued* (without stresses)
-     - ``degradation/process_models.py``, :doc:`Parametric Estimation`
-   * - ``GammaProcess``, ``DestructiveDegradation``
-     - Any that they take
+     - Open
+     -
+   * - ``WienerProcess``
+     - Without stresses
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 8 </proofs/degradation_joint>`
+     - One, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 8 </proofs/degradation_joint>`
+     - ``degradation/process_models.py``, ``degradation/_process_proof.py``
+   * - ``WienerProcess``
+     - With stresses
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 8 </proofs/degradation_joint>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
+     - No, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/degradation_joint>` (one covariate; more with maximum_check())
+     - ``degradation/_process_proof.py``
+   * - ``DestructiveDegradation``
+     - A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/degradation_joint>`
+     - One, for data that are fitted, *proven*: :doc:`Theorem 11 </proofs/degradation_joint>`
+     - Yes, from any start, or, with only censored readings, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - ``degradation/_destructive_proof.py``
+   * - ``DestructiveDegradation``
+     - A Weibull or LogLogistic response
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 12 </proofs/degradation_joint>`
+     - One, for readings at just two times, *proven*: :doc:`Theorem 12 </proofs/degradation_joint>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (readings at just two times)
+     - ``degradation/_destructive_proof.py``
+   * - ``DestructiveDegradation``
+     - Any other response, such as a Gamma
      - Likelihood
      - Open
      - Open
@@ -2827,11 +2883,61 @@ Degradation and joint models
    * - Joint models of a marker and a life
      - Any that they take
      - Likelihood
+     - None on some data, *proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`, :doc:`Theorem 22 </proofs/degradation_joint>`, :doc:`Theorem 23 </proofs/degradation_joint>`, :doc:`Theorem 25 </proofs/degradation_joint>`
      - Open
      - Open
      - Open
-     - Open
-     - ``univariate/joint/joint_ph.py``
+     - ``univariate/joint/_exists.py``, ``univariate/joint/joint_ph.py``
+
+*What the data need for a best answer to exist*
+
+- **GammaProcess** (Without stresses, no increment of 0)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/degradation_joint>`) At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
+  - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 0, 2], [0, 1, 0, 3], [1, 1, 2, 2], 20)``
+  - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1], [0, 1], [1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)``
+
+- **GammaProcess** (Without stresses, some increments of 0)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/degradation_joint>`) Two increments that are not 0 with different rates; or, where those all have one rate, some increment of 0 over a time in which that rate gives more than the resolution.
+  - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 4], [0, 1, 1, 4], [1, 1, 1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 3], [0, 1, 1], [1, 1, 1], 20)``
+  - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 1], [1, 1, 1], 20)``
+
+- **GammaProcess** (With stresses)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/degradation_joint>`) Increments at more different stresses than there are covariates, none of these a mix of the others. No coefficients that give every increment one rate on the stress clock: with one covariate and two stresses, some stress has increments of two rates. And of increments of 0 (one covariate): the others are at two stresses or more, or those of 0 are at stresses on both sides of the others' one.
+  - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+  - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``, ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+
+- **WienerProcess** (Without stresses)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 8 </proofs/degradation_joint>`) At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
+  - *There is none where:* (*argued*) A path that does not rise overall has a best answer too, a drift of 0 or below, and is refused as it need not reach the threshold.
+  - *Just enough:* ``sp.degradation.WienerProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)``
+  - *Just short:* ``sp.degradation.WienerProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)``
+
+- **WienerProcess** (With stresses)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 8 </proofs/degradation_joint>`) Increments at more different stresses than there are covariates, none of these a mix of the others, and no coefficients that give every increment one rate on the stress clock. Where some increments are exactly 0 (one covariate): the mean stress of all increments is neither below the least stress at which something moved nor above the greatest.
+  - *Just enough:* ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+  - *Just short:* ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``, ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+
+- **DestructiveDegradation** (A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/degradation_joint>`) For one best answer: three units or more with exact readings, measured at two times or more, that do not all lie on one path. (At a single time a whole line of paths is equally good, and the fit refuses to pick one.) With fewer exact readings, the censored readings must hold the path: moved in any direction for ever, its slope and spread included, it makes some reading less likely.
+  - *Just enough:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Normal')``
+  - *Just short:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 1], [9, 7, 8], 2, distribution='Normal')``, ``sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Normal')``
+
+- **DestructiveDegradation** (A Weibull or LogLogistic response)
+
+  - *Enough:* (*proven*: :doc:`Theorem 12 </proofs/degradation_joint>`) Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs.
+  - *There is none where:* (*argued*) Every exact reading lies on one path, and no censored one speaks against it.
+  - *Just enough:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Weibull')``
+  - *Just short:* ``sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Weibull')``
+
+- **Joint models of a marker and a life** (Any that they take)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`, :doc:`Theorem 22 </proofs/degradation_joint>`, :doc:`Theorem 23 </proofs/degradation_joint>`, :doc:`Theorem 25 </proofs/degradation_joint>`) Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path. With a Weibull life of one failure mode and proportional hazards, a straight path whose start and slope are correlated, and the link on the value without a lag, and with no failure known only by an interval, also: twice the failures at the last known age are more than the items that outlived it; or every failure is at one age. And with these or a faster clock, where one age has more failures than the other failures and the items that outlived it together. The fit does not say so yet for these three: its answer is then the best near the data.
 
 Other measures
 --------------
@@ -2905,13 +3011,37 @@ Other measures
      - At the fit, *proven*: :doc:`Theorem 23 </proofs/growth>` (all but those that a curve fits exactly, or to rounding, and an ``InflectionS`` no closer than c t / (k + t), which warns)
      - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_inflection_cover.py``
    * - ``DegradationAnalysis``: the paths
-     - Any that it takes
+     - ``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``
      - MSE
+     - Exact condition, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - ``degradation/_path_proof.py``
+   * - ``DegradationAnalysis``: the paths
+     - A spline
+     - MSE
+     - Enough, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - ``degradation/_path_proof.py``
+   * - ``DegradationAnalysis``: the paths
+     - ``exponential``, ``power``
+     - MSE
+     - Enough, *proven*: :doc:`Theorem 14 </proofs/degradation_joint>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 14 </proofs/degradation_joint>`
+     - Open
+     - Open
+     - ``degradation/_path_proof.py``
+   * - ``DegradationAnalysis``: the paths
+     - ``michaelis-menten``, ``offset-exponential``, ``gompertz``
+     - MSE
+     - None on some data, *proven*: :doc:`Theorem 15 </proofs/degradation_joint>`
      - Open
      - Open
      - Open
-     - Open
-     -
+     - ``degradation/_path_proof.py``
 
 *What the data need for a best answer to exist*
 
@@ -2930,6 +3060,22 @@ Other measures
 - **GoelOkumoto, YamadaDelayedS, RayleighDefects, MusaOkumoto, InflectionS, CrowAMSAA, Duane and CoxLewis with how="MSE"** (Any that they take)
 
   - *There is none where:* (*argued*) The mean cumulative function is the same at every time after 0; for the power laws and ``CoxLewis`` also where it is 0 before the last.
+
+- **DegradationAnalysis: the paths** (``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 13 </proofs/degradation_joint>`) Each unit is read at as many different times as its path has parameters: two for a line, three for a quadratic. With fewer, any number of paths fit it equally well.
+
+- **DegradationAnalysis: the paths** (A spline)
+
+  - *Enough:* (*proven*: :doc:`Theorem 13 </proofs/degradation_joint>`) One best path, and no other: readings at as many different times as it has parameters, and spread among its knots. (Bunched, they leave a bend free, and the path of the smallest parameters is given.)
+
+- **DegradationAnalysis: the paths** (``exponential``, ``power``)
+
+  - *Enough:* (*proven*: :doc:`Theorem 14 </proofs/degradation_joint>`) Each unit is read at two different times or more, every reading above 0.
+
+- **DegradationAnalysis: the paths** (``michaelis-menten``, ``offset-exponential``, ``gompertz``)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 15 </proofs/degradation_joint>`) An offset exponential, of a unit read at three times whose middle reading is the highest or the lowest.
 
 Models that maximise nothing
 ----------------------------
