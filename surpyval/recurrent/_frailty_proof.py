@@ -470,19 +470,23 @@ def tied_at_the_end(dist: Any, layout: Any, family: str) -> "str | None":
 
 
 def no_best_shape(
-    dist: Any, layout: Any, Z: NDArray, family: str
+    dist: Any, layout: Any, Z: NDArray, family: str, part: bool = False
 ) -> "str | None":
     """Why a shared-frailty process has no maximum with ``dist`` as its
     intensity, where that is proven: :func:`tied_at_the_end`; or a power law
     where nothing was watched from age 0, and the likelihood rises as the
     shape falls to 0 (:func:`surpyval.utils.frailty_proof.proves_none`). It
     needs no fit.
+
+    With ``part`` the model is one end of a nested frailty, where the other
+    variance is 0. That the likelihood has no bound there is so of the nested
+    model too; the second is not, and is not asked.
     """
     tied = tied_at_the_end(dist, layout, family)
     if tied is not None:
         return tied
     law = _LAWS.get(family)
-    found = shared_histories(dist, layout, Z)
+    found = None if part else shared_histories(dist, layout, Z)
     if law is None or found is None:
         return None
     h, _ = found
