@@ -518,7 +518,6 @@ def test_the_count_gives_way_to_a_proven_best_by_spacings():
         (sp.Weibull, dict(offset=True, lfp=True)),
         (sp.Weibull, dict(tl=[0, 10, 0])),
         (sp.ExpoWeibull, {}),
-        (sp.GeneralizedGamma, {}),
         (sp.GeneralizedF, {}),
         (sp.Discretize(sp.Beta), {}),
         (sp.Discretize(sp.ExpoWeibull), {}),

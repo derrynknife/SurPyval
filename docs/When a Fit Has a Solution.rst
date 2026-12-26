@@ -218,6 +218,21 @@ failed, here and in the table.
        the last failure and the best Pareto law from the first. The fit works
        it out over every parameter value; there is no simpler condition on the
        ages, and small samples often fall short. *Exact.*
+   * - GeneralizedGamma on other rows, ExpoWeibull
+     - No single time explains every row, and some member is more likely than
+       each law that the family tends to: the best power law that stops at an
+       age, and the best Pareto law from one (GeneralizedGamma) or the best
+       Frechet law (ExpoWeibull). With no exact failure and no interval, also:
+       the units found failed have a higher mean log age than those still
+       running, and the member is more likely than the same chance of failure
+       at every age. *Exact.* Two different failures can be enough. Where the
+       search ends at a peak below such a law, the peak is kept as a ``"local
+       maximum"``, with a warning; other data without a solution are refused.
+   * - Beta4
+     - *None* with an exact failure: the likelihood has no upper limit, as an
+       end of the support can close on one. (But for a unit known to have failed
+       before the first of them together with one that lasted past the last:
+       then, as without an exact failure, it is not known.)
    * - NegativeBinomial, BetaGeometric
      - The likelihood rises from the simpler law that the family tends to (a
        Poisson of :math:`x - 1`, a Geometric), and, where no unit is known to
@@ -354,6 +369,8 @@ In the tables below:
   and ``model.maximum`` is ``"verified"``. On a few samples the ceiling can fall
   short, and the fit then says ``"not proven"``. "Fit argued" is short for the
   same, with an argument for the ceiling and no written theorem.
+- **No solution**: there is none on such data, and ``model.maximum_exists`` says
+  so. A fit that ends at a peak is a ``"local maximum"``.
 - **Open**: neither. The fit is checked to be at a peak, and ``model.maximum`` is
   ``"not proven"``. Some data that have no solution may still be refused.
 
@@ -414,8 +431,8 @@ and 5 and others still running at 3, 4 and 6, say. And it lets some through that
 have none. It is still used for:
 
 - every family with ``how="MPS"``, ``"MSE"`` and ``"MOM"``;
-- ExpoWeibull, GeneralizedF and Beta4; a GeneralizedGamma on anything
-  but failures alone; a Hypoexponential with units found failed, intervals or
+- GeneralizedF and Beta4, and an ExpoWeibull with a window or an option; a
+  Hypoexponential with units found failed, intervals or
   more than two stages;
 - truncated data, for every family but the seven from Weibull to GumbelLEV,
   the DiscreteWeibull, Gamma, Beta, BirnbaumSaunders, InverseGaussian and Uniform,

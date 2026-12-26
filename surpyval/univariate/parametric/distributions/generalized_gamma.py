@@ -585,16 +585,14 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
 
     def _ages(self, surv_data: SurpyvalData) -> Any:
         """The rows as ``Ranges`` where they are failures at known ages (at
-        two ages or more), unweighted and without windows; else ``None``:
-        what ``_generalized_gamma_maximum`` reads."""
+        two ages or more) without windows, with their counts and weights
+        (these scaled to a mean of 1); else ``None``: what
+        ``_generalized_gamma_maximum`` reads."""
         from surpyval.univariate.parametric._maximum_exists import (
             failure_ranges,
         )
 
-        if (
-            surv_data.weighted
-            or onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
-        ):
+        if onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any():
             return None
         rows = failure_ranges(self, surv_data)
         if (

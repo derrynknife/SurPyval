@@ -96,15 +96,27 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rise from the Poisson on complete data (Aragon, Eberly and Eberly
   1992). Otherwise the fit runs, and has to beat both laws: there can be
   a maximum without a rise.
-- GeneralizedGamma, failures at known ages only
-  (``_generalized_gamma_maximum``, with the proof): it tends to a power law
+- GeneralizedGamma (``_generalized_gamma_maximum`` for failures at known
+  ages, ``_generalized_gamma_censored`` for other rows, with the proofs): it
+  tends to a power law
   cut off at the last failure, or a Pareto law from the first, and to
   nothing else that isn't a member. There
   is a maximum exactly when a member is above the better of the two, which a
-  ceiling over every parameter value settles, but near a tie. Data on which
-  it proves that there is none are refused, and the refusal names the best
-  of the Weibull, LogNormal and Gamma to fit in its place. With censored
-  rows, or where it can't tell, the fit is made as before.
+  ceiling over every parameter value settles, but near a tie. Failures alone
+  on which it proves that there is none are refused, and the refusal names
+  the best of the Weibull, LogNormal and Gamma to fit in its place. With other
+  rows they are refused after the search, and only where it did not end at an
+  ordinary peak: a peak is kept, as a local maximum (``Answer.peak_stays``).
+  Where it can't tell, the fit is made as before.
+- ExpoWeibull (``_expo_weibull_maximum``, with the proof): it tends to a
+  power law cut off above and to a Frechet law. Data on which every member is
+  proven to be below the power law, and that above the Frechet law, are
+  refused in the same way: only where the search ended at no ordinary peak.
+- GeneralizedGamma, GeneralizedF and ExpoWeibull on left and right censored
+  rows only: test 2, where there is no rise. Their densities are log-concave
+  on the log age (for the ExpoWeibull with ``v = (x / alpha)^beta`` the
+  second derivative of the log is at most ``-(1 + min(mu, 1)) v / 2``, by
+  ``v <= sinh v``), so there is none, by the argument for the Gamma.
 - Hypoexponential with two stages: with exact failures and running units
   one failure is enough. The density is at most the smaller rate, so that
   rate cannot run off, and every unit gains as the larger one comes back
@@ -200,6 +212,7 @@ from surpyval.utils.no_maximum import (
     edge_law_refusal,
     estimates_only_active,
     few_ages_refusal,
+    fitted_anyway,
     flat_law_refusal,
     maximum_warnings_quiet,
     no_maximum_refusal,
@@ -288,6 +301,10 @@ class Answer(NamedTuple):
     #: Whether the data are refused though there is a best value, as a whole
     #: curve of parameters has it and the data cannot choose among them
     level: bool = False
+    #: Whether the data are proven to have no maximum, but a fit that ends at
+    #: an ordinary peak keeps it, as a local maximum: only another is refused,
+    #: after the search
+    peak_stays: bool = False
 
 
 class Ranges(NamedTuple):
@@ -1456,18 +1473,92 @@ def _split_counts(
 _GENERALIZED_GAMMA = _Family("log", "sigma")
 
 
+def _no_rise(dist: Any, rows: Ranges) -> Answer:
+    """Left and right censored rows on which the chance of failure does not
+    rise with age, for a family whose density is log-concave on the log age
+    and that has more than one shape: the argument for the Gamma (above)
+    holds for it, with every one of its limits."""
+    if not rows.one_sided or chance_rises("log", rows):
+        return Answer()
+    failed, working, _ = _mean_ages("log", rows)
+    limit = flat_law(rows)
+    why = edge_law_refusal(
+        dist.name,
+        limit.what,
+        "every observation is left or right censored, and the units found "
+        f"failed have a mean log age of {failed:.4g}, not above the "
+        f"{working:.4g} of those found working",
+        "Check that c = -1 marks the units found failed and c = 1 those "
+        "still working; otherwise provide exact failure times or intervals",
+    )
+    return Answer(refusal=why, limit=limit)
+
+
+def _known_ages(rows: Ranges) -> bool:
+    """Whether there are rows, and every failure at a known age has a finite
+    one (another is refused by name afterwards)."""
+    return bool(len(rows.start) and not np.any(np.isposinf(rows.start)))
+
+
+def _few(surv_data: SurpyvalData) -> bool:
+    """Whether a count of distinct failures against three free parameters
+    would refuse the data (``_check_identifiable``). It proves nothing: two
+    failures and some running units can leave a maximum."""
+    from ._fit_inputs import too_few_distinct
+
+    return too_few_distinct(surv_data, 3) is not None
+
+
+def _held_to_the_limits(rows: Ranges, proof: Any, laws: str) -> _Reader | None:
+    """In place of that count, where nothing is proven: the fit is made, and
+    has to be above every law that the family tends to (``laws``; the most
+    that they reach is ``proof.best_limit``)."""
+    from ._shape_profile import scaled
+
+    data = scaled(*rows[:3])
+    best = np.inf if data is None else proof.best_limit(data)
+    if not np.isfinite(best):
+        return None
+    limit = LimitLaw(
+        best,
+        f"the best of {laws}",
+        "the data hold few different failure times: fit a family with fewer "
+        "parameters, such as surpyval.Weibull",
+    )
+    return lambda dist, rows: Answer(limit=limit)
+
+
 def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
-    """How a GeneralizedGamma's data are read: failures at known ages only,
-    and only where the proof (``_generalized_gamma_maximum``) settles it."""
+    """How a GeneralizedGamma's data are read, where the proof settles it:
+    ``_generalized_gamma_maximum`` for failures at known ages,
+    ``_generalized_gamma_censored`` for the others."""
     from ._generalized_gamma_maximum import decide
 
     rows = failure_ranges(dist, surv_data)
-    if not len(rows.start) or not np.all(rows.start == rows.end):
+    if not _known_ages(rows):
         return None
     gathers = _one_time(dist, rows, _GENERALIZED_GAMMA)
     if gathers is not None:
         return lambda dist, rows: gathers
-    exists = decide(rows.start, rows.weight).exists
+    if rows.one_sided and not chance_rises("log", rows):
+        return _no_rise
+    if np.all(rows.start == rows.end):
+        exists = decide(rows.start, rows.weight).exists
+    else:
+        if estimates_only_active() or fitted_anyway():
+            # (many fits, made whatever the answer, which takes a third of
+            # one: each is compared with the limit afterwards)
+            return None
+        from . import _generalized_gamma_censored as proof
+
+        exists = proof.exists_on(*rows[:3])
+        if exists is None and _few(surv_data):
+            return _held_to_the_limits(
+                rows,
+                proof,
+                "the power laws that stop at an age and the Pareto laws that "
+                "start at one",
+            )
     if exists is None:
         return None
     if exists:
@@ -1490,6 +1581,7 @@ def _generalized_gamma_refusal(
     """Why a GeneralizedGamma has no maximum on these failures, and the law
     it runs to (a ``CutOffLaw``)."""
     cut, rate = float(np.exp(law.cut)), float(law.rate)
+    of = "failures" if np.all(np.asarray(surv_data.c) == 0) else "units"
     if law.side > 0:
         what = (
             f"a Pareto law that starts at the first failure, 1 - F(x) = "
@@ -1503,7 +1595,7 @@ def _generalized_gamma_refusal(
             "without bound, sigma * Q held)"
         )
     why = (
-        f"with {units:g} failures three parameters are often more than the "
+        f"with {units:g} {of} three parameters are often more than the "
         "ages can fix; nothing is wrong with the data"
     )
     advice = (
@@ -1522,7 +1614,74 @@ def _generalized_gamma_refusal(
     return Answer(
         refusal=edge_law_refusal(dist.name, what, why, advice),
         limit=LimitLaw(float(law.log_likelihood), what, advice),
+        # (failures alone are refused before the search, as they were)
+        peak_stays=of == "units",
     )
+
+
+def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How an ExpoWeibull's data are read, where the proof settles it
+    (``_expo_weibull_maximum``)."""
+    from . import _expo_weibull_maximum as proof
+    from .distributions._cut_off_laws import best_cut_off_law
+
+    rows = failure_ranges(dist, surv_data)
+    if not _known_ages(rows):
+        return None
+    met = meeting_time(rows)
+    if met is not None:
+        # (holding beta is no way out: the law gathers as mu grows too)
+        last, first = met
+        span = f"{first:g}"
+        if last < first:
+            span = range_in_words(last, first, "time")
+        gathers = Answer(
+            refusal=edge_law_refusal(
+                dist.name,
+                "one gathered ever more tightly at a single time",
+                f"{span} is consistent with every observation",
+                "Provide observations that disagree about when the failures "
+                "happened",
+            )
+        )
+        return lambda dist, rows: gathers
+    if rows.one_sided and not chance_rises("log", rows):
+        return _no_rise
+    if estimates_only_active() or fitted_anyway():
+        # (as for a GeneralizedGamma)
+        return None
+    exists = proof.exists_on(*rows[:3])
+    if exists is None and _few(surv_data):
+        return _held_to_the_limits(
+            rows,
+            proof,
+            "the power laws that stop at an age and the Frechet laws",
+        )
+    if exists is None:
+        return None
+    if exists:
+        return lambda dist, rows: Answer()
+    law = best_cut_off_law(surv_data, logs=True, sides=(-1,))
+    if law is None:
+        return None
+    cut = float(np.exp(law.cut))
+    what = (
+        f"a power law that stops at the last failure, F(x) = (x / {cut:.6g})"
+        f"**{law.rate:.4g} up to x = {cut:.6g} (beta growing without bound "
+        "and mu falling to 0, beta * mu held)"
+    )
+    advice = (
+        "Fit surpyval.Weibull, the ExpoWeibull with mu = 1, or fix mu with "
+        "`fixed={'mu': ...}`; or, where the data may have an upper limit, a "
+        "family that has one"
+    )
+    why = "the data look bounded above; nothing is wrong with them"
+    answer = Answer(
+        refusal=edge_law_refusal(dist.name, what, why, advice),
+        limit=LimitLaw(float(law.log_likelihood), what, advice),
+        peak_stays=True,
+    )
+    return lambda dist, rows: answer
 
 
 def _best_simpler_family(surv_data: SurpyvalData) -> tuple[str, float] | None:
@@ -1674,6 +1833,15 @@ def covered(
         return _generalized_gamma(dist, surv_data)
     if name == "PromotionTimeFitter":
         return _promotion_reader(dist, surv_data) if hr == 1 else None
+    if name == "ExpoWeibull_":
+        return None if hr != 1 else _expo_weibull(dist, surv_data)
+    if name == "GeneralizedF_":
+        rows = failure_ranges(dist, surv_data)
+        if hr != 1 or not len(rows.start) or not rows.one_sided:
+            return None
+        if meeting_time(rows) is not None or chance_rises("log", rows):
+            return None
+        return _no_rise
     reader = _READERS.get(name)
     if hr != 1 and name in ("Gamma_", "Beta_"):
         # No rise does not settle these with a hazard ratio
@@ -1726,8 +1894,9 @@ def limit_to_beat(
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
     answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
-    if answer is None or answer.level:
+    if answer is None or answer.level or answer.peak_stays:
         # (of a level likelihood the best value is reached, and any refit
-        # made all the same is at it)
+        # made all the same is at it; a peak that stays is compared with its
+        # limit by its own family)
         return None
     return answer.limit

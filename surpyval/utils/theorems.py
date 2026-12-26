@@ -22,6 +22,7 @@ _OTHER = "proofs/other_measures"
 _ADDITIVE = "proofs/additive_distributional"
 _ADDITIVE_WEIBULL = "proofs/additive_weibull"
 _COUNTS = "proofs/counts"
+_LARGER = "proofs/larger_families"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -77,6 +78,7 @@ READ = frozenset(
                 *("15a", "15b", "15c"),
             )
         ),
+        *(f"{_LARGER}: Theorem {k}" for k in range(1, 15)),
     }
 )
 

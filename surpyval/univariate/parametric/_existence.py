@@ -23,6 +23,7 @@ from ._maximum_exists import (
     failure_ranges,
     read_data,
 )
+from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
 from .fitters._truncated_maximum import (
     best_limit,
@@ -183,6 +184,16 @@ def _count_theorem(model: Any) -> str:
     return f"{_COUNTS_PAGE}: Theorem {number}"
 
 
+_LARGER = ("GeneralizedGamma_", "ExpoWeibull_")
+
+
+def _without_options(model: Any) -> bool:
+    """Whether every parameter was free, on data without windows."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    windows = np.any(np.isfinite(np.asarray(model.surv_data.t)))
+    return not (options or model._user_fixed_idx() or windows)
+
+
 def _theorem_of_rows(model: Any, exists: bool) -> str:
     """The theorem by which the rows, or the fit against the best limit, say
     whether there is a best value; ``""`` where none is written."""
@@ -191,10 +202,12 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
         return counts
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
-    if not _share_alone(model):
-        return ""
     name = type(model.dist).__name__
     rows = failure_ranges(model.dist, model.surv_data)
+    if name in _LARGER and _without_options(model):
+        return theorem_of(model, exists)
+    if not _share_alone(model):
+        return ""
     if name in ("Exponential_", "Rayleigh_"):
         both = bool(np.any(rows.failed) and not np.all(rows.failed))
         number = "4" if rows.one_sided and both else "3"

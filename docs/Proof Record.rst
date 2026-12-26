@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 121
+     - 123
      - 42
-     - 83
-     - 54
+     - 85
+     - 50
    * - How many peaks?
      - 71
      - 24
-     - 18
-     - 187
+     - 20
+     - 185
    * - Does a climb with halved steps reach it?
      - 42
      - 16
-     - 11
-     - 231
+     - 15
+     - 227
    * - Is the fit in hand it?
-     - 94
+     - 96
      - 34
      - 102
-     - 70
+     - 68
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -148,21 +148,21 @@ One sample, by maximum likelihood
      - At the fit, *written, not read*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/gompertz_proof.py``, :doc:`Parametric Estimation`
    * - GeneralizedGamma
-     - Failures, without weights
+     - Failures, with or without weights
      - Likelihood
-     - Exact condition, *argued*
-     - Open
-     - Open
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`
+     - More than one, the most not known, *argued*
+     - No, *argued*
      - At the fit, *argued* (all but near a tie with a law that the family tends to)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_generalized_gamma_maximum.py``, :doc:`Parametric Estimation`
    * - GeneralizedGamma
      - Any other
      - Likelihood
-     - Open
-     - Open
-     - Open
-     - Open
-     -
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`, :doc:`Theorem 3 </proofs/larger_families>`
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - On request: Wherever there is a best answer, but near a tie, in about the time of the fit, *proven*: :doc:`Theorem 4 </proofs/larger_families>`, :doc:`Theorem 5 </proofs/larger_families>`, :doc:`Theorem 6 </proofs/larger_families>`
+     - ``univariate/parametric/_generalized_gamma_censored.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
    * - NegativeBinomial
      - Failures at known counts, without windows
      - Likelihood
@@ -227,14 +227,30 @@ One sample, by maximum likelihood
      - Open
      - Open
      - ``univariate/parametric/fitters/count_rows.py``, ``univariate/parametric/_maximum_exists.py``
-   * - ExpoWeibull, GeneralizedF, Beta4
+   * - ExpoWeibull
+     - Without windows, any censoring
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`, :doc:`Theorem 3 </proofs/larger_families>`
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - On request: Most data with a best answer, but near a tie or where mu is large, in one to a few times the time of the fit, *proven*: :doc:`Theorem 8 </proofs/larger_families>`, :doc:`Theorem 9 </proofs/larger_families>`, :doc:`Theorem 10 </proofs/larger_families>`, :doc:`Theorem 11 </proofs/larger_families>`
+     - ``univariate/parametric/_expo_weibull_maximum.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
+   * - GeneralizedF
      - Without windows, any censoring
      - Likelihood
      - Open
      - Open
      - Open
      - Open
-     -
+     - ``univariate/parametric/_generalized_f_maximum.py``
+   * - Beta4
+     - Without windows: failures, with or without right censored rows
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - No, *argued*
+     - Open
+     - ``univariate/parametric/_beta4_maximum.py``
    * - PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian
      - Failures and right censored rows
      - Likelihood
@@ -361,15 +377,17 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Gompertz.fit([4, 5])``, ``sp.Gompertz.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
   - *Just short:* ``sp.Gompertz.fit([5, 5])``, ``sp.Gompertz.fit([10, 20], c=[-1, 1])``
 
-- **GeneralizedGamma** (Failures, without weights)
+- **GeneralizedGamma** (Failures, with or without weights)
 
-  - *Exactly when:* (*argued*) Some member of the family is more likely than both of the laws that it tends to: the best power law that ends at the last failure, and the best Pareto law from the first. The fit works it out over every parameter value; there is no simpler condition on the ages. Few failures often fall short.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`) Some member of the family is more likely than both of the laws that it tends to: the best power law that ends at the last failure, and the best Pareto law from the first. The fit works it out over every parameter value; there is no simpler condition on the ages. Few failures often fall short.
   - *Just enough:* ``sp.GeneralizedGamma.fit([4, 7, 9, 12, 15, 21, 8, 10])``
   - *Just short:* ``sp.GeneralizedGamma.fit([1, 2, 3])``, ``sp.GeneralizedGamma.fit([4, 5, 6, 7])``
 
 - **GeneralizedGamma** (Any other)
 
-  - *Still refused by a count:* all
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`, :doc:`Theorem 3 </proofs/larger_families>`) Some member of the family is more likely than every law that it tends to: the best power law that stops at an age, the best Pareto law from one, and, where every row is left or right censored, the same chance of failure at every age. So no single age may explain every row, and on left and right censored rows alone the units found failed must have the higher mean log age. The fit works out the rest over every parameter value. Two different failures can be enough.
+  - *Just enough:* ``sp.GeneralizedGamma.fit([[2, 3], [5, 5], [3, 3], [8, 8]], c=[2, 0, 1, 1], n=[2, 3, 1, 1])``
+  - *Just short:* ``sp.GeneralizedGamma.fit([3, 5, 4, 4.5], c=[0, 0, 1, 1])``, ``sp.GeneralizedGamma.fit([1, 2, 3, 4, 5, 6], c=[-1, -1, 1, -1, 1, 1])``
 
 - **NegativeBinomial** (Failures at known counts, without windows)
 
@@ -421,8 +439,19 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Discretize(sp.Gamma).fit([4, 6])``
   - *Just short:* ``sp.Discretize(sp.Gamma).fit([4, 5])``
 
-- **ExpoWeibull, GeneralizedF, Beta4** (Without windows, any censoring)
+- **ExpoWeibull** (Without windows, any censoring)
 
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`, :doc:`Theorem 3 </proofs/larger_families>`) Some member of the family is more likely than every law that it tends to: the best power law that stops at an age, the best Frechet law, and, where every row is left or right censored, the same chance of failure at every age. So no single age may explain every row, and on left and right censored rows alone the units found failed must have the higher mean log age. The fit works out the rest. Two different failures can be enough.
+  - *Just enough:* ``sp.ExpoWeibull.fit([[2, 8], [1, 2], [5, 5], [3, 3], [8, 8]], c=[2, 2, 1, 1, 1], n=[3, 1, 1, 1, 1])``
+  - *Just short:* ``sp.ExpoWeibull.fit([3, 5, 9])``, ``sp.ExpoWeibull.fit([1, 2, 3, 4, 5, 6], c=[-1, -1, 1, -1, 1, 1])``
+
+- **GeneralizedF** (Without windows, any censoring)
+
+  - *Still refused by a count:* all
+
+- **Beta4** (Without windows: failures, with or without right censored rows)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 14 </proofs/larger_families>`) Some failure is at a known age. Only one kind of data with such a failure has an upper limit: a unit is known to have failed before the first of them, and another to have lasted past the last. Whether that limit is reached is not known, nor is it for data with no failure at a known age.
   - *Still refused by a count:* all
 
 - **PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
