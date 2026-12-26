@@ -17,7 +17,7 @@ The designs, seeds and rules were fixed before the first run (25 Dec 2026):
   The intervals of the shares of the fleet working and failed, and of the
   time by which 10% have failed, are counted on the same fits, under the
   rules of ``_bayes_quantities.py``, which were fixed after the run below
-  and before any of them was counted.
+  and before any of them was counted; their results are there.
 - **prediction** (``test_a_units_life``): one fleet, fixed, with no priors
   given. ``a`` normal about 10 (sd 3), ``b`` about 0.3 (sd 0.03),
   independent, readings with sd 3 every 100 hours to 1,000, failure at 450.

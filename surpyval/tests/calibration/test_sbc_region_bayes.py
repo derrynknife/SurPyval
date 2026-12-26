@@ -53,7 +53,8 @@ The intervals that are not of a parameter (the chances of the states and
 the time spent in them, the faults left, the failure rate now, the time to
 the next failure) are counted on the same fits, under the rules of
 ``_bayes_quantities.py``, which were fixed after the run above and before
-any of them was counted.
+any of them was counted. Their results are there; the parameters' were the
+same again in that run.
 
 The data are simulated from the models' definitions, not with the
 package's simulators.

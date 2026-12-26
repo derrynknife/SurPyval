@@ -29,6 +29,22 @@ errors of the level. Laplace (the panel models): 0.90 +- 0.05 and 0.50 +-
 the rate now is exactly 0 and the next failure never comes; an interval of
 such a quantity holds at least its level, so those three (:data:`ATOMS`) may
 not cover less (three standard errors) and may cover more.
+
+Results of the first full run (25 Dec 2026), 300 repetitions each, the
+coverage at 50% and at 90%; every rule was met:
+
+- ``jelinski_moranda``: failures by 50 0.483, 0.893; rate at 50 0.490,
+  0.890; faults left 0.593, 0.927; rate now 0.480, 0.893; median wait
+  0.480, 0.893.
+- ``littlewood_verrall``: no failure in 5 0.500, 0.923; rate now 0.497,
+  0.927; median wait 0.513, 0.923.
+- ``panel``: worn at 3 0.443, 0.887; time worn by 5 0.443, 0.880. (On the
+  low side at 50%, as the rates of the same 300 data sets are; see
+  ``test_sbc_region_bayes.py``.)
+- ``panel_regression``: worn at 3 0.490, 0.910; time worn by 5 0.490,
+  0.907.
+- ``degradation``: working at 10 0.537, 0.903; failed at 10 the same (one
+  is 1 less the other); the time by which 10% have failed 0.500, 0.890.
 """
 
 import numpy as np

@@ -841,13 +841,14 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=150,
     ),
     # The Bayesian fits made from a likelihood region (the panel
-    # multi-state models' and the software reliability models').
+    # multi-state models' and the software reliability models'): 79 minutes
+    # of tests, the longest 35 (25 Dec 2026, four local cores).
     Group(
         "new-bayes-region",
         (_c("test_sbc_region_bayes.py"),),
         workers="2",
-        test_timeout=3000,
-        job_timeout=75,
+        test_timeout=6000,
+        job_timeout=120,
     ),
     # The Bayesian fit of a fleet of degradation paths.
     Group(
