@@ -1300,9 +1300,9 @@ def settled(
     be at least a third of the one before it: two answers that are both some
     way off can agree by chance, and three seldom do.
 
-    Where no refinement settles it, the error does not fall like that (a life
-    with a corner leaves 1e-4 or so at every level, up or down): it is then
-    how far any of the last three moved it."""
+    Where three refinements or more do not settle it, the error does not fall
+    like that (a life with a corner leaves 1e-4 or so at every level, up or
+    down): it is then how far any of the last three moved it."""
     tol = max(tol, TOL)
     start = 1
     try:
@@ -1323,7 +1323,7 @@ def settled(
             return finer, change
         found, before = finer, moved
         steps.append(moved)
-    if steps:
+    if len(steps) > 2:
         change = max(change, *steps[-3:])
     if start and np.isinf(change):
         # (none finer could be reached: the one before it is the check)
