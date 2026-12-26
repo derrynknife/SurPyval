@@ -15,3 +15,4 @@ Paired fits of two checkouts (`PYTHONPATH`), seeds fixed.
 - `beaten.py`: the rise in the warning, and `by` of `maximum_check()`, with weights too.
 - `centred.py`: the parameters of `maximum_check()` for a fit with `center=True`, by the
   model's own functions.
+- `why.py`: the rise that the warning gives beside the one of `maximum_check()`.
