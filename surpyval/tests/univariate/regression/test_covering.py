@@ -318,3 +318,18 @@ def test_the_rows_that_make_sure_of_a_best_answer(model):
 def test_work_that_runs_out_says_so():
     found = maximum_of(fit(sp.LogisticPO, *data(5)), work=1000)
     assert found.exists is None and "ran out" in found.why
+
+
+def test_a_search_that_ends_at_the_edge_names_no_parameters():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.GumbelPH.fit(
+            [2.96, 4.5, 3.38, 1.28, 4.47],
+            Z=[[2.0], [0.0], [1.0], [0.0], [0.0]],
+            c=[1, 0, 0, 0, 0],
+            n=[3, 3, 1, 2, 2],
+            tl=[2.8, 2.5, 3.0, 1.1, 4.0],
+            tr=[INF, 4.5, 5.07, INF, 4.47],
+        )
+    found = maximum_of(model, work=3e5)
+    assert found.params is None and not found.verified

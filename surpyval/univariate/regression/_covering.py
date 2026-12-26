@@ -487,8 +487,9 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     own, is of another likelihood than the one that is looked at: not known.
 
     ``work`` is the most cells times rows to look at: about a minute for the
-    default. Where it runs out, or where the model is none of those above,
-    nothing is said, and ``why`` has the reason.
+    default, and up to four for a LogNormal or a Normal. Where it runs out,
+    or where the model is none of those above, nothing is said, and ``why``
+    has the reason.
 
     Examples
     --------
@@ -553,7 +554,9 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     )
     higher = found.value + shift - here
     params = None
-    if found.higher and terms.back is not None:
+    # (at the edge, a spread without end, there are no parameters to name)
+    inside = found.at[-1] > 0 or not terms.spread
+    if found.higher and terms.back is not None and inside:
         with np.errstate(all="ignore"):
             params = terms.back(*scaled.back(found.at))
     if found.none:

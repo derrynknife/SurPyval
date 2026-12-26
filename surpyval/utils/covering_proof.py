@@ -203,6 +203,17 @@ class _Fit(NamedTuple):
     top: float
 
 
+def _falls(bend: Array) -> bool:
+    """Whether every eigenvalue of ``bend`` is clearly below 0. (Not where
+    they cannot be worked out.)"""
+    if not np.all(np.isfinite(bend)):
+        return False
+    try:
+        return bool(np.linalg.eigvalsh(bend).max() < -1e-3)
+    except np.linalg.LinAlgError:
+        return False
+
+
 def _around(law: Law, at: Array, value: float, spread: bool) -> _Fit:
     """``at`` with its ellipsoid (``R`` is 0 where none is proven)."""
     size = at.size if spread else at.size - 1
@@ -219,9 +230,8 @@ def _around(law: Law, at: Array, value: float, spread: bool) -> _Fit:
     R = 8.0
     for _ in range(80):
         worst = law.above(at, S, R)
-        if worst is not None and np.all(np.isfinite(worst)):
-            if np.linalg.eigvalsh(S.T @ worst @ S).max() < -1e-3:
-                break
+        if worst is not None and _falls(S.T @ worst @ S):
+            break
         R *= 0.85
     else:
         return _Fit(at, value, S, 0.0, value)
@@ -229,12 +239,15 @@ def _around(law: Law, at: Array, value: float, spread: bool) -> _Fit:
     def full(t: Array) -> Array:
         return np.r_[t, np.zeros(at.size - size)]
 
-    gap = ceiling(
-        lambda t: law.gradient(full(t))[:size],
-        at[:size],
-        S[:size],
-        lambda t: bool(np.linalg.norm(inverse @ (t - at[:size])) <= R),
-    )
+    try:
+        gap = ceiling(
+            lambda t: law.gradient(full(t))[:size],
+            at[:size],
+            S[:size],
+            lambda t: bool(np.linalg.norm(inverse @ (t - at[:size])) <= R),
+        )
+    except np.linalg.LinAlgError:
+        gap = None
     if gap is None or gap > TOLERANCE / 2:
         return _Fit(at, value, S, 0.0, value)
     # (above what rounding can have taken from the value, too)

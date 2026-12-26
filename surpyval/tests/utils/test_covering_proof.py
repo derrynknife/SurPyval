@@ -190,3 +190,16 @@ def test_a_point_without_a_second_derivative_is_no_error():
         np.ones(3),
     )
     assert not cover(law, [0.0, 2.0], True, 500).proven
+
+
+def test_a_second_derivative_without_eigenvalues_is_no_error():
+    z = np.array([2.0, 1.0, 2.0, 2.0, 2.0, 2.0])
+    law = LAWS["cloglog"](
+        np.c_[np.ones(6), z],
+        np.array([0.28, 0, 0.24, 0.11, 0.23, 0.31]),
+        np.array([0.38, 0, 0.41, 0.39, 0.36, 0.91]),
+        np.array([0.38, 0.13, 0.46, 0.39, 0.36, 0.91]),
+        np.array([INF, 0.43, 0.46, INF, 0.36, INF]),
+        np.array([1.0, 1, 1, 1, 1, 2]),
+    )
+    assert not cover(law, [0.0, 0.0, 2.0], True, 4000).proven
