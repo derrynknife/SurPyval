@@ -1771,8 +1771,8 @@ class BayesianProportionalIntensity(BayesianRecurrence):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        #: The covariates at which the baseline is held, where the one at
-        #: 0 has no number; else ``None``.
+        # The covariates at which the baseline is held, where the one at
+        # 0 has no number; else ``None``.
         self.center: npt.NDArray | None = None
         self._lost: list[str] = []
         self._why_lost = "precision"
