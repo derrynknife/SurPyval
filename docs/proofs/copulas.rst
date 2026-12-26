@@ -29,8 +29,8 @@ not proven is called "not proven" in its place.
      - Theorem 5, but for the rounding of the values
    * - AMH
      - Always
-     - The same; at most :math:`(3 K + 2) / 2` for :math:`K` different rows seen in
-       both series
+     - The same; at most :math:`(3 K + 2) / 2` for :math:`K` different rows, where every row is
+       seen in both series
      - Theorem 5, but for the rounding of the values
    * - Gaussian, three series or more
      - Theorem 6. Enough
@@ -1156,7 +1156,7 @@ p_1`. The left side is at most :math:`C \min(Z, 1)^{-r} p_2` times logs, and :ma
 
 (iii) *The Joe* is the Clayton with :math:`1 - u`, :math:`1 - v` for :math:`u`, :math:`v` and the mirrored law, which is one of the four.
 
-(iv) *Gaussian.* :math:`p \ge \kappa \, e^{-a^2/2} / (1 + |a|)`, so :math:`e^{a^2/4} \le C p^{-1/2}` times logs, and :math:`\varphi \varphi e^E` is at most :math:`(p_1 p_2)^{1/2}` times
+(iv) *Gaussian.* :math:`p = 1 - \Phi(|a|) \le \frac12 e^{-a^2/2}`, so :math:`e^{a^2/4} \le C p^{-1/2}`, and :math:`\varphi \varphi e^E` is at most :math:`(p_1 p_2)^{1/2}` times
 logs. The slope of :math:`a` in :math:`z` is :math:`\varphi(z)` over the normal density at :math:`a`, which is at most :math:`C p (1 + \log(1/p))`: so it is at least :math:`\kappa / (1 +
 \log(1/p))`. Between :math:`z_1` and :math:`z_2`, :math:`p \ge \min(p_1, p_2)`. So :math:`\delta \ge \kappa Z` over logs.
 

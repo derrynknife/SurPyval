@@ -1299,7 +1299,7 @@ Copulas and other multivariate models
    * - The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third
      - ``how="MLE"``, margins and copula fitted together; any censoring
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem 14 </proofs/copulas>`
+     - Enough, *written, not read*: :doc:`Theorem 14 </proofs/copulas>`
      - Open
      - Open
      - Open
@@ -1363,7 +1363,7 @@ Copulas and other multivariate models
 
 - **The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third** (``how="MLE"``, margins and copula fitted together; any censoring)
 
-  - *Enough:* (*proven*: :doc:`Theorem 14 </proofs/copulas>`) Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are.
+  - *Enough:* (*written, not read*: :doc:`Theorem 14 </proofs/copulas>`) Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are.
   - *There is none where:* (*argued*) Two rows, which margins can put at one probability in both series; and some data of three rows, as the log ages (0, 0), (1, 1) and (2, 2.05) with a Clayton and Weibull margins.
 
 - **The Student-t copula** (``how="IFM"``, given the fitted margins)

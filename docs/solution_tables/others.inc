@@ -34,7 +34,7 @@
      - With one dependence for every row, as for the copulas of two series, each age at its row's covariates (proven: :doc:`Theorem 1 </proofs/copulas>`).
      - Condition checked, fit argued with ``maximum_check()``
    * - Margins and copula fitted together (``how='MLE'``)
-     - Two series and margins of one kind: more than half of the rows seen in both series off any one line. *Enough* (proven: :doc:`Theorem 14 </proofs/copulas>`). Else not known, and some data have *none*
+     - Two series and margins of one kind: more than half of the rows seen in both series off any one line. *Enough* (written, not read: :doc:`Theorem 14 </proofs/copulas>`). Else not known, and some data have *none*
      - Open, but for that condition
    * - Vines
      - Not known, but where every later tree is independence: there as for each pair (proven: :doc:`Theorem 10 </proofs/copulas>`).
