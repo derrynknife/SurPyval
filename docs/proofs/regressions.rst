@@ -210,7 +210,8 @@ and B show it, by Corollary 1, for each law on the log of the age. The numbers a
        found failed was older.
    * - failed by 2 and 5; running at 3
      - running at 4
-     - No best answer. Only 1 fails: nobody in B was found failed.
+     - No best answer: 1 fails, as nobody in B was found failed. In A 2 holds, and the two found failed have the
+       higher mean log age.
    * - failed by 2; running at 3
      - failed by 2; running at 3
      - No best answer. Only 3 fails: in each group the one found failed was younger.
