@@ -13,3 +13,7 @@ say; they prove nothing. Seeds are fixed. Run in this folder.
   NegativeBinomial, 3e-6 above the Poisson, that the fit does not find.
 - `test_counts_maximum_windows_terms.py`: tests to go beside the two of the
   windows. Each checks one part of the proofs.
+- `weibull_f0.py FIRST LAST`, `weibull_more.py fits|many FIRST LAST|look`:
+  PromotionTime with a Weibull F0. Its best shape and the sign of `s` there by
+  another way (Theorem 23), with late entry too, and data moved up to the edge
+  from both sides.
