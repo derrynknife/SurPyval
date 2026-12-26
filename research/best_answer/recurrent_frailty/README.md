@@ -11,8 +11,8 @@ checked them yet.
 
 | Model and data | Is there a maximum? | Is the fit it? |
 |---|---|---|
-| `CrowAMSAA`, `Duane`, `CoxLewis`, `ProportionalIntensityNHPP`: gamma, log-normal | yes, unless a direction of `_separation` (refused) or every event is at the end of its own cluster's watch (open) | proven at every fit; log-normal of more than 300 clusters on request |
-| the same, inverse Gaussian | yes, unless a direction | proven at every fit |
+| `CrowAMSAA`, `Duane`, `CoxLewis`, `ProportionalIntensityNHPP`: gamma, log-normal | yes, unless a direction of `_separation` (refused) or every event is at the end of its own cluster's watch (open) | proven at every fit; up to 100 clusters (gamma) or 25 (log-normal), and on request with more |
+| the same, inverse Gaussian | yes, unless a direction | proven up to 8 clusters, and on request with more |
 | the same, positive stable | open | open: its log has a log-concave density only for an index of 1/2 or less (Simon 2012) |
 | a power law with every system watched late | none where the shape falls to 0: refused, on a proof | as above |
 | `SplineNHPP` with covariates, with a frailty, all watched from 0 | yes, where the fit is proven | proven at every fit |
