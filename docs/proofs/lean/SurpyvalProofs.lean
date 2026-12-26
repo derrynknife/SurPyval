@@ -4,3 +4,4 @@ import SurpyvalProofs.Rate
 import SurpyvalProofs.Ridge
 import SurpyvalProofs.Strip
 import SurpyvalProofs.Between
+import SurpyvalProofs.ManyPeaks

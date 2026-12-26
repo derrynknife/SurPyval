@@ -21,6 +21,9 @@ theorem says what it should: its statement and the definitions in it.
 - `SurpyvalProofs/Strip.lean`: a point higher than all of two lines, and between them, gives a peak between them
   (`Concave2.exists_peak`), for a function that is analytic and strictly concave in the second number with a highest value in it.
 - `SurpyvalProofs/Between.lean`: the same for the log-likelihood of a Weibull on any data (`exists_peak_between`).
+- `SurpyvalProofs/ManyPeaks.lean`, `many_peaks`: Theorem 8 of `counting_peaks.rst` for the Weibull. For every `K` there are data,
+  whole numbers of units found failed and units still running, on which the likelihood has at least `K` peaks: `K` different
+  points, each higher than every other point near it.
 
 With Lean installed, `lake exe cache get` and `lake build` check them. `#print axioms` at the end of a file must not
 name `sorryAx`, which would stand for a step left out.
