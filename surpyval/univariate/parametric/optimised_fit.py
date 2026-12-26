@@ -226,6 +226,32 @@ def _running_off(
     return runaway, falling
 
 
+def _ranks_by_the_limit(model: Parametric, *found: dict) -> list[int] | None:
+    """Of each answer in ``found`` for a fit with a limited share, 2 where it
+    is above the law that the rows say it has to beat, 1 at an ordinary peak
+    below it, else 0. ``None`` where the rows name none."""
+    if not getattr(model, "lfp", False):
+        return None
+    if model.method != "MLE" or model.fitting_info.get("fixed_idx", ()):
+        return None
+    options = {
+        "offset": bool(model.offset),
+        "lfp": True,
+        "zi": bool(model.zi),
+        "hr": float(model.hr),
+    }
+    ranks = []
+    for results in found:
+        if not np.isfinite(results.get("_neg_ll", np.inf)):
+            ranks.append(0)
+            continue
+        answer, at_a_peak = model.dist._limit_above(
+            model.surv_data, results, options
+        )
+        ranks.append(2 if answer is None else int(at_a_peak))
+    return ranks
+
+
 class OptimisedFitMixin(FitInputsMixin):
     """The estimation machinery: ``fit`` and everything it needs.
 
@@ -1396,11 +1422,25 @@ turnbull_estimator, hr
         likelihood is a value on the way to a supremum, which can be
         infinite (an offset run onto the first failure, #622), and the
         maximum-likelihood estimate is the maximum where there is one. For
-        the same reason an answer proven to be the maximum is kept."""
+        the same reason an answer proven to be the maximum is kept.
+
+        Of a limited share whose rows name the law that the fit has to beat, an
+        ordinary peak below it is kept over any other answer below it, and of
+        two others the more likely (``_ranks_by_the_limit``): one that passed
+        its checks where the likelihood is level is no maximum."""
         if alt.get("_proven") and not results.get("_proven"):
             model.fitting_info = alt_info
             return alt
-        if bool(results.get("_runaway")) != bool(alt.get("_runaway")):
+        ranks = _ranks_by_the_limit(model, results, alt)
+        if ranks is not None and ranks[0] != ranks[1]:
+            if ranks[0] > ranks[1]:
+                return results
+            model.fitting_info = alt_info
+            return alt
+        by_checks = ranks is None or ranks[0] == 2
+        if by_checks and (
+            bool(results.get("_runaway")) != bool(alt.get("_runaway"))
+        ):
             verified = results if not results.get("_runaway") else alt
             if verified.get("_verified", False):
                 if verified is alt:
