@@ -179,6 +179,7 @@ compared is added to the gap.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -937,13 +938,19 @@ def settle(
         return DOES_NOT_EXIST
     if verdict == UNDETERMINED:
         return verdict
-    # Has every row some mass, at a maximum of those that are left?
+    return verdict if carries_over(rows, less, pieces) else UNDETERMINED
+
+
+def carries_over(rows: Rows, less: Rows, pieces: npt.NDArray) -> bool:
+    """Whether every one of the ``rows`` has some mass at a maximum of those
+    that are left, ``less`` on the ``pieces``: the ``rows`` have a maximum too
+    then (Theorem 12)."""
     mass = _free_pieces(rows)
     some = Runs(rows.lo, rows.hi, rows.K).sums(mass) > 0
     a, b = pieces[less.lo], pieces[less.hi]
     for i in np.flatnonzero(~some):
         some[i] = np.any((rows.lo[i] <= a) & (b <= rows.hi[i]))
-    return verdict if some.all() else UNDETERMINED
+    return bool(some.all())
 
 
 def _needs_what_costs(rows: Rows) -> bool:
@@ -1074,11 +1081,16 @@ class Answer(NamedTuple):
 
 
 def _gap(
-    whole: Rows, less: Rows, p: npt.NDArray, q: npt.NDArray
+    whole: Rows,
+    less: Rows,
+    p: npt.NDArray,
+    q: npt.NDArray,
+    other: "Callable[[Blocks, int], float | None] | None" = None,
 ) -> "float | None":
     """The most that a distribution can be above the masses ``p`` of the
     rows ``whole``, from a ceiling for ``less`` (:func:`simplify`), on whose
-    pieces the masses are ``q``."""
+    pieces the masses are ``q``. ``other`` gives that of a block, by its
+    number, for which there is none here."""
     if len(less.lo) == len(whole.lo) and less.K == whole.K:
         b = blocks(less)
         if len(b.start) == 1 and b.exact[0] and not (b.left[0] or b.right[0]):
@@ -1093,7 +1105,7 @@ def _gap(
         return max(-here, 0.0) + slack
     b = blocks(less)
     easy = b.left | b.right
-    if not np.all(easy | b.exact):
+    if other is None and not np.all(easy | b.exact):
         return None
     top = 0.0
     side = easy[b.of]
@@ -1104,6 +1116,12 @@ def _gap(
     for k in np.flatnonzero(~easy):
         rows = _block_rows(less, b, int(k))
         mass = q[b.start[k] : b.end[k] + 1]
+        if other is not None and not b.exact[k]:
+            high = other(b, int(k))
+            if high is None:
+                return None
+            top += high
+            continue
         short = _exact_shortfall(rows, mass)
         if short is None:
             return None
@@ -1171,6 +1189,104 @@ def _moved(less: Rows, q: npt.NDArray) -> npt.NDArray:
     return q
 
 
+def _spread_back(
+    given: Rows,
+    whole: Rows,
+    atoms: npt.NDArray,
+    pieces: npt.NDArray,
+    q: npt.NDArray,
+) -> npt.NDArray:
+    """Masses for the rows ``given`` from those, ``q``, on the ``pieces`` that
+    :func:`simplify` left of the ``atoms`` of the ``whole``."""
+    better = np.zeros(given.K)
+    if q.sum() > 0:
+        better[pieces] = q / q.sum()
+    # What the rows left out need: mass where it is free, or next to none
+    free = atoms[_free_pieces(whole) > 0]
+    better[free] = np.maximum(better[free], 1.0 / given.K)
+    bare = Runs(given.lo, given.hi, given.K).sums(better) <= 0
+    better[given.lo[bare]] = 1e-12
+    return better / better.sum()
+
+
+class Search(NamedTuple):
+    """What :func:`search` found."""
+
+    #: The most that any masses can be above those given, or ``None``
+    gap: "float | None"
+    #: Whether some masses are the best is shown
+    exists: bool
+    #: Better masses, if any were met, and by how much
+    better: "npt.NDArray | None"
+    by: float
+    #: The boxes that were looked at
+    boxes: int
+    #: Why there is no gap (``_window_ceiling.Ceiling.stopped``), and the
+    #: most different windows that a block has
+    stopped: str
+    windows: int
+    #: Whether the better masses are on the same slope as those given
+    #: (``_window_ceiling.Ceiling.short``): the search stopped short
+    short: bool
+
+
+def search(
+    lo: npt.NDArray,
+    hi: npt.NDArray,
+    wl: npt.NDArray,
+    wh: npt.NDArray,
+    n: npt.NDArray,
+    p: npt.NDArray,
+) -> Search:
+    """As :func:`prove`, but for blocks of censored rows with windows closed
+    on both sides too, by the slower ceiling of ``_window_ceiling``."""
+    from ._window_ceiling import MOST_WORK, window_ceiling
+
+    p = np.asarray(p, dtype=float)
+    given = Rows(lo, hi, wl, wh, np.asarray(n, dtype=float), len(p))
+    if not np.all(given.n > 0):
+        given = given.take(given.n > 0)
+    whole, atoms = _reduced(lo, hi, wl, wh, n, len(p))
+    less, among = simplify(whole)
+    pieces = atoms[among]
+    q, exists, boxes = p[pieces].copy(), [], []
+    short, stopped, windows, work = [], [], [0], [0.0]
+
+    def ceiling(b: Blocks, k: int) -> "float | None":
+        at = slice(b.start[k], b.end[k] + 1)
+        share = q[at].sum()
+        rows = _block_rows(less, b, k)
+        # (the limit is of all the blocks together)
+        left = max(MOST_WORK - sum(work), 0.0)
+        found = window_ceiling(rows, q[at] + 1e-12 * share, left)
+        work.append(found.work)
+        q[at] = found.p * share
+        stopped.append(found.stopped)
+        windows.append(found.windows)
+        short.append(found.short)
+        exists.append(found.exists)
+        boxes.append(found.boxes)
+        return found.top
+
+    gap = _gap(given, less, p, p[pieces], ceiling)
+    here, slack = log_likelihood(given, p)
+    better = _spread_back(given, whole, atoms, pieces, q)
+    there, more = log_likelihood(given, better)
+    by = there - here - slack - more
+    # (a block of the other kinds has a best answer of its own or not)
+    sure = bool(exists) and all(exists) and len(blocks(less).start) == 1
+    return Search(
+        gap,
+        sure and carries_over(whole, less, among),
+        better if by > PROVEN_WITHIN else None,
+        max(by, 0.0),
+        sum(boxes),
+        next(filter(None, stopped), ""),
+        max(windows),
+        all(short),
+    )
+
+
 def prove(
     lo: npt.NDArray,
     hi: npt.NDArray,
@@ -1224,15 +1340,7 @@ def prove(
     if len(less.lo):
         with np.errstate(all="ignore"):
             q = _moved(less, q)
-    better = np.zeros(len(p))
-    if q.sum() > 0:
-        better[pieces] = q / q.sum()
-    # What the rows left out need: mass where it is free, or next to none
-    free = atoms[_free_pieces(whole) > 0]
-    better[free] = np.maximum(better[free], 1.0 / len(p))
-    bare = Runs(given.lo, given.hi, given.K).sums(better) <= 0
-    better[given.lo[bare]] = 1e-12
-    better /= better.sum()
+    better = _spread_back(given, whole, atoms, pieces, q)
     new = _gap(given, less, better, better[pieces])
     if (
         new is None

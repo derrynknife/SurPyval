@@ -33,7 +33,7 @@ _READ = {
     "proofs/larger_families": "1-14; Lemma 1-7",
     "proofs/limited_share": "1-9; Lemma 1-2",
     "proofs/multistate": "1-24; Lemma 1-2",
-    "proofs/nonparametric": "1-28; Lemma 1",
+    "proofs/nonparametric": "1-31; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
     "proofs/offsets_mixtures": "1, 3-15, 17, 18",
     "proofs/other_measures": "1-26; Lemma A, B, C",
