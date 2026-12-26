@@ -748,6 +748,9 @@ class _Likelihood:
         rows = data.intervals()
         self.engine = engine
         self.hidden = hidden
+        #: The steps that a search from a further start is given to come
+        #: higher (:func:`_searched` sets it by its own)
+        self.patience = _PATIENCE
         # (from each gap's own start, where the intensities do not change
         # with time: a gap far from 0 keeps its digits)
         since = 0.0 if len(data.cuts) else data.x[rows - 1]
@@ -3124,6 +3127,33 @@ def _beside(maximum: str, higher: float) -> str:
     return "local maximum"
 
 
+def _climbed(
+    lik: _Likelihood, at: npt.NDArray, callback: Any = None
+) -> npt.NDArray:
+    """Where BFGS from ``at`` ends, if that is no lower."""
+    from surpyval.univariate.parametric.fitters import preconditioned_bfgs
+
+    res = preconditioned_bfgs(
+        lik.fun,
+        at,
+        jac=lik.jac,
+        floor=1.0,
+        obj_scale=lik.n_obs,
+        callback=callback,
+    )
+    end = np.asarray(res.x, dtype=float)
+    return end if lik.fun(end) <= lik.fun(at) else at
+
+
+def _finished(lik: _Likelihood, at: npt.NDArray) -> npt.NDArray:
+    """``at``, or where Newton steps from it end if it is not on a peak."""
+    from surpyval.univariate.parametric.fitters import is_local_minimum
+
+    if is_local_minimum(lik.fun, lik.jac, lik.hess, at, obj_scale=lik.n_obs):
+        return at
+    return _newton_polish(lik, at)
+
+
 def _searched(
     lik: _Likelihood,
     theta: npt.NDArray,
@@ -3131,58 +3161,49 @@ def _searched(
     usual: "_Usual | None" = None,
 ) -> npt.NDArray:
     """Where the search from ``theta`` ends: Fisher scoring, BFGS where that
-    does not converge, and Newton steps where neither ends on a peak. With
-    ``others`` to start from too, a few steps of scoring and then BFGS from
-    each, given up where it comes to the peak already found or is not above
-    it in time, and the highest of them where it is higher and an ordinary
-    answer (``usual``)."""
-    from surpyval.univariate.parametric.fitters import (
-        is_local_minimum,
-        preconditioned_bfgs,
-    )
+    does not converge, and Newton steps where neither ends on a peak; or a
+    higher end of a search from one of ``others`` (:func:`_highest_of`)."""
     from surpyval.utils.warnings import ignoring_warnings
-
-    def climbed(at: npt.NDArray, callback: Any = None) -> npt.NDArray:
-        res = preconditioned_bfgs(
-            lik.fun,
-            at,
-            jac=lik.jac,
-            floor=1.0,
-            obj_scale=lik.n_obs,
-            callback=callback,
-        )
-        end = np.asarray(res.x, dtype=float)
-        return end if lik.fun(end) <= lik.fun(at) else at
-
-    def finished(at: npt.NDArray) -> npt.NDArray:
-        if is_local_minimum(
-            lik.fun, lik.jac, lik.hess, at, obj_scale=lik.n_obs
-        ):
-            return at
-        return _newton_polish(lik, at)
 
     with np.errstate(all="ignore"), ignoring_warnings():
         taken: list = []
         theta, converged = _scoring(lik, theta, taken=taken)
-        theta = finished(
-            theta if converged else climbed(theta, lambda at: taken.append(1))
-        )
-        patience = min(_PATIENCE, max(10, len(taken) // 2))
-        for start in others:
+        if not converged:
+            theta = _climbed(lik, theta, lambda at: taken.append(1))
+        theta = _finished(lik, theta)
+    lik.patience = min(_PATIENCE, max(10, len(taken) // 2))
+    if len(others):
+        theta = as_named(lik, _highest_of(lik, theta, others, usual))
+    return theta
+
+
+def _highest_of(
+    lik: _Likelihood,
+    theta: npt.NDArray,
+    starts: Any,
+    usual: "_Usual | None" = None,
+) -> npt.NDArray:
+    """The end ``theta`` of a search, or that of one from the ``starts`` where
+    it is higher and an ordinary answer (``usual``): a few steps of scoring and
+    then BFGS from each, given up where it comes to the peak already found or
+    is not above it in time."""
+    from surpyval.utils.warnings import ignoring_warnings
+
+    with np.errstate(all="ignore"), ignoring_warnings():
+        for start in starts:
             if not np.isfinite(lik.fun(start)):
                 continue
-            end = climbed(
+            end = _climbed(
+                lik,
                 _scoring(lik, start, _FIRST_STEPS)[0],
-                _giving_up(lik, theta, patience),
+                _giving_up(lik, theta, lik.patience),
             )
             if lik.fun(end) < lik.fun(theta) - 1e-6:
                 # (scoring goes on where a parameter runs off, and BFGS
                 # stops)
-                end = finished(_scoring(lik, end, _LAST_STEPS)[0])
+                end = _finished(lik, _scoring(lik, end, _LAST_STEPS)[0])
                 if usual is None or usual.better(end, theta):
                     theta = end
-        if len(others):
-            theta = as_named(lik, theta)
     return theta
 
 
@@ -3206,7 +3227,7 @@ def _giving_up(lik: _Likelihood, best: npt.NDArray, patience: int) -> Any:
         if len(passed) >= patience:
             raise StopIteration
         if below < 1.0:
-            off = as_named(lik, at) - best
+            off = (at if lik.hidden is None else as_named(lik, at)) - best
             bend = 0.5 * float(off @ H @ off)
             if 0.0 <= bend < 0.5 and abs(below - bend) < 0.1:
                 raise StopIteration
@@ -3237,11 +3258,11 @@ def _second_look(
 
     if lik.hidden is not None or not has_cycle(data.tm):
         return theta
-    H, best = layout.H, lik.fun(theta)
+    H = layout.H
     gaps = _two_way_proof.gaps_of(data) if layout.P == H else None
     if gaps is not None:
         level, *rates = _two_way_proof.highest_seen(gaps)
-        if level <= 1e-6 - best:
+        if level <= 1e-6 - lik.fun(theta):
             return theta
         ends = data.intervals()
         unit = float(np.mean(data.x[ends] - data.x[ends - 1]))
@@ -3259,11 +3280,7 @@ def _second_look(
             start = np.array(theta0)
             start[:H] += np.log(times)
             starts.append(start)
-    for start in starts:
-        end = _searched(lik, start)
-        if lik.fun(end) < best - 1e-6 and usual.better(end, theta):
-            theta, best = end, lik.fun(end)
-    return theta
+    return _highest_of(lik, theta, starts, usual)
 
 
 class _Rest:

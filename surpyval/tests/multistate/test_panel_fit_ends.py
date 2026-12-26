@@ -170,11 +170,15 @@ def test_the_likelihood_climbed_is_one(counted):
 
 
 def test_a_fit_whose_grid_is_held_says_so(monkeypatch):
-    # (from its first start alone: the second ends 0.47 higher, where the
-    # hazards are settled)
+    # (from its first start alone, and with few nodes: the search from these
+    # data came to where many do not do, and now does not)
+    from surpyval.multistate import _panel_likelihood
+
     monkeypatch.setattr(
         ParametricPanelMultiState, "_middle_starts", lambda *a: []
     )
+    monkeypatch.setattr(_panel_likelihood, "MOST_NODES", 12)
+    monkeypatch.setattr(_panel_likelihood, "_OF_A_PATTERN", 12)
     data = _resampled(
         "ParametricPanelMultiState", np.random.default_rng([77, 5]), 1
     )

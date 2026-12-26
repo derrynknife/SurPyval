@@ -383,8 +383,8 @@ def _warn_beside(higher: float) -> None:
     """The warning of a fit beside which a search ran off to something
     ``higher``."""
     warn_local_maximum(
-        "from another start the search ran off, with a log-likelihood "
-        f"{higher:.3g} higher where it ended",
+        "from another start the search ran off, or did not end at a peak, "
+        f"with a log-likelihood {higher:.3g} higher where it ended",
         "The estimates are those of the ordinary peak, and the likelihood "
         "may have no highest point",
         "take more visits, or closer together, or use a simpler "
@@ -1241,7 +1241,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         # (the first, but for one that is higher: and an ordinary answer, where
         # the first is one, as a fit that runs off says nothing of the hazards)
         joint, said = found[0]
-        higher = 0.0
+        above = joint.neg_ll  # (of an end that is higher, and passed over)
         for other in found[1:]:
             if not other[0].neg_ll < joint.neg_ll - 1e-6:
                 continue
@@ -1251,8 +1251,9 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
             ):
                 joint, said = other
             else:
-                higher = joint.neg_ll - other[0].neg_ll
-        if higher and joint.maximum == reached(True):
+                above = min(above, other[0].neg_ll)
+        higher = joint.neg_ll - above
+        if higher > 1e-6 and joint.maximum == reached(True):
             joint = replace(joint, maximum="local maximum")
             _warn_beside(higher)
         for w in said:
