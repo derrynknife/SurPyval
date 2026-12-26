@@ -135,6 +135,12 @@ _MOST_LIKELIHOODS = 20_000
 _BEYOND = 1e4
 
 
+#: How close a point has to be to one whose nodes stand all around it for its
+#: own to be found from there, of each parameter's size and of its distance to
+#: an end of its range.
+_NEAR = 0.01
+
+
 class _Enough(BaseException):
     """A side's search has taken ``_MOST_LIKELIHOODS`` likelihoods. (Not an
     ``Exception``: the searches take one of those for a likelihood that
@@ -207,8 +213,10 @@ def region(model: JointModel) -> Any:
 
     from ._gradient import NoGradient, bounded_differences, neg_ll_gradient
     from ._likelihood import (
+        near_nodes,
         settled_nodes,
         unsettled_searches,
+        whitened_modes,
     )
     from .joint_model import internal_theta
 
@@ -229,18 +237,22 @@ def region(model: JointModel) -> Any:
     refs = model._refs
     beyond = float(model.neg_ll()) + _BEYOND
 
-    def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
-        """Each item's nodes at the reported parameters ``own`` of the
-        likelihood's model ``lik``, with the likelihood by them, and its
-        mode and root (searched from ``start``, or from the prior's mean
-        where that is better for the item)."""
+    def internal(lik: Any, own: npt.NDArray) -> dict:
+        """The internal parameters at the reported ``own`` of the
+        likelihood's model ``lik``."""
         th = internal_theta(own, lik.layout, refs)
         u = lik.layout.pack(
             {k: np.asarray(v, dtype=float) for k, v in th.items()}
         )
-        at_u = lik.layout.unpack(u)
+        return lik.layout.unpack(u)
+
+    def placement(lik: Any, own: dict, start: tuple) -> tuple:
+        """Each item's nodes at the parameters ``own`` of the likelihood's
+        model ``lik``, with the likelihood by them, and its mode and root
+        (searched from ``start``, or from the prior's mean where that is
+        better for the item)."""
         _, found, placed = settled_nodes(
-            at_u, lik, arrays, start, far=True, beyond=beyond
+            own, lik, arrays, start, far=True, beyond=beyond
         )
         return placed, found
 
@@ -255,17 +267,79 @@ def region(model: JointModel) -> Any:
     # no step was an improvement, and the likelihood read as 0 at every
     # point asked for next: the only point of the region known was the
     # estimate, which was returned as the bound, with no warning: #1964.)
+    # But most points a search asks for are next to one another, a difference's
+    # step away, and within a hundredth (``_NEAR``) of one placed so the modes
+    # are found from its own, to the same 1e-10, and what its nodes were held
+    # against is not worked out again: half the time of each likelihood.
     estimate = np.where(np.isnan(params), 0.0, params)
     fitted, mask = model._model_at(estimate)
     at_prior = (None, None)
     at_fit = at_prior
     with np.errstate(all="ignore"):
         try:
-            own, entry = placement(fitted, estimate[mask], at_prior)[-1]
+            at_estimate = internal(fitted, estimate[mask])
+            own, entry = placement(fitted, at_estimate, at_prior)[-1]
             at_fit = (own[0], None if entry is None else entry[0])
         except (ValueError, np.linalg.LinAlgError, ArithmeticError):
             # (no likelihood there: every search fails, and warns)
             pass
+
+    try:
+        cov = model.covariance()
+    except ValueError:
+        cov = None
+
+    bounds = list(model.parameter_bounds)
+    # Each parameter's size, for the steps of a difference
+    size = np.abs(estimate)
+    if cov is not None:
+        with np.errstate(invalid="ignore"):
+            se = np.sqrt(np.diag(cov))
+        size = np.maximum(size, np.where(np.isfinite(se), se, 0.0))
+    size[size == 0] = 1e-3
+    free = ~np.isnan(params)
+
+    lows, highs = (
+        np.array([np.nan if v is None else float(v) for v in ends])
+        for ends in zip(*bounds)
+    )
+    # (a spread may come as close to 0 as it likes)
+    spreads = [f"sd_{name}" for name in model.varying]
+    lows[np.isin(model.parameter_names, spreads)] = np.nan
+
+    def room(theta: npt.NDArray) -> npt.NDArray:
+        """How far each parameter may be from ``theta``'s for the point to be
+        next to it: a hundredth of its size, and of its distance to an end of
+        its range."""
+        ends = np.stack([size, theta - lows, highs - theta])
+        return _NEAR * np.fmin.reduce(ends, axis=0)
+
+    # The last point whose nodes were held against others and stand all around
+    # it (``Placed.sure``), of each of the edges' models: where, how far
+    # around, and its split; and the modes of the last point next to it
+    beside: dict[bytes, tuple] = {}
+
+    def placed_at(lik: Any, mask: npt.NDArray, theta: npt.NDArray) -> tuple:
+        """:func:`placement` at ``theta``, from the last sure point if that is
+        next to it."""
+        key = mask.tobytes()
+        own = internal(lik, theta[mask])
+        kept = beside.get(key)
+        if kept is not None:
+            where, around, finer, modes = kept
+            if np.all(np.abs(theta - where) <= around):
+                near = near_nodes(own, lik, arrays, modes, finer)
+                if near is not None:
+                    _, found, placed = near
+                    modes = whitened_modes(own, lik, arrays, found)
+                    beside[key] = where, around, finer, modes
+                    return placed, found
+        start = at_fit if lik is fitted else at_prior
+        placed, found = placement(lik, own, start)
+        if placed.sure:
+            modes = whitened_modes(own, lik, arrays, found)
+            beside[key] = theta.copy(), room(theta), placed.finer, modes
+        return placed, found
 
     # The last point's modes, for its gradient, which a search asks for
     # next (one tuple, replaced whole: another thread's is another point's)
@@ -278,10 +352,9 @@ def region(model: JointModel) -> Any:
             # positive semi-definite)
             return np.inf
         lik, mask = model._model_at(theta)
-        start = at_fit if lik is fitted else at_prior
         with np.errstate(all="ignore"):
             try:
-                placed, found = placement(lik, theta[mask], start)
+                placed, found = placed_at(lik, mask, theta)
                 value = placed.value
                 last[0] = (theta.tobytes(), found, placed.finer)
             except (ValueError, np.linalg.LinAlgError, ArithmeticError):
@@ -306,21 +379,6 @@ def region(model: JointModel) -> Any:
         value = at(theta)
         return best if best - _BESIDE_THE_FIT < value < best else value
 
-    try:
-        cov = model.covariance()
-    except ValueError:
-        cov = None
-
-    bounds = list(model.parameter_bounds)
-    # Each parameter's size, for the steps of a difference
-    size = np.abs(estimate)
-    if cov is not None:
-        with np.errstate(invalid="ignore"):
-            se = np.sqrt(np.diag(cov))
-        size = np.maximum(size, np.where(np.isfinite(se), se, 0.0))
-    size[size == 0] = 1e-3
-    free = ~np.isnan(params)
-
     def gradient(theta: npt.NDArray) -> npt.NDArray:
         """The gradient of the region's likelihood (#1775), 0 in an
         aliased coefficient. On an edge the model there is without the
@@ -338,8 +396,7 @@ def region(model: JointModel) -> Any:
             try:
                 with np.errstate(all="ignore"):
                     if key != theta.tobytes():
-                        start = at_fit if lik is fitted else at_prior
-                        placed, found = placement(lik, theta[mask], start)
+                        placed, found = placed_at(lik, mask, theta)
                         finer = placed.finer
                     slopes[mask] = neg_ll_gradient(
                         theta[mask],
