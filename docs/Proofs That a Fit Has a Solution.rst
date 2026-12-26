@@ -13,15 +13,20 @@ Four statements are wanted for each model and fitting method:
    and the proof that there is none without it.
 2. **Uniqueness.** There is one best answer, and no lower peak to be stopped at.
    Not every model has this.
-3. **Convergence.** A search that climbs gets to the best answer, from any
-   start.
+3. **Convergence.** A search that climbs gets to the best answer. The proof has
+   to say from which starts, and which kind of search.
 4. **The fit in hand.** A computer rounds, and stops after finitely many steps.
    So whether the numbers it returned are the best answer is a question for each
    fit, and needs a proof of its own.
 
-This first part proves all four for the location and scale families, on any mix
-of failures, running units, units found failed and intervals, without
-truncation.
+This page proves them for the location and scale families, on any mix of
+failures, running units, units found failed and intervals, without truncation:
+the first in Theorems 2 and 3, the second in Theorem 1, the third in Theorem 4
+and the last in Theorems 5 and 6. Theorem 4 is about one kind of climb, from any
+start, or, where every unit was only found failed or still running, from a start
+better than the same chance of failure at every age. SurPyval's own searches are
+not shown to be of that kind, and nothing rests on it: each fit is proven by
+Theorems 5 and 6, however it was found.
 
 The families and the data
 -------------------------
@@ -52,8 +57,9 @@ parameters. Let :math:`\Phi` be its distribution function and
    * - GumbelLEV
      - :math:`-w - e^{-w}`
 
-In all four :math:`h'' < 0` everywhere: :math:`h` is *strictly concave*. That
-is all that is used of them below.
+In all four :math:`\varphi` is above 0 everywhere, and :math:`h''` is continuous
+and below 0 everywhere: :math:`h` is *strictly concave*. Nothing else is used of
+them below.
 
 Change the parameters to
 
@@ -66,10 +72,11 @@ This is one-to-one and smooth both ways, so a highest point in
 :math:`(a, b)` is one in :math:`(\mu, \sigma)`, or in the Weibull's
 :math:`(\alpha, \beta)`, and the other way round.
 
-Row :math:`i`, with the count or weight :math:`n_i > 0`, says that its unit
-failed in the range from :math:`l_i` to :math:`r_i`, on the scale of :math:`y`,
-with :math:`-\infty \le l_i \le r_i \le \infty`. For an exact failure
-:math:`l_i = r_i = y_i`. A row that allows every time says nothing and is left
+There are finitely many rows. Row :math:`i`, with the count or weight
+:math:`n_i > 0`, says that its unit failed in the range from :math:`l_i` to
+:math:`r_i`, on the scale of :math:`y`, with
+:math:`-\infty \le l_i < r_i \le \infty`, or is an exact failure, with the finite
+time :math:`l_i = r_i = y_i`. A row that allows every time says nothing and is left
 out. (So is a unit still running at age 0, where :math:`y` is the log age:
 :math:`l_i = -\infty` and :math:`r_i = \infty`.) A DiscreteWeibull's failure at
 the count :math:`k` is the range from :math:`\log(k - 1)` to :math:`\log k`.
@@ -158,12 +165,15 @@ the only one. :math:`\blacksquare`
 Existence
 ---------
 
-A time :math:`t` *explains every row* if :math:`l_i \le t \le r_i` for all
+A finite time :math:`t` *explains every row* if :math:`l_i \le t \le r_i` for all
 :math:`i`.
 
 **Theorem 2.** *Suppose that some row is an exact failure or a range with two
 finite ends. Then* :math:`\ell` *has a highest point if and only if no single
-time explains every row.*
+time explains every row. There is only one.*
+
+(Only one: a range with two finite ends has ends at two times, so Theorem 1
+applies in either case.)
 
 *Proof that there is none if a time* :math:`t` *explains every row.* From any
 :math:`(a, b)` go to :math:`(a + s t, \, b + s)`, with :math:`s > 0`. An end
@@ -175,8 +185,8 @@ finite ends has an end that is not :math:`t`, and gains. An exact failure is at
 :math:`\ell` is higher at the new point. No point is the highest.
 
 *Proof that there is one if no time does.* Take any sequence of points
-:math:`(a_k, b_k)` that leaves every closed and bounded part of
-:math:`b > 0`. It is enough to show that :math:`\ell \to -\infty` along a part
+:math:`(a_k, b_k)` with :math:`b_k > 0` that leaves every closed and bounded set
+of the plane that lies in :math:`b > 0`. It is enough to show that :math:`\ell \to -\infty` along a part
 of it. For then the points at which :math:`\ell` is at least its value at some
 fixed point form a closed and bounded set, and on such a set a continuous
 function has a highest value.
@@ -213,6 +223,9 @@ on which :math:`b_k` tends to some :math:`b` from 0 to :math:`\infty`, and
 :math:`\bar u` *be the mean* :math:`y` *of the first and* :math:`\bar v` *that of
 the second, by weight. Then* :math:`\ell` *has a single highest point if and
 only if no single time explains every row and* :math:`\bar u > \bar v`.
+
+(With rows of one kind only, some time explains every row, and the means are not
+needed.)
 
 *Proof.* If a time :math:`t` explains every row, the step in the proof of Theorem
 2 loses nothing, and gains where some end is not :math:`t`: then no point is the
@@ -268,10 +281,10 @@ Convergence
 -----------
 
 A *climb* goes from a point :math:`\theta` to
-:math:`\theta + s P \nabla \ell(\theta)`. :math:`P` is a symmetric matrix whose
-eigenvalues lie between two fixed numbers :math:`0 < \lambda \le \Lambda` (the
-unit matrix, or what a Newton or quasi-Newton method puts there while it stays
-within such bounds). The step :math:`s` starts at 1 and is halved until
+:math:`\theta + s P \nabla \ell(\theta)`. :math:`P` is a symmetric matrix, which
+may change from step to step, with all its eigenvalues between two fixed numbers
+:math:`0 < \lambda \le \Lambda` (the unit matrix, or what a Newton or
+quasi-Newton method puts there while it stays within such bounds). The step :math:`s` starts at 1 and is halved until
 :math:`b > 0` and :math:`\ell` has gone up by at least a quarter of
 :math:`s \, \nabla \ell^{\mathsf T} P \nabla \ell`.
 
@@ -310,7 +323,8 @@ only one point has. A sequence in a closed and bounded set that can gather at
 one point only converges to it.
 
 The proof uses only that :math:`K` is closed and bounded and that one point has a
-slope of zero. Both carry over to other smooth parameters.
+slope of zero. Both carry over to other smooth parameters, with the open set that
+they range over in the place of :math:`b > 0`.
 :math:`\blacksquare`
 
 The fit in hand
@@ -336,17 +350,88 @@ inside the triangle that they span:* :math:`\sum_j c_j g_j = 0` *with*
 Add them up with the weights :math:`c_j`. The terms in :math:`\theta` cancel.
 :math:`\blacksquare`
 
-The right side is a number that the computer works out from three points around
-the fit. If it is at most :math:`10^{-6}` above the log-likelihood of the fit,
-no parameters whatever are better than the fit by more, and the fit is
-``"verified"``. The difference is ``model.maximum_gap``; "Proof of the maximum"
-in :doc:`Parametric Estimation` has the details.
+SurPyval takes the points close around the fit :math:`\theta_0'`, and does not
+subtract log-likelihoods, which on many rows would leave few digits. By concavity
+:math:`\ell(\theta_j) \le \ell(\theta_0') + g_0'^{\mathsf T} (\theta_j -
+\theta_0')`, with :math:`g_0'` the slope at the fit. Put into Theorem 5, this
+gives for every :math:`\theta` with :math:`b > 0`
+
+.. math::
+
+    \ell(\theta) - \ell(\theta_0') \;\le\; \sum_j c_j \, (g_0' - g_j)^{\mathsf T}
+    (\theta_j - \theta_0') .
+
+The right side needs slopes only. It is the number that the code works out. It is
+reported as ``model.maximum_gap`` (raised to the last digit that the
+log-likelihood itself is held to, where that is more), and where it is at most
+:math:`10^{-6}` the fit is ``"verified"``.
+
+**What rounding can do.** The slopes are computed, so they are not quite those of
+:math:`\ell`, and slopes that cancel as computed need not cancel. Measure
+distances from the fit in standard errors: :math:`\theta = \theta_0' + S p`,
+where :math:`S S^{\mathsf T}` is the inverse of minus the second derivative at
+the fit. The slopes become :math:`S^{\mathsf T} \nabla \ell`. With :math:`d`
+parameters the code takes :math:`d + 1` points :math:`p_j = \hat g_0 + \eta \,
+e_j`. The :math:`e_j` are the corners of a regular simplex, each of length 1,
+:math:`\eta` is :math:`10^{-4}` as a rule, and :math:`\hat g_0` is the computed
+slope at the fit. It accepts the points only if the computed slopes there satisfy
+:math:`|\hat g_j + \eta e_j| < \eta / (2 d)`.
+
+**Theorem 6.** *Let every computed slope be within* :math:`\rho < \eta / (2 d)`
+*of the true one, in these units. Then* :math:`\ell` *is nowhere more than*
+
+.. math::
+
+    \max_j \; \left( |\hat g_0 - \hat g_j| + 2 \rho \right) \, |p_j|
+
+*above its value at the fit. For* :math:`\eta = 10^{-4}`,
+:math:`\rho \le \eta / (4 d)` *and* :math:`|\hat g_0| \le 5 \cdot 10^{-4}` *this is
+less than* :math:`10^{-6}`.
+
+*Proof.* A closed convex set contains the ball of radius :math:`r` around 0 if
+and only if, for every direction :math:`u` of length 1, some point :math:`x` of
+it has :math:`u^{\mathsf T} x \ge r`. The simplex with the corners
+:math:`-e_j` contains the ball of radius :math:`1 / d`. So for every :math:`u`
+some :math:`j` has :math:`-u^{\mathsf T} \eta e_j \ge \eta / d`, and then
+:math:`u^{\mathsf T} g_j > \eta / d - \eta / (2 d) - \rho > 0` for the true slope
+:math:`g_j`. So 0 is a mix :math:`\sum_j c_j g_j` of the true slopes, with
+:math:`c_j \ge 0` and :math:`\sum_j c_j = 1`. The bound above holds with those
+:math:`c_j`, and a mix of numbers is at most the largest of them:
+
+.. math::
+
+    \sum_j c_j \, (g_0 - g_j)^{\mathsf T} p_j \le \max_j |g_0 - g_j| \, |p_j|
+    \le \max_j \left( |\hat g_0 - \hat g_j| + 2 \rho \right) |p_j| .
+
+For the last sentence, :math:`|p_j| \le 5 \cdot 10^{-4} + 10^{-4}`,
+:math:`|\hat g_j| \le 1.5 \cdot 10^{-4}` and
+:math:`2 \rho \le 0.5 \cdot 10^{-4}`, so the bound is at most
+:math:`7 \cdot 10^{-4} \cdot 6 \cdot 10^{-4} < 10^{-6}`. :math:`\blacksquare`
+
+*What is assumed, and not proven:* that the slopes are computed to within
+:math:`\rho`, about :math:`10^{-5}` standard errors for two parameters. A slope is
+a sum over the rows of terms with some 15 correct digits. In standard errors its
+rounding is of the order of :math:`10^{-15} \sqrt n` for :math:`n` rows, unless
+large terms cancel. The check on the slopes above is there to notice it if they
+do.
+
+What the code does with the conditions
+--------------------------------------
+
+Before a search, Theorems 2 and 3 are applied to the ages as given, with one
+addition: ages are held to about 16 digits, so two that differ by less than one
+part in :math:`10^{12}` count as the same age (for the Normal, Logistic and
+Gumbels, ages that differ in their last digits only), and two means that differ
+by as little count as equal. A refusal is the theorem's answer for the ages
+rounded so. Failures at 1 and at :math:`1 + 5 \cdot 10^{-13}`, taken as exact
+numbers, do have a best Weibull, and are refused.
 
 What is not proven here
 -----------------------
 
 - Truncation, covariates, offsets, limited failure populations, zero inflation,
-  and the other families and models. The other page says what is known of each.
+  a known hazard ratio, a parameter held at a value, and the other families and
+  models. The other page says what is known of each.
 - For many of them Theorem 1 is false: the likelihood can have several peaks, so
   that no climb is sure to find the highest, and Theorem 4 fails with it. There
   the first and the last of the four statements are what can be had: a condition
