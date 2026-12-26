@@ -1,7 +1,8 @@
 """Proofs of the maximum that take too long for every fit, to be asked for:
 :func:`shown`. A GeneralizedGamma's or an ExpoWeibull's on rows of any kind
 without truncation takes about as long as the fit (0.05 to 0.5 seconds with 100
-rows, one with 1,000 of mixed kinds)."""
+rows, one with 1,000 of mixed kinds). Of a GeneralizedF only that there is a
+maximum can be shown, in 0.3 to 5 seconds."""
 
 from __future__ import annotations
 
@@ -46,12 +47,17 @@ def shown(
     >>> proof.exists, proof.gap <= 1e-6
     (True, True)
     """
-    from . import _expo_weibull_maximum, _generalized_gamma_censored
+    from . import (
+        _expo_weibull_maximum,
+        _generalized_f_maximum,
+        _generalized_gamma_censored,
+    )
     from ._maximum_exists import chance_rises, failure_ranges, meeting_time
     from ._shape_profile import scaled
 
     proof: Any = {
         "GeneralizedGamma_": _generalized_gamma_censored,
+        "GeneralizedF_": _generalized_f_maximum,
         "ExpoWeibull_": _expo_weibull_maximum,
     }.get(type(dist).__name__)
     if proof is None or np.any(np.isfinite(np.asarray(surv_data.t))):
@@ -66,7 +72,10 @@ def shown(
     data = scaled(*rows)
     if data is None:
         return None
-    gap = proof.gap(data, params, within)
+    gap = None
+    if proof is not _generalized_f_maximum:
+        # (its two shapes have no ceiling next to a GeneralizedGamma)
+        gap = proof.gap(data, params, within)
     if gap is not None:
         return Shown(
             True, gap, "no parameter values are above the fit by more"
