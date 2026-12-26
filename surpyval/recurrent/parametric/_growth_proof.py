@@ -308,6 +308,31 @@ def _below_a_limit(fit: _Fit | None) -> bool:
         return below_the_near_ends(fit.charts)
 
 
+def no_closest_curve(dist: Any, data: Any) -> bool:
+    """Whether it is proven that no curve of the model ``dist`` is as close to
+    the MCF, by least squares, as one that the model only tends to.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent import GoelOkumoto
+    >>> from surpyval.recurrent.parametric._growth_proof import (
+    ...     no_closest_curve,
+    ... )
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> def none(x):
+    ...     return no_closest_curve(
+    ...         GoelOkumoto, handle_xicn(x, as_recurrent_data=True)
+    ...     )
+    >>> none([5, 8, 9, 10]), none([1, 2, 4, 9])
+    (True, False)
+    """
+    found = _closeness(dist, data)
+    if found is None:
+        return False
+    with np.errstate(all="ignore"):
+        return below_the_near_ends(found[-1])
+
+
 def best_curve(dist: Any, data: Any) -> NDArray | None:
     """The parameters of the most likely curve found over every shape of the
     model ``dist``, to start a search from (``None`` where it is not

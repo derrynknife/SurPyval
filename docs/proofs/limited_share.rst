@@ -537,10 +537,14 @@ In a member :math:`G_1` is any number between 0 and 1, and each is that of a who
     = \sum_k q_k' s_k - n \le \max_k s_k - n ,
 
 with :math:`n` the weight of all the rows. So :math:`S` is the highest of all if no :math:`s_k` is above
-:math:`n`. And only then: where one is, a little mass moved to that cell gains. *Rounding:* the code
-allows :math:`\max_k s_k - n \le 10^{-9} \max(1, |S|)`. So a refusal says that no choice is above
-:math:`S` by more than that. That such a small excess is rounding, and not a law that is better by less,
-is an assumption.
+:math:`n`. And only then: where one is, a little mass moved to that cell gains. *Rounding:* data are refused on this,
+so it is decided exactly or not at all. For counts, where no failed row starts at :math:`e_m`, :math:`v`
+and :math:`w` are fractions, and so is each :math:`s_k`: those next to :math:`n` are compared as such.
+Elsewhere an :math:`s_k` may be next to :math:`n` only in a cell where the best step has mass, where it is
+:math:`n`: :math:`\sum_k q_k s_k = n`, and no mass can be moved to a gain among those cells, as every such
+move gives a step again. Any other has to be below :math:`n` by at least :math:`10^{-9} n`, and by more
+where some row has a very small part of the weight. Where that does not settle it the data are fitted, and
+the fit is compared with :math:`S`.
 
 What is not proven here
 -----------------------

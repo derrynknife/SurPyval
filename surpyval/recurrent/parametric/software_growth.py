@@ -59,9 +59,18 @@ from surpyval.utils.no_maximum import (
     warn_unverified,
 )
 from surpyval.utils.removed_names import RemovedName
-from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
-from ._growth_proof import best_answer, best_curve, no_best_curve
+from ._growth_proof import (
+    best_answer,
+    best_curve,
+    no_best_curve,
+    no_closest_curve,
+)
 from ._no_best_fit import (
     LIMIT_MARGIN,
     exact_history,
@@ -438,8 +447,18 @@ def fit_against_limits(
                 warn_unverified(f"The {fitter.name} fit")
     else:
         model, said = run(None)
-        if not _closer_than_limit(fitter, data, model.params):
+        closer = _closer_than_limit(fitter, data, model.params)
+        if closer is False:
             raise ValueError(fitter._no_growth_curve())
+        if closer is None:
+            warnings.warn(
+                f"The {fitter.name} curve is no closer to the mean cumulative "
+                "function, to within rounding, than that of the model's "
+                f"limit, {fitter._limit_name}. The parameters are only where "
+                "the search stopped: fit HPP (a constant rate) or CrowAMSAA "
+                "(a power law) and compare the curves.",
+                stacklevel=caller_stacklevel(),
+            )
     return _warned(model, said)
 
 
@@ -551,11 +570,13 @@ def _at_a_limit(fitter: Any, data: Any, limits: list) -> str:
     return fitter._no_growth(*means)
 
 
-def _closer_than_limit(fitter: Any, data: Any, params: Any) -> bool:
+def _closer_than_limit(fitter: Any, data: Any, params: Any) -> bool | None:
     """Whether the least squares curve at ``params`` is closer to the MCF
     than the model's limit, ``c t**p``, or one is known to be: the squared
     error falls as the limit's curve starts to bend, by a term in ``t**(p
-    + m)`` (``m`` the power of the time that the model bends with)."""
+    + m)`` (``m`` the power of the time that the model bends with). ``False``
+    only where no curve is proven to be as close as the limit, or the limit
+    goes through every point; ``None`` where neither is known."""
     p = fitter._limit_power
     if p is None:
         return True
@@ -571,7 +592,10 @@ def _closer_than_limit(fitter: Any, data: Any, params: Any) -> bool:
     with np.errstate(all="ignore"):
         error = float(np.sum((fitter.cif(q, *params) - mcf) ** 2))
     margin = CURVE_MARGIN * float(np.sum(mcf**2))
-    return error < float(np.sum(left**2)) - margin
+    if error < float(np.sum(left**2)) - margin:
+        return True
+    exact = float(np.sum(left**2)) <= 1e-28 * float(np.sum(mcf**2))
+    return False if exact or no_closest_curve(fitter, data) else None
 
 
 def _log_power_slope(x: Any, p: int) -> np.ndarray:

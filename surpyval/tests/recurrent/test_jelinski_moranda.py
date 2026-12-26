@@ -19,6 +19,7 @@ rate.
 """
 
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -747,6 +748,39 @@ def test_one_failure():
     for x, c in (([5.0], None), ([5.0, 5.0], [0, 1])):
         with pytest.raises(ValueError, match="the one failure's time, 5, is"):
             JelinskiMoranda.fit(x, c=c)
+
+
+def test_a_near_tie_is_decided_exactly():
+    # N has an estimate just where (n + 1) T > 2 sum(t). The test ends within
+    # two last places of the tie, where rounded sums decided wrongly
+    rng = np.random.default_rng(20261226)
+    seen = {True: 0, False: 0}
+    for _ in range(300):
+        n = int(rng.integers(1, 7))
+        x = np.sort(rng.uniform(1, 10, n)) + rng.choice([0.0, 100.0, 1e6])
+        T = 2.0 * x.sum() / (n + 1)
+        for way in rng.choice([0.0, np.inf], rng.integers(3)):
+            T = float(np.nextafter(T, way))
+        if T < x[-1]:
+            continue
+        exact = [Fraction(float(t)) for t in x]
+        some = (n + 1) * Fraction(T) > 2 * sum(exact)
+        seen[some] += 1
+        if some:
+            model = JelinskiMoranda.fit([*x, T], c=[0] * n + [1])
+            # The best N, by the likelihoods of its neighbours in fractions
+            N = int(model.N)
+
+            def ratio(N):
+                E = (N - n) * Fraction(T) + sum(exact)
+                up = Fraction(N + 1, N + 1 - n)
+                return up / (1 + Fraction(T) / E) ** n
+
+            assert ratio(N) <= 1 and (N == n or ratio(N - 1) > 1)
+        else:
+            with pytest.raises(ValueError, match="no reliability growth"):
+                JelinskiMoranda.fit([*x, T], c=[0] * n + [1])
+    assert min(seen.values()) > 50
 
 
 def test_data_refusals():

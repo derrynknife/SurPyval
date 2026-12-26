@@ -25,6 +25,7 @@ from surpyval.recurrent._maximum_checks import (
     intensity_check,
     stages_check,
 )
+from surpyval.recurrent.parametric._growth_proof import no_closest_curve
 from surpyval.recurrent.parametric._inflection_cover import (
     best_inflection_exists,
     no_best_inflection,
@@ -121,3 +122,47 @@ def test_an_inflection_curve_that_no_fit_is_does_not_exist():
     exists = best_inflection_exists(InflectionS, data, [3e6, 1e-3, -0.9995])
     none = no_best_inflection(InflectionS, data)
     assert not (exists and none)
+
+
+@pytest.mark.parametrize(
+    "dist", [GoelOkumoto, YamadaDelayedS, RayleighDefects, MusaOkumoto]
+)
+def test_a_least_squares_refusal_is_proven(dist):
+    rng = np.random.default_rng([20261226, 31])
+    refused = 0
+    for _ in range(60):
+        x = np.sort(10.0 * rng.beta(*rng.uniform(0.7, 3.0, 2), 8))
+        data = handle_xicn(x, as_recurrent_data=True)
+        none = no_closest_curve(dist, data)
+        try:
+            model = dist.fit(x, how="MSE")
+        except ValueError:
+            refused += 1
+            assert none
+            continue
+        assert not none and np.isfinite(model.params).all()
+    assert refused > 10
+
+
+def test_what_is_fitted_is_the_likelihood_of_the_theorems():
+    # A frailty, right truncation and a model of the user's own have others
+    x, i = [1, 2, 3, 5, 9, 2, 4, 7, 1, 3], [1] * 5 + [2] * 3 + [3] * 2
+
+    class Own(type(GoelOkumoto)):
+        pass
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        models = [
+            GoelOkumoto.fit(x, i=i, frailty="gamma"),
+            GoelOkumoto.fit([1.0, 1.5, 2.0, 4.0], i=[1, 2, 3, 4], tr=10.0),
+            Own().fit([1, 2, 3, 10]),
+        ]
+    for model in models:
+        check = model.maximum_check()
+        assert model.maximum_exists is None and check.theorem == ""
+        assert check.status == "not known"
+    # A trials' fit by least squares has no likelihood to be the best of
+    by_squares = LloydLipow.fit([5, 3, 2, 1], [20] * 4, method="least_squares")
+    with pytest.raises(ValueError, match="no maximum to check"):
+        by_squares.maximum_check()
