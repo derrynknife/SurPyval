@@ -9,3 +9,7 @@ import SurpyvalProofs.ManyPeaks
 import SurpyvalProofs.ThreePeaks
 import SurpyvalProofs.NoWindows
 import SurpyvalProofs.LateEntry
+import SurpyvalProofs.RidgeConcave
+import SurpyvalProofs.LogRate
+import SurpyvalProofs.Covariates
+import SurpyvalProofs.OneCurvePH

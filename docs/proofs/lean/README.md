@@ -43,6 +43,16 @@ theorem says what it should: its statement and the definitions in it.
   (`top_is_best_followed`). If every unit came late, there is a best answer exactly if the mean log age of the failures is later
   than the middle of the time watched and no one age explains every row (`best_iff_late`); if some unit was watched from the
   start, exactly if no one age explains every row (`best_iff_from_start`).
+- `SurpyvalProofs/RidgeConcave.lean`: Theorem 1 (a) and (b) of `ph_one_curve.rst`. As `Ridge.lean`, but the second number is any
+  number of numbers, and the function is strictly concave in them (`isPeak_iff_highCurve`, `peaks_bijOn_highCurve`).
+- `SurpyvalProofs/LogRate.lean`, `row_log_rate`: a row in a window without an end is concave in the log of its rate, and strictly
+  if it says something.
+- `SurpyvalProofs/Covariates.lean`: rows with covariates and the log-likelihood of `WeibullPH`, to compare with the package.
+- `SurpyvalProofs/OneCurvePH.lean`, `ph_peaks_of_curve`: **the peaks of a Weibull regression are those of one curve,** for any number
+  of covariates. Take the highest log-likelihood that each shape can have, over all scales and coefficients. The peaks in scale, shape
+  and coefficients are one to one with the peaks of that curve. It holds for failures, running units, units found failed and
+  ranges, with late entry or without. It does not hold for right truncation in general, and the covariates have to have full rank.
+  It does not say how many peaks there are, nor that a peak is the best answer.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
