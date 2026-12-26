@@ -139,7 +139,8 @@ rows ask of the law, with the rest of the argument as above:
   from both proves a maximum. Else the fit has to beat the limits.
 - The spread fixed (Weibull's beta, a sigma): some row's range must end
   and some must start, as only the position is left to move.
-- The shape or the rate of a Gamma fixed, or either shape of a Beta: the
+- The shape or the rate of a Gamma or a Gompertz fixed, or either shape of a
+  Beta: the
   same, as the other alone only moves the mass, all of it to one end of the
   support or the other, and a row that such a law does not allow loses all of
   its likelihood on the way.
@@ -1246,7 +1247,7 @@ def _option_reader(
             return _split_reader(_READERS.get(name), dist, surv_data)
         return partial(_zero_inflated, family)
     held, value = next(iter((fixed or {}).items()))
-    if name in ("Gamma_", "Beta_"):
+    if name in ("Gamma_", "Beta_", "Gompertz_"):
         # (either of the two only moves the mass earlier or later)
         return partial(_spread_fixed, _GAMMA._replace(spread=held))
     if family is None:

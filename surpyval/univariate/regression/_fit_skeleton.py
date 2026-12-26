@@ -2415,7 +2415,7 @@ def prove_verdict(
         covariance,
     )
     if proven is None or not proven[0].holds:
-        if verdict.maximum not in PASSED_CHECKS:
+        if verdict.maximum not in PASSED_CHECKS or known.quiet:
             return verdict
         return verdict._replace(maximum="unverified", reason=UNPROVEN)
     proof, values = proven

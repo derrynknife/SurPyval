@@ -522,7 +522,8 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
             gap,
         )
 
-        return gap(surv_data, params, AT_A_FIT)
+        # (the fit itself takes longer with more rows)
+        return gap(surv_data, params, AT_A_FIT + 12 * len(surv_data.c))
 
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

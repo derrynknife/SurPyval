@@ -377,3 +377,73 @@ def test_the_rounding_of_a_row_is_within_its_bound(shape):
                 found = _evaluate(row, np.array([k]), np.array([[v]]))
                 off = abs(mpf(float(found.value[0])) - right_value)
                 assert float(off) <= found.rounding[0]
+
+
+# -- what a reader found ------------------------------------------------------
+
+
+@pytest.mark.parametrize("shape", [0.1, 0.6, 2.5, 30.0, 400.0])
+def test_groups_of_ages_are_within_their_bound(shape):
+    """The sums over hundreds of ages from a hundred tails, and their slopes,
+    differ from those over the ages by no more than they say."""
+    rng = np.random.default_rng([20261226, 9, int(10 * shape)])
+    size = 1500
+    spread = shape**-0.5 + 0.3
+    x = np.exp(rng.normal(0, spread, size))
+    c = np.where(rng.random(size) < 0.5, 1, -1)
+    rows = rows_of(sp.SurpyvalData(x, c))
+    groups = rows.grouped()
+    assert groups.tails < 400 < rows.tails
+    k = shape * np.exp(rng.normal(0, 0.7, 150))
+    v = rng.normal(0, 1.2, (150, 1)) * spread
+    with np.errstate(all="ignore"):
+        one, other = _evaluate(rows, k, v), _evaluate(groups, k, v)
+    known = np.isfinite(one.value) & np.isfinite(other.rounding)
+    assert np.sum(known) > 50
+    off = np.abs(one.value - other.value)
+    assert np.all((off <= one.rounding + other.rounding)[known])
+    off = np.abs(one.slope - other.slope)
+    room = one.slope_rounding + other.slope_rounding
+    assert np.all((off <= room)[known])
+
+
+@pytest.mark.parametrize("size", [600, 6000])
+def test_field_data_with_an_age_for_each_unit(size):
+    rng = np.random.default_rng([20261226, 10, size])
+    x, q = rng.gamma(2.5, 10, size), rng.uniform(2, 25, size)
+    model = fitted(sp.Gamma, np.minimum(x, q), (x > q).astype(int))
+    assert np.sum(model.surv_data.c == 1) > size / 2
+    assert model.maximum == "verified"
+    assert model.maximum_gap <= PROVEN_WITHIN
+
+
+def test_rows_that_say_nothing_are_left_out():
+    x = [2.1, 3.4, 4, 4.4, 5.2, 6.1, 7.7, 9]
+    c = [0, 0, 1, 1, 1, 1, -1, 1]
+    plain = fitted(sp.Gamma, x, c)
+    model = fitted(sp.Gamma, [*x, 0], [*c, 1])
+    assert plain.maximum == model.maximum == "verified"
+    assert model.params == pytest.approx(plain.params, rel=1e-6)
+    ends = [[v, v] for v in x] + [[0, np.inf]]
+    model = fitted(sp.Gamma, ends, [*c, 2])
+    assert model.maximum == "verified"
+
+
+def test_a_proof_lost_in_rounding_warns_of_nothing():
+    """Twelve failures known to 1e-8 of their age, and more of them than
+    censored rows: nothing is wrong with the fit."""
+    rng = np.random.default_rng([12, 3])
+    x = rng.gamma(3, 1000 / 3, 30)
+    low, high = x.copy(), x.copy()
+    low[:12] = np.floor(x[:12] / 1e-5) * 1e-5
+    high[:12] = low[:12] + 1e-5
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Gamma.fit(xl=low, xr=high)
+    assert model.maximum in ("not proven", "verified")
+
+
+def test_a_few_failures_among_thousands():
+    n = [1, 1, 1, 1, 2000]
+    model = fitted(sp.Gamma, [400, 650, 900, 980, 1000], [0, 0, 0, 0, 1], n)
+    assert model.maximum == "verified"

@@ -78,6 +78,14 @@ well: nothing is above the tangent at the first between the two.
 
 The sums carry a bound on their rounding (:data:`_ROUNDING` of each term),
 which is added to every ceiling and taken from every value it is compared with.
+Many different ages are summed in about a hundred groups, each by a Taylor sum
+with a bound on what it leaves out (:func:`_add_grouped`).
+
+*Where it stops.* A fit makes the proof within a limit of work, about a fifth
+of its own time: enough for tens of thousands of units with an age each, but
+some samples of thousands that were all inspected once are left to
+:func:`gap`. Rounding can use up the 1e-6 for failures known to a millionth of
+their age, and at shapes above some 1e6.
 
 *Not covered:* rows seen through windows, whose probabilities divide the
 likelihood, and a known hazard ratio.
@@ -206,22 +214,60 @@ class Rows(NamedTuple):
     high: _Array
     n_between: _Array
     X_between: _Array
+    #: Running units and those found failed whose ages were grouped
+    late: "Grouped | None" = None
+    early: "Grouped | None" = None
+    #: The rows before that, for the shapes at which the groups leave out too
+    #: much, by how high the log-likelihood is at the fit
+    whole: "Rows | None" = None
+    level: float = np.inf
+
+    def grouped(self) -> "Rows":
+        """The same rows with many different ages grouped (no covariates)."""
+        rows = self._replace(whole=self)
+        none, lines = np.zeros(0), np.zeros((0, 1))
+        if rows.right.size > _GROUPED_FROM:
+            late = _group(rows.right, rows.n_right)
+            rows = rows._replace(
+                right=none, n_right=none, X_right=lines, late=late
+            )
+        if rows.left.size > _GROUPED_FROM:
+            early = _group(rows.left, rows.n_left)
+            rows = rows._replace(
+                left=none, n_left=none, X_left=lines, early=early
+            )
+        return self if rows.late is None and rows.early is None else rows
 
     @property
     def weight(self) -> "tuple[float, float]":
         """Of the exact failures, and of the censored rows."""
+        counts = [self.n_right, self.n_left, self.n_between]
+        counts += [g.powers[0] for g in (self.late, self.early) if g]
         return float(np.sum(self.n_exact)), float(
-            np.sum(self.n_right) + np.sum(self.n_left) + np.sum(self.n_between)
+            sum(np.sum(n) for n in counts)
         )
 
     @property
     def tails(self) -> int:
         """How many tails one shape takes."""
-        return self.right.size + self.left.size + 2 * self.low.size
+        groups = [g.middle.size for g in (self.late, self.early) if g]
+        ages = self.right.size + self.left.size + 2 * self.low.size
+        return ages + sum(groups)
 
     def look(self, k: _Array, c: _Array) -> "At":
         """The log-likelihood at the shapes ``k``, each with its ``c``."""
-        return _evaluate(self, k, c)
+        at = _evaluate(self, k, c)
+        if self.whole is None:
+            return at
+        below = self.level - at.value
+        rough = ~(at.rounding <= np.maximum(2e-9, 1e-4 * below))
+        if not np.any(rough):
+            return at
+        exact = _evaluate(self.whole, k[rough], c[rough])
+        for mine, other in zip(at[:6], exact[:6]):
+            mine[rough] = other
+        tails = self.whole.tails * int(np.sum(rough))
+        return at._replace(more=-(-tails // max(self.tails, 1)))
 
     def could_add(self, at: "At") -> _Array:
         """The most that any other ``c`` adds to it (:func:`_could_add`)."""
@@ -259,7 +305,14 @@ def rows_of(
             at, where = np.unique(np.array(logs), axis=1, return_inverse=True)
             n = np.bincount(where.ravel(), weights=n)
             logs, lines = list(at), np.ones((n.size, 1))
-        counts = n > 0
+        # A unit running at age 0, and an interval from 0 with no end, say
+        # nothing: their chance is 1
+        says = np.ones(n.size, dtype=bool)
+        if name == "r":
+            says = logs[0] > -np.inf
+        elif name == "i":
+            says = (logs[0] > -np.inf) | (logs[1] < np.inf)
+        counts = (n > 0) & says
         return [v[counts] for v in (*logs, n, lines)]
 
     with np.errstate(divide="ignore"):
@@ -268,6 +321,19 @@ def rows_of(
             *kind("r", data.x_r),
             *kind("l", data.x_l),
             *kind("i", data.x_il, data.x_ir),
+        )
+    last = np.isposinf(rows.high)
+    if np.any(last):
+        # An interval with no end is a unit still running at its start
+        n, lines = rows.n_between, rows.X_between
+        rows = rows._replace(
+            right=np.concatenate([rows.right, rows.low[last]]),
+            n_right=np.concatenate([rows.n_right, n[last]]),
+            X_right=np.concatenate([rows.X_right, lines[last]]),
+            low=rows.low[~last],
+            high=rows.high[~last],
+            n_between=n[~last],
+            X_between=lines[~last],
         )
     first = np.isneginf(rows.low)
     if not np.any(first):
@@ -285,6 +351,123 @@ def rows_of(
     )
 
 
+#: The terms of the Taylor sum of a group of ages (:class:`Grouped`)
+_TERMS = 9
+
+#: More different ages than this, running or found failed, are grouped
+_GROUPED_FROM = 130
+
+
+class Grouped(NamedTuple):
+    """Running units, or units found failed, by groups of close ages, without
+    covariates: for each its middle (in the log of the age), half its width,
+    and the sums of the weights times the powers of the distance from the
+    middle, the last of its size."""
+
+    middle: _Array
+    half: _Array
+    powers: _Array
+    last: _Array
+
+
+def _group(y: _Array, n: _Array) -> Grouped:
+    """The ages ``y`` in about a hundred groups of one width, but for the far
+    ones."""
+    low, high = np.quantile(y, [0.02, 0.98])
+    width = max(float(high - low) / 100.0, 1e-12)
+    where = np.unique(np.floor((y - low) / width), return_inverse=True)[1]
+    count = int(np.max(where)) + 1
+    least, most = np.full(count, np.inf), np.full(count, -np.inf)
+    np.minimum.at(least, where, y)
+    np.maximum.at(most, where, y)
+    middle = 0.5 * (least + most)
+    off = y - middle[where]
+    powers = np.array(
+        [np.bincount(where, n * off**m, count) for m in range(_TERMS)]
+    )
+    last = np.bincount(where, n * np.abs(off) ** _TERMS, count)
+    return Grouped(middle, 0.5 * (most - least) + 1e-15, powers, last)
+
+
+def _derivatives(a: Any, rho: Any, z: Any, side: float) -> list:
+    """``a`` and its derivatives in ``v`` up to the one of order ``_TERMS -
+    1``, by ``a' = a (rho + side a)`` and ``rho' = -z = -z'``."""
+    out = [a]
+    for m in range(_TERMS - 1):
+        total = 0.0
+        for j in range(m + 1):
+            other = (rho if m == j else -z) + side * out[m - j]
+            total = total + special.comb(m, j, exact=True) * out[j] * other
+        out.append(total)
+    return out
+
+
+def _add_grouped(total: Any, group: Grouped, c: _Array, upper: bool) -> None:
+    r"""Add the rows of ``group`` to ``total`` (a ``_Sum``), from one tail
+    each.
+
+    The log ``l`` of a tail at an age a distance ``d`` from the middle is its
+    Taylor sum there and a rest of at most :math:`|d|^M / M!` times the most
+    that the derivative of order :math:`M` is in between. With ``a`` the size
+    of its slope and :math:`\rho = k - z`, :math:`a' = a (\rho + a)` for a
+    unit running and :math:`a (\rho - a)` for one found failed, so that every
+    derivative is a polynomial in ``a``, ``rho`` and ``z``. The same recursion
+    in upper bounds of their sizes bounds the derivatives over the group. In
+    it ``z`` is at most its value at the end; and :math:`0 \le \rho + a \le
+    \max(k, 1)` for a unit running, :math:`0 \le a - \rho \le z` for one
+    found failed (the log of a tail is concave, and :math:`a \le z + \max(1 -
+    k, 0)`, :math:`a \le k`), so ``a`` is at most its value at the middle times
+    the exponential of that bound times half the width."""
+    k = total.k[:, None]
+    t = c + group.middle
+    chance, density = _tail(k, t, upper)
+    a, z = np.exp(density - chance), k * np.exp(t)
+    side = 1.0 if upper else -1.0
+    slopes = _derivatives(a, k - z, z, side)
+    # l itself, then its derivatives
+    series = [chance] + [-side * s for s in slopes]
+    end = z * np.exp(group.half)
+    rate = np.maximum(k, 1.0) if upper else end
+    size = a * np.exp(group.half * rate)
+    # The recursion in sizes, with the bound of rho + side a itself
+    tops = [size]
+    for m in range(_TERMS - 1):
+        grown = 0.0
+        for j in range(m + 1):
+            other = rate if m == j else end + tops[m - j]
+            grown = grown + special.comb(m, j, exact=True) * tops[j] * other
+        tops.append(grown)
+    factorial = special.factorial(np.arange(_TERMS + 1))
+    value = slope = curve = 0.0
+    for m in range(_TERMS):
+        power = group.powers[m] / factorial[m]
+        value = value + series[m] @ power
+        slope = slope + series[m + 1] @ power
+        if m + 2 <= _TERMS:
+            curve = curve + series[m + 2] @ power
+    n = group.powers[0]
+    left_out = tops[-1] @ (group.last / factorial[_TERMS])
+    # (the slope's rest without its last term is bounded by the same
+    # derivative and one power less, an even one, and so is that term)
+    wide = group.powers[_TERMS - 1] / factorial[_TERMS - 1]
+    slope_out = 2.0 * (tops[-1] @ wide)
+    off = _LAST * (total.size_c + total.farthest)
+    logs = np.maximum(np.abs(chance), 1.0)
+    rounding = (4.0 * _ROUNDING * logs + a * off) @ n + left_out
+    loose = (
+        a
+        * (
+            4.0 * _ROUNDING * (logs + np.maximum(np.abs(density), 1.0))
+            + (np.abs(k - z) + a) * off
+        )
+    ) @ n + slope_out
+    total.value += value
+    total.rounding += rounding
+    total.slope[:, 0] += slope
+    total.slope_rounding[:, 0] += loose
+    total.curve[:, 0, 0] += curve
+
+
 class At(NamedTuple):
     """The log-likelihood at a number of shapes and ``c``, one of each."""
 
@@ -297,6 +480,8 @@ class At(NamedTuple):
     curve: _Array
     #: The part of ``-curve`` that the exact failures have
     own: _Array
+    #: Work beside one look at each, in looks
+    more: int = 0
 
 
 #: An age, times the rate, below which the chance of an earlier failure is the
@@ -335,7 +520,8 @@ class _Sum:
         self.slope = np.zeros((size, d))
         self.slope_rounding = np.zeros((size, d))
         self.curve = np.zeros((size, d, d))
-        ages = (rows.exact, rows.right, rows.left, rows.low, rows.high)
+        ages = [rows.exact, rows.right, rows.left, rows.low, rows.high]
+        ages += [g.middle for g in (rows.late, rows.early) if g]
         self.farthest = 1.0 + max(
             (float(np.max(np.abs(y))) for y in ages if y.size), default=0.0
         )
@@ -411,6 +597,9 @@ def _evaluate(rows: Rows, k: _Array, c: _Array) -> At:
             only = end(density, chance, t, -1.0 if upper else 1.0)
             a, rise = only[0], only[1]
             total.add(X, n, chance, (only,), a * (rise - a))
+    for group, upper in ((rows.late, True), (rows.early, False)):
+        if group is not None:
+            _add_grouped(total, group, c, upper)
     if rows.low.size:
         first = c @ rows.X_between.T + rows.low
         last = first + (rows.high - rows.low)
@@ -527,7 +716,7 @@ def best_at(rows: Any, k: _Array, c: _Array, fit: float) -> Best:
     longest = rows.longest(k)
     for count in range(_STEPS):
         at = rows.look(k[todo], c[todo])
-        looks += todo.size
+        looks += todo.size + at.more
         known = np.isfinite(at.value) & np.all(np.isfinite(at.slope), axis=1)
         value = np.where(known, at.value, -np.inf)
         low = np.where(known, at.value - at.rounding, -np.inf)
@@ -755,7 +944,8 @@ def gap(
     if not (alpha > 0 and beta > 0):
         return None
     rows = rows_of(data)
-    short = above_the_fit(rows, alpha, [np.log(beta / alpha)], most)
+    c = [np.log(beta / alpha)]
+    short = above_the_fit(rows.grouped(), alpha, c, most)
     return None if short is None else not_below_rounding(short, 0.0)
 
 
@@ -848,10 +1038,12 @@ def _above(
     most: float,
 ) -> "float | None":
     turn = turning_shape(exact, censored)
-    at = _evaluate(rows, np.array([shape]), c[None])
+    at = rows.look(np.array([shape]), c[None])
     fit = float(at.value[0] - at.rounding[0])
     if not np.isfinite(fit):
         return None
+    if rows.whole is not None:
+        rows = rows._replace(level=fit)
     # How the profile bends next to the fit, in the log of the shape
     near = 0.02
     start = best_at(

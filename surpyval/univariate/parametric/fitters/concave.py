@@ -102,6 +102,10 @@ class Coordinates(NamedTuple):
     #: Per parameter (by its position) that can be held at a value ``v``:
     #: the linear equation it then is, ``(coefficients, right side)``.
     held: dict
+    #: Whether a fit that passes its checks and whose proof is lost (to
+    #: rounding, for intervals 1e-7 of an age wide) is only "not proven", and
+    #: not "unverified", with a warning.
+    quiet: bool = False
 
 
 def _both(first: Any, second: Any) -> Any:
@@ -339,10 +343,10 @@ def coordinates(
         known += _gamma_censored(data, fixed)
     if family_of(dist) == "Gompertz_" and set(fixed) == {0}:
         # (at one shape the summed hazard is linear in the rate)
-        known += (_GOMPERTZ_HAZARD._replace(data=_ANY | _ENTRY),)
+        known += (_GOMPERTZ_HAZARD._replace(data=_ANY | _ENTRY, quiet=True),)
     if family_of(dist) == "InverseGaussian_" and set(fixed) == {1}:
         # (the chance of a range is log-concave in the drift alone)
-        known += (known[0]._replace(data=_ANY),)
+        known += (known[0]._replace(data=_ANY, quiet=True),)
     if family_of(dist) == "Beta_" and len(fixed) == 1:
         known += _beta_with_one_held(fixed)
     kinds = kinds_of_data(data, dist.support)
@@ -450,8 +454,8 @@ def _gamma_censored(
     it, and the log of a Gamma age, whose density is log-concave, varies the
     less in a range."""
     if set(fixed) == {1}:
-        return (_NATURAL._replace(data=_ANY),)
-    return (_LOG_MEAN._replace(data=gamma_data(data, 0 in fixed)),)
+        return (_NATURAL._replace(data=_ANY, quiet=True),)
+    return (_LOG_MEAN._replace(data=gamma_data(data, 0 in fixed), quiet=True),)
 
 
 def _beta_with_one_held(
@@ -465,7 +469,7 @@ def _beta_with_one_held(
     other way round it is ``log(1 - x)``.) Below 1 it is not concave, and
     nothing is claimed."""
     ((_, value),) = fixed.items()
-    return (_NATURAL._replace(data=_ANY),) if value >= 1 else ()
+    return (_NATURAL._replace(data=_ANY, quiet=True),) if value >= 1 else ()
 
 
 def regression_coordinates(
@@ -482,7 +486,12 @@ def regression_coordinates(
     kinds = kinds_of_data(data, dist.support)
     known = _LOG_RATES.get(family) or _FAMILIES[family]
     if family == "Gamma_":
-        known = (_LOG_MEAN._replace(data=gamma_data(data, 0 in fixed)),)
+        known = (
+            _LOG_MEAN._replace(
+                data=gamma_data(data, 0 in fixed),
+                quiet=not (0 in fixed or kinds <= _LOG_MEAN.data),
+            ),
+        )
     k = 1 if family in _LOG_RATES else 2
     on_baseline = {i for i in fixed if i < k}
     scaled = kind in ("Accelerated Failure Time", "Distributional") and k == 2
@@ -532,7 +541,7 @@ def with_coefficients(
 
     held = {i: on_baseline(equation) for i, equation in base.held.items()}
     held.update({k + j: on_coefficient(j) for j in range(k_coef)})
-    return Coordinates(base.data, base.positive, to, back, held)
+    return Coordinates(base.data, base.positive, to, back, held, base.quiet)
 
 
 class _LifeLaw(NamedTuple):
@@ -746,7 +755,12 @@ def life_coordinates(
     if not summed and form.of_log:
         positive += tuple(range(k, k + len(names)))
     return Coordinates(
-        law.data, positive, to, back, {i: held(i) for i in fixed}
+        law.data,
+        positive,
+        to,
+        back,
+        {i: held(i) for i in fixed},
+        family == "Gamma_" and of_shape is None and not kinds <= {"exact"},
     )
 
 

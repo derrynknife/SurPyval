@@ -2546,7 +2546,9 @@ def mle(model: "Parametric") -> Any:
         results["maximum_gap"] = 0.0 if len(init) == 0 else gap
         results["_proven"] = proven
         # (whether there would be a proof if this were a maximum)
-        results["_unproven"] = known is not None and not proven
+        results["_unproven"] = (
+            known is not None and not known.quiet and not proven
+        )
         results["_higher_peak"] = (
             None
             if proven

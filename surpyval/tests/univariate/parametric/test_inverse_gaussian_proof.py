@@ -243,3 +243,16 @@ def test_what_is_not_proven():
     assert gap(data, params, 50) is None
     assert gap(sp.SurpyvalData(x, c, tl=0.5), params) is None
     assert gap(data, [np.inf, 1.0]) is None
+
+
+@pytest.mark.parametrize("dist", ["InverseGaussian", "Gompertz", "Beta"])
+def test_rows_that_say_nothing_are_left_out(dist):
+    x = np.array([1, 2, 3, 3, 4, 5, 6, 7]) / (8 if dist == "Beta" else 1)
+    c = [0, 1, 0, -1, 0, 1, 1, 1]
+    fit = getattr(sp, dist).fit
+    plain, more = fit(x, c), fit([*x, 0], [*c, 1])
+    assert plain.maximum == more.maximum == "verified"
+    ends = [[v, v] for v in x] + [[0, 1 if dist == "Beta" else np.inf]]
+    model = fit(ends, [*c, 2])
+    assert model.maximum == "verified"
+    assert model.params == pytest.approx(plain.params, rel=1e-5)

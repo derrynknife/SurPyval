@@ -380,7 +380,8 @@ def rows_of(data: Any, unit: float) -> "Rows | None":
     x, n = np.asarray(data.x_o, dtype=float) / unit, data.n_o
     low, high = (np.asarray(t, dtype=float) for t in (data.x_il, data.x_ir))
     n_i = np.asarray(data.n_i, dtype=float)
-    early, late = low <= 0, np.isinf(high) & (low > 0)
+    # (an interval from 0 that has no end says nothing)
+    early, late = (low <= 0) & np.isfinite(high), np.isinf(high)
     middle = ~(early | late) & (n_i > 0)
     if np.any(x <= 0):
         return None
