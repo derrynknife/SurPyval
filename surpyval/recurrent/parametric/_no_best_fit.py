@@ -504,7 +504,8 @@ def _counts_message(
     name: str, shape: str, edge: str, s: dict, sooner: str
 ) -> str:
     """:func:`likelihood_message` for the edges of
-    :func:`order_of_counts`."""
+    :func:`order_of_counts`, and ``"start"`` for counts
+    (``_growth_proof.power_law_falls_to_0``)."""
     n = np.concatenate([s["n_left"], s["n_i"]]).astype(float)
     low = np.concatenate([s["x_left_prev"], s["x_i_l"]])[n > 0].min()
     high = np.concatenate([s["x_left"], s["x_i_r"]])[n > 0].max()
@@ -516,6 +517,17 @@ def _counts_message(
             "them equally"
         )
         fix = f"Fit HPP (a constant rate), or {more}"
+    elif edge == "start":
+        why = (
+            "no system was watched from time 0, and the events come so soon "
+            f"after the watch began that no {name} curve is as likely as a "
+            "rate falling as 1 / t, which the likelihood keeps rising to as "
+            f"{shape} falls to 0"
+        )
+        fix = (
+            "Fit CoxLewis or GoelOkumoto, whose rates can fall faster, or "
+            "give each system's record from time 0 if there is one"
+        )
     elif edge == "last":
         why = (
             f"every event was in the last interval watched, up to "

@@ -9,6 +9,7 @@ from scipy.optimize import brentq
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
+from ._growth_proof import power_law_falls_to_0
 from ._no_best_fit import power_law_edge
 from .nhpp_fitter import NHPPFitter
 
@@ -100,7 +101,10 @@ class CrowAMSAA(NHPPFitter):
     _log_intensity_line = "log time"
 
     def _likelihood_edge(self, s: dict) -> "str | None":
-        return power_law_edge(s)
+        edge = power_law_edge(s)
+        if edge is None and power_law_falls_to_0(s):
+            return "start"
+        return edge
 
     def _default_start(
         self,

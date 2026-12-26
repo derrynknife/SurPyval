@@ -19,8 +19,11 @@ failures come earlier, on average, than the limiting process would put
 them. So it does for counts over intervals, where the systems were all
 watched over the same time. Musa-Okumoto's is not concave, nor is any with
 counts of systems watched over different times. An early mean time proves
-that the limit is beaten, but a late one proves nothing, so the model is
-then fitted, and compared with its limits after.
+that the limit is beaten, but a late one proves nothing. There a ceiling over
+every curve of the model decides (``_growth_proof``, ``_shape_cover``): it
+proves that the limit is more likely than any, and the data are refused, or
+that the fit is the best there is. Where rounding leaves it open the fit is
+compared with the limits.
 
 Musa-Okumoto has a second limit: where no system was
 watched from time 0, its rate can run off to ``c / t`` as ``lambda0``
@@ -52,6 +55,7 @@ from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._growth_proof import no_best_curve
 from ._no_best_fit import (
     LIMIT_MARGIN,
     exact_history,
@@ -306,12 +310,19 @@ def mean_time_decides(fitter: Any, data: EventHistoryData) -> bool:
 def refuse_late(fitter: Any, data: EventHistoryData) -> None:
     """Refuse data whose failures come no earlier, on average, than the
     limit of the growth model ``fitter`` would put them, where that
-    proves that there is no maximum."""
+    proves that there is no maximum; and where it does not, data on which a
+    ceiling over every curve does (``_growth_proof.no_best_curve``)."""
     means = fitter._mean_times(data)
-    if means is None or means[0] < means[1]:
+    if means is None:
         return
-    if mean_time_decides(fitter, data):
+    late = means[0] >= means[1]
+    if late and mean_time_decides(fitter, data):
         raise NoFiniteMaximumError(fitter._no_growth(*means))
+    if run_offs_are_kept() or not (late or fitter._reciprocal_limit):
+        return
+    if no_best_curve(fitter, data):
+        limits = fitter._limit_log_likelihoods(data)
+        raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
 
 
 def fit_against_limits(
@@ -332,6 +343,9 @@ def fit_against_limits(
     if how == "MLE":
         # (the fit first, which refuses data it cannot take)
         first = run(None)
+        if first[0].maximum_gap is not None:
+            # (proven, and to be above the limits too)
+            return _warned(*first)
         limits = fitter._limit_log_likelihoods(data)
         model, said = _at_the_highest_peak(fitter, data, limits, first, run)
         if limits and not _log_likelihood(model) > max(limits) + LIMIT_MARGIN:
@@ -342,6 +356,11 @@ def fit_against_limits(
         model, said = run(None)
         if not _closer_than_limit(fitter, data, model.params):
             raise ValueError(fitter._no_growth_curve())
+    return _warned(model, said)
+
+
+def _warned(model: Any, said: list) -> Any:
+    """``model``, once its warnings are given."""
     for w in said:
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return model
@@ -366,6 +385,8 @@ def _at_the_highest_peak(
     better than the model's limit has not found the peak, if there is one;
     past it, a peak that is the only one needs no second look."""
     model, said = first
+    if model.maximum_gap is not None:
+        return model, said
     here = _log_likelihood(model)
     if (
         model.maximum in PASSED_CHECKS

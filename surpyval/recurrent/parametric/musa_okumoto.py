@@ -34,7 +34,8 @@ class MusaOkumoto(GrowthNHPPFitter):
     refused, saying so: no curve of the model is then more likely than a
     constant rate. Failures no earlier, on average, than a constant rate
     would have them mostly show none, but not always (one early failure of
-    a system watched briefly can be enough), so the fit decides. Where no
+    a system watched briefly can be enough), so every curve is compared with
+    a constant rate. Where no
     system was watched from time 0 the fit is also refused if the failures
     thin out as fast as a rate of ``1 / t`` or faster, the model's other
     limit.

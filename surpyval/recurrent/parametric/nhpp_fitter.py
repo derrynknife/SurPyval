@@ -13,6 +13,7 @@ from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
 from surpyval.recurrent.parametric._best_shape import closest_shape
+from surpyval.recurrent.parametric._growth_proof import prove_shape
 from surpyval.recurrent.parametric._no_best_fit import (
     LIMIT_MARGIN,
     least_squares_edge,
@@ -85,13 +86,15 @@ def nhpp_log_likelihood(
 
     def counted(n: np.ndarray, delta: np.ndarray, key: str) -> float:
         # A Poisson count n over the window, with mean delta (times
-        # exp(eta)).
+        # exp(eta)). A count of 0 has no log: the mean over its window can
+        # be too small for a float, and 0 log(0) is no number.
+        log_delta = np.log(np.where(n > 0, delta, 1.0))
         if eta is None:
-            terms = n * np.log(delta) - delta - gammaln(n + 1)
+            terms = n * log_delta - delta - gammaln(n + 1)
         else:
             terms = (
                 n * eta[key]
-                + n * np.log(delta)
+                + n * log_delta
                 - np.exp(eta[key]) * delta
                 - gammaln(n + 1)
             )
@@ -569,7 +572,12 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         with np.errstate(all="ignore"):
             given = np.asarray(to_natural(res.x * units), dtype=float)
             found = prove_intensity(self, data, given)
-        if found is None or found[1] is None:
+        if found is None:
+            return (
+                *self._proven_over_shapes(data, res, units, maps, fun),
+                False,
+            )
+        if found[1] is None:
             return res, None, False
         params, gap = found
         best = OptimizeResult(res)
@@ -580,6 +588,37 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         if not held_by_the_model(params, held, best.fun, res.fun):
             return res, None, True
         return best, gap, False
+
+    def _proven_over_shapes(
+        self,
+        data: EventHistoryData,
+        res: OptimizeResult,
+        units: np.ndarray,
+        maps: "tuple[Callable, Callable]",
+        fun: Callable,
+    ) -> "tuple[OptimizeResult, float | None]":
+        """:meth:`_proven`, by a ceiling over every shape of the curve
+        (``_growth_proof``), for the likelihoods that are not concave or not
+        known to be. Where that finds a curve that is more likely, the search
+        is run again from there."""
+        to_natural, to_search = maps
+        for again in (True, False):
+            with np.errstate(all="ignore"):
+                found = prove_shape(self, data, to_natural(res.x * units))
+            if found is None or found[1] is None:
+                return res, None if found is None else found[0]
+            if again:
+                there = to_search(found[1]) / units
+                other, _ = verify_or_polish(
+                    fun,
+                    minimize(fun, there, method="Nelder-Mead"),
+                    bic_sample_size(data),
+                    numerical=True,
+                )
+                if not other.fun < res.fun:
+                    break
+                res = other
+        return res, None
 
     def _frailty_fit(
         self,
