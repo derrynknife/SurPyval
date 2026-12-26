@@ -1231,9 +1231,14 @@ None}``. A held probability is not a parameter; it shows in
 Some cautions. The data must be able to tell a misreading from a move:
 that needs several visits a unit, close enough together that a
 there-and-back between two of them is unlikely, and enough units (a few
-hundred here). On small data, or with no misreadings to find, an
-estimated probability runs to 0; the fit then warns "No finite
-maximum" and names it: leave that pair out, or hold it at a value. The
+hundred here). On small data, or with no misreadings to find, the best
+value of a probability can be 0. The fit gives it as 0, the end of its
+range, and says so in a warning and in the printed model. It has no Wald
+bound (``nan``), and the other parameters' standard errors take it as
+known; its likelihood-ratio bound (``method="lr"``) runs from 0. An
+intensity estimated at 0 is reported in the same way. (One that covariates
+or ``pci`` periods act on is not: only an effect that grows without end
+takes it to 0, and the fit warns "No finite maximum".) The
 likelihood of a hidden Markov model can have more than one maximum;
 ``maximum`` verifies that the fit is one, and the search starts each
 probability at 0.1. A probability's bounds differ from ``msm``'s for a
