@@ -1217,10 +1217,12 @@ worth knowing what they are, because they explain the warnings you may see.
        assert model.maximum == 'verified'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
-   Rows that prove that there is none are refused: one time explains them all;
-   their ranges only meet at one time; or no unit is known to have failed
-   between two times, so that a distribution spread ever wider explains every
-   row. So are, for a Weibull, LogNormal, Normal and Gumbel, units that all
+   Rows that prove that there is none are refused: one time explains them all,
+   with an exact failure at it or some room about it (under a window, ranges
+   that only touch at a time prove nothing); or no unit is known to have failed
+   between two times, no window has both ends, and the units without a window
+   all had failed, or were all running, so that a distribution spread ever
+   wider explains every row. So are, for a Weibull, LogNormal, Normal and Gumbel, units that all
    entered late, failed or still running, whose failures came early: with
    :math:`y` the age (its log for the first two) and :math:`y_l` the entry,
    where the failures' mean :math:`y` is below

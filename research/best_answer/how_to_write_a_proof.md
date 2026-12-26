@@ -46,3 +46,36 @@ Use its lemmas by name where they serve, and don't repeat them.
 
 The mathematics first, by hand, step by step, with a verdict on it alone. Then
 the code: does it do what the theorem says? Data are for the second question.
+
+For the code, start without data. Put each line that computes a bound beside its
+line in the theorem, and compare them factor by factor: the number of units, the
+weights, the signs, which end of an interval. One ceiling had left out the number
+of units. Hundreds of samples agreed with it, as the likelihood bends less than its
+bound; writing the proof out beside the code showed it.
+
+Help the reader: a file `theorem_to_code.md` in the area's folder, with one row for
+each bound: the theorem's line, the function and line that compute it, and what
+could differ (units, weights, signs, ends).
+
+Test each bound by itself: take a region, take members inside it, and see that none
+is above the bound. A fit that is right cannot show that a ceiling is wrong, so
+samples of whole fits say little about it.
+
+## The best law at an edge
+
+"There is a best answer" is often shown by a member that is at least as good as
+every edge. The edge's own height is then a ceiling, and a search on a grid gives
+a floor: it can stop short, and a best answer is claimed where there is none. So
+
+- "there is one" needs a height for each edge that is proven to be no lower than
+  the truth: a formula, a concave search with its gap, or the boxes;
+- "there is none" needs an edge that is higher than a ceiling over every member.
+
+## Rounding
+
+- A fit may say "verified" on an allowance for rounding that is an estimate. The
+  page says so once, in plain words. Where interval arithmetic gives the same
+  number, it has the last word.
+- A refusal, or "there is none", needs more: decided in fractions or in intervals,
+  or with a margin far beyond any rounding. Close to the edge the answer is "not
+  known".
