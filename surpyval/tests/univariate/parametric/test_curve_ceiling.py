@@ -155,7 +155,10 @@ def test_a_fit_to_truncated_data_is_proven(name, seed):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = dist.fit(**data)
-    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    # (at the fit, but for some whose two signs of the slope are more work)
+    assert model.maximum == "verified" or name == "Gompertz"
+    found = model.maximum_check()
+    assert found.status == "proven" and 0 <= found.gap <= 1e-6
     # (a proof that fits nothing would hold of a worse answer too)
     curve = _curve(name, data)
     b, _ = oc.member_at(curve, model.params)
@@ -168,9 +171,12 @@ def test_the_highest_of_many_peaks_is_proven_and_the_others_are_not(args):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.Weibull.fit(**data)
-    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    # (that with seven takes more work than a fit does)
+    few = args is None or args[0] < 7
+    assert (model.maximum == "verified") is few
     found = model.maximum_check()
     assert found.status == "proven" and found.maximum_exists is True
+    assert 0 <= found.gap <= 1e-6
     assert found.theorem == "proofs/counting_peaks: Theorems 10a, 10b and 11"
     curve = _curve("Weibull", data)
     for peak in model.other_peaks:
