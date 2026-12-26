@@ -1,6 +1,20 @@
 Changelog
 =========
 
+v0.37 (unreleased)
+------------------
+
+- **Data next to the edge of having no best fit are fitted (#2353).** Whether data leave a
+  best fit is often the sign of one number: how much later the units found failed were
+  looked at than those still running, or how far the counts vary beyond a Poisson's. Within
+  rounding of 0 it was taken for a no, and data that have a best fit were refused with a
+  ``NoFiniteMaximumError``. Now they are refused only where it is surely a no. Whole counts
+  are compared exactly, and ages to their last place, so that a tie is one in every unit.
+  Where neither settles it the fit is made, and says ``"no finite maximum"`` if it is no
+  better than the simpler law that it runs to. No data that could be fitted are refused.
+  This is for the one-sample families, and for a limited share (``lfp=True``) of units that
+  were each looked at once.
+
 v0.36 (26 December 2026)
 ------------------------
 
