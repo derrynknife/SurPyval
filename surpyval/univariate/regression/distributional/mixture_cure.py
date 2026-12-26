@@ -329,10 +329,12 @@ def _best_beside(
     H, g = derivatives
     try:
         onp.linalg.cholesky(H)
-        gain = float(g @ onp.linalg.solve(H, g))
+        step = onp.linalg.solve(H, g)
     except (onp.linalg.LinAlgError, ValueError):
         return None
-    if not gain <= 2e-6:
+    # (where another parameter runs off the gain left is small, and Newton's
+    # step is not)
+    if not (float(g @ step) <= 2e-6 and onp.all(onp.abs(step) <= 1e-2)):
         return None
     return onp.insert(onp.asarray(res.x, dtype=float), place, at[place])
 

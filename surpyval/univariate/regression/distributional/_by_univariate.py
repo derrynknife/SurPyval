@@ -199,8 +199,13 @@ def best_at_one(
     # running, but the bound is above it too, and its proof is of both)
     with np.errstate(all="ignore"):
         units = float(np.sum(data._likelihood_counts()))
-        best = _ways_out._newton(lambda p: life.neg_ll(data, p), start, units)
-    return None if best is None else _short_in_each(life, data, best)
+        # (each parameter over where it starts, so that the unit of the ages
+        # makes no odds)
+        size = np.where(start != 0, np.abs(start), 1.0)
+        best = _ways_out._newton(
+            lambda p: life.neg_ll(data, size * p), start / size, units
+        )
+    return None if best is None else _short_in_each(life, data, size * best)
 
 
 def _best_life(life: Any, data: Any, start: npt.NDArray) -> "AtOne | None":

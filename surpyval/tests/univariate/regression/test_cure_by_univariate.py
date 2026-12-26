@@ -3,13 +3,17 @@ share, and those whose best share is 1 (``distributional._by_univariate``)."""
 
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 from scipy.stats import chi2
 
 import surpyval as surv
-from surpyval.univariate.regression.distributional import _by_univariate
+from surpyval.univariate.regression.distributional import (
+    _by_univariate,
+    mixture_cure,
+)
 
 
 def _lives(seed, n=60, cured=0.35, follow_up=16.0):
@@ -295,3 +299,83 @@ def test_the_warning_says_no_more_than_is_known():
         model = fitter.fit(x, Z, c=c, fixed={"beta": 1.5})
     assert model.maximum == "not proven" and model.params[2] == 1.0
     assert "show no units that never fail" not in str(said[0].message)
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+def test_a_share_of_1_is_proven_in_any_unit(unit):
+    rng = np.random.default_rng(3)
+    t = rng.gamma(2.5, 4, 40)
+    x, c = np.minimum(t, 9.0), (t > 9).astype(int)
+    with pytest.warns(UserWarning, match="no share below 1 is more likely"):
+        model = surv.MixtureCure(surv.Gamma).fit(
+            x * unit, np.zeros((40, 0)), c=c
+        )
+    assert model.maximum == "verified" and model.params[2] == 1.0
+    np.testing.assert_allclose(
+        model.params[:2] * [1.0, unit], [1.971889, 0.1721189], rtol=1e-5
+    )
+
+
+def test_a_life_a_little_off_its_best_is_proven_to_be_that_much_short():
+    """What the proof says of it is no less than what it is short of."""
+    bound = _bound(surv.LogNormal, {"mu": [0]}).model
+    life = _by_univariate._Life(bound, {})
+    checked = 0
+    for seed in range(8):
+        x, c, Z = _lives(seed, 60, 0.0, 6.0)
+        data = surv.SurpyvalData(x, c, group_and_sort=False)
+        data.add_covariates(Z)
+        start = np.r_[surv.LogNormal.fit(x, c=c).params, 0.0]
+        best = _by_univariate._best_life(life, data, start).params
+        if _by_univariate._short_in_each(life, data, best) is None:
+            continue
+        for off in (1e-5, 1e-4):
+            near = best * [1.0, 1 + off, 1.0]
+            lost = float(life.neg_ll(data, near) - life.neg_ll(data, best))
+            other = _by_univariate._short_in_each(life, data, near)
+            assert lost > 1e-10
+            if other is not None:
+                checked += 1
+                assert other.short_by >= lost - 1e-11
+    assert checked
+
+
+def test_a_search_beside_1_has_to_end_at_a_minimum(monkeypatch):
+    def fun(v):
+        return anp.sum((v[1:] - 2.0) ** 2) + 1e-9 * v[0]
+
+    at = np.array([40.0, 0.0, 5.0])
+    found = mixture_cure._best_beside(fun, at, 0, 36.0)
+    np.testing.assert_allclose(found, [40.0, 2.0, 2.0], atol=1e-6)
+    # One that stopped short, and one with nothing to end at
+    stopped = OptimizeResult(x=np.array([2.0, 2.1]), fun=0.01, success=True)
+    with monkeypatch.context() as patched:
+        patched.setattr(mixture_cure, "optimise_ph", lambda *a, **k: stopped)
+        assert mixture_cure._best_beside(fun, at, 0, 36.0) is None
+    assert (
+        mixture_cure._best_beside(lambda v: anp.sum(anp.exp(-v)), at, 0, 36.0)
+        is None
+    )
+
+
+def test_1_is_not_taken_where_a_little_below_it_is_better():
+    """Whatever the search ended at: here at a point far worse than either."""
+    x, c, Z = _lives(3, 200, 0.12, 40.0)
+    fitter = surv.MixtureCure(surv.LogLogistic, covariates={"alpha": [0]})
+    seen = []
+    whole = mixture_cure.MixtureCureFitter._at_an_end
+
+    def worse(self, fun, verdict, data, held, space):
+        res = OptimizeResult(verdict.res)
+        res.fun = float(res.fun) + 1e3
+        seen.append(
+            whole(self, fun, verdict._replace(res=res), data, held, space)
+        )
+        return None
+
+    with pytest.MonkeyPatch.context() as patched, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        patched.setattr(mixture_cure.MixtureCureFitter, "_at_an_end", worse)
+        model = fitter.fit(x, Z, c=c)
+    assert 0.7 < model.params[2] < 0.98
+    assert seen == [None]
