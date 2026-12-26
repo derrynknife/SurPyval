@@ -9,6 +9,7 @@ docstrings of the modules named here. Nothing in this folder is imported.
 | `NegativeBinomial` | any censoring, weights, zeros | exactly when a member is above the Poisson and, with no count known to be past 1, the one-or-never law. Refused: complete data no more dispersed than a Poisson, flat data | proven, `r` free or fixed; some data with a single failure among units that ran long stay not proven, and so do weights in the millions | `_negative_binomial_maximum.py` |
 | `NegativeBinomial` | late entry, right truncation or both; any censoring, weights | exactly when a member is above the best law at each edge (Poisson, log-series, `p = 0`, a share that never fails). Refused: every row allows the first value of its window, or every row the last | proven when asked (`maximum_check()`), `r` and `p` free | `_negative_binomial_windows.py` |
 | `BetaGeometric` | the same, and late entry | the same with the Geometric. Refused: flat data | proven | `_beta_geometric_maximum.py` |
+| `BetaGeometric` | windows that end, with late entry or not; any censoring, weights | exactly when a member is above the best law at each edge (Geometric, `a = 0`, `b = 0`, first or never). Refused: every row allows the first value of its window; every row running, or seen only as it failed and allowing a 1 | proven at the fit; long counts when asked | `_beta_geometric_windows.py` |
 | `Hypoexponential`, two stages | any censoring, zeros | exactly when two rates are above the best Exponential; always on failures and running units | proven, but for rates some thousands apart (some hundreds with many failures), where the points run out | `_hypoexponential_maximum.py` |
 | `PromotionTime(F0)`, F0 a Rayleigh, Gamma, LogNormal, InverseGaussian | failures, running units, zeros | exactly when the slope at the law with no ceiling is above 0; else refused | proven, with late entry too | `fitters/promotion_time_proof.py` |
 | `PromotionTime(Weibull)` | the same | the same slope proves one; a search over the shapes proves none | proven, watched from new | the same |
@@ -26,8 +27,6 @@ docstrings of the modules named here. Nothing in this folder is imported.
   chord ceiling should do: one number is left, and the bends are known. Not
   written. With `r` fixed and every count 1 the best `p` is 1, as for the
   Geometric, and the fit still says "unverified".
-- `BetaGeometric` with right truncation. The way of `_negative_binomial_windows`
-  should do (below).
 - Counts above 3,000 (a sum over every count below).
 - That there is *no* maximum, for a `NegativeBinomial` or `BetaGeometric` on
   censored data that the present rules do not refuse: a ceiling can say that
@@ -69,14 +68,33 @@ that of the fitted law in the windows.
 
 The same holds of a `BetaGeometric`: its masses are products of `b + j` over
 products of `a + b + j`, so each sum, on one denominator, is again a ratio with
-no negative coefficient.
+no negative coefficient. What cancels between the two functions sets the
+number of boxes: with the plain split a sample of 200 counts in a window of 900
+was not settled in 20,000 boxes. With only as much of `log(a + b + j)` and
+`log(b + j)` added on both sides as makes each piece convex on the box
+(Theorem 28 (b), (c)) it takes 2 s, and 3,000 counts in a window of 200 take
+0.14 s. The same can be done for the `NegativeBinomial`, whose proof is made on
+request only because of its time.
+
+Where each bound is computed (`_beta_geometric_windows.py`):
+
+| Theorem | Function | What could differ |
+|---|---|---|
+| 26 (a), (b) | `gathers` | which rows say nothing (`says`) |
+| 28: `k_j`, `K` | `_Square._low` | the corner of the box for each square; `K` only for `R <= 1/3`, never with `A = 0` in the box |
+| 28: `log M`, `G`, their slopes | `_Square._convex`, `form` 0 and 1 | the trials of a set: `s..t` both counted |
+| 28: the weights of `log h_j`, `Psi_j`, `log g_j`, `log A` | `_Square._convex`, `steps`, `parts`, `ups`, `of_a` | the signs; `C` for `sign = 1`, `W` for -1 |
+| 29 (a), (b) | `_Square._whole` | the far side on an edge; -200 for minus infinity |
+| 29 (c) | `_Square.corner` | `delta` at the largest `a`; the late rows entered at 1 |
+| 29 (d) | `_over_every_law` | the fit's own value for a box on an edge |
 
 ## Two peaks of a `PO(DiscreteWeibull)`
 
 Units with the covariate 2.9, 2.7, 2.1 and 2.3: found failed by 4, failed on
 count 7, running at 3, found failed by 7. With `S(k) = 1 / (1 + e^(beta z)
 (e^H - 1))` and `H = e^a k^b`, both of these are maxima, with a gradient below
-1e-22 and three negative eigenvalues at 40 digits (`po_two_peaks_check.py`):
+1e-22 and three negative eigenvalues at 40 digits (`po_two_peaks_check.py`; with
+intervals, Theorem 31, `po_two_peaks_enclosed.py`):
 
 | a | b | beta | log-likelihood |
 |---|---|---|---|

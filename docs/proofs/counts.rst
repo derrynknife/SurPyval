@@ -1399,6 +1399,47 @@ that cannot succeed.
 
 **How many peaks,** and so whether a climb gets to the best one, is not known.
 
+Proportional odds of a DiscreteWeibull
+--------------------------------------
+
+With covariates :math:`z` the odds of a failure by the count :math:`k` are :math:`e^{\beta^{\mathsf T} z}` times those of the baseline, whose
+survival is :math:`e^{-H(k)}` with :math:`H(k) = e^a k^b`, :math:`b > 0`:
+
+.. math::
+
+    \log \frac{1 - S(k)}{S(k)} = \beta^{\mathsf T} z + c(k) , \qquad c(k) = \log(e^{H(k)} - 1) .
+
+**Theorem 30. One peak at each baseline.** *At a given* :math:`(a, b)` *the log-likelihood is concave in* :math:`\beta`, *for rows of any censoring without
+windows. It is strictly concave if the* :math:`z` *of the rows that say something span the space.*
+
+*Proof.* Let :math:`\Lambda(t) = 1 / (1 + e^{-t})`, the distribution function of the logistic law. A row says that the count is in :math:`(k_0, k_1]`, with :math:`k_0 =
+0` or :math:`k_1 = \infty` allowed, and has the chance :math:`\Lambda(\beta^{\mathsf T} z + c(k_1)) - \Lambda(\beta^{\mathsf T} z + c(k_0))`: that of a logistic variable to be in an
+interval that moves with :math:`\beta^{\mathsf T} z`. The density of the logistic law is strictly log-concave, so the log of this chance is strictly concave in the place of the
+interval (Prékopa 1973), unless the interval is the whole line. A strictly concave function of :math:`\beta^{\mathsf T} z` is constant along no direction with :math:`\delta^{\mathsf T}
+z \ne 0`. :math:`\blacksquare`
+
+**Theorem 31. More than one peak.** *Take four units with* :math:`z` *2.9, 2.7, 2.1 and 2.3: found failed by 4, failed on 7, still running at 3, and found failed by 7. The log-likelihood
+in* :math:`(a, b, \beta)` *has a local maximum within* :math:`10^{-9}` *of each of*
+
+- :math:`(-6.455723645,\ 3.724201223,\ 0.1422151957)`, *with a log-likelihood of -3.315089 to six places, and*
+- :math:`(-16.39652249,\ 5.13916332,\ 3.222911915)`, *with -3.394107.*
+
+*Proof.* This is a computation in interval arithmetic with 40 digits (``research/best_answer/counts/po_two_peaks_enclosed.py``). Around a point next to each, a cube with sides of :math:`2 \cdot
+10^{-10}` is taken, and the second derivatives are enclosed over all of it. The leading minors of :math:`-\ell'' - m I`, with :math:`m = 10^{-4}`, are above 0 throughout, so :math:`\ell` bends
+down by at least :math:`m` in every direction. With :math:`g` the length of the slope at the middle, :math:`\ell` is below its value there at every distance :math:`d` with
+:math:`g d < m d^2 / 2`, that is beyond :math:`2 g / m`. The slope is enclosed too, and :math:`2 g / m` is less than :math:`10^{-10}`. So the highest point of the cube is inside it, and is a local maximum.
+:math:`\blacksquare`
+
+So a climb can end at the lower of the two, and no concavity proves a fit. *Not proven:* how many peaks there can be, when there is a best answer (covariates that separate the units are refused), and a ceiling
+over every baseline.
+
+A law given as a function
+-------------------------
+
+Of a ``CustomDistribution`` the code can only ask for values. Nothing about a best answer follows from finitely many of them: a law with the same values at every parameter
+that was asked for can be more likely by any amount at another. So nothing is claimed. Where the user declares coordinates in which the log-likelihood is concave, Theorems 5 and 6 of the first page
+apply, and the proof rests on that declaration.
+
 What is not proven here
 -----------------------
 
@@ -1418,7 +1459,7 @@ What is not proven here
 - ``PromotionTime`` of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull with failures at two ages or more. With
   rows found failed or failed in a range. When there is a best answer with late entry, and the fit in hand of a Weibull with late entry. The
   number of peaks of a Weibull over all shapes.
-- ``CustomDistribution`` and proportional odds of a DiscreteWeibull. Their arguments are in the modules of the code, and not yet on a page.
+- Proportional odds of a DiscreteWeibull: anything but Theorems 30 and 31. A ``CustomDistribution``: anything.
 
 References
 ----------

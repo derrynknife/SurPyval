@@ -1548,10 +1548,27 @@ cases = [
     "GammaPO",
     "NormalPO",
     "GumbelPO",
-    "PO[DiscreteWeibull]",
 ]
 none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
 just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+
+[[row]]
+section = "Parametric regression"
+models = "``PO(DiscreteWeibull)``"
+data = "Any"
+measure = "likelihood"
+exists = "not known"
+exists_on = "data shown to have none are refused"
+proven = "no"
+where = ["proofs/counts", "univariate/regression/_no_maximum.py"]
+cases = ["PO[DiscreteWeibull]"]
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+peaks = ["proofs/counts: Theorem 31"]
+climb = ["proofs/counts: Theorem 31"]
 
 [[row]]
 section = "Parametric regression"

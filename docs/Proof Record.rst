@@ -38,14 +38,14 @@ The models of the conformance suite, on the data that each is registered with. T
      - 136
    * - How many peaks?
      - 19
+     - 1
      - 0
-     - 0
-     - 277
+     - 276
    * - Does a climb with halved steps reach it?
      - 15
+     - 1
      - 0
-     - 0
-     - 281
+     - 280
    * - Is the fit in hand it?
      - 20
      - 1
@@ -875,6 +875,14 @@ Parametric regression
      - Open
      - Open
      - ``univariate/regression/_no_maximum.py``
+   * - ``PO(DiscreteWeibull)``
+     - Any
+     - Likelihood
+     - None on some data, *argued*
+     - More than one, the most not known, *written, not read*: :doc:`Theorem 31 </proofs/counts>`
+     - No, *written, not read*: :doc:`Theorem 31 </proofs/counts>`
+     - Open
+     - :doc:`proofs/counts`, ``univariate/regression/_no_maximum.py``
    * - ``ExponentialAH``, ``AH(Rayleigh)``
      - Any censoring and truncation
      - Likelihood
@@ -1018,6 +1026,10 @@ Parametric regression
 
   - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
+
+- **PO(DiscreteWeibull)** (Any)
+
+  - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
 
 - **The other parametric additive hazards models** (Any)
 
