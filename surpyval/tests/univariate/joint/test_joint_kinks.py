@@ -57,7 +57,7 @@ def _cumhaz(path_model, lag=0.0, lo=None):
         "Delta": np.zeros((3, 0)),
         "L": np.array([[0.5]]),
         "sigma": 0.4,
-        "alpha": ALPHA,
+        "log_alpha": np.log(ALPHA),
         "beta": BETA,
         "gamma": np.zeros(0),
         "zeta": np.array([EFFECT]),

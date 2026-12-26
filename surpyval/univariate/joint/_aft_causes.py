@@ -213,7 +213,7 @@ def cause_mode_terms(
             g = g - (d * shares[k])[:, None] * grads[k]
         f = f - np.where(failed & unknown, d * log_any, 0.0)
     for th, (log_A, a, S), share in zip(thetas, ages, shares):
-        beta, log_alpha = float(th["beta"]), np.log(float(th["alpha"]))
+        beta, log_alpha = float(th["beta"]), float(th["log_alpha"])
         H_t = np.where(positive, np.exp(beta * (log_A - log_alpha)), 0.0)
         outer = np.einsum("ni,nj->nij", a, a)
         f = f + H_t
@@ -234,7 +234,7 @@ def cause_mode_terms(
     start = rows & (lo > 0)
     deltas, g_deltas = [], []
     for th, (log_A, a, _) in zip(thetas, ages):
-        beta, log_alpha = float(th["beta"]), np.log(float(th["alpha"]))
+        beta, log_alpha = float(th["beta"]), float(th["log_alpha"])
         log_dA, da, _ = aged(over, raw, th)
         log_lo = np.where(start, log_A, 0.0)
         grown = np.logaddexp(0.0, log_dA - log_lo)

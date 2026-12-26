@@ -117,22 +117,29 @@ in several pieces where the hazard is steep over an item's life (a shape
 above about 10, or a marker that changes it a few thousand times over): as
 many as bring the log-likelihood within 1e-6. Where it cannot be known so
 well the search does not go, and a fit that ends next to there says so and
-is ``"unverified"``. (From a shape of about 200 on this can fail: two
-splits can miss the hazard together, agree, and give a log-likelihood far too
-high. Failure ages all within a thousandth of each other
-lead a search there. Every such fit seen was ``"unverified"``; do not use its
-estimates.) That is the integral over age. The grid over the path
+is ``"unverified"``. (Two splits are compared by the likelihood and by the
+log of the cumulative hazard, as both can miss a hazard that is all in a
+thousandth of a life, and agree. Failure ages within a thousandth of what the
+covariates and one Weibull law give have their maximum there, at shapes in the
+thousands and more. Above a shape of 20,000 each piece's part of the Weibull
+hazard is given and not summed.) That is the integral over age. The grid over the path
 parameters is looked at too, against one of two points fewer a parameter,
 but only a change of more than 0.1 in an item's log-likelihood turns a
 search away. So the log-likelihood of a fit that passes its checks can be
 further off than 1e-6: of 321 such fits of 8 to 13 items, 14 were, two of
-them by more than 0.001 and the furthest by 0.02.
+them by more than 0.001 and the furthest by 0.02. On a few items the
+likelihood can also rise without end, or have its highest point where
+``alpha`` is no number: :ref:`Fits that run off <joint-runs-off>`.
 The fit starts from the path fitted to each item alone (the path model's
 own ``fit``; items with too few readings for it are left out of this
 step), the spread of those fits about the covariates' means, and a
 survival fit with each item's predicted path plugged in -- a two-stage
 estimate, which is biased (`A quick first look: the two-stage fit`_
-returns it as a model of its own). The covariance is the inverse
+returns it as a model of its own). Where the lifetimes' own Weibull
+regression, with no effect of the marker, has a shape above 200, the
+failures are nearly on one law, and the fit starts from that regression: the
+likelihood has a peak there too narrow to be found from elsewhere. A fit
+that does not pass its checks is searched for once more from it. The covariance is the inverse
 of the Hessian of the negative log-likelihood, by autograd.
 
 An item found failed at an inspection is known only to have failed between
@@ -499,6 +506,52 @@ well conditioned. Before, the nodes were placed too wide in the narrow
 direction and the grid overstated the likelihood at such points; only a
 fit that landed exactly on a singular spread was affected, and it ended
 unverified.
+
+.. _joint-runs-off:
+
+Fits that run off
+~~~~~~~~~~~~~~~~~
+
+On a few items, or on items whose readings nearly tell their failures
+apart, the likelihood need not have a highest point among the joint
+models. A fit whose search does not end at one that passes its checks
+looks at the two ends it can run off to:
+
+- **A steeper and steeper hazard.** Let ``beta`` grow, with the effects
+  and the hazard's coefficients in proportion (in the accelerated model
+  they stay as they are). In that limit an item fails exactly when its
+  age, marker and covariates together reach one level, the same for every
+  item, and all that is left to chance is what the readings leave open of
+  its path.
+- **A shape of 0**, of the accelerated model, with ``log alpha`` and the
+  effects growing as ``1 / beta``. In that limit an item fails when its
+  marker reaches a level of its own, whatever its age.
+
+No Weibull joint model is either of them. Where the log-likelihood of the
+limit is above every one that the search found, ``maximum`` is ``"no
+finite maximum"`` and a warning gives both. The parameters are those of a
+model close to the limit (at a ``beta`` of about 0.005, or of 512 and
+more), with no standard errors and no likelihood-ratio bounds. What they
+predict is close to what the limit does; the parameters mean nothing by
+themselves. This is strong evidence that there is no best fit, and not a
+proof. Where the likelihood is higher at a steep hazard than where the
+search ended, and lower in the limit, the fit is taken on from there.
+
+This is looked for only where a fit is ``"unverified"``, with one failure
+mode, and not where the failures are nearly on one Weibull law (a shape
+above 200 of the lifetimes' own regression). The steep end needs the integral over an item's path parameters done
+more finely than usual (:ref:`how the integral is done
+<joint-integration>`): it is looked for with one or two varying parameters
+and up to 50 items, and can take minutes.
+
+**An alpha that is no number.** ``log alpha`` goes as ``1 / beta``, so
+where a proportional hazards fit is best at a shape of 1e-5, ``alpha`` is
+smaller, or larger, than any number a computer holds. The parameters
+reported are then the best of those with an ``alpha`` that is one, and
+``maximum`` is ``"unverified"``. The warning gives the shape and the
+log-likelihood of the maximum beside theirs. The data say very little of
+how the hazard changes with age there: fewer covariates, or more failures,
+are what helps.
 
 The data: readings on the item records
 --------------------------------------
@@ -2092,15 +2145,11 @@ Five things to know:
   reading, the likelihood can rise as ``beta`` goes to 0, with ``log
   alpha`` and the effects growing as ``1 / beta``. In that limit an item
   fails when its marker reaches a level of its own, whatever its age,
-  and no Weibull does that. A fit whose search does not end at a maximum
-  works out the log-likelihood of the limit. Where it is higher than any
-  the search found, ``maximum`` is ``"no finite maximum"``, a warning
-  gives both, and the parameters are those at a small shape (about
-  0.005), with no standard errors. This is strong evidence that there is
-  no best fit, and not a proof. With failure modes the limit is not worked
-  out: a fit that ends short of a maximum (``"unverified"``) with a mode's
-  ``beta`` below 0.05 names the mode in a warning, and the fit of that mode
-  by itself, the other modes' failures as items still running, works it out.
+  and no Weibull does that: :ref:`Fits that run off <joint-runs-off>`.
+  With failure modes the limit is not worked out: a fit that ends short of a
+  maximum (``"unverified"``) with a mode's ``beta`` below 0.05 names the mode
+  in a warning, and the fit of that mode by itself, the other modes' failures
+  as items still running, works it out.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for
