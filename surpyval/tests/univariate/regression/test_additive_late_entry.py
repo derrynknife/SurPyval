@@ -138,6 +138,8 @@ def test_a_weibull_that_only_a_limit_is_the_best_of():
     # to 0, unless one of the units was watched from 0
     x, c = [1, 1, 10, 10], [0, 0, 1, 1]
     Z = np.array([[0.0], [0], [1], [-1]])
+    with pytest.raises(ValueError, match="only in the limit of a shape of 0"):
+        _fit(x, Z, c, [0.5, 0.5, 1, 1])
     model = _fit(x, Z, c, [0.5, 0.5, 1, 1], init=[5.0, 0.5, 0.0])
     assert model.maximum_exists is None
     found = model.maximum_check()

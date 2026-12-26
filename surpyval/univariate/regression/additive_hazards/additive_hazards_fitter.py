@@ -58,9 +58,10 @@ form keeps the hazard positive by construction, is the safer choice.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import autograd.numpy as np
@@ -175,6 +176,27 @@ _TO_A_CONSTANT = {
     "Logistic_": ("mu",),
     "GumbelLEV_": ("mu",),
 }
+
+
+#: Why a Weibull's own fit to the ages can have run off, and left no start.
+_ONLY_A_LIMIT = (
+    "Every unit entered late: a Weibull's likelihood can then be highest only "
+    "in the limit of a shape of 0, which is no Weibull."
+)
+
+
+@contextlib.contextmanager
+def _saying_a_limit(dist: Any, t: Any) -> Iterator[None]:
+    """Add :data:`_ONLY_A_LIMIT` to the refusal of a fit that has no start,
+    where every unit entered late and the baseline is a Weibull."""
+    try:
+        yield
+    except ValueError as error:
+        late = t is not None and np.all(np.asarray(t, dtype=float)[:, 0] > 0)
+        start = "not finite at the initial" in str(error)
+        if not (start and late and family_of(dist) == "Weibull_"):
+            raise
+        raise ValueError(f"{error} {_ONLY_A_LIMIT}") from None
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -1305,26 +1327,27 @@ class AdditiveHazardsFitter(
         array([9.332, 1.851, 0.086])
         """
         t = truncation_window(x, t, tl, tr)
-        data, prep = prepare_regression_fit(
-            self,
-            x,
-            Z,
-            c,
-            n,
-            t,
-            init,
-            fixed,
-            LogLinearPhi.phi_bounds,
-            LogLinearPhi.make_param_map,
-            center=center,
-            w=w,
-            absorbs=(
-                functools.partial(self._rate_absorbs, center)
-                if baseline_kind(self.dist) == "Exponential"
-                and self.dist.parameter_names[0] not in (fixed or {})
-                else None
-            ),
-        )
+        with _saying_a_limit(self.dist, t):
+            data, prep = prepare_regression_fit(
+                self,
+                x,
+                Z,
+                c,
+                n,
+                t,
+                init,
+                fixed,
+                LogLinearPhi.phi_bounds,
+                LogLinearPhi.make_param_map,
+                center=center,
+                w=w,
+                absorbs=(
+                    functools.partial(self._rate_absorbs, center)
+                    if baseline_kind(self.dist) == "Exponential"
+                    and self.dist.parameter_names[0] not in (fixed or {})
+                    else None
+                ),
+            )
         # Centred only with center=True (no ``kind``): the additive term
         # beta'Z does not reparameterise away from its origin, as the
         # baseline plus a constant leaves the baseline's family (#463).
