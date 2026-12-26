@@ -75,11 +75,14 @@ Array = npt.NDArray
 
 #: A model's log-likelihood: from a :class:`~surpyval.utils.enclosures.Jet`
 #: for each parameter, the terms of its rows as a ``Jet`` whose last axis is
-#: the rows, or a list of such.
+#: the rows, or a list of such. (A term made with ``order=0`` has no
+#: derivatives, and then the sum is known by its range alone.)
 Terms = Callable[[list[Jet]], Union[Jet, Sequence[Jet]]]
 
 #: Entries (boxes times rows) worked on at once
 _ENTRIES = 60_000
+#: The share of the region, in every parameter, below which a box is small
+_SMALL = 1.0 / 4096.0
 #: Boxes looked at before the search gives up
 BOXES = 400_000
 _EPS = float(np.finfo(float).eps)
@@ -147,9 +150,16 @@ class Maximum(NamedTuple):
 # -- the likelihood over boxes ------------------------------------------------
 
 
-def evaluate(terms: Terms, lo: Array, hi: Array, order: int = 0) -> Values:
+def evaluate(
+    terms: Terms,
+    lo: Array,
+    hi: Array,
+    order: int = 0,
+    turn: "Array | None" = None,
+) -> Values:
     """The log-likelihood over the boxes ``[lo, hi]`` (each boxes by
-    parameters), with ``order`` derivatives.
+    parameters), with ``order`` derivatives: in the parameters, or in ``u``
+    where the parameters are ``turn @ u`` and a constant.
 
     Examples
     --------
@@ -165,11 +175,15 @@ def evaluate(terms: Terms, lo: Array, hi: Array, order: int = 0) -> Values:
     """
     lo, hi = np.atleast_2d(lo), np.atleast_2d(hi)
     boxes, d = lo.shape
-    one = Iv(1.0)
+    turn = np.eye(d) if turn is None else turn
     params = [
         Jet(
             Iv(lo[:, i : i + 1], hi[:, i : i + 1]),
-            {i: one} if order else None,
+            (
+                {int(j): Iv(turn[i, j]) for j in np.flatnonzero(turn[i])}
+                if order
+                else None
+            ),
             order=order,
         )
         for i in range(d)
@@ -190,6 +204,15 @@ def evaluate(terms: Terms, lo: Array, hi: Array, order: int = 0) -> Values:
 
     value = column(total.v)
     slope = bend = None
+    if total.order < order:
+        # A part that has no derivatives: nothing is known of the sum's
+        none = np.full((boxes, d), np.inf)
+        more = np.full((boxes, d, d), np.inf)
+        return Values(
+            value,
+            Iv(-none, none),
+            Iv(-more, more) if order == 2 else None,
+        )
     if order:
         slope = Iv(np.zeros((boxes, d)), np.zeros((boxes, d)))
         for i, g in total.g.items():
@@ -243,6 +266,7 @@ def peak(
     at: npt.ArrayLike,
     lower: "npt.ArrayLike | None" = None,
     upper: "npt.ArrayLike | None" = None,
+    wide: bool = False,
 ) -> "Peak | None":
     """The largest box tried round ``at`` in which it is proven that nothing
     is more than :data:`~surpyval.utils.maximum_proof.PROVEN_WITHIN` higher;
@@ -251,15 +275,21 @@ def peak(
     ``lower`` and ``upper`` are the ends of the parameter space, part of it.
     A parameter that is at one is taken to have its maximum there, and it is
     checked that the likelihood falls off it. The box never leaves them.
+
+    ``wide`` looks for a larger box still, by cutting it into parts and taking
+    the worst of their second derivatives: for a search of the rest, which a
+    small box leaves the flat top of the peak to.
     """
     at, low, high = _bounded(at, lower, upper)
     d = at.size
-    _, information = _information(terms, at)
-    if not np.all(np.isfinite(information)):
-        return None
+    slope, information = _information(terms, at)
     held = (at <= low) | (at >= high)
     free = np.flatnonzero(~held)
-    S = np.zeros((d, d))
+    # (off an edge the second derivative may have no bound: x^1.5 at 0)
+    if not np.all(np.isfinite(information[np.ix_(free, free)])):
+        return None
+    # The parameters are S u and a constant, a held one its own u
+    S = np.eye(d)
     error = np.zeros(d)
     if free.size:
         root = inverse_root(information[np.ix_(free, free)])
@@ -268,31 +298,65 @@ def peak(
         S[np.ix_(free, free)] = root
         error[free] = np.sqrt(np.sum(root**2, axis=1))
     for i in np.flatnonzero(held):
-        # No standard error: as far as its own curvature or slope reach
-        own = abs(information[i, i])
-        error[i] = 1.0 / np.sqrt(own) if own > 0 else max(abs(at[i]), 1.0)
-    here = evaluate(terms, at[None], at[None], 1)
+        # No standard error: as far as the likelihood takes to fall by 1
+        fall = abs(slope[i])
+        error[i] = 1.0 / fall if 0 < fall < np.inf else max(abs(at[i]), 1.0)
+    here = evaluate(terms, at[None], at[None], 1, S)
     assert here.slope is not None
-    g = Iv(here.slope.lo[0], here.slope.hi[0])
+    # (the norm of the slope at the fit, in units of standard errors)
+    size = float(np.linalg.norm(here.slope.size[0, free]))
+    size *= 1.0 + 64.0 * _EPS
+
+    def boxed(room: Array) -> tuple[Array, Array]:
+        reach = np.asarray(room)[:, None] * error
+        return np.maximum(at - reach, low), np.minimum(at + reach, high)
+
     # The boxes from the largest down, a few at a time
+    best, reached = None, 0.0
     for rooms in (_ROOMS, _SMALL_ROOMS):
-        wide = np.asarray(rooms)[:, None] * error
-        lo, hi = np.maximum(at - wide, low), np.minimum(at + wide, high)
-        out = _in_parts(terms, lo, hi, 2)
+        lo, hi = boxed(np.asarray(rooms))
+        out = _in_parts(terms, lo, hi, 2, S)
         assert out.slope is not None and out.bend is not None
         for k in range(len(rooms)):
-            found = _peak_in(
-                at,
-                (lo[k], hi[k]),
-                S[np.ix_(free, free)],
-                free,
-                g,
-                Iv(out.slope.lo[k], out.slope.hi[k]),
-                Iv(out.bend.lo[k], out.bend.hi[k]),
+            best = _peak_in(
+                at, (lo[k], hi[k]), S, free, size, out.slope[k], out.bend[k]
             )
-            if found is not None:
-                return found
-    return None
+            if best is not None:
+                reached = rooms[k]
+                break
+        if best is not None:
+            break
+    if not wide or d > 4 or best is None:
+        return best
+    for room in _ROOMS:
+        if room <= reached:
+            break
+        lo, hi = boxed(np.array([room]))
+        parts = _cut(lo[0], hi[0], (16, 8, 4, 3)[d - 1])
+        out = _in_parts(terms, *parts, 2, S)
+        assert out.slope is not None and out.bend is not None
+        found = _peak_in(
+            at, (lo[0], hi[0]), S, free, size, _all(out.slope), _all(out.bend)
+        )
+        if found is not None:
+            return found
+    return best
+
+
+def _cut(lo: Array, hi: Array, parts: int) -> tuple[Array, Array]:
+    """A box cut into ``parts`` in every parameter."""
+    d = lo.size
+    # (the last end is the box's own, whatever the rounding)
+    ends = lo + (hi - lo) * np.linspace(0.0, 1.0, parts + 1)[:, None]
+    ends[-1] = hi
+    pick = np.indices((parts,) * d).reshape(d, -1).T
+    own = np.arange(d)
+    return ends[pick, own], ends[pick + 1, own]
+
+
+def _all(x: Iv) -> Iv:
+    """The range over every box."""
+    return Iv(np.min(x.lo, axis=0), np.max(x.hi, axis=0))
 
 
 def _peak_in(
@@ -300,7 +364,7 @@ def _peak_in(
     box: tuple[Array, Array],
     S: Array,
     free: Array,
-    g: Iv,
+    size: float,
     slope: Iv,
     bend: Iv,
 ) -> "Peak | None":
@@ -315,44 +379,33 @@ def _peak_in(
             return None
     if not k:
         return Peak(lo, hi, 0.0, np.zeros(d), 0.0)
-    pick = np.ix_(free, free)
-    H = Iv(bend.lo[pick], bend.hi[pick])
-    if not (np.all(np.isfinite(H.lo)) and np.all(np.isfinite(H.hi))):
-        return None
-    # S' H S + 1, for every H in the range: at its middle, with its half
-    # width added in absolute value, and the rounding of the products
-    middle, half = H.mid, 0.5 * (H.hi - H.lo)
-    sizes = np.abs(S).T @ (np.abs(middle) + half) @ np.abs(S)
-    off = np.abs(S.T @ middle @ S + np.eye(k)) + np.abs(S).T @ half @ np.abs(S)
-    # (the norm of a matrix is at most the root of the sum of its squares)
-    e = float(np.linalg.norm(off + 128.0 * _EPS * (sizes + 1.0)))
-    e *= 1.0 + 64.0 * _EPS
+    # The second derivatives in u, and 1 on the diagonal, as large as they
+    # get (the norm of a matrix is at most the root of the sum of its squares)
+    off = (bend[np.ix_(free, free)] + np.eye(k)).size
+    e = float(np.linalg.norm(off)) * (1.0 + 64.0 * _EPS)
     if not e < 0.9:
         return None
-    length = np.abs(S).T @ g[free].size
-    level = np.abs(S.T @ g[free].mid) + np.abs(S).T @ (
-        0.5 * (g.hi[free] - g.lo[free])
-    )
-    size = float(np.linalg.norm(level + 128.0 * _EPS * length + 1e-300))
-    size *= 1.0 + 64.0 * _EPS
-    gap = 0.5 * size**2 / (1.0 - e) * (1.0 + 64.0 * _EPS)
+    gap = 0.5 * size**2 / (1.0 - e) * (1.0 + 64.0 * _EPS) + 1e-300
     if not gap <= PROVEN_WITHIN:
         return None
     radius = 2.0 * size / (1.0 - e) * (1.0 + 64.0 * _EPS)
     within: "Array | None" = np.zeros(d)
     assert within is not None
-    within[free] = radius * np.sqrt(np.sum(S**2, axis=1)) * (1 + 1e-12)
+    root = S[np.ix_(free, free)]
+    within[free] = radius * np.sqrt(np.sum(root**2, axis=1)) * (1 + 1e-12)
     room = np.minimum(at - lo, hi - at)[free] * (1.0 - 1e-12)
     if not np.all(within[free] < room):
         within = None
     return Peak(lo, hi, gap, within, radius)
 
 
-def _in_parts(terms: Terms, lo: Array, hi: Array, order: int) -> Values:
+def _in_parts(
+    terms: Terms, lo: Array, hi: Array, order: int, turn: Array
+) -> Values:
     """:func:`evaluate`, a few boxes at a time."""
     step = 64
     parts = [
-        evaluate(terms, lo[k : k + step], hi[k : k + step], order)
+        evaluate(terms, lo[k : k + step], hi[k : k + step], order, turn)
         for k in range(0, lo.shape[0], step)
     ]
     if len(parts) == 1:
@@ -382,13 +435,13 @@ def climb(
     value = float(evaluate(terms, at[None], at[None]).value.mid[0])
     for _ in range(steps):
         g, information = _information(terms, at)
-        if not (np.all(np.isfinite(g)) and np.all(np.isfinite(information))):
-            break
         held = ((at <= low) & (g < 0)) | ((at >= high) & (g > 0))
         free = np.flatnonzero(~held)
         if not free.size:
             break
         part = information[np.ix_(free, free)]
+        if not (np.all(np.isfinite(g[free])) and np.all(np.isfinite(part))):
+            break
         scale = np.sqrt(np.maximum(np.abs(np.diag(part)), 1e-300))
         w, V = np.linalg.eigh(part / np.outer(scale, scale))
         w = np.maximum(np.abs(w), 1e-10)
@@ -489,17 +542,18 @@ class _Search:
         hi: Array,
         level: float,
         high: float,
+        aim: float,
         rows: int,
     ) -> None:
         self.terms, self.lo, self.hi = terms, lo, hi
-        self.level, self.high = level, high
+        self.level, self.high, self.aim = level, high, aim
         self.at_once = max(4, min(2048, _ENTRIES // max(rows, 1)))
         self.ceiling = -np.inf
         self.point: "Array | None" = None
 
-    def done(self, ceiling: Array) -> Array:
+    def done(self, ceiling: Array, small: Array) -> Array:
         """Which boxes are done, and the highest of their ceilings kept."""
-        ok = ceiling <= self.level
+        ok = (ceiling <= self.aim) | (small & (ceiling <= self.level))
         if np.any(ok):
             self.ceiling = max(self.ceiling, float(np.max(ceiling[ok])))
         return ok
@@ -511,13 +565,18 @@ class _Search:
             return True
         return False
 
+    def small(self, lo: Array, hi: Array) -> Array:
+        """Which boxes are small beside the region."""
+        return np.all(hi - lo <= _SMALL * (self.hi - self.lo), axis=1)
+
     def step(self, lo: Array, hi: Array) -> "tuple[Array, Array]":
         """The boxes that are left of these, halved."""
+        small = self.small(lo, hi)
         over = evaluate(self.terms, lo, hi, 0).value.hi
-        keep = ~self.done(over)
+        keep = ~self.done(over, small)
         if not np.any(keep):
             return lo[:0], hi[:0]
-        lo, hi, over = lo[keep], hi[keep], over[keep]
+        lo, hi, over, small = lo[keep], hi[keep], over[keep], small[keep]
         out = evaluate(self.terms, lo, hi, 2)
         slope, bend = out.slope, out.bend
         assert slope is not None and bend is not None
@@ -545,7 +604,7 @@ class _Search:
         over = np.minimum(
             over, _from_point(at.value.hi, at.slope, c - lo, hi - c, m, r)
         )
-        keep = ~self.done(over)
+        keep = ~self.done(over, small)
         # Where the slope keeps its sign: gone, or down to a face
         for i in range(lo.shape[1]):
             open_ = hi[:, i] > lo[:, i]
@@ -558,7 +617,7 @@ class _Search:
             hi[down, i] = lo[down, i]
         if not np.any(keep):
             return lo[:0], hi[:0]
-        lo, hi, over, m = lo[keep], hi[keep], over[keep], m[keep]
+        lo, hi, small, m = lo[keep], hi[keep], small[keep], m[keep]
         c, r = c[keep], r[keep]
         slope, bend = slope[keep], bend[keep]
         value, tilt = at.value[keep], at.slope[keep]
@@ -585,7 +644,7 @@ class _Search:
             ceiling = _from_point(
                 there.value.hi, there.slope, p - lw, hw - p, m[worth], r[worth]
             )
-            clear[worth] = self.done(ceiling)
+            clear[worth] = self.done(ceiling, small[worth])
         return self.halve(lo[~clear], hi[~clear], slope[~clear], bend[~clear])
 
     def halve(
@@ -652,6 +711,7 @@ def nowhere_above(
     boxes: int = BOXES,
     rows: "int | None" = None,
     higher: "float | None" = None,
+    aim: "float | None" = None,
 ) -> Found:
     """Whether the log-likelihood is at most ``level`` everywhere in the
     region ``[lo, hi]`` (ends included, all of them finite), leaving out the
@@ -675,6 +735,10 @@ def nowhere_above(
     higher : float, optional
         What a point has to be above for the search to stop at it; the level
         if not given, and never less.
+    aim : float, optional
+        A lower level to try for: a box is let pass between the two only
+        once it is small. :func:`prove_maximum` aims at the fit itself,
+        below which nothing else can be as high.
 
     Returns
     -------
@@ -701,7 +765,8 @@ def nowhere_above(
     if rows is None:
         rows = _rows(terms, lo)
     high = level if higher is None else max(level, higher)
-    search = _Search(terms, lo, hi, level, high, rows)
+    aim = level if aim is None else min(aim, level)
+    search = _Search(terms, lo, hi, level, high, aim, rows)
     waiting = [_around(lo, hi, but_for)]
     looked = 0
     while waiting:
@@ -805,11 +870,18 @@ def prove_maximum(
     if not np.isfinite(low):
         return Maximum("unfinished", None, False, False, None, None, None)
     level = float(np.nextafter(low + within, -np.inf))
-    top = peak(terms, at, lower, upper)
+    top = peak(terms, at, lower, upper, wide=True)
     # With no peak proven the search covers the fit as well, and can settle
     # it only where the likelihood is flatter than ``within``
     found = nowhere_above(
-        terms, lo, hi, level, top, boxes, higher=float(here.hi[0]) + within
+        terms,
+        lo,
+        hi,
+        level,
+        top,
+        boxes,
+        higher=float(here.hi[0]) + within,
+        aim=float(np.nextafter(low, -np.inf)) if top is not None else None,
     )
     if found.status != "proven" or not outside <= level:
         status = found.status if found.status != "proven" else "unfinished"

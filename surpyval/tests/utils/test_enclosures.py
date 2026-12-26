@@ -260,3 +260,85 @@ def test_between_and_powers():
             assert out.lo[i] <= exact <= out.hi[i]
             assert out.hi[i] - out.lo[i] < 1e-9
             assert p.lo[i] <= (hi + 10) ** lo <= p.hi[i]
+
+
+def test_a_power_of_two_parameters_down_to_0():
+    """``x ** p`` over boxes in both, some with ``x`` from 0 on: its value
+    and derivatives, wherever the exact ones have a bound."""
+    rng = np.random.default_rng(6)
+    n = 60
+    lo = np.where(np.arange(n) % 2, 0.0, np.exp(rng.uniform(-4, 1, n)))
+    hi = lo + np.exp(rng.uniform(-5, 1, n))
+    a = np.exp(rng.uniform(-1.5, 1.5, n))
+    b = a + np.exp(rng.uniform(-5, 0, n))
+    x = Jet(Iv(lo, hi), {0: Iv(1.0)})
+    p = Jet(Iv(a, b), {1: Iv(1.0)})
+    out = en.power(x, p)
+    only_x, only_p = en.power(x, Iv(a)), en.power(Iv(lo, hi), p)
+    parts = [
+        (out.v, lambda x, p: x**p),
+        (out.g[0], lambda x, p: p * x ** (p - 1)),
+        (out.g[1], lambda x, p: x**p * mp.log(x)),
+        (out.h[0, 0], lambda x, p: p * (p - 1) * x ** (p - 2)),
+        (out.h[0, 1], lambda x, p: x ** (p - 1) * (1 + p * mp.log(x))),
+        (out.h[1, 1], lambda x, p: x**p * mp.log(x) ** 2),
+    ]
+    finite = 0
+    with mp.workdps(DIGITS):
+        for i in range(n):
+            for s, t in np.r_[
+                rng.uniform(size=(6, 2)), [[1e-9, 0.0], [1.0, 1.0]]
+            ]:
+                xi = lo[i] + mp.mpf(s) * (mp.mpf(hi[i]) - lo[i])
+                pi = a[i] + mp.mpf(t) * (mp.mpf(b[i]) - a[i])
+                for part, true in parts:
+                    assert part.lo[i] <= true(xi, pi) <= part.hi[i]
+                    finite += bool(np.isfinite(part.hi[i]) and lo[i] == 0)
+                assert only_x.v.lo[i] <= xi ** mp.mpf(a[i]) <= only_x.v.hi[i]
+                assert only_p.g[1].lo[i] <= xi**pi * mp.log(xi)
+                assert xi**pi * mp.log(xi) <= only_p.g[1].hi[i]
+    assert finite > 500
+
+
+@pytest.mark.parametrize("starts", [None, [0, 1, 5]])
+def test_the_log_of_a_sum(starts):
+    """Against the sum written out, to 60 digits, over boxes and at points."""
+    rng = np.random.default_rng(7)
+    x, y = rng.normal(size=9) * 3, rng.normal(size=9)
+    lo = rng.normal(size=(30, 2))
+    hi = lo + np.exp(rng.uniform(-12, 0, (30, 2)))
+
+    def formula(p, m, x, y):
+        return p[0] * p[1] * x + m.exp(p[1]) * y
+
+    def out(lo, hi):
+        p = [
+            Jet(Iv(lo[:, i : i + 1], hi[:, i : i + 1]), {i: Iv(1.0)})
+            for i in range(2)
+        ]
+        return en.log_sum_exp(formula(p, en, x, y), starts)
+
+    wide, point = out(lo, hi), out(lo, lo)
+    runs = np.split(np.arange(9), [] if starts is None else starts[1:])
+    keys = [(0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2)]
+    with mp.workdps(DIGITS):
+        for r, rows in enumerate(runs):
+
+            def exact(a, b):
+                return mp.log(
+                    sum(mp.exp(formula((a, b), mp, x[k], y[k])) for k in rows)
+                )
+
+            for k in range(30):
+                inner = lo[k] + rng.uniform(size=2) * (hi[k] - lo[k])
+                for part, at in ((point, lo[k]), (wide, lo[k]), (wide, inner)):
+                    found = [part.v, part.g[0], part.g[1]]
+                    found += [part.h[0, 0], part.h[0, 1], part.h[1, 1]]
+                    at = tuple(mp.mpf(float(a)) for a in at)
+                    for n, f in zip(keys, found):
+                        value = mp.diff(exact, at, n) if any(n) else exact(*at)
+                        slack = mp.mpf(10) ** -14 * (1 + mp.fabs(value))
+                        assert f.lo[k, r] - slack <= value
+                        assert value <= f.hi[k, r] + slack
+                        if part is point:
+                            assert f.hi[k, r] - f.lo[k, r] < 1e-10

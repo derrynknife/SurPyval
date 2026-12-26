@@ -242,3 +242,18 @@ def test_the_bound_on_the_second_derivatives():
     tight = half[:, 0, 0] < 1e-3
     exact = np.linalg.eigvalsh(middle * scale)[:, -1]
     assert np.all(m[tight] - exact[tight] < 0.1 * (1 + np.abs(exact[tight])))
+
+
+def test_a_term_with_no_derivatives():
+    """It takes those of the whole sum with it: they are not the other
+    terms' own."""
+
+    def terms(p):
+        rough = en.Jet((-(p[0].v - 1.0)).clip(high=0.0), order=0)
+        return [-p[0].square(), 9.0 * rough]
+
+    out = bp.evaluate(terms, [[0.0]], [[0.5]], 2)
+    assert out.slope.lo[0, 0] == -np.inf and out.slope.hi[0, 0] == np.inf
+    assert out.bend.hi[0, 0, 0] == np.inf
+    found = bp.nowhere_above(terms, [-1.0], [2.0], 0.01)
+    assert found.status == "proven"

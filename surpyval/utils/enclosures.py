@@ -876,9 +876,116 @@ def expm1(x: Any) -> Any:
     return _apply(x, iv_expm1, iv_exp, iv_exp)
 
 
+def _power_log(u: Iv, a: Iv, k: int) -> Iv:
+    """The range of ``x^a log(x)^k`` for ``x >= 0``, from that of ``u =
+    log(x)``, whose lower end is minus infinity where ``x`` reaches 0;
+    ``k`` is 0, 1 or 2.
+
+    In ``a`` it rises where ``u^(k + 1) > 0`` and falls where that is below
+    0, so that each end of the range has its own ``a``. In ``u``, ``e^(a
+    u)`` rises; ``u e^(a u)`` falls down to ``-1 / (e a)`` at ``u = -1 / a``
+    and rises from there; ``u^2 e^(a u)`` rises to ``4 / (e a)^2`` at ``-2 /
+    a``, falls to 0 at 0, and rises (``a > 0``).
+    """
+    shape = np.broadcast_shapes(u.shape, a.shape)
+    u = Iv(np.broadcast_to(u.lo, shape), np.broadcast_to(u.hi, shape))
+    a = Iv(np.broadcast_to(a.lo, shape), np.broadcast_to(a.hi, shape))
+
+    def at(v: Array, low: bool) -> Array:
+        # An end of the range at ``u = v``, with the ``a`` that is worst
+        if k == 1:
+            power = a.lo if low else a.hi
+        else:
+            power = np.where((v < 0) == low, a.hi, a.lo)
+        nothing = v == -np.inf
+        w = Iv(np.where(nothing, 0.0, v))
+        out = iv_exp(Iv(power) * w)
+        if k:
+            out = out * (w if k == 1 else w.square())
+        return np.where(nothing, 0.0, out.lo if low else out.hi)
+
+    with np.errstate(all="ignore"):
+        low = np.minimum(at(u.lo, True), at(u.hi, True))
+        high = np.maximum(at(u.lo, False), at(u.hi, False))
+        rises = a.lo > 0
+        if k == 1:
+            # The lowest point, for the smallest a; next to it as well
+            over = Iv(a.lo).inverse()
+            turn = Iv(-over.hi, -over.lo)
+            least = -(over * iv_exp(Iv(-1.0))).hi
+            inside = (turn.hi >= u.lo) & (turn.lo <= u.hi)
+            low = np.where(rises & inside, np.minimum(low, least), low)
+        elif k == 2:
+            over = Iv(a.lo).inverse() * 2.0
+            most = (over.square() * iv_exp(Iv(-2.0))).hi
+            inside = (-over.lo >= u.lo) & (-over.hi <= u.hi)
+            high = np.where(rises & inside, np.maximum(high, most), high)
+            low = np.where((u.lo <= 0) & (u.hi >= 0), 0.0, low)
+        # With an a that is not above 0 the shape in u is another one: all
+        # that is said then is what the two factors' ranges say
+        plain = iv_exp(a * u)
+        if k:
+            plain = plain * (u if k == 1 else u.square())
+    return Iv(np.where(rises, low, plain.lo), np.where(rises, high, plain.hi))
+
+
 def power(x: Any, p: Any) -> Any:
-    """``x ** p`` for ``x > 0``, either of which may be a parameter."""
-    return exp(log(x) * p if isinstance(x, Jet) else p * log(x))
+    """``x ** p`` for ``x >= 0``, either of which may depend on the
+    parameters. Where ``x`` reaches 0 its derivatives have a bound as long
+    as the power they come to is above 0."""
+    if not isinstance(x, Jet) and not isinstance(p, Jet):
+        return _power_log(iv_log(_iv(x)), _iv(p), 0)
+    if not isinstance(p, Jet):
+        a = _iv(p)
+
+        def log_of(t: Iv) -> Iv:
+            return iv_log(t)
+
+        return x.chain(
+            lambda t: _power_log(log_of(t), a, 0),
+            lambda t: a * _power_log(log_of(t), a - 1.0, 0),
+            lambda t: a * (a - 1.0) * _power_log(log_of(t), a - 2.0, 0),
+        )
+    if not isinstance(x, Jet):
+        u = iv_log(_iv(x))
+        return p.chain(
+            lambda a: _power_log(u, a, 0),
+            lambda a: _power_log(u, a, 1),
+            lambda a: _power_log(u, a, 2),
+        )
+    u, a = iv_log(x.v), p.v
+    less = a - 1.0
+    order = min(x.order, p.order)
+    one: dict[int, Iv] = {}
+    two: dict[tuple[int, int], Iv] = {}
+    if order:
+        fx = a * _power_log(u, less, 0)
+        fp = _power_log(u, a, 1)
+        for i, g in x.g.items():
+            _add_to(one, i, fx * g)
+        for i, g in p.g.items():
+            _add_to(one, i, fp * g)
+    if order == 2:
+        fxx = a * less * _power_log(u, a - 2.0, 0)
+        fxp = _power_log(u, less, 0) + a * _power_log(u, less, 1)
+        fpp = _power_log(u, a, 2)
+        for key, h in x.h.items():
+            _add_to(two, key, fx * h)
+        for key, h in p.h.items():
+            _add_to(two, key, fp * h)
+        for left, right, f in ((x.g, x.g, fxx), (p.g, p.g, fpp)):
+            for i, g in left.items():
+                for j, k in right.items():
+                    if i <= j:
+                        both = g.square() if i == j else g * k
+                        _add_to(two, (i, j), f * both)
+        for i, g in x.g.items():
+            for j, k in p.g.items():
+                term = fxp * (g * k)
+                if i == j:
+                    term = 2.0 * term
+                _add_to(two, (min(i, j), max(i, j)), term)
+    return Jet(_power_log(u, a, 0), one, two, order)
 
 
 def log1mexp(x: Any) -> Any:
@@ -915,6 +1022,70 @@ def softplus(x: Any) -> Any:
 def logaddexp(a: Any, b: Any) -> Any:
     """``log(exp(a) + exp(b))``, for a mixture's two components."""
     return b + softplus(a - b)
+
+
+def log_sum_exp(z: Any, starts: "npt.ArrayLike | None" = None) -> Any:
+    """The log of the sum of ``exp(z)`` over the rows, the last axis (kept),
+    or over each run of rows that begins at ``starts``.
+
+    Much closer than ``log(exp(z).sum())``. With ``p`` the rows' shares of
+    the sum, the slope is the ``p``-weighted mean of the rows' slopes, and the
+    second derivative the mean of theirs and the variance of the slopes. Both
+    are worked out about a number ``k`` close to the mean, which nothing
+    depends on: what the rows' slopes have in common then does not count.
+    """
+    v = z.v if isinstance(z, Jet) else _iv(z)
+    shape = v.shape
+    first = np.zeros(1, int) if starts is None else np.asarray(starts, int)
+    runs = np.repeat(np.arange(first.size), np.diff(np.r_[first, shape[-1]]))
+
+    def whole(x: Iv) -> Iv:
+        return Iv(np.broadcast_to(x.lo, shape), np.broadcast_to(x.hi, shape))
+
+    def total(x: Iv) -> Iv:
+        return x.sum()[..., None] if starts is None else x.groups(first)
+
+    v = whole(v)
+    # From the largest, so that nothing overflows
+    top = np.maximum.reduceat(v.hi, first, axis=-1)
+    top = np.where(np.isfinite(top), top, 0.0)
+    e = iv_exp(v - Iv(top[..., runs]))
+    S = total(e)
+    value = iv_log(S) + Iv(top)
+    if not isinstance(z, Jet) or not z.order or not z.g:
+        return Jet(value, order=z.order) if isinstance(z, Jet) else value
+    lo, hi = Iv(e.lo), Iv(e.hi)
+    rest = (Iv(S.lo)[..., runs] - lo).clip(low=0.0)
+    more = (Iv(S.hi)[..., runs] - hi).clip(low=0.0)
+    with np.errstate(all="ignore"):
+        share = Iv((lo / (lo + more)).lo, (hi / (hi + rest)).hi)
+        share = Iv(
+            np.where(np.isfinite(share.lo), share.lo, 0.0),
+            np.where(np.isnan(share.hi), 1.0, share.hi),
+        ).clip(0.0, 1.0)
+        near = share.mid
+        near = near / np.add.reduceat(near, first, axis=-1)[..., runs]
+    centred, off, one = {}, {}, {}
+    for i, g in z.g.items():
+        g = whole(g)
+        k = np.add.reduceat(near * g.mid, first, axis=-1)
+        k = np.where(np.isfinite(k), k, 0.0)
+        centred[i] = g - Iv(k[..., runs])
+        off[i] = total(share * centred[i])
+        one[i] = off[i] + Iv(k)
+    two = {}
+    if z.order == 2:
+        for key, h in z.h.items():
+            _add_to(two, key, total(share * whole(h)))
+        for i, a in centred.items():
+            for j, b in centred.items():
+                if i < j:
+                    _add_to(two, (i, j), total(share * (a * b)))
+                    _add_to(two, (i, j), -(off[i] * off[j]))
+                elif i == j:
+                    spread = total(share * a.square()) - off[i].square()
+                    _add_to(two, (i, i), spread.clip(low=0.0))
+    return Jet(value, one, two, z.order)
 
 
 def log_expit(x: Any) -> Any:
