@@ -58,7 +58,7 @@
      - Not known
      - Open
    * - Recurrent-event models with a gamma, log-normal or inverse Gaussian frailty
-     - No covariate that separates the events, and, but for the inverse Gaussian, an event before the last age that its own cluster was watched to. *Enough.* written, not read: :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 4 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
+     - No covariate that separates the events, and, but for the inverse Gaussian, an event before the last age that its own cluster was watched to. *Enough.* proven: :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 4 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
      - Mostly tested
    * - ``ExcessHazard``, equivalent time scales, service ageing
      - Not known; some data have *none*

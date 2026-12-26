@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 21
-     - 5
+     - 26
+     - 0
      - 144
      - 126
    * - How many peaks?
@@ -42,8 +42,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 274
    * - Does a climb with halved steps reach it?
-     - 11
-     - 3
+     - 14
+     - 0
      - 0
      - 282
    * - Is the fit in hand it?
@@ -991,15 +991,15 @@ Frailty
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP`` with one of them, with ``frailty="gamma"``
      - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`
      - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
-     - No, *written, not read*: :doc:`Theorem 8 </proofs/recurrent_frailty>`
+     - No, *proven*: :doc:`Theorem 8 </proofs/recurrent_frailty>`
      - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
    * - The same with ``frailty="lognormal"``
      - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
+     - Enough, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
      - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
      - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 25 clusters)
@@ -1065,14 +1065,14 @@ Frailty
 
 - **CrowAMSAA, Duane, CoxLewis and ProportionalIntensityNHPP with one of them, with frailty="gamma"** (Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to. Or, where none is, every cluster has one event at most, and the likelihood reaches somewhere the limit that it has as the shape and the variance run off together: the fit works that out.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to. Or, where none is, every cluster has one event at most, and the likelihood reaches somewhere the limit that it has as the shape and the variance run off together: the fit works that out.
   - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="gamma")``, ``sp.recurrent.CrowAMSAA.fit([10, 28, 30, 33], i=[1, 2, 3, 4], frailty="gamma")``
   - *Just short:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="gamma")``, ``sp.recurrent.CrowAMSAA.fit([10, 14, 30, 55], i=[1, 2, 3, 4], frailty="gamma")``
 
 - **The same with frailty="lognormal"** (Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 21 </proofs/recurrent_frailty>`) Every event is at the last age that its own cluster was watched to, and a cluster has two events or more. With one at most to a cluster, there is none where the likelihood stays below that of a log-normal law of the ends; the fit does not settle that.
+  - *Enough:* (*proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to.
+  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 21 </proofs/recurrent_frailty>`) Every event is at the last age that its own cluster was watched to, and a cluster has two events or more. With one at most to a cluster, there is none where the likelihood stays below that of a log-normal law of the ends; the fit does not settle that.
   - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="lognormal")``
   - *Just short:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="lognormal")``
 

@@ -1016,7 +1016,8 @@ As :math:`-m \log t - b T_b / \theta` with :math:`t = \theta / b` is at most
 sequence with no bounded part. Where :math:`\theta_k` is bounded,
 :math:`L \to -\infty` by Lemma 4. Where :math:`\theta_k \to \infty` and
 :math:`b_k` is bounded above, the bracket of Lemma 5 is bounded (its proof), and
-:math:`L \to -\infty` as in Theorem 2. Where both tend to infinity,
+:math:`L \to -\infty` as in Theorem 2; and so it does where :math:`b \to 0` for a
+power law and all else is bounded. Where both tend to infinity,
 :math:`\delta \to 1`, and :math:`T_b \to T`: the value of the programme is a
 convex and finite function of the ends (raise the first coordinate of
 :math:`\eta` to meet any), so continuous. By :math:`(*)`,
@@ -1037,7 +1038,9 @@ does, the supremum is :math:`B` and is not reached. :math:`\blacksquare`
 Without covariates :math:`T` is the sum of :math:`(v_g - v_0)_+` over all the
 clusters, with :math:`v_0` the lowest end of a cluster with an event.
 
-*In the fit.* The best answer exists if the log-likelihood in hand is above
+*In the fit.* :math:`T` is computed, and known to lie between two numbers. Each of
+the two answers takes the one that is on its safe side; between them nothing is
+said. The best answer exists if the log-likelihood in hand is above
 :math:`B`. It does not if the ceilings of Theorem 9 are below :math:`B` up to some
 :math:`\Theta \ge 2 G`, and :math:`(*)` is from there on. For the second let
 :math:`I` be the largest :math:`I_g`. A shift by :math:`\log I / b` gives
