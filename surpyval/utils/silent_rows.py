@@ -2,18 +2,19 @@ r"""Rows of data that say nothing about a life, left out of a likelihood.
 
 **Theorem.** *Let a law have* ``F(start) = 0`` *at every value of its
 parameters. Then the likelihood of a unit still running at* ``start`` *is 1 at
-every value, and so is that of a unit known to fail after* ``start``.
+every value, and so is that of a unit given by the interval from* ``start``
+*without end.*
 
-*Proof.* The first is ``1 - F(start)``. The second is the same event: the unit
-is known to have outlived ``start``, and nothing of when it fails, or whether
-it does where only a share of units ever fail.
+*Proof.* The first is ``1 - F(start)``. The second is read as the same event:
+the unit outlived ``start``, and nothing is known of when it fails, or whether
+it does where only a share of the units ever fail.
 
 So a fit without the row has the same likelihood, to the last digit, and the
-same best parameters. The law has to be one of which that is known:
-the package's own whose support starts at a number, and which are not
-discrete: in the formula of each the cumulative hazard is 0 there, whatever
-the parameters. A law of the user's own can have a mass at its start (``H(x) = a + b
-x``), of which such a row tells, so its rows are all left in.
+same best parameters. The law has to be one of which that is known: one of the
+package's own whose support starts at a number, and that is not discrete. In
+the formula of each of these the cumulative hazard is 0 there, whatever the
+parameters. A law of the user's own can have a mass at its start (``H(x) = a +
+b x``), of which such a row tells, so its rows are all left in.
 
 A unit that is still running at age 0 has a chance of 1 under every law of
 lives that start at 0, and so has one that is only known to fail at some time
