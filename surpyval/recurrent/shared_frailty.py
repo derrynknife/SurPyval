@@ -123,6 +123,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1616,6 +1617,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -1701,6 +1703,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -1783,6 +1786,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def mcf_cb(
         self,
         x: ArrayLike,
@@ -1915,6 +1919,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         elif method != "lr":
             check_refits(n_boot, random_state)
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it."""
+        return "method='lr'" if hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

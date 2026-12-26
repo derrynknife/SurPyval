@@ -115,6 +115,10 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
@@ -1928,6 +1932,23 @@ class CauseSpecificProportionalIntensity(
             x, Z, xl, given, on, (event,), alpha_ci, bound
         )
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where every
+        type's model has its data."""
+        kept = all(hasattr(m, "_neg_ll") for m in self.models.values())
+        return "method='lr'" if kept else ""
+
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): those of one type whose
+        own fit has one, as each type is fitted alone."""
+        event = given.get("event")
+        parts = self.event_types if event is None else [event]
+        return stays_in_every_part(
+            [self.models[k] for k in parts if k in self.models], name, given
+        )
+
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -2005,6 +2026,7 @@ class CauseSpecificProportionalIntensity(
             return self.models[event].cif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "cif", Z, event, alpha_ci, bound)
 
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -2059,6 +2081,7 @@ class CauseSpecificProportionalIntensity(
             return self.models[event].iif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "iif", Z, event, alpha_ci, bound)
 
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: ArrayLike,
@@ -2129,6 +2152,7 @@ class CauseSpecificProportionalIntensity(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: ArrayLike,
@@ -2208,6 +2232,7 @@ class CauseSpecificProportionalIntensity(
         return self._fixed_cb("cif", x, Z, self.event_types, alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_iif_cb(
         self,
         x: ArrayLike,
@@ -2285,6 +2310,7 @@ class CauseSpecificProportionalIntensity(
         with np.errstate(divide="ignore"):
             return 1.0 / np.asarray(self.iif(x, Z, event), dtype=float)
 
+    @wald_needs_a_maximum
     def mtbf_cb(
         self,
         x: ArrayLike,
@@ -2369,6 +2395,7 @@ class CauseSpecificProportionalIntensity(
             return 1.0 / np.asarray(self.total_iif(x, Z), dtype=float)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_mtbf_cb(
         self,
         x: ArrayLike,
@@ -2421,6 +2448,7 @@ class CauseSpecificProportionalIntensity(
         return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cb_tvc(
         self,
         x: ArrayLike,

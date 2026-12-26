@@ -3147,6 +3147,11 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 at = theta(v)
                 if not onp.isfinite(at).all():
                     return onp.inf
+                # (a scale of 2e-323 has two binary digits: the members next
+                # to it are far apart, and none may be near the best)
+                size = abs(at[self._core_idx])
+                if ((size > 0) & (size < onp.finfo(float).tiny)).any():
+                    return onp.inf
                 if not lost(at) < most:
                     return onp.inf
                 nll = float(self._lr_neg_ll(at))

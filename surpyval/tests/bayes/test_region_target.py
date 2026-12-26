@@ -90,15 +90,17 @@ def test_a_region_in_other_coordinates_than_said_is_refused():
         RegionTarget(
             sp.Exponential.fit(X), _log_rate_region(), to_region=np.log
         )
-    with pytest.raises(ValueError, match="not the same likelihood"):
-        RegionTarget(
-            sp.Exponential.fit(X),
-            _log_rate_region(shift=3.0),
-            names=["rate"],
-            bounds=[(0, None)],
-            to_region=np.log,
-            estimates=[X.size / X.sum()],
-        )
+    # (a likelihood that is no number at the estimates agrees with nothing)
+    for shift in (3.0, np.nan):
+        with pytest.raises(ValueError, match="not the same likelihood"):
+            RegionTarget(
+                sp.Exponential.fit(X),
+                _log_rate_region(shift=shift),
+                names=["rate"],
+                bounds=[(0, None)],
+                to_region=np.log,
+                estimates=[X.size / X.sum()],
+            )
 
 
 VISITS = dict(

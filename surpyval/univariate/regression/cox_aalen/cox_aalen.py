@@ -169,6 +169,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1024,6 +1025,7 @@ class CoxAalenModel(
             alpha_ci,
         )
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str | None = None,
@@ -1172,6 +1174,7 @@ class CoxAalenModel(
             columns=[self.term_names[j] for j in cols],
         )
 
+    @wald_needs_a_maximum
     def cumulative_coefficients_cb(
         self,
         x: npt.ArrayLike | None = None,
@@ -1466,6 +1469,7 @@ class CoxAalenModel(
         var = np.where(self._index(t) >= 0, var, 0.0)
         return np.sqrt(np.maximum(var, 0.0))
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1545,6 +1549,7 @@ class CoxAalenModel(
     # -- the bootstrap ----------------------------------------------------
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,

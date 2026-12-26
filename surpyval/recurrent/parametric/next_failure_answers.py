@@ -36,6 +36,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import (
     caller_stacklevel,
     collecting_warnings,
@@ -857,6 +858,7 @@ class NextFailureAnswersMixin:
                 break
         return float(np.exp(sign * best[0])) if best[0] > -np.inf else np.nan
 
+    @wald_needs_a_maximum
     def next_failure_qf_cb(
         self,
         p: ArrayLike,
@@ -978,6 +980,7 @@ class NextFailureAnswersMixin:
         out = out.reshape((now.size, flat.size) + width)
         return out[:, 0] if values.ndim == 0 else out
 
+    @wald_needs_a_maximum
     def next_failure_mean_cb(
         self,
         age: ArrayLike | None = None,

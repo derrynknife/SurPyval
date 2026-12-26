@@ -17,6 +17,7 @@ from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     param_name,
     sf_link_bound,
@@ -38,6 +39,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -794,6 +796,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         self._covariance = cov
         return cov
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params``, in its order. For ``how="MLE"`` the
@@ -814,6 +817,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             warn_no_covariance()
         return onp.array(cov)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard error of each of ``params``: the square roots of
         the diagonal of :meth:`covariance`."""
@@ -983,6 +987,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             )
         )
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1050,7 +1055,6 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
                 param_name(name),
                 "the data do not determine it (its covariate is constant "
                 "or a combination of others)",
-                stacklevel=2,
                 advice="leave that covariate out",
             )
             return nothing
@@ -1075,7 +1079,6 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             warn_wald_undefined(
                 param_name(name),
                 "the dependence ran off to an end of its family's range",
-                stacklevel=2,
                 advice=advice,
             )
             return nothing
@@ -1092,6 +1095,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         )
 
     @keeps_query_shape(point_ndim=1)
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1210,8 +1214,6 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
                 f"{joint} at x = {query.x[bad].tolist()}",
                 "its delta-method variance is negative or not finite, so "
                 "the parameter covariance is not positive definite",
-                # _delta_se -> cb -> the query-shape wrapper -> the caller
-                stacklevel=4,
                 advice=self._no_wald_advice(),
             )
         with onp.errstate(invalid="ignore"):
@@ -1246,6 +1248,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             out = 1.0 / (1.0 + onp.exp(-onp.array(rows, dtype=float)))
         return out if bound == "two-sided" else out[:, 0]
 
+    @wald_needs_a_maximum
     def kendall_tau_cb(
         self,
         Z_dependence: Any = None,
@@ -1281,6 +1284,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             random_state,
         )
 
+    @wald_needs_a_maximum
     def spearman_rho_cb(
         self,
         Z_dependence: Any = None,

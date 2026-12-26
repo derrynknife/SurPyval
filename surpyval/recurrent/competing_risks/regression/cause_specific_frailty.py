@@ -116,6 +116,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import (
     caller_stacklevel,
     ignoring_warnings,
@@ -1498,6 +1499,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -1577,6 +1579,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -1623,6 +1626,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: ArrayLike,
@@ -1668,6 +1672,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_iif_cb(
         self,
         x: ArrayLike,
@@ -1713,6 +1718,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def correlation_cb(
         self,
         x: ArrayLike,
@@ -1810,6 +1816,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         out[(r == 0) & (x != 0)] = np.nan
         return out
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

@@ -42,6 +42,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from .._prediction import paired_probabilities, unique_rows
 from .._resampled_curves import (
@@ -244,6 +245,7 @@ class LinYingBoundsMixin(CurveHooks):
 
     # -- the bounds -----------------------------------------------------------
 
+    @wald_needs_a_maximum
     def param_cb(
         self: Any,
         name: str,
@@ -293,6 +295,7 @@ class LinYingBoundsMixin(CurveHooks):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self: Any,
         x: npt.ArrayLike,
@@ -391,6 +394,7 @@ class LinYingBoundsMixin(CurveHooks):
         return on_curve(out, on, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self: Any,
         p: npt.ArrayLike,

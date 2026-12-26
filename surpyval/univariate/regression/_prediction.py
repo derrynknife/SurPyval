@@ -32,6 +32,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 
@@ -984,6 +985,7 @@ class RestrictedMeanMixin:
         out = np.where(np.isnan(value)[:, None], np.nan, out)
         return out if bound == "two-sided" else out[:, 0]
 
+    @wald_needs_a_maximum
     def rmst(
         self,
         tau: float | None,
@@ -1106,6 +1108,7 @@ class RestrictedMeanMixin:
         return undefined
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def rmst_cb(
         self,
         tau: npt.ArrayLike | None,
@@ -1807,6 +1810,7 @@ class RestrictedMeanMixin:
             lo = np.where(above, lo, mid)
         return np.exp(0.5 * (lo + hi))
 
+    @wald_needs_a_maximum
     def mean_cb(
         self,
         Z: Any,
@@ -2420,6 +2424,7 @@ class RestrictedMeanMixin:
             stacklevel=caller_stacklevel(),
         )
 
+    @wald_needs_a_maximum
     def rmst_diff(
         self,
         tau: float | None,
@@ -2641,6 +2646,7 @@ class ConditionalBoundsMixin:
             )
         return np.where(np.isinf(start), np.nan, end - start)
 
+    @wald_needs_a_maximum
     def cs_cb(
         self,
         x: npt.ArrayLike,

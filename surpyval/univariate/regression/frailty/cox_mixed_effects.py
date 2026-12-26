@@ -42,6 +42,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     coefficient_names,
@@ -80,6 +81,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
@@ -1216,6 +1218,7 @@ class CoxMixedEffectsModel(
         coefficients)."""
         return np.flatnonzero(np.isnan(np.asarray(self.beta, dtype=float)))
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The fixed coefficients' covariance, in the order of
         ``parameter_names``: the fixed block of the inverse of the
@@ -1225,6 +1228,7 @@ class CoxMixedEffectsModel(
             raise no_covariance_error()
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """The fixed coefficients' Wald standard errors."""
         return standard_errors_of(self.covariance())
@@ -1239,6 +1243,7 @@ class CoxMixedEffectsModel(
             se = np.sqrt(np.diag(self._covariance))
             return 2 * norm.sf(np.abs(self.beta / se))
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

@@ -118,6 +118,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     cb_link,
     finite_lstsq,
@@ -148,6 +149,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
@@ -1893,6 +1895,7 @@ class LifeAtUsage:
         a = self._pace
         return float(self.model._base.mean(tau=tau * a)) / a
 
+    @wald_needs_a_maximum
     def rmst(self, tau: float, alpha_ci: float = 0.05) -> dict:
         """
         The restricted mean life up to ``tau`` on the first clock, with
@@ -2498,6 +2501,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         return LifeAtUsage(self, rate, Z)
 
     # -- uncertainty ----------
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         The covariance of ``params`` (the distribution's parameters, then
@@ -2526,6 +2530,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             )
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """
         The standard errors of ``params``, the square roots of the
@@ -2553,6 +2558,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             )
         return names.index(name)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2751,6 +2757,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             out[nan] = np.nan
         return out
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2817,6 +2824,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         out = self._sf_band(aged, flat.size, alpha_ci, bound, on)
         return _reshape(out, xb.shape, bound == "two-sided")
 
+    @wald_needs_a_maximum
     def cb_at_usage(
         self,
         x: npt.ArrayLike,
@@ -2870,6 +2878,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         out = self._sf_band(aged, tb.size, alpha_ci, bound, on)
         return _reshape(out, shape, bound == "two-sided")
 
+    @wald_needs_a_maximum
     def quantile_cb_at_usage(
         self,
         p: npt.ArrayLike,
@@ -2962,6 +2971,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             out = lo if bound == "lower" else hi
         return _reshape(out, shape, two)
 
+    @wald_needs_a_maximum
     def mean_cb_at_usage(
         self,
         rate: npt.ArrayLike,

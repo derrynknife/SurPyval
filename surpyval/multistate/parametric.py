@@ -39,6 +39,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -54,6 +55,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1144,6 +1146,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             ]
         )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of every transition's parameter estimates, in the
@@ -1170,6 +1173,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         self._add_shared(covs, out)
         return out
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the parameter estimates, the square
         roots of the diagonal of :meth:`covariance`."""
@@ -2421,6 +2425,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2594,6 +2599,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,
@@ -3571,6 +3577,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3690,6 +3697,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,

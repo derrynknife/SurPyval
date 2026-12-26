@@ -38,6 +38,10 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    wald_by_name_needs_a_maximum,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 _PARAMETER = ("wald", "lr", "bootstrap", "bca")
@@ -129,6 +133,7 @@ class CauseSpecificBoundsMixin(CurveHooks):
 
     # -- the bounds -----------------------------------------------------------
 
+    @wald_needs_a_maximum
     def param_cb(
         self: Any,
         name: str,
@@ -227,6 +232,7 @@ class CauseSpecificBoundsMixin(CurveHooks):
         )
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def cb(
         self: Any,
         x: npt.ArrayLike,

@@ -36,6 +36,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.wald_maximum import has_no_maximum, wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
@@ -964,6 +965,7 @@ class AdjustedCurves:
         ``1 - sf(x, level)``."""
         return 1.0 - self.sf(x, level)
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1048,6 +1050,7 @@ class AdjustedCurves:
         out = np.where(edge[:, None], value[:, None], out)
         return np.where(np.isnan(value + se)[:, None], np.nan, out)
 
+    @wald_needs_a_maximum
     def sf_diff(
         self,
         x: npt.ArrayLike,
@@ -1163,6 +1166,7 @@ class AdjustedCurves:
                 value = var = float("nan")
         return value, var, means
 
+    @wald_needs_a_maximum
     def rmst(
         self, tau: float | None, level: Any, alpha_ci: float = 0.05
     ) -> dict:
@@ -1214,6 +1218,7 @@ class AdjustedCurves:
             "tau": tau,
         }
 
+    @wald_needs_a_maximum
     def rmst_diff(
         self,
         tau: float | None,
@@ -1318,6 +1323,10 @@ class AdjustedCurves:
         band = alpha_ci is not None and self._engine.refusal is None
         step = self._engine.step
         undefined = self._undefined(t, *range(len(self.levels)))
+        if band and alpha_ci is not None and has_no_maximum(self):
+            # (its bounds are nan: said once, by the first level's)
+            self.cb(t[:1], self.levels[0], "sf", alpha_ci)
+            band = False
         for g, level in enumerate(self.levels):
             S = self._sf(t, g, undefined)
             color = plotting.next_color(ax)

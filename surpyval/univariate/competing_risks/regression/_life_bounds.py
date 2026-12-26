@@ -27,6 +27,7 @@ from surpyval.univariate.competing_risks.parametric._life_bounds import (
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 
 class RegressionLifeBoundsMixin:
@@ -34,6 +35,7 @@ class RegressionLifeBoundsMixin:
     the first failure and on the rate of a cause's incidence."""
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self: Any,
         p: npt.ArrayLike,
@@ -136,6 +138,7 @@ class RegressionLifeBoundsMixin:
             past,
         )
 
+    @wald_needs_a_maximum
     def mean_cb(
         self: Any,
         Z: Any,
@@ -214,6 +217,7 @@ class RegressionLifeBoundsMixin:
         return out[0] if single else out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self: Any,
         x: npt.ArrayLike,

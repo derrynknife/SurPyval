@@ -23,11 +23,13 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 
 class TransitionParameterBounds:
     """The mixin that gives a parametric multi-state model ``param_cb``."""
 
+    @wald_needs_a_maximum
     def param_cb(
         self: Any,
         name: str,

@@ -1,7 +1,12 @@
 """PH and PO regressions whose baseline is searched at ``Z = 0``, with a
 covariate far from there: a calendar year, a temperature in kelvin."""
 
+import os
+import subprocess
+import sys
+import textwrap
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,6 +18,7 @@ from surpyval.univariate.regression.kinds import (
     PROPORTIONAL_HAZARD,
     PROPORTIONAL_ODDS,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
 def sample(k, mean, sd=1.0, n=60, slope=0.5):
@@ -331,7 +337,8 @@ def test_a_family_of_one_parameter_finds_the_higher_peak_or_says_so():
     x = 100 * np.exp((error - 2.4 / 365 * (z - 738182.5)) / 2) + 0.01
     model, said = _told(sp.PO(sp.Rayleigh), np.round(x, 2), z)
     assert model.maximum == "unverified"
-    assert "by about 8.77 in log-likelihood" in said
+    assert model.neg_ll() < 341.782
+    assert "in log-likelihood: use PO(LogLogistic)" in said
 
 
 def test_a_bootstraps_refits_have_one_start(monkeypatch):
@@ -357,3 +364,168 @@ def test_a_scale_near_1e200_does_not_end_in_a_linalg_error():
     z = 2000.0 + np.append(z, [24, 17, 22, 20, 16])
     model = quietly(sp.PH(sp.LogLogistic), x, z)
     assert model.neg_ll() == pytest.approx(100.716424, abs=1e-5)
+
+
+NOBODY_X = [12, 25, 31, 48, 55, 70, 83, 96, 110] + [150] * 7
+NOBODY_C = [0] * 10 + [1] * 6
+
+
+@pytest.mark.parametrize("add", [30, 2023, -500])
+@pytest.mark.parametrize(
+    "kind, name",
+    [
+        ("PO", "Weibull"),
+        ("PO", "LogNormal"),
+        ("PH", "LogNormal"),
+        ("PH", "LogLogistic"),
+    ],
+)
+def test_a_level_without_a_failure_is_said_however_it_is_coded(
+    kind, name, add
+):
+    # Coded 0/1 these data are refused; as the years 2023 and 2024 they
+    # passed as "no effect", 9 below what a coefficient that runs off gives
+    fitter = getattr(sp, kind)(getattr(sp, name))
+    z = np.repeat([0.0, 1.0], [10, 6])
+    with pytest.raises(NoFiniteMaximumError):
+        fitter.fit(NOBODY_X, z, c=NOBODY_C)
+    model, said = _told(fitter, NOBODY_X, z + add, c=NOBODY_C)
+    limit = {"PO": 51.1667, "PH": 50.3601}[kind]
+    if model.maximum == "no finite maximum":
+        assert "a covariate separates the events from the survivors" in said
+    elif "PH(Weibull) has no finite maximum on these data" in said:
+        # (a LogLogistic's upper tail is not like the law, which then says
+        # only that this one may run off)
+        assert name == "LogLogistic"
+        assert model.maximum == "unverified"
+    else:
+        # (or it is where the family itself has as high a peak)
+        assert model.neg_ll() < limit + 0.01
+
+
+def test_a_covariate_of_millions_takes_no_longer():
+    # The way to Z = 0 was walked in 243,419 steps: 98 s
+    rng = np.random.default_rng(5)
+    z = 5e6 + rng.integers(0, 10, 25)
+    x = np.round(100 * rng.weibull(1.0, 25) + 1, 2)
+    calls = []
+    real = _far_start.root
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_far_start, "root", counted)
+        quietly(sp.PO(sp.Exponential), x, z)
+    assert 0 < len(calls) < 500
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal"])
+def test_a_lower_peak_with_a_level_of_1000_is_said(name):
+    # "Not proven" with next to no effect, 2 to 4 below what the family does
+    rng = np.random.default_rng([34, 1])
+    u = rng.integers(0, 2, 80) * 1.0
+    error = rng.logistic(size=80)
+    x = np.round(50 * np.exp((error - 0.7 * u) / 1.7) + 0.01, 2)
+    fitter = sp.PO(getattr(sp, name))
+    best = quietly(fitter, x, u + 200).neg_ll()
+    model, said = _told(fitter, x, u + 1000)
+    if model.neg_ll() > best + 0.1:
+        assert model.maximum == "unverified"
+        assert "a covariate is far from 0" in said
+
+
+NEVER_BACK = """
+import numpy as np
+import surpyval as sp
+
+x = [0.143141, 0.0762894, 0.218157, 2.88752, 2.14705, 0.123498]
+Z = [
+    [-10.015184588397629, 0.01],
+    [-10.01574353255932, 0.0],
+    [-10.01306419434511, 0.01],
+    [-9.98341138827338, 0.0],
+    [-9.998290756109636, 0.01],
+    [-10.005192924400552, 0.01],
+]
+model = sp.PH(sp.LogLogistic).fit(x, Z, n=[1, 2, 2, 1, 1, 3])
+print(model.maximum, float(model.neg_ll()))
+"""
+
+
+def test_a_hessian_that_overflows_does_not_hang():
+    # In a process of its own: the pseudo-inverse of a matrix with an
+    # infinity in it could stay in LAPACK, which nothing interrupts
+    root = str(Path(sp.__file__).resolve().parents[1])
+    paths = [root, *filter(None, [os.environ.get("PYTHONPATH")])]
+    out = subprocess.run(
+        [sys.executable, "-W", "ignore", "-c", textwrap.dedent(NEVER_BACK)],
+        env=dict(os.environ, PYTHONPATH=os.pathsep.join(paths)),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert out.returncode == 0, out.stderr
+    maximum, neg_ll = out.stdout.split()
+    assert maximum == "unverified"
+    assert float(neg_ll) == pytest.approx(-3.42902, abs=1e-4)
+
+
+#: Life, whether still running, the level (nobody at 4.61 failed) and the
+#: entry time of each unit
+GOMPERTZ = """
+0.712,0,3.61,0.346 5.592,1,3.61,-inf 1.882,1,4.61,0.931 3.026,1,4.61,1.503
+3.179,0,3.61,1.5795 9.512,1,3.61,4.746 2.669,1,4.61,-inf
+22.043,0,3.61,11.0115 1.38,1,4.61,-inf 0.659,1,3.61,0.3195
+0.719,1,3.61,0.3495 3.316,0,3.61,1.648 1.361,1,4.61,-inf 0.559,1,4.61,-inf
+1.61,1,3.61,0.795 5.203,1,4.61,-inf 10.732,1,4.61,5.356 8.284,0,3.61,-inf
+4.668,1,3.61,-inf 22.274,0,3.61,-inf 0.021,1,4.61,0.0005 1.091,1,4.61,-inf
+1.384,1,4.61,0.682 6.201,0,3.61,3.0905 9.256,0,3.61,-inf 0.711,1,3.61,-inf
+1.22,1,4.61,0.6 3.082,0,3.61,-inf 11.516,1,3.61,5.748 6.589,1,4.61,-inf
+1.208,1,4.61,-inf 5.689,1,4.61,-inf 19.059,0,3.61,9.5195 1.967,0,3.61,0.9735
+6.449,1,3.61,-inf 5.435,1,4.61,2.7075 3.124,1,3.61,-inf 11.071,1,3.61,5.5255
+1.5,0,3.61,-inf 4.679,1,4.61,-inf 6.692,1,4.61,-inf 5.107,1,4.61,2.5435
+3.153,0,3.61,-inf 10.527,1,4.61,-inf 0.502,1,3.61,-inf 2.91,1,4.61,-inf
+1.965,1,4.61,0.9725
+"""
+#: One unit at 0, still running, and 119 at 1: the lives, and which are still
+#: running
+FATIGUE = """
+11.031 8.661 9.884 15.318 8.83 2.475 7.416 10.563 7.776 9.312 13.385
+8.229 9.255 4.221 4.056 9.353 6.226 6.9 11.861 9.087 6.045 10.001
+6.165 10.362 8.395 4.594 5.18 8.709 5.61 11.781 6.578 5.249 2.13
+12.461 14.412 2.913 7.937 12.192 14.118 3.28 7.863 13.588 7.075 1.357
+6.885 12.207 6.76 3.812 2.592 9.291 7.462 12.689 12.833 3.295 3.798
+4.163 3.809 15.142 7.694 6.731 12.055 10.947 13.262 4.636 11.209 7.684
+5.674 4.589 7.509 10.734 3.281 6.093 8.313 12.267 8.965 8.807 14.507
+8.475 12.219 5.543 3.671 3.811 2.764 5.349 10.454 12.189 14.465 4.22
+3.18 3.196 8.911 6.491 7.601 9.42 3.726 9.664 4.299 11.069 11.602
+3.941 18.288 7.936 8.755 12.662 16.031 6.741 9.434 11.306 8.465 12.596
+10.853 3.734 5.286 4.939 2.871 11.199 6.138 5.655 5.543 9.203
+"""
+RUNNING = """
+0 25 31 35 39 41 43 46 56 59 62 64 67 70 72 81 87 96 99 102 114 117
+"""
+
+
+def test_a_law_that_the_family_never_nears_claims_nothing_of_it():
+    # Both were "no finite maximum", as the law runs off on these data. They
+    # are at their maximum, which nothing here shows
+    x, c, z, tl = np.array(
+        [unit.split(",") for unit in GOMPERTZ.split()], dtype=float
+    ).T
+    model, said = _told(sp.PO(sp.Gompertz), x, z, c=c, tl=tl)
+    assert model.maximum == "unverified"
+    assert "this fit can be its maximum" in said
+    assert model.neg_ll() == pytest.approx(45.959957557, abs=1e-6)
+    assert model.params[-1] == pytest.approx(0.37397729, abs=1e-3)
+    x = np.array(FATIGUE.split(), dtype=float)
+    unit = np.arange(x.size)
+    c = np.isin(unit, np.array(RUNNING.split(), dtype=int)).astype(int)
+    fitter = sp.PH(sp.BirnbaumSaunders)
+    model, said = _told(fitter, x, (unit > 0).astype(float), c=c)
+    assert model.maximum == "unverified"
+    assert "this fit can be its maximum" in said
+    assert model.neg_ll() == pytest.approx(275.363272870, abs=1e-6)
+    assert model.params[-1] == pytest.approx(1.57604742, abs=1e-2)

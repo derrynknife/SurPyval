@@ -61,6 +61,7 @@ from surpyval.univariate.trials_maximum import (
     state,
     warn_state,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
@@ -70,6 +71,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
@@ -583,6 +585,7 @@ class BinomialRegressionModel(SerialisableMixin):
 
     # -- the parameters ---------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of :attr:`params`: the inverse of the Fisher
         (expected) information, which R's ``vcov`` and ``summary.glm``
@@ -606,6 +609,7 @@ class BinomialRegressionModel(SerialisableMixin):
         out[np.ix_(idx, idx)] = self._T @ self._cov_s @ self._T.T
         return out
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance`.
 
@@ -807,6 +811,7 @@ class BinomialRegressionModel(SerialisableMixin):
 
     # -- bounds -----------------------------------------------------------
 
+    @wald_needs_a_maximum
     def cb(
         self,
         Z: Any = None,
@@ -911,6 +916,7 @@ class BinomialRegressionModel(SerialisableMixin):
             )
         return _pick(pair, bound)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str | int,

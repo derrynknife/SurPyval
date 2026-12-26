@@ -497,7 +497,7 @@ def probability_bounds(
         reason = wald_undefined(p_hat, var, 0, 1)
         if reason is not None:
             # -> probability_bounds -> _probability_cb -> param_cb -> caller
-            warn_wald_undefined(param_name(name), reason, stacklevel=4)
+            warn_wald_undefined(param_name(name), reason)
             return np.full(signs.shape, np.nan)
         return wald_bound_on_support(p_hat, var, 0, 1, alpha_ci, bound, name)
 

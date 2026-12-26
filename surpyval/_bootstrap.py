@@ -74,6 +74,7 @@ from surpyval.utils.no_maximum import (
     warn_bootstrap_refits,
 )
 from surpyval.utils.rng import as_generator
+from surpyval.utils.wald_maximum import wald_is_nan
 from surpyval.utils.warnings import (
     caller_stacklevel,
     collecting_warnings,
@@ -592,6 +593,8 @@ def offered_alternative(
     takes = _TAKES.get()
     for kind in kinds:
         if takes is not None and kind not in takes:
+            continue
+        if kind == "wald" and wald_is_nan():
             continue
         try:
             check(kind)

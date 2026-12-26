@@ -313,7 +313,11 @@ Estimation
     verified maximum (zero gradient, positive-definite Hessian), and a fit
     given ``init`` is also started from the default start. A likelihood
     with no finite maximum is refused where that is proven from the data,
-    and otherwise warns so (#392), whatever the model. And by
+    and otherwise warns so (#392), whatever the model. A Wald bound of a
+    fit with none is ``nan``, with one warning, unless what it bounds does
+    not depend on what ran off (``utils/wald_maximum.py``;
+    ``test_wald_without_maximum.py`` compares those that stay with the fit
+    of the data that are left). And by
     ``conformance/test_maximum.py``: every maximum-likelihood fit in the
     registry -- the univariate distributions, mixtures, the parametric and
     semi-parametric regressions, frailty, competing-risks, recurrence and

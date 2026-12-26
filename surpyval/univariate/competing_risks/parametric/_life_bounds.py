@@ -41,6 +41,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 METHODS = ("wald", "lr", "bootstrap", "bca")
@@ -177,6 +178,7 @@ class LifeBoundsMixin:
     ``ParametricCompetingRisks``."""
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self: Any,
         p: npt.ArrayLike,
@@ -336,6 +338,7 @@ class LifeBoundsMixin:
         except ValueError as err:
             raise ValueError(f"cause {event!r}: {err}") from err
 
+    @wald_needs_a_maximum
     def mean_cb(
         self: Any,
         alpha_ci: float = 0.05,
@@ -410,6 +413,7 @@ class LifeBoundsMixin:
         return out[0]
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self: Any,
         x: npt.ArrayLike,

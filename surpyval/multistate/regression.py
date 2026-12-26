@@ -24,6 +24,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -33,6 +34,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 _VARIANCES = ("aalen", "greenwood")
@@ -602,11 +604,13 @@ class MultiStateProportionalHazards(SerialisableMixin):
         an aliased one)."""
         return np.asarray(self.cox.beta, dtype=float)
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The coefficients' covariance (the inverse of the observed
         information of the partial likelihood)."""
         return np.asarray(self.cox.covariance(), dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The coefficients' standard errors."""
         return np.sqrt(np.diag(self.covariance()))
@@ -1237,6 +1241,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         return self._by_row(x, Z, s, value)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

@@ -59,6 +59,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -83,6 +84,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1675,6 +1677,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             J = block_diag(J, self._hidden.jacobian(self._theta[Pq:]))
         return J
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of :attr:`params`: the inverse of the observed
@@ -1702,6 +1705,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         """The parameters in ``_at_edge``."""
         return [n for n in self.parameter_names if n in (self._at_edge or {})]
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of :attr:`params` (NaN, with a warning
         saying why, where the information is singular)."""
@@ -1882,7 +1886,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         warn_wald_undefined(
             what,
             reason,
-            stacklevel=caller_stacklevel(),
             advice=advice,
         )
 
@@ -1930,6 +1933,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         return reason, advice
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2019,7 +2023,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "its estimate, "
                 + ", ".join(f"{ends[n]:g}" for n in at)
                 + ", is the end of its range",
-                stacklevel=caller_stacklevel(),
                 advice="use method='lr', whose interval starts there",
             )
 
@@ -2053,7 +2056,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         warn_wald_undefined(
             f"the occupancy of {state!r}" + ("" if np.all(gone) else some),
             f"it is {at} because {ends}, the end of its range",
-            stacklevel=caller_stacklevel(),
             advice="use method='lr', whose interval starts there",
         )
         return np.where(gone, np.nan, np.ravel(se))
@@ -2395,7 +2397,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 f"the mean sojourn in {state!r}",
                 "every rate out of it is 0, the end of its range, so the "
                 "stay has no end",
-                stacklevel=caller_stacklevel(),
                 advice="use method='lr', whose interval starts there",
             )
         cov = self._cov_theta
@@ -3375,6 +3376,7 @@ class PanelMultiState(_PanelMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3487,6 +3489,7 @@ class PanelMultiState(_PanelMultiStateBase):
         rows = np.zeros((1, len(self.covariate_names)))
         return float(np.exp(self._sojourn(state, rows)[0]))
 
+    @wald_needs_a_maximum
     def sojourn_cb(
         self,
         state: Any,
@@ -4116,6 +4119,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -4169,6 +4173,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             return np.nan
         return float(np.exp(self._sojourn(state, z)[0]))
 
+    @wald_needs_a_maximum
     def sojourn_cb(
         self,
         state: Any,
