@@ -1,0 +1,40 @@
+# How a proof is written here
+
+A fit is called proven on the strength of a written proof, never on the number
+of samples tried. Samples look for mistakes, in the proof and in the code.
+
+Each area has a page `docs/proofs/<area>.rst`, with `:orphan:` as its first line
+until it is linked. The pattern is `docs/Proofs That a Fit Has a Solution.rst`.
+Use its lemmas by name where they serve, and don't repeat them.
+
+## Four statements for each model
+
+1. **Existence.** The condition on the data under which there is a best answer,
+   and the proof that there is none without it. Where only one side is proven,
+   say "enough" and name the data left open.
+2. **Uniqueness.** One best answer and no lower peak; or that this is false,
+   with data that have two peaks.
+3. **Convergence.** A climb reaches the best answer from any start. It follows
+   where only one point has a slope of zero and the points as good as the start
+   are a closed and bounded set. Where it is false, say so in one sentence.
+4. **The fit in hand.** The ceiling over every parameter value that the code
+   works out, as a theorem: what is bounded, on which regions, why the regions
+   cover everything, and how rounding is bounded.
+
+## Rules
+
+- State every hypothesis. Name every case, above all each way to the edge of
+  the parameter range.
+- A reader can check each step with pencil and paper.
+- A step that rests on a computation (a cover by boxes, enclosures) is marked as
+  one, with what is enclosed and by what.
+- A step that is believed and not proven is written as "not proven", in its
+  place.
+- The page does not mention samples. What only samples support is "open" in the
+  record.
+- Plain words, British spelling.
+
+## Reading one
+
+The mathematics first, by hand, step by step, with a verdict on it alone. Then
+the code: does it do what the theorem says? Data are for the second question.
