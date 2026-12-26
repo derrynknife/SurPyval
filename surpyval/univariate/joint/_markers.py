@@ -593,6 +593,11 @@ def _lifetimes_alone(
 
     def parts(v: npt.NDArray) -> tuple:
         """The negative log-likelihood at ``v``, its gradient and Hessian."""
+        if np.max(at_T @ v) > _LARGEST_LOG:
+            # (no one lives through such a hazard. Of an item that came late
+            # it would cancel that to its entry, both held at the largest,
+            # and a search ran off there)
+            return np.inf, np.zeros(v.size), np.zeros((v.size, v.size))
         H_T, H_U, H_L, H_R = (
             np.exp(np.minimum(row @ v, _LARGEST_LOG)) for row in rows
         )

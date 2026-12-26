@@ -6,6 +6,8 @@ it by, and spent a minute or more to end ``"unverified"`` below what the
 lifetimes give with no marker at all. The likelihoods are checked by one that
 knows nothing of the package's (``test_joint_steep.by_hand``)."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -15,7 +17,11 @@ from surpyval.tests.univariate.joint.test_joint_quadrature import (
     likelihood_by_hand,
 )
 from surpyval.univariate.joint import joint_ph
-from surpyval.univariate.joint._markers import survival_start
+from surpyval.univariate.joint._likelihood import Layout
+from surpyval.univariate.joint._markers import (
+    _lifetimes_alone,
+    survival_start,
+)
 from surpyval.univariate.joint.joint_ph import likelihood_parts
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
@@ -75,6 +81,40 @@ def test_the_lifetimes_alone_are_the_weibull_regression(
     assert own.maximum in PASSED_CHECKS
     got = [np.exp(alone["log_alpha"]), alone["beta"], *alone["gamma"]]
     np.testing.assert_allclose(got, own.params, rtol=1e-4, atol=1e-4)
+
+
+def test_items_that_enter_just_before_they_fail_do_not_run_off():
+    # Each cumulative hazard and that at the item's entry were both held at
+    # e^300, and cancelled: the start was a shape of 1 at a hazard of e^954
+    T = np.array([1.000908, 0.999576, 0.999849, 0.999358])
+    L = np.array([0.999509, 0.998665, 0.999466, 0.997864])
+    none = np.full(4, np.inf)
+    arrays = SimpleNamespace(
+        T=T,
+        L=L,
+        U=none,
+        Rt=none,
+        d=np.ones(4),
+        w=np.ones(4),
+        Z=np.ones((4, 0)),
+    )
+    layout = Layout(2, 0, (0, 1))
+    alone = _lifetimes_alone(layout, arrays, {})
+
+    def log_likelihood(shape, log_scale):
+        log_H = shape * (np.log(T) - log_scale)
+        log_H_L = shape * (np.log(L) - log_scale)
+        return np.sum(
+            np.log(shape / T) + log_H - np.exp(log_H) + np.exp(log_H_L)
+        )
+
+    best = log_likelihood(alone["beta"], float(alone["log_alpha"]))
+    shapes = np.geomspace(1.0, 1e5, 201)[:, None]
+    scales = np.linspace(-0.01, 0.01, 401)
+    with np.errstate(all="ignore"):
+        grid = [[log_likelihood(k[0], m) for m in scales] for k in shapes]
+    assert best >= np.nanmax(np.where(np.isfinite(grid), grid, -np.inf))
+    assert 100 < alone["beta"] < 1e5
 
 
 def test_only_lifetimes_on_one_law_start_without_their_paths(monkeypatch):
