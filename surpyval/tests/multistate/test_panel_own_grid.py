@@ -61,6 +61,25 @@ def test_the_likelihood_is_that_of_the_estimates(paths):
     assert model.neg_ll() == pytest.approx(_neg_ll(model, paths), abs=1e-7)
 
 
+def test_a_posterior_is_found_where_the_two_likelihoods_are_compared():
+    """``fit_bayes`` compares the fit's log-likelihood with its own."""
+    paths = ["AABB", "ABBC", "AAAB", "AABC"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiState.fit_bayes(
+            [0, 1, 2, 3] * 4,
+            list("".join(paths)),
+            np.repeat(np.arange(4), 4),
+            transitions=[("A", "B"), ("B", "C")],
+            dist=sp.Weibull,
+            priors={
+                "alpha": sp.prior.between(0.5, 8),
+                "beta": sp.prior.between(0.5, 15),
+            },
+        )
+    assert model is not None
+
+
 def test_and_so_on_random_samples():
     rng = np.random.default_rng(2357)
     tried = 0
