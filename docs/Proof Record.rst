@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 25
-     - 6
+     - 31
+     - 0
      - 138
      - 127
    * - How many peaks?
@@ -744,7 +744,7 @@ Parametric regression
    * - The other parametric additive hazards models
      - Any
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`, :doc:`Theorem 5 </proofs/additive_weibull>`, :doc:`Theorem 10 </proofs/additive_weibull>`, :doc:`Theorem 15 </proofs/additive_weibull>`
+     - Enough, *proven*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`, :doc:`Theorem 5 </proofs/additive_weibull>`, :doc:`Theorem 10 </proofs/additive_weibull>`, :doc:`Theorem 15 </proofs/additive_weibull>`
      - Open
      - Open
      - Open
@@ -884,7 +884,7 @@ Parametric regression
 
 - **The other parametric additive hazards models** (Any)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`, :doc:`Theorem 5 </proofs/additive_weibull>`, :doc:`Theorem 10 </proofs/additive_weibull>`, :doc:`Theorem 15 </proofs/additive_weibull>`) With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age. For a Weibull that late unit's covariates can cancel with those of units of any age, and that is enough for a Gompertz too. With a Weibull or a Gompertz baseline units can have entered late. Then this is enough: a unit seen as late as the last failure is among units whose covariates cancel, and so is a failure, among units that were all last seen before that one. But a Weibull where every unit entered late has one, on such data, where some shape, scale and coefficients are as high as the limit at a shape of 0.
+  - *Enough:* (*proven*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`, :doc:`Theorem 5 </proofs/additive_weibull>`, :doc:`Theorem 10 </proofs/additive_weibull>`, :doc:`Theorem 15 </proofs/additive_weibull>`) With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age. For a Weibull that late unit's covariates can cancel with those of units of any age, and that is enough for a Gompertz too. With a Weibull or a Gompertz baseline units can have entered late. Then this is enough: a unit seen as late as the last failure is among units whose covariates cancel, and so is a failure, among units that were all last seen before that one. But a Weibull where every unit entered late has one, on such data, where some shape, scale and coefficients are as high as the limit at a shape of 0.
   - *There is none where:* (*proven*: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A2 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose.
   - *Just enough:* ``sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])``, ``sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)``
   - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``, ``sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])``
