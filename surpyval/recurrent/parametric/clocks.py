@@ -666,12 +666,12 @@ class ChangePoint(_ClockFitter):
     change, ``None`` where the model has no fit without one).
 
     With ``tau`` estimated, ``maximum`` is ``"verified"`` for ``HPP`` (a
-    constant rate), ``GoelOkumoto`` and ``CoxLewis``, whose estimate is
-    proven the best of all parameters and of all times that leave 3
-    failures on each side, and ``"not proven"`` for the other models: the
-    best that a search of every stretch has found. For ``MusaOkumoto``,
-    ``CrowAMSAA`` and ``Duane`` it is ``"local maximum"``, as their
-    likelihood has no highest point where
+    constant rate), ``GoelOkumoto``, ``CoxLewis``, ``YamadaDelayedS`` and
+    ``RayleighDefects``, whose estimate is proven the best of all parameters
+    and of all times that leave 3 failures on each side, and ``"not
+    proven"`` for ``InflectionS``: the best that a search of every stretch
+    has found. For ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` it is
+    ``"local maximum"``, as their likelihood has no highest point where
     ``tau`` is unknown, whatever the data: it rises without limit for a
     change just before a failure as ``ratio`` goes to infinity, a burst at
     that instant. The estimate is the best peak with a ``ratio`` below

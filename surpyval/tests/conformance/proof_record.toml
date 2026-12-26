@@ -1847,6 +1847,23 @@ proofs = { existence = ["proofs/growth: Theorem 15"], fit = ["proofs/growth: The
 
 [[row]]
 section = "Recurrent events"
+models = "``ChangePoint`` of ``YamadaDelayedS`` or ``RayleighDefects``"
+data = "One system's failures at known times; ``tau`` given or estimated"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = ["recurrent/parametric/_rising_change_proof.py"]
+examples = [
+    "sp.recurrent.ChangePoint(sp.recurrent.YamadaDelayedS).fit([2, 5, 7, 8, 9, 12, 13, 15, 30], c=[0] * 8 + [1])",
+    "sp.recurrent.ChangePoint(sp.recurrent.RayleighDefects, tau=8.0).fit([2, 5, 7, 8, 9, 12, 13, 15, 30], c=[0] * 8 + [1])",
+]
+needs = "Failures up to the change and after it (three different times on each side, where ``tau`` is estimated). And, at the best change of a rate in proportion to time, the failures come earlier on that rate's own clock than it expects: with the clock at 1 at the end of the test, their mean place is below 2 / 3 (``YamadaDelayedS``), or the mean of its square below 1 / 2 (``RayleighDefects``), for a test watched from 0."
+needs_is = "enough"
+none_where = "No curve is as likely as a rate in proportion to time that changes its pace, which is tested over all of them."
+proofs = { existence = ["proofs/growth: Theorem 15b"], none = ["proofs/growth: Theorem 15b"], fit = ["proofs/growth: Theorem 15a", "proofs/growth: Theorem 15b"] }
+
+[[row]]
+section = "Recurrent events"
 models = "``ChangePoint``: other models, several systems, or counts"
 data = "``tau`` given or estimated"
 measure = "likelihood"

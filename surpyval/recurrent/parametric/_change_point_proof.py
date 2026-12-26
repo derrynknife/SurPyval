@@ -219,6 +219,10 @@ def no_best_change(
     From 0 to some ``v`` the slope of ``h`` is at most that at its far end, as
     it is convex, and that of ``n w`` at most ``n / 2``. Where their sum is
     below 0 the likelihood falls there; elsewhere the cover does."""
+    from ._rising_change_proof import no_best_rising_change
+
+    if no_best_rising_change(base, data, ends, tau):
+        return True
     problem = _problem(base, data, ends, tau)
     if problem is None or not problem[1]:
         return False
@@ -317,9 +321,12 @@ def prove_change(
     >>> 0 <= gap < 1e-6, better is None
     (True, True)
     """
+    from ._rising_change_proof import prove_rising_change
+
     problem = _problem(base, data, ends, tau)
     if problem is None:
-        return None
+        # (two models have a proof of their own)
+        return prove_rising_change(base, data, log_likelihood, ends, tau, fit)
     at, limit, start, end, kind = problem
     if not np.isfinite(log_likelihood):
         return None, None

@@ -1003,6 +1003,119 @@ have several, and over :math:`\tau` there is one or more for each stretch. The m
 at a given :math:`\tau` is not known. *Convergence* over :math:`\tau` is false, as
 :math:`P` jumps at each failure; every stretch is searched.
 
+*YamadaDelayedS and RayleighDefects.* Let :math:`k` be 1 for the first and 2 for the
+second, and :math:`w(v) = v e^{-v^k / k}`. The rate is a multiple of :math:`b \, w(b x)`
+up to :math:`\tau`, and of :math:`c \, w(b \tau + c (x - \tau))` after it. No failure is at
+the time 0. Put
+
+.. math::
+
+    b = \rho \, \frac{1 - p}{\tau} , \qquad c = \rho \, \frac{p}{T - \tau} , \qquad
+    r = \frac{\rho^k}{k} , \qquad 0 < p < 1 , \; r > 0 .
+
+The clock then ends at :math:`\rho`, and a failure is at :math:`\rho z_i`, with
+:math:`z_i = (1 - p) x_i / \tau` before the change and :math:`z_i = 1 - p + p (x_i -
+\tau) / (T - \tau)` after it. With :math:`\sigma = (1 - p) s / \tau` the log-likelihood at
+the best scale is, but for what does not depend on :math:`p` and :math:`r`,
+
+.. math::
+
+    P(r, p) = 2 n_1 \log(1 - p) + n_2 \log p + \sum_{x_i > \tau} \log z_i
+    - r \sum_i z_i^k - n \log \int_\sigma^1 z e^{-r z^k} dz .
+
+(The powers of :math:`\rho` are 2 for each failure, before the change from :math:`b^2`
+and after it from :math:`c` and :math:`v`, and :math:`-2 n` from the integral.) At
+:math:`r = 0` it is that of a rate in proportion to time that changes its pace, which
+no parameters have, as the scale would be infinite.
+
+**Theorem 15a.** *Let* :math:`n_1, n_2 \ge 1`, *and let some failure be later than every*
+:math:`\tau` *considered. Over the changes from just after one failure to just before the
+next, both ends counted in, and all* :math:`p` *and* :math:`r \ge 0`, :math:`P` *has a
+highest value, and it is reached at one of the two ends.*
+
+*Proof.* *It is reached.* Let :math:`p`, :math:`r` leave every closed bounded part of
+:math:`0 < p < 1`, :math:`r \ge 0`. The part :math:`- r \sum z_i^k - n \log \int` is at
+most :math:`C + 2 n \log(1 + r) - r (\sum_i z_i^k - n \sigma^k)`, as :math:`1 - \sigma` is
+at least a number above 0. No :math:`z_i` is below :math:`\sigma`, and the latest
+failure's is above it by an amount that is above 0 for all :math:`p` from 0 to 1 and all
+:math:`\tau` considered: it is linear in :math:`p`, :math:`1 - s / \tau` at :math:`p = 0` and
+:math:`(x - \tau) / (T - \tau)` at :math:`p = 1`. So the part is at most a constant, and tends to
+:math:`-\infty` as :math:`r \to \infty`. The other terms are at most 0, and tend to
+:math:`-\infty` as :math:`p` goes to 0 or 1. So :math:`P \to -\infty`.
+
+*It is reached at an end.* Let the highest point be at a :math:`\tau` between them. Take
+:math:`b`, :math:`c` and :math:`\tau` for the coordinates, with :math:`w(v) = v` if
+:math:`r = 0`. (Then the likelihood is the same for all :math:`b`, :math:`c` with one
+ratio. The point is the highest of those with :math:`r = 0` too, and what follows is said
+within these.) If :math:`b = c` there is no change, and the value is the same at every
+:math:`\tau`, the ends too. Let :math:`b \ne c`. Write :math:`h(v)` for the slope
+:math:`1 / v - v^{k - 1}` of :math:`\log w` (:math:`1 / v` for :math:`r = 0`), which falls,
+:math:`v_i` for the failures' places on the clock, :math:`V` for its end, :math:`M` for the
+integral of :math:`w` from :math:`b s` to :math:`V`, and :math:`g = n w(V) / M`. The slopes
+in :math:`\tau` and in :math:`\log b` are 0:
+
+.. math::
+
+    (b - c) \Big[ \sum_{x_i > \tau} h(v_i) - g \Big] = 0 , \qquad
+    \sum_{x_i \le \tau} \left[ 1 + v_i h(v_i) \right] + b \tau \sum_{x_i > \tau} h(v_i)
+    = g \, b \tau - \frac{n \, w(b s)}{M} \, b s .
+
+By the first the sum of the late :math:`h` is :math:`g > 0`. Put into the second, it
+leaves :math:`\sum_{x_i \le \tau} [1 + v_i h(v_i)] \le 0`. But some late :math:`h` is above 0,
+and the early :math:`v_i` are less, so their :math:`h` are above 0 as well, and every term
+is above 1. That is a contradiction. :math:`\blacksquare`
+
+**Theorem 15b.** *(The ceiling.)* *At a given* :math:`\tau`:
+
+1. *for every* :math:`p` *P is concave in* :math:`r`;
+2. *for every* :math:`r` *it is a concave function of* :math:`p` *less a concave one,*
+   :math:`n \log \int_\sigma^1 z e^{-r z^k} dz`;
+3. *let* :math:`a \le p \le b`, :math:`m = (a + b) / 2`, *and* :math:`r_m \ge 0`. *Let the
+   slope of P in r at* :math:`r_m` *be from* :math:`g_-` *to* :math:`g_+` *for these*
+   :math:`p`, *let it be below 0 for all of them at* :math:`r_h > r_m`, *and above 0 for all
+   of them at* :math:`r_l < r_m`, *or* :math:`r_l = 0`. *Then for these* :math:`p` *and
+   every* :math:`r \ge 0` :math:`P(r, p)` *is at most the higher of the values at a and b
+   of the tangent at m of the concave part of* :math:`P(r_m, \cdot)` *plus the other part,
+   and*
+
+   .. math::
+
+       \max \left\{ 0, \; g_+ (r_h - r_m) , \; - g_- (r_m - r_l) \right\}
+
+   *more.*
+
+*There is a best fit if and only if some* :math:`P(r, p)` *with* :math:`r > 0` *is at least
+as high as every* :math:`P(0, p)`, *some failure being after* :math:`\tau`. *It is enough
+that at the best p for r = 0 the failures' mean of* :math:`z^k` *is below*
+:math:`2 (1 - \sigma^3) / [3 (1 - \sigma^2)]` *(Yamada) or* :math:`(1 + \sigma^2) / 2`
+*(Rayleigh), what that limit expects.*
+
+*Proof.* (1) A linear function less the log of an integral of exponentials in :math:`r`,
+which is convex (Lemma 1).
+
+(2) :math:`\log(1 - p)`, :math:`\log p` and the :math:`\log z_i` are concave, and so is
+:math:`- z_i^k`, as :math:`z_i` is linear in :math:`p`. The density :math:`z e^{-r z^k}` is
+log-concave, so its integral from :math:`\sigma` to 1 is log-concave in :math:`\sigma` (as in
+the proof of Lemma 3, seen from the other side), which is linear in :math:`p`.
+
+(3) At :math:`r_m` the concave part is below its tangent, and minus the log of the integral
+is below its chord. The sum of the two is a line, highest at an end. For a given :math:`p`
+the best :math:`r` is between :math:`r_l` and :math:`r_h`, by (1). From :math:`r_m` to it
+:math:`P` gains at most its slope at :math:`r_m` times the way, again by (1).
+
+*Existence.* By the first part of the proof of Theorem 15a the points as good as a given
+one are closed and bounded, with :math:`r = 0` counted in. The rest is the argument of
+Theorem 5. The slope in :math:`r` at 0 is :math:`n` times the mean of :math:`z^k` with the
+weights :math:`z` from :math:`\sigma` to 1, less :math:`\sum z_i^k`. :math:`\blacksquare`
+
+The code covers :math:`p` from 0 to 1 at both ends of every stretch between failures that
+is allowed. The slopes in :math:`r` over a range of :math:`p` are bounded by the ends of
+:math:`\sigma`, as the mean of :math:`z^k` rises with it, and by the least and the greatest of
+:math:`\sum z_i^k`, which is linear or quadratic in :math:`p`. A range in which :math:`r = 0`
+can be the best has to be below the fit. *That there is none* is said where every range
+is either below the greatest :math:`P(0, p)` or has a slope in :math:`r` at 0 that is nowhere
+above 0: there each curve is below the limit with its own :math:`p`.
+
 For the other models with ``tau`` estimated nothing is proven here.
 
 LittlewoodVerrall
@@ -1282,4 +1395,4 @@ What is not proven
 - The rounding of the covers rests on the assumption named :ref:`above
   <growth-rounding>`.
 - ``GompertzGrowth``, ``ModifiedGompertzGrowth``, the projections of
-  ``maturity_projection`` and the change points of the other models.
+  ``maturity_projection`` and the change points of the other models, or of several systems.

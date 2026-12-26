@@ -11,7 +11,7 @@ from surpyval.recurrent import (
     ChangePoint,
     CoxLewis,
     GoelOkumoto,
-    YamadaDelayedS,
+    InflectionS,
 )
 from surpyval.recurrent.parametric._change_point_proof import (
     Times,
@@ -181,8 +181,8 @@ def test_a_time_given():
 def test_what_is_not_judged():
     x = np.array([2.0, 5, 9, 12, 13, 15, 16])
     data = data_of(x, 0.0, 18.0)
-    assert prove_change(YamadaDelayedS, data, -20.0, tau=9.0) is None
-    assert ChangePoint(YamadaDelayedS).fit(data).maximum_gap is None
+    assert prove_change(InflectionS, data, -20.0, tau=9.0) is None
+    assert ChangePoint(InflectionS).fit(data).maximum_gap is None
     two = handle_xicn(
         [2.0, 5, 9, 4, 12],
         i=[1, 1, 1, 2, 2],
