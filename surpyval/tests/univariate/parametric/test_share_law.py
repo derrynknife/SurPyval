@@ -6,6 +6,7 @@ to on units that all entered late, and the fits that stop on the way there.
 
 import numpy as np
 import pytest
+from mpmath import mp
 from scipy.optimize import minimize
 from scipy.special import expit
 
@@ -30,6 +31,23 @@ def _power_tailed(seed):
     c = (x > end).astype(int)
     x = np.minimum(x, end)
     return x[x > ENTRY], c[x > ENTRY]
+
+
+def _log_logistic(x, c, alpha, beta, odds):
+    """The log-likelihood of failures and running units that were alive at
+    ``ENTRY``, in mpmath's digits: ``odds`` units never fail for each one of
+    a LogLogistic life. (A share next to 1 would lose them.)"""
+
+    def alive(t):
+        return 1 / (1 + (mp.mpf(t) / alpha) ** beta)
+
+    entered = odds + alive(ENTRY)
+    total = mp.mpf(0)
+    for t, code in zip(x.tolist(), c):
+        s = alive(t)
+        chance = beta / mp.mpf(t) * s * (1 - s) if code == 0 else odds + s
+        total += mp.log(chance / entered)
+    return total
 
 
 def _own(x, c, tl, logs):
@@ -120,17 +138,25 @@ def test_a_fit_on_the_way_to_it_has_no_maximum(seed):
     assert model.maximum == "no finite maximum"
     _, h, immune = _own(x, c, np.full(len(x), ENTRY), True)
 
-    # A LogLogistic with an alpha of e^-400 / 5, a beta of h, and as many
-    # units immune at the entry, a share of e^(-400 h) in all, is more likely
-    # than the fit. In logs, as doubles do not hold its share
-    age = np.log(x / ENTRY)
-    at_entry = np.log1p(np.exp(-400.0 * h))
-    left = -h * age + at_entry - np.log1p(np.exp(-h * (400.0 + age)))
-    failing = np.log1p(-immune) + left + np.log(h / x)
-    failing = failing - np.log1p(np.exp(-h * (400.0 + age)))
-    alive = np.log(immune + (1 - immune) * np.exp(left))
-    member = np.sum(np.where(c == 0, failing, alive))
-    assert member > -model.neg_ll()
+    # A LogLogistic with an alpha of 5 e^-400, a beta of h, and as many units
+    # immune at the entry, is more likely than the fit. In 40 digits, and at
+    # the best h and share: the fit can be 2e-11 below it, and is up to 7e-8
+    # off in doubles, as its share is within 1e-7 of 1
+    def member(h, immune):
+        alpha = ENTRY * mp.exp(-400)
+        odds = immune / (1 - immune) / (1 + mp.exp(400 * h))
+        return _log_logistic(x, c, alpha, h, odds)
+
+    with mp.workdps(40):
+        slopes = [
+            lambda *at, order=order: mp.diff(member, at, order)
+            for order in ((1, 0), (0, 1))
+        ]
+        best = mp.findroot(slopes, (float(h), float(immune)))
+        share = mp.mpf(float(model.lfp_p))
+        alpha, beta = (mp.mpf(float(v)) for v in model.params)
+        fit = _log_logistic(x, c, alpha, beta, (1 - share) / share)
+        assert fit < member(*best)
 
 
 def test_a_fit_above_it_keeps_its_maximum():

@@ -6,16 +6,14 @@ covariates (``ParametricCompetingRisks``), with one cause (the regression
 itself), with windows shrinking to a point (the exact-time fit), and with
 no window at all (the fit a cause at a time)."""
 
-import contextlib
 import json
 import math
-import warnings
 
 import numpy as np
 import numpy.testing as npt
 import pandas as pd
 import pytest
-from scipy.integrate import IntegrationWarning, quad
+from scipy.integrate import quad
 
 from surpyval import (
     AcceleratedLife,
@@ -31,13 +29,6 @@ from surpyval import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 Fit = ParametricCompetingRisksRegression.fit
-
-
-@contextlib.contextmanager
-def quietened(kind):
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", kind)
-        yield
 
 
 TRUE = {"a": (10.0, 2.0, 0.8, -0.4), "b": (18.0, 1.2, -0.5, 0.3)}
@@ -89,7 +80,10 @@ def mixed_rows(n=120, seed=7):
 
 def brute(theta, X, Z, e, c, n, tl):
     """The negative log-likelihood, a row at a time, each window's
-    integral by adaptive quadrature."""
+    integral by adaptive quadrature over the cumulative hazard of the row's
+    own cause. (Over the time the integrand is all but infinite at 0 where
+    that cause's shape is small, and the integral was 1e-3 off, or not, with
+    the last digits of the parameters.)"""
     a, b = np.split(np.asarray(theta, dtype=float), 2)
     par = {"a": a, "b": b}
 
@@ -113,10 +107,12 @@ def brute(theta, X, Z, e, c, n, tl):
         elif k is None:
             p = S(lo, z) - S(hi, z)
         else:
+            alpha, beta, g0, g1 = par[k]
+            risk = math.exp(g0 * z[0] + g1 * z[1])
             p = quad(
-                lambda u: h(k, u, z) * S(u, z),
-                lo,
-                hi,
+                lambda s: S(alpha * (s / risk) ** (1 / beta), z),
+                H(k, lo, z),
+                H(k, hi, z),
                 epsabs=0,
                 epsrel=1e-11,
                 limit=200,
@@ -217,10 +213,8 @@ def test_the_nodes_are_set_again_where_the_search_moved_far(seed):
     with pytest.warns(UserWarning, match="did not reach|No finite maximum"):
         model = Fit(X, Z, e, c=c)
     assert model.maximum not in ("verified", "not proven")
-    with quietened(IntegrationWarning):
-        own = brute(model.params, X, Z, e, c, np.ones(40), np.zeros(40))
-    # (its integrand is all but infinite at 0)
-    assert model.neg_ll() == pytest.approx(own, abs=1e-3)
+    own = brute(model.params, X, Z, e, c, np.ones(40), np.zeros(40))
+    assert model.neg_ll() == pytest.approx(own, abs=1e-6)
 
 
 def test_exponential_causes_have_a_closed_form():
