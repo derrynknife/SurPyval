@@ -2,7 +2,9 @@
 
 Lemma 8 and Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst`. The proof
 rests on three sets of enclosures. Run each script from this folder; it prints
-`shown` only if every box is done, and stops with `NOT SHOWN` and a box if not.
+`shown` only if every box is done, and stops with `NOT SHOWN` and a box if not. Tried with a false
+inequality (`THETA = 0.6` in `middle.py`, `large_shapes.py 26`): the run stops by itself, also
+through the pool of workers, after 76 s with the box named.
 
 | script | part of the proof | time |
 |---|---|---|
