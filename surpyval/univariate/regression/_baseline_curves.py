@@ -196,15 +196,16 @@ _SIDES = {
     ),
 }
 
-#: By the link and the law: a bound on the fourth derivatives of ``psi`` and
-#: ``lam``, as ``(number, times)``: ``number + times * exp(|v|)``.
+#: By the link and the law: a bound on the fourth derivative of ``psi``, in
+#: size, as ``(number, times)``: the number, and on a steep side ``times``
+#: ``exp(|v|)`` more; and one on that of ``lam``.
 _FOURTH = {
-    ("hazard", "normal"): ((0.25, 0.0), (0.25, 0.0)),
-    ("hazard", "logistic"): ((0.25, 0.0), (0.25, 0.0)),
-    ("hazard", "largest"): ((0.5, 2.5), (4.0, 0.0)),
-    ("odds", "normal"): ((0.5, 0.0), (1.0, 0.0)),
-    ("odds", "smallest"): ((0.5, 2.5), (4.0, 0.0)),
-    ("odds", "largest"): ((0.5, 2.5), (4.0, 0.0)),
+    ("hazard", "normal"): ((0.25, 0.0), 0.25),
+    ("hazard", "logistic"): ((0.25, 0.0), 0.25),
+    ("hazard", "largest"): ((1.25, 2.5), 4.0),
+    ("odds", "normal"): ((0.5, 0.0), 1.0),
+    ("odds", "smallest"): ((1.25, 2.5), 4.0),
+    ("odds", "largest"): ((1.25, 2.5), 4.0),
 }
 
 
@@ -233,10 +234,12 @@ class Curve:
                 # here is rounding
                 gone = side & steep.steep & (np.abs(grid) > _STRAIGHT)
                 lam_bend = np.where(gone, 0.0, lam_bend)
-        fourth, lam_fourth = (
-            0.125 * STEP**2 * (number + times * np.exp(np.abs(grid)))
-            for number, times in _FOURTH[link, law]
-        )
+        (number, times), lam_number = _FOURTH[link, law]
+        below, above = self.sides
+        steep = np.where(grid <= 0, below.steep, above.steep)
+        grows = np.where(steep, np.exp(np.abs(grid)), 0.0)
+        fourth = 0.125 * STEP**2 * (number + times * grows)
+        lam_fourth = np.full(grid.size, 0.125 * STEP**2 * lam_number)
         self._most = _ranges(bend, fourth)
         self._least = _ranges(-bend, fourth)
         self._lam_most = _ranges(lam_bend, lam_fourth)

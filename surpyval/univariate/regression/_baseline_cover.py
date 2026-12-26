@@ -62,7 +62,7 @@ fits on more than some thousands of different rows.
 
 from __future__ import annotations
 
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -200,11 +200,11 @@ def _top(g: _Array, M: _Array) -> _Array:
     """The most of ``g . x + x' M x / 2`` over ``|x| <= 1`` in each of the one
     or two numbers of ``x``, for each row of ``g`` and ``M``."""
 
-    def line(l: _Array, q: _Array) -> _Array:
-        l = np.abs(l)
-        bends = -q > l
-        inner = 0.5 * l * l / np.where(bends, -q, 1.0)
-        return np.where(bends, inner, l + 0.5 * q)
+    def line(slope: _Array, q: _Array) -> _Array:
+        slope = np.abs(slope)
+        bends = -q > slope
+        inner = 0.5 * slope * slope / np.where(bends, -q, 1.0)
+        return np.where(bends, inner, slope + 0.5 * q)
 
     if g.shape[1] == 1:
         return line(g[:, 0], M[:, 0, 0])
@@ -277,6 +277,8 @@ class Problem:
         )
         self.exact = np.where(self.kind == EXACT, self.n, 0.0)
         self.failures = float(self.exact.sum())
+        #: Where each different ``y`` begins among the rows
+        self.begins = np.flatnonzero(np.diff(self.y, prepend=-np.inf))
         self._terms = _hazard_terms if link == "hazard" else _odds_terms
 
     # -- the coefficients at given (a, b) -----------------------------------
@@ -358,17 +360,36 @@ class Problem:
         return np.maximum(1.0, apart / _APART)
 
     def _tempered(
-        self, psi: _Array, tau: _Array, start: _Array, n: _Array
+        self,
+        psi: _Array,
+        tau: _Array,
+        start: _Array,
+        n: _Array,
+        anew: bool = False,
     ) -> Inner:
         """The best coefficients for ``psi / tau``, times ``tau``. Their
         slopes ``s`` have ``sum n s Z = 0`` as well, and any such will do.
         Far out, where the rows' ``psi`` are thousands apart, ``g`` has no
         curvature left at the best ones to find them by."""
         by = tau[:, None]
-        # (coefficients from elsewhere are of no use where these are not
-        # those of the likelihood)
-        start = np.where(by > 1.0, 0.0, start)
-        found = self.inner((psi + self.known) / by - self.known, start, n)
+        shown = (psi + self.known) / by
+        if self.Z.shape[1] and (anew or np.any(tau > 1.0)):
+            # Newton's method goes nowhere from where every row's ``g`` is a
+            # straight line: the least squares that take ``z`` to 0 are a start
+            n = np.broadcast_to(n, psi.shape)
+            p = self.Z.shape[1]
+            H = (n @ self.pairs).reshape(-1, p, p)
+            size = np.trace(H, axis1=1, axis2=2)[:, None, None]
+            H = H + 1e-10 * (size + 1e-300) * np.eye(p)
+            near = -np.linalg.solve(H, ((n * shown) @ self.Z)[..., None])
+            near = near[..., 0]
+            values = [
+                np.sum(n * self._terms(shown + g @ self.Z.T, self.kind)[0], 1)
+                for g in (near, start)
+            ]
+            other = (tau > 1.0) | ~(values[1] >= values[0])
+            start = np.where(other[:, None], near, start)
+        found = self.inner(shown - self.known, start, n)
         return found._replace(gamma=found.gamma * by)
 
     def highest(
@@ -433,17 +454,19 @@ class Problem:
         V = E[:, :, :1] + E[:, :, 1:] * y
         moves = at.slope[:, None] * V
         wide = np.sum(np.abs(V), axis=1)
-        p = self.Z.shape[1]
-        if p:
-            pull = (moves * (curve * n)[:, None]) @ self.Z
-            unit = np.sqrt(np.einsum("mii->mi", found.H))
-            unit = np.where(unit > 0, unit, 1.0)
-            H = found.H / (unit[:, :, None] * unit[:, None, :])
-            H = np.where(np.isfinite(H), H, 0.0) + 1e-13 * np.eye(p)
-            back = np.linalg.solve(
-                H[:, None], (pull / unit[:, None])[..., None]
+        own = moves
+        moves = self._moved(own, curve, found.H)
+        if self.link == "hazard":
+            # The slope of a unit found failed long after the law had passed
+            # its age is next to 0, and falls to it within the cell: held
+            some = (self.kind == FAILED) & (
+                np.exp(found.z) * np.sum(np.abs(moves), axis=1) > 0.3
             )
-            moves = moves - (back[..., 0] / unit[:, None]) @ self.Z.T
+            if some.any():
+                curve = np.where(some, 0.0, curve)
+                p = self.Z.shape[1]
+                H = ((curve * n) @ self.pairs).reshape(-1, p, p)
+                moves = self._moved(own, curve, H)
         D = -curve[:, None] * moves
         room = np.sum(np.abs(D), axis=1)
         low_s, high_s = s - room, s + room
@@ -469,6 +492,8 @@ class Problem:
             top_still = _top(slopes, M)
             moving = lam_part + bent(low_s, high_s) * n
             conjugate = _most_conjugate(self.link, low_s, high_s, self.kind)
+            # (nothing is asked of a slope that is held)
+            conjugate = np.where(room > 0, conjugate, 0.0)
             across = np.einsum("mki,mli->mkl", D * (at.slope * n)[:, None], V)
             M = (
                 np.einsum("mki,mli->mkl", V * moving[:, None], V)
@@ -487,6 +512,20 @@ class Problem:
         here = np.where(t[:, 1] > 0, value, -np.inf)
         here = np.where(clear & (tau == 1.0), here - _ROUNDING * size, -np.inf)
         return highest, here, found, gives, M
+
+    def _moved(self, own: _Array, curve: _Array, H: _Array) -> _Array:
+        """How the ``z`` move along each edge, of which ``own`` is ``psi``'s
+        part, with the best coefficients moving along."""
+        p = self.Z.shape[1]
+        if not p:
+            return own
+        pull = (own * (curve * self.n)[:, None]) @ self.Z
+        unit = np.sqrt(np.einsum("mii->mi", H))
+        unit = np.where(unit > 0, unit, 1.0)
+        H = H / (unit[:, :, None] * unit[:, None, :])
+        H = np.where(np.isfinite(H), H, 0.0) + 1e-13 * np.eye(p)
+        back = np.linalg.solve(H[:, None], (pull / unit[:, None])[..., None])
+        return own - (back[..., 0] / unit[:, None]) @ self.Z.T
 
     def bend(self, t: _Array, E: _Array, start: _Array) -> _Array:
         """The second derivative along ``E`` of the ceiling at ``t``."""
@@ -546,7 +585,7 @@ class Problem:
             v = t[:, :1] + t[:, 1:] * self.y
             line = 8.0 * v / np.max(np.abs(v), axis=1)[:, None] + 3.0 * self.y
             by = np.where(even[:, None], line, psi)
-        found = self._tempered(by, self._tau(by), start, n)
+        found = self._tempered(by, self._tau(by), start, n, True)
         psi = psi + self.known
         own = lam @ self.exact + self.failures * np.log(t[:, 1])
         s, z = found.slope, found.z
@@ -703,7 +742,11 @@ class Problem:
         the other end, with sums from the first row on that are at least 0.
         On a steep side ``v lam'`` is at most ``|v|``, which is at most
         ``_LINE + exp(-_LINE) |F|``."""
-        exact, below_above = self.exact, self.curve.sides
+        # (rows of one age move together)
+        low, high = low[:, self.begins], high[:, self.begins]
+        pull = np.add.reduceat(pull, self.begins, axis=1)
+        exact = np.add.reduceat(self.exact, self.begins)
+        below_above = self.curve.sides
         total = np.full(len(pull), self.failures)
         can = np.ones(len(pull), dtype=bool)
         most = np.full(pull.shape, -np.inf)
@@ -892,6 +935,8 @@ def _frame(problem: Problem, t: _Array, free: _Array, gamma: _Array) -> _Array:
     size = 1e-3 * max(float(t[1]), 1e-6)
     E = size * free[None]
     M = problem.bend(t[None], E, gamma[None])[0]
+    if not np.all(np.isfinite(M)):
+        return free * max(float(t[1]), 1e-6)
     values, axes = np.linalg.eigh(-M / size**2)
     least = 1e-6 * max(float(np.max(np.abs(values))), 1e-12)
     return (axes / np.sqrt(np.maximum(np.abs(values), least))).T @ free
