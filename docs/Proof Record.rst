@@ -378,7 +378,7 @@ One sample, by maximum likelihood
 
 - **The other families** (With truncation)
 
-  - *Still refused by a count:* all; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer
+  - *Still refused by a count:* all
 
 One sample, with an option
 --------------------------
@@ -531,6 +531,14 @@ One sample, with an option
      - Open
      - At the fit, *argued* (without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is)
      - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - With a limited share, zeros or both, and truncation: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
+     - With truncation, any censoring
+     - Likelihood
+     - Enough, *written, not read*: :doc:`Theorem 20 </proofs/truncated>`
+     - Open
+     - Open
+     - At the fit; on request: zeros alone, where no unit is only found failed and no window from the start ends; a limited share alone, where every unit has a right truncation, *argued* (zeros alone, and a limited share that comes out as 1, on data that the fit without the option is shown to be best on)
+     - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_check.py``
    * - MixtureModel
      - Any
      - Likelihood
@@ -650,6 +658,12 @@ One sample, with an option
 - **With a parameter fixed: any other family, or with an offset too** (Any that it takes)
 
   - *Still refused by a count:* all
+
+- **With a limited share, zeros or both, and truncation: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
+
+  - *Enough:* (*written, not read*: :doc:`Theorem 20 </proofs/truncated>`) Take away the units still running without right truncation, for a limited share, and the zeros and the units found failed without left truncation, for zeros. The rows that are left need the four things that a fit without the option needs with truncation.
+  - *Still refused by a count:* where those rows do not settle it, and with an ``offset`` or a parameter ``fixed``
+  - *Just enough:* ``sp.Weibull.fit(X, tl=[0, 1, 1, 1, 1], lfp=True)``
 
 - **MixtureModel** (Any)
 

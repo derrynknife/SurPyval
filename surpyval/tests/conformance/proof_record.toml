@@ -627,7 +627,7 @@ exists = "not known"
 proven = "no"
 where = ["univariate/parametric/fitters/_truncated_maximum.py"]
 examples = ["sp.ExpoWeibull.fit(X, tl=1)"]
-counted = "all; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer"
+counted = "all"
 counted_fits = [
     "sp.GeneralizedGamma.fit(X, tl=1)",
     "sp.NegativeBinomial.fit(X, tl=1)",
@@ -1000,6 +1000,33 @@ counted_fits = [
     'sp.Gamma.fit(X, fixed={"alpha": 2})',
     'sp.Weibull.fit(X, offset=True, fixed={"beta": 2})',
 ]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share, zeros or both, and truncation: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull"
+data = "With truncation, any censoring"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where every unit has a right truncation the likelihood says nothing of the share, and the fit says so"
+proven = "some"
+on = "zeros alone, and a limited share that comes out as 1, on data that the fit without the option is shown to be best on"
+on_request = "zeros alone, where no unit is only found failed and no window from the start ends; a limited share alone, where every unit has a right truncation"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "univariate/parametric/fitters/windowed_check.py",
+]
+examples = [
+    "sp.Weibull.fit(X, tl=[0, 1, 1, 1, 1], lfp=True)",
+    "sp.LogNormal.fit([0, *X], tl=[0 * 1.0 - float('inf'), 0, 1, 1, 1, 1], zi=True)",
+]
+needs = "Take away the units still running without right truncation, for a limited share, and the zeros and the units found failed without left truncation, for zeros. The rows that are left need the four things that a fit without the option needs with truncation."
+needs_is = "enough"
+just_enough = ["sp.Weibull.fit(X, tl=[0, 1, 1, 1, 1], lfp=True)"]
+counted = "where those rows do not settle it, and with an ``offset`` or a parameter ``fixed``"
+counted_fits = ["sp.Weibull.fit(X, tl=1, lfp=True)"]
+
+[row.proofs]
+existence = ["proofs/truncated: Theorem 20"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2869,6 +2896,11 @@ covers = "The condition, and the answer, with any censoring"
 table = "checking"
 models = "The families of a position and a spread, with truncation"
 covers = "The answer, and more of the data that have none"
+
+[[line]]
+table = "checking"
+models = "Gamma, Beta, InverseGaussian, BirnbaumSaunders and Gompertz, with truncation"
+covers = "The answer, with any censoring"
 
 [[line]]
 table = "checking"
