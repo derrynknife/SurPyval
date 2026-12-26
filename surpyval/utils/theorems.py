@@ -20,7 +20,7 @@ READ = frozenset(
     {
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
-        *(f"{_STATES}: Theorem {k}" for k in (5, 6, 9, *range(11, 17), 24)),
+        *(f"{_STATES}: Theorem {k}" for k in (*range(5, 17), 24)),
     }
 )
 

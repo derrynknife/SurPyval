@@ -1280,7 +1280,7 @@ Competing risks and multi-state
    * - ``PanelMultiState``
      - No state that can be come back to
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`
      - More than one, the most not known, *proven*: :doc:`Theorem 14 </proofs/multistate>`
      - No, *proven*: :doc:`Theorem 14 </proofs/multistate>`
      - At the fit; on request: healthy, ill and dead, *proven*: :doc:`Theorem 6 </proofs/multistate>`, :doc:`Theorem 15 </proofs/multistate>`, :doc:`Theorem 16 </proofs/multistate>` (where the rates give the shares of the moves seen)
@@ -1296,7 +1296,7 @@ Competing risks and multi-state
    * - ``PanelMultiState``
      - Two states, each left for the other, visits at any gaps
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
      - No limit, *proven*: :doc:`Theorem 11 </proofs/multistate>`
      - No, *proven*: :doc:`Theorem 11 </proofs/multistate>`
      - On request: most data; the cover can give up, *proven*: :doc:`Theorem 12 </proofs/multistate>`
@@ -1401,7 +1401,7 @@ Competing risks and multi-state
 
 - **PanelMultiState** (No state that can be come back to)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`) Every state that is left was seen at some visit that is not its unit's first.
+  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`) Every state that is left was seen at some visit that is not its unit's first.
   - *There is none where:* (*argued*) No visit but a unit's first saw a state that is left only for final states, and a unit must have left it
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "b", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "d", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
@@ -1414,7 +1414,7 @@ Competing risks and multi-state
 
 - **PanelMultiState** (Two states, each left for the other, visits at any gaps)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`) After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved.
+  - *Enough:* (*proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`) After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved.
   - *There is none where:* (*argued*) Every visit after a unit's first saw the same state, and a unit moved
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 2], ["a", "b", "a", "a", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 2], ["a", "b", "b", "b"], [0, 0, 1, 1], transitions=[("a", "b"), ("b", "a")])``
