@@ -1752,6 +1752,69 @@ fit = ["proofs/regressions: Theorem 5"]
 
 [[row]]
 section = "Parametric regression"
+models = "``WeibullPH``, ``WeibullAFT``, ``GumbelPH``, ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, and ``AcceleratedLife`` of the same laws with a life model that is a sum"
+data = "With truncation, other than above"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "data shown to have none are refused"
+proven = "no"
+on_request = "any censoring and truncation, with up to three covariates, unless the work runs out"
+where = [
+    "univariate/regression/_covering.py",
+    "utils/covering_proof.py",
+    "utils/covering_laws.py",
+    "Parametric Estimation",
+]
+examples = [
+    'sp.WeibullPH.fit([12, 15, 21, 25, 32, 38, 41, 55], Z=[0, 1, 0, 1, 0, 1, 0, 1], tl=[5, 5, 10, 10, 5, 5, 10, 10], tr=60)',
+]
+needs = "Some units with no truncation failed at known ages (or between two), and are enough to tell the covariates' effects apart; and no rule that gives each unit a (log) age linear in its covariates agrees with every row. Weaker conditions are in the proof."
+needs_is = "enough"
+none_where = "One such rule agrees with every row, one of them a failure at a known age; or the coefficients can be moved for ever in a direction that makes no row less likely and one likelier."
+just_enough = [
+    "sp.WeibullPH.fit([2, 3, 4, 5], Z=[[0], [0], [1], [1]], tr=[float('inf')] * 3 + [6])",
+]
+just_short = [
+    "sp.WeibullPH.fit([2, 4, 4], Z=[[0], [1], [1]], tr=[float('inf')] * 2 + [6])",
+]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/truncated_regressions: Theorem 7"]
+none = ["proofs/truncated_regressions: Theorem 6"]
+peaks = ["proofs/truncated_regressions: Theorem 12"]
+fit = ["proofs/truncated_regressions: Theorem 4"]
+
+[[row]]
+section = "Parametric regression"
+models = "``ExponentialPH`` and ``ExponentialAFT``"
+data = "With truncation, other than above"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "data shown to have none are refused"
+proven = "no"
+on_request = "any censoring and truncation, with up to three covariates, unless the work runs out"
+where = [
+    "univariate/regression/_covering.py",
+    "utils/covering_proof.py",
+    "utils/covering_laws.py",
+    "Parametric Estimation",
+]
+examples = [
+    'sp.ExponentialPH.fit([12, 15, 21, 25, 32, 38, 41, 55], Z=[0, 1, 0, 1, 0, 1, 0, 1], tl=[5, 5, 10, 10, 5, 5, 10, 10], tr=60)',
+]
+needs = "Some units with no truncation failed at known ages (or between two), and are enough to tell the covariates' effects apart. Weaker conditions are in the proof."
+needs_is = "enough"
+none_where = "The coefficients can be moved for ever in a direction that makes no row less likely and one likelier."
+
+[row.proofs]
+existence = ["proofs/truncated_regressions: Theorem 8"]
+none = ["proofs/truncated_regressions: Theorem 6"]
+fit = ["proofs/truncated_regressions: Theorem 4"]
+
+[[row]]
+section = "Parametric regression"
 models = "``GammaAFT``"
 data = "Any"
 measure = "likelihood"
