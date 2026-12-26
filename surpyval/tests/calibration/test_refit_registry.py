@@ -1367,6 +1367,9 @@ for _base in ("Weibull", "Exponential", "Gamma", "LogNormal"):
         PLANS[f"{_base}[{_variant}]"] = Plan(
             _uni_random_data, 300, 60, params=_parametric_params
         )
+PLANS["PromotionTime(Weibull)"] = Plan(
+    _uni_random_data, 300, 60, params=_parametric_params
+)
 # A threshold (offset) where the density is positive or has a shape
 # below 2 is an endpoint too (Smith 1985): Exponential and Weibull with
 # the fixture's shape of 1.79. Gamma (shape 4) and LogNormal are regular.
@@ -2174,6 +2177,15 @@ EXCLUDED: dict[str, str] = {
     "checked. Its estimate is the product-limit estimator in reversed "
     "time, checked in closed form and against R survival in "
     "tests/univariate/regression/test_cox_npmle_wald.py",
+    **dict.fromkeys(
+        ("CoxPH[case-cohort]", "CoxPH[nested case-control]"),
+        "a sample of a cohort, with weights or matched sets that a model "
+        "draw does not give: its own study, "
+        "calibration/test_coverage_cox_sampled.py, simulates cohorts, "
+        "samples them by each design and checks the coverage of the "
+        "survival curves' bounds; the coefficients are held to R's in "
+        "univariate/regression/test_cox_case_cohort.py",
+    ),
     "FineGray[strata]": "the competing-risks simulator draws every unit "
     "from one baseline and one censoring distribution; recovery and "
     "coverage of the stratified fit are checked by its own study "
@@ -2286,6 +2298,21 @@ EXCLUDED: dict[str, str] = {
         "credible intervals is the calibration study "
         "calibration/test_coverage_laplace_regression.py",
     ),
+    **dict.fromkeys(
+        (
+            "JelinskiMoranda[bayes]",
+            "LittlewoodVerrall[bayes]",
+            "ParametricPanelMultiState[bayes]",
+            "ParametricPanelMultiStateRegression[bayes]",
+        ),
+        "a posterior, not a point estimate to recover: its calibration is "
+        "the simulation-based calibration study "
+        "(calibration/test_sbc_region_bayes.py)",
+    ),
+    "DegradationAnalysis[bayes]": "a posterior, not a point estimate to "
+    "recover: the coverage of its credible intervals on simulated fleets "
+    "is the calibration study "
+    "calibration/test_coverage_degradation_bayes.py",
     **{
         case: "a posterior, not a point estimate to recover: the fit is "
         "compared with the grid engine's exact posterior on small data in "
@@ -2462,6 +2489,18 @@ EXCLUDED: dict[str, str] = {
         "coverage, the bands, the forecast interval and the size of the "
         "test of no frailty; recovery with covariates is in "
         "recurrent/test_shared_frailty.py",
+    ),
+    **dict.fromkeys(
+        (
+            "CrowAMSAA[frailty=gamma,nested]",
+            "ProportionalIntensityNHPP[frailty=gamma,nested]",
+        ),
+        "a fleet whose items and clusters each have a frailty, which a "
+        "model draw does not give (the model has no simulator): its own "
+        "study, calibration/test_coverage_nested_frailty.py, simulates "
+        "fleets from the definition and checks the parameters' bias and "
+        "coverage. With covariates, the likelihood fitted is held to the "
+        "definition's in recurrent/test_nested_frailty.py",
     ),
     **dict.fromkeys(
         ("CompetingRisksFrailty", "CompetingRisksFrailty[entry]"),
