@@ -747,11 +747,16 @@ def _iv_gammaln(x: Iv) -> Iv:
 def _alternating(y: Array, coefficients: Sequence[Iv], tail: float) -> Iv:
     """The power series with these coefficients at ``|y| <= 1/16``, where
     what is left out is at most ``tail`` times the next power of ``|y|``."""
-    total = Iv(0.0)
+    total = np.zeros_like(y)
+    size = 0.0
     for c in reversed(coefficients):
-        total = total * Iv(y) + c
+        total = total * y + c.mid
+        size = size / 16.0 + float(c.size)
+    # Horner's rule is off by at most twice as many half units as there are
+    # terms, of the sum of the terms' sizes; the coefficients by one more
     left = tail * np.abs(y) ** len(coefficients) * (1.0 + 1e-12)
-    return total + Iv(-left, left)
+    left = left + 4.0 * (len(coefficients) + 2) * _U * size
+    return Iv(total) + Iv(-left, left)
 
 
 _NEAR = 1.0 / 16.0
@@ -823,6 +828,44 @@ def _exp_ratio_at(order: int) -> Callable[[Iv], Iv]:
 
 
 # -- the functions a likelihood is written with -------------------------------
+
+
+def chain_of(
+    parts: Sequence[Any],
+    value: Iv,
+    slopes: Sequence[Iv],
+    bends: "dict[tuple[int, int], Iv]",
+) -> Any:
+    """A function of several quantities, from the ranges of its value and of
+    its derivatives in them: ``slopes[a]`` and ``bends[a, b]`` with ``a <=
+    b``. A part that is not a :class:`Jet` is a constant."""
+    jets = [(k, x) for k, x in enumerate(parts) if isinstance(x, Jet)]
+    if not jets:
+        return value
+    order = min(x.order for _, x in jets)
+    one: dict[int, Iv] = {}
+    two: dict[tuple[int, int], Iv] = {}
+    if order:
+        for k, x in jets:
+            for i, g in x.g.items():
+                _add_to(one, i, slopes[k] * g)
+    if order == 2:
+        for k, x in jets:
+            for key, h in x.h.items():
+                _add_to(two, key, slopes[k] * h)
+            for m, y in jets:
+                if m < k or (k, m) not in bends:
+                    continue
+                for i, g in x.g.items():
+                    for j, e in y.g.items():
+                        if k == m and j < i:
+                            continue
+                        both = g.square() if k == m and i == j else g * e
+                        if k != m and i == j:
+                            both = 2.0 * both
+                        key = (min(i, j), max(i, j))
+                        _add_to(two, key, bends[k, m] * both)
+    return Jet(value, one, two, order)
 
 
 def constant(x: Any) -> Iv:
@@ -955,37 +998,17 @@ def power(x: Any, p: Any) -> Any:
         )
     u, a = iv_log(x.v), p.v
     less = a - 1.0
-    order = min(x.order, p.order)
-    one: dict[int, Iv] = {}
-    two: dict[tuple[int, int], Iv] = {}
-    if order:
-        fx = a * _power_log(u, less, 0)
-        fp = _power_log(u, a, 1)
-        for i, g in x.g.items():
-            _add_to(one, i, fx * g)
-        for i, g in p.g.items():
-            _add_to(one, i, fp * g)
-    if order == 2:
-        fxx = a * less * _power_log(u, a - 2.0, 0)
-        fxp = _power_log(u, less, 0) + a * _power_log(u, less, 1)
-        fpp = _power_log(u, a, 2)
-        for key, h in x.h.items():
-            _add_to(two, key, fx * h)
-        for key, h in p.h.items():
-            _add_to(two, key, fp * h)
-        for left, right, f in ((x.g, x.g, fxx), (p.g, p.g, fpp)):
-            for i, g in left.items():
-                for j, k in right.items():
-                    if i <= j:
-                        both = g.square() if i == j else g * k
-                        _add_to(two, (i, j), f * both)
-        for i, g in x.g.items():
-            for j, k in p.g.items():
-                term = fxp * (g * k)
-                if i == j:
-                    term = 2.0 * term
-                _add_to(two, (min(i, j), max(i, j)), term)
-    return Jet(_power_log(u, a, 0), one, two, order)
+    slopes: list[Iv] = []
+    bends: dict[tuple[int, int], Iv] = {}
+    if min(x.order, p.order):
+        slopes = [a * _power_log(u, less, 0), _power_log(u, a, 1)]
+    if min(x.order, p.order) == 2:
+        bends = {
+            (0, 0): a * less * _power_log(u, a - 2.0, 0),
+            (0, 1): _power_log(u, less, 0) + a * _power_log(u, less, 1),
+            (1, 1): _power_log(u, a, 2),
+        }
+    return chain_of([x, p], _power_log(u, a, 0), slopes, bends)
 
 
 def log1mexp(x: Any) -> Any:
@@ -1065,7 +1088,9 @@ def log_sum_exp(z: Any, starts: "npt.ArrayLike | None" = None) -> Any:
         ).clip(0.0, 1.0)
         near = share.mid
         near = near / np.add.reduceat(near, first, axis=-1)[..., runs]
-    centred, off, one = {}, {}, {}
+    centred: dict[int, Iv] = {}
+    off: dict[int, Iv] = {}
+    one: dict[int, Iv] = {}
     for i, g in z.g.items():
         g = whole(g)
         k = np.add.reduceat(near * g.mid, first, axis=-1)
@@ -1073,7 +1098,7 @@ def log_sum_exp(z: Any, starts: "npt.ArrayLike | None" = None) -> Any:
         centred[i] = g - Iv(k[..., runs])
         off[i] = total(share * centred[i])
         one[i] = off[i] + Iv(k)
-    two = {}
+    two: dict[tuple[int, int], Iv] = {}
     if z.order == 2:
         for key, h in z.h.items():
             _add_to(two, key, total(share * whole(h)))
