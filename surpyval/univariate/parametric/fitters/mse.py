@@ -272,7 +272,8 @@ def mse(model: "Parametric") -> Any:
 
     params = inv_trans(const(res.x))
     # None proven from the points alone is said whatever the search reached
-    exists, law = True, ""
+    exists: "bool | None" = None
+    law = ""
     if not (offset or len(model.fitting_info["fixed_idx"])):
         exists, law = best_exists(dist, x, F)
     none = exists is False

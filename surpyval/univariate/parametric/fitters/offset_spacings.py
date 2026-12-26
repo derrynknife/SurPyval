@@ -575,9 +575,9 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
     nodes += [1e-16, 1e-32, 1e-64, 1e-128, 1e-256]
     own = None
     if params is not None:
-        found = _own(over, np.asarray(params, dtype=float))
-        if found is not None:
-            e, own = found
+        asked = _own(over, np.asarray(params, dtype=float))
+        if asked is not None:
+            e, own = asked
             # (beside the limit law it would only make a piece too short to
             # tell from it)
             if e < 0.999:
