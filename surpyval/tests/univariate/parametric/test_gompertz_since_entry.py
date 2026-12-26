@@ -5,9 +5,12 @@ hazard at the entry is so large that the difference of two of them is lost
 import numpy as np
 import pytest
 from autograd import grad
-from mpmath import exp, expm1, inf, log, mp, mpf
 
 import surpyval as sp
+
+mpmath = pytest.importorskip("mpmath")
+exp, expm1, log, inf = mpmath.exp, mpmath.expm1, mpmath.log, mpmath.inf
+mp, mpf = mpmath.mp, mpmath.mpf
 
 #: Seen, still running, found failed and in a range, with and without the
 #: window of each closing, and two units that did not enter late
