@@ -566,6 +566,12 @@ table. Then change the row, and write the page again:
 Add at the end of a group, so that branches merge. The page itself is never
 merged by hand: after a merge, run the script again.
 
+The same file has the tables of :file:`docs/When a Fit Has a Solution.rst`, at
+its end, a ``[[line]]`` for each line. The script writes them to
+``docs/solution_tables``, and the page, whose text is by hand, includes them. The
+state of each kind of row and truncation, for one sample, is held to a fit to
+standard data; ``checking`` lists what is with a reader.
+
 Mutation testing
 ----------------
 

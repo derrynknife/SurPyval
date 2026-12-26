@@ -14,10 +14,12 @@ import tomllib
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
+from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
 from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -26,9 +28,10 @@ PACKAGE = HERE.parent.parent
 ROOT = PACKAGE.parent
 SCRIPT = ROOT / "scripts" / "proof_record.py"
 
-ROWS = tomllib.loads((HERE / "proof_record.toml").read_text(encoding="utf-8"))[
-    "row"
-]
+RECORD = tomllib.loads(
+    (HERE / "proof_record.toml").read_text(encoding="utf-8")
+)
+ROWS, LINES = RECORD["row"], RECORD["line"]
 ROW_OF = {name: row for row in ROWS for name in row.get("cases", [])}
 EXAMPLES = [(text, row) for row in ROWS for text in row.get("examples", [])]
 
@@ -59,6 +62,7 @@ KEYS = {
     *("proven", "on", "peak", "peak_on", "where"),
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
+    *("counted", "counted_fits"),
 }
 
 
@@ -85,9 +89,14 @@ def _held_to(model, row):
         assert not peak or row["peak"] != "no", "a peak, not by the record"
     exists = model.maximum_exists
     if row["exists"] == "depends":
-        assert (exists is False) == (
-            model.maximum == "local maximum"
-        ), f"the data decide it, and maximum_exists is {exists}"
+        if model.maximum == "local maximum":
+            assert exists is False, "a peak below no highest point"
+        elif model.maximum != "no finite maximum":
+            assert exists is not False, f"{model.maximum}, and there is none"
+        return
+    if row["exists"] == "when proven" and not verified:
+        # (the data alone can say that there is one, short of the fit's proof)
+        assert exists is not False, "there is none, and not by the record"
         return
     if row["exists"] == "when proven" and not verified:
         # (the data alone can say that there is one, short of the fit's proof)
@@ -193,6 +202,52 @@ def test_data_that_fall_just_short_have_none(text, row):
     assert model.maximum_exists is False, model.maximum
 
 
+@pytest.fixture
+def counts(monkeypatch):
+    """The fits, by name, that go through the count of distinct failures."""
+    found = []
+    count = FitInputsMixin._check_identifiable
+
+    def seen(self, *args, **kwargs):
+        found.append(self.name)
+        return count(self, *args, **kwargs)
+
+    monkeypatch.setattr(FitInputsMixin, "_check_identifiable", seen)
+    return found
+
+
+@pytest.mark.parametrize(
+    "text, row",
+    [
+        pytest.param(text, row, id=text)
+        for row in ROWS
+        for text in row.get("counted_fits", [])
+    ],
+)
+def test_what_is_refused_by_counting_is_said_to_be(text, row, counts):
+    _fitted_to(text)
+    assert counts, "no longer counted: change the row's counted"
+
+
+@pytest.mark.parametrize(
+    "text, row",
+    [
+        pytest.param(text, row, id=text)
+        for row in ROWS
+        if row["section"].startswith("One sample")
+        and "counted" not in row
+        and row["models"] != "Uniform"  # (whose condition is the count)
+        for key in ("examples", "just_enough")
+        for text in row.get(key, [])
+    ],
+)
+def test_what_is_not_said_to_be_counted_is_not(text, row, counts):
+    _fitted_to(text)
+    # (a fit can start from one of another family)
+    fitter = text.split(".")[1]
+    assert not [name for name in counts if name.startswith(fitter)]
+
+
 def test_every_case_is_in_one_row():
     listed = [name for row in ROWS for name in row.get("cases", [])]
     assert len(listed) == len(set(listed)), "a case is in two rows"
@@ -216,6 +271,7 @@ def test_a_row_is_whole(row):
     exact = row.get("needs_is") == "exact"
     assert "just_short" not in row or exact or "none_where" in row
     assert ("just_enough" in row) == ("just_short" in row) or not exact
+    assert ("counted" in row) == ("counted_fits" in row)
     # a peak is asked of where there can be no best answer
     assert ("peak" in row) == (row["exists"] in ("depends", "no"))
     assert row.get("peak", "no") in PROVEN
@@ -223,6 +279,8 @@ def test_a_row_is_whole(row):
     # a proof is of a maximum that exists
     if row["proven"] != "no":
         assert row["exists"] in ("always", "tested", "when proven")
+    # so has what is said of refused data
+    assert row["where"] or "refused" not in row.get("exists_on", "")
     # a claim has its argument, and it is there to read
     claims = row["proven"] != "no" or row["exists"] != "not known"
     assert row["where"] or not claims, "where is the argument?"
@@ -231,6 +289,103 @@ def test_a_row_is_whole(row):
             assert (PACKAGE / place).is_file(), place
         elif (ROOT / "docs").is_dir():
             assert (ROOT / "docs" / f"{place}.rst").is_file(), place
+
+
+# -- the cells of "When a Fit Has a Solution" -------------------------------
+
+#: The standard data of each kind of row (with the interval 2 to 5 among the
+#: mixed ones), and windows that hold them all.
+AGES = np.array([4, 7, 9, 12, 15, 21, 8, 10], dtype=float)
+CENSORED = {
+    "failures": [0] * 8,
+    "running": [0, 0, 1, 0, 1, 0, 0, 1],
+    "mixed": [2, 0, -1, 0, 1, 0, 0, 1],
+    "inspected": [1, 1, -1, 1, -1, -1, 1, -1],
+}
+WINDOW: dict = {
+    "none": {},
+    "left": {"tl": 1.0},
+    "right": {"tr": 30.0},
+    "both": {"tl": 1.0, "tr": 30.0},
+}
+#: Counts more dispersed than a geometric's, without which a BetaGeometric
+#: has no maximum
+DISPERSED = np.array([1, 1, 2, 30, 1, 3, 2, 60], dtype=float)
+STATES = {
+    *("tested, proven", "tested", "mostly tested, proven", "mostly tested"),
+    *("proven", "open", "not taken"),
+}
+#: Families of three parameters and more, whose searches take seconds each
+SLOW = ("GeneralizedGamma", "GeneralizedF", "ExpoWeibull", "Beta4")
+CELLS = [
+    pytest.param(
+        *(family, line, window, kind, state),
+        id=f"{family}-{window}-{kind}",
+        marks=[pytest.mark.slow] * (family in SLOW),
+    )
+    for line in LINES
+    if "cells" in line
+    for family in line["families"]
+    for window, states in line["cells"].items()
+    for kind, state in states.items()
+]
+
+
+def _standard(family, window, kind):
+    """The data of a cell for ``family``, inside its support."""
+    x, limits = AGES, dict(WINDOW[window])
+    if family == "BetaGeometric":
+        # (a count of 1 is no later than a window that opens at 1)
+        x = DISPERSED + ("tl" in limits)
+        limits = {k: 200.0 if k == "tr" else 1.0 for k in limits}
+    scale = 31.0 if family in ("Beta", "Beta4") else 1.0
+    if kind == "mixed":
+        x = np.column_stack([x, x])
+        x[0] = [2, 5]
+    limits = {k: v / scale for k, v in limits.items()}
+    return dict(x=x / scale, c=CENSORED[kind], **limits)
+
+
+@pytest.mark.parametrize("family, line, window, kind, state", CELLS)
+def test_a_cell_says_what_a_fit_to_standard_data_says(
+    family, line, window, kind, state
+):
+    """One data set can show that a cell is wrong, not that it is right."""
+    if family == "Discretize(Weibull)":
+        dist = sp.Discretize(sp.Weibull)
+    else:
+        dist = getattr(sp, family)
+    data = {**_standard(family, window, kind), **line.get("fit", {})}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if state == "not taken":
+            with pytest.raises(ValueError, match="does not support"):
+                dist.fit(**data)
+            return
+        model = dist.fit(**data)
+    said = (model.maximum, model.maximum_exists)
+    assert (model.maximum == "verified") == state.endswith("proven"), said
+    if "tested" in state:
+        assert model.maximum_exists is True, said
+    if state == "open":
+        assert model.maximum_exists is None, said
+
+
+def test_every_line_of_the_tables_is_whole():
+    for line in LINES:
+        assert line["models"]
+        if "cells" in line:
+            windows = ["none"]
+            if line["table"] == "with":
+                windows = ["left", "right", "both"]
+            assert list(line["cells"]) == windows
+            for states in line["cells"].values():
+                assert list(states) == list(CENSORED)
+                assert set(states.values()) <= STATES
+        elif line["table"] == "checking":
+            assert line["covers"]
+        else:
+            assert line["needs"] and line["state"]
 
 
 @pytest.mark.skipif(

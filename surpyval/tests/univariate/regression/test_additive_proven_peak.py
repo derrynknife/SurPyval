@@ -1,6 +1,8 @@
 """Whether an additive hazards fit is a peak, and the highest with a baseline
 no more concentrated than is said, against a likelihood written here."""
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy import stats

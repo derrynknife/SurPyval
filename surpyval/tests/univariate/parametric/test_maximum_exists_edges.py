@@ -22,6 +22,7 @@ from surpyval.univariate.parametric._edge_laws import (
     poisson_law,
 )
 from surpyval.univariate.parametric._maximum_exists import (
+    Answer,
     failure_ranges,
     limit_to_beat,
     read_data,
@@ -111,10 +112,8 @@ def test_two_stages_have_a_maximum_wherever_a_unit_failed():
     ]
     assert len(cases) == 64
     for rows in cases:
-        assert read_data(dist, sp.SurpyvalData(**as_fit_data(rows))) == (
-            None,
-            None,
-        )
+        data = sp.SurpyvalData(**as_fit_data(rows))
+        assert read_data(dist, data) == Answer()
         exists, best = direct_search("Hypoexponential", rows)
         assert exists, rows
         model, _ = _fit(fit, **as_fit_data(rows))
