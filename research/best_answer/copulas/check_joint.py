@@ -77,7 +77,9 @@ def main(seed, cases):
             if name == "Joe":
                 y = -y  # (its other corner: small probabilities)
             values = profile(name, y, rng)
-            print(f"{name}, 3 rows, the odd one out beyond both, near the line:")
+            print(
+                f"{name}, 3 rows, the odd one out beyond both, near the line:"
+            )
             print("   ", np.round(values, 2))
             for _ in range(cases):
                 y = np.sort(rng.normal(size=(6, 2)), axis=0)
