@@ -35,6 +35,9 @@ import numpy.typing as npt
 
 from ._weighted_cox import WeightedCox
 
+#: The scales of an additive hazards model's Wald bounds, the default first.
+ADDITIVE_BOUND_TYPES = ("mixed", "log-log", "log", "plain")
+
 
 def curve_components(
     x: npt.NDArray,
@@ -165,6 +168,14 @@ def survival_bounds(
     ``"plain"`` (``S +- z S se``, inside [0, 1]). Where ``se`` is 0 both
     are ``H``, as in R.
 
+    ``"mixed"``, the default of the additive hazards models, takes
+    ``H_lower``, the survival's upper end, from ``"log"``, and ``H_upper``,
+    its lower end, from ``"log-log"``: neither alone holds the survival at both
+    ends. ``H exp(z se / H)`` is least at ``H = z se``, where it is ``e z
+    se``, and grows without limit as ``H`` falls to 0; ``"mixed"`` keeps the
+    least there, so that its ``H_upper`` never rises as the estimate falls
+    (``scripts/studies/additive_band_scale_3.py``, where it is ``"held"``).
+
     An additive model's estimate can fall below 0, and its prediction is then
     0 with a standard error. ``log H`` has no bound there: the ``"log-log"``
     bounds are those of ``"log"``, 0 and ``z se``. (They were both 0, or 0 and
@@ -173,11 +184,16 @@ def survival_bounds(
         if bound_type == "log":
             lo = np.maximum(H - z * se, 0.0)
             hi = H + z * se
-        elif bound_type == "log-log":
+        elif bound_type in ("log-log", "mixed"):
             ratio = np.where(H > 0, se / H, 0.0)
-            at_0 = H <= _AT_0 * se
-            lo = np.where(at_0, 0.0, H * np.exp(-z * ratio))
-            hi = np.where(at_0, z * se, H * np.exp(z * ratio))
+            hi = H * np.exp(z * ratio)
+            if bound_type == "mixed":
+                lo = np.maximum(H - z * se, 0.0)
+                hi = np.where(H <= z * se, np.e * z * se, hi)
+            else:
+                at_0 = H <= _AT_0 * se
+                lo = np.where(at_0, 0.0, H * np.exp(-z * ratio))
+                hi = np.where(at_0, z * se, hi)
         else:  # plain
             S = np.exp(-H)
             S_hi = np.minimum(S + z * S * se, 1.0)

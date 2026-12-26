@@ -156,6 +156,7 @@ REWRITTEN = {
 
 _JOINT = (
     "WeibullJointAFT",
+    "WeibullJointAFT[causes]",
     *(
         f"WeibullJointPH{form}"
         for form in ("", "[slope]", "[cumulative]", "[value+slope]", "[lag]")
@@ -756,8 +757,13 @@ def _check_refusal(case, form, error):
     if case.interface.startswith("states") and form.startswith("c="):
         assert re.search(r"\be\b.*blank", text), said
         return
-    # (a Bayesian fit may point to the same model's ``fit``)
-    own = "" if "bayes" in case.name else case.name.split("[")[0]
+    own = case.name.split("[")[0]
+    if "bayes" in case.name:
+        # A Bayesian fit may point to the same model's ``fit``, and says so
+        assert "maximum" in text or not re.search(
+            rf"\b{own}\b(?!\.fit)", text
+        ), f"names itself. {said}"
+        own = ""
     if any(_takes(name, form) for name in _named(text, but=own)):
         return
     assert _option_that_takes(

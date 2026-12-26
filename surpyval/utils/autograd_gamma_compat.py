@@ -663,7 +663,10 @@ def _gammaincln_raw(a: Boxable, x: Boxable) -> Boxable:
     #   P = x^a e^-x / Gamma(a + 1) * sum_n x^n / ((a + 1) ... (a + n))
     # converges, its terms shrinking by x / (a + n) < 1; it is summed in
     # logs, and to -inf at x = 0.
-    tail = (p < 1e-280) & (x_arr < a_arr) & (x_arr > 0)
+    # (Not at a large shape, taken below: at x near a huge a the series
+    # runs to its last term without converging, only to be overwritten.)
+    large = _large_shape(a_arr, x_arr)
+    tail = (p < 1e-280) & (x_arr < a_arr) & (x_arr > 0) & ~large
     if np.any(tail):
         at, xt = a_arr[tail], x_arr[tail]
         total = np.ones_like(xt)
@@ -677,7 +680,6 @@ def _gammaincln_raw(a: Boxable, x: Boxable) -> Boxable:
             at * np.log(xt) - xt - _sc_gammaln(at + 1.0) + np.log(total)
         )
     out = np.where(x_arr == 0, -np.inf, out)
-    large = _large_shape(a_arr, x_arr)
     if np.any(large):
         # The saddle-point prefactor and Temme's expansion (#1300)
         out = np.array(out, dtype=float)

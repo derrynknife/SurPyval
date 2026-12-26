@@ -27,7 +27,11 @@ import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from surpyval.utils.ways_out import refuse_other_letters, takes_ranges
+from surpyval.utils.ways_out import (
+    in_bayesian_words,
+    refuse_other_letters,
+    takes_ranges,
+)
 
 __all__ = [
     "normalise_unit",
@@ -329,6 +333,7 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
     # ... and any other letter of the data model the fit does not take
     # (principle 1), with the models that take it.
     check_letters = refuse_other_letters(method)
+    bayesian = method.__name__.startswith("fit_bayes")
 
     @functools.wraps(method)
     def wrapper(*args: Any, unit: Any = None, **kwargs: Any) -> R:
@@ -345,7 +350,11 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
                 args[0] if args else None, method.__qualname__, weight_arg
             )
         canonical = normalise_unit(unit)
-        model = method(*args, **kwargs)
+        if bayesian:
+            with in_bayesian_words():
+                model = method(*args, **kwargs)
+        else:
+            model = method(*args, **kwargs)
         if canonical is not None and model is not None:
             held = getattr(model, "unit", None)
             if held is not None and not same_unit(held, canonical):

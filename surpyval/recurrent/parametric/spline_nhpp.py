@@ -630,6 +630,19 @@ class SplineNHPP(NHPPFitter):
             start = onp.exp(-(self._cif(now + below, *params) - base))
         return float(below * start + onp.sum(step * (values @ _WEIGHTS)))
 
+    def _slope_rows(self, at: "npt.NDArray | None" = None) -> npt.NDArray:
+        """The spline's slope at the logs of times ``at`` (by default 25
+        between each pair of knots), as rows that multiply the coefficients:
+        a spline that rises has all of them above 0 (each a linear
+        condition, so the splines that rise are a convex set). Beyond the
+        boundary knots the slope is that at them."""
+        knots = self._placed()
+        if at is None:
+            at = onp.concatenate(
+                [onp.linspace(a, b, 25) for a, b in zip(knots, knots[1:])]
+            )
+        return natural_cubic_basis(at, knots, deriv=1)
+
     # -- the fit -----------------------------------------------------------
 
     def _said_to_fall(self, params: Any) -> str:

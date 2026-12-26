@@ -31,7 +31,7 @@ from surpyval.utils.warnings import (
     warn_masked,
     warn_suspension_types,
 )
-from surpyval.utils.ways_out import kind_of, who_takes
+from surpyval.utils.ways_out import by_own_fit, kind_of, who_takes
 from surpyval.utils.weights import (
     BAYES_INSTEAD,
     BAYES_WHY,
@@ -3522,8 +3522,7 @@ def accepts_surpyval_data(method: F) -> F:
         if data.time_varying_covariates is not None:
             if data.e is not None and "e" not in names:
                 raise ValueError(
-                    "This fit takes no event types, which the SurpyvalData "
-                    "holds."
+                    lost_message(["event types"], False, kind_of(names))
                 )
             owner = bound.arguments.get(params[0]) if params else None
             fit_tvc = getattr(owner, "fit_tvc", None)
@@ -3582,7 +3581,10 @@ def accepts_surpyval_data(method: F) -> F:
         lost += _fill_histories(data, names, state, filled)
         filled.update(markers)
         if lost:
-            raise ValueError(lost_message(lost, "e" in names, kind_of(names)))
+            fitter = bound.arguments.get(params[0]) if bayesian else None
+            raise ValueError(
+                lost_message(lost, "e" in names, kind_of(names), fitter)
+            )
         bound.arguments.update(filled)
         return with_data_unit(
             named_fit(
@@ -3755,12 +3757,18 @@ _OWN_CLAUSE = {
 
 
 def lost_message(
-    lost: list, takes_event_types: bool, kind: str = "lifetime"
+    lost: list,
+    takes_event_types: bool,
+    kind: str = "lifetime",
+    bayesian: Any = None,
 ) -> str:
     """The refusal of ``fit(data)`` for data holding what the fit has no
     argument for, ``lost``, naming the call that fits without it and the
     model that takes it (#933). ``kind`` is the fit's kind of model
-    (:func:`~surpyval.utils.ways_out.kind_of`)."""
+    (:func:`~surpyval.utils.ways_out.kind_of`). ``bayesian`` is the fitter
+    where its ``fit_bayes`` refuses: what its own ``fit`` takes is said to
+    be so, by maximum likelihood."""
+    by_fit: list[str] = []
     own = [p for p in lost if p in _OWN_CLAUSE or p.startswith("takes ")]
     what = " or ".join(
         part.split(" (")[0] for part in lost if part not in own
@@ -3794,9 +3802,10 @@ def lost_message(
                 else ""
             )
         )
-    for part, form in _TAKEN_BY_FORM.items():
-        if part in lost:
-            takes.append(who_takes(form, kind).removesuffix("."))
+    forms = [form for part, form in _TAKEN_BY_FORM.items() if part in lost]
+    if bayesian is not None:
+        by_fit, forms = by_own_fit(bayesian, forms, kind, "data")
+    takes += [who_takes(form, kind).removesuffix(".") for form in forms]
     if "weights" in lost:
         takes.append(
             "weights w are taken by KaplanMeier, NelsonAalen, "
@@ -3822,10 +3831,12 @@ def lost_message(
     message = "This fit " + ", and ".join(clauses) + "."
     if ways:
         message += " To fit without them, use " + ", or ".join(ways) + "."
+    message = " ".join([message, *by_fit])
     if takes:
         message += " " + "; ".join(takes) + "."
-    message = message.replace(". a regression", ". A regression")
-    return message.replace(". the multi-state", ". The multi-state")
+    for start in ("a regression", "the multi-state", "weights w"):
+        message = message.replace(f". {start}", f". {start.capitalize()}")
+    return message
 
 
 def _is_per_row(value: Any) -> bool:

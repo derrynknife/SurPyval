@@ -183,6 +183,24 @@ def dataframe_covariates(fit: F) -> F:
     return wrapper  # type: ignore[return-value]
 
 
+def _last_digits(Z: npt.NDArray) -> npt.NDArray:
+    """What a last digit of each column of ``Z`` is, as a share of its size:
+    that of a double, or of a single where the numbers are singles
+    (``float32``, made doubles since). A copy in other units is then a
+    combination only to a single's rounding. Any number of few binary digits
+    is a single too: a year, the square of one given in halves or quarters,
+    and a reading in 128ths of a degree are exact and stay doubles."""
+    few = np.all(16.0 * Z == np.round(16.0 * Z), axis=0)
+    # (four of a single's 24 binary digits unused in every number: rounding to
+    # one uses them all)
+    with np.errstate(all="ignore"):
+        grid = 2.0 ** (20.0 - np.ceil(np.log2(np.max(np.abs(Z), axis=0))))
+        few |= np.all(grid * Z == np.round(grid * Z), axis=0)
+    with np.errstate(over="ignore"):
+        single = np.all(Z == Z.astype(np.float32), axis=0) & ~few
+    return np.where(single, float(np.finfo(np.float32).eps), _EPS)
+
+
 def constant_columns(
     Z: npt.ArrayLike, groups: "npt.ArrayLike | None" = None
 ) -> npt.NDArray:
@@ -247,7 +265,7 @@ class _Residuals:
             self.first = rows.beside.shape[1]
             Z = np.column_stack([rows.beside, Z])
         # What a last digit of each column is
-        self.size = np.max(np.abs(Z), axis=0)
+        self.size = np.max(np.abs(Z), axis=0) * _last_digits(Z)
         self.C = _less_group_means(Z, rows.groups) if rows.intercept else Z
         self.Q = np.zeros((len(Z), 0))
         self.R = np.zeros((0, 0))
@@ -270,7 +288,7 @@ class _Residuals:
         by = np.linalg.solve(self.R, on) if on.size else on
         # Each entry is known to its last digit, and so is that of each
         # column it is made of, times the share it has in it
-        rounding = _EPS * float(self.size[j] + np.abs(by) @ self.sizes)
+        rounding = float(self.size[j] + np.abs(by) @ self.sizes)
         if not np.max(np.abs(left)) > _DIGITS * rounding:
             return False
         length = float(np.linalg.norm(left))
@@ -309,7 +327,8 @@ def aliased_columns(
     from (:class:`_Residuals`), whatever the number of rows. ``gram`` has
     its say too, as a fit solves with it: a column whose addition leaves its
     least eigenvalue below ``_SOLVED`` cannot be told from a combination
-    by the fit (a fifth power of a year), nor can one that varies only
+    by the fit (a fifth power of a year), unless those before had left it
+    there, nor can one that varies only
     where the likelihood does not look.
 
     The rows are asked only where ``gram`` is near singular, or a column is
@@ -342,21 +361,32 @@ def aliased_columns(
         return np.array(sorted(aliased + rest.tolist()), dtype=int)
     Z = np.asarray(rows.Z, dtype=float)[:, rest]
     with np.errstate(divide="ignore", invalid="ignore"):
-        far = float(np.max(np.max(np.abs(Z), axis=0) / np.std(Z, axis=0)))
+        digit = float(
+            np.max(
+                np.max(np.abs(Z), axis=0) / np.std(Z, axis=0) * _last_digits(Z)
+            )
+        )
     # The most that rounding can leave of a zero eigenvalue: of the sums,
     # and of the rows themselves
-    doubt = max(
-        _SOLVED, len(Z) * _EPS, rest.size * (_DIGITS * _EPS * far) ** 2
-    )
-    if eig[0] > top * doubt:
+    doubt = max(_SOLVED, len(Z) * _EPS, rest.size * (_DIGITS * digit) ** 2)
+    # (``spread`` can be far more than ``gram`` sees, as with strata at very
+    # different levels: ``top`` is then far below 1, and the rounding is not)
+    if eig[0] > max(top, 1.0) * doubt:
         return np.array(sorted(aliased), dtype=int)
     residuals = _Residuals(rows, rest)
     kept: list[int] = []
+    before = top
     for k in range(rest.size):
         trial = kept + [k]
-        least = np.min(np.linalg.eigvalsh(G[np.ix_(trial, trial)]))
-        if least > top * _SOLVED and residuals.adds(k):
-            kept = trial
+        least = float(np.min(np.linalg.eigvalsh(G[np.ix_(trial, trial)])))
+        # The least eigenvalue falls a little with any column. Where those
+        # before left it near the limit, one that hardly moves it is not the
+        # one to blame
+        solved = least > min(
+            top * _SOLVED, max(before / 2, top * _SOLVED / 10)
+        )
+        if solved and residuals.adds(k):
+            kept, before = trial, least
         else:
             aliased.append(int(rest[k]))
     return np.array(sorted(aliased), dtype=int)

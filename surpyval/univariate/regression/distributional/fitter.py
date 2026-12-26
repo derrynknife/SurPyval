@@ -37,6 +37,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import jacobian
+from scipy.optimize import OptimizeResult
 
 from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
@@ -133,7 +134,8 @@ from ..regression_data import (
     truncation_window,
 )
 from . import _concave, _links, _one_shape
-from ._few_looks import fit_at_the_shares
+from ._few_looks import fit_at_the_shares, in_units, looks_alone, only_a_limit
+from ._no_ceiling import has_no_ceiling
 
 #: The distributions a distributional regression takes: continuous, with
 #: a support that does not depend on the parameters, and every parameter
@@ -311,6 +313,22 @@ class DistributionalFitter(
                     rows_more[says], Zf[says], called, words
                 )
 
+    def _has_no_ceiling(
+        self,
+        links: tuple[str, ...],
+        held: bool,
+        data: SurpyvalData,
+    ) -> bool:
+        """Whether the likelihood is shown to have no upper limit on
+        ``data`` (``._no_ceiling``): of a law of its own, with one covariate
+        and nothing ``held``."""
+        if held or hasattr(self.dist, "latency") or len(links) != 2:
+            return False
+        location, scale = (
+            cols.size == 1 for cols in self._require_positions()
+        )
+        return has_no_ceiling(self.dist, links, (location, scale), data)
+
     def _concave(self, data: SurpyvalData, held: dict) -> Any:
         """The coordinates of the parameters not ``held`` in which the
         log-likelihood of ``data`` is concave (:class:`._concave.Concave`),
@@ -357,6 +375,15 @@ class DistributionalFitter(
     def _say_higher(self, rise: float) -> None:
         """The warning of a fit at a peak that the likelihood is ``rise``
         above elsewhere."""
+        from surpyval.utils.no_maximum import warn_local_maximum
+
+        warn_local_maximum(
+            "from other starts the search reaches a likelihood higher by "
+            f"{rise:.3g}, with no maximum found there",
+            "The estimates are those of the peak inside",
+            "try another `init`, look at units at more ages, or leave "
+            "covariates out",
+        )
 
     def _shapes(self, data: SurpyvalData, held: dict) -> Any:
         """The fit as a function of its latency's shape
@@ -912,7 +939,7 @@ class DistributionalFitter(
                 one_sided=(),
                 baseline=baseline,
             )
-            if verdict.no_maximum:
+            if verdict.maximum not in PASSED_CHECKS:
                 verdict = _unless_climbed(fun, verdict, floor)
             if verdict.maximum in PASSED_CHECKS:
                 verdict = _joint_run_off(
@@ -950,6 +977,12 @@ class DistributionalFitter(
         with np.errstate(all="ignore"):
             params_c = np.asarray(space.to_natural(res.x), dtype=float)
         verdict = at_known_tail(verdict, bound, data_c, params_c)
+        endless = verdict.maximum in (
+            "not proven",
+            "unverified",
+        ) and bound._has_no_ceiling(link_names, bool(held), data)
+        if endless:
+            verdict = _where_none_is(verdict, coef_names)
 
         fit_centring = None
         model_center = np.zeros(p)
@@ -987,6 +1020,9 @@ class DistributionalFitter(
         if higher is not None:
             bound._say_higher(as_weighted(higher, data.n, data.w))
         model.maximum = verdict.maximum
+        model._no_highest_point = (
+            verdict.maximum == "local maximum" and endless
+        )
         model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
         # What ran off, at its limit, for a bootstrap (#1684)
         # A covariate coefficient's linear predictor acts on its own
@@ -1207,8 +1243,6 @@ class DistributionalFitter(
                 "The penalised fit did not reach a finite likelihood; check "
                 "the data, or use a larger `penalizer`."
             )
-        from scipy.optimize import OptimizeResult
-
         model = _assemble(
             bound,
             params,
@@ -1602,6 +1636,7 @@ class _SearchSpace:
         signs: tuple[float, ...],
     ) -> None:
         self.n = len(names)
+        self.names = names
         self.signs = signs
         self.k_dist = k_dist
         self.links = links
@@ -2024,24 +2059,34 @@ def _settle(
     First whether the fit is one of many with the highest likelihood there is
     (``unless_level``): there is then no single one to prove. Of units each
     looked at once, a search that ran off can have missed a fit that reaches
-    it (``._few_looks``). If not, the proof, else other starts, and what the
-    data rule out. A search from another start can end on a level too, so
-    that is asked again of an answer that is a new one."""
+    it (``._few_looks``), or one short of it. If not, the proof, else other
+    starts, and what the data rule out: of such units it is not said that
+    there is no maximum unless that is proven. A search from another start
+    can end on a level too, so that is asked again of an answer that is a new
+    one."""
     data, centred, Z = rows
     words = SHARED_OUT if hasattr(bound.dist, "latency") else DISTRIBUTION
 
     def level(verdict: Any) -> Any:
-        return unless_level(fun, verdict, data, bound.dist, words)
+        about, at = in_units(bound, centred, space, fun, verdict.res.x)
+        moved = verdict._replace(res=OptimizeResult(x=at, fun=verdict.res.fun))
+        asked = unless_level(about, moved, data, bound.dist, words)
+        return verdict if asked is moved else asked._replace(res=verdict.res)
 
-    found = _of_few_looks(bound, fun, verdict, data, level)
+    def only(verdict: Any) -> Any:
+        about, at = in_units(bound, centred, space, fun, verdict.res.x)
+        return _of_few_looks(bound, about, at, verdict, data, level)
+
+    found = only(verdict)
+    near: list[npt.NDArray] = []
     if found is None and not estimates_only_active():
-        x = fit_at_the_shares(bound, centred, space)
+        x, near = fit_at_the_shares(bound, centred, space, fun)
         if x is not None:
             res = optimise_ph(fun, x, quiet=True)
             derivatives = search_derivatives(fun, res.x)
             other = SearchVerdict(res, reached(True), derivatives, [])
             # (reached, though more is not known of it)
-            found = _of_few_looks(bound, fun, other, data, level) or other
+            found = only(other) or other
     if found is not None:
         return found, None
     verdict, higher = _prove(bound, fun, verdict, centred, held, space), None
@@ -2051,20 +2096,58 @@ def _settle(
         if starts and usual_start is not None:
             # (a start given is not trusted alone)
             starts.append(usual_start())
+        starts = [*near, *starts]
         verdict, higher = _other_peaks(fun, verdict, starts, judge)
         if verdict.res is not before:
             asked = level(verdict)
             if asked is not verdict:
                 return asked, None
-    return (
-        _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse),
-        higher,
-    )
+    verdict = _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse)
+    if (
+        verdict.no_maximum
+        and looks_alone(data)
+        and not only_a_limit(bound, data, held)
+        and not estimates_only_active()
+        and (refuse or not _proven_none(bound, rows, held, space, verdict))
+    ):
+        # The likelihood is nearly level far away, so that a search ran off
+        # proves nothing (and what is proven is refused by now)
+        verdict = verdict._replace(
+            maximum="unverified", runaway=[], baseline=(), reason=_RAN_OFF
+        )
+    return verdict, higher
+
+
+#: Why a search that ran off is not said to show that there is no maximum.
+_RAN_OFF = (
+    "it ran off to parameters far away, where the likelihood of units each "
+    "looked at once is nearly level"
+)
+
+
+def _proven_none(
+    bound: DistributionalFitter,
+    rows: tuple[SurpyvalData, SurpyvalData, npt.NDArray],
+    held: dict,
+    space: _SearchSpace,
+    verdict: Any,
+) -> bool:
+    """Whether the data that a fit was asked of anyway (``fit_anyway``) are
+    proven to have no maximum: whether they are refused otherwise."""
+    data, centred, Z = rows
+    at = np.asarray(space.to_natural(verdict.res.x), dtype=float)
+    try:
+        bound._refuse_no_maximum(data, held, space.names[space.k_dist :])
+        bound._refuse_after_search(centred, held, at[space.free], Z)
+    except NoFiniteMaximumError:
+        return True
+    return False
 
 
 def _of_few_looks(
     bound: DistributionalFitter,
     fun: Any,
+    at: npt.NDArray,
     verdict: Any,
     data: SurpyvalData,
     level: Any,
@@ -2072,13 +2155,14 @@ def _of_few_looks(
     """``verdict`` of units each looked at once, where its fit gives every
     look the share that had failed: one of many such fits (``level``), or as
     likely as any law can make them, with nothing that runs off. ``None``
-    where neither is known."""
+    where neither is known. (``fun`` and ``at`` are the likelihood and the fit
+    in any coordinates of the search: ``in_units``.)"""
     asked = level(verdict)
     if asked is not verdict:
         return asked
     if verdict.derivatives is None or estimates_only_active():
         return None
-    short = shares_reached(data, bound.dist, fun, verdict.res.x)
+    short = shares_reached(data, bound.dist, fun, at)
     if short is None:
         return None
     return SearchVerdict(
@@ -2162,8 +2246,8 @@ _FALLS = 0.01
 
 
 def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
-    """``verdict``, that the likelihood has no finite maximum, unless a climb
-    from where the search stopped arrives at one.
+    """``verdict``, that the likelihood has no finite maximum or that the
+    search stopped on its way, unless a climb from there arrives at one.
 
     The checks behind it (``runaways_in_units``) follow Newton's method along
     one parameter at a time from there. On a steep slope well short of the
@@ -2236,6 +2320,19 @@ def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
     return SearchVerdict(res, reached(True), derivatives, [])
 
 
+def _where_none_is(verdict: Any, coef_names: list[str]) -> Any:
+    """``verdict`` of a fit to data whose likelihood is shown to have no
+    upper limit (``has_no_ceiling``): a peak that passed its checks is a local
+    one, and a search that arrived at none was on its way up a spike, where the
+    scale runs off to 0 at one end of the covariate."""
+    if verdict.maximum in PASSED_CHECKS:
+        return verdict._replace(maximum="local maximum")
+    # (one covariate: the location's coefficient, if it has one, the scale's)
+    return verdict._replace(
+        maximum="no finite maximum", runaway=coef_names[-1:], baseline=()
+    )
+
+
 def _joint_run_off(
     fun: Any,
     verdict: Any,
@@ -2291,10 +2388,13 @@ def _joint_run_off(
             higher = min([higher, *walked], key=lambda step: step[0])
             # The walk until it first rises (far out, the inner search can
             # lose the valley): eight units out at least, never less likely
-            # than the step before, and more likely than the answer at its end
+            # than the step before, and more likely than the answer at its
+            # end. (Near a limit the gains are of the size of the inner
+            # search's own error: a tenth of what is gained is no fall)
             kept: list = []
             for v, _ in walked:
-                if v > (kept[-1] if kept else f0) + tol:
+                least = min([f0, *kept])
+                if v > least + max(tol, 0.1 * (f0 - least)):
                     break
                 kept.append(v)
             if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:
