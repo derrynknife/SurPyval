@@ -143,6 +143,8 @@ class JointFit:
     #: Whether it is on the edge of what an additive hazard may be
     #: (:class:`Edge`); not saved.
     on_edge: bool = False
+    #: The steps the search took; not saved.
+    steps: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -426,6 +428,7 @@ def fit(
     units: npt.NDArray | None = None,
     gtol: float = 1e-5,
     edge: Edge | None = None,
+    steps: int | None = None,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
@@ -452,7 +455,7 @@ def fit(
     ones; the default, a unit of 1 for each, is the plain search. With an
     ``edge`` a search that ends near it goes on along it, and the
     covariance of a fit on it is that of the likelihood without the
-    limit."""
+    limit. ``steps`` is the most of a ``central`` search's."""
     from scipy.optimize import minimize
 
     from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
@@ -477,6 +480,7 @@ def fit(
         return of(u, neg_ll)
 
     theta0 = pack.to_search(pack.est) / unit
+    most = {} if steps is None else {"maxiter": steps}
     if central:
         # (a step past what the model is defined at has a slope of 1e300)
         with np.errstate(all="ignore"):
@@ -485,7 +489,7 @@ def fit(
                 theta0,
                 method="BFGS",
                 jac="3-point",
-                options={"gtol": gtol},
+                options={"gtol": gtol, **most},
             )
         theta = res.x
     else:
@@ -498,6 +502,7 @@ def fit(
         if res2.fun <= res.fun:
             res, theta = res2, res2.x
     value = float(res.fun)
+    taken = int(res.nit)
     on_edge = False
     if edge is not None and value < _BAD:
         free, room = edge.free, edge.room
@@ -540,6 +545,7 @@ def fit(
             neg_ll=value,
             k=pack.k,
             maximum="unverified",
+            steps=taken,
         )
     cov_t = newton = None
     level = False
@@ -589,6 +595,7 @@ def fit(
         maximum=reached(at_peak),
         step=newton,
         on_edge=on_edge,
+        steps=taken,
     )
 
 
