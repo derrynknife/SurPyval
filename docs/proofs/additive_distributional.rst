@@ -285,8 +285,8 @@ The code looks for :math:`d` and the :math:`u_r` in doubles, and calls a number 
 on that; no data are refused on it. ``maximum_exists`` says that there is no best answer only
 where the conditions hold in exact arithmetic of the numbers as they were written: that no row
 is moved the wrong way and that each :math:`u_r` cancels are worked out in fractions, and a
-row counts as moved up only by more than :math:`10^{-6}` of the largest. Else, and for dead
-times together with times alive after :math:`A`, it says that it is not known.
+row counts as moved up only by more than :math:`10^{-6}` of the largest. Else it says that it is
+not known, and so do the fit's warning and its printout.
 
 **Which side is exact.** Theorems A1, A2 and A11 are *enough* for there to be none. They
 are not shown to be necessary.

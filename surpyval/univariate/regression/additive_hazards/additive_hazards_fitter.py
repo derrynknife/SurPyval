@@ -144,7 +144,7 @@ from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
 from ._boundary import along_the_limit, held_at, least_share
-from ._earlier_ridge import rises_earlier
+from ._earlier_ridge import gathers_last, rises_earlier
 from ._linear_region import concave
 from ._proof import level_at, prove
 from ._ridge import Ridge, find_ridge
@@ -410,6 +410,7 @@ class AdditiveHazardsFitter(
         params: npt.NDArray,
         held: float | None = None,
         find: Callable[[], Ridge | None] = lambda: None,
+        shown: Callable[[Ridge], bool] = lambda ridge: False,
     ) -> float | None:
         """Warn when the fit ends on the boundary of the model's support,
         and return the time of the observation that holds it there
@@ -429,7 +430,8 @@ class AdditiveHazardsFitter(
         have stopped short of one, and the warning says so. ``find`` looks
         for the ridge along which the likelihood has no highest point
         (``_ridge``): the fit is then a local maximum at most, and the
-        warning says that too.
+        warning says that too, and that there is no highest point where
+        ``shown`` says that the ridge is one in exact numbers.
         """
         at, short = held, ""
         if at is None:
@@ -441,12 +443,17 @@ class AdditiveHazardsFitter(
         top += "smallest observation, not at a stationary point"
         ridge = find()
         if ridge is not None:
+            what = (
+                "the likelihood of this data has no highest point, as it rises"
+                if shown(ridge)
+                else "it is not known whether the likelihood of this data has "
+                "a highest point, as it seems to rise"
+            )
             top = (
-                "The fit is on the boundary, at a local maximum at most: the "
-                "likelihood of this data has no highest point, as it rises "
-                "without limit where the baseline's failures all come at the "
-                f"last failure, x = {ridge.x_star:.4g}. The fit is not at a "
-                "stationary point"
+                "The fit is on the boundary, at a local maximum at most: "
+                f"{what} without limit where the baseline's failures all come "
+                f"at the last failure, x = {ridge.x_star:.4g}. The fit is not "
+                "at a stationary point"
             )
             short = short and (
                 " It may also have stopped short of the local maximum: "
@@ -1360,10 +1367,22 @@ class AdditiveHazardsFitter(
         find = functools.partial(
             find_ridge, self, data, params, set(range(len(params))) - set(free)
         )
+        moved = [j - self.k_dist for j in free if j >= self.k_dist]
+        given = any(v == v and v != 0 for v in fixed.values())
+
+        def shown(ridge: Ridge) -> bool:
+            # (measured from their means the covariates are rounded)
+            if given or center:
+                return False
+            start = float(self.dist.support[0])
+            return gathers_last(data, start, ridge, moved)
+
         at = None
         level = self._constant_as_high(data, fixed, final_neg_ll)
         if level is None and (held is not None or not settled):
-            at = self._warn_if_on_support_boundary(data, params, held, find)
+            at = self._warn_if_on_support_boundary(
+                data, params, held, find, shown
+            )
         if level is not None:
             verdict = SearchVerdict(
                 res,

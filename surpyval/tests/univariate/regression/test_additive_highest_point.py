@@ -225,6 +225,7 @@ def test_nothing_is_said_of_another_likelihood(held):
         model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]], **held)
     assert model.maximum_exists is None
     assert model.maximum_check().status != "none"
+    assert "no highest point" not in repr(model)
 
 
 def test_no_highest_point_is_kept_when_saved():
@@ -234,3 +235,18 @@ def test_no_highest_point_is_kept_when_saved():
     assert model.maximum == "local maximum"
     again = type(model).from_dict(model.to_dict())
     assert model.maximum_exists is False and again.maximum_exists is False
+
+
+@pytest.mark.parametrize("small, said", [(0.0, False), (-1e-12, None)])
+def test_the_warning_says_no_more_than_the_proof(small, said):
+    # two of a group alive after the last failure, and one more row, which a
+    # covariate of -1e-12 leaves to rounding
+    x = [4, 5, 6, 9, 11, 11, 3]
+    c = [0, 0, 0, 0, 1, 1, 1]
+    Z = [[1, 0], [1, 0], [1, 0], [0, 0], [0, 1], [0, 1], [small, 0]]
+    with warnings.catch_warnings(record=True) as heard:
+        warnings.simplefilter("always")
+        model = sp.WeibullAH.fit(x, Z=Z, c=c)
+    assert model.maximum_exists is said
+    words = " ".join(str(each.message) for each in heard) + repr(model)
+    assert ("has no highest point" in words) == (said is False)

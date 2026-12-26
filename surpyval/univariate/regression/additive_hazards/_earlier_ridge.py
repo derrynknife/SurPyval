@@ -114,22 +114,76 @@ def _cancelled(x: npt.NDArray, Z: npt.NDArray, late: npt.NDArray) -> bool:
     return True
 
 
+#: How far from 0 (and from -1) what a direction does to a row has to be, if it
+#: is not that exactly.
+_CLEAR = 1e-6
+
+
+def _exact_lifts(
+    data: Any, ridge: Ridge, free: "list[int]"
+) -> "tuple[tuple[float, npt.NDArray], ...] | None":
+    """The directions that cancel the baseline at each age after the last
+    failure at which a unit was seen alive, worked out in fractions and tried
+    on every row (condition 1 of Theorem A11); ``None`` where one has none, or
+    what it does at an age by which a unit had failed is not allowed."""
+    if not ridge.lifts:
+        return ()
+
+    def rows(*parts: tuple) -> list:
+        return [
+            (float(x), [exactly(float(v)) for v in z])
+            for xs, Zs in parts
+            if np.size(xs)
+            for x, z in zip(np.ravel(xs), np.asarray(Zs)[:, free])
+            if np.isfinite(x) and x != 0
+        ]
+
+    alive = rows(
+        (data.x_o, data.Z_o),
+        (data.x_r, data.Z_r),
+        (data.x_il, data.Z_i),
+        (data.x_tl, data.Z_t),
+    )
+    dead = rows((data.x_l, data.Z_l), (data.x_ir, data.Z_i))
+    dead += rows((data.x_tr, data.Z_t))
+    alive = list({(x, *z): (x, z) for x, z in alive}.values())
+    out, taken = [], [Fraction(0)] * len(dead)
+    for r in sorted({x for x, _ in alive if x > ridge.x_star}):
+        want: list = [{None: Fraction(-1)} if x == r else {} for x, _ in alive]
+        u = solve_exactly(
+            [z for _, z in alive], want, [Fraction(0)] * len(free)
+        )
+        if u is None:
+            return None
+        for k, (b, z) in enumerate(dead):
+            does = sum(
+                (a * v.get(None, Fraction(0)) for a, v in zip(z, u)),
+                Fraction(0),
+            )
+            if any(0 < abs(does + one) < _CLEAR for one in (0, 1)):
+                return None
+            if does < 0:
+                taken[k] -= does
+                if b < r or not b < ridge.path.reach * ridge.x_star:
+                    return None
+        every = np.zeros(np.shape(data.Z)[1])
+        every[free] = [float(v.get(None, 0)) for v in u]
+        out.append((r, every))
+    return tuple(out) if all(share <= 1 for share in taken) else None
+
+
 def gathers_last(
     data: Any, start: float, ridge: Ridge, free: "list[int]"
 ) -> bool:
     """Whether the ridge that :mod:`._ridge` found, by its sums in doubles, is
-    one in exact arithmetic too: the coefficients at ``free`` give each row
-    that needs one a hazard above 0 and take from none, and cancel the baseline
-    at each later age. ``False`` where that is not shown, as with later ages
-    and rows known by when they had failed."""
-    positive, signed = _signs(data, ridge.x_star, start, ridge.lifts)
-    if ridge.lifts:
-        if data.x_l.size or data.x_il.size or data.x_tl.size:
-            return False
-        x = np.concatenate([data.x_o, data.x_r]).astype(float)
-        Z = np.concatenate([data.Z_o, data.Z_r]).astype(float)[:, free]
-        if not _cancelled(x, Z, np.unique(x[x > ridge.x_star])):
-            return False
+    one in exact arithmetic too: the coefficients at ``free``, with none other
+    than 0 held, give each row that needs one a hazard above 0 and take from
+    none, and cancel the baseline at each later age. ``False`` where that is
+    not shown."""
+    lifts = _exact_lifts(data, ridge, free)
+    if lifts is None:
+        return False
+    positive, signed = _signs(data, ridge.x_star, start, lifts)
     if not len(positive):
         return True
     rows = np.vstack([positive, signed]).astype(float)[:, free]

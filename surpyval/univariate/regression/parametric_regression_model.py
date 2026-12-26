@@ -19,6 +19,7 @@ from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.maximum_check import existence
 from surpyval.utils.no_maximum import (
     held_entry,
     maximum_entry,
@@ -1410,6 +1411,17 @@ class ParametricRegressionModel(
                 "\nMaximum             : local. From another start the "
                 "likelihood is higher"
                 "\n                      (see the fit's warning)."
+            )
+        elif self.maximum == "local maximum" and not (
+            existence(self).exists is False
+        ):
+            out += (
+                "\nMaximum             : local. The likelihood seems to rise "
+                "without limit"
+                "\n                      as the baseline's failures gather at "
+                "one age, which is"
+                "\n                      common for additive hazards. Whether "
+                "it does is not known."
             )
         elif self.maximum == "local maximum":
             out += (
