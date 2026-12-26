@@ -68,7 +68,7 @@ import numpy as np
 
 from surpyval.utils.aliases import is_own
 from surpyval.utils.errors import NotAvailable
-from surpyval.utils.theorems import is_read
+from surpyval.utils.theorems import is_quoting, is_read
 
 #: What a fit can optimise, or solve, with the words for it.
 MEASURES = {
@@ -110,6 +110,7 @@ OPTIONS = {
     "fixed": "a parameter held at a value",
     "link": "a covariate link of the user's own",
     "distribution": "a distribution of the user's own",
+    "bounds": "bounds of the user's own on its coefficients",
 }
 
 _HERE = "surpyval.utils.maximum_check"
@@ -225,12 +226,18 @@ STATUSES = {
 _NO_DATA = "not known, as the model was saved without its data"
 
 
+#: What some proofs rest on besides
+QUOTED = "a quoted theorem not yet compared with its source"
+
+
 def _grounds(theorem: str) -> str:
     """How a claim is known, in words: *proven* only by a theorem."""
     if theorem == _NO_DATA:
         return "as was found when it was fitted"
     if theorem:
-        return "proven" if is_read(theorem) else "written, not read yet"
+        if not is_read(theorem):
+            return "written, not read yet"
+        return "proven" + (f", given {QUOTED}" if is_quoting(theorem) else "")
     return "argued: the proof is not written out yet"
 
 
@@ -533,12 +540,22 @@ def options_of(model: Any) -> "set[str]":
     """
     from surpyval.univariate.regression._covariate_link import CovariateLink
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
+    from surpyval.univariate.regression.accelerated_life.lifemodel import (
+        LifeModel,
+    )
 
     found = set()
-    if getattr(model, "penalty", None) is not None:
+    # (a penalty of 0 is none; AalenAdditive keeps the number alone)
+    penalty = getattr(model, "penalty", None)
+    size = getattr(penalty or model, "penalizer", None)
+    if size is not None and np.any(np.asarray(size, dtype=float) != 0):
         found.add("penalty")
     held = getattr(model, "_user_fixed_idx", None)
-    if getattr(model, "fixed", None) or (held is not None and held()):
+    # (an accelerated life model holds its life parameter itself)
+    own = {getattr(model, "life_parameter", None)}
+    if set(getattr(model, "fixed", None) or ()) - own or (
+        held is not None and held()
+    ):
         found.add("fixed")
     link = getattr(model, "reg_model", None)
     if isinstance(link, CovariateLink) and link.phi not in (
@@ -546,13 +563,86 @@ def options_of(model: Any) -> "set[str]":
         LogLinearPhi.phi,
     ):
         found.add("link")
-    laws = (
-        getattr(model, name, None)
-        for name in ("dist", "distribution", "baseline")
-    )
-    if not all(is_own(law) for law in laws if hasattr(law, "canonical_name")):
+    if isinstance(link, LifeModel) and not _in_the_package(link):
+        found.add("link")
+    if _is_bounded(model):
+        found.add("bounds")
+    if not only_own_laws(model):
         found.add("distribution")
     return found
+
+
+def _in_the_package(value: Any) -> bool:
+    module = f"{type(value).__module__}."
+    return module.startswith("surpyval.") and not module.startswith(
+        "surpyval.tests."
+    )
+
+
+def _is_bounded(model: Any) -> bool:
+    """Whether the coefficients of a regression were kept within bounds
+    (``phi_bounds``, of a fitter of the user's own making)."""
+    bounds = getattr(getattr(model, "model", None), "phi_bounds", None)
+    if callable(bounds):
+        names = getattr(model.reg_model, "phi_param_map", {})
+        try:
+            bounds = bounds(np.zeros((1, len(names))))
+        except Exception:
+            return True  # (bounds that cannot be told are no claim's)
+    return any(end is not None for pair in bounds or () for end in pair)
+
+
+def _laws(model: Any) -> Iterator[Any]:
+    """The distributions, and the processes of events, that ``model`` keeps,
+    under whatever name, itself or on a fit or a fitter of SurPyval's within
+    it."""
+    seen, within = {id(model)}, [(model, 0)]
+    while within:
+        holder, depth = within.pop()
+        kept = [*getattr(holder, "__dict__", {}).values()]
+        kept += [getattr(holder, name, None) for name in ("dist", "baseline")]
+        for value in list(kept):
+            if isinstance(value, dict):
+                value = list(value.values())
+            if isinstance(value, (list, tuple)) and len(value) <= 100:
+                kept += value
+        for value in kept:
+            kind = type(value)
+            if id(value) in seen or isinstance(value, type):
+                continue
+            seen.add(id(value))
+            if any(
+                all(hasattr(value, name) for name in names)
+                for names in (("canonical_name", "log_df"), ("cif", "iif"))
+            ):
+                yield value
+            if (
+                depth < 3
+                and kind.__module__.startswith("surpyval.")
+                and hasattr(value, "__dict__")
+            ):
+                within.append((value, depth + 1))
+
+
+def only_own_laws(model: Any) -> bool:
+    """Whether every law that ``model`` keeps is SurPyval's own. The proofs
+    are about those: a fit of another that calls itself ``"verified"`` went
+    by its name. (``SerialisableMixin.__setattr__`` takes the word back where
+    the law is known by then.)
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.maximum_check import only_own_laws
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    >>> x = [4, 7, 9, 12, 15]
+    >>> only_own_laws(surv.Weibull.fit(x)), only_own_laws(
+    ...     Mine("Weibull").fit(x)
+    ... )
+    (True, False)
+    """
+    return all(is_own(law) for law in _laws(model))
 
 
 def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
@@ -608,26 +698,31 @@ def changed(model: Any) -> bool:
     """
     own = getattr(model, "__dict__", {})
     if any(
-        not _same(proven, own.get(name))
+        not same_parameters(proven, own.get(name))
         for name, proven in (own.get("_proven_params") or {}).items()
     ):
         return True
     return any(changed(part) for part in (_fitted_apart(model) or {}).values())
 
 
-def _same(one: Any, other: Any) -> bool:
+def same_parameters(one: Any, other: Any) -> bool:
+    """Whether the parameters ``other`` are those of the copy ``one``. (One
+    that is ``nan`` now is a coefficient that the data cannot tell, and is
+    written so once the fit is judged: the fit is the same.)"""
     if isinstance(one, dict) or isinstance(other, dict):
         return bool(
             isinstance(one, dict)
             and isinstance(other, dict)
             and one.keys() == other.keys()
-            and all(_same(one[key], other[key]) for key in one)
+            and all(same_parameters(one[key], other[key]) for key in one)
         )
     try:
         one, other = np.asarray(one, float), np.asarray(other, float)
     except (TypeError, ValueError):
         return True  # (not numbers: nothing to compare)
-    return np.array_equal(one, other, equal_nan=True)
+    if one.shape != other.shape:
+        return False
+    return bool(np.all((one == other) | np.isnan(other)))
 
 
 def _without_data(model: Any) -> bool:
@@ -650,7 +745,7 @@ def _no_highest_point(model: Any) -> bool:
     because of the label."""
     names = {cls.__name__ for cls in type(model).__mro__}
     return bool(getattr(model, "_no_highest_point", False)) and not (
-        names & _NOT_CONFIRMED
+        names & _NOT_CONFIRMED or not only_own_laws(model)
     )
 
 
@@ -675,6 +770,8 @@ def existence(model: Any) -> Existence:
         named = proof.theorem if named is None else named
         return Existence(proof.maximum_exists, proof.why, named)
     state = model.maximum
+    if state == "verified" and not only_own_laws(model):
+        state = "not proven"
     if state == "verified":
         return Existence(True, "the fit was found to be the maximum")
     if state == "unknown":
@@ -754,7 +851,11 @@ def maximum_check(model: Any) -> MaximumCheck:
         answer = MaximumCheck.not_known(_TWO_MEASURES)
     elif changed(model):
         answer = MaximumCheck.not_known(_CHANGED)
-    elif model.maximum == "verified" and gap is not None:
+    elif (
+        model.maximum == "verified"
+        and gap is not None
+        and only_own_laws(model)
+    ):
         answer = MaximumCheck.proven(
             gap, "worked out when the model was fitted", exists=None
         )

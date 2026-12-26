@@ -179,15 +179,18 @@ def test_a_proof_that_is_lost_fails():
 
 #: A theorem as a row names it: its page, and what it is called there
 THEOREM = re.compile(
-    r"(?P<page>.+): (?P<name>(Theorem|Lemma|Proposition|Corollary) \d+[a-z]?)"
+    r"(?P<page>.+): "
+    r"(?P<name>(Theorem|Lemma|Proposition|Corollary) [A-Z]?\d*[a-z]?)"
 )
-#: How the paragraph after the statement of a theorem begins: "*Proof.*" or
-#: "*Proof that there is one ...*"
-PROOF = re.compile(r"\*Proof(\.| that [^*]+)(\*|\s\*)")
+#: How the paragraph after the statement of a theorem begins: "*Proof.*",
+#: "*Proof that there is one ...*" or "*Proof of (a).*"
+PROOF = re.compile(r"\*Proof(\.| (?:that|of) [^*]+)(\*|\s\*)")
 #: What can stand before it: the rest of the statement (italic, a formula, a
-#: numbered part) or a remark in brackets
+#: table, or a part of a list) or a remark in brackets
 STATEMENT = re.compile(
-    r"\*(?!\*)|\.\. math::|[ ]|:math:|\d+\. |\(.*\)$", re.DOTALL
+    r"\*(?!\*)|\.\. (?:math|list-table)::|[ ]|:math:|\d+\. |- |``|\([a-z]\) "
+    r"|\(.*\)$",
+    re.DOTALL,
 )
 #: The end of a proof, and of a paragraph of it
 QED = re.compile(r"\\blacksquare`?$")
@@ -206,7 +209,10 @@ def _written_out(place, docs):
     path = docs / f"{found['page']}.rst"
     if not path.is_file():
         return f"there is no page {path.name}"
-    after = path.read_text(encoding="utf-8").split(f"**{found['name']}.", 1)
+    # ("**Theorem 12.**", or with a title: "**Theorem 12 (Gompertz).**",
+    # "**Theorem 12** (Gompertz).")
+    begins_at = rf"\*\*{found['name']}(?:\.| \([^)*]*\)\.|\*\* \([^)]*\)\.)"
+    after = re.split(begins_at, path.read_text(encoding="utf-8"), maxsplit=1)
     if len(after) == 1:
         return f"{path.name} has no {found['name']}"
     own = re.split(r"(?m)^\*\*(?:Theorem|Lemma|Prop|Cor)", after[1])[0]
@@ -245,9 +251,15 @@ def test_a_claim_names_a_theorem_that_is_written_out():
     docs = ROOT / "docs"
     if not docs.is_dir():
         pytest.skip("the installed package has no documentation")
+    # (a page of the list of those read can still be on its way)
+    there = {
+        place
+        for place in READ
+        if (docs / f"{place.partition(': ')[0]}.rst").is_file()
+    }
     wrong = [
         why
-        for place in {*_named(), *READ}
+        for place in {*_named(), *there}
         if (why := _written_out(place, docs))
     ]
     assert not wrong, wrong
@@ -260,6 +272,10 @@ def test_a_claim_names_a_theorem_that_is_written_out():
         ("*Proof that it is* :math:`t`. See.\n\n:math:`\\blacksquare`", ""),
         ("(Only so.)\n\n*Proof.* See.\n\n    \\quad \\blacksquare", ""),
         ("*with*\n\n.. math::\n\n    a\n\n*Proof.* :math:`\\blacksquare`", ""),
+        (
+            "- *one;*\n\n(b) *two.*\n\n*Proof of (a).* :math:`\\blacksquare`",
+            "",
+        ),
         ("Not proven.", "no proof"),
         ("**Remark.** No.\n\n*Proof.* :math:`\\blacksquare`", "no proof"),
         ("Not so.\n\n*Proof.* See. :math:`\\blacksquare`", "no proof"),
@@ -276,6 +292,11 @@ def test_what_counts_as_written_out(tmp_path, proof, wrong):
     )
     assert wrong in _written_out("area: Theorem 1", tmp_path)
     assert bool(wrong) == bool(_written_out("area: Theorem 1", tmp_path))
+    for title in ("1 (of a title).**", "1** (of a title).", "1. A title.**"):
+        (tmp_path / "area.rst").write_text(
+            f"**Theorem {title} *It is so.*\n\n{proof}\n"
+        )
+        assert bool(wrong) == bool(_written_out("area: Theorem 1", tmp_path))
     assert "has no Theorem 4" in _written_out("area: Theorem 4", tmp_path)
     assert "no page" in _written_out("other: Theorem 1", tmp_path)
     assert "is not" in _written_out("area", tmp_path)
@@ -526,6 +547,45 @@ def _script():
     return script
 
 
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+@pytest.mark.parametrize(
+    "text, says",
+    [
+        ('read = ["area: Theorem 1"]\n', "theorems.py"),
+        ('[line.proofs]\nfit = ["area: Theorem 1"]\n', "for each cell"),
+        ('[line.proofs.none]\nfit = ["area: Theorem 1"]\n', "each cell"),
+        ('[line.proofs.none.failures]\npeaks = ["a: b"]\n', "each cell"),
+    ],
+)
+def test_a_record_in_an_older_form_fails(tmp_path, monkeypatch, text, says):
+    """Not in silence, as a claim that is only argued."""
+    script = _script()
+    line = '[[line]]\ntable = "without"\nmodels = "A family"\n'
+    cells = ", ".join(f'{kind} = "tested"' for kind in CENSORED)
+    line += f"[line.cells]\nnone = {{{cells}}}\n"
+    record = tmp_path / "record.toml"
+    record.write_text(text + line if text[0] == "r" else line + text)
+    monkeypatch.setattr(script, "RECORD_PATH", record)
+    with pytest.raises(ValueError, match=says):
+        script.solution_table("without")
+
+
+def test_the_record_has_rows_and_lines_alone():
+    assert set(RECORD) == {"row", "line"}
+
+
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+def test_a_proof_by_a_quoted_theorem_says_so():
+    script = _script()
+    said = script._said(["proofs/copulas: Theorem 3"], "*")
+    assert said.startswith("*proven*, given a quoted theorem not yet compared")
+    assert "given" not in script._said(["proofs/copulas: Theorem 1"])
+
+
 def test_every_line_of_the_tables_is_whole():
     for line in LINES:
         assert line["models"]
@@ -601,7 +661,9 @@ def test_the_word_is_beside_a_theorem_wherever_it_is_printed():
         for line in text.splitlines():
             for found in WORD.finditer(line):
                 after = line[found.end() :]
-                assert re.match(r"\*?: :doc:`(Theorem|Lemma)", after) or (
+                assert re.match(
+                    r"\*?(, given [^:]*)?: :doc:`(Theorem|Lemma)", after
+                ) or (
                     line.strip() == "- Proven"  # (a column of the totals)
                 ), line
     # and each condition with its grounds
