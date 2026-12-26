@@ -4,7 +4,7 @@ from surpyval.univariate.regression.frailty.frailty_fitter import FrailtyFitter
 src=open("off.py").read(); src=src[src.index("T0="):src.index("for si,")]; exec(src); S={a[0]:a[1:] for a in sets}
 for i in (0,1):
     for r in map(json.loads,open(f"o_late_{i}.jsonl")):
-        if len(r)<9 or r[1]!=1. or r[2] not in("Exponential","Weibull") or r[3]=="CR" or r[5]<5 or r[4]=="no finite maximum": continue
+        if len(r)<9 or r[1]!=1. or r[4]=="unverified" or r[2] not in("Exponential","Weibull") or r[3]=="CR" or r[5]<5 or r[4]=="no finite maximum": continue
         from scipy.optimize import minimize
         x,g,tl=S[r[0]]; d=getattr(sp,r[2]); p=np.array(r[7]); F=FrailtyFitter.create(d,r[3]); m=F.fit(x,groups=g,tl=tl); D=m._fit_data
         nl=lambda q:float(F._neg_ll_of(np.asarray(q,float),D,0)); out=[]
