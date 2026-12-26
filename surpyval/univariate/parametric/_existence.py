@@ -202,9 +202,10 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
         return ""
     if np.any(rows.start == rows.end):
         return f"{_SHARE_PAGE}: Theorem 1"
-    # (that no member is level with the best law of any kind, where that is
-    # what refuses the data, is not in Theorem 2)
-    return f"{_SHARE_PAGE}: Theorem 2" if exists else ""
+    if exists:
+        return f"{_SHARE_PAGE}: Theorem 2"
+    # (that no member is level with the best law of any kind)
+    return f"{_SHARE_PAGE}: Theorems 2 and 9"
 
 
 def _on_the_page(model: Any) -> bool:

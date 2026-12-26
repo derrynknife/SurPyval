@@ -17,6 +17,7 @@ the fits say, and the page to the rows. Steps::
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 import sys
 import tomllib
@@ -29,6 +30,19 @@ PAGE_PATH = ROOT / "docs" / "Proof Record.rst"
 RECORD_PATH = ROOT / "surpyval" / "tests" / "conformance" / "proof_record.toml"
 
 TABLES_PATH = ROOT / "docs" / "solution_tables"
+
+
+def _read_theorems() -> frozenset[str]:
+    """``READ`` of ``surpyval/utils/theorems.py``, without the package."""
+    path = ROOT / "surpyval" / "utils" / "theorems.py"
+    spec = importlib.util.spec_from_file_location("theorems", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.READ
+
+
+READ = _read_theorems()
 
 MEASURES = {
     "likelihood": "Likelihood",
@@ -67,8 +81,7 @@ def _grounds(places: "list[str] | None") -> str:
     ``"proven"`` where somebody has read the proof of each."""
     if not places:
         return "argued"
-    read = _record().get("read", [])
-    return "proven" if set(places) <= set(read) else "written, not read"
+    return "proven" if set(places) <= READ else "written, not read"
 
 
 def _linked(places: list[str]) -> str:

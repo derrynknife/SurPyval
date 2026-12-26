@@ -1,0 +1,66 @@
+"""Which written theorems somebody has read.
+
+A claim about a best answer is called *proven* only by a theorem whose proof
+is written out in the documentation and has been read by somebody who did not
+write it. ``model.maximum_check()`` and the proof record (``docs/Proof
+Record.rst``) both ask this list. A theorem is named as ``"page: Theorem 2"``,
+the page by its path under ``docs`` without ``.rst``.
+"""
+
+import re
+
+_FIRST = "Proofs That a Fit Has a Solution"
+_SHARE = "proofs/limited_share"
+_COUNTS = "proofs/counts"
+
+#: The theorems whose proofs somebody who did not write them has read, as
+#: they now stand, and found to hold. A theorem or a proof that is changed
+#: comes off this list until it is read again.
+READ = frozenset(
+    {
+        *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
+        *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
+        *(f"{_COUNTS}: Lemma {k}" for k in (1, 2, 3, 4, 5)),
+        *(
+            f"{_COUNTS}: Theorem {k}"
+            for k in (1, 2, 3, 4, 5, 7, 9, 10, 12, 13, 14, 15)
+        ),
+    }
+)
+
+
+def theorems_in(text: str) -> "set[str]":
+    """The theorems that ``text`` names, each by itself.
+
+    Examples
+    --------
+    >>> from surpyval.utils.theorems import theorems_in
+    >>> sorted(theorems_in("proofs/gamma: Theorems 5 and 6"))
+    ['proofs/gamma: Theorem 5', 'proofs/gamma: Theorem 6']
+    >>> sorted(theorems_in("of 'a', p/q: Theorem 1; of 'b', r: Lemma 4a"))
+    ['p/q: Theorem 1', 'r: Lemma 4a']
+    """
+    found = set()
+    for page, kind, numbers in re.findall(
+        r"(?:^|; |, )([^;,]+): (Theorem|Lemma|Proposition|Corollary)s? "
+        r"(\d+\w?(?:(?:, | and )\d+\w?)*)",
+        text,
+    ):
+        for number in re.findall(r"\d+\w?", numbers):
+            found.add(f"{page}: {kind} {number}")
+    return found
+
+
+def is_read(text: str) -> bool:
+    """Whether ``text`` names theorems and somebody has read each of them.
+
+    Examples
+    --------
+    >>> from surpyval.utils.theorems import is_read
+    >>> is_read("Proofs That a Fit Has a Solution: Theorems 5 and 6")
+    True
+    >>> is_read("proofs/nowhere: Theorem 1"), is_read("")
+    (False, False)
+    """
+    named = theorems_in(text)
+    return bool(named) and named <= READ

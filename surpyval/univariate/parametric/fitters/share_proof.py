@@ -1082,6 +1082,7 @@ def _ceilings(
     size = size - failed * phi - rest
     if rows.sure:
         level = level + rows.sure * _log_rest(phi)
+        size = size - rows.sure * _log_rest(phi)
     off = corners - c[:, None]
     at_middle = np.sum(u * odds, axis=1)[:, None]
     at_corners = np.einsum("kij,kj->ki", log_G, odds)

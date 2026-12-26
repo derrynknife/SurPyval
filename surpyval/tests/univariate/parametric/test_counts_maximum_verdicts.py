@@ -359,3 +359,55 @@ def test_weights_that_are_not_whole_are_the_theorems_own():
                 results[last] = False
         assert results[last] == above
     assert results == {0.01: False, 0.9: True}
+
+
+# -- signs next to 0 ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("first, exists", [(2002002, True), (2002001, False)])
+def test_a_variance_next_to_the_mean_is_compared_in_whole_numbers(
+    first, exists
+):
+    """The difference is 1e-13 of its terms. In whole numbers ``n * sum(n y^2)
+    - sum(n y)^2 - n * sum(n y)`` is 2, or -4,000,000."""
+    n = [first, 2000, 2000001]
+    y = [0, 1, 2]
+    units, one, two = (sum(b * a**m for a, b in zip(y, n)) for m in range(3))
+    assert (units * two - one**2 - units * one > 0) == exists
+    if not exists:
+        with pytest.raises(NoFiniteMaximumError, match="Poisson"):
+            sp.NegativeBinomial.fit([1, 2, 3], n=n)
+        return
+    model = quiet_fit(sp.NegativeBinomial, [1, 2, 3], n=n)
+    assert model.maximum_exists is not False
+
+
+def test_weights_that_could_have_been_rounded_are_not_refused():
+    """With these weights the variance is the mean, 0.6, in decimals, and in
+    doubles either can be the larger."""
+    y, w = np.array([0, 1, 3]), np.array([0.52, 0.42, 0.06])
+    assert np.average(y, weights=w) == pytest.approx(0.6)
+    assert np.average((y - 0.6) ** 2, weights=w) == pytest.approx(0.6)
+    model = quiet_fit(sp.NegativeBinomial, y + 1, w=w)
+    assert model.maximum_exists is None
+    # and in whole numbers it is a tie, of which there is none
+    with pytest.raises(NoFiniteMaximumError):
+        sp.NegativeBinomial.fit(y + 1, n=[52, 42, 6])
+
+
+@pytest.mark.parametrize("extra, flat", [(0, True), (1, False)])
+def test_a_flat_share_is_compared_in_whole_numbers(extra, flat):
+    """At 2 the share found failed is 1 / 3, as over all, or 1 unit of 3e8
+    below it: a law that rises by as little is then more likely."""
+    from surpyval.univariate.parametric._maximum_exists import (
+        Ranges,
+        is_flat,
+    )
+
+    inf = np.inf
+    start, end = [-inf, 2.0, -inf, 5.0], [2.0, inf, 5.0, inf]
+    n = np.array([1e8, 2e8 + extra, 1e8, 2e8])
+    failed = np.array([True, False, True, False])
+    rows = Ranges(np.array(start), np.array(end), n, failed)
+    assert is_flat(rows) == flat
+    assert not is_flat(rows._replace(weight=n / 7))

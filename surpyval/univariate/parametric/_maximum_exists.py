@@ -426,11 +426,57 @@ def fewest_first(rows: Ranges) -> bool:
     return bool(below < -1e-14 * units**2)
 
 
+#: How near 0 a sum can be, as a share of its terms, for rounding to have
+#: decided its sign
+_NEAR_0 = 1e-12
+
+
+def _whole(weight: npt.NDArray) -> bool:
+    """Whether the weights are whole numbers, whose sums a double holds."""
+    return bool(
+        np.all(weight == np.floor(weight)) and np.sum(weight) < 2.0**53
+    )
+
+
+def more_dispersed(rows: Ranges) -> bool | None:
+    """Whether the counts, each known, have a variance (divided by their
+    number) above the mean of ``k - 1``. Near a tie it is decided in whole
+    numbers, and ``None`` where the weights are not whole.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._maximum_exists import (
+    ...     Ranges,
+    ...     more_dispersed,
+    ... )
+    >>> k, some = np.array([1.0, 2.0, 3.0]), np.ones(3, dtype=bool)
+    >>> for first in (2002002.0, 2002001.0):
+    ...     n = np.array([first, 2000.0, 2000001.0])
+    ...     more_dispersed(Ranges(k - 1, k, n, some))
+    True
+    False
+    """
+    y, n = rows.end - 1.0, rows.weight
+    mean = float(np.average(y, weights=n))
+    squares, means = float(n @ (y - mean) ** 2), float(n @ y)
+    if abs(squares - means) > 1e-9 * (squares + means):
+        return squares > means
+    if not (_whole(n) and _whole(y)):
+        return None
+    pairs = [(int(a), int(b)) for a, b in zip(y.tolist(), n.tolist())]
+    units = sum(b for _, b in pairs)
+    first = sum(a * b for a, b in pairs)
+    second = sum(a * a * b for a, b in pairs)
+    return units * second - first * first > units * first
+
+
 def is_flat(rows: Ranges) -> bool:
     """Whether left and right censored rows are flat: at no age is the
     share found failed, among the units inspected up to it, below the
     share over all ages. No law then does better than the same chance of
-    failure at every age."""
+    failure at every age. (``False`` too where rounding could have decided
+    it: weights that are not whole, and shares next to equal.)"""
     failed = np.isneginf(rows.start)
     age = np.where(failed, rows.end, rows.start)
     order = np.argsort(age, kind="stable")
@@ -439,9 +485,19 @@ def is_flat(rows: Ranges) -> bool:
     last = np.append(np.diff(age) > ROUNDING * np.abs(age[1:]), True)
     failures = np.cumsum(weight * failed)
     units = np.cumsum(weight)
-    # Counts are whole numbers, whose products are exact here
     below = failures[last] * units[-1] - failures[-1] * units[last]
-    return bool(np.all(below >= -1e-14 * units[-1] ** 2))
+    # (at the last age the two are the same product)
+    below, up_to = below[:-1], np.flatnonzero(last)[:-1]
+    near = np.abs(below) <= _NEAR_0 * units[-1] ** 2
+    if np.any(below[~near] < 0):
+        return False
+    if np.any(near) and not _whole(rows.weight):
+        return False
+    whole = (int(failures[-1]), int(units[-1]))
+    return all(
+        int(failures[i]) * whole[1] >= whole[0] * int(units[i])
+        for i in up_to[near].tolist()
+    )
 
 
 def flat_law(rows: Ranges) -> LimitLaw:
@@ -845,13 +901,16 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
             "without bound)"
         )
         advice = "use Geometric"
-    if edge.rises and (
+    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
+    more: bool | None = edge.rises
+    if poisson and np.all(counts == 1.0):
+        more = more_dispersed(rows)
+    if more and (
         not rows.one_sided or _edge_laws.rises_from_one_or_never(rows)
     ):
         return Answer()
     limit = LimitLaw(edge.log_likelihood, law, advice)
-    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
-    if poisson and np.all(counts == 1.0):
+    if poisson and np.all(counts == 1.0) and more is not None:
         return Answer(
             limit=limit,
             refusal=edge_law_refusal(
