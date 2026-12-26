@@ -1014,7 +1014,7 @@ def test_what_is_held_is_what_is_said():
     both = fitter.fit(*data, rate="power", fixed={"theta": 3, "p": 1})
     said = both.maximum_check()
     assert said.status == "not known" and "both held" in said.why
-    # (the one with the longest gap still runs: else there is none, by Theorem 9)
+    # (the longest gap is of one still running: else there is none, Theorem 9)
     d = ServiceData(*data, [0, 0, 0, 1])
     for fixed, words in (
         ({}, "both free"),
