@@ -9,6 +9,7 @@ the same way: they cover the measures and the data that no case has.
 """
 
 import importlib.util
+import re
 import tomllib
 import warnings
 from pathlib import Path
@@ -18,6 +19,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parent.parent
@@ -40,12 +42,23 @@ NAMES = {
     "S": [1, 1, 2, 2, 3, 3],
 }
 
+SIDES = {
+    side: [(text, row) for row in ROWS for text in row.get(side, [])]
+    for side in ("just_enough", "just_short")
+}
+
+#: How a refusal for want of a maximum begins where it is a plain ValueError
+REFUSALS = (
+    "The data has a single event|The data has no events|The data show no "
+)
+
 EXISTS = ("always", "tested", "when proven", "depends", "no", "not known")
 PROVEN = ("yes", "some", "no")
 KEYS = {
     *("section", "models", "data", "measure", "exists", "exists_on"),
     *("proven", "on", "peak", "peak_on", "where"),
     *("cases", "examples", "silent"),
+    *("needs", "needs_is", "none_where", "just_enough", "just_short"),
 }
 
 
@@ -147,6 +160,35 @@ def test_a_proof_that_is_lost_fails():
         _held_to(model, ROW_OF["Weibull"])
 
 
+def _fitted_to(text):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return eval(text, dict(NAMES))
+
+
+@pytest.mark.parametrize(
+    "text, row", [pytest.param(*p, id=p[0]) for p in SIDES["just_enough"]]
+)
+def test_data_that_are_just_enough_have_a_best_answer(text, row):
+    model = _fitted_to(text)
+    assert measure_of(model) == row["measure"]
+    assert model.maximum_exists is True, model.maximum
+
+
+@pytest.mark.parametrize(
+    "text, row", [pytest.param(*p, id=p[0]) for p in SIDES["just_short"]]
+)
+def test_data_that_fall_just_short_have_none(text, row):
+    try:
+        model = _fitted_to(text)
+    except NoFiniteMaximumError:
+        return
+    except ValueError as error:
+        assert re.match(REFUSALS, str(error)), error
+        return
+    assert model.maximum_exists is False, model.maximum
+
+
 def test_every_case_is_in_one_row():
     listed = [name for row in ROWS for name in row.get("cases", [])]
     assert len(listed) == len(set(listed)), "a case is in two rows"
@@ -162,6 +204,14 @@ def test_a_row_is_whole(row):
     assert row["exists"] in EXISTS and row["proven"] in PROVEN
     # "on some data" says which
     assert row["proven"] != "some" or row.get("on")
+    # what the data need, and which half of it is proven
+    assert ("needs" in row) == ("needs_is" in row)
+    assert row.get("needs_is", "exact") in ("exact", "enough")
+    assert row["exists"] != "tested" or "needs" in row, "tested for what?"
+    assert "just_enough" not in row or "needs" in row
+    exact = row.get("needs_is") == "exact"
+    assert "just_short" not in row or exact or "none_where" in row
+    assert ("just_enough" in row) == ("just_short" in row) or not exact
     # a peak is asked of where there can be no best answer
     assert ("peak" in row) == (row["exists"] in ("depends", "no"))
     assert row.get("peak", "no") in PROVEN
