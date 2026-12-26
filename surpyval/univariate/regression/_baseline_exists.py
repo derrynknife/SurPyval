@@ -24,24 +24,23 @@ log-likelihood goes to minus infinity wherever ``(a, b)`` runs off; at ``b =
 largest extreme value. A law that tightens at the first age of all, ``v``
 staying put there, gains ``log b`` for each failure at that age; at every
 later age ``b psi'(v)`` has a limit and ``u`` rises as ``kappa log b``. Let
-``Lambda`` be the least that a shift of 1 at every later age costs, with the
-best coefficients: the failures' shortfalls below 0, none of them or of the
-running units above it. Then
+``F(e)`` be the least that a shift of 1 at every later age and of ``e < 1`` at
+the first costs, with the best coefficients: the shortfalls below 0 of the
+failures and of the units found failed, no failure or running unit above it.
+(``e`` above 0 is a ``v`` that grows as ``b^e`` at the first age, where a
+failure then gains only ``(1 - e) log b``.) Then
 
-- if ``kappa Lambda`` is less than the number of failures at the first age,
-  the likelihood has no upper limit;
-- if slopes as in :func:`_bounded` exist, and there is no way out, there is a
-  maximum.
+- if ``kappa F(e)`` is less than the failures at the first age times the
+  smaller of 1 and ``1 - e``, for some ``e``, there is no upper limit;
+- if it is more for every ``e``, and there is no way out, there is a maximum.
 
-(More ``kappa Lambda`` than failures is not enough: ``v`` at the first age can
-also grow more slowly than ``b``. The exact condition, but for equality, and
-the proofs are in ``docs/proofs/regressions.rst``, Theorems 11 and 12.)
+The proofs are in ``docs/proofs/regressions.rst``, Theorems 9, 11 and 12.
 
 A unit still running before any other row's age, and one found failed after
 all of them, add at most 0 and nothing else depends on their ages: they are
 left out for a maximum. For no upper limit only the first is (its ``u`` falls
-as ``-b``, so it loses nothing); one found failed late counts in ``Lambda``,
-as the coefficients can cost it.
+as ``-b``, so it loses nothing); one found failed late counts in ``F``, as the
+coefficients can cost it.
 
 Nothing is said where the two are equal, of units seen through windows, of a
 parameter held, or without a failure at a known age.
@@ -128,12 +127,25 @@ def data_say(every: Problem, law: str) -> DataSay:
     problem = _Told.of(every)
     if problem.begins.size < 2:
         return DataSay(None)
-    if problem.link == "hazard":
-        if _no_upper_limit(_Told.of(every, late=True), _KAPPA[law]):
-            return DataSay(False, TIGHTENS)
-    if _bounded(problem, law):
+    if problem.link == "hazard" and no_upper_limit(every, law):
+        return DataSay(False, TIGHTENS)
+    if _no_way_out(problem) and (
+        problem.link == "odds"
+        or _held_at_first(_Told.of(every, late=True), _KAPPA[law])
+    ):
         return DataSay(True)
     return DataSay(None, _WAY_OUT)
+
+
+def no_upper_limit(every: Problem, law: str) -> bool:
+    """Whether the likelihood of the hazards of ``every``, with nothing held,
+    is proven to have no upper limit."""
+    if every.link != "hazard" or every.failures <= 0:
+        return False
+    problem = _Told.of(every)
+    if problem.begins.size < 2:
+        return False
+    return _no_upper_limit(_Told.of(every, late=True), _KAPPA[law])
 
 
 def _first(problem: _Told) -> tuple[_Array, float]:
@@ -143,8 +155,9 @@ def _first(problem: _Told) -> tuple[_Array, float]:
 
 
 def _no_upper_limit(problem: _Told, kappa: float) -> bool:
-    """Whether ``kappa Lambda`` is less than the failures at the first age,
-    by coefficients that are checked."""
+    """Whether ``kappa F(e)`` is less than the failures at the first age
+    times the smaller of 1 and ``1 - e`` for some ``e``, by coefficients that
+    are checked."""
     first, gain = _first(problem)
     kind, Z, n = problem.kind, problem.Z, problem.n
     p = Z.shape[1]
@@ -154,87 +167,100 @@ def _no_upper_limit(problem: _Told, kappa: float) -> bool:
     if np.any(must & ~first & ~np.any(Z != 0, axis=1)):
         # (a later unit with every covariate at 0 cannot be shifted back)
         return False
-    # gamma, c >= 0 (how far u falls at the first age), the shortfalls
+    # gamma, c >= 0 and d from 0 to 1 (e = d - c), the shortfalls
     size = len(kind)
     shift = np.where(first, 0.0, 1.0)
-    row = np.hstack([Z, -first[:, None].astype(float)])
+    at_first = first[:, None].astype(float)
+    row = np.hstack([Z, -at_first, at_first])
     counts = np.where(kind == RUNNING, 0.0, n)
-    A = np.vstack(
+    A = vstack(
         [
-            np.hstack([row[must], np.zeros((int(must.sum()), size))]),
-            np.hstack([-row, -np.eye(size)]),
-        ]
+            hstack([csr_array(row[must]), csr_array((int(must.sum()), size))]),
+            hstack([csr_array(-row), -eye_array(size)]),
+        ],
+        format="csr",
     )
     found = linprog(
-        np.r_[np.zeros(p + 1), counts],
+        np.r_[np.zeros(p + 1), gain / kappa, counts],
         A,
         np.r_[-shift[must], shift],
-        bounds=[(None, None)] * p + [(0, None)] * (size + 1),
+        bounds=[(None, None)] * p + [(0, None), (0, 1)] + [(0, None)] * size,
         method="highs",
     )
     if found.status != 0:
         return False
     # A little further, so that rounding leaves none above 0
     gamma, c = found.x[:p] * (1.0 + 1e-7), found.x[p] * (1.0 + 1e-7) + 1e-9
-    z = shift + Z @ gamma - c * first
+    d = min(max(float(found.x[p + 1]), 0.0), 1.0)
+    c += 1e-7 * d
+    z = shift + Z @ gamma + (d - c) * first
     if not np.all(z[must] <= 0):
         return False
     cost = float(np.sum(counts * np.maximum(-z, 0.0)))
-    return kappa * cost < gain - _CLEAR * float(n.sum())
+    left = gain * min(1.0, 1.0 - (d - c))
+    return kappa * cost < left - _CLEAR * float(n.sum())
 
 
-def _bounded(problem: _Told, law: str) -> bool:
-    """Whether there is no way out (and, for the hazards, ``kappa Lambda`` is
-    more than the failures at the first age), by slopes that prove it.
+def _columns(problem: _Told) -> tuple[_Array, float]:
+    """A one and the covariates, in units of their sizes, and the least
+    singular value of these columns (0 where one is 0 throughout)."""
+    n = problem.n
+    full = np.column_stack([np.ones(len(n)), problem.Z])
+    unit = np.sqrt(np.mean(full**2, axis=0))
+    if not np.all(unit > 0):
+        return full, 0.0
+    full = full / unit
+    root = np.sqrt(n / float(n.sum()))[:, None]
+    return full, float(np.linalg.svd(full * root, compute_uv=False)[-1])
 
-    *No way out.* Let ``s`` be a number for each row, below 0 at the running
+
+def _no_way_out(problem: _Told) -> bool:
+    """Whether there is no way out, by slopes that prove it.
+
+    Let ``s`` be a number for each row, below 0 at the running
     units and above it at those found failed, with ``sum n s Z = 0``, ``sum n
     s = 0`` and the sum ``T`` of ``n s`` over the rows from any later age on
     below 0. Along a way out ``sum n s (m + gamma'Z)`` is at least 0, and it is
     the sum of each ``T`` times the step of ``m`` there, at most 0. So ``m`` is
     a constant and ``m + gamma'Z`` 0 at every row, which it is not for columns
-    that a constant is no mix of.
-
-    *The first age.* Let ``s`` be slopes that the rows' terms have (at most 1
-    at a failure, at most 0 at a running unit, from 0 to 1 at one found
-    failed), with ``sum n s Z = 0``, a sum of at least 0 at the first age, and
-    every sum ``T`` from an age on at most 0. The log-likelihood is then at
-    most a constant, the ``log(b psi'(v))`` of the failures and ``T`` of the
-    second age times how much ``u`` rises to it, where ``v`` at the first age
-    stays above some number; and ``T`` below minus the failures at the first
-    age over ``kappa`` makes up for their ``log b``. (Where that ``v`` falls
-    without end, so does its ``u``, and the sum there is at least 0.)"""
-    n, Z = problem.n, problem.Z
-    size, total = len(n), float(n.sum())
-    full = np.column_stack([np.ones(size), Z])
-    unit = np.sqrt(np.mean(full**2, axis=0))
-    if not np.all(unit > 0):
-        return False
-    full = full / unit
-    held = np.linalg.svd(full * np.sqrt(n / total)[:, None], compute_uv=False)
-    if not held[-1] > _CLEAR:
+    that a constant is no mix of."""
+    full, least = _columns(problem)
+    if not least > _CLEAR:
         return False
     s = _slopes(problem, full, 0.0)
-    if s is None or not _settled(problem, full, s, held[-1]):
+    if s is None or not _settled(problem, full, s, least):
         return False
-    T = _sums(problem, s)
     good = np.all(s[problem.kind == RUNNING] < -_CLEAR / 2)
     good &= np.all(s[problem.kind == FAILED] > _CLEAR / 2)
-    if not (good and np.all(T[1:] < -_CLEAR / 2)):
+    return bool(good and np.all(_sums(problem, s)[1:] < -_CLEAR / 2))
+
+
+def _held_at_first(problem: _Told, kappa: float) -> bool:
+    """Whether ``kappa F(e)`` is more than the failures at the first age times
+    the smaller of 1 and ``1 - e`` for every ``e``, by slopes that prove it.
+
+    Let ``s`` be slopes that the rows' terms have (at most 1 at a failure, at
+    most 0 at a running unit, from 0 to 1 at one found failed), with ``sum n s
+    Z = 0``, a sum of at least 0 at the first age, and one of at most 0 over
+    all. The log-likelihood is then at most a constant, the ``log(b psi'(v))``
+    of the failures and the sum over the later ages times how much ``u`` rises
+    to the second (the ages after it have a ``u`` within a constant of that);
+    and a sum there below minus the failures at the first age over ``kappa``
+    makes up for their ``log b`` (Theorem 12)."""
+    full, least = _columns(problem)
+    if not least > _CLEAR:
         return False
-    if problem.link == "odds":
-        return True
-    first = _first(problem)[1] / _KAPPA[law] / total
+    first = _first(problem)[1] / kappa / float(problem.n.sum())
     s = _slopes(problem, full[:, 1:], first)
-    if s is None or not _settled(problem, full[:, 1:], s, held[-1]):
+    if s is None or not _settled(problem, full[:, 1:], s, least):
         return False
     T = _sums(problem, s)
     clear = _CLEAR / 2
     good = np.all(s < 1.0 - clear)
     good &= np.all(s[problem.kind == RUNNING] < -clear)
     good &= np.all(s[problem.kind == FAILED] > clear)
-    good &= T[0] - T[1] > clear and np.all(T < -clear)
-    return bool(good and T[1] < -first - _CLEAR / 2)
+    good &= T[0] - T[1] > clear and T[0] < -clear
+    return bool(good and T[1] < -first - clear)
 
 
 def _settled(problem: _Told, columns: _Array, s: _Array, least: float) -> bool:
@@ -263,10 +289,10 @@ def _sums(problem: _Told, s: _Array) -> _Array:
 
 def _slopes(problem: _Told, columns: _Array, first: float) -> "_Array | None":
     """Slopes ``s`` with ``sum n s`` times each of ``columns`` 0, as
-    :func:`_bounded` asks of them: clear of 0 at the running units and
-    those found failed, below 1, and a ``T`` below ``-first`` at
-    the second age. ``None`` where a programme finds none; what it finds is
-    put right for rounding, and is for the caller to check."""
+    :func:`_no_way_out` and :func:`_held_at_first` ask of them: clear of 0 at
+    the running units and those found failed, below 1, and a ``T`` below
+    ``-first`` at the second age. ``None`` where a programme finds none; what
+    it finds is put right for rounding, and is for the caller to check."""
     n, kind = problem.n, problem.kind
     size, ages, total = len(n), len(problem.begins), float(n.sum())
     share = n / total
@@ -295,6 +321,8 @@ def _slopes(problem: _Told, columns: _Array, first: float) -> "_Array | None":
         above[0] = below[0] = 0.0
         rows = None
     else:
+        # only the first two sums matter
+        above[2:] = np.inf
         # the sum at the first age: T_1 - T_2 at least 0
         rows = csr_array(
             ([-1.0, 1.0], ([0, 0], [size, size + 1])), shape=(1, size + ages)

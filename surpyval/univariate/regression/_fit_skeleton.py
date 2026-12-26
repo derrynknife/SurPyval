@@ -88,7 +88,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
-from ._covered import best_start
+from ._covered import best_start, rises_without_limit
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -3952,6 +3952,10 @@ def fit_log_linear(
         centring,
         elsewhere,
     )
+    if model.maximum in (*PASSED_CHECKS, "unverified") and (
+        not estimates_only_active() and rises_without_limit(model)
+    ):
+        model.maximum, model._no_highest_point = "local maximum", True
     # What ran off, at its limit, for a bootstrap's refits (#1684)
     origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
     model._runaway = verdict_limits(

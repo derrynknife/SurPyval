@@ -23,7 +23,7 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.weights import as_weighted
 
 from ._baseline_cover import BETWEEN, EXACT, FAILED, RUNNING, Problem, cover
-from ._baseline_exists import data_say
+from ._baseline_exists import data_say, no_upper_limit
 from ._baseline_scan import best_of_all
 from ._grouped_ages import grouped_ages_say, lost_quietly
 from .kinds import (
@@ -37,6 +37,8 @@ _Array = npt.NDArray
 _LINKS = {PROPORTIONAL_HAZARD: "hazard", PROPORTIONAL_ODDS: "odds"}
 #: The curves that are straight lines: those regressions are concave.
 _STRAIGHT = {("hazard", "smallest"), ("odds", "logistic")}
+#: The most rows that every fit is asked about.
+_MOST_ROWS = 1000
 
 
 class CoverProof(NamedTuple):
@@ -271,6 +273,36 @@ def _data_of(model: Any) -> Any:
     data = copy.copy(model.data)
     data.add_covariates(np.asarray(data.Z, dtype=float) - center)
     return data
+
+
+def rises_without_limit(model: Any) -> bool:
+    """Whether the likelihood of a proportional hazards fit is proven to have
+    no upper limit (:func:`._baseline_exists.no_upper_limit`), so that the fit
+    is at a local maximum at best. Asked at every fit: a linear programme in
+    the rows, not asked of more than :data:`_MOST_ROWS`.
+
+    Examples
+    --------
+    >>> from surpyval import LogisticPH
+    >>> from surpyval.univariate.regression._covered import (
+    ...     rises_without_limit,
+    ... )
+    >>> x = [1, 5, 6, 7, 8]
+    >>> model = LogisticPH.fit(x, Z=[[0], [1], [1.1], [1], [1.1]])
+    >>> rises_without_limit(model), model.maximum
+    (True, 'local maximum')
+    """
+    if getattr(model, "kind", None) != PROPORTIONAL_HAZARD or model.fixed:
+        return False
+    params = np.asarray(model.params, dtype=float)
+    data = _data_of(model)
+    if not np.all(np.isfinite(params)) or len(data.Z) > _MOST_ROWS:
+        return False
+    terms = _terms_of(model.kind, model.distribution, data, params, ())
+    if terms is None:
+        return False
+    law = POSITION_AND_SPREAD[family_of(model.distribution)][0]
+    return no_upper_limit(terms.problem, law)
 
 
 def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":

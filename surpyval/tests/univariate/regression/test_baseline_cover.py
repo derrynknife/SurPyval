@@ -384,6 +384,38 @@ def test_a_first_failure_set_apart_leaves_no_upper_limit(name, grows):
     assert m.maximum_exists is not False
 
 
+def test_a_fit_without_an_upper_limit_says_it_is_a_local_maximum():
+    """The usual estimates are returned, and what they are is said, also of
+    a saved model."""
+    x, Z = APART
+    m = quiet_fit(surv.LogisticPH, x, np.array(Z)[:, None])
+    for one in (m, surv.from_dict(m.to_dict())):
+        assert one.maximum == "local maximum"
+        assert one.maximum_exists is False
+        assert "set the first failures apart" in repr(one)
+    plain = quiet_fit(
+        surv.LogisticPH, x, np.array([0.1, 0.9, 0, 1, 0.2])[:, None]
+    )
+    assert plain.maximum == "not proven"
+
+
+def test_the_first_age_can_move_out_more_slowly():
+    """No upper limit by ``v = b^e`` at the first age alone, ``e`` 0.7: with
+    ``e`` 0 the later failure's shortfall is too much."""
+    Z = np.array([[0.7, 0.7, 1.0, 1.01]]).T
+    m = quiet_fit(surv.NormalPH, [1, 1, 2, 2], Z)
+    assert m.maximum_check().maximum_exists is False
+
+    def highest(log_b):
+        b = np.exp(log_b)
+        a = b - b**0.7
+        with np.errstate(all="ignore"):
+            return -m.model.neg_ll(m.data, a / b, 1 / b, -2.0 * log_b)
+
+    rise = np.diff([highest(k) for k in (8.0, 16.0, 24.0)])
+    assert np.all(rise > 3.0)
+
+
 def test_a_unit_found_failed_late_can_keep_an_upper_limit():
     """Coefficients that set the first failure apart can cost a unit found
     failed after every other age more than the first failure gains."""
