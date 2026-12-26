@@ -168,6 +168,21 @@ def test_the_units_of_the_covariate_change_nothing(dist, phi):
         assert model.neg_ll() == pytest.approx(at.neg_ll(), abs=1e-8)
 
 
+@pytest.mark.parametrize("phi", [LogLinearPhi.phi, _ratio])
+@pytest.mark.parametrize("dist", ["Exponential", "Weibull", "LogNormal"])
+@pytest.mark.parametrize("limit, size", [(1e6, 1e-3), (1e8, 1.0)])
+def test_limits_that_are_very_wide(dist, phi, limit, size):
+    """By the log of the distance from a limit 1e8 off the search cannot tell
+    a peak from a slope: it said "unverified", up to 0.27 below the best."""
+    dist = getattr(sp, dist)
+    x, Z = LATER
+    free = sp.PH(dist).fit(x, Z=Z[:, None])
+    model, messages = _between(dist, (-limit, limit), size, phi)
+    assert not messages and model.maximum in ("verified", "not proven")
+    assert model.neg_ll() == pytest.approx(free.neg_ll(), abs=1e-7)
+    assert np.all(np.isfinite(model.standard_errors()))
+
+
 def test_a_best_just_inside_a_limit_is_not_on_it():
     """Off the limit alone the likelihood falls, and rises with the baseline
     moved too."""

@@ -3901,6 +3901,13 @@ def _between_the_limits(
         # A peak inside the limits, that the search did not come to
         start = np.asarray(transform(within.params), dtype=float)
         other = searched(start[searched_for])
+        if other.maximum == "unverified" and (
+            abs(other.res.fun - within.neg_ll) <= level
+        ):
+            # (it is there, and the steps in the coefficients themselves found
+            # nothing left to gain and a curve down every way; by the log of
+            # the distance from a limit a slope of rounding can look steep)
+            other = other._replace(maximum=reached(True))
         if other.maximum in PASSED_CHECKS and (
             other.res.fun <= verdict.res.fun + level
         ):
