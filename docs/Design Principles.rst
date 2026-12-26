@@ -319,8 +319,8 @@ Estimation
     (``"verified"``, ``"not proven"``, ``"unverified"`` or ``"no finite
     maximum"``, or
     ``"local maximum"`` for an additive hazards fit, an offset fit, a
-    mixture or a change point at an estimated time on a likelihood with no
-    highest point and for a distribution, an ``ExpoWeibull`` say, that a
+    mixture, a change point at an estimated time or a distributional
+    regression on a likelihood with no highest point and for a distribution, an ``ExpoWeibull`` say, that a
     limit of its family fits better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a fit that

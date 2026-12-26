@@ -87,7 +87,9 @@ def test_baseline_alone_additive_is_cox_breslow():
     for z in ([0, 25, 3], [1, 30, 0]):
         np.testing.assert_allclose(model.Hf(t, z), cox.Hf(t, z), rtol=1e-8)
         np.testing.assert_allclose(
-            model.cb(t, z, on="Hf"), cox.cb(t, z, on="Hf"), rtol=1e-7
+            model.cb(t, z, on="Hf", bound_type="log-log"),
+            cox.cb(t, z, on="Hf"),
+            rtol=1e-7,
         )
         np.testing.assert_allclose(
             model.cb(t, z, bound_type="log"),
@@ -109,7 +111,9 @@ def test_baseline_alone_additive_is_cox_with_delayed_entry():
         model.Hf(t, [1.0, 0.5]), cox.Hf(t, [1.0, 0.5]), rtol=1e-8
     )
     np.testing.assert_allclose(
-        model.cb(t, [1.0, 0.5]), cox.cb(t, [1.0, 0.5]), rtol=1e-7
+        model.cb(t, [1.0, 0.5], bound_type="log-log"),
+        cox.cb(t, [1.0, 0.5]),
+        rtol=1e-7,
     )
 
 

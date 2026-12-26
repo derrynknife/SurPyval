@@ -133,3 +133,62 @@ def test_the_fits_keep_it(fitter):
     assert raw.neg_ll() == pytest.approx(about.neg_ll(), abs=1e-3)
     cubed = raw.params[-1] * 15**3
     assert cubed == pytest.approx(about.params[-1], rel=1e-2)
+
+
+@pytest.mark.parametrize("n", [100, 2000])
+def test_a_copy_in_other_units_in_single_precision(n):
+    # (each reading rounded to a single, so that the copy is one to 1e-7)
+    i = np.arange(n)
+    celsius = (20 + 4 * np.sin(i * 1.7)).astype("f4")
+    scaled = np.float32(1.8) * celsius + np.float32(32)
+    Z = np.column_stack([celsius, scaled.astype("f4")])
+    assert _aliased(Z) == [1]
+    u = ((i * 0.6180339887498949) % 1) * 0.998 + 0.001
+    life = 10 * (-np.log(u)) ** (1 / 1.5)
+    x = np.round(life * np.exp(-0.05 * (celsius.astype(float) - 20) / 1.5), 3)
+    with pytest.warns(UserWarning, match="cannot be estimated"):
+        model = sp.LogNormalAFT.fit(x, Z)
+    assert np.isnan(model.params[-1])
+    assert abs(model.params[-2]) < 0.1
+
+
+@pytest.mark.parametrize("step", [0.5, 0.25])
+@pytest.mark.parametrize("window", [3, 5, 10])
+def test_the_square_of_a_year_in_parts_is_exact(step, window):
+    # (in halves both columns fit in singles, and neither was rounded to one)
+    rng = np.random.default_rng([20261226, window])
+    year = 2000 + step * rng.integers(0, int(window / step), 400)
+    Z = np.column_stack([year, year**2])
+    assert step < 0.5 or np.all(Z == Z.astype(np.float32))
+    assert _aliased(Z) == [] == _aliased_exactly(Z)
+
+
+@pytest.mark.parametrize("spread", [0.003, 0.02])
+def test_strata_at_very_different_levels(spread):
+    # The spread over all the data is far more than that within the strata,
+    # which is all that the fit sees
+    group = np.arange(200) % 3
+    level = np.array([10.0, 30.0, 80.0])[group]
+    for seed in range(20):
+        rng = np.random.default_rng([7, seed])
+        celsius = level + spread * 28 * rng.normal(size=200)
+        Z = np.column_stack([celsius, 1.8 * celsius + 32])
+        x = 10 * rng.weibull(1.5, 200)
+        with pytest.warns(UserWarning, match="cannot be estimated"):
+            model = sp.CoxPH.fit(x, Z, strata=group)
+        assert np.isnan(model.beta).tolist() == [False, True]
+
+
+@pytest.mark.parametrize("seed", [41, 58, 102, 126])
+def test_a_treatment_is_not_blamed_for_the_years_before_it(seed):
+    # A year, its square and its cube over 11 years are just within what the
+    # fit can solve with: any column after them takes it below
+    rng = np.random.default_rng([12, 11, seed])
+    n = int(rng.choice([100, 400, 2000]))
+    year = float(rng.integers(1950, 2015)) + rng.integers(0, 11, n)
+    treated, age = rng.integers(0, 2, n), rng.normal(50, 10, n)
+    Z = np.column_stack([year, year**2, year**3, treated, age])
+    assert _aliased(Z) == []
+    # A copy of either is a copy all the same
+    copies = _aliased(np.column_stack([Z, 3 - treated, 2 * age]))
+    assert set(copies) & {3, 4, 5, 6} == {5, 6}

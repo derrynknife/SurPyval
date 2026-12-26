@@ -204,7 +204,10 @@ from ..proportional_hazards._cox_bootstrap import (
     on_scale,
     warn_unestimated,
 )
-from ..proportional_hazards._curve_variance import survival_bounds
+from ..proportional_hazards._curve_variance import (
+    ADDITIVE_BOUND_TYPES,
+    survival_bounds,
+)
 from ..proportional_hazards.cox_separation import (
     describe_runoff,
     proven_runoff,
@@ -224,7 +227,6 @@ if TYPE_CHECKING:
 BASELINE = "baseline"
 _ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
-_BOUND_TYPES = ("log-log", "log", "plain")
 
 
 def _validate(
@@ -1466,7 +1468,7 @@ class CoxAalenModel(
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: int | None = None,
         random_state: Any = None,
@@ -1477,12 +1479,15 @@ class CoxAalenModel(
 
         ``method='wald'`` (the default): the delta-method standard error
         of the cumulative hazard (see the module docstring), on the scale
-        ``bound_type`` as for ``CoxPH.cb`` (``"log-log"``, the default,
-        bounds ``log H``; ``"log"`` bounds ``log S``; ``"plain"`` bounds
-        ``S``). With the additive part the baseline alone these are
+        ``bound_type``: ``"log-log"`` bounds ``log H``, ``"log"`` bounds
+        ``log S`` and ``"plain"`` bounds ``S``, as for ``CoxPH.cb``;
+        ``"mixed"`` (the default) takes the survival's upper end from
+        ``"log"`` and its lower end from ``"log-log"``, held where the
+        estimate is below ``z`` standard errors, as log-log's own then falls
+        to 0. With the additive part the baseline alone the first three are
         ``CoxPH``'s bounds (Breslow ties). Where the estimated hazard has not
-        risen above 0 ``log H`` has no bound, and that of ``H`` is from 0 to
-        ``z`` standard errors.
+        risen above 0 the bounds of ``H`` are from 0 to ``e z`` standard
+        errors (``z`` of them by ``"log-log"`` and ``"log"``).
 
         ``method='bootstrap'``: the case bootstrap's percentile interval,
         the units refitted as for :meth:`param_cb` (``n_boot`` resamples,
@@ -1502,7 +1507,7 @@ class CoxAalenModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, BOUNDS)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._check_method("cb", method)
         check_alpha_ci(alpha_ci)
         if method == "bootstrap":
@@ -1541,7 +1546,7 @@ class CoxAalenModel(
         Z: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: int | None = None,
         random_state: Any = None,
@@ -1588,11 +1593,11 @@ class CoxAalenModel(
         >>> model.qf(0.5, [[0, 0], [1, 0]]).round(2)
         array([1.16, 0.57])
         >>> model.quantile_cb(0.5, [[0, 0], [1, 0]]).round(2)
-        array([[0.79, 1.46],
-               [0.42, 0.7 ]])
+        array([[0.79, 1.48],
+               [0.42, 0.74]])
         """
         check_option("bound", bound, BOUNDS)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._check_method("quantile_cb", method)
         check_alpha_ci(alpha_ci)
         width = int(self.additive.size + self.multiplicative.size)
