@@ -1,0 +1,6 @@
+# The tree with all proofs merged (a99a3298b): scripts of a second reader
+
+- `reh.sh`: the parametric test files that differ from dev.
+- `disc.py`, `four.py`, `five.py`: new answers against a search.
+- `seven.py`, `eight.py`: one failed by 5 and one running at 5, fitted with an
+  ExpoWeibull, and the rule for spacings that reads the same answer.
