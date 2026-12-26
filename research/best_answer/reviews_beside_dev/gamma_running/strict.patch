@@ -1,0 +1,33 @@
+--- a/tables.py
++++ b/tables.py
+@@ -36,7 +36,7 @@
+     for n in range(3):
+         g0 = [1.0, P0, P0.sq()][n]
+         g1 = [1.0, P1_, P1_.sq()][n]
+-        trap = (r * g0 + g1) * (h / 2)
++        trap = (r * g0 + g1) * (h / 2) * I(1 - 1e-12, 1 + 1e-12)
+         # f on the cell is at most max(r, 1) f(next)  (one side of the mode)
+         m = np.maximum(r.hi, 1.0) * c[n] * h**3 / 12 * (1 + 1e-12)
+         out.append(L[n] * r + trap + I(-m, m))
+--- a/middle.py
++++ b/middle.py
+@@ -80,7 +80,7 @@
+             loss = self.h * np.maximum(E.hi, 0) * d["grow"]
+             if not low:
+                 loss = loss * d["M"].hi
+-            out.append(T.lo - loss)
++            out.append((I(T.lo) - loss * (1 + 1e-9)).lo)
+         return out
+ 
+ 
+--- a/large_shapes.py
++++ b/large_shapes.py
+@@ -139,7 +139,7 @@
+             A = v.sq() * (a * d["c1"] - d["c2"]) - (d["Q"] + e)
+             T = d["M"] * A + 1.0 + v * (2.0 * d["c1"] - d["M"] * tw)
+             loss = shapes.h * d["grow"] * big.hi * d["M"].hi
+-        out = min(out, (T.lo - loss).min())
++        out = min(out, (I(T.lo) - loss * (1 + 1e-9)).lo.min())
+     P, Q, _ = PQt(shapes.e, shapes.right)
+     r = shapes.e + 1.0 / Q
+     var = 2.0 - (1.0 - 2.0 * r / Q).sq()
