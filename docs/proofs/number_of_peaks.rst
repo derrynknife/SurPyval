@@ -365,6 +365,9 @@ censored, in ranges and truncated ones, with any weights. The knots, stages, str
    * - multi-state models with states that lead round
      - visits
      - there can be **infinitely many** (Theorem 4)
+   * - either of these, with states that can be recorded wrongly
+     - visits
+     - as without
 
 *Where a Gamma, a Beta or a family built on them is on its second line with exact failures too:* wherever the model uses the
 chance of surviving, or of failing by an age, for those as well. That is so of proportional hazards and odds, a known hazard ratio,
@@ -404,7 +407,12 @@ Sources
 - A. J. Wilkie (1996), "Model completeness results for expansions of the ordered field of real numbers by restricted Pfaffian functions and
   the exponential function", *Journal of the American Mathematical Society* 9, 1051-1094.
 
-*How they were checked.* The statements (K1) to (K4) were compared with summaries of these works and with later papers that quote
-them, and not with the works themselves. Of the number in (K6) only the first factor, the term :math:`\min(n, r) \, \alpha` and the section
-were seen quoted; the rest, and (K5), are as they are commonly stated. **Not yet done:** to compare all six with the
-originals. Nothing else on the page rests on (K6).
+*How they were checked.* (K3) and (K4) were compared with the abstracts of the papers, and say what those say. (K1) and
+(K2) were compared with summaries and with later papers that quote them. Of the number in (K6) only the first factor, the
+term :math:`\min(n, r) \, \alpha` and the section were seen quoted; the rest, and (K5), are as they are commonly stated.
+**Not yet done:** to compare all six with the originals.
+
+*What rests on them.* Theorem 1 rests on (K1), and with Theorem 2 on (K2) to (K4); Theorem 3 on (K1) and (K5). Theorem 4 rests on none of
+them. Nothing else on this page rests on (K6). Two theorems on other pages do: Theorem 27 on recurrent events with a
+frailty, whose number is (K6) with two variables, and Theorem 3 on copulas, which uses it with one variable and without the
+number. A remark on ``MusaOkumoto`` on the page on growth models does too.
