@@ -9,7 +9,7 @@ each covers, what was tried, and what is open.
 | the same with increments of 0 | decided | proven on request, 10 to 90 ms |
 | `GammaProcess`, stress | decided, but where increments of 0 alone hold a stress's coefficient | proven on request with 1 or 2 stresses, most with 3; not with increments of 0 |
 | `GammaProcess`, gauge | open | open |
-| `WienerProcess`, stress | decided, but for a tie | one stress: every fit, 1 ms. Up to 3: on request |
+| `WienerProcess`, stress | decided | one stress: every fit, 1 ms. Up to 3: on request |
 | `DestructiveDegradation`, Normal, LogNormal, Logistic, Gumbel, GumbelLEV | decided | proven at every fit |
 | the same, Weibull, LogLogistic | most data | at two times; more are open |
 | the same, any other law | open | open |
@@ -48,3 +48,31 @@ What could be proven is a peak within `2 sqrt(e)` standard errors of the fit,
 given a bound `e` on the error near it. Missing for that: the bound `e`, and
 one on the third derivatives, to say that the likelihood is lower all round
 and not only where it was tried.
+
+`strong_effects.py`: a true effect of 3, 15 items read every 2 units of time with
+noise 1, two seeds, 7 points a parameter against 21. All 8 fits warned.
+
+| Fit, seed | -log-likelihood, 7 / 21 | `beta`, 7 / 21 |
+|---|---|---|
+| PH, 1 | 66.829 / 66.653 | 1.36 / 8.00 |
+| PH, 2 | 84.078 / 83.803 | 9.53 / 46.9 |
+| AFT, 1 | 67.670 / 66.788 | 19.9 / 17.8 |
+| AFT, 2 | 84.029 (no finite maximum) / 84.335 | 512 / 73.6 |
+
+## The count rules of the joint models
+
+A joint fit asks for `q + 2` items with enough readings, and for as many failures
+of each mode as it has parameters of its own. Both are rules of thumb: there is no
+proof behind them. `count_rules.py` fits all the same (three samples a line, one
+for a mode):
+
+| Data | What the fits say |
+|---|---|
+| 3 items, all with enough readings | 2 "unverified", 1 "not proven" with `alpha` 2.6e6 |
+| 10 or 20 items, 3 with enough readings | "not proven", ordinary numbers, three with a correlation of 1 or -1 |
+| 10 items, 2 with enough | the same, one with a correlation of 1 and one of -1 |
+| 20 items, 1 with enough | the start fails |
+| a mode with 1 or 2 failures | "not proven", with a `beta` of 9 and 11 for one of the modes |
+
+So few items make a fit run off, and few with enough readings among many need not.
+These samples are too few to put another rule in its place.
