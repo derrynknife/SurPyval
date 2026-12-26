@@ -21,6 +21,7 @@ import autograd.numpy as np
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
+from scipy.special import expit as _sc_expit
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable, Numeric
 from surpyval.utils import normal as norm
@@ -135,14 +136,32 @@ def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:
     return value, ratio
 
 
+@primitive
+def _logistic(z: Boxable) -> Boxable:
+    """The logistic function, ``1 / (1 + exp(-z))``."""
+    return _sc_expit(z)
+
+
+defvjp(_logistic, lambda ans, z: lambda g: g * ans * _logistic(-z))
+
+
+@primitive
 def softplus(z: Boxable) -> Boxable:
     r"""
     :math:`\log(1 + e^{z})`, without overflow for large :math:`z` and
     without rounding to 0 for very negative :math:`z` (where it is
     :math:`e^{z}`). ``-softplus(-z)`` is the log of the logistic function
     :math:`1 / (1 + e^{-z})`.
+
+    Its derivative is that function, and is given to autograd: taken through
+    the ``abs`` and the ``maximum`` of the formula the second derivative was
+    0, not 1/4, at :math:`z = 0`, an age at the very middle of a logistic
+    law (#2364).
     """
     return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
+
+
+defvjp(softplus, lambda ans, z: lambda g: g * _logistic(z))
 
 
 @primitive
