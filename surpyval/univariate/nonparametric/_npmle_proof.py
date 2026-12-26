@@ -821,6 +821,87 @@ def _polish_left(rows: Rows, p: npt.NDArray, steps: int = 100) -> npt.NDArray:
     return out / out.sum()
 
 
+#: The search is among a few pieces at a time where there are more than these
+_FEW = 8
+#: With how many it begins: with more it is quicker, and now and then stops
+#: short, where it begins again with fewer
+_FIRST = (125, 10)
+
+
+def _polish_few(rows: Rows, p: npt.NDArray) -> npt.NDArray:
+    """:func:`_polish_left`, whose steps cost up to the cube of the pieces,
+    for many of them. The maximum has mass on few: the search is among those
+    that the masses ``p`` gather on, and then, as long as another piece has a
+    slope above 0, with the steepest between each two of them let in."""
+    if rows.K <= _FEW:
+        return _polish_left(rows, p)
+    best, kept = np.inf, p
+    for first in _FIRST:
+        most, new = _from_hills(rows, p, first)
+        if most < best:
+            best, kept = most, new
+        if best < 0.1 * PROVEN_WITHIN:
+            break
+    return kept
+
+
+def _from_hills(
+    rows: Rows, p: npt.NDArray, first: int
+) -> "tuple[float, npt.NDArray]":
+    """:func:`_polish_few` from the ``first`` highest hills of ``p``: the
+    greatest slope of the masses found, and the masses."""
+    support = Runs(rows.lo, rows.hi, rows.K)
+    window = Runs(rows.wl, rows.wh, rows.K)
+    units = float(rows.n.sum())
+    # The hills of the masses, and a piece of each support
+    before, after = np.r_[0.0, p[:-1]], np.r_[p[1:], 0.0]
+    height = np.where((p >= before) & (p >= after), p, 0.0)
+    keep = np.zeros(rows.K, dtype=bool)
+    keep[np.argsort(-height, kind="stable")[:first]] = True
+    keep &= height > 0
+    best, kept = np.inf, p
+    for _ in range(40):
+        bare = support.sums(keep.astype(float)) <= 0
+        if bare.any():
+            # The fewest pieces that every such support holds one of
+            order = np.flatnonzero(bare)[np.argsort(rows.hi[bare])]
+            at = -1
+            for i in order:
+                if rows.lo[i] > at:
+                    at = int(rows.hi[i])
+                    keep[at] = True
+        some = rows.among(keep)
+        start = p[keep]
+        start = np.maximum(start, 1e-6 * start.sum() / len(start))
+        few = _polish_left(some, start)
+        if not np.all(np.isfinite(few)):
+            break
+        new = np.zeros(rows.K)
+        new[keep] = few
+        S = support.sums(new)
+        W = window.sums(new)
+        if not (np.all(S > 0) and np.all(W > 0)):
+            break
+        slope = support.cover(rows.n / S) - window.cover(rows.n / W)
+        most = float(slope.max())
+        if most < best:
+            best, kept = most, new
+        if most <= 1e-12 * units:
+            break
+        # The steepest piece of each stretch without one
+        out = np.where(keep, -np.inf, slope)
+        stretch = np.cumsum(keep)
+        top = np.full(int(stretch[-1]) + 1, -np.inf)
+        np.maximum.at(top, stretch, out)
+        enter = (out == top[stretch]) & (out > 1e-12 * units)
+        if not enter.any():
+            break
+        keep = (new > 1e-13) | enter
+        p = np.maximum(new, 0.0)
+        p[enter] = 1e-3 / units
+    return best, kept
+
+
 def _reduced(
     lo: npt.NDArray,
     hi: npt.NDArray,
@@ -1067,7 +1148,7 @@ def _moved(less: Rows, q: npt.NDArray) -> npt.NDArray:
         if not share > 0:
             continue
         if b.left[k]:
-            new = _polish_left(rows, mass)
+            new = _polish_few(rows, mass)
         elif b.right[k]:
             back = rows.K - 1
             turned = Rows(
@@ -1078,7 +1159,7 @@ def _moved(less: Rows, q: npt.NDArray) -> npt.NDArray:
                 rows.n,
                 rows.K,
             )
-            new = _polish_left(turned, mass[::-1])[::-1]
+            new = _polish_few(turned, mass[::-1])[::-1]
         elif b.exact[k]:
             new = _polish_exact(rows, mass / share)
         else:

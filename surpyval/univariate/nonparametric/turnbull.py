@@ -1334,9 +1334,11 @@ def _turnbull(
                 units if weighted else None,
             )
 
-        if proves and any_truncated and bool(np.all(lo == hi)):
-            # (with thousands of failures ``tol`` is some steps short of
-            # what the proof needs, and each step is quick)
+        both = np.isfinite(tl).any() and np.isfinite(tr).any()
+        if proves and both and bool(np.all(lo == hi)):
+            # (only to save time: with thousands of failures ``tol`` is some
+            # steps short of what the proof needs, and those steps are quicker
+            # than its own way there)
             tol = tol * min(1.0, (1000.0 / float(np.sum(n))) ** 3)
         # An EM that has not settled soon is slow, and mostly the proof takes
         # it to the maximum from where it is
