@@ -11,8 +11,6 @@ initial guesses the searches start from
 
 from __future__ import annotations
 
-import re
-import warnings
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -26,6 +24,8 @@ from surpyval.utils.no_maximum import (
     fitted_anyway,
     maximum_warnings_quiet,
     quiet_maximum_warnings,
+    reason_of,
+    warn_as_of_ours,
     warn_no_maximum,
     zeros_alone_refusal,
 )
@@ -33,7 +33,7 @@ from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import (
-    caller_stacklevel,
+    collecting_warnings,
     ignoring_warnings,
 )
 
@@ -293,13 +293,43 @@ def _why_ours_has_none(
             hr,
         )
     except NoFiniteMaximumError as refusal:
-        # (the reason alone: not what it leads with, nor its advice)
-        said = str(refusal)
-        said = said.partition("on this data: ")[2] or said
-        return re.split(r"\.\s+(?=[A-Z])", said)[0].rstrip(".")
+        return reason_of(str(refusal))
     except ValueError:
         pass
     return None
+
+
+def _what_ours_says(
+    ours: Any,
+    surv_data: SurpyvalData,
+    offset: bool,
+    lfp: bool,
+    zi: bool,
+    fixed: dict[str, float] | None,
+    hr: float,
+) -> str:
+    """What the fit of ``ours``, a distribution of SurPyval's, to the data
+    says of a maximum that it did not find; ``""`` where it found one."""
+    try:
+        with collecting_warnings() as caught:
+            fit = ours._fit_from_surpyval_data(
+                surv_data,
+                how="MLE",
+                offset=offset,
+                lfp=lfp,
+                zi=zi,
+                fixed=fixed,
+                hr=hr,
+            )
+    except (ValueError, ArithmeticError):
+        return ""
+    said = [str(w.message) for w in caught]
+    said = [text for text in said if text.startswith("No finite maximum")]
+    return (
+        reason_of(said[0])
+        if said and fit.maximum == "no finite maximum"
+        else ""
+    )
 
 
 class FitInputsMixin:
@@ -756,55 +786,58 @@ class FitInputsMixin:
         fixed: dict[str, float] | None,
         hr: float,
     ) -> bool:
-        """Warn, of a fit that says nothing itself, where the distribution is
-        the user's own and the one of SurPyval's that it is derived from has
-        no maximum on the data, or a limit that it may not beat. The proofs
-        are about ours, so nothing is claimed of the user's by them.
-
-        Where that limit has a value the search is held to it, as in
-        :meth:`_warn_if_abutting`: ``True``, for no finite maximum, where it
-        stopped level with the limit, and nothing is said elsewhere. Where
-        the likelihood of ours rises without end, the warning says so, and
-        that it is not known of the user's."""
+        """Of a fit that says nothing itself, by a distribution of the user's
+        own: warn wherever the one of SurPyval's behind it
+        (``utils.aliases.ours_behind``) would refuse the data or warn of this
+        fit. The proofs are about ours, so nothing is claimed of the user's
+        by them: ``True``, for no finite maximum, only where the search
+        stopped level with a limit of ours, as in :meth:`_warn_if_abutting`;
+        elsewhere the warning says that it is not known."""
         ours = None if is_own(self) else ours_behind(self)
         if ours is None:
             return False
+        ll = -float(results.get("_neg_ll", np.nan))
         limit = limit_to_beat(ours, surv_data, offset, lfp, zi, fixed, hr)
         if limit is None and hr == 1:
             # (that of a truncated sample, which its search is held to)
             limit = _truncated_maximum.limit_to_beat(
                 ours, surv_data, offset, lfp, zi, fixed
             )
-        ll = -float(results.get("_neg_ll", np.nan))
-        if limit is not None:
+        below = limit is not None and not limit.beaten_by(ll)
+        if limit is not None and below:
             level = 1e-6 * max(1.0, abs(limit.log_likelihood))
-            if limit.beaten_by(ll) or not ll >= limit.log_likelihood - level:
-                return False
-            warn_no_maximum(
-                f"the {self.name} likelihood is no higher anywhere the "
-                f"search went (log-likelihood {ll:.7g}) than in the limit "
-                f"where SurPyval's {ours.name} tends to {limit.what} "
-                f"(log-likelihood {limit.log_likelihood:.7g}), and the "
-                "search stopped level with it",
-                f"The reported {self._reached(results)}{limit.reported}",
-                limit.advice,
-            )
-            return True
-        spike = None if lfp or zi else self._abutting_limit(surv_data, offset)
-        if spike is not None or maximum_warnings_quiet():
+            if ll >= limit.log_likelihood - level:
+                warn_no_maximum(
+                    f"the {self.name} likelihood is no higher anywhere the "
+                    f"search went (log-likelihood {ll:.7g}) than in the "
+                    f"limit where SurPyval's {ours.name} tends to "
+                    f"{limit.what} (log-likelihood "
+                    f"{limit.log_likelihood:.7g}), and the search stopped "
+                    "level with it",
+                    f"The reported {self._reached(results)}{limit.reported}",
+                    limit.advice,
+                )
+                return True
+        if maximum_warnings_quiet():
             return False
         reason = _why_ours_has_none(
             ours, surv_data, offset, lfp, zi, fixed, hr
         )
         if reason is not None:
-            warnings.warn(
-                f"With SurPyval's {ours.name} the likelihood has no maximum "
-                f"on this data: {reason}. Whether {self.name}, a "
-                "distribution of your own, has one is not known; the "
-                "reported parameters may mean nothing.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
+            known = f"the likelihood has no maximum on this data: {reason}"
+        elif limit is not None and below:
+            known = (
+                f"the limit where the distribution tends to {limit.what} is "
+                f"no less likely than this fit (log-likelihood "
+                f"{limit.log_likelihood:.7g}, and {ll:.7g} here)"
             )
+        else:
+            # (what else its own search would find: only making it tells)
+            known = _what_ours_says(
+                ours, surv_data, offset, lfp, zi, fixed, hr
+            )
+        if known:
+            warn_as_of_ours(ours.name, known, self.name)
         return False
 
     def _validate_fit_inputs(
@@ -834,9 +867,12 @@ class FitInputsMixin:
         # once they are known to lie in the support
         # (Truncated data are also read with ``lfp`` or ``zi`` where they
         # settle a maximum, and then prove nothing against a plain fit)
+        # (a user's own law as ours behind it: a count is not the question
+        # there either, and what is read is told, :meth:`_warn_as_of_ours`)
+        law = ours_behind(self) or self
         read = how == "MLE" and bool(
-            covered(self, surv_data, offset, lfp, zi, fixed, hr)
-            or windows_decide(self, surv_data, offset, lfp, zi, fixed)
+            covered(law, surv_data, offset, lfp, zi, fixed, hr)
+            or windows_decide(law, surv_data, offset, lfp, zi, fixed)
         )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the

@@ -632,6 +632,19 @@ def _derived(kind: type) -> bool:
     return any(ours) and not ours[0]
 
 
+_USERS_CLASS = (
+    "it is of a class of the user's own, and SurPyval's proofs are about its "
+    "own formulas"
+)
+
+
+def _of_a_users_class(model: Any) -> bool:
+    """Whether ``model``, or the fitter that made it, is of a class of the
+    user's own."""
+    marked = getattr(model, "__dict__", {}).get("_users_fitter", False)
+    return bool(marked) or _derived(type(model))
+
+
 def by_a_users_fitter(model: Any) -> Any:
     """``model``, which a fitter of the user's own class made, with that kept
     on it, and with the word of a proof that is about SurPyval's taken back.
@@ -793,6 +806,8 @@ def existence(model: Any) -> Existence:
     measure = measure_of(model)
     if measure is None:
         return Existence(None, "its parameters do not come from a fit")
+    if _of_a_users_class(model):
+        return Existence(None, _USERS_CLASS)
     if _of_two_measures(model):
         return Existence(None, _TWO_MEASURES)
     proof = getattr(model, "_proof", None)
@@ -880,6 +895,8 @@ def maximum_check(model: Any) -> MaximumCheck:
     proof = getattr(model, "_proof", None)
     if _of_two_measures(model):
         answer = MaximumCheck.not_known(_TWO_MEASURES)
+    elif _of_a_users_class(model):
+        answer = MaximumCheck.not_known(_USERS_CLASS)
     elif changed(model):
         answer = MaximumCheck.not_known(_CHANGED)
     elif (

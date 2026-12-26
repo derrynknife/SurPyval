@@ -90,9 +90,10 @@ def is_own(dist: Any) -> bool:
 
 def ours_behind(dist: Any) -> Any:
     """SurPyval's distribution that a distribution of the user's own is
-    derived from (``Discretize`` of it, for a ``Discretize``): ``dist``
-    itself where it is SurPyval's, and ``None`` where there is none. What is
-    proven of the one is not of the other, but is worth a warning.
+    derived from, or else the one whose name it has (``Discretize`` of it,
+    for a ``Discretize``): ``dist`` itself where it is SurPyval's, and
+    ``None`` where there is none. What is proven of the one is not of the
+    other, but is worth a warning.
 
     Examples
     --------
@@ -118,7 +119,9 @@ def ours_behind(dist: Any) -> Any:
             if type(law) is cls and is_own(law):
                 named = getattr(surpyval, str(canonical_name(law)), None)
                 return named if type(named) is cls else law
-    return None
+    named = getattr(surpyval, str(canonical_name(dist)), None)
+    is_law = hasattr(named, "_validate_fit_inputs") and is_own(named)
+    return named if is_law else None
 
 
 def canonical_life_model_name(life_model: Any) -> Any:

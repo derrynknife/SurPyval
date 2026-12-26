@@ -21,14 +21,12 @@ time: the move made at a known time, or between two, or not by a time.
 
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
 import numpy as np
 
 from surpyval.multistate._data import SpellData
 from surpyval.utils.aliases import is_own, ours_behind
-from surpyval.utils.warnings import caller_stacklevel
 
 
 def _times(data: SpellData, lik: Any, h: int, just_after: bool) -> Any:
@@ -97,7 +95,7 @@ def refuse_one_time(
     the transition allows: the likelihood has no upper limit."""
     from surpyval.utils.no_maximum import (
         NoFiniteMaximumError,
-        maximum_warnings_quiet,
+        warn_as_of_ours,
     )
 
     names = data.tm.transition_names()
@@ -123,15 +121,8 @@ def refuse_one_time(
         )
         if not is_own(dist):
             # (the proof is about ours)
-            if not maximum_warnings_quiet():
-                warnings.warn(
-                    f"With SurPyval's {ours.name} the likelihood has no "
-                    f"maximum on this data: {reason}. Whether {dist.name}, a "
-                    "distribution of your own, has one is not known; the "
-                    "reported parameters may mean nothing.",
-                    UserWarning,
-                    stacklevel=caller_stacklevel(),
-                )
+            known = f"the likelihood has no maximum on this data: {reason}"
+            warn_as_of_ours(ours.name, known, dist.name)
             continue
         raise NoFiniteMaximumError(
             f"The likelihood has no maximum on this data: {reason}, and the "

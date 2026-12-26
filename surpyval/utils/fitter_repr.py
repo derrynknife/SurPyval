@@ -20,7 +20,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
-__all__ = ["FitterRepr", "baseline_name"]
+__all__ = ["FitterRepr", "ToldApart", "baseline_name"]
 
 
 def _told_apart(fit: Callable[..., Any]) -> Callable[..., Any]:
@@ -35,7 +35,27 @@ def _told_apart(fit: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
-class FitterRepr:
+class ToldApart:
+    """A base for SurPyval's fitters. A class of the user's own derived from
+    one can change any formula, so the models that its fits give are told
+    apart from SurPyval's, about which the proofs are
+    (``utils.maximum_check.by_a_users_fitter``)."""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if f"{cls.__module__}.".startswith("surpyval."):
+            return
+        for name in dir(cls):
+            made = inspect.getattr_static(cls, name, None)
+            if not name.startswith("fit"):
+                continue
+            if inspect.isfunction(made):
+                setattr(cls, name, _told_apart(made))
+            elif isinstance(made, classmethod):
+                setattr(cls, name, classmethod(_told_apart(made.__func__)))
+
+
+class FitterRepr(ToldApart):
     """
     A fitter's ``repr``: ``"<name>: <kind>"`` and, where the fitter has a
     baseline distribution (or other parts), ``" (<details>)"``.
@@ -59,18 +79,6 @@ class FitterRepr:
 
     #: What the fitter fits, printed after its name.
     fitter_kind: str = "fitter"
-
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        """A user's own class can change any formula, so what its fits give
-        is told apart from SurPyval's, about which the proofs are
-        (``utils.maximum_check.by_a_users_fitter``)."""
-        super().__init_subclass__(**kwargs)
-        if f"{cls.__module__}.".startswith("surpyval."):
-            return
-        for name in dir(cls):
-            made = inspect.getattr_static(cls, name, None)
-            if name.startswith("fit") and inspect.isfunction(made):
-                setattr(cls, name, _told_apart(made))
 
     def _repr_name(self) -> str:
         # The fitter's own name where it reads as one (``Weibull``,
