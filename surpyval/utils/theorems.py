@@ -21,7 +21,7 @@ READ = frozenset(
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
         f"{_CURVES}: Lemma 1",
-        *(f"{_CURVES}: Theorem {k}" for k in range(1, 29)),
+        *(f"{_CURVES}: Theorem {k}" for k in range(1, 32)),
     }
 )
 
