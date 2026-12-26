@@ -1786,7 +1786,9 @@ models = "``ChangePoint`` of ``GoelOkumoto`` or ``CoxLewis``"
 data = "One system's failures at known times; ``tau`` given or estimated"
 measure = "likelihood"
 exists = "tested"
-proven = "yes"
+proven = "some"
+on = "with ``tau`` given"
+on_request = "with ``tau`` estimated"
 where = ["recurrent/parametric/_change_point_proof.py"]
 examples = [
     "sp.recurrent.ChangePoint(sp.recurrent.CoxLewis).fit([1, 3, 4, 9, 11, 12, 13, 14, 15])",

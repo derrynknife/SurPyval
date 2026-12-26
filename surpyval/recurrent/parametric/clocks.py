@@ -666,10 +666,12 @@ class ChangePoint(_ClockFitter):
     change, ``None`` where the model has no fit without one).
 
     With ``tau`` estimated, ``maximum`` is ``"verified"`` for ``HPP`` (a
-    constant rate), ``GoelOkumoto`` and ``CoxLewis``, whose estimate is
-    proven the best of all parameters and of all times that leave 3
-    failures on each side, and ``"not proven"`` for the other models: the
-    best that a search of every stretch has found. For ``MusaOkumoto``,
+    constant rate) and ``"not proven"`` for ``GoelOkumoto``, ``CoxLewis``,
+    ``YamadaDelayedS``, ``RayleighDefects`` and ``InflectionS``: the best that
+    a search of every stretch has found. For the first two of these
+    ``maximum_check()`` proves the estimate the best of all parameters and of
+    all times that leave 3 failures on each side, which takes about as long as
+    the fit. For ``MusaOkumoto``,
     ``CrowAMSAA`` and ``Duane`` it is ``"local maximum"``, as their
     likelihood has no highest point where
     ``tau`` is unknown, whatever the data: it rises without limit for a
@@ -841,10 +843,13 @@ class ChangePoint(_ClockFitter):
             best = max(best, -float(min(res.fun, loss(start))))
         return best
 
-    def _check_beats_limit(self, data: Any, model: Any) -> None:
+    def _check_beats_limit(
+        self, data: Any, model: Any, ends: Any = None
+    ) -> None:
         """Refuse a fit that does not beat the model's limit where no change
         is proven to be as likely as that, and warn elsewhere: the search
-        then ran to the edge of the parameters, and stopped anywhere."""
+        then ran to the edge of the parameters, and stopped anywhere. ``ends``
+        are the stretches that an estimated ``tau`` was chosen from."""
         if not isinstance(self.base, GrowthNHPPFitter):
             return
         if not self.base._limit_powers():
@@ -855,7 +860,7 @@ class ChangePoint(_ClockFitter):
         if _log_likelihood(model) > limit + LIMIT_MARGIN:
             return
         if not run_offs_are_kept() and not no_best_change(
-            self.base, data, tau=self._tau()
+            self.base, data, ends, None if ends is not None else self._tau()
         ):
             model.maximum = "no finite maximum"
             _warn_at_the_limit(self)
@@ -1106,31 +1111,14 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
         chosen,
         data,
         lambda: chosen._fitted(data, "MLE", params, searched=True),
+        search.stretches,
     )
     if not search._closed:
-
-        def proven(model: Any) -> Any:
-            return prove_change(
-                base,
-                data,
-                _log_likelihood(model),
-                search.stretches,
-                fit=(model.dist.tau, model.params),
-            )
-
-        # (its gap is that at this time alone)
+        # (its gap is that at this time alone: of all times it is
+        # maximum_check() that gives one)
         model.maximum_gap = None
-        proof = proven(model)
-        if proof is not None and proof[1] is not None:
-            tau, params = proof[1]
-            chosen = ChangePoint(base, tau=tau)
-            other = chosen._fitted(data, "MLE", params)
-            if _log_likelihood(other) > _log_likelihood(model):
-                model, other.maximum_gap = other, None
-                proof = proven(model)
-            tau = float(model.dist.tau)
-        if proof is not None and proof[0] is not None:
-            model.maximum, model.maximum_gap = "verified", proof[0]
+        if model.maximum == "verified":
+            model.maximum = reached(True)
     if model.maximum in PASSED_CHECKS and model.maximum_gap is None:
         # (at this tau; that no other time has a higher peak is not proven,
         # and for some models it is known that there is no highest)
@@ -1148,7 +1136,9 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
     return model
 
 
-def _checked_against_limit(fitter: Any, data: Any, fit: Any) -> Any:
+def _checked_against_limit(
+    fitter: Any, data: Any, fit: Any, ends: Any = None
+) -> Any:
     """``fit()``'s model, refused where it does not beat the model's
     limit (:meth:`ChangePoint._check_beats_limit`). The fit's warnings
     are held until the check passes: where it refuses, the search ran to
@@ -1157,7 +1147,7 @@ def _checked_against_limit(fitter: Any, data: Any, fit: Any) -> Any:
     search stopped) would only repeat it."""
     with collecting_warnings() as caught:
         model = fit()
-    fitter._check_beats_limit(data, model)
+    fitter._check_beats_limit(data, model, ends)
     for w in caught:
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return model

@@ -1121,7 +1121,7 @@ Recurrent events
      - Enough, *proven*: :doc:`Theorem 15 </proofs/growth>`
      - Open
      - Open
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 13 </proofs/growth>`, :doc:`Theorem 14 </proofs/growth>`
+     - At the fit; on request: with ``tau`` estimated, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 13 </proofs/growth>`, :doc:`Theorem 14 </proofs/growth>` (with ``tau`` given)
      - ``recurrent/parametric/_change_point_proof.py``
    * - ``ChangePoint``: other models, several systems, or counts
      - ``tau`` given or estimated

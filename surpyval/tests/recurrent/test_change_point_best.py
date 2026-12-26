@@ -344,8 +344,8 @@ def test_no_other_change_is_better(name, s):
         assert fitted <= _best_limit(x, power) + 1e-5
         return
     if name in ("CoxLewis", "GoelOkumoto"):
-        assert model.maximum == "verified" and model.maximum_gap <= 1e-6
-        return
+        check = model.maximum_check()
+        assert check.status == "proven" and check.gap <= 1e-6
     says = "local maximum" if name in _NO_HIGHEST else "not proven"
     psi = model.params[2] if name == "InflectionS" else 1.0
     if -0.99 < psi < 1e6:
@@ -508,7 +508,7 @@ BURSTS = np.array([34, 39, 40, 51, 72, 84, 85, 85, 86, 87, 88, 88, 89, 99.0])
     [
         ("Duane", -32.26526969, "local maximum"),
         ("CrowAMSAA", -32.26526969, "local maximum"),
-        ("CoxLewis", -29.54702989, "verified"),
+        ("CoxLewis", -29.54702989, "not proven"),
         ("InflectionS", -29.47884446, "not proven"),
     ],
 )
