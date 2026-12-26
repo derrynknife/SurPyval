@@ -50,7 +50,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters.concave import family_of
-from surpyval.utils.linalg import finite_lstsq
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from . import _links
@@ -174,7 +174,7 @@ class Spread:
         """The least sum of squares of the units ``some`` alone, or 0 where it
         is not clear that it is above 0."""
         root = np.sqrt(self.n[some])
-        U, parts, _ = np.linalg.svd(
+        U, parts, _ = finite_svd(
             self.X[some] * root[:, None], full_matrices=False
         )
         big = parts > 1e-7 * parts[0]

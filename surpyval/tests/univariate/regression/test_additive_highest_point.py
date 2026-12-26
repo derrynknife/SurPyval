@@ -250,3 +250,18 @@ def test_the_warning_says_no_more_than_the_proof(small, said):
     assert model.maximum_exists is said
     words = " ".join(str(each.message) for each in heard) + repr(model)
     assert ("has no highest point" in words) == (said is False)
+
+
+def test_an_answer_names_its_theorem():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        found = sp.WeibullAH.fit(
+            [4, 7, 9, 12, 5, 8, 11, 15], [[0]] * 4 + [[1]] * 4
+        )
+        none = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
+    for model, theorem in (
+        (found, "Theorems A3 and A4"),
+        (none, "Theorem A11"),
+    ):
+        told = repr(model.maximum_check())
+        assert "proven" in told and theorem in told

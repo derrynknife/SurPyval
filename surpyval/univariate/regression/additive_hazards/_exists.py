@@ -90,6 +90,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.maximum_check import Existence
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
 from ..kinds import ADDITIVE_HAZARD
@@ -228,7 +229,11 @@ def has_highest_point(
     )
 
 
-def exists(model: Any) -> "tuple[bool | None, str] | None":
+#: The page with the proofs
+PAGE = "proofs/additive_distributional"
+
+
+def exists(model: Any) -> "Existence | None":
     """``maximum_exists`` of a parametric additive hazards ``model``: the
     condition above, or the ridge's; ``None`` for any other model."""
     fitted = searched(model)
@@ -237,7 +242,7 @@ def exists(model: Any) -> "tuple[bool | None, str] | None":
     free, held = fitted
     k = int(model.model.k_dist)
     if held or not set(range(k)) <= set(free):
-        return None, "not known with a parameter held at a value"
+        return Existence(None, "not known with a parameter held at a value")
     params = np.nan_to_num(np.asarray(model.params, dtype=float))
     aliased = set(range(params.size)) - set(free)
     ridge = find_ridge(model.model, model.data, params, aliased)
@@ -245,22 +250,30 @@ def exists(model: Any) -> "tuple[bool | None, str] | None":
         start = float(model.model.dist.support[0])
         at = [j - k for j in free[k:]]
         if not gathers_last(model.data, start, ridge, at):
-            return None, (
+            return Existence(
+                None,
                 "the likelihood seems to rise without limit as the baseline's "
                 "failures gather at the last failure, but that rests on sums "
-                "that rounding could change"
+                "that rounding could change",
             )
-        return False, (
+        # (A11 is of every kind of row)
+        return Existence(
+            False,
             "the likelihood rises without limit as the baseline's failures "
-            "gather at the last failure"
+            "gather at the last failure",
+            f"{PAGE}: Theorem A11",
         )
     if rises_earlier(model.model, model.data, params, aliased) is not None:
-        return False, (
+        return Existence(
+            False,
             "the likelihood rises without limit as the baseline's failures "
-            "gather at one age and the coefficients cancel it after that"
+            "gather at one age and the coefficients cancel it after that",
+            f"{PAGE}: Theorems A1 and A2",
         )
     Z = np.asarray(model.data.Z, dtype=float)[:, [j - k for j in free[k:]]]
-    return has_highest_point(model.model.dist, model.data, Z)
+    found, why = has_highest_point(model.model.dist, model.data, Z)
+    theorem = f"{PAGE}: Theorems A3 and A4" if found else ""
+    return Existence(found, why, theorem)
 
 
 def searched(model: Any) -> "tuple[list[int], bool] | None":

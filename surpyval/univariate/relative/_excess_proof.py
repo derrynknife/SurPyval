@@ -92,6 +92,7 @@ the sums is added.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -108,6 +109,9 @@ from surpyval.utils.maximum_proof import (
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
+#: The page with the proofs, and the theorems of the line of one coefficient
+PAGE = "proofs/additive_distributional"
+_LINE = "E6, E7 and E8"
 #: The rounding allowed for in a sum, as a share of its terms' sizes.
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
 #: How far a slope at a rate of 0 has to be from 0, as a share of its terms, to
@@ -727,7 +731,7 @@ def one_covariate(problem: Any, level: float, at: float) -> Verdict:
     return Verdict(None, None, _LIMIT)
 
 
-def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
+def maximum_exists(model: Any) -> "tuple[bool | None, str, str] | None":
     """``maximum_exists`` of an excess hazard ``model``: decided where its
     rates share nothing, or no interval has more events than expected, and
     ``False`` where the covariates separate the units."""
@@ -745,27 +749,40 @@ def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
     problem = _Problem(model.rate_table, model._data, model.breaks, kept)
     gone = no_excess(problem)
     if gone.all():
-        return True, "no interval has more events than the rates explain"
+        return (
+            True,
+            "no interval has more events than the rates explain",
+            f"{PAGE}: Theorem E2",
+        )
     if separated(problem, gone) is not None:
-        return False, (
+        return (
+            False,
             "the covariates separate the units with more events than the "
-            "population's rates explain from the others"
+            "population's rates explain from the others",
+            f"{PAGE}: Theorem E4",
         )
     apart = separate(problem)
     if apart is not None and apart.exists:
-        return True, "every group's excess hazard has a best value of its own"
+        return (
+            True,
+            "every group's excess hazard has a best value of its own",
+            f"{PAGE}: Theorem E3",
+        )
     return None
 
 
 def maximum_check(model: Any) -> MaximumCheck:
     """``maximum_check()`` of an excess hazard ``model``."""
     found = check(model)
+    at_fit = model.maximum_gap is not None
+    theorem = f"{PAGE}: Theorems " + ("E2, E3 and E5" if at_fit else _LINE)
     if found.gap is not None:
-        return MaximumCheck.proven(found.gap, "by ceilings over every value")
+        answer = MaximumCheck.proven(found.gap, "by ceilings over every value")
+        return replace(answer, theorem=theorem)
     if found.exists:
-        return MaximumCheck.exists(found.reason)
+        return replace(MaximumCheck.exists(found.reason), theorem=theorem)
     if found.exists is False:
-        return MaximumCheck.none(found.reason)
+        return replace(MaximumCheck.none(found.reason), theorem=theorem)
     return MaximumCheck.not_known(found.reason)
 
 

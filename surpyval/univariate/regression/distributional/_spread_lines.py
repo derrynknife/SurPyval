@@ -736,14 +736,14 @@ def _held_of(model: Any) -> dict:
     return {**dict(model.fixed), **{k: 0.0 for k, v in lost if np.isnan(v)}}
 
 
-def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
+def maximum_exists(model: Any) -> "tuple[bool | None, str, str] | None":
     """``maximum_exists`` of a distributional ``model``: :func:`existence`, and
     ``_no_ceiling`` for data whose likelihood has no upper limit."""
     bound = model.model
     if hasattr(bound.dist, "latency"):
         return None
     if model.penalty is not None:
-        return None, _PENALISED
+        return None, _PENALISED, ""
     held = _held_of(model)
     found = existence(bound, model.data, held)
     if found.exists is None and not held and len(bound.links) == 2:
@@ -753,13 +753,21 @@ def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
             bound.dist, bound.links, on, model.data, slopes
         )
         if endless is not None:
-            return not endless, (
+            why = (
                 "the spread can fall to 0 at one end of a covariate, and the "
                 "likelihood rises without limit"
                 if endless
                 else "no line goes through the failures at either end"
             )
-    return found.exists, found.reason
+            return not endless, why, ""
+    # (a group's own answer rests on arguments that are not written out)
+    apart = _by_groups.existence(bound, model.data, held).exists is not None
+    theorem = "proofs/additive_distributional: Theorem D2"
+    return (
+        found.exists,
+        found.reason,
+        theorem if found.exists and not apart else "",
+    )
 
 
 def maximum_check(model: Any) -> MaximumCheck:

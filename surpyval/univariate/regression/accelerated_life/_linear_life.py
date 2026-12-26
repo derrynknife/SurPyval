@@ -334,7 +334,7 @@ def line_of(
     return line, _LAWS[family][1]
 
 
-def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
+def maximum_exists(model: Any) -> "tuple[bool | None, str, str] | None":
     """``maximum_exists`` of an accelerated life ``model`` whose life is a line
     in one stress. There is a best answer if
 
@@ -360,12 +360,14 @@ def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
         if not np.any(f.level[long] == end) or not np.any(
             f.level[short] != end
         ):
-            return None, "a line's life may be best at 0 at one end"
+            return None, "a line's life may be best at 0 at one end", ""
     if f.spread and _on_a_line(f):
-        return None, "one line may go through every failure"
-    return True, (
+        return None, "one line may go through every failure", ""
+    return (
+        True,
         "failures or running units at both ends hold the line, and no line "
-        "goes through every failure"
+        "goes through every failure",
+        "proofs/additive_distributional: Theorem L4",
     )
 
 

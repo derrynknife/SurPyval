@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 15
-     - 16
+     - 31
+     - 0
      - 138
      - 127
    * - How many peaks?
@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 285
    * - Is the fit in hand it?
-     - 14
-     - 2
+     - 16
+     - 0
      - 125
      - 155
 
@@ -704,10 +704,10 @@ Parametric regression
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress
      - Any censoring but intervals, without windows
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem L4 </proofs/additive_distributional>`
+     - Enough, *proven*: :doc:`Theorem L4 </proofs/additive_distributional>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem L1 </proofs/additive_distributional>`, :doc:`Theorem L2 </proofs/additive_distributional>`, :doc:`Theorem L3 </proofs/additive_distributional>`
+     - At the fit, *proven*: :doc:`Theorem L1 </proofs/additive_distributional>`, :doc:`Theorem L2 </proofs/additive_distributional>`, :doc:`Theorem L3 </proofs/additive_distributional>`
      - ``univariate/regression/accelerated_life/_linear_life.py``
    * - ``AcceleratedLife`` with any other life model
      - Any
@@ -744,7 +744,7 @@ Parametric regression
    * - The other parametric additive hazards models
      - Any
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`
+     - Enough, *proven*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`
      - Open
      - Open
      - Open
@@ -752,7 +752,7 @@ Parametric regression
    * - ``Distributional`` regressions
      - Any
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`
+     - Enough, *proven*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`
      - Open
      - Open
      - At the fit, *argued* (with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma. With covariates that give each group a law, or a regression, of its own: as those. With one covariate on the spread or shape and at most 250 failures and units still running (1,000 failures for a Normal or LogNormal), or 60 where some were found failed by an age. By ``maximum_check()``: any number, and up to three covariates on the spread)
@@ -824,10 +824,10 @@ Parametric regression
    * - ``ExcessHazard``
      - Any
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem E3 </proofs/additive_distributional>`
+     - Exact condition, *proven*: :doc:`Theorem E3 </proofs/additive_distributional>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>` (one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals)
+     - At the fit, *proven*: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>` (one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals)
      - ``univariate/relative/_excess_proof.py``
 
 *What the data need for a best answer to exist*
@@ -869,7 +869,7 @@ Parametric regression
 
 - **AcceleratedLife of a Weibull, Exponential or LogNormal with Linear, or GeneralLinear of one stress** (Any censoring but intervals, without windows)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem L4 </proofs/additive_distributional>`) At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at a stress other than each one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)
+  - *Enough:* (*proven*: :doc:`Theorem L4 </proofs/additive_distributional>`) At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at a stress other than each one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)
   - *Just enough:* ``sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])``
 
 - **RoystonParmar on any scale with covariates, RoystonParmarPH, RoystonParmarPO** (Any censoring)
@@ -884,14 +884,14 @@ Parametric regression
 
 - **The other parametric additive hazards models** (Any)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`) With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age.
-  - *There is none where:* (*written, not read*: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A2 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose.
+  - *Enough:* (*proven*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`) With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age.
+  - *There is none where:* (*proven*: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A2 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose.
   - *Just enough:* ``sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])``, ``sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)``
   - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``, ``sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])``
 
 - **Distributional regressions** (Any)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`) Where the covariates give each group of units a law of its own: what that law needs, in every group (two failures at different ages, or a failure and a unit still running later). With covariates on the spread that do not split the units so, for all but the Gamma and for units watched from the start, none seen to fail only between two ages: on each side of the middle of each covariate of the spread, and of each mix of them, the failures are on no one line (or plane) in the covariates of the life.
+  - *Enough:* (*proven*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`) Where the covariates give each group of units a law of its own: what that law needs, in every group (two failures at different ages, or a failure and a unit still running later). With covariates on the spread that do not split the units so, for all but the Gamma and for units watched from the start, none seen to fail only between two ages: on each side of the middle of each covariate of the spread, and of each mix of them, the failures are on no one line (or plane) in the covariates of the life.
   - *There is none where:* (*argued*) The covariates give each group a law of its own, and in some group one age explains every row; or, with one covariate on both parameters, some line goes through all the failures on one side of a value of it, and those are further from it, added up, than the failures on the other.
   - *Just enough:* ``sp.WeibullDistributional.fit([4, 7, 5, 6], Z=[[0], [0], [1], [1]])``
   - *Just short:* ``sp.WeibullDistributional.fit([4, 7, 5, 5], Z=[[0], [0], [1], [1]])``
@@ -917,8 +917,8 @@ Parametric regression
 
 - **ExcessHazard** (Any)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem E3 </proofs/additive_distributional>`) With one interval and covariates that name groups: for each group, add one over the population's rate at each event, and compare with the group's time watched. Either every group's sum is the larger, or none's is (the excess hazard is then 0). Without covariates that vary, nothing is needed.
-  - *There is none where:* (*written, not read*: :doc:`Theorem E4 </proofs/additive_distributional>`) The covariates separate the groups with more events, in that sense, than the population's rates explain from the others.
+  - *Exactly when:* (*proven*: :doc:`Theorem E3 </proofs/additive_distributional>`) With one interval and covariates that name groups: for each group, add one over the population's rate at each event, and compare with the group's time watched. Either every group's sum is the larger, or none's is (the excess hazard is then 0). Without covariates that vary, nothing is needed.
+  - *There is none where:* (*proven*: :doc:`Theorem E4 </proofs/additive_distributional>`) The covariates separate the groups with more events, in that sense, than the population's rates explain from the others.
 
 Semi-parametric regression
 --------------------------

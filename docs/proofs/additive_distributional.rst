@@ -269,7 +269,9 @@ negative take at most :math:`(1 - \eta) (r / b)^{\kappa - 1} \gamma(b)`, with :m
 the last of them, so :math:`H_i(b) \ge b (1 - \eta) (1 - (r / b)^{\kappa - 1}) \gamma(b) \to
 \infty`, whatever :math:`d' Z` is, as that stays put. The hazard there is at least
 :math:`(\kappa - 1) \gamma(b) + d' Z`, which goes to :math:`\infty`, or is not below 0 where the baseline is cancelled. (If none is
-negative, that :math:`H_0(b) \to \infty` is all that is needed.)
+negative, that :math:`H_0(b) \to \infty` is all that is needed: the hazard is then at least
+:math:`h_0(b) + d' Z`, and :math:`b \, h_0(b) / H_0(b)` has a limit above 0, so that goes to
+:math:`\infty` too.)
 
 *So every row's chance has a limit above 0.* It is :math:`e^{-H_i(l)} - e^{-H_i(b)}`. That is
 plain if :math:`H_i(b) \to \infty` or if there is no :math:`l > 0`. Else :math:`l < b`, both
@@ -1170,7 +1172,7 @@ highest. Then with :math:`y` the log age and :math:`r_i(t) = \log \rho_i(t)`
     + \sum_i n_i \, l_i(z_i)
 
 and a constant, :math:`b` being 1 for an Exponential. Rows are failures (at least one),
-running units and units found failed, watched from the start.
+running units and units found failed, all at ages above 0 and watched from the start.
 
 **Theorem L1.** (a ceiling at every :math:`t`) *Let* :math:`P(t)` *be the highest*
 :math:`\ell` *at* :math:`t`. *Let* :math:`\sum n_i s_i = 0` *and* :math:`K(t) = -\sum n_i

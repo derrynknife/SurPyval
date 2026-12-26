@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -78,7 +79,7 @@ from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.weights import as_weighted
 
 from ..kinds import ADDITIVE_HAZARD
-from ._exists import searched
+from ._exists import PAGE, searched
 
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
 _HALF_LOG_2PI = 0.5 * float(np.log(2.0 * np.pi))
@@ -633,14 +634,16 @@ def maximum_check(model: Any) -> MaximumCheck:
         why = found.reason or "no peak could be proven beside the fit"
         return MaximumCheck.not_known(why)
     if found.up_to is None:
-        return MaximumCheck.peak(
-            distance, f"a peak is proven beside the fit; {found.reason}"
+        answer = MaximumCheck.peak(
+            distance, f"there is a peak beside the fit; {found.reason}"
         )
+        return replace(answer, theorem=f"{PAGE}: Theorem A10")
     named = "scale of at least"
     if _LAWS[family_of(model.model.dist)].line is _of_shape:
         named = "shape of at most"
-    return MaximumCheck.peak(
+    answer = MaximumCheck.peak(
         distance,
         f"no fit in that range is more than {found.gap:.3g} higher",
         region=f"with a baseline {named} {found.up_to:.4g}",
     )
+    return replace(answer, theorem=f"{PAGE}: Theorems A6, A7, A8 and A10")

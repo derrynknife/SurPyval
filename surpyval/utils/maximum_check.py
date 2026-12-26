@@ -139,11 +139,13 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         ":exists",
         check="surpyval.univariate.regression.additive_hazards._peak"
         ":maximum_check",
+        allows=("fixed",),
     ),
     ProofEntry(
         "ParametricRegressionModel",
         exists="surpyval.univariate.regression.accelerated_life._linear_life"
         ":maximum_exists",
+        allows=("fixed",),
     ),
     ProofEntry(
         "DistributionalRegressionModel",
@@ -151,6 +153,7 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         ":maximum_exists",
         check="surpyval.univariate.regression.distributional._spread_lines"
         ":maximum_check",
+        allows=("fixed",),
     ),
     ProofEntry(
         "ExcessHazard",
