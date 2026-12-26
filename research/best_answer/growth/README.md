@@ -2,7 +2,9 @@
 
 Working notes, not part of the package. The arguments are in the docstrings
 of the modules named; a test file beside each compares it with a likelihood
-written out in the test. One reader so far: whoever wrote it.
+written out in the test. A second reader has read LittlewoodVerrall and the one-shape
+models up to their proofs next to a limit; not ChangePoint, InflectionS, the
+stage models, or what was added after that reading.
 
 ## One idea
 
@@ -40,14 +42,26 @@ A least-squares fit is the same with `log sum(y F) - log(sum(F**2)) / 2`.
 - An InflectionS through two different times of the MCF fits them exactly in
   infinitely many ways: there is no one closest curve, and no proof.
 
+- LittlewoodVerrall can have a best answer from 2 failures on: of 120 random
+  campaigns of 2 to 4 failures with no gap of 0, 17 have one (1 with two
+  failures, 3 with three, 13 with four). A gap of 0 gives a likelihood with no
+  upper bound.
+- "No best answer" is proven too, by a slope with one sign next to the limit
+  and a cover of the rest. Exact ties of the mean time are settled in fractions
+  and by the second derivative.
+- With a watch that starts very late (8e8, say, and lasts 5) rounding can
+  decide the comparison of mean times, so it is made in fractions there. The
+  rise of the curve over such a watch still loses digits in the fit itself;
+  computing it without the cancellation would be the next improvement.
+
 ## Open
 
 - Right-truncated data, for all of these: the scale has no closed form.
 - InflectionS by likelihood: counts of several systems whose failures can all
   be explained by one jump at a time they share (the ceiling for steep curves
-  does not count the other systems' watches); limits other than the hyperbola
-  (`psi` to -1 at a `b` above 0, with late entry; the exponentially rising
-  rate, which the fit is compared with, not proven).
+  does not count the other systems' watches); the limit `psi` to -1 at a `b`
+  above 0, with late entry. The hyperbola and the exponentially rising rate are
+  proven, the second not for every sample within the cells allowed.
 - InflectionS by least squares: that there is no closest curve is a
   comparison with the hyperbola, not a proof.
 - ChangePoint with `tau` estimated, of YamadaDelayedS, RayleighDefects and
