@@ -313,5 +313,109 @@ def test_with_covariates_the_bounds_are_at_each_items_own(name):
     assert np.allclose(
         model.next_failure_sf_cb(2.0), expected, rtol=1e-4, atol=0.0
     )
-    with pytest.raises(ValueError, match="leave age out"):
-        model.next_failure_sf_cb(2.0, age=[1.0])
+
+
+@pytest.fixture(
+    scope="module", params=["Renewal", "ARA", "ARI", "G1Renewal"], ids=str
+)
+def with_covariates(request):
+    """A fit to 12 items with five failures each and one, the last, of age
+    3 with none; two covariates."""
+    rng = np.random.default_rng([1602, 5])
+    x, i, c, Z = [], [], [], []
+    for item in range(12):
+        z = [item % 2, rng.normal()]
+        gaps = rng.weibull(1.6, 6) * 6 * np.exp(-0.3 * z[0] - 0.2 * z[1])
+        x += [*np.cumsum(gaps)]
+        i, c, Z = i + [item] * 6, c + [0] * 5 + [1], Z + [z] * 6
+    x, i, c, Z = x + [3.0], i + [12], c + [1], Z + [[1.0, 0.5]]
+    fitter = getattr(recurrent, f"ProportionalIntensity{request.param}")
+    return fitter.fit(np.array(x), np.array(Z), i=np.array(i), c=c)
+
+
+@pytest.mark.parametrize(
+    "method", ["wald", "lr", "bootstrap", "bca", "parametric_bootstrap"]
+)
+def test_a_unit_given_by_its_age_is_an_item_that_has_not_failed(
+    with_covariates, method
+):
+    model = with_covariates
+    asked = {"method": method, "alpha_ci": 0.1}
+    if method not in ("wald", "lr"):
+        asked.update(n_boot=4, random_state=1)
+    given = {"age": [3.0, 3.0], "Z": [[0.0, -1.0], [1.0, 0.5]]}
+    asks = [(model.next_failure_sf_cb, 4.0), (model.next_failure_qf_cb, 0.4)]
+    # (a likelihood ratio is a search an item: the quantile's is read off
+    # the survival's below)
+    for bounds, at in asks[: 1 if method == "lr" else 2]:
+        new, item = bounds(at, **given, **asked), bounds(at, **asked)[12]
+        assert new.shape == (2, 2)
+        np.testing.assert_allclose(new[1], item, rtol=1e-9)
+        # (another covariate, another answer)
+        assert np.all(np.abs(new[0] / new[1] - 1) > 0.01)
+
+
+def test_the_bounds_of_new_units_from_their_covariates(with_covariates):
+    # Before its first failure a unit's intensity is the lifetime's, or the
+    # power law's, times exp(beta'Z), whatever its repairs do later.
+    model = with_covariates
+    z, age, more = np.array([1.0, -0.5]), 2.0, 4.0
+
+    def log_ahead(params):
+        _, alpha, beta, *coefficients = params
+        H = ((age + more) / alpha) ** beta - (age / alpha) ** beta
+        return np.log(H) + z @ coefficients
+
+    at = np.asarray(model.params, dtype=float)
+    asked = {"age": [age], "Z": [z], "alpha_ci": 0.1}
+    states = model.states([age], Z=[z])
+    assert model.next_failure_sf(more, states=states)[0] == pytest.approx(
+        np.exp(-np.exp(log_ahead(at)))
+    )
+    steps = 1e-5 * np.diag(np.maximum(np.abs(at), 0.1))
+    slope = np.array(
+        [
+            (log_ahead(at + h) - log_ahead(at - h)) / (2 * h.sum())
+            for h in steps
+        ]
+    )
+    cov = np.nan_to_num(model.covariance())  # (a restoration on its edge)
+    spread = norm.ppf([0.95, 0.05]) * np.sqrt(slope @ cov @ slope)
+    assert model.next_failure_sf_cb(more, **asked)[0] == pytest.approx(
+        np.exp(-np.exp(log_ahead(at) + spread)), rel=1e-5
+    )
+    got = model.next_failure_sf_cb(more, **asked, method="lr")[0]
+    for end, side in zip(got, (1, -1)):
+        want = furthest(
+            model._neg_ll,
+            at,
+            model._parameter_bounds(),
+            log_ahead,
+            chi2.ppf(0.9, 1),
+            side,
+        )
+        assert end == pytest.approx(np.exp(-np.exp(want)), rel=5e-4)
+    # The quantile's bound is where the survival's is 1 - p
+    ends = model.next_failure_qf_cb(0.3, **asked, method="lr")[0]
+    for k, end in enumerate(ends):
+        sf = model.next_failure_sf_cb(end, **asked, method="lr")[0]
+        assert sf[k] == pytest.approx(0.7, rel=2e-4)
+
+
+def test_units_given_by_their_age_need_their_covariates(with_covariates):
+    model = with_covariates
+    for bounds, at in (
+        (model.next_failure_sf_cb, 4.0),
+        (model.next_failure_qf_cb, 0.4),
+    ):
+        one = bounds(at, age=[0.0, 5.0], Z=[1.0, 0.5])  # (one row for all)
+        each = bounds(at, age=[0.0, 5.0], Z=[[1.0, 0.5]] * 2)
+        np.testing.assert_allclose(one, each, rtol=1e-12)
+        with pytest.raises(ValueError, match="give Z, with one row"):
+            bounds(at, age=[1.0])
+        with pytest.raises(ValueError, match="have their own covariates"):
+            bounds(at, Z=[[1.0, 0.5]])
+        with pytest.raises(ValueError, match=r"each of the 3 unit\(s\)"):
+            bounds(at, age=[1.0, 2.0, 3.0], Z=[[1.0, 0.5]] * 2)
+        with pytest.raises(ValueError, match="missing"):
+            bounds(at, age=[1.0], Z=[[1.0, np.nan]])

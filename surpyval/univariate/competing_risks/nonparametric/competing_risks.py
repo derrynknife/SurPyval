@@ -1010,6 +1010,20 @@ class CompetingRisks(SerialisableMixin):
         """The default horizon of the time lost: the largest time."""
         return float(self.x[-1])
 
+    def _refuse_weighted_rmtl(self) -> None:
+        """The refusal of the time lost for a weighted fit, by any
+        method."""
+        if self.weighted:
+            raise ValueError(
+                "The restricted mean time lost of a model fitted with "
+                "weights w has no standard error here: its variance would "
+                "be the robust (infinitesimal jackknife) one, which needs "
+                "each unit's influence and is not built. Nor is a weighted "
+                "bootstrap. Fit without "
+                "weights, or use pseudo-observations (surpyval's "
+                "pseudo_cif) for weighted inference."
+            )
+
     def _rmtl_estimate(
         self, event: Any, tau: float, who: str = "the model"
     ) -> tuple[float, float]:
@@ -1022,15 +1036,7 @@ class CompetingRisks(SerialisableMixin):
             raise ValueError(
                 f"tau must be a finite number at least 0; got {tau!r}."
             )
-        if self.weighted:
-            raise ValueError(
-                "The restricted mean time lost of a model fitted with "
-                "weights w has no standard error here: its variance would "
-                "be the robust (infinitesimal jackknife) one, which needs "
-                "each unit's influence and is not built. Fit without "
-                "weights, or use pseudo-observations (surpyval's "
-                "pseudo_cif) for weighted inference."
-            )
+        self._refuse_weighted_rmtl()
         last = float(self.x[-1])
         s_last = float(np.prod(1.0 - self.d / self.r))
         if tau > last and not _settled(self.r, self.d):
@@ -1153,6 +1159,7 @@ class CompetingRisks(SerialisableMixin):
         surpyval.rmtl_diff : compare the time lost to a cause between two
             groups.
         """
+        self._refuse_weighted_rmtl()
         method = self._check_aj_method("rmtl", method)
         if method != "bootstrap":
             refuse_unused_bootstrap_options(n_boot, random_state, method)

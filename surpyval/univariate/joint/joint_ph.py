@@ -61,6 +61,7 @@ from ._ends import (
     STEEPER,
     Straight,
     limit_of,
+    warn_small_shapes,
 )
 from ._likelihood import (
     LINKS,
@@ -1997,7 +1998,7 @@ def _aliased(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     constant = constant_columns(Z)
     zc = Z - np.average(Z, axis=0, weights=w)
     gram = (zc * w[:, None]).T @ zc
-    return aliased_columns(gram, len(Z), constant)
+    return aliased_columns(gram, Z, constant)
 
 
 #: A path of one's own whose hazard integral over age, split at its
@@ -2479,6 +2480,9 @@ def _fit(
                 steep_end,
             )
         )
+        with collecting_warnings() as shape_warnings:
+            warn_small_shapes(fit_model.layout, u, maximum, cause_names)
+        kept_warnings += list(shape_warnings)
         if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
             with collecting_warnings() as edge_warnings:
@@ -2503,7 +2507,8 @@ def _fit(
     covariance = None
     if cov_u is not None:
         J = jacobian(lambda v: reported_params(at.unpack(v), at, refs))(u)
-        covariance = J @ cov_u @ J.T
+        with np.errstate(all="ignore"):  # a scale that has run off
+            covariance = J @ cov_u @ J.T
         covariance = 0.5 * (covariance + covariance.T)
         if how == "two-stage":
             # stage one's moment estimates have no standard errors

@@ -2146,8 +2146,10 @@ Five things to know:
   alpha`` and the effects growing as ``1 / beta``. In that limit an item
   fails when its marker reaches a level of its own, whatever its age,
   and no Weibull does that: :ref:`Fits that run off <joint-runs-off>`.
-  With failure modes the limit is not worked out: look at each mode's
-  ``beta``, and distrust one near 0.
+  With failure modes the limit is not worked out: a fit that ends short of a
+  maximum (``"unverified"``) with a mode's ``beta`` below 0.05 names the mode
+  in a warning, and the fit of that mode by itself, the other modes' failures
+  as items still running, works it out.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for
@@ -3107,10 +3109,10 @@ The joint model (#891) is the standard one. It has:
   in the accelerated part an effective age for each (with several markers an effect of each marker's link), any of
   them shared (``shared=``), see :ref:`failure modes
   <joint-failure-modes>`;
-- predictions for one item given its readings, with Wald (delta method)
-  bounds, as arrays (``sf``, ``ff``, ``cb``) or as one item's dynamic
-  prediction (``predict``: the hazard, remaining life, the smoothed and
-  projected marker, and draws);
+- predictions for one item given its readings, as arrays with Wald (delta
+  method), likelihood-ratio and bootstrap bounds (``sf``, ``ff``, ``cb``), or
+  as one item's dynamic prediction with Wald bounds (``predict``: the hazard,
+  remaining life, the smoothed and projected marker, and draws);
 - the accuracy of those predictions at an age over a window (dynamic AUC,
   Brier score and calibration in ``surpyval.metrics``, with
   cross-validation by unit);

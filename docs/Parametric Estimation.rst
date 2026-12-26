@@ -106,7 +106,7 @@ reasons for every entry are given there.
      - maximise the likelihood
      - all
      - any, per observation
-     - offset, ``fixed``, ``lfp``, ``zi``, confidence bounds
+     - offset, ``fixed``, ``lfp``, ``zi``, Wald and likelihood-ratio bounds
      -
    * - MPS
      - maximise the geometric mean of the CDF spacings
@@ -124,7 +124,8 @@ criteria.
 As a rule of thumb: use **MLE** unless you have a reason not to. It takes
 any data, it is the only method that can fit limited-failure and
 zero-inflated models, and it is the only one whose fitted model carries a
-parameter covariance and therefore confidence bounds. Reach for **MPS** when
+parameter covariance, and so Wald and likelihood-ratio bounds (the others have
+the case bootstrap, and MPP pivotal bounds). Reach for **MPS** when
 a parameter sets where the support starts or ends (an offset, the Uniform's
 end points) or when an MLE fit struggles. Use **MPP** when you want a quick,
 visual, assumption-light fit, or a starting point. **MSE** and **MOM** are
@@ -513,8 +514,8 @@ stays inside the support.
 Probability plotting has real weaknesses. The transformation stretches the
 tails, so a least-squares line gives the extreme points far more influence
 than they deserve; the plotting positions are not independent, so the
-regression carries no honest measure of uncertainty (MPP fits have no
-confidence bounds); and parameters cannot be fixed. Some distributions have no
+regression carries no honest measure of uncertainty (the bounds of an MPP fit
+are the pivotal and bootstrap ones); and parameters cannot be fixed. Some distributions have no
 straight-line transform at all. The Gamma's CDF is the regularised incomplete
 gamma function with the shape *inside* the special function, so the only
 linearising axis depends on the shape you are trying to estimate; the same is
@@ -563,8 +564,8 @@ the discrete distributions.
 Like MPP, MSE handles censoring through the non-parametric estimate, so right,
 left and interval censoring are all accepted. It does not yet support
 truncation (SurPyval raises a ``ValueError``), and like MPP it carries
-no likelihood-based measure of uncertainty, so an MSE fit has no confidence
-bounds. The minimisation is done with BFGS using the automatic gradient, on
+no likelihood-based measure of uncertainty: the bounds of an MSE fit are the
+case bootstrap's (``method='bootstrap'`` or ``'bca'``). The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
 fails.
 
@@ -837,7 +838,7 @@ always go to the optimiser. A closed-form fit reports ``optimizer`` as
 How SurPyval finds the maximum
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Everywhere else the likelihood is maximised numerically, in five steps. It is
+Everywhere else the likelihood is maximised numerically, in six steps. It is
 worth knowing what they are, because they explain the warnings you may see.
 
 1. **A starting point.** Unless you pass ``init``, each distribution
@@ -989,9 +990,11 @@ worth knowing what they are, because they explain the warnings you may see.
    the log-gamma law above, and with an exponential law of the times
    themselves cut off at one end. Where the limit is the more likely, the fit
    warns and names it, and the estimates are those of the peak. The warning is
-   "A local maximum", and ``maximum`` is ``'local maximum'``; only a
-   GeneralizedF below the asymmetric Laplace, whose ``sigma`` and ``P`` mean
-   nothing there, warns "No finite maximum".
+   "A local maximum", and ``maximum`` is ``'local maximum'``. There are two
+   exceptions. A GeneralizedF below the asymmetric Laplace, whose ``sigma`` and
+   ``P`` mean nothing there, warns "No finite maximum". A GeneralizedGamma of
+   failures alone, at known ages, is proven to have no maximum there, and is
+   refused.
 
    A fit with an offset is compared in the same way with the law its family
    tends to as the offset runs to minus infinity (the Gumbel for a Weibull,
@@ -1354,6 +1357,8 @@ proof is as sharp for a billion units as for ten.
        zeros)
    * - Gamma, Beta
      - Failures
+   * - GeneralizedGamma
+     - Failures, without weights
    * - With zeros (``zi=True``): any of the above
      - Any that the table gives it, but no left censored row, no interval from 0
        and no right truncation of a unit seen from the start
@@ -1432,12 +1437,20 @@ proof is as sharp for a billion units as for ten.
        change with time
    * - ``HPP``, ``ProportionalIntensityHPP``
      - Any but right truncated
+   * - ``SplineNHPP``, without covariates or a frailty
+     - Any but right truncated, with every system watched from 0
    * - ``ExponentialAH``, ``AH(Rayleigh)``, also on the boundary of their
        support (``model.held_at``)
      - Any censoring, with or without left truncation, unless the baseline
        is estimated at 0
    * - ``ExponentialAH``, where the rate and every row's hazard are above 0
      - Any censoring and truncation
+   * - The Clayton, Gumbel, Frank, Joe, AMH and Gaussian copulas of two series,
+       with ``how="IFM"``, given the fitted margins, where those are proven too
+     - Most data
+   * - The Gaussian copula of more series, and a ``Vine`` whose later trees are
+       independence, in the same way
+     - Every row observed in every series
 
 A Normal or LogNormal fitted to failures and running units, of which some were
 first watched at a late age, has a log-likelihood that is not known to be
@@ -1489,11 +1502,12 @@ A share that is ``fixed`` leaves a proof if it is that of the zeros.
 
 For everything else the log-likelihood is not concave, or not known to be: with
 an offset or a known hazard ratio, a limited share with truncation, for mixtures and
-frailty, for the Gamma and Beta with censoring, the ExpoWeibull, the
-GeneralizedGamma and the GeneralizedF, for most other truncated data, for
-the other regressions, and for the recurrent event, degradation, joint and
+frailty, for the Gamma, Beta and GeneralizedGamma with censoring, the
+ExpoWeibull and the GeneralizedF, for most other truncated data, for
+the other regressions, and for the other recurrent event, degradation, joint and
 copula models whose fit is a search. Some of these do have two peaks. There the fit is only
-checked where the search stopped: ``maximum`` is ``'not proven'``, and
+checked where the search stopped: ``maximum`` is ``'not proven'`` (or
+``'local maximum'``, as in step 5), and
 ``maximum_gap`` is ``None``. That is no fault of the fit, and nothing else about
 the model changes with it: the same bounds and tests are offered, and
 ``fit_best`` ranks it as it does a proven fit.
@@ -1551,10 +1565,11 @@ so (``'local maximum'``). So does the printout. Nothing warns, and nothing is
 wrong with the data. (The offset of an Exponential, a Rayleigh or a Gompertz
 does no such thing.)
 
-A fitted :math:`\gamma` carries no standard error either: the regularity
-conditions behind the Wald approximation fail for a threshold, so SurPyval
-holds :math:`\gamma` at its estimate when it computes confidence bounds for the
-other parameters.
+The regularity conditions behind the Wald approximation can fail for a
+threshold too, so SurPyval holds :math:`\gamma` at its estimate when it computes
+the Wald bounds of the other parameters. For :math:`\gamma` itself use
+``param_cb('gamma', method='lr')``; it has a Wald bound only where they hold
+(a Weibull, Gamma or LogLogistic with a shape above 2, and a LogNormal).
 
 Limited failure populations
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1764,8 +1779,7 @@ for a parameter bounded to :math:`(0, \infty)` on the log scale,
 :math:`(0, 1)`, such as :math:`p` and :math:`f_{0}`, on the logit scale; and
 for any other parameter on the natural scale,
 :math:`\hat{\theta} \pm z\,se` (which, for a parameter with some other
-bound, can cross it). The offset :math:`\gamma` has no standard error, so it
-has no ``param_cb``.
+bound, can cross it).
 
 .. jupyter-execute::
 
@@ -2076,8 +2090,9 @@ data within one window, so the truncation must be common to every observation
 for an interval, so interval-censored data must use MLE (or MPP with the
 Turnbull heuristic). Spacings are increments of a continuous CDF, so MPS is not
 available for discrete distributions. And MPS has no likelihood curvature to
-offer, so an MPS fit carries no confidence bounds (its ``neg_ll`` and
-information criteria are still available). The objective is minimised with
+offer, so the bounds of an MPS fit are the case bootstrap's
+(``method='bootstrap'`` or ``'bca'``); its ``neg_ll`` and
+information criteria are still available. The objective is minimised with
 BFGS with the automatic gradient, on the rescaled search described in
 :ref:`numerical-mle`, escalating to Newton-CG and then to the
 derivative-free Nelder-Mead if needed; if that too fails,

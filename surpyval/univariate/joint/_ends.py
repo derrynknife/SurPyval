@@ -35,12 +35,15 @@ and it stalls on it. In :class:`Straight`'s coordinates it is a straight line.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
+
+from surpyval.utils.warnings import caller_stacklevel
 
 from ._likelihood import Layout
 
@@ -77,7 +80,9 @@ class Straight:
     @staticmethod
     def of(layout: Layout) -> bool:
         """Whether there are such coordinates for a model of ``layout``:
-        one of one cause of failure."""
+        one of one cause of failure. (With several each shape may run to 0
+        while the others stay, which these coordinates do not cover:
+        :func:`warn_small_shapes` names the cause.)"""
         return layout.n_causes == 1
 
     @property
@@ -153,3 +158,33 @@ def limit_of(values: list) -> float | None:
     if not np.all(np.isfinite(values)) or not np.all(np.diff(values) > 0):
         return None
     return float(2.0 * values[-1] - values[-2])
+
+
+def warn_small_shapes(
+    layout: Layout, u: npt.NDArray, maximum: str, causes: list | None
+) -> None:
+    """Warn of the ``causes`` of an accelerated model whose shape is next to
+    0 where a search that did not reach a maximum ended, ``u``: the limit is
+    worked out for a model of one cause only (:meth:`Straight.of`)."""
+    if maximum != "unverified" or causes is None or layout.survival != "AFT":
+        return
+    shapes = np.asarray(layout.unpack(np.asarray(u))["beta"], dtype=float)
+    small = [
+        f"{cause!r} ({shape:.3g})"
+        for cause, shape in zip(causes, shapes.reshape(-1))
+        if shape < _SMALL
+    ]
+    if not small:
+        return
+    warnings.warn(
+        "The search ended with the Weibull shape beta next to 0 for failure "
+        f"mode(s) {', '.join(small)}. The likelihood may have no finite "
+        "maximum: it can go on rising as that shape goes to 0, where the "
+        "mode fails an item when its marker reaches a level of its own, "
+        "whatever its age. That mode's alpha, beta and effects then mean "
+        "nothing by themselves. To see whether it is so, fit the mode by "
+        "itself, with the other modes' failures as items still running "
+        "(c=1): that fit works out the limit. Or fit WeibullJointPH, in "
+        "which the marker multiplies the hazard.",
+        stacklevel=caller_stacklevel(),
+    )

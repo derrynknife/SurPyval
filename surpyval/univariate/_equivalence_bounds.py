@@ -390,27 +390,39 @@ def mean_life_band(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    Z: Any = None,
 ) -> npt.NDArray:
-    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate``, by
-    each method (:mod:`surpyval._function_bounds`); an infinite mean is an
-    ordinary point of its scale but for the Wald bound's."""
-    dist = model.dist
+    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate``
+    and the covariates' pace, by each method
+    (:mod:`surpyval._function_bounds`); an infinite mean is an ordinary
+    point of its scale but for the Wald bound's."""
+    dist, k = model.dist, model._k_at
+    z = model._rows(Z, rate.size)
+    # (the parameters without the coefficients the fit could not tell)
+    kept = np.r_[
+        np.arange(k + 1),
+        k + 1 + np.flatnonzero(np.isfinite(model.coefficients)),
+    ]
 
     def mean(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
-        return float(dist.mean(*phi[:-1])) / (1.0 + phi[-1] * rate[at])
+        # (a coefficient that a resample can't tell matters where used)
+        pace = np.exp(np.sum(np.where(z[at] != 0, z[at] * phi[k + 1 :], 0), 1))
+        return float(dist.mean(*phi[:k])) / (1.0 + phi[k] * rate[at]) / pace
 
     def past(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
-        if phi[-1] == np.inf:  # (a mean of 0: a refit whose k ran off)
+        if phi[k] == np.inf:  # (a mean of 0: a refit whose k ran off)
             return np.zeros(at.size)
-        far = past_a_mean(lambda t: dist.Hf(t, *phi[:-1]))
+        far = past_a_mean(lambda t: dist.Hf(t, *phi[:k]))
         return np.full(at.size, far)
 
     return function_bounds(
         Source(
-            np.asarray(model.params, dtype=float),
-            model.covariance,
+            model._estimated(),
+            model._estimated_covariance,
             lambda: region(model),
-            over_refits(lambda: refit_bounds(model), _params),
+            over_refits(
+                lambda: refit_bounds(model), lambda fit: _params(fit)[kept]
+            ),
         ),
         mean,
         rate.size,

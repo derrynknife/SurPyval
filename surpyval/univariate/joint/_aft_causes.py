@@ -31,7 +31,7 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
-from scipy.special import logsumexp
+from autograd.scipy.special import logsumexp
 
 from ._aft import (
     _log_h0,
@@ -69,6 +69,27 @@ def log_cumhaz_between(
     return _log_H0_between(log_lo, log_width, theta, lo > 0)
 
 
+#: The log of the age used up over no time, for :func:`_running`: finite, so
+#: that its derivatives are 0 and not ``nan``.
+_NONE = -1e6
+
+
+def _running(log_parts: Any) -> Any:
+    """The log of the running sums of ``exp(log_parts)`` ``(n, A, K)`` along
+    its ages: each age's part added to that of the one before, then the pairs
+    to the pairs before, and so on, in logs, so that none is lost beside a
+    later one."""
+    n, A, K = log_parts.shape
+    back = 1
+    while back < A:
+        before = anp.concatenate(
+            [np.full((n, back, K), _NONE), log_parts[:, :-back]], axis=1
+        )
+        log_parts = anp.logaddexp(log_parts, before)
+        back *= 2
+    return log_parts
+
+
 def failing_ages(
     thetas: list,
     path: PathFunction,
@@ -81,39 +102,54 @@ def failing_ages(
     """The accelerated :func:`._likelihood._failing_ages`: the rule for a
     failure in ``(a, b]``, its log weights ``(N, A)``, and at its ages and
     the nodes, ``(N, K, A)``, the cumulative hazard of every mode together
-    from ``a``, and the log of each mode's hazard."""
+    from ``a``, and the log of each mode's hazard.
+
+    The age used up from ``a`` to each age of the rule is the running sum of
+    what is used up between one and the next, 15 points each: the work is in
+    proportion to the number of ages. (From ``a`` to every one, by a rule as
+    fine as the interval's, it is in proportion to its square: most of a fit
+    to inspected items, whose rule has up to 240 ages.)"""
     rule = age_rule(a, b, path.cuts, path.finer)
     s = rule.ages
     n, A = s.shape
     K = params.shape[1]
-    # every age of every row's rule as a row of its own
+    # the stretch up to each age of every row's rule as a row of its own
     again = np.repeat(np.arange(n), A)
     inner, inner_params = arrays.take(again), params[again]
-    start, ends = a[again], s.ravel()
-    # a piece of no width (a cut at an end) has no age above the start
-    live = ends > start
-    ends = np.where(live, ends, start + 1.0)
-    begun = start > 0
-
-    def by_age(rows: Any) -> Any:
-        """``(n A, K)`` as ``(n, K, A)``."""
-        return anp.transpose(anp.reshape(rows, (n, A, K)), (0, 2, 1))
+    before = np.concatenate([a[:, None], s[:, :-1]], axis=1).ravel()
+    # (none before the first age of a piece of no width: a cut at an end)
+    some = s.ravel() > before
+    ends = np.where(some, s.ravel(), before + 1.0)
+    between = age_rule(before, ends, path.cuts)
+    live = s > a[:, None]
+    ages = np.where(live, s, a[:, None] + 1.0)
+    begun = a > 0
+    start = begun[:, None, None]
 
     H_to: Any = 0.0
     log_h = []
     for th in thetas:
-        log_lo = log_age(th, path, params, arrays, a, centre)[again]
-        used = log_age_between(
-            th, path, inner_params, inner, start, ends, centre
+        log_psi = _log_rate(
+            th, path, inner_params, inner, between.ages, centre
         )
-        H_to = H_to + by_age(anp.exp(_log_H0_between(log_lo, used, th, begun)))
-        safe = anp.where(begun[:, None], log_lo, 0.0)
-        log_A = anp.where(begun[:, None], anp.logaddexp(safe, used), used)
-        rate = _log_rate(th, path, params, arrays, ends.reshape(n, A), centre)
-        log_h.append(_log_h0(by_age(log_A), th) + rate)
+        part = logsumexp(between.logw[:, None, :] + log_psi, axis=-1)
+        part = anp.reshape(anp.where(some[:, None], part, _NONE), (n, A, K))
+        used = anp.where(live[..., None], _running(part), 0.0)
+        log_lo = log_age(th, path, params, arrays, a, centre)[:, None, :]
+        log_dH = _log_H0_between(
+            anp.reshape(log_lo * np.ones((1, A, 1)), (n * A, K)),
+            anp.reshape(used, (n * A, K)),
+            th,
+            begun[again],
+        )
+        H_to = H_to + anp.reshape(anp.exp(log_dH), (n, A, K))
+        safe = anp.where(start, log_lo, 0.0)
+        log_A = anp.where(start, anp.logaddexp(safe, used), used)
+        rate = _log_rate(th, path, params, arrays, ages, centre)
+        log_h.append(_log_h0(anp.transpose(log_A, (0, 2, 1)), th) + rate)
     with np.errstate(divide="ignore"):
-        logw = np.where(live.reshape(n, A), rule.logw, -np.inf)
-    return rule, logw, H_to, log_h
+        logw = np.where(live, rule.logw, -np.inf)
+    return rule, logw, anp.transpose(H_to, (0, 2, 1)), log_h
 
 
 def cause_mode_terms(

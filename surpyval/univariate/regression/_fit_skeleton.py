@@ -39,6 +39,9 @@ from surpyval.univariate.parametric.fitters.concave import (
 )
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
+    at_rest,
+    rises_on,
+    rises_straight,
     runaway_coefficients,
     runaways_in_units,
     search_derivatives,
@@ -73,6 +76,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
 from ._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     fit_columns,
@@ -1035,7 +1039,8 @@ def alias_coefficients(
         Zi = Zf - covariate_center(Zf, n) if centred else Zf
         constant = constant_columns(Zf) if centred else np.all(Zf == 0, axis=0)
         gram = Zi.T @ (n[:, None] * Zi)
-        return free[aliased_columns(gram, Z.shape[0], constant)]
+        rows = Rows(Zf, intercept=centred)
+        return free[aliased_columns(gram, rows, constant)]
 
     intercept = origin_entry(kind, fitter.dist) is not None
     aliased = found(intercept or center)
@@ -2020,6 +2025,12 @@ def judge_search(
         # No answer to judge (``require_finite_fit`` refuses it)
         return SearchVerdict(res, "unverified", None, [])
     positions = [pos for pos, _ in coefs] + [pos for pos, _ in baseline]
+    unit = np.broadcast_to(np.asarray(floor, dtype=float), np.shape(res.x))
+
+    # What seemed to run off from where a search stopped on its way up,
+    # which says nothing of what is ahead (``at_rest``): the point, the
+    # coefficients' positions, and the names
+    on_the_way: list = []
 
     def running_off(res: Any, derivatives: Any) -> "SearchVerdict | None":
         runaway = runaways_in_units(
@@ -2031,6 +2042,22 @@ def judge_search(
         names = tuple(
             baseline[k - len(coefs)][1] for k in runaway if k >= len(coefs)
         )
+        if not (
+            at_rest(res.x, derivatives[1], floor, n_obs)
+            or any(
+                rises_on(fun, res.x, positions[k], derivatives, floor)
+                or (
+                    (k < len(coefs) or positions[k] in one_sided)
+                    and rises_straight(
+                        fun, res.x, positions[k], derivatives, floor, one_sided
+                    )
+                )
+                for k in runaway
+            )
+        ):
+            js = [positions[k] for k in runaway if k < len(coefs)]
+            on_the_way[:] = [np.array(res.x, dtype=float), js, numbers, names]
+            return None
         return SearchVerdict(
             res, "no finite maximum", derivatives, numbers, names
         )
@@ -2052,13 +2079,26 @@ def judge_search(
             res, derivatives, verified = _polish(
                 fun, res, derivatives, n_obs, held, floor, one_sided
             )
-            if not verified and baseline:
+            if on_the_way or (not verified and baseline):
                 # The polish follows a baseline parameter's run-off
                 # further than the search did (a WeibullPO's alpha from
-                # 2e9 on), where its profile shows it (#634)
+                # 2e9 on), where its profile shows it (#634), and goes on
+                # from a search that had stopped on its way
+                before = tuple(on_the_way)
                 off = running_off(res, derivatives)
                 if off is not None:
                     return off
+                if before and not verified:
+                    # (it was followed a good way on, and rose all along)
+                    x, js, numbers, names = before
+                    if _went_on(x[js], np.asarray(res.x)[js], unit[js]):
+                        return SearchVerdict(
+                            res,
+                            "no finite maximum",
+                            derivatives,
+                            numbers,
+                            names,
+                        )
     if finish and verified and derivatives is not None:
         # The rest of the way to the maximum, where a flat direction
         # left the answer short of it (#746)
@@ -2370,6 +2410,22 @@ def _walk_baseline(
                 continue
         return SearchVerdict(polished, reached(verified), derivatives, [])
     return None
+
+
+#: How many units further out a search has to take a coefficient that seemed
+#: to run off, for the likelihood to be seen to rise on (:func:`_went_on`): a
+#: factor of 20 in what it multiplies. The searches of the registry that were
+#: stopped short went on by half a unit at most.
+_WENT_ON = 3.0
+
+
+def _went_on(
+    before: npt.NDArray, after: npt.NDArray, unit: npt.NDArray
+) -> bool:
+    """Whether a coefficient went on from ``before`` to ``after``, away from
+    0, by ``_WENT_ON`` of its ``unit``."""
+    out = (after - before) * np.sign(before) / unit
+    return bool(np.any(out >= _WENT_ON))
 
 
 def _polish(

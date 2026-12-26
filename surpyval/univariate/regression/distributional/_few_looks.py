@@ -12,14 +12,22 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import least_squares
+from autograd import value_and_grad
+from scipy.optimize import least_squares, minimize
 
-from .._no_maximum import fit_to_the_ages, shares_alone
+from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.warnings import ignoring_warnings
+
+from .._no_maximum import fit_to_the_ages, read_rows, shares_alone
 
 #: How many starts are tried. (Nearly each arrives where any does.)
 _STARTS = 10
+#: From how many of their ends the likelihood is searched, where none is at
+#: the shares.
+_NEAREST = 4
 #: How near the log odds of every look have to come.
 _SOLVED = 1e-9
 #: Steps this large from the start (``_units``) are not looked at.
@@ -77,14 +85,83 @@ def _units(bound: Any, at: npt.NDArray, space: Any, start: Any) -> Any:
     return out
 
 
-def fit_at_the_shares(bound: Any, data: Any, space: Any) -> npt.NDArray | None:
+def looks_alone(data: Any) -> bool:
+    """Whether every unit was only looked at once: it had failed by then, or
+    had not."""
+    return bool(data.mask_l.any() or data.mask_r.any()) and not (
+        np.any(data.mask_o)
+        or np.any(data.mask_i)
+        or np.any(np.isfinite(np.asarray(data.t, dtype=float)[:, 1]))
+    )
+
+
+def only_a_limit(bound: Any, data: Any, held: dict) -> bool:
+    """Whether the highest likelihood there is of units each looked at once
+    is proven to be a limit that no fit reaches: of one group in a
+    zero-inflated model with nothing held, in which the same share had failed
+    at every age but the last, and more by then.
+
+    Let the life steepen without end about an age between the last two, or at
+    the last, so that the share of the others that fail by the last is the one
+    wanted: by every age before it, the share that failed tends to that of the
+    failures at 0. So each look comes to its share, and the likelihood to the
+    highest there is. No fit has it, as every life here has a chance above 0
+    of ending between any two ages."""
+    if (
+        family_of(getattr(bound.dist, "latency", None))
+        not in ("Weibull_", "Gamma_", "LogNormal_", "LogLogistic_")
+        or bound.parameter_names[-1] != "f0"
+        or any(value != 0 for value in held.values())
+        or any(name in held for name in bound.parameter_names)
+        or not looks_alone(data)
+    ):
+        return False
+    rows = read_rows(data, np.asarray(data.Z, dtype=float), bound.dist.support)
+    if np.ptp(rows.Z, axis=0).any() or np.any(rows.opens > 0):
+        return False
+    failed = rows.has_high
+    ends = np.where(failed, rows.high, rows.low)
+    ages, look = np.unique(ends, return_inverse=True)
+    every = np.bincount(look, rows.n)
+    some = np.bincount(look, rows.n * failed)
+    if not ages[0] > 0 or len(ages) < 3:
+        return False
+    # (counts are whole numbers: equal shares are equal products)
+    equal = some[:-1] * every[0] == some[0] * every[:-1]
+    more = some[-1] * every[0] > some[0] * every[-1]
+    return bool(equal.all() and more and 0 < some[0] and some[-1] < every[-1])
+
+
+def in_units(
+    bound: Any, data: Any, space: Any, fun: Callable, x: npt.NDArray
+) -> tuple[Callable, npt.NDArray]:
+    """``fun`` about the point ``x`` of the search, and that point, in the
+    steps of :func:`_units`: how many ways the parameters move the looks is
+    then not lost in the rounding of covariates far from 0. As they are, for
+    data that say more than the shares."""
+    shares = shares_alone(data, bound.dist.support)
+    if shares is None or not np.all(np.isfinite(x)):
+        return fun, x
+    units = _units(bound, shares.at, space, x)
+
+    def about(v: Any) -> Any:
+        return fun(x + anp.dot(units, v))
+
+    return about, np.zeros(x.size)
+
+
+def fit_at_the_shares(
+    bound: Any, data: Any, space: Any, fun: Callable
+) -> tuple[npt.NDArray | None, list[npt.NDArray]]:
     """A point of the search ``space`` at which every look of ``data`` has its
     share, the first that is found from a law of the size of the ages and
-    others about it; ``None`` where none is, where the data say more than the
-    shares, or where there are more looks than parameters."""
+    others about it, or ``None`` where none is; and then the likeliest (by
+    ``fun``) of the points at which the looks came nearest to their shares, to
+    search from. ``None`` and no points where the data say more than the
+    shares."""
     shares = shares_alone(data, bound.dist.support)
-    if shares is None or len(space.free) < shares.looks:
-        return None
+    if shares is None:
+        return None, []
     lives = getattr(bound.dist, "latency", bound.dist)
     base = list(fit_to_the_ages(lives, data).params)
     # (and half of the units, where there is a share)
@@ -102,16 +179,41 @@ def fit_at_the_shares(bound: Any, data: Any, space: Any) -> npt.NDArray | None:
     # (the starts of a fit are the same every time)
     draws = np.random.default_rng(0).normal(size=(_STARTS, middle.size))
     draws[0] = 0.0
+    ends: list = []
     for start in draws:
-        end = _solve(off, start)
-        if end is not None:
-            return middle + units @ end
-    return None
+        end, solved = _solve(off, start)
+        x = middle + units @ end
+        if solved and len(space.free) >= shares.looks:
+            return x, []
+        with np.errstate(all="ignore"):
+            value = float(fun(x))
+        if np.isfinite(value) and all(
+            abs(value - other) > 1e-6 for other, _ in ends
+        ):
+            ends.append((value, x))
+    ends.sort(key=lambda end: end[0])
+    near = [x for _, x in ends[:_NEAREST]]
+    return None, [_searched(fun, x, units) for x in near]
 
 
-def _solve(off: Callable, start: npt.NDArray) -> npt.NDArray | None:
-    """Where ``off`` is 0, from ``start``, or ``None``."""
+def _searched(fun: Callable, x: npt.NDArray, units: npt.NDArray) -> Any:
+    """Where a search of ``fun`` from ``x`` ends, made in the steps
+    ``units``."""
+
+    def about(v: Any) -> Any:
+        return fun(x + anp.dot(units, v))
+
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        found = minimize(
+            value_and_grad(about), np.zeros(x.size), jac=True, method="BFGS"
+        )
+    better = np.isfinite(found.fun) and np.all(np.isfinite(found.x))
+    return x + units @ found.x if better else x
+
+
+def _solve(off: Callable, start: npt.NDArray) -> tuple[npt.NDArray, bool]:
+    """Where ``off`` is least, from ``start``, and whether it is 0 there."""
     with np.errstate(all="ignore"):
         found = least_squares(off, start, max_nfev=100, **_TO_THE_END)
     near = np.max(np.abs(found.x)) < _FAR
-    return found.x if near and np.max(np.abs(found.fun)) < _SOLVED else None
+    return found.x, bool(near and np.max(np.abs(found.fun)) < _SOLVED)

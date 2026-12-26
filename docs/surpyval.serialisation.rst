@@ -345,8 +345,8 @@ it:
        (proven), ``"not proven"`` (it passed the checks made at the fit),
        ``"local maximum"`` (an additive hazards fit, a fit with an offset,
        a mixture or a change point at an estimated time whose likelihood has
-       no highest point, or an ``ExpoWeibull`` that a limit of its family
-       fits better than),
+       no highest point, or a distribution, an ``ExpoWeibull`` say, that a
+       limit of its family fits better than),
        ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``, and 0.35 and earlier one that says
@@ -564,7 +564,7 @@ with its own ``schema``.
      - ``feature_names``
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
-     - ``growth_model``, ``params``, ``method``, ``data``, ``cov``
+     - ``growth_model``, ``params``, ``method``, ``data``, ``cov``, ``maximum``
      - --
    * - ``BinomialRegressionModel``
      - ``"model": "BinomialRegressionModel"``
@@ -664,7 +664,7 @@ with its own ``schema``.
      - --
    * - ``DegradationModel``
      - ``"model": "DegradationModel"``
-     - ``x``, ``y``, ``i``, ``units``, ``threshold``, ``path_model``, ``path_params``, ``pseudo_failure_times``, ``c``, ``life_model``, ``measurement_var``, ``path_param_mean``, ``path_param_cov``, ``path_param_sample_cov``, ``population_method``, ``path_selection``, ``Z``, ``how``, ``links``, ``path_param_fixed``, ``path_param_fixed_names``, ``path_param_link_cov``
+     - ``x``, ``y``, ``i``, ``units``, ``threshold``, ``path_model``, ``path_params``, ``pseudo_failure_times``, ``c``, ``life_model``, ``measurement_var``, ``path_param_mean``, ``path_param_cov``, ``path_param_sample_cov``, ``population_method``, ``path_selection``, ``Z``, ``how``, ``links``, ``path_param_fixed``, ``path_param_fixed_names``, ``path_param_link_cov``, ``maximum``
      - ``extrapolated``, ``running``, ``censored_units``, ``censored_at``, ``acceleration``, ``gamma``, ``stress_ref``, ``Z_cols``
    * - ``InducedFailureDistribution``
      - ``"model": "InducedFailureDistribution"``

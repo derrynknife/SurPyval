@@ -1869,8 +1869,7 @@ path are not built.
 On the clock reset with a way back, ``ParametricPanelMultiState`` and
 ``ParametricPanelMultiStateRegression`` count at most ``max_moves`` moves
 between two visits, and the nested integrals make large bounds slow; no
-phase-type approximation is offered. The parametric models have no
-likelihood-ratio or bootstrap bounds. The clock reset is offered for the
+phase-type approximation is offered. The clock reset is offered for the
 parametric spell models and the Cox model per transition, not for the
 Aalen-Johansen estimate, which is Markov by construction (for a
 non-Markov process its occupation probabilities are still consistent,

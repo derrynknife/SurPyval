@@ -74,9 +74,9 @@ The fitted ``beta`` uses the package's AFT sign: a positive coefficient
 for Buckley-James, a constant column is aliased and the location lives in
 the Kaplan-Meier estimate of the residuals, which the predictions read:
 :math:`S(t \mid Z) = \hat S_\varepsilon(\log t + \beta' Z)`, a step
-function. There is no likelihood (no AIC, no likelihood-ratio bound) and
-no bound on ``sf``; for those fit a parametric AFT model of the same data
-(``WeibullAFT``, ``LogNormalAFT``, ...). Only observed and right-censored
+function. There is no likelihood (no AIC, no likelihood-ratio bound); for those fit a
+parametric AFT model of the same data (``WeibullAFT``, ``LogNormalAFT``,
+...). The bounds on ``sf`` are the case bootstrap's (``cb``). Only observed and right-censored
 data with positive times are supported.
 
 **When there is no best coefficient.** If nothing failed in one of two
