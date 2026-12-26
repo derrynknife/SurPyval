@@ -251,4 +251,5 @@ def test_the_fits_that_follow_from_it():
     assert weighted.maximum == "verified"
     ended = sp.BetaGeometric.fit(k, tr=20)
     held = sp.BetaGeometric.fit(k, fixed={"a": 2.0})
-    assert ended.maximum == held.maximum == "not proven"
+    assert ended.maximum == "verified"  # (``_beta_geometric_windows``)
+    assert held.maximum == "not proven"

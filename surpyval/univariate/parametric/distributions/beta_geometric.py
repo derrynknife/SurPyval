@@ -83,14 +83,46 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         # uniform prior over p, i.e. a diffuse heterogeneity.
         return np.array([1.0, 1.0])
 
+    def _start_above_fit(
+        self, surv_data: SurpyvalData, results: dict, options: tuple
+    ) -> npt.NDArray | None:
+        """A member more likely than the fit to counts in windows, found by a
+        look over the family: a search from one start can run to the
+        Geometric past a maximum 1.3 higher."""
+        offset, zi, lfp, fixed = options
+        windows = np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))
+        if offset or zi or lfp or fixed or not windows:
+            return None
+        if float(results.get("hr", 1.0)) != 1.0:
+            return None
+        from .._beta_geometric_windows import member_above
+
+        return member_above(surv_data, -float(results["_neg_ll"]))
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """For counts in windows, by ``_beta_geometric_windows``."""
+        from .._beta_geometric_windows import shortfall
+
+        if not (np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))):
+            return None
+        return shortfall(surv_data, results["params"])
+
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
     ) -> float | None:
         """How far below the highest likelihood the fit ``params`` is, where
         that is proven to be within ``PROVEN_WITHIN``, for any censoring and
-        late entry (``_beta_geometric_maximum``)."""
-        from .._beta_geometric_maximum import shortfall
+        late entry (``_beta_geometric_maximum``), and for windows that end
+        (``_beta_geometric_windows``: a tenth of the fit's time)."""
+        from .._beta_geometric_maximum import shortfall as without_ends
+        from .._beta_geometric_windows import shortfall
 
+        if not np.any(np.isfinite(surv_data.tr)):
+            gap = without_ends(surv_data, params)
+            if gap is not None or not np.any(surv_data.tl > 0):
+                return gap
         return shortfall(surv_data, params)
 
     def _warn_if_at_limit(

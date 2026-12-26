@@ -73,14 +73,16 @@ There is a maximum, as the likelihood there and at the Poisson is below the
 fit's.
 
 **What is not proven.** Windows: a unit that entered late divides by a
-probability, and the log-likelihood is then not known to be concave in ``s``.
-Counts past :data:`_LONGEST`, where the sums over them take too long. And that
-there is *no* maximum, but for the data that ``_maximum_exists`` refuses: the
-ceiling can only say that nothing is more than 1e-6 above the Poisson. Some
-censored data stay unproven all the same, as the ranges run out: a single
-failure among units still running after many trials, for which the best ``m``
-is hardly bounded from above. And so do data whose weights add up to millions,
-where rounding alone can take more than 1e-6 from the log-likelihood.
+probability, and the log-likelihood is then not concave in ``s`` at every
+``r``. They have a proof of their own (``_negative_binomial_windows``), which
+holds here too but takes longer. Counts past :data:`_LONGEST`, where the sums
+over them take too long. And that there is *no* maximum, but for the data that
+``_maximum_exists`` refuses: the ceiling can only say that nothing is more
+than 1e-6 above the Poisson. Some censored data stay unproven all the same, as
+the ranges run out: a single failure among units still running after many
+trials, for which the best ``m`` is hardly bounded from above. And so do data
+whose weights add up to millions, where rounding alone can take more than 1e-6
+from the log-likelihood.
 
 *Rounding.* Sums of positive numbers from the mass function, with the size of
 each log's terms kept; the chance of ``y >= a`` is 1 less such a sum where

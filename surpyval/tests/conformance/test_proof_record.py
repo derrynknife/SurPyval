@@ -475,6 +475,9 @@ WINDOW: dict = {
 #: Counts more dispersed than a geometric's, without which a BetaGeometric
 #: has no maximum
 DISPERSED = np.array([1, 1, 2, 30, 1, 3, 2, 60], dtype=float)
+#: The same for units seen through windows: counts for which there is one
+#: with each window and each kind of row
+DISPERSED_IN_WINDOWS = np.array([2, 10, 4, 3, 3, 4, 2, 19], dtype=float)
 STATES = {
     *("tested, proven", "tested", "mostly tested, proven", "mostly tested"),
     *("proven", "none", "open", "not taken"),
@@ -499,8 +502,7 @@ def _standard(family, window, kind):
     """The data of a cell for ``family``, inside its support."""
     x, limits = AGES, dict(WINDOW[window])
     if family == "BetaGeometric":
-        # (a count of 1 is no later than a window that opens at 1)
-        x = DISPERSED + ("tl" in limits)
+        x = DISPERSED_IN_WINDOWS if limits else DISPERSED
         limits = {k: 200.0 if k == "tr" else 1.0 for k in limits}
     scale = 31.0 if family in ("Beta", "Beta4") else 1.0
     if kind == "mixed":

@@ -563,6 +563,34 @@ fit = ["proofs/counts: Theorem 15a"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
+models = "NegativeBinomial"
+data = "With left or right truncation or both, any censoring"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "the refusals are made before the fit; else ``model.maximum_check()`` says"
+proven = "some"
+on = "when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out"
+where = [
+    "univariate/parametric/_negative_binomial_windows.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = []
+examples = [
+    "sp.NegativeBinomial.fit([2, 3, 3, 6, 10, 15], tl=[1, 1, 2, 2, 1, 4])",
+    "sp.NegativeBinomial.fit([2, 3, 3, 6, 10, 15], c=[0, 0, 0, 1, 0, 1], tl=[0, 0, 2, 2, 1, 4])",
+]
+needs = "Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end)."
+needs_is = "exact"
+none_where = "Every observation allows the first value of its window, or every one the last."
+on_request = "with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge"
+
+[row.proofs]
+existence = ["proofs/counts: Theorem 17"]
+none = ["proofs/counts: Theorem 16"]
+fit = ["proofs/counts: Theorem 18", "proofs/counts: Theorem 19", "proofs/counts: Theorem 20"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
 models = "BetaGeometric"
 data = "Any censoring, with or without left truncation"
 measure = "likelihood"
@@ -591,13 +619,41 @@ just_enough = [
 just_short = [
     "sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])",
 ]
-counted = "with left truncation"
-counted_fits = ["sp.BetaGeometric.fit([1, 1, 1, 2, 5, 14], tl=[0, 0, 0, 0, 1, 1])"]
 
 [row.proofs]
 existence = ["proofs/counts: Theorem 6", "proofs/counts: Theorem 7"]
 none = ["proofs/counts: Theorem 2"]
 fit = ["proofs/counts: Theorem 15b"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "BetaGeometric"
+data = "With right truncation, with or without left; any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the data do not settle it, the fit has to beat the best law found at each edge"
+proven = "yes"
+on = "with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``)"
+where = [
+    "proofs/counts",
+    "univariate/parametric/_beta_geometric_windows.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = []
+examples = [
+    "sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)",
+    "sp.BetaGeometric.fit([1, 1, 2, 3, 5, 8, 2, 1, 4], tr=10)",
+]
+needs = "Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never."
+needs_is = "exact"
+none_where = "Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial; or every unit seen from the start may have failed on its first trial, and every one that entered later is still running."
+just_enough = ["sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)"]
+just_short = ["sp.BetaGeometric.fit([1, 1, 2, 3], tl=[0, 0, 1, 2], tr=9)"]
+
+[row.proofs]
+existence = ["proofs/counts: Theorem 27"]
+none = ["proofs/counts: Theorem 26"]
+fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -813,13 +869,49 @@ proofs = {none = ["proofs/larger_families: Theorem 14"]}
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian"
+models = "PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian"
 data = "Failures and right censored rows"
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
-on = "with weights and zeros too; with left truncation, but for the Weibull"
+on = "with weights and zeros too; with left truncation too"
 where = [
+    "proofs/counts",
+    "univariate/parametric/fitters/promotion_time_proof.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = []
+examples = [
+    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+]
+needs = "Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen."
+needs_is = "exact"
+just_enough = [
+    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+]
+just_short = [
+    "sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])",
+]
+peaks = "one"
+climb = "yes"
+climb_on = "from any start better than the law whose hazard never levels off, for units watched from new"
+
+[row.proofs]
+existence = ["proofs/counts: Theorem 22", "proofs/counts: Theorem 25"]
+peaks = ["proofs/counts: Theorem 21"]
+climb = ["proofs/counts: Lemma 2", "proofs/counts: Theorem 21"]
+fit = ["proofs/counts: Theorem 21", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "PromotionTime of a Weibull"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+on = "with weights and zeros too"
+where = [
+    "proofs/counts",
     "univariate/parametric/fitters/promotion_time_proof.py",
     "univariate/parametric/_maximum_exists.py",
 ]
@@ -827,18 +919,20 @@ cases = [
     "PromotionTime(Weibull)",
 ]
 examples = [
-    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+    "sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
 ]
-needs = "Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull with shape b; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen. For a Weibull, with g the age to the power b, that is enough; where it is not so, there can be one at another shape, and the shapes are searched."
+needs = "Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched."
 needs_is = "exact"
 just_enough = [
-    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
     "sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
 ]
 just_short = [
-    "sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])",
     "sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])",
 ]
+
+[row.proofs]
+existence = ["proofs/counts: Theorem 23", "proofs/counts: Theorem 25"]
+fit = ["proofs/counts: Theorem 23", "proofs/counts: Theorem 24"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1060,10 +1154,10 @@ exists = "not known"
 proven = "no"
 where = ["univariate/parametric/fitters/_truncated_maximum.py"]
 examples = ["sp.ExpoWeibull.fit(X, tl=1)"]
-counted = "all"
+counted = "every family but the Gamma, Beta, BirnbaumSaunders, InverseGaussian, NegativeBinomial, BetaGeometric and Hypoexponential; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer"
 counted_fits = [
     "sp.GeneralizedGamma.fit(X, tl=1)",
-    "sp.NegativeBinomial.fit(X, tl=1)",
+    "sp.ExpoWeibull.fit(X, tl=1)",
 ]
 
 [[row]]
@@ -1797,10 +1891,27 @@ cases = [
     "GammaPO",
     "NormalPO",
     "GumbelPO",
-    "PO[DiscreteWeibull]",
 ]
 none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
 just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+
+[[row]]
+section = "Parametric regression"
+models = "``PO(DiscreteWeibull)``"
+data = "Any"
+measure = "likelihood"
+exists = "not known"
+exists_on = "data shown to have none are refused"
+proven = "no"
+where = ["proofs/counts", "univariate/regression/_no_maximum.py"]
+cases = ["PO[DiscreteWeibull]"]
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+peaks = ["proofs/counts: Theorem 31"]
+climb = ["proofs/counts: Theorem 31"]
 
 [[row]]
 section = "Parametric regression"
@@ -4567,8 +4678,34 @@ cells.both = {failures = "tested, proven", running = "not taken", mixed = "not t
 
 [[line]]
 table = "with"
+models = "BetaGeometric"
+families = ["BetaGeometric"]
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.right = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.both = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.left]
+failures = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+running = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+mixed = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+inspected = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+
+[line.proofs.right]
+failures = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+running = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+mixed = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+inspected = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+
+[line.proofs.both]
+failures = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+running = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+mixed = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+inspected = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+
+[[line]]
+table = "with"
 models = "Every other family"
-families = ["Gamma", "Beta", "BirnbaumSaunders", "InverseGaussian", "GeneralizedGamma", "Poisson", "Geometric", "NegativeBinomial", "BetaGeometric", "ExpoWeibull"]
+families = ["Gamma", "Beta", "BirnbaumSaunders", "InverseGaussian", "GeneralizedGamma", "Poisson", "Geometric", "NegativeBinomial", "ExpoWeibull"]
 cells.left = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}

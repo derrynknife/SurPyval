@@ -160,8 +160,10 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
 
         neg_ll = results.get("_neg_ll")
         params = np.asarray(results.get("params", []), dtype=float)
+        windows = np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))
         if (
             zi
+            or windows  # (held to every edge: ``_warn_if_limit_not_beaten``)
             or neg_ll is None
             or results.get("gamma", 0)
             or not np.all(np.isfinite(params))
@@ -192,12 +194,40 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
         )
         return True
 
+    def _start_above_fit(
+        self, surv_data: SurpyvalData, results: dict, options: tuple
+    ) -> npt.NDArray | None:
+        """A member more likely than the fit to counts in windows, found by a
+        look over the family: a search can run to an edge past a maximum that
+        is hardly above it."""
+        offset, zi, lfp, fixed = options
+        windows = np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))
+        if offset or zi or lfp or fixed or not windows:
+            return None
+        if float(results.get("hr", 1.0)) != 1.0:
+            return None
+        from .._negative_binomial_windows import member_above
+
+        return member_above(surv_data, -float(results["_neg_ll"]))
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """For counts in windows, by ``_negative_binomial_windows``."""
+        from .._negative_binomial_windows import shortfall
+
+        if not (np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))):
+            return None
+        return shortfall(surv_data, results["params"])
+
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
     ) -> float | None:
         """How far below the highest likelihood the fit ``params`` is, where
         that is proven to be within ``PROVEN_WITHIN``, for any censoring
-        without windows (``_negative_binomial_maximum``)."""
+        without windows (``_negative_binomial_maximum``). With windows the
+        proof takes about as long as the fit, and is made when asked for:
+        ``model.maximum_check()`` (``_negative_binomial_windows``)."""
         from .._negative_binomial_maximum import shortfall
 
         return shortfall(surv_data, params)

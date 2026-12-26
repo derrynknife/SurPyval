@@ -1411,7 +1411,11 @@ turnbull_estimator, hr
         if above is None:
             return results
         with ignoring_warnings():
-            found = from_start(above)
+            try:
+                found = from_start(above)
+            except (ValueError, ArithmeticError, RuntimeError):
+                # (the search that was there is kept)
+                return results
         return self._better_fit(model, results, *found)
 
     def _unless_proven(

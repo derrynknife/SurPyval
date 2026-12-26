@@ -309,9 +309,8 @@ def test_a_held_parameter_with_no_unit_failed_is_refused(x, c, fixed):
 
 def test_what_is_not_proven_is_said_to_be_so():
     k = [1, 2, 2, 5, 9, 14, 30]
-    late = sp.NegativeBinomial.fit(k, tl=[0, 0, 1, 2, 3, 4, 8])
     held = sp.NegativeBinomial.fit(k, fixed={"p": 0.2})
-    assert late.maximum == held.maximum == "not proven"
+    assert held.maximum == "not proven"
 
 
 @pytest.mark.parametrize("last", [8, 30, 62, 2900])

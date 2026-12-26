@@ -147,6 +147,11 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
         check="surpyval.univariate.parametric._maximum_on_request:"
         "one_sample_check",
     ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric._negative_binomial_windows:"
+        "check",
+    ),
 )
 
 # -- regression, parametric and semi-parametric

@@ -32,24 +32,24 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 115
+     - 116
      - 0
-     - 101
+     - 100
      - 80
    * - How many peaks?
-     - 66
+     - 67
      - 0
      - 17
-     - 213
+     - 212
    * - Does a climb with halved steps reach it?
-     - 45
+     - 46
      - 0
      - 12
-     - 239
+     - 238
    * - Is the fit in hand it?
-     - 88
+     - 89
      - 0
-     - 112
+     - 111
      - 96
 
 One sample, by maximum likelihood
@@ -195,6 +195,14 @@ One sample, by maximum likelihood
      - Open
      - At the fit, *proven*: :doc:`Theorem 15a </proofs/counts>` (with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for some data with a single failure among units that ran long, nor for weights that add up to millions)
      - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
+   * - NegativeBinomial
+     - With left or right truncation or both, any censoring
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 17 </proofs/counts>`
+     - Open
+     - Open
+     - At the fit; on request: with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge, *proven*: :doc:`Theorem 18 </proofs/counts>`, :doc:`Theorem 19 </proofs/counts>`, :doc:`Theorem 20 </proofs/counts>` (when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out)
+     - ``univariate/parametric/_negative_binomial_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - BetaGeometric
      - Any censoring, with or without left truncation
      - Likelihood
@@ -203,6 +211,14 @@ One sample, by maximum likelihood
      - Open
      - At the fit, *proven*: :doc:`Theorem 15b </proofs/counts>` (where some unit seen from the start outlived its first trial; with weights and zeros too; not for counts above 3,000, nor with ``a`` or ``b`` fixed)
      - ``univariate/parametric/_beta_geometric_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
+   * - BetaGeometric
+     - With right truncation, with or without left; any censoring
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 27 </proofs/counts>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>` (with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``))
+     - :doc:`proofs/counts`, ``univariate/parametric/_beta_geometric_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, two stages
      - Without windows, any censoring
      - Likelihood
@@ -267,14 +283,22 @@ One sample, by maximum likelihood
      - No, *argued*
      - Open
      - ``univariate/parametric/_beta4_maximum.py``
-   * - PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian
+   * - PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
+     - One, *proven*: :doc:`Theorem 21 </proofs/counts>`
+     - Yes, from any start better than the law whose hazard never levels off, for units watched from new, *proven*: :doc:`Lemma 2 </proofs/counts>`, :doc:`Theorem 21 </proofs/counts>`
+     - At the fit, *proven*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
+     - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
+   * - PromotionTime of a Weibull
+     - Failures and right censored rows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *argued* (with weights and zeros too; with left truncation, but for the Weibull)
-     - ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
+     - At the fit, *proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 24 </proofs/counts>` (with weights and zeros too)
+     - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
    * - PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull
      - Without windows, any censoring
      - Likelihood
@@ -446,13 +470,24 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.NegativeBinomial.fit([1, 2, 2, 5, 9], c=[0, -1, 0, 1, 0])``
   - *Just short:* ``sp.NegativeBinomial.fit([5, 5, 2], c=[-1, 1, -1])``
 
+- **NegativeBinomial** (With left or right truncation or both, any censoring)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 17 </proofs/counts>`) Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/counts>`) Every observation allows the first value of its window, or every one the last.
+
 - **BetaGeometric** (Any censoring, with or without left truncation)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`) Some BetaGeometric is at least as likely as the best Geometric and, where no unit is known to have failed after 1, as the best law whose units fail at 1 or never: the two laws that the family runs to. (Where some unit seen from the start outlived its first trial.) On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary.
   - *There is none where:* (*proven*: :doc:`Theorem 2 </proofs/counts>`) No exact failure and no interval, and a share found failed that is never below its value over all ages.
-  - *Still refused by a count:* with left truncation
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 9])``
   - *Just short:* ``sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])``
+
+- **BetaGeometric** (With right truncation, with or without left; any censoring)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 27 </proofs/counts>`) Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never.
+  - *There is none where:* (*proven*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial; or every unit seen from the start may have failed on its first trial, and every one that entered later is still running.
+  - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)``
+  - *Just short:* ``sp.BetaGeometric.fit([1, 1, 2, 3], tl=[0, 0, 1, 2], tr=9)``
 
 - **Hypoexponential, two stages** (Without windows, any censoring)
 
@@ -499,11 +534,17 @@ One sample, by maximum likelihood
   - *There is none where:* (*proven*: :doc:`Theorem 14 </proofs/larger_families>`) Some failure is at a known age. Only one kind of data with such a failure has an upper limit: a unit is known to have failed before the first of them, and another to have lasted past the last. Whether that limit is reached is not known, nor is it for data with no failure at a known age.
   - *Still refused by a count:* all
 
-- **PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
+- **PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* (*argued*) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull with shape b; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen. For a Weibull, with g the age to the power b, that is enough; where it is not so, there can be one at another shape, and the shapes are searched.
-  - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``, ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
-  - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``, ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
+  - *Exactly when:* (*proven*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
+  - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
+  - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``
+
+- **PromotionTime of a Weibull** (Failures and right censored rows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
+  - *Just enough:* ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
+  - *Just short:* ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
 
 - **PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull** (Without windows, any censoring)
 
@@ -549,7 +590,7 @@ One sample, by maximum likelihood
 
 - **The other families** (With truncation)
 
-  - *Still refused by a count:* all
+  - *Still refused by a count:* every family but the Gamma, Beta, BirnbaumSaunders, InverseGaussian, NegativeBinomial, BetaGeometric and Hypoexponential; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer
 
 One sample, with an option
 --------------------------
@@ -978,6 +1019,14 @@ Parametric regression
      - Open
      - Open
      - ``univariate/regression/_no_maximum.py``
+   * - ``PO(DiscreteWeibull)``
+     - Any
+     - Likelihood
+     - None on some data, *argued*
+     - More than one, the most not known, *proven*: :doc:`Theorem 31 </proofs/counts>`
+     - No, *proven*: :doc:`Theorem 31 </proofs/counts>`
+     - Open
+     - :doc:`proofs/counts`, ``univariate/regression/_no_maximum.py``
    * - ``ExponentialAH``, ``AH(Rayleigh)``
      - Any censoring and truncation
      - Likelihood
@@ -1238,6 +1287,10 @@ Parametric regression
 
   - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
+
+- **PO(DiscreteWeibull)** (Any)
+
+  - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
 
 - **The other parametric additive hazards models** (Any)
 
