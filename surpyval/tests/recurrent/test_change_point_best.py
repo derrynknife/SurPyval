@@ -337,6 +337,9 @@ def test_no_other_change_is_better(name, s):
     fitted = _log_likelihood(model)
     assert fitted >= _best_curve(name, x) - 1e-7
     # what the fit says of itself
+    if name in ("CoxLewis", "GoelOkumoto"):
+        assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+        return
     says = "local maximum" if name in _NO_HIGHEST else "not proven"
     psi = model.params[2] if name == "InflectionS" else 1.0
     if -0.99 < psi < 1e6:
@@ -499,7 +502,7 @@ BURSTS = np.array([34, 39, 40, 51, 72, 84, 85, 85, 86, 87, 88, 88, 89, 99.0])
     [
         ("Duane", -32.26526969, "local maximum"),
         ("CrowAMSAA", -32.26526969, "local maximum"),
-        ("CoxLewis", -29.54702989, "not proven"),
+        ("CoxLewis", -29.54702989, "verified"),
         ("InflectionS", -29.47884446, "not proven"),
     ],
 )
@@ -526,7 +529,7 @@ def test_a_cox_lewis_with_tau_given_is_found_in_any_unit(unit):
     value = _log_likelihood(model) + 14 * np.log(unit)
     assert value == pytest.approx(-36.53256476, abs=1e-6)
     assert model.params[2] == pytest.approx(0.76503, rel=1e-4)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_the_units_of_a_clock_are_its_efforts():
@@ -535,8 +538,8 @@ def test_the_units_of_a_clock_are_its_efforts():
     x, c = np.append(BURSTS, T), [0] * 14 + [1]
     plain = CoxLewis.fit(x, c=c)
     clock = EffortClock(CoxLewis, ([T], [T * 1e6])).fit(x, c=c)
-    # (a curve on its own time is proven; there is no proof on a clock)
-    assert (plain.maximum, clock.maximum) == ("verified", "not proven")
+    # (each is proven, on its own clock)
+    assert plain.maximum == clock.maximum == "verified"
     np.testing.assert_allclose(
         clock.params,
         [plain.params[0] - np.log(1e6), plain.params[1] / 1e6],

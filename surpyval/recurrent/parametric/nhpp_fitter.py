@@ -589,6 +589,13 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             return res, None, True
         return best, gap, False
 
+    def _ceiling_of(
+        self, data: EventHistoryData, params: np.ndarray
+    ) -> "tuple[float | None, np.ndarray | None] | None":
+        """How far below the best curve ``params`` can be, or a better curve,
+        by a ceiling over them all (``_growth_proof.prove_shape``)."""
+        return prove_shape(self, data, params)
+
     def _proven_over_shapes(
         self,
         data: EventHistoryData,
@@ -604,7 +611,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         to_natural, to_search = maps
         for again in (True, False):
             with np.errstate(all="ignore"):
-                found = prove_shape(self, data, to_natural(res.x * units))
+                found = self._ceiling_of(data, to_natural(res.x * units))
             if found is None or found[1] is None:
                 return res, None if found is None else found[0]
             if again:

@@ -1,0 +1,189 @@
+"""The proof that a ``ChangePoint`` fit is the best over every time and every
+parameter (``parametric/_change_point_proof.py``), against the likelihood
+written out here at points drawn at random and by a separate search. The seeds
+were fixed before the results were seen."""
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+
+from surpyval.recurrent import (
+    ChangePoint,
+    CoxLewis,
+    GoelOkumoto,
+    YamadaDelayedS,
+)
+from surpyval.recurrent.parametric._change_point_proof import (
+    cover,
+    prove_change,
+    times_of,
+    value_at,
+)
+from surpyval.recurrent.parametric._change_point_search import ChangeTimes
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.recurrent_utils import handle_xicn
+
+SEED = 20261226
+
+
+def failures(rng):
+    """The failures of one system watched from ``start`` to ``end``, their
+    rate changing about the middle one."""
+    n = int(rng.choice([7, 9, 14, 30]))
+    start = 0.0 if rng.random() < 0.5 else 5.0
+    x = np.sort(100 * rng.random(n) ** rng.choice([0.7, 1.0, 1.5]))
+    half = x[n // 2]
+    x = np.where(x > half, half + rng.choice([0.3, 1.0]) * (x - half), x)
+    end = x[-1] + (rng.exponential(8.0) if rng.random() < 0.7 else 0.0)
+    return start + x, start, start + end
+
+
+def data_of(x, start, end):
+    ended = int(end > x[-1])
+    return handle_xicn(
+        np.append(x, end) if ended else x,
+        c=[0] * x.size + [1] * ended,
+        tl=start,
+        as_recurrent_data=True,
+    )
+
+
+def log_likelihood(x, start, end, tau, b, c, late=None):
+    """At ``b`` before the change and ``c`` after it, either sign (both the
+    same), the scale at its best; ``late`` marks the later failures."""
+    late = x > tau if late is None else late
+    n = x.size
+    log_rate = np.where(
+        late, np.log(abs(c)) - b * tau - c * (x - tau), np.log(abs(b)) - b * x
+    )
+    # (over the start's, or the end's where the rate rises)
+    top = -b * tau - c * (end - tau)
+    expected = np.log(abs(np.expm1(top + b * start))) - b * start
+    return log_rate.sum() + n * (np.log(n) - expected) - n
+
+
+def test_the_formula_is_the_likelihood():
+    rng = np.random.default_rng([SEED, 1])
+    for _ in range(30):
+        x, start, end = failures(rng)
+        ends = ChangeTimes(CoxLewis, data_of(x, start, end)).stretches
+        at = times_of(x, start, end, ends, True)
+        v = rng.exponential(3.0, at.tau.size)
+        value = value_at(at, v)
+        for k in rng.integers(0, at.tau.size, 6):
+            tau = at.tau[k]
+            sign = -1 if at.rises[k] else 1
+            # The best share of v before the change, by a grid
+            p = np.linspace(0, 1, 4003)[1:-1]
+            grid = [
+                log_likelihood(
+                    x,
+                    start,
+                    end,
+                    tau,
+                    sign * v[k] * q / (tau - start),
+                    sign * v[k] * (1 - q) / (end - tau),
+                )
+                for q in p
+            ]
+            assert value[k] == pytest.approx(max(grid), abs=1e-4)
+            assert value[k] >= max(grid) - 1e-9
+
+
+@pytest.mark.parametrize("base", [GoelOkumoto, CoxLewis], ids=lambda b: b.name)
+def test_an_estimated_change_is_proven_the_best(base):
+    rng = np.random.default_rng([SEED, 2])
+    proven = 0
+    for _ in range(18):
+        x, start, end = failures(rng)
+        try:
+            model = ChangePoint(base).fit(data_of(x, start, end))
+        except NoFiniteMaximumError:
+            assert base is GoelOkumoto
+            continue
+        assert model.maximum == "verified"
+        assert 0 <= model.maximum_gap <= 1e-6
+        proven += 1
+        most = -model.neg_ll() + model.maximum_gap + 1e-9
+        # Any time that leaves three on each side, not only a failure's
+        first, last = x[2], np.nextafter(x[-3], 0)
+        for tau in rng.uniform(first, last, 12):
+            signs = (1, -1) if base is CoxLewis else (1,)
+            for sign in signs:
+                for b in rng.exponential(0.05, 6):
+
+                    def value(u, tau=tau, sign=sign):
+                        rates = sign * np.exp(np.clip(u, -30, 5))
+                        with np.errstate(all="ignore"):
+                            found = log_likelihood(x, start, end, tau, *rates)
+                        return -found if np.isfinite(found) else 1e9
+
+                    here = np.log([b, b * rng.exponential(1.0)])
+                    assert -value(here) <= most
+                    if b > 0.1:
+                        best = minimize(value, here, method="Nelder-Mead")
+                        assert -best.fun <= most
+    assert proven > 5
+
+
+def test_a_stretch_is_highest_at_an_end():
+    rng = np.random.default_rng([SEED, 3])
+    for _ in range(200):
+        x, start, end = failures(rng)
+        k = rng.integers(1, x.size - 2)
+        b, c = rng.exponential(0.05, 2) * rng.choice([-1, 1])
+        late = np.arange(x.size) > k
+        at = np.linspace(x[k], x[k + 1], 9)
+        value = [log_likelihood(x, start, end, tau, b, c, late) for tau in at]
+        assert max(value) <= max(value[0], value[-1]) + 1e-9
+
+
+def test_the_ceilings_are_above_the_likelihood():
+    rng = np.random.default_rng([SEED, 4])
+    for _ in range(20):
+        x, start, end = failures(rng)
+        ends = ChangeTimes(CoxLewis, data_of(x, start, end)).stretches
+        at = times_of(x, start, end, ends, True)
+        # (a grid, and a finer one about its best)
+        grid = np.geomspace(1e-3, 300, 400)
+        for _ in range(3):
+            tops = [value_at(at, np.full(at.tau.size, v)).max() for v in grid]
+            best = int(np.argmax(tops))
+            grid = np.linspace(grid[best - 1], grid[best + 1], 101)
+        most = max(tops)
+        top, better = cover(at, most, 1e-3, False)
+        assert better is None and most <= top <= most + 1e-3
+        top, better = cover(at, most - 0.1, 1e-3, False)
+        assert top is None
+        k, v = better
+        assert value_at(at, np.full(at.tau.size, v))[k] > most - 0.1
+
+
+def test_a_time_given():
+    x = np.array([2.0, 5, 9, 12, 13, 15, 16])
+    data = data_of(x, 0.0, 18.0)
+    model = ChangePoint(CoxLewis, tau=9.0).fit(data)
+    assert model.maximum == "verified"
+    # From elsewhere the proof finds something better
+    worse = model.params * [1, 1, 1.5]
+    value = -model._neg_ll(worse)
+    gap, (tau, params) = prove_change(CoxLewis, data, value, tau=9.0)
+    assert gap is None and tau == 9.0
+    assert -model._neg_ll(params) > value
+    # The estimated time is no worse
+    best = ChangePoint(CoxLewis).fit(data)
+    assert best.neg_ll() <= model.neg_ll()
+
+
+def test_what_is_not_judged():
+    x = np.array([2.0, 5, 9, 12, 13, 15, 16])
+    data = data_of(x, 0.0, 18.0)
+    assert prove_change(YamadaDelayedS, data, -20.0, tau=9.0) is None
+    assert ChangePoint(YamadaDelayedS).fit(data).maximum_gap is None
+    two = handle_xicn(
+        [2.0, 5, 9, 4, 12],
+        i=[1, 1, 1, 2, 2],
+        c=[0, 0, 1, 0, 1],
+        as_recurrent_data=True,
+    )
+    assert prove_change(CoxLewis, two, -20.0, tau=4.5) is None

@@ -51,6 +51,7 @@ from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._change_point_proof import prove_change
 from ._change_point_search import ChangeTimes, failures
 from .hpp import HPP
 from .nhpp_fitter import NHPPFitter
@@ -662,8 +663,9 @@ class ChangePoint(_ClockFitter):
     failures, their ``log_likelihood`` and the log-likelihood with no
     change, ``None`` where the model has no fit without one).
 
-    With ``tau`` estimated, ``maximum`` is ``"verified"`` for a constant
-    rate (``HPP``), whose estimate is proven the best, and ``"not
+    With ``tau`` estimated, ``maximum`` is ``"verified"`` for ``HPP`` (a
+    constant rate), ``GoelOkumoto`` and ``CoxLewis``, whose estimate is
+    proven the best of all times and parameters, and ``"not
     proven"`` for the other models: the best that a search of every stretch
     has found. For ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` it is
     ``"local maximum"``, as their likelihood has no highest point where
@@ -901,6 +903,14 @@ class ChangePoint(_ClockFitter):
             )
         )
 
+    def _ceiling_of(self, data: Any, params: Any) -> tuple | None:
+        """As the base class's, at this ``tau`` (``_change_point_proof``)."""
+        value = -float(self.create_negll_func(data)(params))
+        found = prove_change(self.base, data, value, tau=self._tau())
+        if found is None or found[1] is None:
+            return found
+        return None, found[1][1]
+
     def _at_the_higher_peak(self, data: Any, fit: Any, init: Any) -> Any:
         """The maximum likelihood fit ``fit(data, "MLE", init)``, or where
         the best of a grid of curves (``_change_point_region.best_on_grid``)
@@ -1050,6 +1060,24 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
         data,
         lambda: chosen._fitted(data, "MLE", params, searched=True),
     )
+    if not search._closed:
+        # (its gap is that at this time alone)
+        model.maximum_gap = None
+        proof = prove_change(
+            base, data, _log_likelihood(model), search.stretches
+        )
+        if proof is not None and proof[1] is not None:
+            tau, params = proof[1]
+            chosen = ChangePoint(base, tau=tau)
+            other = chosen._fitted(data, "MLE", params)
+            if _log_likelihood(other) > _log_likelihood(model):
+                model, other.maximum_gap = other, None
+                proof = prove_change(
+                    base, data, _log_likelihood(model), search.stretches
+                )
+            tau = float(model.dist.tau)
+        if proof is not None and proof[0] is not None:
+            model.maximum, model.maximum_gap = "verified", proof[0]
     if model.maximum in PASSED_CHECKS and model.maximum_gap is None:
         # (at this tau; that no other time has a higher peak is not proven,
         # and for some models it is known that there is no highest)
