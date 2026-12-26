@@ -91,6 +91,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+from surpyval.utils.maximum_proof import not_below_rounding
+
 _Array = npt.NDArray
 
 #: The most that the log of a tail is rounded by, as a share of its size or of
@@ -106,6 +108,9 @@ _ALLOWED = 8e-7
 #: The most tails that the proof of one fit takes, about a fifth of the
 #: time of the fit (some 0.2 microseconds each)
 AT_A_FIT = 45_000
+
+#: The same for a regression, whose fit takes some five times as long
+AT_A_REGRESSION = 150_000
 
 #: The most shapes looked at
 _MOST_SHAPES = 1500
@@ -215,21 +220,30 @@ class Rows(NamedTuple):
         return self.right.size + self.left.size + 2 * self.low.size
 
 
-def rows_of(data: Any, Z: "dict[str, _Array] | None" = None) -> Rows:
-    """The rows of ``data`` (a ``SurpyvalData``), with the designs ``Z`` of
-    its exact, right, left and interval rows (``o``, ``r``, ``l``, ``i``)."""
+def rows_of(
+    data: Any,
+    design: "_Array | None" = None,
+    shift: "_Array | None" = None,
+) -> Rows:
+    """The rows of ``data`` (a ``SurpyvalData``), with a line of the
+    ``design`` for each row of it, and what is known to add to each one's
+    ``v``."""
+    n_rows = len(data.c)
+    X = np.ones((n_rows, 1)) if design is None else np.asarray(design)
+    more = np.zeros(n_rows) if shift is None else np.asarray(shift)
 
     def kind(name: str, *times: Any) -> list:
         n = np.asarray(getattr(data, "n_" + name), dtype=float)
-        logs = [np.log(np.asarray(x, dtype=float)) for x in times]
-        X = np.ones((n.size, 1)) if Z is None else np.asarray(Z[name])
-        if Z is None and n.size > 1:
+        mask = getattr(data, "mask_" + name)
+        logs = [np.log(np.asarray(x, dtype=float)) + more[mask] for x in times]
+        lines = X[mask]
+        if design is None and n.size > 1:
             # Equal ages once
             at, where = np.unique(np.array(logs), axis=1, return_inverse=True)
             n = np.bincount(where.ravel(), weights=n)
-            logs, X = list(at), np.ones((n.size, 1))
+            logs, lines = list(at), np.ones((n.size, 1))
         counts = n > 0
-        return [v[counts] for v in (*logs, n, X)]
+        return [v[counts] for v in (*logs, n, lines)]
 
     with np.errstate(divide="ignore"):
         rows = Rows(
@@ -242,15 +256,15 @@ def rows_of(data: Any, Z: "dict[str, _Array] | None" = None) -> Rows:
     if not np.any(first):
         return rows
     # An interval from 0 is a unit found failed by its end
-    n, X = rows.n_between, rows.X_between
+    n, lines = rows.n_between, rows.X_between
     return rows._replace(
         left=np.concatenate([rows.left, rows.high[first]]),
         n_left=np.concatenate([rows.n_left, n[first]]),
-        X_left=np.concatenate([rows.X_left, X[first]]),
+        X_left=np.concatenate([rows.X_left, lines[first]]),
         low=rows.low[~first],
         high=rows.high[~first],
         n_between=n[~first],
-        X_between=X[~first],
+        X_between=lines[~first],
     )
 
 
@@ -704,9 +718,7 @@ def gap(
     >>> gap(data, model.params) == model.maximum_gap <= 1e-6
     True
     """
-    from surpyval.utils.maximum_proof import not_below_rounding
-
-    if np.any(data.tl_unique > 0) or np.any(np.isfinite(data.tr_unique)):
+    if _windowed(data):
         return None
     alpha, beta = (float(v) for v in np.asarray(params, dtype=float))
     if not (alpha > 0 and beta > 0):
@@ -714,6 +726,53 @@ def gap(
     rows = rows_of(data)
     short = above_the_fit(rows, alpha, [np.log(beta / alpha)], most)
     return None if short is None else not_below_rounding(short, 0.0)
+
+
+def _windowed(data: Any) -> bool:
+    """Whether a unit was seen through a window."""
+    return bool(
+        np.any(data.tl_unique > 0) or np.any(np.isfinite(data.tr_unique))
+    )
+
+
+class Lives(NamedTuple):
+    """A fitted Gamma regression whose log mean life is linear in its
+    coefficients."""
+
+    shape: float
+    #: A line for each row of the data
+    design: _Array
+    #: The coefficients of ``v``, minus the log of the mean life
+    c: _Array
+    #: What is known to add to each row's ``v``
+    shift: "_Array | None" = None
+
+
+def regression_gap(
+    data: Any,
+    lives: Lives,
+    log_likelihood: float,
+    most: float = np.inf,
+) -> "float | None":
+    """:func:`gap` for a regression, of which the fit has the
+    ``log_likelihood``: ``None`` too where that is not the one worked out
+    here from ``lives``."""
+    if _windowed(data) or not np.isfinite(lives.shape):
+        return None
+    rows = rows_of(data, lives.design, lives.shift)
+    if not rows.exact.size:
+        # (without one nothing bounds what more the coefficients can do)
+        return None
+    c = np.asarray(lives.c, dtype=float)
+    if not np.all(np.isfinite(c)) or not lives.shape > 0:
+        return None
+    with np.errstate(all="ignore"):
+        at = _evaluate(rows, np.array([lives.shape]), c[None])
+        here = float(at.value[0]) - float(data.n_o @ np.log(data.x_o))
+    if not abs(here - log_likelihood) <= 1e-9 * max(1.0, abs(here)):
+        return None
+    short = above_the_fit(rows, lives.shape, c, most)
+    return None if short is None else not_below_rounding(short, here)
 
 
 def above_the_fit(

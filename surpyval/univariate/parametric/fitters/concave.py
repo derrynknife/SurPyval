@@ -673,7 +673,7 @@ def life_coordinates(
     else:
         lives = None
         if not held_life and not (form.of_log and shift is not None):
-            lives = _lives_at_each(form, names, signs, stresses)
+            lives = _lives_at_each(form, names, stresses)
         if lives is None:
             return None
         to_m, from_m = lives
@@ -724,17 +724,18 @@ def _itself(m: Any) -> Any:
     return m
 
 
-def _lives_at_each(
-    form: Any, names: "list[str]", signs: tuple, stresses: npt.NDArray
-) -> "tuple[Callable, Callable] | None":
-    """From a life model's parameters to its log life at each different
-    stress, where it is the life that is a sum (``form``), and to the life
-    itself where it is the log life; and back. ``None`` unless there are as
-    many stresses as parameters, and each set of lives has its own
-    parameters."""
-    rows = onp.unique(onp.asarray(stresses, dtype=float), axis=0)
-    if len(rows) != len(names):
-        return None
+class LifeTerms(NamedTuple):
+    """The log life (or the life) of each stress row of a life model that is
+    a sum: ``design`` times its parameters, and ``known``."""
+
+    design: npt.NDArray
+    known: npt.NDArray
+
+
+def life_terms(form: Any, names: "list[str]", rows: npt.NDArray) -> LifeTerms:
+    """The terms of a life model (its ``LinearForm``, and its parameters'
+    ``names`` in order) at the stresses ``rows``."""
+    signs = form.signs or (1,) * len(names)
     D = onp.empty((len(rows), len(names)))
     D[:, names.index(form.constant)] = signs[0]
     how: "dict[str, Callable]" = {
@@ -744,7 +745,24 @@ def _lives_at_each(
     }
     for j, (name, kind) in enumerate(form.terms):
         D[:, names.index(name)] = signs[j + 1] * how[kind](rows[:, j])
-    known = form.power * onp.log(rows[:, 0]) if form.power else 0.0
+    known = onp.zeros(len(rows))
+    if form.power:
+        known = form.power * onp.log(rows[:, 0])
+    return LifeTerms(D, known)
+
+
+def _lives_at_each(
+    form: Any, names: "list[str]", stresses: npt.NDArray
+) -> "tuple[Callable, Callable] | None":
+    """From a life model's parameters to its log life at each different
+    stress, where it is the life that is a sum (``form``), and to the life
+    itself where it is the log life; and back. ``None`` unless there are as
+    many stresses as parameters, and each set of lives has its own
+    parameters."""
+    rows = onp.unique(onp.asarray(stresses, dtype=float), axis=0)
+    if len(rows) != len(names):
+        return None
+    D, known = life_terms(form, names, rows)
     size = onp.abs(D).max(axis=0)
     if not onp.all(size > 0) or onp.linalg.cond(D / size) > 1e8:
         return None
