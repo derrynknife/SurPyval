@@ -898,6 +898,11 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     #: coordinate it is searched in does not tell the fit's from 0
     #: (``ParametricSearches._lr_of_functions``)
     _LR_FROM_THE_EDGE = {3: 1e-8}
+    #: ... and the P that they start from where the fit's is below it and
+    #: about as likely as this one. From a P of 1e-5 or less the searches
+    #: stayed beside 0 and could end short of an end at a larger P (a
+    #: survival of 0.0620 for 0.0592); from 1e-4 or more they found it.
+    _LR_INSIDE_THE_EDGE = {3: 1e-3}
 
     def _gg_limit(self, neg_ll: Any, params: Any, data: Any) -> dict:
         """The family's limit as P falls to 0, the generalised gamma with
