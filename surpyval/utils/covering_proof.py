@@ -154,13 +154,21 @@ class Cover(NamedTuple):
 
 
 def _climb(law: Law, at: Array, spread: bool) -> tuple[Array, float]:
-    """The top of the hill that ``at`` is on, ``b`` by its log."""
+    """The top of the hill that ``at`` is on, ``b`` by its log. No step is
+    taken to where rounding could hide what the value is: so far out it can
+    seem as high as one likes."""
+    most = max(TOLERANCE / 10, 10 * float(law.noise(at)[0]))
+
+    def told(t: Array) -> bool:
+        return bool(law.noise(t)[0] <= most)
 
     def back(p: Array) -> Array:
         return np.r_[p[:-1], np.exp(p[-1])] if spread else np.r_[p, 0.0]
 
     def fun(p: Array) -> tuple[float, Array]:
         t = back(p)
+        if not told(t):
+            return 1e300, np.zeros(p.size)
         value, slope = float(law.value(t)[0]), law.gradient(t)
         if not (np.isfinite(value) and np.all(np.isfinite(slope))):
             return 1e300, np.zeros(p.size)
@@ -183,7 +191,7 @@ def _climb(law: Law, at: Array, spread: bool) -> tuple[Array, float]:
         if spread and not new[-1] > 0:
             break
         there = float(law.value(new)[0])
-        if not there >= value - 1e-13 * (1 + abs(value)):
+        if not (there >= value - 1e-13 * (1 + abs(value)) and told(new)):
             break
         at, value = new, there
         if np.max(np.abs(step)) <= 1e-14 * (1 + np.max(np.abs(at))):
@@ -1124,8 +1132,10 @@ def _found(
     """What is said of the point ``at``."""
     with np.errstate(all="ignore"):
         value = float(law.value(at)[0])
+        lost = float(law.noise(at)[0])
     proven = below and gap is not None and gap <= TOLERANCE
-    higher = value > first + TOLERANCE
+    # (by more than rounding can have added)
+    higher = value - lost > first + TOLERANCE
     return Cover(proven, none, at, value, gap, higher, cells)
 
 

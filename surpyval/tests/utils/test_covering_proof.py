@@ -8,12 +8,48 @@ import pytest
 from surpyval.tests.utils.test_covering_laws import rows
 from surpyval.utils.covering_laws import LAWS
 from surpyval.utils.covering_proof import (
+    _climb,
     _far,
+    _found,
     _positive,
     _Search,
     _zones,
     cover,
 )
+
+
+def in_a_flat_cell(store, ids, points):
+    """Which ``points`` are in a cell, in fractions: its directions are kept
+    as such, and it is flat to the last place in rounded numbers."""
+    size = len(ids)
+    rows = [
+        [*(store.ways[i] if i in store.ways else store.at[i].tolist())]
+        + [int(store.fin[i])]
+        for i in ids.tolist()
+    ]
+    # the inverse of the matrix with these columns, by elimination
+    left = [
+        [Fraction(rows[j][i]) for j in range(size)]
+        + [Fraction(int(i == j)) for j in range(size)]
+        for i in range(size)
+    ]
+    for j in range(size):
+        # (there is a pivot: no cell is flat, only nearly so)
+        k = next(i for i in range(j, size) if left[i][j])
+        left[j], left[k] = left[k], left[j]
+        left[j] = [x / left[j][j] for x in left[j]]
+        for i in range(size):
+            if i != j and left[i][j]:
+                times = left[i][j]
+                left[i] = [x - times * y for x, y in zip(left[i], left[j])]
+    inverse = [row[size:] for row in left]
+    out = []
+    for point in points.tolist():
+        full = [*map(Fraction, point), Fraction(1)]
+        out.append(
+            all(sum(x * y for x, y in zip(row, full)) >= 0 for row in inverse)
+        )
+    return np.array(out)
 
 
 @pytest.mark.parametrize("covariates", [0, 1, 2])
@@ -34,10 +70,15 @@ def test_every_point_is_in_one_cell(covariates):
             [search.cells.at[cells], search.cells.fin[cells][..., None]], -1
         )
         inside = np.zeros(300, dtype=int)
-        for cell in corners:
+        for ids, cell in zip(cells, corners):
             size = np.linalg.norm(cell, axis=1)
+            cell = cell / size[:, None]
+            if np.linalg.svd(cell, compute_uv=False)[-1] < 1e-9:
+                # a cell between directions that all but coincide
+                inside += in_a_flat_cell(search.cells, ids, points)
+                continue
             full = np.c_[points, np.ones(300)].T
-            weight = np.linalg.solve((cell / size[:, None]).T, full)
+            weight = np.linalg.solve(cell.T, full)
             inside += (weight > -1e-9 * np.abs(weight).max(0)).all(0)
         # (a point on a side of two cells is in both)
         assert np.all(inside >= 1) and np.mean(inside == 1) > 0.98
@@ -203,3 +244,28 @@ def test_a_second_derivative_without_eigenvalues_is_no_error():
         np.array([1.0, 1, 1, 1, 1, 2]),
     )
     assert not cover(law, [0.0, 0.0, 2.0], True, 4000).proven
+
+
+def test_a_climb_does_not_go_where_rounding_hides_the_value():
+    # far out the sums lose every digit, and can come out as high as one
+    # likes: a step of the search once ended there, on one kind of processor
+    law, _ = rows(1, "logit", "both")
+    top, value = _climb(law, np.array([0.0, 0.0, 1.0]), True)
+    asked = []
+
+    class Tempting(type(law)):
+        def value(self, at):
+            far = np.abs(np.atleast_2d(at)[:, :-1]).max(1) > 1e6
+            asked.append(far.any())
+            return np.where(far, 1e3, super().value(at))
+
+    law.__class__ = Tempting
+    for start in ([0.0, 0.0, 1.0], [5.0, -40.0, 0.1], [-300.0, 200.0, 5.0]):
+        with np.errstate(all="ignore"):
+            at, there = _climb(law, np.array(start), True)
+        assert there < value + 1e-6 and np.abs(at).max() < 1e6
+    # and it is not taken for higher where only rounding makes it so
+    first = float(law.value(top)[0])
+    out = np.array([1e53, 1e53, 1.0])
+    assert law.value(out)[0] > first
+    assert not _found(law, out, first, None, 0).higher
