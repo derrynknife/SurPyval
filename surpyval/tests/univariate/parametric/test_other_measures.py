@@ -223,3 +223,19 @@ def test_two_theorems_ask_for_two_ages_or_for_none():
     assert (found.theorem, found.exists_theorem) in (("", ""), ("", None))
     model, _ = _fit("Exponential", [5], how="MOM")
     assert model.maximum_check().exists_theorem == _PAGE + "Theorem 4"
+
+
+@pytest.mark.parametrize("how", ["MPS", "MSE", "MOM"])
+@pytest.mark.parametrize("name", ["Weibull", "Normal", "Exponential"])
+def test_a_law_of_the_users_own_has_no_proof_by_its_name(name, how):
+    # A class of the user's own that is named as one of the package's: its
+    # chances can be anything, and no theorem is about them
+    kind = type(getattr(sp, name))
+    mine = type(kind.__name__, (kind,), {})(name)
+    assert type(mine).__name__ == kind.__name__
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = mine.fit(RIGHT, how=how)
+    found = model.maximum_check()
+    assert (found.status, found.maximum_exists) == ("not known", None)
+    assert found.theorem == ""
