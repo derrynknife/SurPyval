@@ -141,7 +141,9 @@ def test_a_plain_fit_that_converged_on_a_level_stretch():
     # check is called with what it was given
     S = np.array([[1.0, -1.0], [-1.0, 1.0]]) + 1e-15
     scale, kept = np.ones(2), np.arange(2)
-    with pytest.warns(UserWarning, match="level where the search stopped"):
+    with pytest.warns(
+        UserWarning, match="or two covariates are nearly the same"
+    ):
         assert po._check_maximum(S, scale, kept, True, 9, False) == (
             "unverified"
         )

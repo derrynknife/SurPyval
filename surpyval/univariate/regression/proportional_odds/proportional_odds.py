@@ -2251,10 +2251,11 @@ def _check_maximum(
         warn_unverified(
             "The ProportionalOdds fit",
             "the profile likelihood is level where the search stopped, as "
-            "where coefficients run away together",
+            "where coefficients run away together, or two covariates are "
+            "nearly the same",
             "check whether a combination of the covariates separates the "
-            "events from the survivors, or fit with a penalty "
-            "(penalizer=0.1)",
+            "events from the survivors, or hardly varies, or fit with a "
+            "penalty (penalizer=0.1)",
         )
         return "unverified"
     return reached(True)
