@@ -648,9 +648,10 @@ def _same(one: Any, other: Any) -> bool:
 
 def _without_data(model: Any) -> bool:
     """Whether ``model`` was restored without the data it was fitted to."""
-    return bool(getattr(model, "_read_back", False)) and (
-        getattr(model, "data", None) is None
-    )
+    data = getattr(model, "data", None)
+    # (a curve keeps its options in ``data``, and only the rows are gone)
+    gone = data is None or (isinstance(data, dict) and "x" not in data)
+    return bool(getattr(model, "_read_back", False)) and gone
 
 
 def _no_highest_point(model: Any) -> bool:

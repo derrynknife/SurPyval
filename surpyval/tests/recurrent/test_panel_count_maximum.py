@@ -323,3 +323,46 @@ def test_a_model_of_several_causes_is_as_proven_as_each():
             assert model.maximum == "verified"
             parts = [m.maximum_gap for m in model.models.values()]
             assert model.maximum_gap == sum(parts) <= 2 * PROVEN_WITHIN
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_a_fit_that_is_not_proven_does_not_say_so(how, monkeypatch):
+    """``"verified"`` comes from the proof alone."""
+    rng = np.random.default_rng(76)
+    x, n, i, Z = _panel(rng, 20, 1)
+    monkeypatch.setattr(pc, "mean_proof", lambda panel, how, lam: (lam, None))
+    monkeypatch.setattr(
+        pc, "regression_proof", lambda panel, how, b, lam: (b, lam, None)
+    )
+    for model in (
+        PanelCountMCF.fit(x, n, i=i, how=how),
+        PanelCountRegression.fit(x, Z, n, i=i, how=how),
+    ):
+        assert model.maximum in ("not proven", "unverified")
+        assert model.maximum_gap is None
+
+
+def test_a_mean_function_that_is_short_of_the_maximum_is_not_proven():
+    """The pseudo-likelihood's answer, held to it: another is not within the
+    limit, and nothing takes it there."""
+    rng = np.random.default_rng(77)
+    x, n, i, _ = _panel(rng, 20, 1)
+    model = PanelCountMCF.fit(x, n, i=i, how="pseudo")
+    for off, near in ((1.0, True), (1.01, False)):
+        lam, gap = proof.mean_proof(
+            model._panel, "pseudo", off * model.mcf_hat
+        )
+        assert (gap is not None) == near
+
+
+def test_a_panel_model_pickled_before_there_was_a_maximum():
+    rng = np.random.default_rng(78)
+    x, n, i, Z = _panel(rng, 20, 1)
+    for model in (
+        PanelCountMCF.fit(x, n, i=i),
+        PanelCountRegression.fit(x, Z, n, i=i),
+    ):
+        old = type(model).__new__(type(model))
+        old.__dict__.update(model.__dict__)
+        del old.__dict__["maximum"], old.__dict__["maximum_gap"]
+        assert (old.maximum, old.maximum_gap) == ("unknown", None)

@@ -2,7 +2,9 @@
 of ``_npmle_proof`` against likelihoods written directly from the rows, on
 random small samples whose seeds were fixed before the results were seen."""
 
+import pickle
 import warnings
+from importlib import import_module
 from fractions import Fraction
 
 import numpy as np
@@ -420,6 +422,8 @@ def test_the_two_peaks_as_fractions():
     assert of(other) > of(peak)
 
 
+turnbull = import_module("surpyval.univariate.nonparametric.turnbull")
+
 LATE = {"x": [1, 3, 5, 6], "tl": [0, 0, 3, 4]}
 KM = {"turnbull_estimator": "Kaplan-Meier"}
 
@@ -485,3 +489,138 @@ def test_a_piece_that_costs_nothing_leaves_no_maximum():
         assert np.all(after >= before - 1e-12)
         assert n @ after > n @ before
     assert seen > 50
+
+
+def _em(p, n, converged=True):
+    """What an EM that ended at the masses ``p`` would hand on."""
+    d = np.asarray(p, dtype=float) * np.sum(n)
+    return turnbull._EMResult(
+        p=np.asarray(p, dtype=float),
+        r=d.sum() - d.cumsum() + d,
+        d=d,
+        iters=1,
+        converged=converged,
+        degenerate=False,
+    )
+
+
+@pytest.mark.parametrize("short", [0.0, 1e-8, 1e-4, 1e-2])
+@pytest.mark.parametrize("exists", [True, False])
+def test_verified_is_said_only_within_the_limit_and_where_there_is_one(
+    short, exists
+):
+    """Two failures, at two times: the best masses are a half each, and
+    others are ``-log(4 p (1 - p))`` short of them, by the ceiling of
+    Theorem 3 at most ``1 / min(p, 1 - p) - 2``."""
+    lo, n = np.array([0, 1]), np.ones(2)
+    none = np.empty(0, dtype=int)
+    p = np.array([0.5 + short, 0.5 - short])
+    reached = turnbull._at_the_maximum(
+        _em(p, n),
+        turnbull._Ranges(lo, lo, n, none, none, none),
+        (np.zeros(2, dtype=int), np.ones(2, dtype=int)),
+        np.ones(2, dtype=bool),
+        False,
+        move=False,
+        exists=exists,
+    )
+    off, most = -np.log(4 * p[0] * p[1]), 1 / p.min() - 2
+    assert (reached[1] == "verified") == (exists and most <= PROVEN_WITHIN)
+    if reached[1] == "verified":
+        assert off <= reached[2] + 1e-15
+    else:
+        assert reached[2] is None
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_what_simpler_rows_decide_is_the_fits_verdict():
+    """Data that the structure alone leaves "undetermined", and that are
+    decided once the rows that decide nothing are left out."""
+    rng = np.random.default_rng(81)
+    decided = {}
+    for _ in range(400):
+        K, m = 4, 4
+        wl, a, b, wh = np.sort(rng.integers(0, K, (m, 4)), axis=1).T
+        n = rng.integers(1, 5, m)
+        model = sp.Turnbull.fit(
+            xl=a, xr=b + 1, c=[2] * m, n=n, tl=wl, tr=wh + 1, **KM
+        )
+        bare = npmle_existence(a, b, wl, wh, n, K)[0]
+        if bare != "undetermined":
+            assert model.npmle == bare
+        else:
+            decided[model.npmle] = decided.get(model.npmle, 0) + 1
+    assert decided.get("exists", 0) and decided.get("undetermined", 0)
+
+
+def test_a_search_that_settles_too_soon_is_said_to():
+    """Censored units truncated on both sides, which no proof takes on."""
+    with pytest.warns(UserWarning, match="settled, but did not reach"):
+        model = sp.Turnbull.fit(
+            xl=[3, 2, 1, 0],
+            xr=[4, 4, 3, 2],
+            c=[2] * 4,
+            n=[6, 7, 4, 2],
+            tl=[1, 1, -np.inf, -np.inf],
+            tr=[4, 4, np.inf, 3],
+            tol=0.05,
+            **KM,
+        )
+    assert model.converged and model.maximum == "unverified"
+
+
+def _off_a_grid(units, seed, late):
+    rng = np.random.default_rng(seed)
+    x = 5 * rng.weibull(1.5, units)
+    xl = np.maximum(x - rng.exponential(0.5, units), 0)
+    xr = x + rng.exponential(0.5, units)
+    half = rng.random(units) < 0.5
+    if late:
+        return {"xl": xl, "xr": xr, "tl": np.where(half, xl / 2, 0)}
+    return {"xl": xl, "xr": xr, "tr": np.where(half, xr * 1.5, 50.0)}
+
+
+@pytest.mark.parametrize("late", [True, False])
+def test_many_pieces_are_searched_a_few_at_a_time(late, monkeypatch):
+    """The search takes up to the cube of the pieces, of which 1,000 units
+    off a grid have as many. (Counted, not timed.)"""
+    seen = []
+    search = proof._polish_left
+
+    def counted(rows, p, *args):
+        seen.append(rows.K)
+        return search(rows, p, *args)
+
+    monkeypatch.setattr(proof, "_polish_left", counted)
+    model = sp.Turnbull.fit(**_off_a_grid(1000, 82, late), **KM)
+    assert model.maximum == "verified" and model.maximum_gap < 1e-8
+    assert seen and max(seen) <= 500 and len(seen) <= 12
+
+
+def test_a_model_without_its_rows_can_still_be_asked():
+    for extra in ({}, {"tl": [0, 0, 1, 1, 2]}):
+        model = sp.Turnbull.fit(
+            xl=[1, 2, 3, 3, 9], xr=[5, 3, 6, 3, np.inf], **extra, **KM
+        )
+        again = type(model).from_dict(model.to_dict())
+        assert again.maximum_exists is model.maximum_exists is True
+        check = again.maximum_check()
+        assert (check.status, check.gap) == ("proven", model.maximum_gap)
+
+
+def test_a_model_pickled_before_there_was_a_maximum():
+    x = [1.0, 2, 3]
+    for model, said in (
+        (sp.KaplanMeier.fit(x), "unknown"),
+        (sp.Turnbull.fit(x, **KM), "unknown"),
+        (sp.Turnbull.fit(x), "not applicable"),
+        (sp.NelsonAalen.fit(x), "not applicable"),
+    ):
+        state = dict(model.__dict__)
+        state.pop("maximum", None)
+        state.pop("maximum_gap", None)
+        old = type(model).__new__(type(model))
+        old.__setstate__(state)
+        assert (old.maximum, old.maximum_gap) == (said, None)
+        new = pickle.loads(pickle.dumps(model))
+        assert new.maximum == model.maximum
