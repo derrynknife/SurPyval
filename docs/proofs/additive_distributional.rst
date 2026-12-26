@@ -39,6 +39,10 @@ closed in :math:`\Theta \times \mathbb{R}^p`, and :math:`\ell` is continuous on
 it as a function with values in :math:`[-\infty, \infty)`. It is finite
 somewhere (:math:`\beta = 0`).
 
+A fit with a parameter held at a value, or with covariates measured from their means, is of
+another model, and the theorems below are not claimed for it. Weights are the
+:math:`n_i`.
+
 Baselines of a place and a spread are written with :math:`y`, the log of the
 time (Weibull, LogNormal, LogLogistic) or the time (Gumbel, Normal, Logistic),
 as
@@ -85,7 +89,7 @@ units seen after* :math:`A` *late. Suppose that*
    :math:`u_r \in \mathbb{R}^p` *with* :math:`u_r' Z_i = -1` *for the units seen
    at* :math:`r` *and* :math:`u_r' Z_i = 0` *for every other unit;*
 2. *there is a* :math:`d \in \mathbb{R}^p` *with* :math:`d' Z_i \ge 0` *for every
-   unit. A unit with* :math:`d' Z_i > 0` *is helped;*
+   unit but, it may be, those seen at* :math:`A`. *A unit with* :math:`d' Z_i > 0` *is helped;*
 3. *some unit failed at* :math:`A` *or later, and every failure before*
    :math:`A` *is helped.*
 
@@ -118,9 +122,11 @@ itself that is :math:`\kappa r / (r - A) > 1`. On the log age it is
 :math:`\kappa / \log(r / A)`, above 1 where :math:`r < e^{\kappa} A`. So
 :math:`h_i \to \infty`.
 
-*Any other unit* has :math:`e_i = d' Z_i \ge 0`: it is in the support, and
-:math:`H_i` has a finite limit. A failure at :math:`A` has
-:math:`h_i \ge h_0(A) \to \infty`. A failure before :math:`A` has
+*A unit seen at* :math:`A` has :math:`H_i \to G(0) + A \, d' Z_i`. Take a small enough
+multiple of :math:`d` in its place, which changes no sign: then that is above 0, whatever
+the sign of :math:`d' Z_i`, and :math:`h_i \to \infty`. *Any other unit* has
+:math:`e_i = d' Z_i \ge 0`: it is in the support, and :math:`H_i` has a finite limit. A failure at :math:`A` has
+:math:`h_i = h_0(A) + d' Z_i \to \infty`. A failure before :math:`A` has
 :math:`h_i \ge d' Z_i > 0` by 3.
 
 So every row's part of :math:`\ell` is bounded below, and that of the failures at
@@ -235,13 +241,16 @@ failure's time, *alive*, and every finite :math:`b` and :math:`b'` *dead*. The s
    :math:`b \ge r`, :math:`u_r' Z \ge -1`; *and the negative ones among the*
    :math:`u_r' Z` *of a dead time add to no less than -1. A dead time at which one is
    negative is below* :math:`\varrho A`;
-2. *some* :math:`d` *has* :math:`d' Z \ge 0` *at every alive or dead time, and*
+2. *some* :math:`d` *has* :math:`d' Z \ge 0` *at every alive or dead time but* :math:`A`
+   *and the dead times after it at which no* :math:`u_r' Z = -1` *with* :math:`r = b`, *and*
    :math:`d' Z > 0` *at every failure before* :math:`A` *and at every dead time that is
    before* :math:`A`, *or at which some* :math:`u_r' Z = -1` *with* :math:`r = b`.
 
 *Then* :math:`\ell` *has no upper limit.*
 
-*Proof.* Let :math:`\gamma(x) = H_0(x) / x`, and take :math:`\beta = d + \sum_r
+*Proof.* Put a small enough multiple of :math:`d` in its place, so that
+:math:`H^* + A d' Z > 0` at the units seen at :math:`A`: no sign changes. Let
+:math:`\gamma(x) = H_0(x) / x`, and take :math:`\beta = d + \sum_r
 \gamma(r) u_r` along the path. At an alive time :math:`t` the limit of :math:`H_i` is
 :math:`t d' Z` for :math:`t \ne A` and :math:`H^* + A d' Z` for :math:`t = A`, as in Theorem
 A1, and failures at :math:`A` have :math:`h_i \to \infty`.
@@ -258,7 +267,8 @@ is negative, and :math:`H_i(b)` tends to :math:`b d' Z > 0` or to :math:`\infty`
 :math:`\eta < 1` be minus its :math:`u_b' Z` (0 if there is none, or if it is above 0). The others that are
 negative take at most :math:`(1 - \eta) (r / b)^{\kappa - 1} \gamma(b)`, with :math:`r < b`
 the last of them, so :math:`H_i(b) \ge b (1 - \eta) (1 - (r / b)^{\kappa - 1}) \gamma(b) \to
-\infty`. The hazard there is at least :math:`(\kappa - 1) \gamma(b) \ge 0`. (If none is
+\infty`, whatever :math:`d' Z` is, as that stays put. The hazard there is at least
+:math:`(\kappa - 1) \gamma(b) + d' Z`, which goes to :math:`\infty`, or is not below 0 where the baseline is cancelled. (If none is
 negative, that :math:`H_0(b) \to \infty` is all that is needed.)
 
 *So every row's chance has a limit above 0.* It is :math:`e^{-H_i(l)} - e^{-H_i(b)}`. That is
@@ -980,6 +990,10 @@ where :math:`l_i` is the log density :math:`h`, or the log of the chance of bein
 Solution`, whose :math:`h` is strictly concave and smooth, with its highest value at 0.
 So every :math:`l_i` is strictly concave, and the logs of chances are below 0.
 
+The theorems are of this likelihood: no penalty, both parameters under their usual links (the
+log of a scale, a shape or a spread, a place itself), and no parameter held but coefficients at
+0, which leave a column out. Nothing is claimed of other fits.
+
 **Theorem D1.** (groups) *Let the rows of* :math:`w` *with a 1 before each be* :math:`G`
 *distinct rows, independent, as many as there are parameters of the spread. Let*
 :math:`X_s` *be the rows* :math:`x_i` *of the group* :math:`s`, *and let the ranks of the*
@@ -1206,8 +1220,9 @@ So those points are a closed and bounded set with :math:`b > 0`. For an Exponent
 *This condition rests on a computation.* The next one is on the data alone.
 
 **Theorem L4.** (existence, from the data) *Suppose that at the lowest stress and at the
-highest some unit failed at a known age or was still running, and that at some stress
-between them one failed at a known age or was found failed. Suppose too, but for an
+highest some unit failed at a known age or was still running. Suppose that one failed at a
+known age or was found failed at a stress above the lowest, and one (it may be the same) at a
+stress below the highest. Suppose too, but for an
 Exponential, that no* :math:`\alpha + \gamma S`, *0 or above at every stress tested, is the
 age of every failure at its stress. Then there is a best answer.*
 
@@ -1225,14 +1240,16 @@ of numbers above 0, and go to a part on which all three have limits in :math:`[0
   the unit at the lowest stress has :math:`z \to \infty`: the log density of a failure, and
   the log of a running unit's chance, go to :math:`-\infty`. So too for
   :math:`\alpha_1 \to 0` at the highest. If neither does, one of them goes to
-  :math:`\infty`, and with it every :math:`A_i` between. The unit there has :math:`z \to
+  :math:`\infty`: :math:`\alpha_1`, say, and with it every :math:`A_i` above the lowest stress.
+  The unit of the second kind there has :math:`z \to
   -\infty`, and the log density of a failure, and the log of the chance of having failed,
   go to :math:`-\infty`. Nothing else grows.
 - :math:`b \to \infty`. If some failure keeps :math:`|y_i - \log A_i| \ge \delta > 0` on a
   part, then :math:`\ell \le R (\log b + C) - k n_i \delta b \to -\infty`. If none does,
   every failure has :math:`A_i \to e^{y_i}`. If both limits of the scales are finite, the
   line through them is 0 or above, and is the age of every failure at its stress, which was
-  ruled out. If one is :math:`\infty`, the unit between has :math:`A_i \to \infty`. It is not
+  ruled out. If one is :math:`\infty`, :math:`\alpha_1` say, the unit of the second kind above the
+  lowest stress has :math:`A_i \to \infty`. It is not
   a failure, as :math:`e^{y_i}` is finite, so it was found failed: its log chance is at most
   :math:`C - k |z_i|` with :math:`|z_i| \ge b` from some point on (the chance of being below
   :math:`z < 0` falls at least so fast, by Lemma 2), which outweighs :math:`R \log b`.

@@ -1136,7 +1136,7 @@ models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Line
 data = "Any censoring but intervals, without windows"
 measure = "likelihood"
 exists = "when proven"
-needs = "At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at some other stress one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)"
+needs = "At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at a stress other than each one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)"
 needs_is = "enough"
 just_enough = ["sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])"]
 proven = "yes"
@@ -2632,7 +2632,7 @@ state = "Condition checked, fit argued: any censoring. With truncation: a Weibul
 [[line]]
 table = "covariates"
 models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress"
-needs = "Enough: units that failed or were still running at the lowest and at the highest stress, one that failed or was found failed between them, and no line through every failure (an Exponential does not need the last) ([[proofs/additive_distributional: Theorem L4]])"
+needs = "Enough: at the lowest and at the highest stress a unit that failed or was still running, and at a stress other than each one that failed or was found failed, and no line through every failure (an Exponential does not need the last) ([[proofs/additive_distributional: Theorem L4]])"
 state = "Fit shown to be the best: any censoring but intervals, without windows ([[proofs/additive_distributional: Theorem L1; proofs/additive_distributional: Theorem L2; proofs/additive_distributional: Theorem L3]]). Else open"
 
 [[line]]

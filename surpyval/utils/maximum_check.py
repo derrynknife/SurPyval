@@ -577,13 +577,10 @@ def _without_data(model: Any) -> bool:
 
 def _no_highest_point(model: Any) -> bool:
     """Whether the ``"local maximum"`` of ``model`` is one because its
-    likelihood has no highest point (that of an additive hazards fit always
-    is), and not because a better fit is known beside it."""
-    additive = getattr(model, "_is_additive", None)
-    return bool(
-        getattr(model, "_no_highest_point", False)
-        or (additive is not None and additive())
-    )
+    likelihood has no highest point, and not because a better fit is known
+    beside it. (That of an additive hazards fit is too, but was found in
+    doubles: its own proof is asked, which confirms it in fractions.)"""
+    return bool(getattr(model, "_no_highest_point", False))
 
 
 def existence(model: Any) -> Existence:

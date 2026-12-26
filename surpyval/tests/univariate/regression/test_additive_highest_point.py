@@ -200,6 +200,8 @@ def test_the_likelihood_rises_where_that_is_said():
         ([2, 3, 5, 6], [0, 0, 1, 0], [[1, 0], [0, 1], [1, 1], [0, 0]], False),
         # as much covariate pulls each way, but for a rounding of 1e-12
         ([2, 3, 5, 6], [0, 0, 1, 0], [[1], [1], [-1e-12], [0]], None),
+        # the last failure's own unit is moved down, and stands a little of it
+        ([1, 2, 2.5, 3], [0, 0, 0, 0], [[1], [1], [2], [-1]], False),
         # units found failed
         ([2, 3, 4, 6], [0, 0, -1, 0], [[1], [1], [1], [0]], False),
     ],
@@ -209,3 +211,26 @@ def test_no_highest_point_is_said_on_exact_numbers(x, c, Z, exists):
         warnings.simplefilter("ignore")
         model = sp.WeibullAH.fit(x, Z=Z, c=c)
     assert model.maximum_exists is exists
+
+
+@pytest.mark.parametrize(
+    "held",
+    [{"fixed": {"beta": 2.0}}, {"fixed": {"coef_0": 0.05}}, {"center": True}],
+)
+def test_nothing_is_said_of_another_likelihood(held):
+    # (the ridge's data: with a parameter held, or the covariates measured from
+    # their means, the theorem is of another model)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]], **held)
+    assert model.maximum_exists is None
+    assert model.maximum_check().status != "none"
+
+
+def test_no_highest_point_is_kept_when_saved():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
+    assert model.maximum == "local maximum"
+    again = type(model).from_dict(model.to_dict())
+    assert model.maximum_exists is False and again.maximum_exists is False

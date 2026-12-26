@@ -742,6 +742,8 @@ def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
     bound = model.model
     if hasattr(bound.dist, "latency"):
         return None
+    if model.penalty is not None:
+        return None, _PENALISED
     held = _held_of(model)
     found = existence(bound, model.data, held)
     if found.exists is None and not held and len(bound.links) == 2:
@@ -764,6 +766,8 @@ def maximum_check(model: Any) -> MaximumCheck:
     """``maximum_check()`` of a distributional ``model``."""
     if hasattr(model.model.dist, "latency"):
         return MaximumCheck.not_known("")
+    if model.penalty is not None:
+        return MaximumCheck.not_known(_PENALISED)
     found = check_model(model)
     if found.gap is not None:
         return MaximumCheck.proven(found.gap, "by ceilings over every spread")
@@ -817,6 +821,9 @@ def check_model(model: Any) -> Verdict:
     return found._replace(gap=gap)
 
 
+_PENALISED = (
+    "the fit has a penalty, and what is known is of the likelihood without one"
+)
 _OTHER = (
     "for this law, these links, or rows such as these (known only between two "
     "ages, or seen through windows) no ceiling is known"

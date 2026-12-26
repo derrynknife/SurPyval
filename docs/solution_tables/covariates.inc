@@ -19,7 +19,7 @@
      - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact, argued.*
      - Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress
-     - Enough: units that failed or were still running at the lowest and at the highest stress, one that failed or was found failed between them, and no line through every failure (an Exponential does not need the last) (written, not read: :doc:`Theorem L4 </proofs/additive_distributional>`)
+     - Enough: at the lowest and at the highest stress a unit that failed or was still running, and at a stress other than each one that failed or was found failed, and no line through every failure (an Exponential does not need the last) (written, not read: :doc:`Theorem L4 </proofs/additive_distributional>`)
      - Fit shown to be the best: any censoring but intervals, without windows (written, not read: :doc:`Theorem L1 </proofs/additive_distributional>`, :doc:`Theorem L2 </proofs/additive_distributional>`, :doc:`Theorem L3 </proofs/additive_distributional>`). Else open
    * - ``AcceleratedLife`` with any other life model
      - Not known in advance

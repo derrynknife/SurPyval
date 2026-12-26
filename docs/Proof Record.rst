@@ -869,7 +869,7 @@ Parametric regression
 
 - **AcceleratedLife of a Weibull, Exponential or LogNormal with Linear, or GeneralLinear of one stress** (Any censoring but intervals, without windows)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem L4 </proofs/additive_distributional>`) At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at some other stress one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)
+  - *Enough:* (*written, not read*: :doc:`Theorem L4 </proofs/additive_distributional>`) At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at a stress other than each one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)
   - *Just enough:* ``sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])``
 
 - **RoystonParmar on any scale with covariates, RoystonParmarPH, RoystonParmarPO** (Any censoring)

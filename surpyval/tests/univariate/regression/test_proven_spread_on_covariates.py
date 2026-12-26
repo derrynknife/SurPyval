@@ -3,6 +3,7 @@ whether there is a best answer, and whether the fit is it, against searches of
 a likelihood written here from scipy's laws."""
 
 import itertools
+import warnings
 
 import numpy as np
 import pytest
@@ -385,3 +386,17 @@ def test_the_size_of_the_weights_decides_nothing(size, monkeypatch):
     # A fit that is short of it is not proven
     model._neg_ll += 0.01 * size
     assert _spread_lines.check_model(model).gap is None
+
+
+@pytest.mark.parametrize("x", [[4, 7, 5, 6], [4, 7, 5, 5]])
+def test_nothing_is_said_of_a_penalised_fit(x):
+    # (the proofs are of the likelihood without the penalty: the first has a
+    # best answer that is not the penalised one, and the second has none)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullDistributional.fit(
+            x, Z=[[0], [0], [1], [1]], penalizer=0.5
+        )
+    assert model.maximum != "verified"
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
