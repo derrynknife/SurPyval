@@ -1304,6 +1304,24 @@ def test_a_law_of_the_users_own_that_stops_at_a_limit_of_ours_is_told():
             assert level or not alone or not said
 
 
+def test_a_search_that_stalled_at_a_limit_is_told_to_try_another_init():
+    """That the data have no better answer is known of ours alone, whose
+    search is held to the limit: the user's stops at it, and there is one."""
+    ages = {
+        "x": [4.8, 1.7, 1.7, 6.1, 7.8, 4.9, 1.8],
+        "tl": [4.6544, 1.5689, 1.56635, 6.0178, 7.75616, 4.80264, 1.66675],
+    }
+    ours = sp.Logistic.fit(**ages)
+    with pytest.warns(UserWarning) as said:
+        model = _own("Logistic").fit(**ages)
+    text = " ".join(str(w.message) for w in said)
+    assert "try another `init`" in text and "the data do not tell" not in text
+    assert model.maximum_exists is None
+    again = _own("Logistic").fit(**ages, init=ours.params)
+    assert again.neg_ll() < model.neg_ll() - 0.5
+    assert again.neg_ll() == pytest.approx(ours.neg_ll(), abs=1e-6)
+
+
 def test_a_law_of_the_users_own_is_held_to_the_limit_of_a_truncated_fit():
     ages = {"x": [1, 6, 4, 3, 2, 7], "c": [0, 0, 0, 0, 0, 1]}
     with pytest.warns(UserWarning, match="stopped level with it"):

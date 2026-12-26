@@ -1021,7 +1021,12 @@ class FitInputsMixin:
                     f"{limit.log_likelihood:.7g}), and the search stopped "
                     "level with it",
                     f"The reported {self._reached(results)}{limit.reported}",
-                    limit.advice,
+                    # (the limit's own advice is about ours, whose search is
+                    # held to it: this one can have stalled there)
+                    f"whether {self.name} has a better answer elsewhere is "
+                    "not known: try another `init`, such as the parameters "
+                    f"of SurPyval's {ours.name} where it can be fitted to "
+                    "these data",
                 )
                 return True
         if level_only or maximum_warnings_quiet():
