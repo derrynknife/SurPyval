@@ -1248,3 +1248,11 @@ def fit_to_the_ages(dist: Any, data: Any, held: dict | None = None) -> Any:
         ages = np.concatenate([x, x, x - step, x + step])
     spread = SurpyvalData(ages, None, None, None, group_and_sort=True)
     return fit(spread, fixed=held) if held else fit(spread)
+
+
+#: For the models of other packages that read their data by the same proofs
+one_age_message, run_off_message, refuse_proven = (
+    _at_one_age,
+    _message,
+    _refuse,
+)

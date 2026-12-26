@@ -192,3 +192,21 @@ Samples 1 and 2 have two peaks, one on each side of q = 1 (as new), with a
 saddle between them. In sample 3 there is a saddle and no peak: its highest
 point is on the edge q = 0, or next to it, which the count leaves out.
 The far chart ends at its q, not at infinity: the count is for the region.
+
+## The shared gamma frailty by two roads
+
+The proof by boxes (`cases.weibull_gamma_frailty`) and the ceiling over the
+variance in `WeibullFrailty` (docs/proofs/frailty.rst, theorem 9) on the 26
+samples of `check_cases.frailty` (seeds 0 to 25) and the kidney data: the same
+answer in all 27. Boxes 1.6 to 20 s; the other about 0.1 s in the fit, where
+25 are proven, and the other two (seeds 9 and 14) by `maximum_check()`.
+
+## Additive hazards, Weibull baseline
+
+`check_shape_ceiling.py` (one covariate): 118 of 120 proven.
+`check_shape_ceiling_more.py FIRST LAST P`: 21 of 21 with one, 23 of 24 with
+two, 12 of 15 with four covariates; two of the rest have a last unit in no
+balance, and two were not settled. No point tried is above a ceiling.
+`check_shape_ceiling_gompertz.py FIRST LAST P` (a Gompertz baseline, rising
+and falling): 20 of 20 with one covariate, 10 of 10 of those with three that
+are covered; 672 values at shapes past the ends, none above theorems 8 and 9.

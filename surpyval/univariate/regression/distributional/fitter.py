@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Collection, Mapping
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import autograd.numpy as np
 import numpy as onp
@@ -136,7 +136,7 @@ from ..regression_data import (
     design_matrix_from_df,
     truncation_window,
 )
-from . import _concave, _links, _one_shape
+from . import _by_groups, _concave, _links, _one_shape, _spread_lines
 from ._few_looks import fit_at_the_shares, in_units, looks_alone, only_a_limit
 from ._no_ceiling import has_no_ceiling
 
@@ -365,7 +365,10 @@ class DistributionalFitter(
         """The coordinates of the parameters not ``held`` in which the
         log-likelihood of ``data`` is concave (:class:`._concave.Concave`),
         or ``None`` where none are known."""
-        return _concave.life_alone(self, data, held)
+        found = _concave.life_alone(self, data, held)
+        if found is None:
+            found = _by_groups.coordinates_of(self, data, held)
+        return found
 
     def _start(
         self,
@@ -412,18 +415,39 @@ class DistributionalFitter(
         arrive: no maximum is known then. Empty where no limit is."""
         return []
 
-    def _say_higher(self, rise: float) -> None:
-        """The warning of a fit at a peak that the likelihood is ``rise``
-        above elsewhere."""
+    def _say_higher(self, higher: "_Higher") -> None:
+        """The warning of a fit at a peak that the likelihood is above
+        elsewhere."""
         from surpyval.utils.no_maximum import warn_local_maximum
 
-        warn_local_maximum(
-            "from other starts the search reaches a likelihood higher by "
-            f"{rise:.3g}, with no maximum found there",
-            "The estimates are those of the peak inside",
-            "try another `init`, look at units at more ages, or leave "
-            "covariates out",
-        )
+        rise, there = higher.rise, higher.params
+        if higher.vanishing:
+            warn_local_maximum(
+                f"the log-likelihood is higher by about {rise:.3g} at "
+                "parameters with which the spread all but vanishes at some "
+                "failures",
+                "That is seldom what is meant, and the estimates are those of "
+                "the ordinary peak",
+                "keep them, or give the spread fewer covariates "
+                "(`maximum_check()` gives the other parameters)",
+            )
+        elif there is not None and np.all(np.isfinite(there)):
+            init = ", ".join(f"{v:.6g}" for v in there)
+            warn_local_maximum(
+                "the likelihood has another peak, higher by about "
+                f"{rise:.3g} in log-likelihood",
+                "The estimates, their standard errors and their bounds are of "
+                "the lower one, where the search ended",
+                f"fit it again with init=[{init}] and compare the two",
+            )
+        else:
+            warn_local_maximum(
+                "from other starts the search reaches a likelihood higher by "
+                f"{rise:.3g}, with no maximum found there",
+                "The estimates are those of the peak inside",
+                "try another `init`, look at units at more ages, or leave "
+                "covariates out",
+            )
 
     def _shapes(self, data: SurpyvalData, held: dict) -> Any:
         """The fit as a function of its latency's shape
@@ -921,6 +945,7 @@ class DistributionalFitter(
         refuse = refusal_wanted()
         if refuse:
             bound._refuse_no_maximum(data, held, coef_names)
+            _by_groups.refuse(bound, data, held)
 
         center_vec = covariate_center(Z_data, data.n) if p else np.zeros(0)
         fixed_intercept = any(
@@ -1069,7 +1094,12 @@ class DistributionalFitter(
         )
         model._no_maximum_said = no_maximum_said()
         if higher is not None:
-            bound._say_higher(as_weighted(higher, data.n, data.w))
+            there = higher.params
+            if there is not None and moves and not center:
+                with np.errstate(all="ignore"):
+                    there = np.asarray(space.shift(there, -1.0), dtype=float)
+            rise = as_weighted(higher.rise, data.n, data.w)
+            bound._say_higher(higher._replace(rise=rise, params=there))
         model.maximum = verdict.maximum
         model._no_highest_point = endless
         model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
@@ -2020,6 +2050,98 @@ def _prove_shapes(
     return verdict
 
 
+class _Higher(NamedTuple):
+    """Where the likelihood is higher than at a fit that stays at its peak."""
+
+    #: By how much, in log-likelihood
+    rise: float
+    #: Whether the spread all but vanishes there at some failures
+    vanishing: bool = False
+    #: The parameters, where the point is a peak like any other
+    params: "npt.NDArray | None" = None
+
+
+#: How many times the smallest spread at a failure the largest one is where it
+#: is said to all but vanish. (Of an ordinary fit they are some times apart.)
+_VANISHES = 100.0
+
+
+def _vanishes(form: Any, slopes: npt.NDArray) -> bool:
+    """Whether the spread with these ``slopes`` of its log all but vanishes at
+    some failures, beside what it is at others. ``._no_ceiling`` asks the data
+    whether it can do so without end; this asks it of one peak, where the data
+    have a highest one."""
+    failures = getattr(form.data, "failures", form.data)
+    logs = failures.W @ (slopes * failures.size)
+    return bool(np.ptp(logs) > np.log(_VANISHES))
+
+
+def _judge_form(
+    bound: DistributionalFitter,
+    fun: Any,
+    verdict: Any,
+    data: SurpyvalData,
+    held: dict,
+    space: _SearchSpace,
+    judge: Any,
+) -> "tuple[Any, _Higher | None]":
+    """``verdict`` with the proof of a law of a location and a spread, both on
+    covariates (``._spread_lines``), where that is quick. Where the proof meets
+    with a higher point, the answer stays where the search ended, as a
+    ``"local maximum"``: most such points have a spread next to 0 at some
+    failures, which is not what anyone means by the model (``._no_ceiling``).
+    What a search from there finds is said, and ``maximum_check()`` gives the
+    parameters. (The estimates are the same either way, so a bootstrap's
+    refits are not asked.)"""
+    if estimates_only_active() or hasattr(bound.dist, "latency"):
+        return verdict, None
+    form = _spread_lines.form_of(bound, data, held)
+    if form is None or not form.quick:
+        return verdict, None
+    free = np.array(space.free, dtype=int)
+
+    def slopes(x: Any) -> npt.NDArray:
+        at = np.asarray(space.to_natural(x), dtype=float)[free]
+        return form.slopes(at)
+
+    res = verdict.res
+    with np.errstate(all="ignore"):
+        found = form.check(
+            form.data,
+            slopes(res.x),
+            -float(res.fun),
+            _spread_lines.AT_THE_FIT,
+        )
+        if found.gap is not None:
+            derivatives = verdict.derivatives
+            if derivatives is None or verdict.maximum not in PASSED_CHECKS:
+                derivatives = search_derivatives(fun, res.x)
+            proven = SearchVerdict(
+                res, "verified", derivatives, [], (), found.gap
+            )
+            return proven, None
+        if found.better is None or verdict.maximum not in PASSED_CHECKS:
+            return verdict, None
+        full = np.array(space.values)
+        full[free] = form.fitted(found.better)
+        there = np.asarray(space.to_search(full), dtype=float)
+        top = float(fun(there))
+        again = optimise_ph(fun, there, quiet=True)
+        if not float(again.fun) <= top:
+            again.x, again.fun = there, top
+        other = judge(again, there)
+        rise = float(res.fun) - float(other.res.fun)
+        spike = _vanishes(form, slopes(other.res.x))
+        params = np.asarray(space.to_natural(other.res.x), dtype=float)
+    if not rise > 1e-4:
+        return verdict, None
+    ordinary = not spike and other.maximum in PASSED_CHECKS
+    return (
+        verdict._replace(maximum="local maximum"),
+        _Higher(rise, spike, params if ordinary else None),
+    )
+
+
 def _prove(
     bound: DistributionalFitter,
     fun: Any,
@@ -2073,11 +2195,14 @@ def _prove(
                 covariance = J @ inverse @ J.T
             except np.linalg.LinAlgError:
                 pass
-        proven = prove_in(
+        at = np.asarray(natural(x), dtype=float)
+        whole = _by_groups.prove_blocks(neg_ll, where, at, covariance)
+        proven = (whole, at) if whole is not None else None
+        proven = proven or prove_in(
             neg_ll,
             (where.to, where.back, where.inside),
             flat_of(free.size, []),
-            np.asarray(natural(x), dtype=float),
+            at,
             covariance,
         )
     if proven is None or not proven[0].holds:
@@ -2105,9 +2230,10 @@ def _settle(
     refuse: bool,
     usual_start: Any,
     judge: Any,
-) -> "tuple[Any, float | None]":
+) -> "tuple[Any, _Higher | None]":
     """What is made of the search's ``verdict``, and how much higher the
-    likelihood is elsewhere where that is known (:func:`_other_peaks`).
+    likelihood is elsewhere where that is known (:func:`_other_peaks`,
+    :func:`_judge_form`).
     ``rows`` are the data as given, with the covariates measured from their
     means, and the covariates as given; ``usual_start`` gives the start that
     was not used for the user's own.
@@ -2173,11 +2299,16 @@ def _settle(
         if near:
             # (or it would be kept beside a likelier answer that is less)
             verdict = unless_proven(verdict)
-        verdict, higher = _other_peaks(fun, verdict, starts, judge)
+        verdict, rise = _other_peaks(fun, verdict, starts, judge)
+        higher = None if rise is None else _Higher(rise)
         if verdict.res is not before:
             asked = level(verdict)
             if asked is not verdict:
                 return asked, None
+        if higher is None and bound._concave(centred, held) is None:
+            verdict, higher = _judge_form(
+                bound, fun, verdict, centred, held, space, judge
+            )
     if verdict.maximum == "unverified" and not estimates_only_active():
         off = bound._likelier_limit(centred, space, verdict.res)
         # (or of a fit asked for anyway, wherever its search stopped)
