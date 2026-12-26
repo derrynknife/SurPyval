@@ -556,15 +556,18 @@ def test_least_squares_with_an_event_at_time_0():
 def test_a_slope_of_exactly_0_is_no_proof_of_a_closest_curve(fitter):
     # The MCF is 1, 1, 3, 3 at 1, 2, 3, 4: the squared error neither rises
     # nor falls as the straight line starts to bend, and doubles make that
-    # -6e-15. The fit decides, and no curve is closer than the line
+    # -6e-15. No curve is closer than the line, but the slope alone does not
+    # prove it, and a fit is refused only on a proof: it warns
     history = [(0, 4, (1, 3, 3)), (1, 2, ())]
     q, y = mcf(history)
     assert (q, y) == ([1, 2, 3, 4], [1, 1, 3, 3])
     assert best_curve(fitter, history) is None
     line = limit_least_squares(fitter, history)
     assert least_squares(fitter, history) > line - 1e-9
-    with pytest.raises(ValueError, match="by least squares no .* closer"):
-        fitter.fit(**arrays(history), how="MSE")
+    with pytest.warns(UserWarning, match="is no closer to the mean cumul"):
+        model = fitter.fit(**arrays(history), how="MSE")
+    error = np.sum((model.cif(np.array(q)) - y) ** 2)
+    assert error == pytest.approx(line, abs=1e-6)
 
 
 def test_least_squares_messages():
