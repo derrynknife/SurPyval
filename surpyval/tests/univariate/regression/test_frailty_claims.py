@@ -2,6 +2,7 @@
 likelihood is the theorem's: for each hypothesis a fit that breaks it, and the
 claim is not made."""
 
+import copy as copy_module
 import pickle
 
 import autograd.numpy as anp
@@ -159,3 +160,8 @@ def test_a_pickled_model_says_the_same():
         pass
 
     assert not proven_name(Mine("Weibull"))
+    # nor is a copy with another hazard put on it
+    changed = copy_module.copy(sp.Weibull)
+    assert proven_name(changed) == "Weibull"
+    changed.hf = lambda x, *params: sp.Weibull.hf(x, *params) + (x > 6)
+    assert not proven_name(changed)
