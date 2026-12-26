@@ -481,7 +481,8 @@ noncomputable def Row.logAge (row : Row) : ℝ :=
   | _ => 0
 
 /-- The log-likelihood of a LogNormal regression: the log of the age of a unit is normal with the mean
-`k.1 + k.2 ⬝ᵥ z` and the spread `sigma`. -/
+`k.1 + k.2 ⬝ᵥ z` and the spread `sigma`. In SurPyval's `LogNormalAFT` `mu` is `k.1` and the coefficients are
+`-k.2`: there the mean is `mu - coefficients ⬝ᵥ z`. That changes no peak but its sign in `k.2`. -/
 noncomputable def lognormalLik (rows : List (PHRow p)) (sigma : ℝ) (k : ℝ × (Fin p → ℝ)) : ℝ :=
   (rows.map fun r => r.row.onLog.logLik (k.1 + k.2 ⬝ᵥ r.z) sigma - r.row.logAge).sum
 

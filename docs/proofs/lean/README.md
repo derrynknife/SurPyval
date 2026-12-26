@@ -143,7 +143,8 @@ does. It refused exactly the data that have no best answer by these theorems, on
   stretch (`spread_lt`).
 - `SurpyvalProofs/NormalRegression.lean`: Theorem 7 of `ph_one_curve.rst` with Theorem 1 (b). The rows on the line and the log-likelihood
   of a regression of the normal law, to compare with the package (`LineRow`, `lineLik`, and `lognormalLik` for rows of ages);
-  `normal_peaks_of_curve` and `lognormal_peaks_of_curve`. When there is a best answer is not in it.
+  `normal_peaks_of_curve` and `lognormal_peaks_of_curve`. When there is a best answer is not in it. The coefficients of `LogNormalAFT` are
+  those of `lognormalLik` with the other sign.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
