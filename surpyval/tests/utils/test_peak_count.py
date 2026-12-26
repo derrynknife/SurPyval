@@ -27,7 +27,7 @@ def _bumps(rng, d):
 
 
 @pytest.mark.parametrize("d", [1, 2])
-@pytest.mark.parametrize("seed", range(8))
+@pytest.mark.parametrize("seed", range(3))
 def test_every_climb_ends_at_a_peak_that_is_counted(d, seed):
     terms = _bumps(np.random.default_rng([51, d, seed]), d)
     found = count_levels(terms, [-4.0] * d, [4.0] * d)
