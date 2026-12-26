@@ -196,8 +196,8 @@ def gathers_last(
     than 0 held, give each row that needs one a hazard above 0 and take from
     none, and cancel the baseline at each later age. ``False`` where that is
     not shown, and with an age below 0, of which the theorem is not."""
-    ages = (data.x_o, data.x_r, data.x_l, data.x_il, data.x_ir)
-    ages += (data.x_tl, data.x_tr)
+    ages = [data.x_o, data.x_r, data.x_l, data.x_il, data.x_ir]
+    ages += [data.x_tl, data.x_tr]
     if ridge.x_star <= 0 or any(
         np.any(np.isfinite(x) & (x < 0))
         for x in (np.asarray(age, dtype=float) for age in ages)

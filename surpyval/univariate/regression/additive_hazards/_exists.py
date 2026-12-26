@@ -75,10 +75,10 @@ alpha)^b``, which is more than ``b log(s / alpha)``, all that each of those at
 failures at 0 lose the shape times the log of the ratio of their ages. In every
 other way off the failures at 0 lose as before.
 
-*For a Weibull* less is enough: a unit seen as late as the last failure is in a
-balance, of units of any age, and a failure is in one whose units were all seen
-before it (:func:`_by_last_unit`). The proof is that of a ceiling for large
-shapes (``docs/proofs/additive_weibull.rst``, Theorem 5).
+*For a Weibull* less is enough, and that is enough for a Gompertz: a unit seen
+as late as the last failure is in a balance, of units of any age, and a failure
+is in one whose units were all seen before it (:func:`_by_last_unit`). The proof is that of a ceiling for large
+shapes (``docs/proofs/additive_weibull.rst``, Theorems 5 and 10).
 
 Were all the units of a group seen at one age, their baseline could be
 cancelled there. That can leave no highest point even with two failures at 0:
@@ -112,6 +112,8 @@ _BASELINES = {
     "Logistic_": False,
     "Gamma_": False,
 }
+#: Those of :func:`_by_last_unit`, and the theorem
+_LATE = {"Weibull_": "Theorem 5", "Gompertz_": "Theorem 10"}
 
 #: The page with the proofs, and that of the ceiling over a Weibull's shapes
 PAGE = "proofs/additive_distributional"
@@ -219,7 +221,7 @@ def has_highest_point(
     on ``data``, ``Z`` the covariates whose coefficients are searched, with
     nothing held; why; and by which theorem."""
     family = family_of(dist)
-    if family not in _BASELINES:
+    if family not in _BASELINES and family not in _LATE:
         return None, "not known for this baseline", ""
     n = np.asarray(data._likelihood_counts(), dtype=float)
     kept = n > 0
@@ -241,13 +243,14 @@ def has_highest_point(
     if not np.all(x > 0) or not np.all(np.isfinite(x)):
         return None, "known only for times above 0", ""
     failed, Z = c == 0, np.asarray(Z, dtype=float)[kept]
-    grows = _BASELINES[family]
-    if _by_balances(x, failed, Z, grows) or (
-        grows and _in_groups(x, failed, Z)
-    ):
-        return True, _KEPT, f"{PAGE}: Theorems A3 and A4"
-    if family == "Weibull_" and _by_last_unit(x, failed, Z):
-        return True, _KEPT, f"{SHAPES}: Theorem 5"
+    if family in _BASELINES:
+        grows = _BASELINES[family]
+        if _by_balances(x, failed, Z, grows) or (
+            grows and _in_groups(x, failed, Z)
+        ):
+            return True, _KEPT, f"{PAGE}: Theorems A3 and A4"
+    if family in _LATE and _by_last_unit(x, failed, Z):
+        return True, _KEPT, f"{SHAPES}: {_LATE[family]}"
     return (
         None,
         "no failure and later age were found among units whose covariates "

@@ -2,6 +2,7 @@
 no more concentrated than is said, against a likelihood written here."""
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -227,3 +228,34 @@ def test_a_held_weibull_is_not_asked_over_every_shape():
     x, Z, n = _TWO_PEAKS
     model = sp.WeibullAH.fit(x, Z, n=n, fixed={"beta": 2.35})
     assert model.maximum_check().status == "not known"
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("growth", [0.3, -0.3])
+def test_a_gompertz_over_every_shape(growth):
+    rng = np.random.default_rng([44, int(growth > 0)])
+    Z = np.tile([0.0, 1.0], 20)[:, None]
+    rise = 1 + growth * rng.exponential(size=40) / 0.1
+    # (some never fail by a hazard that falls)
+    x = np.where(rise > 0, np.log(np.abs(rise)) / growth, np.inf)
+    x = np.minimum(x, rng.exponential(size=40) / (1e-9 + 0.05 * Z[:, 0]))
+    x = np.minimum(x, 6.0)
+    c = (x == 6.0).astype(int)
+    model = sp.AH(sp.Gompertz).fit(x, Z, c=c)
+    theorem = "proofs/additive_weibull: Theorem 10"
+    found = model.maximum_check()
+    assert found.status == "proven" and found.maximum_exists is True
+    assert found.gap <= 1e-6 and found.theorem == theorem
+    # The parameters of a shape, where that is the higher one
+    rows = _peak.rows_from_0(model)
+    worse = SimpleNamespace(
+        data=model.data, _neg_ll=model._neg_ll + 0.5, params=model.params
+    )
+    for s in (model.params[0], model.params[0] + 0.01):
+        better = _peak._better(worse, rows, s)
+        a, b, beta = better.params
+        h = b * np.exp(a * x) + beta * Z[:, 0]
+        H = b * np.expm1(a * x) / a + x * beta * Z[:, 0]
+        assert a == s and np.all(h > 0) and np.all(H > 0)
+        there = np.sum(np.log(h[c == 0])) - np.sum(H)
+        assert there + worse._neg_ll == pytest.approx(better.by, abs=1e-6)

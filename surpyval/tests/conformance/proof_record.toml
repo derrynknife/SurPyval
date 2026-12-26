@@ -1213,14 +1213,14 @@ data = "Any"
 measure = "likelihood"
 exists = "depends"
 exists_on = "none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit"
-needs = "With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age. For a Weibull that late unit's covariates can cancel with those of units of any age."
+needs = "With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age. For a Weibull that late unit's covariates can cancel with those of units of any age, and that is enough for a Gompertz too."
 needs_is = "enough"
 just_enough = [
     "sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])",
     "sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)",
 ]
 proven = "no"
-on = "the highest with a baseline shape up to, or a scale down to, a stated number: ``maximum_check()``, for all but the Gamma. With a Weibull baseline the highest of all, where a unit seen as late as the last failure and an earlier failure are among units whose covariates cancel, for most such data"
+on = "the highest with a baseline shape up to, or a scale down to, a stated number: ``maximum_check()``, for all but the Gamma. With a Weibull or Gompertz baseline the highest of all, where a unit seen as late as the last failure and an earlier failure are among units whose covariates cancel, for most such data"
 peak = "some"
 peak_on = "failures at known times and units still running, for all but the Gamma, and not where a hazard of 0 at a unit holds the fit"
 where = [
@@ -1246,7 +1246,7 @@ just_short = [
 ]
 
 [row.proofs]
-existence = ["proofs/additive_distributional: Theorem A3", "proofs/additive_distributional: Theorem A4", "proofs/additive_weibull: Theorem 5"]
+existence = ["proofs/additive_distributional: Theorem A3", "proofs/additive_distributional: Theorem A4", "proofs/additive_weibull: Theorem 5", "proofs/additive_weibull: Theorem 10"]
 none = ["proofs/additive_distributional: Theorem A1", "proofs/additive_distributional: Theorem A2", "proofs/additive_distributional: Theorem A11"]
 
 [[row]]
@@ -2644,7 +2644,7 @@ state = "Fit argued for most data: any censoring, with or without left truncatio
 table = "covariates"
 models = "The other parametric additive hazards models"
 needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure ([[proofs/additive_distributional: Theorem A1; proofs/additive_distributional: Theorem A11]]). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) ([[proofs/additive_distributional: Theorem A3]])"
-state = "Known, and said (``\"local maximum\"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull that none at all is ([[proofs/additive_weibull: Theorem 6]]). Else open"
+state = "Known, and said (``\"local maximum\"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull or a Gompertz that none at all is ([[proofs/additive_weibull: Theorem 6; proofs/additive_weibull: Theorem 10]]). Else open"
 
 [[line]]
 table = "covariates"

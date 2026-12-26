@@ -25,7 +25,7 @@ READ = frozenset(
         *(f"{_ADDITIVE}: Theorem E{k}" for k in range(2, 9)),
         *(f"{_ADDITIVE}: Theorem D{k}" for k in range(1, 7)),
         *(f"{_ADDITIVE}: Theorem L{k}" for k in range(1, 5)),
-        *(f"{_ADDITIVE_WEIBULL}: Theorem {k}" for k in range(1, 8)),
+        *(f"{_ADDITIVE_WEIBULL}: Theorem {k}" for k in range(1, 11)),
     }
 )
 

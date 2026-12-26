@@ -58,7 +58,7 @@ still running holds the fit: a group in which nobody failed, say, whose
 coefficient only that limit stops. (The support is left out here: with fewer
 limits the ceiling is no lower.)
 
-For a Weibull there can be a ceiling over every shape
+For a Weibull or a Gompertz there can be a ceiling over every shape
 (:mod:`._shape_ceiling`), and :func:`maximum_check` asks for that first.
 """
 
@@ -83,7 +83,15 @@ from surpyval.utils.weights import as_weighted
 
 from ..kinds import ADDITIVE_HAZARD
 from ._exists import PAGE, SHAPES, searched
-from ._shape_ceiling import Rows, best_at, check_shapes, log_likelihood
+from ._shape_ceiling import (
+    FALLING,
+    RISING,
+    WEIBULL,
+    Rows,
+    best_at,
+    check_shapes,
+    log_likelihood,
+)
 from ._shape_ceiling import rows_of as rows_from_0
 
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
@@ -630,8 +638,8 @@ def distance_of(model: Any) -> "float | None":
 
 
 def _over_every_shape(model: Any) -> "MaximumCheck | None":
-    """What the ceiling over every shape of a Weibull says of a fit: that it
-    is the best, or a better one; ``None`` where it says neither."""
+    """What the ceiling over every shape of a Weibull or a Gompertz says of
+    a fit: that it is the best, or a better one; ``None`` where neither."""
     rows = rows_from_0(model)
     fitted = searched(model)
     if isinstance(rows, str) or fitted is None or fitted[1]:
@@ -641,27 +649,42 @@ def _over_every_shape(model: Any) -> "MaximumCheck | None":
         answer = MaximumCheck.proven(
             found.gap, "no shape, scale and coefficients are above a ceiling"
         )
-        return replace(answer, theorem=f"{SHAPES}: Theorems 5 and 6")
+        weibull = rows.law is WEIBULL
+        named = "Theorems 5 and 6" if weibull else "Theorem 10"
+        return replace(answer, theorem=f"{SHAPES}: {named}")
     if found.reason != "higher" or found.shape is None:
         return None
     return _better(model, rows, found.shape)
 
 
 def _better(model: Any, rows: Rows, s: float) -> "MaximumCheck | None":
-    """The best at the shape ``s``, where it is above the fit."""
-    best = best_at(rows, s)
+    """The best at the shape ``s`` (a Gompertz's: the growth of its hazard),
+    where it is above the fit."""
+    last, weibull = float(np.max(rows.x)), rows.law is WEIBULL
+    if not weibull:
+        rows = rows._replace(law=RISING if s >= 0 else FALLING)
+    at = s if weibull else abs(s) * last
+    best = best_at(rows, at)
     if best is None:
         return None
-    last, beta = float(np.max(rows.x)), best[1:]
-    alpha = float(last * np.exp(-np.log(best[0]) / s))
-    there = log_likelihood(rows, s, float((last / alpha) ** s), beta).lo
+    # (the parameters, and the baseline's cumulative hazard at ``last`` by
+    # them)
+    if weibull:
+        scale = float(last * np.exp(-np.log(best[0]) / s))
+        first, t = [scale, s], float((last / scale) ** s)
+    else:
+        per = last if s == 0 else float(np.expm1(s * last)) / s
+        rate = float(best[0]) / per
+        first, t = [s, rate], rate * per
+    beta = best[1:]
+    there = log_likelihood(rows, at, t, beta).lo
     unit = as_weighted(1.0, model.data.n, model.data.w)
     own = -float(model._neg_ll)
     by = float(there) * unit - own - 1e-9 * max(abs(own), 1.0)
     if not by > 0:
         return None
     return MaximumCheck.beaten(
-        np.r_[alpha, s, beta], by, "the likelihood is higher at another shape"
+        np.r_[first, beta], by, "the likelihood is higher at another shape"
     )
 
 
