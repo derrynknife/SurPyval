@@ -657,12 +657,10 @@ class FitInputsMixin:
         maximum on (1, 3] and (3, 5], a log-likelihood within 1e-8 of the
         limit's log(1/4).
         """
-        if (
-            self.discrete
-            or not is_own(self)
-            or canonical_name(self)
-            not in _POINT_MASS_FAMILIES
-            | (_OFFSET_POINT_MASS_FAMILIES if offset else frozenset())
+        if self.discrete or canonical_name(
+            self
+        ) not in _POINT_MASS_FAMILIES | (
+            _OFFSET_POINT_MASS_FAMILIES if offset else frozenset()
         ):
             return None
         lower, upper, c = _row_sets(surv_data)
@@ -702,7 +700,9 @@ class FitInputsMixin:
         With truncation the limit need not be the supremum, so the fit is
         held to it: one that beat it has found a finite maximum, and says
         nothing. A limited-failure or zero-inflated fit, whose extra mass
-        changes the limit, is not checked."""
+        changes the limit, is not checked. A distribution of the user's own
+        need not come near the spike, whatever its name: it is told only
+        where its search did, and stopped level with it."""
         if zi or lfp:
             return False
         found = self._abutting_limit(surv_data, offset)
@@ -712,7 +712,10 @@ class FitInputsMixin:
         ll = results.get("log_likelihood")
         if ll is None:
             ll = -float(results.get("_neg_ll", np.inf))
-        if np.isfinite(ll) and ll > limit + 1e-6 * max(1.0, abs(limit)):
+        level = 1e-6 * max(1.0, abs(limit))
+        if np.isfinite(ll) and ll > limit + level:
+            return False
+        if not (is_own(self) or ll >= limit - level):
             return False
         # (seen through windows, a location-scale family's fit has been held
         # to every such limit, more finely)

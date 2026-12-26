@@ -26,6 +26,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.multistate._data import SpellData
+from surpyval.utils.aliases import is_own
 
 
 def _times(data: SpellData, lik: Any, h: int, just_after: bool) -> Any:
@@ -130,7 +131,8 @@ def one_time(data: SpellData, lik: Any, fitters: list, together: Any) -> list:
             continue
         if (
             dist._point_mass_region(times, False, False) is not None
-            or dist._abutting_limit(times, False) is not None
+            or is_own(dist)
+            and dist._abutting_limit(times, False) is not None
         ):
             found.append(int(h))
     return found
