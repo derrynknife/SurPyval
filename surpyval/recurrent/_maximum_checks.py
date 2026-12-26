@@ -37,6 +37,7 @@ from surpyval.recurrent.software._gap_cover import (
 )
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.model_data import event_data
+from surpyval.utils.own_law import known_class
 
 #: Where the theorems named here are written out.
 _PAGE = "proofs/growth"
@@ -282,7 +283,7 @@ def theorem_of_fit(model: Any) -> str:
         return ""
     change = _change_of(dist)
     if change is not None:
-        kind = type(change[0]).__name__.rstrip("_")
+        kind = known_class(change[0]).rstrip("_")
         if kind in ("GoelOkumoto", "CoxLewis"):
             return f"{_PAGE}: Theorems 6, 13 and 14"
         return ""

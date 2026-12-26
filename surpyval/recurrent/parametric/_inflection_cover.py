@@ -107,6 +107,7 @@ from scipy.ndimage import maximum_filter
 from scipy.optimize import minimize
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.own_law import known_class
 
 from ._shape_cover import (
     _ROUNDING,
@@ -852,7 +853,7 @@ def is_inflection(dist: Any) -> bool:
     from .inflection_s import InflectionS
 
     base = dist.base if type(dist) is EffortClock else dist
-    return type(base) is type(InflectionS)
+    return known_class(base) == known_class(InflectionS)
 
 
 def _regions(

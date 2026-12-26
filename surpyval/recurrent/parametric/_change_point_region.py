@@ -49,6 +49,7 @@ from surpyval._likelihood_ratio.search import (
     signed_side,
 )
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
+from surpyval.utils.own_law import known_class
 from surpyval.utils.warnings import caller_stacklevel
 
 #: By a base model's class: the position of the parameter that scales it
@@ -104,8 +105,9 @@ _BRANCHES = np.array([0, -1])
 
 
 def _kind(base: Any) -> str:
-    """The name of a base model's class."""
-    return type(base).__name__.rstrip("_")
+    """The class of the package that a base model is of; ``""`` for one with
+    a law of the user's own."""
+    return known_class(base).rstrip("_")
 
 
 class _Log:

@@ -233,6 +233,9 @@ def _another_law():
     class Mine(type(sp.Weibull)):
         __module__ = "mine"
 
+        def Hf(self, x, *params):
+            return sp.Weibull.Hf(x, *params)
+
     return sp.PH(Mine("Weibull"))
 
 

@@ -59,7 +59,7 @@ def rises_first(base: Any) -> bool:
     """Whether ``base`` is one of the two models that this proof is of."""
     from ._change_point_region import _kind
 
-    return (_kind(base) or "") in _POWER
+    return _kind(base) in _POWER
 
 
 class History(NamedTuple):
@@ -322,9 +322,8 @@ def _problem(
     up to each; ``None`` for a model or data that are not judged."""
     from ._change_point_region import _kind
 
-    k = _POWER.get(_kind(base) or "")
-    ours = type(base).__module__.startswith("surpyval.recurrent.parametric.")
-    if not ours or k is None:
+    k = _POWER.get(_kind(base))
+    if k is None:
         return None
     watch = watch_of(data.split_for_nhpp_likelihood())
     if watch is None or watch.counts.size or watch.start.size != 1:

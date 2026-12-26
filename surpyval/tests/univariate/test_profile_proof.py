@@ -980,33 +980,19 @@ class _Another(type(sp.Weibull)):  # type: ignore[misc]
 
 @pytest.mark.parametrize("build", [sp.Equivalence, sp.ServiceAgeing])
 def test_nothing_is_claimed_of_another_life_by_the_same_name(build):
-    """Not that it is the maximum, nor that there is one or none: the data
-    here are refused for a Weibull, by a theorem about a Weibull."""
+    """The data here are refused for a Weibull, by a theorem about a Weibull;
+    a life with a density of its own is not taken at all."""
     if build is sp.Equivalence:
-        data, refused = ([10, 4, 7, 9, 12], [3, 1, 2.5, 8, 1]), (
-            [10, 4],
-            [1, 3],
-        )
+        refused = [10, 4], [1, 3]
     else:
-        data = [8.0, 10, 7, 12], [[4.0], [2, 4, 6, 8.0], [3.5], []]
         refused = [8.0, 10], [[4.0], [2, 4, 6, 8.0]]
     with pytest.raises(NoFiniteMaximumError):
         build(sp.Weibull).fit(*refused)
-    another = build(_Another("Weibull"))
-    with warnings.catch_warnings(), np.errstate(all="ignore"):
-        warnings.simplefilter("ignore")
-        model = another.fit(*data)
-        assert model.maximum != "verified" and model.maximum_exists is None
-        said = model.maximum_check()
-        assert said.status == "not known" and "another class" in said.why
-        try:
-            another.fit(*refused)
-        except NoFiniteMaximumError as error:
-            pytest.fail(f"refused by a theorem that is not about it: {error}")
-        except ValueError:
-            pass
+    another = _Another("Weibull")
+    with pytest.raises(ValueError, match=r"Weibull \(changed\)"):
+        build(another)
     # Another name of SurPyval's own is its own
-    assert is_own(sp.Galton) and not is_own(another.dist)
+    assert is_own(sp.Galton) and not is_own(another)
 
 
 def test_what_is_held_is_what_is_said():

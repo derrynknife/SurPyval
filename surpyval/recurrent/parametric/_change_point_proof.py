@@ -247,8 +247,7 @@ def _problem(base: Any, data: Any, ends: NDArray | None, tau: Any) -> Any:
     from ._change_point_region import _kind
 
     kind = _kind(base)
-    ours = type(base).__module__.startswith("surpyval.recurrent.parametric.")
-    if not ours or kind not in ("GoelOkumoto", "CoxLewis"):
+    if kind not in ("GoelOkumoto", "CoxLewis"):
         return None
     from ._shape_cover import watch_of
 

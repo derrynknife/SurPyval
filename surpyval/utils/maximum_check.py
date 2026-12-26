@@ -1307,9 +1307,12 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
         )
     answer = MaximumCheck.not_known("")
     for path in checks:
-        answer = _function(path)(model)
-        if answer.status != "not known":
-            break
+        found = _function(path)(model)
+        if found.status != "not known":
+            return found
+        # (the proof of the model's own family is asked first: its reason
+        # says more than that of a general one)
+        answer = answer if answer.why else found
     return answer
 
 
