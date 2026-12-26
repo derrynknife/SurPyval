@@ -16,3 +16,10 @@ Against `docs/proofs/additive_distributional.rst` (aff54236f):
   by itself, against members inside its region.
 - `no_highest_beyond_the_page.py`: fits for which `maximum_exists` is False on
   data, or with a baseline, that the page's Theorem A1 does not cover.
+
+At b1cd1bac8:
+
+- `rows_at_the_last_failure.py`: "no best answer" on data for which Theorems
+  A1 and A11 as written ask more than the code does (true all the same).
+- `baseline_paths.py`: conditions (i) to (iii) of "More baselines" on every
+  path of `RIDGE_PATHS`.
