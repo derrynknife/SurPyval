@@ -770,7 +770,7 @@ Parametric regression
      - More than one, the most not known, for ``NormalPO`` and ``LogNormalPO``, where there can be two best answers; not known for the others, *written, not read*: :doc:`Theorem 16 </proofs/regressions>`
      - Open
      - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *written, not read*: :doc:`Theorem 15 </proofs/regressions>`
-     - ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
+     - ``univariate/regression/_data_say.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
      - Any censoring, with a failure at a known age
      - Likelihood
@@ -778,7 +778,7 @@ Parametric regression
      - More than one, the most not known, *argued*
      - No, *argued*
      - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *written, not read*: :doc:`Theorem 15 </proofs/regressions>`
-     - ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
+     - ``univariate/regression/_data_say.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
      - Likelihood

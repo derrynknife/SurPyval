@@ -1363,7 +1363,7 @@ proven = "no"
 on_request = "any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say)"
 peak = "no"
 where = [
-    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/_data_say.py",
     "univariate/regression/_baseline_cover.py",
     "univariate/regression/_no_maximum.py",
 ]
@@ -1392,7 +1392,7 @@ proven = "no"
 on_request = "any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say)"
 peak = "no"
 where = [
-    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/_data_say.py",
     "univariate/regression/_baseline_cover.py",
     "univariate/regression/_no_maximum.py",
 ]
