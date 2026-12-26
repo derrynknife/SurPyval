@@ -235,7 +235,9 @@ def _from_data(
     return x, np.asarray(data.c)
 
 
-def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
+def _campaign(
+    x: ArrayLike, c: ArrayLike | None, gaps: bool, least: int = 2
+) -> tuple:
     """Read one campaign: ``(statistics, failure times, end of test)``."""
     values = numeric_array(x, "x")
     if values.ndim == 2 and values.shape[1] == 2:
@@ -309,11 +311,11 @@ def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
             "at {:g}.".format(end, failures[-1])
         )
     n = failures.size
-    if n < 2:
+    if n < least:
         raise ValueError(
-            "The Jelinski-Moranda model has two parameters and needs at "
-            "least 2 failures; the data have {}. Test for longer, or fit "
-            "HPP (a constant rate).".format(n)
+            "The Jelinski-Moranda model needs at "
+            "least {} failure{}; the data have {}. Test for longer, or fit "
+            "HPP (a constant rate).".format(least, "s" * (least > 1), n)
         )
     T = float(failures[-1]) if end is None else end
     if not T > 0:
@@ -396,7 +398,7 @@ class JelinskiMoranda(FitterRepr):
         x : array_like
             The failure times, from the start of testing (in any order);
             or, with ``gaps=True``, the times between failures in the
-            order they happened. At least two failures.
+            order they happened. At least one failure.
         c : array_like, optional
             0 for a failure and 1 for the end of testing: one ``c=1``
             row, at or after the last failure (with ``gaps=True`` the
@@ -434,7 +436,7 @@ class JelinskiMoranda(FitterRepr):
         x = notation_as_data(x)
         if isinstance(x, SurpyvalData):
             x, c = _from_data(x, c)
-        stats, failures, T = _campaign(x, c, gaps)
+        stats, failures, T = _campaign(x, c, gaps, least=1)
         if not stats.finite:
             raise _NoGrowth(_no_growth(stats, failures))
         N = stats.best_N()
@@ -654,7 +656,7 @@ def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
     n, T = stats.n, stats.T
     return (
         "The data show no reliability growth that the Jelinski-Moranda "
-        "model can fit: the {n} failures' mean time, {mean:.6g}, is not "
+        "model can fit: {which}, {mean:.6g}, is not "
         "earlier than (n + 1) T / (2 n) = {edge:.6g} (T = {T:.6g}, the "
         "test's length). The likelihood then keeps rising as the number "
         "of faults N grows without bound and each one's rate phi falls "
@@ -662,7 +664,11 @@ def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
         "NHPP growth model such as GoelOkumoto or CrowAMSAA and compare "
         "them with aic(); or test for longer, until the failures "
         "slow.".format(
-            n=n,
+            which=(
+                "the one failure's time"
+                if n == 1
+                else f"the {n} failures' mean time"
+            ),
             mean=float(np.mean(failures)),
             edge=(n + 1) * T / (2.0 * n),
             T=T,

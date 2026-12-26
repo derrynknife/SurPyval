@@ -2415,12 +2415,12 @@ class CrowAMSAADiscrete_(_GrowthFitter):
             )
             edge = min((on_edge(res.x), grid[k]), key=nll)
         u, gap = min((self._minimise(nll, starts), edge), key=nll), None
-        for _ in range(3):
+        for again in range(3, -1, -1):
             params = np.asarray(self._to_params(u, data), dtype=float)
             gap, better = prove_configurations(
                 data.failures, data.trials, params
             )
-            if better is None:
+            if better is None or not again:
                 break
             u = self._minimise(nll, [self._from_params(better, data)])
         if gap is None:

@@ -18,8 +18,9 @@ The answers in short, for data without right truncation:
 - *Counts, every system watched over the same time*: the same (Theorem 3).
 - *Counts, systems watched over different times*: two different curves can be
   equally good, for every one of these models (Theorem 4). A climb can then end
-  at one or the other. What can be had is the list of the limits, which is
-  complete (Theorem 5), and a ceiling over every curve (Theorem 6).
+  at one or the other. There is a ceiling for the number of peaks (Theorem 4a), the
+  list of the limits is complete (Theorem 5), and there is a ceiling over every curve
+  (Theorem 6).
 
 The data and the scale
 ----------------------
@@ -103,7 +104,9 @@ one-to-one with :math:`A`.
 
 For the power law (``CrowAMSAA``, ``Duane``) no failure is at the time 0. For the
 others, not every event is an exact failure at the first instant that any system
-was watched. For ``MusaOkumoto`` no failure is at 0. These are assumed below.
+was watched. For ``MusaOkumoto`` no failure is at 0, nor for ``YamadaDelayedS`` and
+``RayleighDefects``, whose rate is 0 there: every curve would have a likelihood of
+0. These are assumed below.
 
 Lemmas
 ^^^^^^
@@ -250,7 +253,8 @@ power law watched from 0, let some event not be counted from 0. Then*
 - *(not for CoxLewis)*
   :math:`\sum_i z(x_i) + \sum_k n_k E_0^{I_k} z > N \mu`: *the condition of
   Theorem 2 with each counted event put at the mean that the limiting process
-  gives it in its interval; and*
+  gives it in its interval (for the power law from 0 it is met, as some event is not
+  counted from 0); and*
 - *some event has a time, or an interval, that does not reach the instant at which*
   :math:`z` *is greatest (the first watched for GoelOkumoto, YamadaDelayedS and
   RayleighDefects, the last for the power law and CoxLewis); and for CoxLewis some
@@ -271,7 +275,8 @@ holds whenever every system was watched from 0 and some event is not counted fro
 1, strictly if the :math:`e_j` are not all the same. There is a best fit if and only
 if the geometric mean of the :math:`r_k` (by events) is above that of the
 :math:`e_j` (by systems), and some :math:`r_k` is below the greatest :math:`e_j`:
-these are the slopes at the two ends. If the :math:`e_j` are the same, there is none.
+these are the slopes at the two ends. If the :math:`e_j` are the same, there is none where some :math:`r_k` is below them, and
+where none is every shape is as good as every other.
 
 *Proof.* By Lemma 1
 
@@ -362,8 +367,58 @@ lower, for CoxLewis), each easily checked: at :math:`b = 0.3` for ``GoelOkumoto`
 it does are equally likely, and all others are less so. :math:`\blacksquare`
 
 What this means: no climb is sure to find the best, as there is no "the" best, and
-a climb can end at either. The most peaks that the likelihood can have on any data,
-and the most that can be equally good, are *not known*.
+a climb can end at either.
+
+How many peaks
+^^^^^^^^^^^^^^
+
+**Lemma 6.** *A sum of terms* :math:`p_j(s) e^{\lambda_j s}`, *the* :math:`\lambda_j`
+*all different and the* :math:`p_j` *polynomials that are not 0, of the degrees*
+:math:`d_j`, *has at most* :math:`\sum_j (d_j + 1) - 1` *real zeros.*
+
+*Proof.* By induction over the number of terms. One term has the zeros of its
+polynomial, at most :math:`d_1`. With more, divide by :math:`e^{\lambda_1 s}`, which has
+no zero, and differentiate :math:`d_1 + 1` times. The first term goes. Each other one
+keeps its exponent, :math:`\lambda_j - \lambda_1 \ne 0`, and its degree: the highest
+coefficient is multiplied by that number each time. So the sum that is left is not 0
+everywhere, and the induction holds for it. By Rolle's theorem a differentiation takes
+away at most one zero. :math:`\blacksquare`
+
+**Theorem 4a.** *Let there be* :math:`K` *different counted intervals and* :math:`J`
+*different stretches. For GoelOkumoto, CoxLewis, RayleighDefects, CrowAMSAA and Duane*
+:math:`P` *is the same at every shape, or it has at most* :math:`2^{K + 1} J` *peaks,
+and at most* :math:`2^{K + 2} J - 1` *points with a slope of zero. For YamadaDelayedS
+these are at most* :math:`(K + 3) 2^{K + 1} J - 1` *points.*
+
+*Proof.* On the scale :math:`z` the integral of the rate over an interval is
+:math:`E / s` with :math:`E = \pm (e^{s z(r)} - e^{s z(l)})`, and for the power law from
+0 with :math:`E = e^{s \log r}`. So
+
+.. math::
+
+    P'(s) = \sum_i z(x_i) + \sum_k n_k \left( \frac{E_k'}{E_k} - \frac1s \right)
+    - N \left( \frac{D'}{D} - \frac1s \right) ,
+
+:math:`D` the sum of the :math:`E` over the stretches, each times the systems watched
+over it. Multiply by :math:`s D \prod_k E_k`, which is not 0 for :math:`s \ne 0`. The
+result is a sum of terms :math:`(\alpha + \beta s) e^{\lambda s}`. :math:`E_k` and
+:math:`E_k'` have the same two exponents at most, :math:`D` and :math:`D'` the same
+:math:`2 J`. So there are at most :math:`M = 2^{K + 1} J` different :math:`\lambda`, and
+by Lemma 6 at most :math:`2 M - 1` zeros. (For CoxLewis the product is 0 at
+:math:`s = 0` too, so a zero of :math:`P'` there is among those counted.) Between two
+peaks there is a lowest point, with a slope of zero as well, and :math:`P` is analytic,
+so its zeros of slope are apart: with :math:`q` peaks :math:`2 q - 1 \le 2 M - 1`.
+
+For ``YamadaDelayedS`` an integral is :math:`E / s^2` with :math:`E = (1 + s l) e^{-s l}
+- (1 + s r) e^{-s r}`. :math:`E` and :math:`E'` have the degree 1, so the product has at
+most the degree :math:`K + 2`. :math:`\blacksquare`
+
+It is a ceiling *for given data*, and a high one. Whether the number of peaks grows with
+the data is open. So is how many can be equally good. For ``MusaOkumoto`` a ceiling
+that depends on :math:`K`, :math:`J` and the number of failures alone follows from
+Khovanskii's theorem on Pfaffian functions (*Fewnomials*, 1991):
+:math:`1 / (1 + s t)`, :math:`\log(1 + s t)` and one over each integral are a chain of
+such functions, and :math:`P'` is a polynomial in them. No number is worth printing.
 
 When there is a best curve
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -371,7 +426,7 @@ When there is a best curve
 **Theorem 5.** *Let the data be any mix, over any stretches, and*
 :math:`(0, S)` *the shapes of the model (for CoxLewis, the whole line). As the
 shape goes to an end of its range* :math:`P` *tends to a number or to*
-:math:`-\infty`, *as in this list. There is a best fit if and only if some curve
+:math:`\pm \infty`, *as in this list. There is a best fit if and only if some curve
 has a* :math:`P` *that is at least as high as both limits.*
 
 - *As* :math:`s \to 0`: *the value of* :math:`P` *at the limiting rate* :math:`h`,
@@ -383,10 +438,11 @@ has a* :math:`P` *that is at least as high as both limits.*
   ``MusaOkumoto``: *let*
   :math:`d = \sum_i [z^* - z(x_i)] + \sum_k n_k [z^* - \sup_{I_k} z]`. *If*
   :math:`d > 0`:
-  :math:`-\infty`. *If* :math:`d = 0`, *every event counted in an interval that
-  begins (or ends) at the instant of* :math:`z^*`: :math:`- N \log J`, *with*
-  :math:`J` *the systems that were watched at that instant. The curve does it all
-  at once.*
+  :math:`-\infty`. *If* :math:`d = 0` *and every event was counted, each in an interval
+  that begins (or ends) at the instant of* :math:`z^*`: :math:`- N \log J`, *with*
+  :math:`J` *the systems that were watched at that instant. The curve does it all at
+  once. If* :math:`d = 0` *and* :math:`m \ge 1` *failures have that instant for their
+  time:* :math:`+\infty`, *as* :math:`m \log s`. *There is no best fit then.*
 - ``MusaOkumoto`` *as* :math:`s \to \infty`: *with every system watched from
   after 0, the value at the rate* :math:`c / t`. *With* :math:`J \ge 1` *watched
   from 0:* :math:`-\infty`, *if some event is not counted from 0; if all are,*
@@ -408,7 +464,9 @@ no point is the highest, as :math:`P` comes higher than it near one end.
 that is not 0, :math:`P \to -\infty`. If it is,
 the share of a curve's rise after the instant (before it, where :math:`z` rises)
 that lies in any interval next to the instant tends to 1, and what the systems not
-watched at that instant see, to 0 of that. So :math:`P \to - N \log J`.
+watched at that instant see, to 0 of that. So :math:`P \to - N \log J`. For a failure at the instant itself the rate
+over the integral after (before) it is :math:`s` times a number, but for :math:`1 +
+o(1)`, as the integral of :math:`e^{-s |z - z^*|}` over :math:`z` is :math:`1 / s`.
 
 *Musa-Okumoto far out.* :math:`s \, g_s(t) \to 1 / t`, and integrals that do not
 begin at 0 converge. One that does is :math:`\log(1 + s r)`, and
@@ -470,7 +528,7 @@ which is highest at an end. :math:`\blacksquare`
 
    .. math::
 
-       P(s) \le \max \left\{ 0, S \left( \sum_i \log x_i + \sum_{k \notin K}
+       P(s) \le - \sum_i \log x_i + \max \left\{ 0, S \left( \sum_i \log x_i + \sum_{k \notin K}
        n_k \log r_k \right) \right\} + M \log S
        + \max_{s \in \{0, S\}} \sum_{k \in K} n_k \log \int_{I_k} t^{s - 1} dt
        - N \log \sum_{s_j = 0} e_j^S .
@@ -503,7 +561,8 @@ instant. Each :math:`\int_{I_k} g_s \le Q`, and :math:`G \ge J q Q`. By Lemma 1
 :math:`q` rises with :math:`s`: the slope of its log is the mean of :math:`z` over
 :math:`W_0` less that over all, and :math:`z` is greatest near the instant.
 
-(3) :math:`\int_0^r t^{s - 1} dt = r^s / s`, and :math:`G \ge \sum_{s_j = 0}
+(3) A failure has :math:`\log g_s(x_i) = s \log x_i - \log x_i`, and the second part does
+not depend on :math:`s`. :math:`\int_0^r t^{s - 1} dt = r^s / s`, and :math:`G \ge \sum_{s_j = 0}
 e_j^s / s` with :math:`e_j^s \ge e_j^S`, as :math:`e_j \le 1`. The powers of
 :math:`s` come to :math:`M \log s \le M \log S`. The terms linear in :math:`s` are
 at most the first, and those of :math:`K` are convex in :math:`s`, so highest at an
@@ -669,9 +728,53 @@ the model or on the edge: 1 or 2, or in the late chart :math:`b = 0` with
 :math:`m` bounded, a constant rate. The others are 3, 4 and 5. The second statement
 is the argument of Theorem 5. :math:`\blacksquare`
 
+A late chart with :math:`b \to 0` and :math:`m` bounded is among 1: a constant rate.
+
 *Peaks:* the likelihood can have more than one, as for ``GoelOkumoto``; the most is
-not known. *An exact condition on the data* in plain words is not known. Theorem 9
-is one that a computation decides.
+not known. By Khovanskii's theorem the set where both slopes are 0 has a number of
+separate pieces that is bounded in terms of the number of rows. *An exact condition on
+the data* in plain words is not known. Theorem 9 is one that a computation decides.
+This one is enough:
+
+**Theorem 9a.** *Let every system be watched from 0, and the failures have known times,
+two of them different and none 0. Let* :math:`L_1` *be the greatest* :math:`P` *of the
+rates* :math:`1 / (1 + \sigma t)^2`, :math:`\sigma \ge 0`, *and* :math:`L_2` *that of
+the rates* :math:`e^{b t}`, :math:`b > 0`. *There is a best fit if one of these holds:*
+
+- :math:`L_1 \ge L_2`, *and at a* :math:`\sigma` *that gives* :math:`L_1`,
+  *with* :math:`G(t) = t^2 (3 + \sigma t) / [6 (1 + \sigma t)]`,
+
+  .. math::
+
+      2 \sum_i G(x_i) < N \, \frac{\sum_j F(e_j) \left[ G(e_j) - e_j^2 / 6 \right]}
+      {\sum_j F(e_j)} , \qquad F(t) = \frac{t}{1 + \sigma t} ;
+
+- :math:`L_2 > L_1`, *and at a* :math:`b` *that gives* :math:`L_2`,
+
+  .. math::
+
+      2 \sum_i e^{b x_i} < N \, \frac{\sum_j (e^{b e_j} - 1) (e^{b e_j} + 1)}
+      {\sum_j (e^{b e_j} - 1)} .
+
+*In words: at the best of the limits, the failures' mean of* :math:`G(t)` *(of*
+:math:`e^{b t}` *) is below the one that the limit itself expects.* (The right sides are
+that, times :math:`2 N`.) For one system watched to :math:`T` whose best
+limit is a constant rate the first says that the failures' mean square time is below
+:math:`T^2 / 3`: they are bunched about the middle.
+
+*Proof.* As two failures are apart, :math:`P \to -\infty` for steep curves (Theorem 11,
+part 1), and as some event is not counted from 0 also for :math:`\sigma \to \infty` (part
+3). With :math:`s = 0` there is no edge :math:`\psi = -1` but at :math:`\sigma \to
+\infty`. So the limits are the two kinds of rates named, and it is enough that some curve
+is above the greater of :math:`L_1` and :math:`L_2`. From the point :math:`\beta = 0` with
+that :math:`\sigma` go to :math:`\beta > 0`. There :math:`\partial C / \partial \beta =
+t^2 / 2` and :math:`\partial S / \partial \beta = t^3 / 6`, so :math:`\partial \log y /
+\partial \beta = G(t)` and :math:`\partial \log S / \partial \beta = t^2 / 6`. The
+integral up to :math:`e_j` is :math:`S / y = F(e_j)` at :math:`\beta = 0`. So
+:math:`\partial P / \partial \beta` is the right side less the left, and above 0. From
+the rate :math:`e^{b t}` go to :math:`q = 1 / \psi > 0`: a failure has the slope
+:math:`-2 e^{b x}`, and the integral up to :math:`e_j`, in proportion to
+:math:`e^{b e_j} - 1`, has :math:`-(1 + e^{b e_j})`. :math:`\blacksquare`
 
 **Theorem 10** (the ceiling). *On a triangle of either chart* :math:`P` *is at most
 the highest of three numbers, made as follows. The log of the rate at a failure,
@@ -769,14 +872,16 @@ says nothing. With :math:`s > 0` the same cover includes the edge
 fit, or nothing is said.
 
 **Theorem 12** (no best fit). *Let* :math:`L` *be the greatest value of* :math:`P`
-*at* :math:`\beta = 0`, *or for the exponentially rising rates, and let every curve
-outside some rectangles that start at* :math:`\beta = 0` *(at* :math:`q = 1 / \psi
-= 0` *) be less likely than* :math:`L`, *by Theorems 10 and 11. If on each rectangle
-an upper bound of* :math:`\partial P / \partial \beta` *(of*
-:math:`\partial P / \partial q` *) is below 0, there is no best fit.*
+*at* :math:`\beta = 0` *and for the exponentially rising rates. Let every curve be in
+one of finitely many regions, and for each region one of these be shown:* :math:`P <
+L` *all over it; or* :math:`\partial P / \partial \beta < 0` *all over it; or, with*
+:math:`q = 1 / \psi`, :math:`\partial P / \partial q < 0` *all over it, at a fixed*
+:math:`b`. *Then there is no best fit.*
 
-*Proof.* Then :math:`P` at a point of the rectangle is below its value at the foot,
-which is at most :math:`L`; and :math:`L` is not reached by a curve.
+*Proof.* A curve of the first kind is not the best, as :math:`P` comes as near to
+:math:`L` as one likes. The curves of the model are an open set in :math:`(\beta,
+\sigma)`, and in :math:`(b, q)`. So near one of the second or third kind there is a
+curve with a little less :math:`\beta`, or :math:`q`, and a higher :math:`P`.
 :math:`\blacksquare`
 
 The bounds are those of each part at two corners. For :math:`\beta`:
@@ -814,7 +919,9 @@ second.*
 
 *Proof.* There :math:`n_1` and :math:`n_2` stay as they are, and :math:`A_1`,
 :math:`A_2` and :math:`v` are linear in :math:`\tau`. :math:`-\log(1 - e^{-v})` has
-the second derivative :math:`e^{-v} / (1 - e^{-v})^2 > 0`. :math:`\blacksquare`
+the second derivative :math:`e^{-v} / (1 - e^{-v})^2 > 0`. For a rate that rises
+:math:`-\log(e^v - 1) = -v - \log(1 - e^{-v})` is in its place, and for a constant one
+:math:`-\log v`: both are convex. :math:`\blacksquare`
 
 SurPyval takes the last number below the failure for "just before". In exact
 numbers the best is then approached and not reached, if it is at such an end.
@@ -849,9 +956,11 @@ failures that are allowed (its limits just before a failure included):*
   if all early ones are there the likelihood has no upper bound.) Over many times it
   has one if this holds at each, and if at each limit just before a failure some
   failure is later than that one.*
-- *GoelOkumoto has one if and only if some* :math:`P` *with* :math:`v > 0` *is at
-  least as high as the greatest* :math:`P` *at* :math:`v = 0`, *that of a constant
-  rate that changes. It is enough that at the best such change*
+- *GoelOkumoto, if at each limit just before a failure some failure is later than that
+  one: if and only if some* :math:`P` *with* :math:`v > 0` *is at least as high as the
+  greatest* :math:`P` *at* :math:`v = 0`, *that of a constant rate that changes. (At a
+  given* :math:`\tau` *nothing is asked. Without it* :math:`P` *has no upper bound at
+  that limit: it rises as* :math:`n_2 \log v`.*) It is enough that at the best such change*
   :math:`n_1^2 u_1 + n_2^2 u_2 < (n_1^2 + n_2^2) / 2`, *with* :math:`u_1` *and*
   :math:`u_2` *how far on average the failures are through their part of the time
   watched, from 0 to 1.*
@@ -860,7 +969,9 @@ failures that are allowed (its limits just before a failure included):*
 :math:`v` on :math:`[0, V]`, each with a highest point, if :math:`a_1` and
 :math:`a_2` are above 0. With :math:`u_1` and :math:`u_2` as in the statement,
 :math:`a_1 = n_1 u_1 + n_2` and :math:`a_2 = n_2 u_2`. The first is above 0, and the
-second is, as some failure is after :math:`\tau`. For CoxLewis with a rate that falls
+second is, as some failure is after :math:`\tau`; at a limit just before a failure, by
+the hypothesis. (If :math:`a_2 = 0`, take :math:`p = n_1 / (v a_1)` in the bracket of
+:math:`h`: :math:`P` is :math:`n_2 \log v` and a bounded part.) For CoxLewis with a rate that falls
 :math:`v = 0` is :math:`\beta = 0`, a constant rate with a change, which the model
 has. With one that rises, :math:`P` has the same form with :math:`n - a_1` and
 :math:`n - a_2` in the place of :math:`a_1` and :math:`a_2`, because
@@ -877,7 +988,7 @@ and the slope is :math:`n / 2 - (n_1 a_1 + n_2 a_2) / n`, which is above 0 exact
 under the condition. :math:`\blacksquare`
 
 An estimated ``tau`` asks for failures at three different times on each side of the
-change, so the conditions for CoxLewis then hold.
+change, so the conditions of both then hold.
 
 *The ceiling* is Theorem 6 with :math:`h` for :math:`C` and :math:`-n w` for
 :math:`D`, on intervals of :math:`v` from 0 to :math:`V`, for each of the times.
@@ -974,23 +1085,60 @@ limit.
 
     - \sum_{i \le n} \frac{t_i}{m_i + h t_i}
     + n \, \frac{\sum_{i \le n + 1} t_i^2 / (2 m_i^2)}
-    {\sum_{i \le n + 1} \log(1 + h t_i / m_i) / h} .
+    {\sum_{i \le n + 1} t_i / m_i} .
 
 *Where this is below 0,* :math:`P` *there is below its value on the side. If the
 rest of the triangle has ceilings below the highest value on the side, there is no
 best fit.*
 
-*Proof.* The slope of :math:`-\log(m_i + h t_i)` rises with :math:`h`, so up to
-:math:`h` it is at most that at :math:`h`. :math:`A = \sum_i \log(1 + h t_i /
-m_i) / h = \sum_i \int_0^{t_i} du / (m_i + h u)` falls with :math:`h`, so it is at
-least its value at :math:`h`, and :math:`- \partial A / \partial h = \sum_i
-\int_0^{t_i} u \, du / (m_i + h u)^2 \le \sum_i t_i^2 / (2 m_i^2)`.
+*If no time has passed since the last failure, go in the same way from a point of the
+side* :math:`x_1 = 0` *to the corner* :math:`x_1 = 1`. *With* :math:`w = x_2 / (x_0 +
+x_2)`, :math:`\mu_i = (1 - w) (1 - g_i)` *and* :math:`h = x_1 / (x_0 + x_2)` *the slope
+is at most*
+
+.. math::
+
+    - \sum_{i \le n} \frac{g_i}{\mu_i + w t_i + h g_i}
+    + n \, \frac{\sum_{i \le n} g_i t_i / [\mu_i (\mu_i + w t_i)]}
+    {\sum_{i \le n} \log(1 + w t_i / \mu_i) / w} ,
+
+*and the same holds, the highest value on the two sides in the place of that on the
+first.*
+
+*Proof.* Both slopes are of a convex function: of the first sum of :math:`P`, whose slope
+rises, so that up to :math:`h` it is at most that at :math:`h`; and of :math:`\log A`,
+which is convex by Theorem 18, so that :math:`-A' / A` is greatest at 0. There, on the
+first line, :math:`A = \sum t_i / m_i` and :math:`-A' = \sum_i \int_0^{t_i} u \, du /
+m_i^2`. On the second :math:`A = \sum_i \int_0^{t_i} du / (\mu_i + w u)` and
+:math:`-A' = \sum_i \int_0^{t_i} g_i \, du / (\mu_i + w u)^2`, and :math:`\mu_i > 0` for
+:math:`i \le n`. A point with a slope below 0 all the way from the side is below the
+value there. :math:`\blacksquare`
+
+On a triangle the code takes each term at the least or the greatest of the
+:math:`m_i`, or of the :math:`\mu_i` and :math:`w`, that the triangle has.
+
+**Theorem 19a** (enough for a best fit). *Let time have passed since the last failure. Let*
+:math:`m_i` *be the means, linear in* :math:`g_i`, *of the most likely exponential gaps,
+so that* :math:`\sum_{i \le n + 1} t_i / m_i = n`. *There is a best fit if*
+
+.. math::
+
+    \sum_{i \le n + 1} (t_i / m_i)^2 > 2 \sum_{i \le n} t_i / m_i ,
+
+*that is, if the gaps are more scattered about a steadily changing mean than exponential
+ones would be.* If no time has passed it is enough too, where the best point of the side
+:math:`x_2 = 0` is above every point of the side :math:`x_1 = 0`.
+
+*Proof.* On the side :math:`x_2 = 0` :math:`P` tends to :math:`-\infty` at both ends, so
+it has a highest point there, which is these means but for their scale. The slope of
+:math:`P` in :math:`h` there is the expression of Theorem 19 at :math:`h = 0`, exactly:
+:math:`- \sum_{i \le n} t_i / m_i + n \sum_{i \le n + 1} t_i^2 / (2 m_i^2) / n`, above 0. So
+some model is above the greatest limit, and Theorem 17 gives the rest.
 :math:`\blacksquare`
 
-At :math:`h = 0`, with no time since the last failure, it says that the gaps are
-less scattered about their means than
-exponential ones would be: the mean square of :math:`t_i / m_i` is below twice the
-square of the mean. *Peaks:* a convex function less a convex one can have several.
+At :math:`h = 0`, with no time since the last failure, the slope is below 0 where the
+gaps are less scattered about their means than exponential ones would be: the mean
+square of :math:`t_i / m_i` is below twice the square of the mean. *Peaks:* a convex function less a convex one can have several.
 Whether :math:`P` can, inside the triangle, is not known, and with it
 convergence is not proven.
 
@@ -1001,7 +1149,7 @@ Stage :math:`i` of :math:`K \ge 2` has :math:`F_i` failures and :math:`S_i`
 successes, :math:`N_i \ge 1` trials in all.
 
 **Theorem 20** (LloydLipow). *With the reliability* :math:`R_\infty - \alpha / s_i`
-*at the stage* :math:`s_i`, *growing* (:math:`\alpha \ge 0`), *there is always one
+*at the stage* :math:`s_i`, *with* :math:`\alpha \ge 0` *(growth) and* :math:`R_\infty \le 1`, *there is always one
 best fit, and only one. There is no other peak. No fit is better than the one in
 hand by more than the greatest of* :math:`\nabla \ell(\theta)^{\mathsf T} (\kappa -
 \theta)` *over the corners* :math:`\kappa` *in* :math:`(0, 0)`, :math:`(1, 0)`,
@@ -1025,7 +1173,8 @@ configuration* :math:`i`. *The chance of failure in it is* :math:`f_i = \lambda
 no* :math:`f_i` *is above 1. There is a best fit if and only if some failure is after
 the first configuration and some failure before the last.*
 
-*Proof.* *Without a failure after the first*, let :math:`\beta \to 0` with
+*Proof.* *Without any failure* :math:`\lambda \to 0` brings :math:`\ell` to 0, which no
+model has. *With some, but none after the first*, let :math:`\beta \to 0` with
 :math:`f_1` fixed. Then :math:`f_i \to 0` for :math:`i > 1`, and :math:`\ell` tends
 to the first configuration's binomial log-likelihood, whose highest value (at
 :math:`f_1 = F_1 / N_1`) is a ceiling of :math:`\ell`. A model has it only with
@@ -1087,7 +1236,7 @@ Least squares
 -------------
 
 The fit minimises :math:`\sum_i (y_i - a F_s(t_i))^2` over the scale :math:`a > 0`
-and the shape, :math:`y_i \ge 0` the mean cumulative function at the time
+and the shape, :math:`y_i \ge 0`, not all 0, the mean cumulative function at the time
 :math:`t_i` and :math:`F_s(t) = \int_0^t g_s`.
 
 **Theorem 23.** *With* :math:`a` *at its best the squared error is*
@@ -1105,8 +1254,9 @@ The log of a sum of exponentials of planes is convex. :math:`\blacksquare`
 *Existence:* there is a closest curve if some curve is closer than each limit of
 Theorem 5 or 9, by the same argument. That is a computation; no condition on the
 data in plain words is proven, but this one: *an MCF that some curve of the model
-fits exactly has a closest curve.* ``InflectionS`` fits any two times exactly in
-infinitely many ways, so then there is no one closest. *Peaks:* there can be several,
+fits exactly has a closest curve.* With two times and
+:math:`0 < y_1 < y_2` ``InflectionS`` can have infinitely many that do, as it has three
+numbers for them, and then there is no one closest. *Peaks:* there can be several,
 and the most is not known.
 
 What is not proven
@@ -1115,11 +1265,13 @@ What is not proven
 - Right-truncated data, for any of these models. Theorem 1 is false there.
 - An exact condition on the data, in plain words, for ``MusaOkumoto``, for
   ``InflectionS``, for counts over different stretches, for ``LittlewoodVerrall`` and
-  for the change points of ``GoelOkumoto``. In each there is the exact statement
+  for the change points of ``GoelOkumoto``: only conditions that are enough. In each there is the exact statement
   "some curve is at least as good as every limit", with the list of the limits
   complete. A computation decides it for the data at hand, by finding such a curve or
   by a cover.
-- The greatest number of peaks, wherever this page says so.
+- The greatest number of peaks, wherever this page says so. That there are finitely many,
+  with a ceiling that depends on the number of rows alone, follows for the models with two
+  shapes from Khovanskii's theorem, for the pieces of the set where both slopes are 0.
 - That the covers end. They do on nearly all data, and where not, nothing is said.
 - The rounding of the covers rests on the assumption named :ref:`above
   <growth-rounding>`.

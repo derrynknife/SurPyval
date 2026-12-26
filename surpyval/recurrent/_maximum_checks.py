@@ -38,7 +38,9 @@ def intensity_exists(model: Any) -> Any:
     if inflection.is_inflection(dist):
         if inflection.no_best_inflection(dist, data, _QUICK):
             return False, "a limit is more likely than any curve of the model"
-        if inflection.best_inflection_exists(dist, data, model.params):
+        if inflection.best_inflection_exists(
+            dist, data, model.params, 5 * _QUICK
+        ):
             return True, "a curve is more likely than every limit"
         return None
     change = _change_of(dist)

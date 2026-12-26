@@ -14,6 +14,8 @@ from surpyval.recurrent import (
     YamadaDelayedS,
 )
 from surpyval.recurrent.parametric._change_point_proof import (
+    Times,
+    _convex,
     cover,
     no_best_change,
     prove_change,
@@ -263,3 +265,24 @@ def test_a_burst_at_the_change_has_no_best_fit(x):
     # A failure before the change is enough for a best fit
     model = ChangePoint(CoxLewis, tau=5.0).fit([3, *x], c=[0, *c])
     assert model.maximum == "verified"
+
+
+def test_the_best_share_where_the_roots_are_far_apart():
+    # Late failures next to the time watched to: one of the two shares is next
+    # to 0, and the highest value was off by 1e-7. Against 50 digits
+    mpmath = pytest.importorskip("mpmath")
+    rng = np.random.default_rng(20261226)
+    with mpmath.workdps(50):
+        for _ in range(200):
+            n1, n2 = (int(n) for n in rng.integers(1, 30, 2))
+            a1, a2 = n2 + n1 * rng.random(), n2 * 10 ** rng.uniform(-11, 0)
+            v = 10 ** rng.uniform(-3, 12)
+            row = (0.0, n1, n2, a1, a2, 0.0, False)
+            at = Times(*(np.array([part]) for part in row))
+            found, _, size = _convex(at, np.array([v]))
+            d = mpmath.mpf(v) * (mpmath.mpf(a1) - mpmath.mpf(a2))
+            root = mpmath.sqrt((n1 + n2 + d) ** 2 - 4 * d * n1)
+            p = 2 * n1 / (n1 + n2 + d + root)
+            best = n1 * mpmath.log(p) + n2 * mpmath.log(1 - p)
+            best -= v * (p * mpmath.mpf(a1) + (1 - p) * mpmath.mpf(a2))
+            assert abs(best - float(found[0])) < 8 * 2.3e-16 * float(size[0])

@@ -25,6 +25,11 @@ from surpyval.recurrent._maximum_checks import (
     intensity_check,
     stages_check,
 )
+from surpyval.recurrent.parametric._inflection_cover import (
+    best_inflection_exists,
+    no_best_inflection,
+)
+from surpyval.utils.recurrent_utils import handle_xicn
 
 TIMES = [1.0, 2.0, 3.0, 5.0, 8.0, 14.0, 30.0]
 S_SHAPED = [5, 20, 30, 37, 42, 46, 50, 54, 59, 66, 76, 95]
@@ -99,3 +104,20 @@ def test_gaps_and_stages():
     assert stages_check(stages).status == "proven"
     line = LloydLipow.fit([5, 3, 2, 1], [20, 20, 20, 20])
     assert line.maximum_exists is True
+
+
+def test_an_inflection_curve_that_no_fit_is_does_not_exist():
+    # 1e6 events counted as by the rate 1 / (1 + 2 t)**2, which InflectionS
+    # only tends to: a grid of that edge said that a curve is above it
+    edges = np.linspace(0.0, 1.0, 11)
+    share = edges / (1.0 + 2.0 * edges)
+    n = np.round(1e6 * np.diff(share) / share[-1])
+    data = handle_xicn(
+        np.column_stack([edges[:-1], edges[1:]]),
+        c=[2] * 10,
+        n=n.astype(int),
+        as_recurrent_data=True,
+    )
+    exists = best_inflection_exists(InflectionS, data, [3e6, 1e-3, -0.9995])
+    none = no_best_inflection(InflectionS, data)
+    assert not (exists and none)

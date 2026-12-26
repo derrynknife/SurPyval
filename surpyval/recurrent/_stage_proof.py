@@ -130,7 +130,8 @@ class Configurations:
         # Where every trial of a configuration failed its l is still at most
         # 0: any multiple of it can be taken off, and lowers the ceiling
         for i in np.flatnonzero(self.S == 0):
-            line = lower[..., i]
+            # (which is 0 at most, but for its rounding)
+            line = lower[..., i] - _EDGE
             for j, k in ((0, 1), (1, 2), (2, 0)):
                 times = (each[:, j] - each[:, k]) / (line[:, j] - line[:, k])
                 times = np.where(times > 0, times, 0.0)[:, None]
@@ -226,6 +227,7 @@ def prove_configurations(
         across = -np.append(0.0, 2.0 ** np.arange(-3.0, np.log2(-x)))
         across = np.append(across, x)
         up = low * (high / low) ** np.linspace(0.0, 1.0, 9)
+        up[-1] = high
         cells = triangles(across, up)
         seen = 0
         while len(cells):

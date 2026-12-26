@@ -118,11 +118,16 @@ def _convex(at: Times, v: NDArray) -> tuple[NDArray, NDArray, NDArray]:
     root = np.where(
         d >= 0, root, np.hypot(n + d, 2.0 * np.sqrt(np.abs(d * at.n1)))
     )
-    p = 2.0 * at.n1 / (n + d + root)
-    q = 2.0 * at.n2 / (n - d + root)
+    # (the smaller of the two is a sum of numbers of one sign below the line,
+    # and the other what it leaves of 1)
+    falls = d >= 0
+    less = np.where(falls, at.n1, at.n2) * 2.0 / (n + np.abs(d) + root)
+    log_less, log_rest = np.log(less), np.log1p(-less)
+    p = np.where(falls, less, 1.0 - less)
+    q = np.where(falls, 1.0 - less, less)
     terms = (
-        at.n1 * np.log(p),
-        at.n2 * np.log(q),
+        at.n1 * np.where(falls, log_less, log_rest),
+        at.n2 * np.where(falls, log_rest, log_less),
         -v * p * at.a1,
         -v * q * at.a2,
         at.fixed,

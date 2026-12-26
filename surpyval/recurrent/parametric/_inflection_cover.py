@@ -812,12 +812,14 @@ def no_best_inflection(dist: Any, data: Any, most: int = _CELLS) -> bool:
     return True
 
 
-def best_inflection_exists(dist: Any, data: Any, params: Any) -> bool | None:
-    """``True`` where the ``InflectionS`` with ``params`` is more likely on
-    ``data`` than everything that the model tends to and never is: a rate ``1 /
-    (k + t)**2`` (a constant one too), an exponentially rising one, ``psi`` at
-    -1, and a jump. The likelihood is continuous between them, so it has a
-    highest point then. ``None`` where that is not so, or not judged.
+def best_inflection_exists(
+    dist: Any, data: Any, params: Any, most: int = _CELLS
+) -> bool | None:
+    """``True`` where some ``InflectionS`` is proven to be the most likely on
+    ``data``: a cover from ``params``, or from a better curve that it comes
+    upon, has every ceiling where the model only tends to (``b = 0``, ``psi =
+    -1`` and what is beyond the charts) below that curve's likelihood. ``None``
+    where that is not shown, or not judged.
 
     Examples
     --------
@@ -831,47 +833,17 @@ def best_inflection_exists(dist: Any, data: Any, params: Any) -> bool | None:
     >>> best_inflection_exists(InflectionS, data, [11.7, 0.13, 7.0])
     True
     """
-    setup = _setup(dist, data)
-    if setup is None:
-        return None
-    _, watch, own, first, likely = setup
-    with np.errstate(all="ignore"):
-        chart, place = _place(float(params[1]) * watch.last, params[2], first)
-        value = float(likely[chart].value(place[None])[0])
-        goal = value - 1e-9 * (1.0 + abs(value))
-        beta = np.append(0.0, np.geomspace(1e-8, 1e10, 721))
-        edges = [np.zeros((1, 2))]
-        sigma = np.append(0.0, np.exp(np.linspace(-15.0, 25.0, 641)))
-        if first > 0:
-            C, S, *_ = _swing(beta, np.array([first]))
-            edges.append(np.column_stack([beta, (C / S)[:, 0]]))
-            sigma = sigma[sigma < 1.0 / first]
-        edges.append(np.column_stack([0.0 * sigma, sigma]))
-        # (a grid of each edge, with what a step of it can hide)
-        for edge in edges:
-            found = np.nan_to_num(likely[Early].value(edge), nan=-np.inf)
-            k = int(np.argmax(found))
-            beside = found[max(k - 1, 0) : k + 2]
-            some = float(np.max(found) - np.min(beside)) if k else 0.0
-            if not found[k] + min(some, 1.0) < goal:
-                return None
-        rising = Chart(Tilted(watch, "rising", False), np.inf, False)
-        if not _highest_rise(rising) < goal:
+    for _ in range(4):
+        found = prove_inflection(dist, data, params, most)
+        if found is None:
             return None
-        b = 4.0
-        while not steep(own, b) < goal:
-            b *= 2.0
-            if b > 1e6:
-                return None
-        if first == 0:
-            if not (watch.x.size or np.any(watch.low > 0)):
-                return None
-            far = 1e3 * (1.0 + b)
-            while not early_tail(watch, far, 0.25 * b * b) < goal:
-                far *= 1e3
-                if far > 1e40:
-                    return None
-    return True
+        gap, better = found
+        if gap is not None:
+            return True
+        if better is None:
+            return None
+        params = better
+    return None
 
 
 def is_inflection(dist: Any) -> bool:
