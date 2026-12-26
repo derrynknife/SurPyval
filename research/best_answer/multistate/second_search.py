@@ -60,7 +60,9 @@ def main():
     rng, began = np.random.default_rng(seed), time.time()
     while time.time() - began < seconds:
         x, _, s, i = sample(rng, "shapes")
-        moves = MOVES if rng.random() < 0.5 else [MOVES[0], *MOVES[2:]]
+        # (with a way back a fit on the reset clock takes minutes)
+        back = clock == "forward" and rng.random() < 0.5
+        moves = MOVES if back else [MOVES[0], *MOVES[2:]]
         ENDS.clear()
         try:
             sp.ParametricPanelMultiState.fit(

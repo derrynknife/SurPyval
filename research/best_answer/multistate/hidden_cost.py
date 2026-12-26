@@ -48,7 +48,7 @@ def problem(rng, regime):
     x, s, i, _ = simulate(rng, units, Q, E, first, STATES, exact=exact)
     kept = []
 
-    def catch(lik, theta, others=()):
+    def catch(lik, theta, others=(), *_):
         kept.append((lik, np.array(theta), list(others)))
         raise Stop
 
