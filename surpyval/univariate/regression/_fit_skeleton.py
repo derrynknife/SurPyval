@@ -3906,7 +3906,10 @@ def fit_log_linear(
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)
-        if log_linear:
+        # (its steps know of no limits on the coefficients: with some, only
+        # from a peak inside them, which is then the only one)
+        free = nothing_bounded(phi_bounds, data.Z)
+        if log_linear and (free or verdict.maximum in PASSED_CHECKS):
             verdict = prove_verdict(
                 fun,
                 verdict,
@@ -3938,7 +3941,7 @@ def fit_log_linear(
     params = inv_trans(const(res.x))
     # A coefficient at a limit that the user gave has not run off (#2352)
     on_bounds: list[str] = []
-    if verdict.no_maximum and not nothing_bounded(phi_bounds, data.Z):
+    if verdict.no_maximum and not free:
         with np.errstate(all="ignore"):
             on_bounds = on_its_bounds(
                 fitter,

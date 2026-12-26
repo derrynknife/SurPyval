@@ -90,6 +90,33 @@ def test_a_coefficient_at_its_limit_is_the_best_allowed(
         assert np.all(np.isnan(model.standard_errors()))
 
 
+@pytest.mark.parametrize("dist", ["Weibull", "Exponential", "Rayleigh"])
+@pytest.mark.parametrize("limit", [0.5, 1.0])
+def test_the_best_beyond_a_limit(dist, limit):
+    """The proof of a fit steps to the best of all values, which the limits
+    leave out: with the package's own link the fit failed there."""
+    x = [1, 2, 3, 4, 6, 5, 8, 9, 12, 15]
+    Z = np.repeat([1.0, 0.0], 5)[:, None]
+
+    def fit(phi):
+        fitter = sp.ProportionalHazardsFitter(
+            "limited",
+            getattr(sp, dist),
+            phi,
+            "mine",
+            phi_bounds=((-1, limit),),
+            phi_param_map={"beta_0": 0},
+            phi_init=lambda Z: np.zeros(1),
+        )
+        with pytest.warns(UserWarning, match="ends on a bound you gave"):
+            return fitter.fit(x, Z=Z)
+
+    own, other = fit(LogLinearPhi.phi), fit(_ratio)
+    assert own.maximum == other.maximum == "not proven"
+    assert own.params[-1] == pytest.approx(limit, abs=1e-4)
+    np.testing.assert_allclose(own.params, other.params, rtol=1e-4)
+
+
 def test_without_a_limit_it_still_has_none():
     model, messages = _fit(sp.Weibull, _ratio, (None, None))
     assert model.maximum == "no finite maximum"
