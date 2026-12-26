@@ -123,6 +123,7 @@ import numpy.typing as npt
 from scipy.optimize import isotonic_regression
 
 from surpyval.univariate.nonparametric._npmle_proof import Runs, network_step
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     inverse_root,
@@ -446,7 +447,7 @@ def _profile(
 def _spread(d: int) -> npt.NDArray:
     """``d + 1`` directions in ``d`` dimensions, evenly spread, each of
     length 1: the corners of a regular simplex."""
-    across = np.linalg.svd(np.ones((1, d + 1)))[2][1:].T
+    across = finite_svd(np.ones((1, d + 1)))[2][1:].T
     return across / np.linalg.norm(across[0])
 
 
