@@ -491,7 +491,8 @@ def test_the_covariates_are_those_of_the_reading_and_not_of_the_gap(sample):
     row that states the true state has no reading for them to act on."""
     model = _tiny()
     lik = model._likelihood()
-    theta = model._theta + 0.2
+    # (short of where a probability is 0 or 1 whatever the covariate)
+    theta = np.clip(model._theta, -2.0, 2.0) + 0.2
     for row, matters in ((10, True), (3, False), (6, False), (7, False)):
         # (the last visit of unit 3; a death; "alive"; "sure")
         Z = TINY_Z.copy()
