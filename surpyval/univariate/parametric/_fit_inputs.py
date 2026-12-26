@@ -868,12 +868,18 @@ class FitInputsMixin:
         # (Truncated data are also read with ``lfp`` or ``zi`` where they
         # settle a maximum, and then prove nothing against a plain fit)
         # (a user's own law as ours behind it: a count is not the question
-        # there either, and what is read is told, :meth:`_warn_as_of_ours`)
+        # there either)
         law = ours_behind(self) or self
         read = how == "MLE" and bool(
             covered(law, surv_data, offset, lfp, zi, fixed, hr)
             or windows_decide(law, surv_data, offset, lfp, zi, fixed)
         )
+        if read and law is not self:
+            # (but the count is, where ours has no maximum)
+            none = _why_ours_has_none(
+                law, surv_data, offset, lfp, zi, fixed, hr
+            )
+            read = none is None
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the
         # points it plots itself (``fitters.mpp._refuse_too_few_points``).
