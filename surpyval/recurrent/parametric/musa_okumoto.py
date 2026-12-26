@@ -8,6 +8,10 @@ from surpyval.utils.fitter import singleton_fitter
 
 from .software_growth import GrowthNHPPFitter, half_time
 
+#: ``lambda0 theta t`` below which the curve is the straight line
+#: ``lambda0 t`` to every digit, and the product itself loses its own.
+_NO_BEND = 1e-290
+
 
 @singleton_fitter
 class MusaOkumoto(GrowthNHPPFitter):
@@ -96,7 +100,14 @@ class MusaOkumoto(GrowthNHPPFitter):
 
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         lambda0, theta = params
-        return np.log1p(lambda0 * theta * x) / theta
+        bend = lambda0 * theta * x
+        # A product that a float holds to no digits, or as 0, is no bend: a
+        # constant rate (a baseline at covariates far from the data's)
+        none = bend < _NO_BEND
+        if not np.any(none):
+            return np.log1p(bend) / theta
+        held = np.where(none, 1.0, theta)
+        return np.where(none, lambda0 * x, np.log1p(bend) / held)
 
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:
         lambda0, theta = params

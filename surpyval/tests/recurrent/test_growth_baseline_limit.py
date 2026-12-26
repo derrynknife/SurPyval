@@ -8,6 +8,7 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import pytest
+from autograd import jacobian
 from scipy.optimize import minimize
 
 import surpyval.recurrent as rc
@@ -525,4 +526,28 @@ def test_a_covariate_far_from_0_does_not_stop_the_fit(name):
     # No answer is passed off as a best fit without a word
     assert model.maximum == "not proven" or said
     if name == "MusaOkumoto":
-        assert model.maximum == "unverified"
+        # (it stopped at a rate of 1e-292, whose curve was 0 by rounding, and
+        # reported a log-likelihood of 657)
+        assert model.maximum == "no finite maximum"
+        near = ProportionalIntensityNHPP.fit(x, np.array(Z) - 300, **kwargs)
+        assert model.log_likelihood == pytest.approx(
+            near.log_likelihood, abs=1e-6
+        )
+
+
+def test_a_musa_okumoto_curve_too_flat_to_bend_is_a_straight_line():
+    # lambda0 * theta * t is lost below 1e-308, and with it the curve
+    x = np.array([0.0, 1.0, 5.0, 30.0])
+    cif = rc.MusaOkumoto.cif
+    for theta in (1e-32, 1e-10, 1e-4):
+        flat = cif(x, 1e-292, theta)
+        np.testing.assert_allclose(flat, 1e-292 * x, rtol=1e-15)
+    np.testing.assert_allclose(cif(x, 2.0, 1e-320), 2 * x, rtol=1e-15)
+    slope = jacobian(lambda p: cif(np.array([1.0, 5.0]), *p))
+    np.testing.assert_allclose(
+        slope(np.array([1e-292, 1e-32])), [[1, 0], [5, 0]], atol=1e-12
+    )
+    # and one that bends is the formula, whatever stands beside it
+    np.testing.assert_array_equal(
+        cif(x, 2.0, 0.05), np.log1p(2.0 * 0.05 * x) / 0.05
+    )
