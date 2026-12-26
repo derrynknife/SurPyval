@@ -681,3 +681,23 @@ def test_the_count_of_futures_that_ran_away():
     assert every.infinite == 1 and np.isnan(every.finite_mean)
     assert every.quantile(0.01) == np.inf and every.pmf(0) == 0
     assert "mean inf, 90%" in repr(every)
+
+
+@pytest.mark.parametrize("tails", [[], [(-1.0, 1.0)]])
+def test_slices_that_their_check_does_not_see_are_not_passed(tails):
+    # A ridge narrower than a cell: the first lattice has a line of points on
+    # it, and the second, half a cell away, none. Their summaries, a number
+    # and none, were taken for equal, an error of 0
+    from surpyval.bayes.engines.grid import GridError, lattice_quantile
+    from surpyval.recurrent.renewal.bayes import sliced_grid
+
+    def work(u):
+        u = np.atleast_2d(u)
+        on_it = np.abs(u[:, 1]) < 1e-3
+        return np.where(on_it, -0.5 * np.sum(u**2, axis=1), -np.inf)
+
+    def summary(u, w, shape):
+        return lattice_quantile(u, w, [0.025, 0.5, 0.975], shape).T
+
+    with pytest.raises(GridError, match="one has no point in the posterior"):
+        sliced_grid(work, [np.zeros(2)], summary, tails=tails)

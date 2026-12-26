@@ -1402,7 +1402,8 @@ def at_least(
         top *= 2
     # Two refinements can agree and be wrong; the mean is a check.
     mean_found = np.array([exactly @ np.arange(top + 1)])
-    change = max(change, _apart(mean_found, expected))
+    # (np.maximum: a mean that is not a number is no check, and max drops it)
+    change = float(np.maximum(change, _apart(mean_found, expected)))
     more = np.minimum(np.cumsum(exactly[::-1])[::-1], 1.0)
     more[0] = 1.0
     return np.r_[more, 0.0], change

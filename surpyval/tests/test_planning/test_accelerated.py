@@ -235,6 +235,24 @@ def test_a_fixed_allocation_is_kept():
     assert plan.fractions == pytest.approx((4 / 7, 2 / 7, 1 / 7))
 
 
+@pytest.mark.parametrize(
+    "allocation",
+    [(0.5, 0.5, np.nan), (np.nan, 0.5, 0.5), (0.5, 0.25, np.inf)],
+)
+def test_a_missing_share_is_refused(allocation):
+    # (0.5, 0.5, nan) gave a plan of -9223372036854775808 units
+    with pytest.raises(ValueError, match="positive shares summing to 1"):
+        accelerated_test_plan(
+            **VOLTAGE,
+            use_stress=10.0,
+            high_stress=60.0,
+            n=70,
+            censor_time=1000.0,
+            levels=3,
+            allocation=allocation,
+        )
+
+
 def test_a_compromise_costs_precision_but_not_much():
     common = dict(use_stress=10.0, high_stress=60.0, n=50, censor_time=1000.0)
     optimum = accelerated_test_plan(**VOLTAGE, **common)
