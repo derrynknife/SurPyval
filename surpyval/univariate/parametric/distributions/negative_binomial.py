@@ -188,6 +188,16 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
         )
         return True
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` is, where
+        that is proven to be within ``PROVEN_WITHIN``, for any censoring
+        without windows (``_negative_binomial_maximum``)."""
+        from .._negative_binomial_maximum import shortfall
+
+        return shortfall(surv_data, params)
+
     def _lr_limit_fits(self, model: Any) -> list:
         """The likelihood-ratio searches' limit of the family
         (``LimitFit``): as ``r`` grows with the mean ``r (1 - p) / p``

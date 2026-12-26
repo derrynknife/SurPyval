@@ -33,6 +33,8 @@ parameter at a value is, where it is a linear equation in them.
   failures*: exponential families in their natural parameters.
 - *BirnbaumSaunders, any censoring*: ``z = u sqrt(x) - v / sqrt(x)`` is
   linear in ``u`` and ``v``, and so is its slope in ``x``.
+- *NegativeBinomial with* ``r`` *held, any censoring*: a count's place is
+  that of a gamma variable between two arrival times.
 - *Discretize of any of these that has intervals above*: the same
   log-likelihood, each count a range (:mod:`.count_rows`).
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
@@ -278,6 +280,19 @@ _FAMILIES: "dict[str, tuple[Coordinates, ...]]" = {
     ),
 }
 
+#: Those that are concave only with one parameter held at a value, by the
+#: class and the parameter's position. A NegativeBinomial's in the log odds
+#: at a given ``r``: ``_negative_binomial_maximum``, step 1.
+_ONE_HELD: "dict[tuple[str, int], Coordinates]" = {
+    ("NegativeBinomial_", 0): Coordinates(
+        _ANY,
+        (0,),
+        lambda p: _both(p[0], np.log(p[1]) - np.log1p(-p[1])),
+        lambda t: _both(t[0], 1.0 / (1.0 + np.exp(-t[1]))),
+        {0: lambda v: ((1.0, 0.0), v)},
+    ),
+}
+
 
 def kinds_of_data(data: Any, support: npt.ArrayLike) -> frozenset:
     """The kinds of rows and windows in ``data`` (a ``SurpyvalData``), as
@@ -324,7 +339,11 @@ def coordinates(
     is concave, with the parameters ``fixed`` (by position) held at their
     values; ``None`` where none are known."""
     behind = continuous_law(dist)
-    known = _FAMILIES.get(family_of(dist if behind is None else behind))
+    name = family_of(dist if behind is None else behind)
+    known = _FAMILIES.get(name)
+    if known is None and len(fixed) == 1:
+        one = _ONE_HELD.get((name, next(iter(fixed))))
+        known = None if one is None else (one,)
     if known is None:
         return None
     kinds = kinds_of_data(data, dist.support)

@@ -1627,7 +1627,11 @@ def _plain(
     """The proof of the fit without either option."""
     known = coordinates(dist, data, held)
     if known is None:
-        return None
+        # (or by the family's own ceiling)
+        gap = None if held else dist._ceiling_above_fit(data, params, None)
+        if gap is None or gap > PROVEN_WITHIN:
+            return None
+        return params, gap, False
     proven = prove_in(
         lambda p: dist._neg_ll_func(data, *p, 0.0, 0.0, 1.0),
         (known.to, known.back, known.positive),

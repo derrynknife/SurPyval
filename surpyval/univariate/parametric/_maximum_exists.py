@@ -140,6 +140,9 @@ rows ask of the law, with the rest of the argument as above:
   finite at the first failure, and rises from there where ``sum(u) *
   sum(1 / u) < N^2 / 2``, ``u`` the other times less the first: a rise
   from both proves a maximum. Else the fit has to beat the limits.
+- A NegativeBinomial or a BetaGeometric with either parameter fixed: the
+  other moves all of the mass to 1 at one end of its range and past every
+  count at the other, so some row's range must end and some must start.
 - The spread fixed (Weibull's beta, a sigma): some row's range must end
   and some must start, as only the position is left to move.
 - The position fixed (Weibull's alpha, a mu): the log-likelihood is
@@ -1095,6 +1098,11 @@ _NO_HAZARD_RATIO = {
 }
 
 
+#: The families of two parameters that, either of them held, only move the
+#: mass earlier or later with the other.
+_SLIDES_WITH_ONE = {"NegativeBinomial_", "BetaGeometric_"}
+
+
 def _share_reader(name: str, exact: bool) -> _Reader | None:
     """How a fit with a limited share is read, by whether some failure is
     exact."""
@@ -1271,6 +1279,11 @@ def _option_reader(
         if family is None or not np.any(first[exact] > 0):
             return _split_reader(_READERS.get(name), dist, surv_data)
         return partial(_zero_inflated, family)
+    if name in _SLIDES_WITH_ONE:
+        # (all of the rows at 1 is left to the fit)
+        if np.all(np.isneginf(failure_ranges(dist, surv_data).start)):
+            return None
+        return _moves_only
     if family is None:
         return None
     held, value = next(iter((fixed or {}).items()))
