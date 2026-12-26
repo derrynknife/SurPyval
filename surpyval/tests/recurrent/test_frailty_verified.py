@@ -20,6 +20,7 @@ from surpyval.recurrent import (
     SharedFrailtyModel,
     SplineNHPP,
     _frailty_proof,
+    shared_frailty,
 )
 from surpyval.recurrent._frailty_proof import (
     check_causes,
@@ -27,12 +28,16 @@ from surpyval.recurrent._frailty_proof import (
     has_maximum,
 )
 from surpyval.recurrent._joint_frailty_proof import joint_has_maximum
+from surpyval.recurrent.competing_risks.regression import (
+    _cause_frailty_engine,
+)
 from surpyval.recurrent.regression._cox_frailty_proof import (
     check_recurrent_cox_frailty,
     cox_frailty_has_maximum,
 )
 from surpyval.utils.frailty_proof import (
     Histories,
+    Verdict,
     Windows,
     at_the_end,
     proves_none,
@@ -533,6 +538,62 @@ def test_a_likelihood_that_only_rises_is_refused(dist, end, c):
     search from a large variance goes on to a shape of thousands."""
     with pytest.raises(NoFiniteMaximumError, match="rises to a limit"):
         fitted(lambda: dist.fit(end, np.arange(len(end)), c, frailty="gamma"))
+
+
+@pytest.mark.parametrize("exists", [False, True])
+@pytest.mark.parametrize("types", [1, 2])
+def test_a_proof_moves_a_fit_only_where_there_is_a_maximum(
+    monkeypatch, exists, types
+):
+    """A better point from the proof is taken where the data are proven to have
+    a maximum. Where they are not, only if the fit there is proven in turn."""
+    d = fleet(np.random.default_rng(20270121), 8, 1.0, types=types)
+    engine = _cause_frailty_engine if types == 2 else shared_frailty
+    name = "prove_causes" if types == 2 else "prove_shared"
+    asked = []
+
+    def told(*args, **kwargs):
+        # (a better point the first time, and no proof after)
+        asked.append(1)
+        if len(asked) > 1:
+            return Verdict(None, None, "not proven")
+        return Verdict(None, (better, float(theta)), "", 1, exists)
+
+    def fit():
+        if types == 2:
+            return fitted(
+                lambda: CauseSpecificFrailty.fit(
+                    d["x"], i=d["i"], c=d["c"], e=d["e"], baseline=CrowAMSAA
+                )
+            )
+        return fitted(
+            lambda: CrowAMSAA.fit(d["x"], d["i"], d["c"], frailty="gamma")
+        )
+
+    best = fit()
+    better, theta = np.array(best.params, dtype=float), best.theta
+    # Once it is asked, the search goes on to a point that seems far higher
+    search, judged = engine.minimise, getattr(engine, "judge_search", None)
+
+    def onward(function, start, *args, **kwargs):
+        found = search(function, start, *args, **kwargs)
+        if asked:
+            found.x, found.fun = found.x + 0.05, found.fun - 1.0
+        return found
+
+    def as_it_is(function, found, *args):
+        verdict = judged(function, found, *args)
+        return verdict._replace(res=found) if asked else verdict
+
+    monkeypatch.setattr(engine, "minimise", onward)
+    monkeypatch.setattr(engine, name, told)
+    if types == 2:
+        monkeypatch.setattr(engine, "judge_search", as_it_is)
+    model = fit()
+    assert len(asked) > 1
+    apart = np.max(np.abs(np.asarray(model.params) / better - 1))
+    assert (apart > 1e-2) if exists else (apart < 1e-6)
+    assert model.maximum != "verified"
 
 
 # What the data need for a maximum: for each, a sample with just enough and

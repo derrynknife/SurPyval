@@ -422,6 +422,8 @@ def maximise(
     theta = 0.0
     if best is not None and np.isfinite(best.fun):
         theta = float(np.exp(best.x[-1]))
+    # (a proof moves the fit as that of a shared frailty does: ``_settled``)
+    own = None
     for _ in range(3):
         zero = (
             best is None
@@ -437,9 +439,14 @@ def maximise(
             break
         if verdict.maximum in PASSED_CHECKS and estimates_only_active():
             break
-        gap, better, *_ = prove_causes(lik, kept, found, in_fit=True)
+        told = prove_causes(lik, kept, found, in_fit=True)
+        gap, better = told.gap, told.better
+        if own is not None and gap is not None:
+            own = None
         if better is None or not better[1] > 0:
             break
+        if own is None and not told.exists:
+            own = verdict, found, zero
         # A better fit turned up on the way: the search goes on from there
         with np.errstate(all="ignore"):
             onward = search.search(better[0])
@@ -447,6 +454,9 @@ def maximise(
         if not res.fun < verdict.res.fun - PROVEN_WITHIN:
             break
         best, begun, theta = res, onward, float(np.exp(res.x[-1]))
+    if own is not None:
+        verdict, found, zero = own
+        gap = None
     at = found / to_sd
     lost = np.setdiff1d(np.arange(p), kept)
     for _, coef in lik.parts:

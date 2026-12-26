@@ -707,11 +707,17 @@ def _settled(
     best answer) come to: the parameters, whether ``theta`` is at its
     boundary 0, whether they pass the checks of a maximum, and the gap that
     is proven (``None`` for none). The proof is not made where only the
-    estimates are used."""
+    estimates are used.
+
+    A proof that finds a better point moves the fit there only where the data
+    are proven to have a maximum, or where the fit is then proven itself:
+    otherwise the likelihood may rise without end that way, and the search's
+    own answer stays."""
     (search, best), (null, res0) = full, without
     k = search.k
     null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
     ll_null = -float(res0.fun)
+    own = None
     for _ in range(3):
         std = null_nat.copy()
         ll_full = -np.inf
@@ -727,17 +733,22 @@ def _settled(
             std[k] = 0.0
             verified = _is_maximum(null, res0.x, n_obs)
         if ran_off or (verified and estimates_only_active()):
-            return std, boundary, verified, None
-        gap, better, *_ = prove(std)
+            return own or (std, boundary, verified, None)
+        told = prove(std)
+        gap, better = told.gap, told.better
+        if own is not None and gap is not None:
+            own = None
         if better is None or not better[1] > 0:
             break
+        if own is None and not told.exists:
+            own = std, boundary, verified, None
         # A better fit turned up on the way: the search goes on from there
         with np.errstate(all="ignore"):
             res = minimise(search, search.search(better[0]))
         if not res.fun < -max(ll_full, ll_null) - PROVEN_WITHIN:
             break
         best = res
-    return std, boundary, verified, gap
+    return (std, boundary, verified, gap) if own is None else own
 
 
 def fit_shared_frailty(

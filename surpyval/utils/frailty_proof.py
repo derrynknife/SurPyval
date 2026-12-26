@@ -1401,6 +1401,10 @@ class Verdict(NamedTuple):
     why: str = ""
     #: How many ceilings it took.
     tried: int = 0
+    #: Whether these data are proven to have a maximum, so that a search from
+    #: ``better`` does not run off. Where it is not, a fit may only be moved
+    #: there if it is then proven itself.
+    exists: bool = False
 
 
 def prove(family: Family, phi: NDArray, theta: float) -> Verdict:
@@ -1461,26 +1465,33 @@ def _prove(family: Family, phi: NDArray, theta: float) -> Verdict:
     first = family.ceilings(np.tile(phi, (at.size, 1)), at)
     if first is None:
         return Verdict(None, None, "no ceiling at the fit's variance")
-    better = _higher(first, target)
-    if better is not None:
-        return better
     here = first.taken(np.array([at.size - 1]))
     # From where on the variance is too large
     end = family.furthest(here, start)
+    # With a best point at one variance (no direction leaves the likelihood
+    # level or rising), an end to the variance or no way out with it, and no
+    # edge, there is a maximum
+    exists = not family.edges
     if end is None:
-        # (is there a better one at some variance, even so?)
-        # (not where a search that goes on from it may run off with it)
-        beyond = family.runs_to()
-        if beyond == np.inf:
+        # Is there a better one at some variance, even so? (Not where a search
+        # that goes on from it may run off with it)
+        reach = family.runs_to()
+        if reach == np.inf:
             return Verdict(
                 None, None, "no ceiling for a variance that runs off"
             )
+        better = _higher(first, max(target, reach))
+        if better is not None:
+            return better._replace(exists=exists)
         few = np.geomspace(0.1, 100.0, 7)
         seen = family.ceilings(np.tile(here.phi, (few.size, 1)), few)
-        better = None if seen is None else _higher(seen, max(target, beyond))
+        better = None if seen is None else _higher(seen, max(target, reach))
         if better is not None:
-            return better
+            return better._replace(exists=exists)
         return Verdict(None, None, "no ceiling for a variance that runs off")
+    better = _higher(first, target)
+    if better is not None:
+        return better._replace(exists=exists)
     begin = _reach(family, first.taken(np.array([0])), target)
     if theta > 0:
         end = max(end, 1.001 * theta)
@@ -1498,6 +1509,7 @@ def _prove(family: Family, phi: NDArray, theta: float) -> Verdict:
         end = max(end, begin)
     knots = _knots(theta, bend, curve, begin, end)
     found = _cover(family, first, knots, theta, start, target)
+    found = found._replace(exists=exists)
     if found.gap is None or not family.edges:
         return found
     # The coordinates ``edges`` have to be above 0 for a law of the family,
