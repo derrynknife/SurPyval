@@ -36,21 +36,21 @@ shown to be the best.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+
+from surpyval.univariate.parametric._maximum_exists import LimitLaw
 
 from ._truncated_maximum import (
     Limit,
     Rows,
     _power_law,
     _scaled,
-    _shares as _split,
-    limits_of,
-    rows_of,
-    settled,
 )
+from ._truncated_maximum import _shares as _split
+from ._truncated_maximum import limits_of, rows_of, settled, truncated_rows
 from ._windowed_laws import _AT, _WEIGHT, SMALLEST, Array, Units, log1mexp
 from .windowed_proof import (
     _BEATEN,
@@ -222,8 +222,8 @@ def _never_failing(rows: Rows) -> Limit:
     scaled = _scaled(rows, False)
     if not scaled.wide > 0:
         return Limit(np.inf, "power", 1)
-    value, at = _power_law(scaled.rows, scaled.spans, 1)
-    return Limit(value + scaled.density, "power", 1, at)
+    value, at, short = _power_law(scaled.rows, scaled.spans, 1)
+    return Limit(value + scaled.density, "power", 1, at, short)
 
 
 def _at_entry(rows: Rows) -> Limit:
@@ -256,10 +256,10 @@ def limit_of(rows: Rows) -> Limit:
 
     Of the limits of the Gumbel a density that falls exponentially is none
     here, but an Exponential's. It is one again where every window ends, but
-    for those of units that still run in one without an end: as ``h`` falls to 0
-    with ``a`` below 0 nearly every unit never fails, so those are certain,
-    and the failures in the other windows fall as ``e^(a y)``. The last is
-    :func:`_at_entry`."""
+    for those of units that still run in one without an end: as ``h`` falls
+    to 0 with ``a`` below 0 nearly every unit never fails, so those are
+    certain, and the failures in the other windows fall as ``e^(a y)``. The
+    last is :func:`_at_entry`."""
     limits = [
         limit
         for limit in limits_of(rows, False)
@@ -270,7 +270,47 @@ def limit_of(rows: Rows) -> Limit:
         limits.append(_never_failing(rows.where(~endless)))
     limits.append(_at_entry(rows))
     best = max(limits, key=lambda limit: limit.log_likelihood)
-    return best._replace(rounding=1e-14 * float(np.sum(rows.n)))
+    digits = 1e-14 * float(np.sum(rows.n))
+    return best._replace(rounding=max(best.rounding, digits))
+
+
+#: The limits in words, by kind and the side a density falls to
+_IN_WORDS = {
+    "one age": "failures that all gather at one age",
+    "flat": "a law whose failures are equally likely at every age inside a "
+    "window",
+    "falls": "a density that falls exponentially with the age inside the "
+    "windows, where nearly no unit ever fails",
+    "rises": "a density that rises exponentially with the age inside the "
+    "windows, where next to none have failed",
+    "at entry": "a law under which each unit fails at its entry or never",
+}
+
+
+def limit_to_beat(dist: Any, data: Any) -> "LimitLaw | None":
+    """The law that a Gompertz fitted to truncated ``data`` has to be more
+    likely than to be a maximum (``_truncated_maximum.limit_to_beat``);
+    ``None`` where the rows rule them all out, where not all of them are
+    known, and for data without windows."""
+    if truncated_rows(dist, data) is None:
+        return None
+    rows = rows_from_0(data)
+    if not len(rows.n) or (rows.exact & (rows.start == rows.tl)).any():
+        return None
+    with np.errstate(all="ignore"):
+        limit = limit_of(rows)
+    if limit.log_likelihood == -np.inf:
+        return None
+    kind = limit.kind
+    if kind == "power":
+        kind = "falls" if limit.side > 0 else "rises"
+    return LimitLaw(
+        limit.log_likelihood + limit.rounding,
+        _IN_WORDS[kind],
+        "the data do not tell the Gompertz from that law, seen through "
+        "their windows: it needs a unit without a tr that failed at a known "
+        "time, or between two known ones",
+    )
 
 
 def gompertz_has_maximum(
@@ -292,12 +332,58 @@ def gompertz_has_maximum(
                 "a hazard that falls ever faster from each unit's entry on "
                 "explains every row"
             )
-        if params is None:
+        if params is None or not above_its_limits(data, params):
             return None, ""
-        value = check_gompertz(data, params, 0)
-    if value.why in ("no higher than a limit", "no member", "no maximum"):
-        return None, ""
     return True, _BEATEN
+
+
+def above_its_limits(data: Any, params: npt.ArrayLike) -> bool:
+    """Whether a Gompertz with ``params``, ``(shape, rate)``, is more likely
+    on ``data`` than every law that the family tends to."""
+    rows = rows_from_0(data)
+    with np.errstate(all="ignore"):
+        if not len(rows.n) or settled(rows) is False:
+            return False
+        found = _member(rows, params)
+        return found is not None and found.above
+
+
+class _Member(NamedTuple):
+    """A Gompertz on scaled rows: them, its ``(h, a)``, its log-likelihood
+    there, no higher than it is, and whether that is above every limit."""
+
+    units: Units
+    first: float
+    wide: float
+    h: float
+    a: float
+    value: float
+    above: bool
+
+
+def _member(rows: Rows, params: npt.ArrayLike) -> "_Member | None":
+    """The Gompertz with ``params`` on ``rows`` from 0; ``None`` where there
+    is none, or nothing to scale by."""
+    shape, rate = (float(v) for v in np.asarray(params, dtype=float))
+    scaled = _scaled(rows, False)
+    if not (np.isfinite(shape) and 0 < rate < np.inf and scaled.wide > 0):
+        return None
+    units, wide = _units(scaled), scaled.wide
+    first = scaled.middle - wide / 2.0
+    h, a = rate * float(np.exp(shape * first)) * wide, shape * wide
+    if not 0 < h < np.inf:
+        return None
+    found = _shares(units, np.array([[h]]), np.array([[a]]))
+    value = float(found[0][0] @ units.n)
+    value -= _ROUNDING * float(found[3][0] @ units.n)
+    if (rows.exact & (rows.start == rows.tl)).any():
+        # (what the limits are is not proven there)
+        return _Member(units, first, wide, h, a, value, False)
+    limit = limit_of(rows)
+    limit = limit._replace(
+        log_likelihood=limit.log_likelihood - scaled.density
+    )
+    return _Member(units, first, wide, h, a, value, limit.beaten_by(value))
 
 
 def check_gompertz(
@@ -320,28 +406,15 @@ def check_gompertz(
     5e-07
     """
     rows = rows_from_0(data)
-    shape, rate = (float(v) for v in np.asarray(params, dtype=float))
     if not len(rows.n) or settled(rows) is False:
         return Verdict(None, None, "no maximum")
-    if not (np.isfinite(shape) and 0 < rate < np.inf):
-        return Verdict(None, None, "no member")
     with np.errstate(all="ignore"):
-        scaled = _scaled(rows, False)
-        if not scaled.wide > 0:
-            return Verdict(None, None, "one age")
-        units, wide = _units(scaled), scaled.wide
-        first = scaled.middle - wide / 2.0
-        h, a = rate * np.exp(shape * first) * wide, shape * wide
-        if not 0 < h < np.inf:
-            return Verdict(None, None, "out of digits")
-        found = _shares(units, np.array([[h]]), np.array([[a]]))
-        value = float(found[0][0] @ units.n)
-        value -= _ROUNDING * float(found[3][0] @ units.n)
-        limit = limit_of(rows)
-        if not limit._replace(
-            log_likelihood=limit.log_likelihood - scaled.density
-        ).beaten_by(value):
+        member = _member(rows, params)
+        if member is None:
+            return Verdict(None, None, "no member")
+        if not member.above:
             return Verdict(None, None, "no higher than a limit")
+        units, first, wide, h, a, value, _ = member
         below = value + WITHIN
         try:
             below_where_it_falls(_Problem(SMALLEST, units, 0.0), below, budget)

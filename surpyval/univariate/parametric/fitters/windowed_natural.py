@@ -853,10 +853,14 @@ def _touching(
     before = (rows.end < rows.tr) & (rows.end == age)
     after = (rows.start > rows.tl) & (rows.start == age)
     split = _shares(float(rows.n[before].sum()), float(rows.n[after].sum()))
-    c = float(np.log(age / unit))
-    if f is not None and f.name == "Beta_":
-        c -= float(np.log1p(-age))
-    ages = np.concatenate(units[:4])
-    ages = ages[np.isfinite(ages)]
-    apart = np.abs(ages - c)
-    return c, float(np.min(apart[apart > 1e-13 * (1.0 + abs(c))])), split
+    # (the ages as given tell which of them are another, however near)
+    ages = np.concatenate(rows[:4])
+    ages = ages[np.isfinite(ages) & (ages > 0) & (ages != age)]
+
+    def on_y(x: Any) -> Any:
+        y = np.log(x / unit)
+        beta = f is not None and f.name == "Beta_"
+        return y - np.log1p(-x) if beta else y
+
+    c = float(on_y(age))
+    return c, float(np.min(np.abs(on_y(ages) - c), initial=np.inf)), split

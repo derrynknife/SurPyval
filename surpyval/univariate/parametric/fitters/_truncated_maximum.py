@@ -222,7 +222,8 @@ class Limit(NamedTuple):
     the share of the failures before the one age, or before the flat law's
     windows, and the power law's ``h``, on the scale of :func:`_scaled`.
     ``rounding`` is what the log-likelihoods can be off by: each unit's, in
-    its last digits, times the units. ``passed`` says that the rows prove
+    its last digits, times the units, or what the search for ``h`` can be
+    short by, if that is more. ``passed`` says that the rows prove
     some member more likely than the limit (:func:`failures_came`), if by
     too little to see: there is a maximum then, whatever a fit makes of it."""
 
@@ -356,24 +357,27 @@ def _mean_from_start(h: float, wide: npt.NDArray) -> npt.NDArray:
     return np.where(small, ended * np.where(small, series, 0), exactly)
 
 
-def _power_law(rows: Rows, spans: Spans, side: int) -> tuple[float, float]:
+def _power_law(
+    rows: Rows, spans: Spans, side: int
+) -> tuple[float, float, float]:
     """The best log-likelihood of the densities ``exp(-side h y)``, ``h``
     above 0, inside the windows, the family's other failures before every age
     in the data (``side`` 1) or after them (-1); minus infinity where they
     rule some row out, or where ``h`` falls to 0 (the flat law's, which
-    counts it). And that ``h``.
+    counts it). And that ``h``, and the most that the value can be short of
+    the highest.
 
     ``rows`` are the scaled ones and ``spans`` theirs. The log-likelihood is
     concave in ``h``: a row's second derivative is the variance of the law
     inside the row's range less that inside its window, which is the wider.
-    So it lies below its tangents, and what is returned is no less than the
-    highest there is: that of the tangents at two ``h`` between which the
-    slope turns."""
+    So it lies below its tangents: between two ``h`` at which the slope has
+    turned it is no higher than at the first by the slope there times the
+    distance."""
     # (the same law, mirrored, for one that rises)
     outside = np.isinf(rows.tl if side > 0 else rows.tr)
     held = np.isinf(rows.start if side > 0 else rows.end)
     if (outside & ~held).any() or outside.all():
-        return -np.inf, 0.0
+        return -np.inf, 0.0, 0.0
     n, exact = rows.n[~outside], rows.exact[~outside]
     late, wide, early, window = spans.where(~outside)
     if side < 0:
@@ -392,15 +396,15 @@ def _power_law(rows: Rows, spans: Spans, side: int) -> tuple[float, float]:
         while (slope(at + step) > 0) == (step > 0):
             at += step
             if abs(at) > 60.0:  # (no h, or ages a double cannot tell apart)
-                return -np.inf, 0.0
+                return -np.inf, 0.0, 0.0
         q = float(brentq(slope, *sorted((at, at + step)), xtol=1e-8))
         h, apart = float(np.exp(q)), 1e-7
         while not slope(q - apart) >= 0 >= slope(q + apart):
             apart *= 10.0
         low, high = np.exp(q - apart), np.exp(q + apart)
-        value = np.where(exact, 0.0, _log_length(low, wide)) - low * late
-        top = float(np.sum(n * (value - _log_length(low, window))))
-        return top + slope(q - apart) * float(high - low), h
+        value = np.where(exact, 0.0, _log_length(h, wide)) - h * late
+        best = float(np.sum(n * (value - _log_length(h, window))))
+        return best, h, slope(q - apart) * float(high - low)
 
 
 def number_to_beat(rows: Rows, logs: bool) -> Limit:
@@ -412,7 +416,8 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
     Not for a ``GumbelLEV`` with an exact failure at the end of its own
     window (:func:`at_own_end`)."""
     best = max(limits_of(rows, logs), key=lambda limit: limit.log_likelihood)
-    return best._replace(rounding=_ROUNDING * float(np.sum(rows.n)))
+    digits = _ROUNDING * float(np.sum(rows.n))
+    return best._replace(rounding=max(best.rounding, digits))
 
 
 def limits_of(rows: Rows, logs: bool) -> list[Limit]:
@@ -450,8 +455,8 @@ def limits_of(rows: Rows, logs: bool) -> list[Limit]:
         share = before / (before + after) if before + after > 0 else 0.5
         found.append(Limit(flat, "flat", 0, share))
     for side in (1, -1):
-        value, h = _power_law(scaled, spans, side)
-        found.append(Limit(value + density, "power", side, h))
+        value, h, short = _power_law(scaled, spans, side)
+        found.append(Limit(value + density, "power", side, h, short))
     return found
 
 
@@ -1351,9 +1356,11 @@ def windows_decide(
     - units all looked at once, at one age, are for every family that they
       leave without a single best answer (:func:`_why_level`);
     - those of ``_GATHER`` are, and refused where one age explains them all;
-    - a Gompertz's are where no single age explains them all and some unit
-      without an upper window limit had failed by an age, and was running at
-      an earlier one after its entry.
+    - a Gompertz's are, and refused where one age explains them all or their
+      ranges only touch at one; where some unit without an upper window limit
+      had failed by an age, and was running at an earlier one after its entry,
+      there is a maximum, and elsewhere the fit is held to the best of its
+      limits (``windowed_gompertz.limit_of``).
 
     Everything else is left to the checks of data without windows: ``False``.
     """
@@ -1376,14 +1383,7 @@ def windows_decide(
         return False
     if _why_level(dist, rows) is not None:
         return True
-    if name in _GATHER:
-        return True
-    if name == "Gompertz_":
-        latest, earliest = _shared_age(rows)
-        after = np.isinf(rows.tr) & (rows.start > rows.tl)
-        failed = after & np.isfinite(rows.end)
-        return latest > earliest and bool(failed.any())
-    return False
+    return name in _GATHER
 
 
 def _why_level(dist: Any, rows: Rows) -> str | None:
@@ -1456,6 +1456,11 @@ def limit_to_beat(
     there is a maximum, only where :func:`limits_bound` holds."""
     if offset or lfp or zi or fixed:
         return None
+    if type(dist).__name__ == "Gompertz_":
+        # (imported here: it imports this module)
+        from .windowed_gompertz import limit_to_beat as of_gompertz
+
+        return of_gompertz(dist, surv_data)
     limit = best_limit(dist, surv_data)
     if limit is None or limit.passed or limit.log_likelihood == -np.inf:
         return None

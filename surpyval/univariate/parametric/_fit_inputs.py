@@ -23,6 +23,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fitted_anyway,
     maximum_warnings_quiet,
+    no_maximum_refusal,
     quiet_maximum_warnings,
     warn_no_maximum,
     zeros_alone_refusal,
@@ -40,7 +41,7 @@ from ._maximum_exists import (
     position_is_fixed,
     read_data,
 )
-from .fitters import offset_step
+from .fitters import offset_step, windowed_check
 from .fitters._truncated_maximum import (
     best_limit,
     likelihood_at,
@@ -400,6 +401,7 @@ class FitInputsMixin:
         ll = -float(results.get("_neg_ll", np.nan))
         if limit is None or not np.isfinite(ll) or limit.beaten_by(ll):
             return False
+        self._refuse_by_proof(surv_data)
         warn_no_maximum(
             f"the {self.name} likelihood is no higher anywhere the search "
             f"went (log-likelihood {ll:.7g}) than in the limit where the "
@@ -409,6 +411,27 @@ class FitInputsMixin:
             limit.advice,
         )
         return True
+
+    def _refuse_by_proof(self, surv_data: SurpyvalData) -> None:
+        """Refuse truncated data on which a plain fit found no finite
+        maximum, where the slower proof shows that there is none
+        (``windowed_check.shown_to_have_none``): for the user's own fit, not
+        for a bootstrap's refit or one asked for all the same. Switched off
+        (``windowed_check.REFUSE_BY_PROOF``)."""
+        if not windowed_check.REFUSE_BY_PROOF:
+            return
+        if maximum_warnings_quiet() or fitted_anyway():
+            return
+        why = windowed_check.shown_to_have_none(self, surv_data)
+        if why:
+            raise NoFiniteMaximumError(
+                no_maximum_refusal(
+                    self.name,
+                    f"it was shown, over all the parameter values, that {why}",
+                    "Provide failures at more known times, or units seen "
+                    "through wider windows",
+                )
+            )
 
     def _reached(self, results: dict) -> str:
         """The parameters a search stopped at, in words."""
