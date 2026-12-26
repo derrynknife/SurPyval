@@ -103,3 +103,38 @@ def test_ages_of_no_hazard_and_of_an_endless_one():
     np.testing.assert_array_equal(H, [0.0, 1.0, np.inf])
     h = sp.WeibullPH.hf(x[:2], Z[:2], 1.0, 0.5, 0.0)
     assert h[0] == np.inf and h[1] == 0.5
+
+
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("spread", [1e-2, 1e-4, 1e-5])
+def test_the_gumbel_is_the_weibull_on_the_log_of_the_age(seed, spread):
+    x, Z, c = _lifetimes(seed, spread)
+    weibull = sp.WeibullPH.fit(x, Z, c=c)
+    model = sp.GumbelPH.fit(np.log(x), Z, c=c)
+    assert model.maximum == "verified"
+    mu, sigma, coefficient = model.params
+    # (each is proven within 1e-6 of the best log-likelihood: up to 1.4e-3
+    # standard errors, which are no more than the shape itself)
+    np.testing.assert_allclose(
+        [np.exp(mu), 1 / sigma, coefficient], weibull.params, rtol=1.5e-3
+    )
+    # (a density of log x is x times that of x)
+    log_x = np.sum(np.log(x[c == 0]))
+    assert -model.neg_ll() == pytest.approx(
+        -weibull.neg_ll() + log_x, abs=1e-6
+    )
+    own = _log_likelihood(x, Z, c, 1 / sigma, mu, coefficient)
+    assert -model.neg_ll() == pytest.approx(own + log_x, abs=1e-6)
+    # and its predictions, at the parameters that are the same
+    at = weibull.params
+    same = (np.log(at[0]), 1 / at[1], at[2])
+    t = 5.0 * (1 + spread * np.array([-2.0, 0.0, 0.5]))
+    ones = np.ones((3, 1))
+    np.testing.assert_allclose(
+        sp.GumbelPH.sf(np.log(t), ones, *same),
+        sp.WeibullPH.sf(t, ones, *at),
+        rtol=1e-8,
+    )
+    drawn = sp.GumbelPH.random(50, [[1.0]], *same, random_state=1)[0]
+    wanted = sp.WeibullPH.random(50, [[1.0]], *at, random_state=1)[0]
+    np.testing.assert_allclose(drawn, np.log(wanted), rtol=1e-9)

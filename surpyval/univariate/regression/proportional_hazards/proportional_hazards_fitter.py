@@ -66,7 +66,8 @@ def _times_phi(phi: Boxable, base: Boxable) -> Boxable:
 #: it does, and it underflows to 0 itself while the hazard it is multiplied
 #: into is finite (#728).
 _SMALL_BASELINE = 1e-50
-#: One above this is too, for a Weibull (:func:`_log_weibull`): it overflows
+#: One above this is too, for a Weibull and for a Gumbel, which is its law on
+#: the log of the age (:func:`_log_baseline`): it overflows
 #: at a large shape where ``e^(beta'Z)`` underflows, and their product is what
 #: any other hazard is. Taken for infinite, the likelihood of lifetimes nearly
 #: on one Weibull law was lost on the way to its maximum.
@@ -109,14 +110,18 @@ def _small_on_log_scale(
     return None
 
 
-def _log_weibull(dist: Any, params: Any, hazard: bool) -> Callable | None:
-    """The log of a Weibull's cumulative hazard (or ``hazard`` rate) as a
-    function of ``x``, which overflows nowhere; ``None`` for any other
-    ``dist``."""
-    if getattr(dist, "name", "") != "Weibull" or is_discrete(dist):
+def _log_baseline(dist: Any, params: Any, hazard: bool) -> Callable | None:
+    """The log of a Weibull's or a Gumbel's cumulative hazard (or ``hazard``
+    rate) as a function of ``x``, which overflows nowhere; ``None`` for any
+    other ``dist``."""
+    name = getattr(dist, "name", "")
+    if name not in ("Weibull", "Gumbel") or is_discrete(dist):
         return None
 
     def log_value(x: Numeric) -> Boxable:
+        if name == "Gumbel":
+            z = (x - params[0]) / params[1]
+            return z - np.log(params[1]) if hazard else z
         log_H = params[1] * log_ratio(x, params[0])
         if hazard:
             return np.log(params[1]) - np.log(x) + log_H
@@ -126,19 +131,20 @@ def _log_weibull(dist: Any, params: Any, hazard: bool) -> Callable | None:
 
 
 def _without_large(
-    baseline: Callable, log_large: Callable | None, x: Numeric
+    baseline: Callable, log_large: Callable | None, x: Numeric, start: float
 ) -> tuple[Boxable, Any]:
     """``(base, large)``: the baseline's (cumulative) hazard ``baseline(x)``
     and the rows where it is above ``_LARGE_BASELINE``, for one that has its
-    log, ``log_large``. It is 0 there, and not evaluated: its derivatives
-    overflow before it does, which autograd would give the other rows too."""
+    log, ``log_large``, and ages above ``start``. It is 0 there, and not
+    evaluated: its derivatives overflow before it does, which autograd would
+    give the other rows too."""
     base = baseline(x)
     large = onp.zeros(onp.shape(base), dtype=bool)
     if log_large is None:
         return base, large
     with onp.errstate(invalid="ignore"):
-        # (at age 0, or an infinite one, what it is itself stands)
-        inside = (getval(x) > 0) & onp.isfinite(getval(x))
+        # (at the first age, or an infinite one, what it is itself stands)
+        inside = (getval(x) > start) & onp.isfinite(getval(x))
         large = onp.asarray(base > _LARGE_BASELINE) & inside
     if not large.any():
         return base, large
@@ -301,7 +307,7 @@ class ProportionalHazardsFitter(
         return self._scaled(
             lambda at: self.Hf_dist(at, *dist_params),
             lambda at: self.dist.log_ff(at, *dist_params),
-            _log_weibull(self.dist, dist_params, False),
+            _log_baseline(self.dist, dist_params, False),
             x,
             Z,
             params,
@@ -324,7 +330,7 @@ class ProportionalHazardsFitter(
         return self._scaled(
             lambda at: self.hf_dist(at, *dist_params),
             self._log_h0(dist_params),
-            _log_weibull(self.dist, dist_params, True),
+            _log_baseline(self.dist, dist_params, True),
             x,
             Z,
             params,
@@ -390,7 +396,8 @@ class ProportionalHazardsFitter(
     # stay finite with their derivatives; elsewhere they are what they
     # were.
     #
-    # A Weibull baseline with a large shape overflows as well where
+    # A Weibull baseline with a large shape (and a Gumbel one with a small
+    # sigma, the same on the log of the age) overflows as well where
     # e^(beta'Z) underflows. Failures nearly on one law, at 3 and at 5 as a
     # covariate says, are likeliest at a shape of 1e4, where H0 is e^5000
     # and e^(beta'Z) is e^-5000. Taken for infinite that was no likelihood,
@@ -437,18 +444,20 @@ class ProportionalHazardsFitter(
         """``phi(Z) base``, the baseline's (cumulative) hazard ``base =
         baseline(x)`` scaled, as ``exp(log phi + log_large(x))`` where
         ``base`` is very large, and ``exp(log phi + log_base(x))`` where it
-        is very small (see above) and, for all but a Weibull, the product
+        is very small (see above) and, without a ``log_large``, the product
         does not underflow even so: below the smallest normal float it is
         the product as it was, whose derivatives in a log H0 of -1e160 (a
         LogNormal sigma at 1e-80) are no better."""
         phi_params = np.array(params[self.k_dist :])
-        base, large = _without_large(baseline, log_large, x)
+        base, large = _without_large(
+            baseline, log_large, x, self.dist.support[0]
+        )
         found = _on_log_scale(base, log_base, large, log_large, x)
         if found is not None:
             rows, logs = found
             log_value = np.where(rows, self._log_phi(Z, phi_params), 0.0)
             log_value = log_value + logs
-            # (a Weibull's own log has derivatives at any size)
+            # (such a log has derivatives at any size)
             on = rows
             if log_large is None:
                 on = rows & onp.asarray(log_value > _LOG_TINY)
@@ -477,9 +486,12 @@ class ProportionalHazardsFitter(
             return log1mexp(self._log_step(x, Z, params)) - H_before
         dist_params = np.array(params[0 : self.k_dist])
         phi_params = np.array(params[self.k_dist :])
-        log_large = _log_weibull(self.dist, dist_params, True)
+        log_large = _log_baseline(self.dist, dist_params, True)
         h0, large = _without_large(
-            lambda at: self.hf_dist(at, *dist_params), log_large, x
+            lambda at: self.hf_dist(at, *dist_params),
+            log_large,
+            x,
+            self.dist.support[0],
         )
         found = _on_log_scale(
             h0, self._log_h0(dist_params), large, log_large, x
@@ -539,15 +551,18 @@ class ProportionalHazardsFitter(
         phi_params: npt.NDArray,
     ) -> npt.NDArray:
         """The age at which the cumulative hazard is ``H`` at the covariates
-        ``row``. A Weibull's is taken in logs where ``H`` over
-        ``e^(beta'Z)`` over- or underflows."""
+        ``row``. A Weibull's or a Gumbel's is taken in logs where ``H``
+        over ``e^(beta'Z)`` over- or underflows."""
         with np.errstate(over="ignore", divide="ignore"):
             target = H / self.phi(row, *phi_params)
         x = self._invert_cumulative_hazard(target, dist_params)
         lost = ~np.isfinite(target) | (target == 0)
-        if getattr(self.dist, "name", "") == "Weibull" and lost.any():
+        if lost.any() and _log_baseline(self.dist, dist_params, False):
             log_H = np.log(H) - self._log_phi(row, phi_params)
-            far = dist_params[0] * np.exp(log_H / dist_params[1])
+            if self.dist.name == "Gumbel":
+                far = dist_params[0] + dist_params[1] * log_H
+            else:
+                far = dist_params[0] * np.exp(log_H / dist_params[1])
             x = np.where(lost, far, x)
         return x
 
