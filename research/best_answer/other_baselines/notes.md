@@ -188,4 +188,4 @@ Where the first search settles nowhere, the look still helps (4 end higher).
 
 For PH, PO, AFT and Logistic cases: the maximum, stopped-search, proof-record and Wald tests; of `test_options.py` the fresh-fit,
 estimation and bootstrap cases, the quick cases, and of the slow ones on bounds every 70th in the order collected (the first, the
-71st ...). The other slow ones, about 6,500, were not run on this branch.
+71st ...). The other slow ones, 7,089 of 7,192, were not run on this branch.
