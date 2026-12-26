@@ -1212,7 +1212,23 @@ y_g > 0`. As :math:`\log(1 + t) \le t`,
     q = \sum_g \max\left( 0, - \frac{\log(1 + \theta_1 y_g)}{\theta_1} \right) ,
 
 the second as :math:`-\log(1 + \theta y) / \theta` rises with :math:`\theta` where
-:math:`y < 0`. The proof of Theorem 10 (b) needs no more than these two and the
+:math:`y < 0`.
+
+*The numbers at* :math:`\theta_1` *serve for every smaller variance.* Hold
+:math:`r` in Theorem 19a at the value taken for :math:`\theta_1`. What
+:math:`x_g` adds to :math:`\frac12 \mathcal{L}''(0) / \mathcal{L}(0)` is then made of
+:math:`\mu_3 / \theta`, :math:`\mu_4 / \theta`, :math:`P / \theta` and
+:math:`\sqrt{\mu_8 P} / \theta`, times numbers that do not depend on
+:math:`\theta`. The first two rise with it. With :math:`P = 2 e^{-c / \theta}`,
+:math:`c = r^2 / 2 (1 + r)` for the gamma and :math:`r^2 / 2` for the lognormal, the
+last two rise as long as :math:`\theta \le c`: the slope of :math:`-c / \theta -
+\log \theta` is :math:`(c / \theta - 1) / \theta`, and :math:`\mu_8` has a power of 4
+to spare. The code takes :math:`\theta_1 \le 0.1` and :math:`r = \min(0.9, \sqrt{120
+\, \theta_1})`, so :math:`c \ge \min(0.21, 31 \, \theta_1) > \theta_1`. So
+:math:`x_g(\phi, \theta) \le x_g(\phi, \theta_1)`, and in the same way
+:math:`y_g(\phi, \theta) \ge y_g(\phi, \theta_1)`.
+
+The proof of Theorem 10 (b) needs no more than these two and the
 concavity in :math:`\phi`, which is Theorem 15. For :math:`B` take :math:`d + 1`
 tangent planes of :math:`\ell_0` whose slopes have 0 inside their simplex, a number
 :math:`\delta > 0`, and the points where all the planes are at least
@@ -1294,7 +1310,12 @@ is its own. Of what multiplies :math:`f`, only :math:`x / (e^x - 1)`,
 :math:`x = u (B - A)`, falls with :math:`w`, at a rate of at most :math:`x`; as
 :math:`(\log f)'' \le -\nu` for the lognormal, that moves the highest point down by at
 most :math:`x_0 / \nu`, :math:`x_0` its value at :math:`w_0`. So :math:`m + 1 + \max
-x_0` in place of :math:`m` in :math:`K` will do for all of them. The errors are a
+x_0` in place of :math:`m` in :math:`K` will do for all of them. *The ends.* On the left
+:math:`x / (e^x - 1)` grows by at most :math:`(e^{x_0} - 1) / x_0 \le e^{x_0}`, and
+the others fall; on the right a factor :math:`u H` or :math:`x / (1 - e^{-x})` grows
+by at most :math:`e^t` at the distance :math:`t`. So where :math:`f` has fallen by
+:math:`50 + x_0` on the left and :math:`50 + t` on the right, each of these has fallen
+by 50 from its value at :math:`w_0`, and so from its own highest. The errors are a
 share of each part, not of their sum.
 
 The inverse
