@@ -235,8 +235,10 @@ class ResidualAFTModel(
         return out
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
+        # ``beta`` has the sign of the parametric fits' coefficients: a
+        # positive one shortens life, so the linear predictor is the risk
         Z_arr = np.asarray(self._prepare_Z(Z), dtype=float)
-        return -(Z_arr.reshape(x.size, -1) @ self._coef())
+        return Z_arr.reshape(x.size, -1) @ self._coef()
 
     def _concordance_data(self) -> tuple | None:
         if self._data is None:

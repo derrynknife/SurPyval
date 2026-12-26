@@ -388,6 +388,24 @@ class ProportionalIntensityHPP(
         (``diagnostics``; a poor one warns, and ``importance=True``
         corrects it where the check allows). There is no sampler.
 
+        A covariate far from 0 (about 3 or more of its spreads over the
+        systems) ties the baseline at covariates of 0 to its
+        coefficient; the engines then work, and the likelihood and the
+        predictions are computed, with the baseline at the covariates'
+        means, the same posterior (the parameters are still reported at
+        covariates of 0). Where the baseline at covariates of 0 has no
+        number (a covariate about 1000 of its spreads from 0: past double
+        precision, or too spread out for the grid's accuracy), the fit is
+        held at the means, as the regressions' are, with a warning: its
+        parameter keeps its name with ``nan`` in ``params``, the posterior
+        names it ``<name>_at_means`` (``param_cri("lambda_at_means")``),
+        ``center`` holds the means and every prediction is unchanged; a
+        prior or a fixed value on that parameter, or an earlier fit as
+        the prior, is refused there instead. The Musa-Okumoto baseline has
+        no form at the means: the Laplace approximation refuses such a
+        covariate, and the grid says where it does not reach its
+        accuracy.
+
         Parameters
         ----------
         x, Z, i, c, n, t, tl, tr

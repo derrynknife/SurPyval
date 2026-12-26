@@ -1510,7 +1510,13 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
 
         log_z = beta * (mpmath.log(x) - mpmath.log(alpha))
         z = mp_exp(log_z)
-        return log_z, z, mpmath.log1p(-mp_exp(-z))
+        # log(1 - e^-z): below ln 2, e^-z is near 1 and 1 - e^-z is taken
+        # by expm1; above it e^-z is small and log1p keeps it
+        if z < mpmath.ln2:
+            log_q = mpmath.log(-mpmath.expm1(-z))
+        else:
+            log_q = mpmath.log1p(-mp_exp(-z))
+        return log_z, z, log_q
 
     @classmethod
     def _mp_log_df(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:

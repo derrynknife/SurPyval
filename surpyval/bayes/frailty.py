@@ -53,9 +53,9 @@ from surpyval.bayes.prior import (
 from surpyval.bayes.regression import (
     _AFFINE,
     COEFFICIENT_SCALE,
-    _centring_map,
-    _design_collinearity,
+    centring_map,
     centring_reparam,
+    design_collinearity,
     interval_levels,
 )
 from surpyval.bayes.result import BayesianResult, fit_target
@@ -289,7 +289,7 @@ class FrailtyTarget(Target):
         proportional hazards regressions' centring), so that a covariate
         far from 0 does not tie the baseline to its coefficient."""
         names = self._coefficients()
-        mapping = _centring_map("Proportional Hazard", self.baseline)
+        mapping = centring_map("Proportional Hazard", self.baseline)
         if not names or mapping is None:
             return None
         return centring_reparam(
@@ -306,9 +306,9 @@ class FrailtyTarget(Target):
     def collinearity(self, bound: Any) -> float | None:
         if not self._coefficients():
             return None
-        if _centring_map("Proportional Hazard", self.baseline):
+        if centring_map("Proportional Hazard", self.baseline):
             return None
-        return _design_collinearity(self.data)
+        return design_collinearity(self.data)
 
     # -- units: one group ----------------------------------------------------
     def unit_log_lik(self, theta: npt.NDArray) -> npt.NDArray:

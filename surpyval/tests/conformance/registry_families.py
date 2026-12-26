@@ -439,9 +439,10 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
         "its convergence is a check of the gradient"
     ),
     "surpyval.degradation.DegradationModel": (
-        "two stages: each unit's path by least squares (or a mixed model), "
-        "then a fit of the pseudo-failure times, whose own maximum is a "
-        "univariate one"
+        "two stages: each unit's path by least squares, or a mixed model "
+        "whose maximum degradation/test_population_maximum.py checks, then a "
+        "fit of the pseudo-failure times, whose own maximum is a univariate "
+        "one"
     ),
     "surpyval.degradation.InducedFailureDistribution": (
         "a Monte Carlo of a fitted degradation model"
