@@ -388,7 +388,8 @@ def test_a_maximum_hardly_above_an_edge_is_found(name):
     assert model.params[0] == pytest.approx(size, rel=1e-3)
     best = max(edge[0] for edge in nbw.edges(nbw.windowed(model.surv_data)))
     assert -model.neg_ll() - best == pytest.approx(above, rel=0.05)
-    assert model.maximum == "not proven"
+    # (next to an edge the ceiling is asked at the fit)
+    assert model.maximum == "verified"
     assert model.maximum_check().status == "proven"
 
 

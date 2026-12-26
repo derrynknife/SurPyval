@@ -206,9 +206,10 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             return None
         if float(results.get("hr", 1.0)) != 1.0:
             return None
-        from .._negative_binomial_windows import member_above
+        from .._negative_binomial_windows import member_above, to_the_top
 
-        return member_above(surv_data, -float(results["_neg_ll"]))
+        above = member_above(surv_data, -float(results["_neg_ll"]))
+        return None if above is None else to_the_top(self, surv_data, above)
 
     def _gap_where_it_ran(
         self, surv_data: SurpyvalData, results: dict
@@ -226,10 +227,16 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
         """How far below the highest likelihood the fit ``params`` is, where
         that is proven to be within ``PROVEN_WITHIN``, for any censoring
         without windows (``_negative_binomial_maximum``). With windows the
-        proof takes about as long as the fit, and is made when asked for:
+        proof takes about as long as the fit, and is made for one next to an
+        edge of the family, and else when asked for:
         ``model.maximum_check()`` (``_negative_binomial_windows``)."""
         from .._negative_binomial_maximum import shortfall
+        from .._negative_binomial_windows import next_to_an_edge
 
+        if np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr)):
+            if not next_to_an_edge(surv_data, params):
+                return None
+            return self._gap_where_it_ran(surv_data, {"params": params})
         return shortfall(surv_data, params)
 
     def _lr_limit_fits(self, model: Any) -> list:

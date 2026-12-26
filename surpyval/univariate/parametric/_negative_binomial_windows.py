@@ -85,6 +85,7 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+import autograd.numpy as agnp
 import numpy as np
 import numpy.typing as npt
 from scipy import special
@@ -678,6 +679,54 @@ def member_above(
         return None
     log_q = -np.exp(best[1])
     return np.array([np.exp(best[0] - log_q), -np.expm1(log_q)])
+
+
+def next_to_an_edge(surv_data: Any, params: npt.ArrayLike) -> bool:
+    """Whether the member ``params`` is hardly more likely than the best law
+    found at an edge: the likelihood is then nearly level for a long way, and
+    the checks of where a search stopped say little."""
+    rows = windowed(surv_data)
+    if rows is None:
+        return False
+    r, p = np.asarray(params, dtype=float)
+    v = np.array([np.log1p(-p)])
+    with np.errstate(all="ignore"):
+        value = rows.at(np.log(r) + v, v)[0][0]
+    return bool(
+        value <= max(edge.log_likelihood for edge in edges(rows)) + _NEXT_TO
+    )
+
+
+def to_the_top(dist: Any, surv_data: Any, params: _Array) -> _Array:
+    """``params``, taken by Newton's method in ``log r`` and the log of the
+    odds of ``p`` to where the slope is 0: on a level ridge a climb by values
+    stops some per cent from it, where depends on their last digits. As they
+    are where the steps do not settle on a higher point."""
+    from autograd import hessian, value_and_grad
+
+    def negative(t: Any) -> Any:
+        r, p = agnp.exp(t[0]), 1.0 / (1.0 + agnp.exp(-t[1]))
+        return dist._neg_ll_func(surv_data, r, p, 0.0, 0.0, 1.0)
+
+    slope, bend = value_and_grad(negative), hessian(negative)
+    r, p = params
+    t = np.array([np.log(r), np.log(p) - np.log1p(-p)])
+    with np.errstate(all="ignore"):
+        before = float(negative(t))
+        for _ in range(20):
+            try:
+                step = np.linalg.solve(bend(t), slope(t)[1])
+            except np.linalg.LinAlgError:
+                return params
+            if not np.max(np.abs(step)) < 1.0:
+                return params
+            t = t - step
+            if np.max(np.abs(step)) < 1e-9:
+                break
+        after = float(negative(t))
+    if not after <= before + 1e-12 * max(abs(before), 1.0):
+        return params
+    return np.array([np.exp(t[0]), 1.0 / (1.0 + np.exp(-t[1]))])
 
 
 def shortfall(surv_data: Any, params: npt.ArrayLike) -> "float | None":
