@@ -413,3 +413,16 @@ def test_no_member_past_the_grid_is_as_good(normal):
     ((most, value, past),) = seen
     assert np.all(value <= most + 1e-9)
     assert np.all(past < -model.neg_ll() - 30) and np.all(np.diff(past) < 0)
+
+
+def test_a_fit_on_its_way_to_a_limit_stays_with_its_reason():
+    """A search that did not arrive goes on to a peak only if no end of the
+    curve is higher; one at a lower peak goes on in any case."""
+    peaks = ep.Peaks([ep.Top(np.ones(3), -5.0), ep.Top(np.ones(3), -7.0)])
+    peaks.highest = -4.0
+    assert ep.higher_than(peaks, 6.0, False, 1e-6) == []
+    assert ep.higher_than(peaks, 6.0, True, 1e-6) == peaks[:1]
+    peaks.highest = -5.0
+    assert ep.higher_than(peaks, 8.0, False, 1e-6) == peaks[:1]
+    assert ep.higher_than(peaks, 8.0, True, 1e-6) == peaks
+    assert ep.higher_than(peaks, 5.0, True, 1e-6) == []
