@@ -12,6 +12,7 @@ from surpyval.recurrent import LittlewoodVerrall
 from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 from surpyval.recurrent.software._gap_cover import (
     GapPlane,
+    better_than_limits,
     no_best_gaps,
     prove_gaps,
 )
@@ -251,3 +252,17 @@ def test_what_has_no_best_fit_whatever_the_rest():
     assert np.all(np.diff(small) > 50)
     with pytest.raises(NoFiniteMaximumError, match="between failures are 0"):
         fit(gaps, 0.0, 1)
+
+
+def test_a_model_above_every_limit():
+    # What a search that stops at a limit is run from again
+    gaps = LittlewoodVerrall.from_params([3.0, 10.0, 2.0]).random(
+        40, random_state=1
+    )
+    model = LittlewoodVerrall.fit(gaps, gaps=True)
+    data = model._data
+    found = data.log_likelihood(*better_than_limits(data))
+    assert data.limit_fit()[0] < found <= model.log_likelihood + 1e-9
+    # and none where it is proven that there is no best
+    even = _Gaps(np.array([1.0, 2.0, 3.0, 4.0, 5.0]), 1.0, 1)
+    assert no_best_gaps(even) == "alpha" and better_than_limits(even) is None
