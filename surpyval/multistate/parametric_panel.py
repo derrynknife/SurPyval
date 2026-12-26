@@ -399,17 +399,18 @@ def _same(one: float, other: float) -> bool:
     return abs(one - other) <= 10.0 * PANEL_TOL * (1.0 + abs(other))
 
 
-def _off_its_grid(lik: Any, joint: Any) -> float:
-    """What the log-likelihood of the fit ``joint`` is off by on the grid that
-    it was found on, against one planned at its estimates: 0 within the
-    accuracy of a grid, and infinite where it is not a number there."""
+def _off_its_grid(lik: Any, joint: Any) -> tuple[float, float]:
+    """What the negative log-likelihood of the fit ``joint`` is off by on the
+    grid that it was found on, against one planned at its estimates, and its
+    value there: 0 within the accuracy of a grid, and infinite where it is not
+    a number there."""
     lik.plan(joint.models)
     own = float(lik.neg_ll(joint.models))
     if not np.isfinite(own):
-        return np.inf
+        return np.inf, np.inf
     if _same(own, joint.neg_ll):
-        return 0.0
-    return abs(own - joint.neg_ll)
+        return 0.0, own
+    return abs(own - joint.neg_ll), own
 
 
 class _PanelFit:
@@ -551,7 +552,7 @@ class _PanelFit:
         steps = SEARCH_STEPS
         if clock == "forward":
             lik.plan(models)
-            for _ in range(_GRIDS):
+            for grid in range(_GRIDS):
                 joint = _joint.fit(
                     models,
                     lik.neg_ll,
@@ -562,6 +563,7 @@ class _PanelFit:
                     steps=steps,
                 )
                 # (what is left of them, for the searches from its answer)
+                stopped = joint.steps >= steps
                 steps = max(steps - joint.steps, _LAST_STEPS)
                 models = joint.models
                 # A grid is right where it was planned, and the search can go
@@ -570,22 +572,39 @@ class _PanelFit:
                 lik.plan(models)
                 if _same(lik.neg_ll(models), joint.neg_ll):
                     break
-        joint = _joint.fit(
-            models,
-            lik.neg_ll,
-            what,
-            float(pdata.intervals().size),
-            central=True,
-            units=units,
-            steps=steps,
-        )
+                # (nor for ever after an answer that runs off)
+                if grid and stopped:
+                    break
+
+        def last(steps: int) -> Any:
+            return _joint.fit(
+                models,
+                lik.neg_ll,
+                what,
+                float(pdata.intervals().size),
+                central=True,
+                units=units,
+                steps=steps,
+            )
+
+        joint = last(steps)
         stopped = joint.steps >= steps
         joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
         left = getattr(lik, "left", 0.0)
         if clock == "forward":
             # (by a likelihood of its own: this one keeps its grid)
             fresh = cls._likelihood(pdata, fitters, clock, max_moves)
-            left = max(left, _off_its_grid(fresh, joint))
+            off, value = _off_its_grid(fresh, joint)
+            if off > 0.0 and lik.neg_ll(models) < value:
+                # (it left the grid for something worse than it began at)
+                run_off = joint.maximum == "no finite maximum"
+                joint = last(0)
+                off, value = _off_its_grid(fresh, joint)
+                if run_off:
+                    joint = replace(joint, maximum="unverified")
+            if off > 0.0 and np.isfinite(value):
+                joint = replace(joint, neg_ll=value)
+            left = max(left, off)
         if joint.maximum != "no finite maximum" and left > _LEFT:
             joint = replace(joint, maximum="unverified")
         if joint.maximum == "unverified":
