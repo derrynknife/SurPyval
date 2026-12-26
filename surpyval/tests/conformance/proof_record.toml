@@ -519,6 +519,8 @@ just_enough = [
 just_short = [
     "sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])",
 ]
+counted = "with left truncation"
+counted_fits = ["sp.BetaGeometric.fit([1, 1, 1, 2, 5, 14], tl=[0, 0, 0, 0, 1, 1])"]
 
 [row.proofs]
 existence = ["proofs/counts: Theorem 6", "proofs/counts: Theorem 7"]
@@ -810,6 +812,8 @@ none_where = "Every unit that failed can have failed at one age, and one of them
 just_short = [
     "sp.PromotionTime(sp.LogLogistic).fit([4, 4, 9], c=[0, 0, 1])",
 ]
+counted = "all but data with a failure at one known age that explains every other"
+counted_fits = ["sp.PromotionTime(sp.LogLogistic).fit(X, c=C)"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -819,6 +823,8 @@ measure = "likelihood"
 exists = "not known"
 exists_on = "nothing is known of the law but values of the function given, which bound nothing between them"
 proven = "no"
+counted = "all"
+counted_fits = ['sp.CustomDistribution("Own", lambda x, a, b: a * (2.718281828 ** (b * x) - 1), ["a", "b"], ((0, None), (0, None)), (0, float("inf"))).fit(X, c=C)']
 where = [
     "univariate/parametric/fitters/declared_concave.py",
 ]

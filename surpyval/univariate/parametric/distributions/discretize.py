@@ -45,9 +45,6 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
     Created with the :func:`Discretize` factory rather than directly.
     """
 
-    #: (refused only on a proof: ``_fit_inputs``)
-    _count_refuses = False
-
     def __init__(self, distribution: ParametricFitter) -> None:
         if distribution.support[0] < 0:
             raise ValueError(

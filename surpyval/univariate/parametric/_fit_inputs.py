@@ -11,7 +11,6 @@ initial guesses the searches start from
 
 from __future__ import annotations
 
-import warnings
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -31,7 +30,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import ignoring_warnings
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
@@ -308,30 +307,6 @@ class FitInputsMixin:
         if not rows.start.size or np.any(np.isfinite(rows.start)):
             return None
         return np.array([self._law_at_end])
-
-    #: Whether a maximum-likelihood fit is refused for fewer distinct
-    #: failures than free parameters. The count proves nothing, so a family
-    #: that says ``False`` is fitted all the same, and refused only on a
-    #: proof; the fit warns where it is not proven (:meth:`_warn_of_few`).
-    _count_refuses = True
-
-    def _warn_of_few(self, surv_data: SurpyvalData, free: int) -> None:
-        """Warn of a fit not proven to be the maximum, to data with fewer
-        distinct failures than its ``free`` parameters."""
-        distinct = too_few_distinct(surv_data, free, plain=False)
-        if distinct is None or maximum_warnings_quiet():
-            return
-        warnings.warn(
-            f"This {self.name} fit has {free} free parameters and the data "
-            f"only {distinct} distinct failure time(s) or interval(s). "
-            "Such data often leave the likelihood without a best answer, "
-            "and this fit is not proven to be one (model.maximum is 'not "
-            "proven'): it can be one of many as good. Compare a "
-            "distribution with fewer parameters, provide more distinct "
-            "failures, or fix a parameter with `fixed=`.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
 
     def _check_identifiable(
         self,
@@ -781,10 +756,7 @@ class FitInputsMixin:
         # It is also how several distributions seed themselves, and that
         # internal call does not carry the caller's ``fixed``, so checking
         # it would reject well posed fits.
-        # (and maximum likelihood, for a family that is fitted whatever the
-        # count, with a warning where nothing is proven of the fit)
-        counted = how != "MLE" or self._count_refuses
-        if how != "MPP" and not read and counted:
+        if how != "MPP" and not read:
             self._check_identifiable(surv_data, offset, lfp, zi, fixed)
         if how == "MLE" and not read:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)

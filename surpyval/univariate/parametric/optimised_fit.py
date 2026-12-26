@@ -38,7 +38,6 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
-from ._maximum_exists import covered
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
@@ -1183,12 +1182,6 @@ turnbull_estimator, hr
             self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
-        counted = self._count_refuses or covered(
-            self, surv_data, bool(offset), lfp, zi, fixed, hr
-        )
-        if model.maximum == "not proven" and not counted:
-            free = self.k + sum(map(bool, (offset, zi, lfp)))
-            self._warn_of_few(surv_data, free - len(fixed or {}))
         # (nothing is proven of an answer that is not the maximum)
         gap = results.get("maximum_gap")
         results["maximum_gap"] = gap if model.maximum == "verified" else None

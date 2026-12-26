@@ -618,9 +618,6 @@ class Hypoexponential_(OptimisedFitMixin, ParametricFitter):
             The stage rates ``lambda_1, ..., lambda_m``
         """
 
-    #: (refused only on a proof: ``_fit_inputs``)
-    _count_refuses = False
-
     #: A verified fit is taken the rest of the way to its maximum by Newton's
     #: method: a search can stop up to 1e-6 short of it, which a proof allows.
     _can_be_level = True
@@ -903,6 +900,10 @@ turnbull_estimator, hr, stages
             turnbull_estimator=turnbull_estimator,
             hr=hr,
         )
+        if fitter.k > 2 and model.maximum == "no finite maximum":
+            # (three stages are read to be held to two, which settles only a
+            # fit that is above them)
+            fitter._check_identifiable(surv_data, offset, lfp, zi, fixed)
         if not fixed:
             _slowest_first(model)
             # (what was proven is of the same law)
