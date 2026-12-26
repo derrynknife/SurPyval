@@ -313,21 +313,50 @@ class DistributionalFitter(
                     rows_more[says], Zf[says], called, words
                 )
 
-    def _has_no_ceiling(
+    def _against_the_data(
         self,
+        verdict: Any,
         links: tuple[str, ...],
         held: bool,
         data: SurpyvalData,
-    ) -> bool:
-        """Whether the likelihood is shown to have no upper limit on
-        ``data`` (``._no_ceiling``): of a law of its own, with one covariate
-        and nothing ``held``."""
-        if held or hasattr(self.dist, "latency") or len(links) != 2:
-            return False
-        location, scale = (
-            cols.size == 1 for cols in self._require_positions()
+        params: npt.NDArray,
+        names: list[str],
+    ) -> Any:
+        """``verdict`` on the answer ``params``, with what the data
+        themselves show (``._no_ceiling``) of a law of its own with nothing
+        ``held``. Where the likelihood has no upper limit, a peak that passed
+        its checks is a local one, and a search that arrived at none was on its
+        way up a spike, the scale running off to 0 at some of the failures;
+        where it has one, no search ran off. ``names`` are the coefficients'.
+        """
+        if (
+            held
+            or hasattr(self.dist, "latency")
+            or len(links) != 2
+            or verdict.maximum not in _ASKED_OF_THE_DATA
+        ):
+            return verdict
+        location, scale = self._require_positions()
+        if verdict.no_maximum and np.union1d(location, scale).size > 1:
+            # (there, it is only ever shown that there is none)
+            return verdict
+        slopes = params[len(params) - scale.size :]
+        endless = has_no_ceiling(
+            self.dist, links, (location, scale), data, slopes
         )
-        return has_no_ceiling(self.dist, links, (location, scale), data)
+        if endless is None or endless == verdict.no_maximum:
+            return verdict
+        if not endless:
+            return verdict._replace(
+                maximum="unverified", runaway=[], baseline=()
+            )
+        if verdict.maximum == "not proven":
+            return verdict._replace(maximum="local maximum")
+        return verdict._replace(
+            maximum="no finite maximum",
+            runaway=names[len(names) - scale.size :],
+            baseline=(),
+        )
 
     def _concave(self, data: SurpyvalData, held: dict) -> Any:
         """The coordinates of the parameters not ``held`` in which the
@@ -977,12 +1006,11 @@ class DistributionalFitter(
         with np.errstate(all="ignore"):
             params_c = np.asarray(space.to_natural(res.x), dtype=float)
         verdict = at_known_tail(verdict, bound, data_c, params_c)
-        endless = verdict.maximum in (
-            "not proven",
-            "unverified",
-        ) and bound._has_no_ceiling(link_names, bool(held), data)
-        if endless:
-            verdict = _where_none_is(verdict, coef_names)
+        settled = bound._against_the_data(
+            verdict, link_names, bool(held), data, params_c, coef_names
+        )
+        endless = settled.maximum == "local maximum" != verdict.maximum
+        verdict = settled
 
         fit_centring = None
         model_center = np.zeros(p)
@@ -1020,9 +1048,7 @@ class DistributionalFitter(
         if higher is not None:
             bound._say_higher(as_weighted(higher, data.n, data.w))
         model.maximum = verdict.maximum
-        model._no_highest_point = (
-            verdict.maximum == "local maximum" and endless
-        )
+        model._no_highest_point = endless
         model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
         # What ran off, at its limit, for a bootstrap (#1684)
         # A covariate coefficient's linear predictor acts on its own
@@ -2235,6 +2261,9 @@ def _profile_walk(
     return out
 
 
+#: The verdicts of a search that the data can overrule. (Not "verified",
+#: which is proven, nor a local maximum beside a peak that is known.)
+_ASKED_OF_THE_DATA = ("not proven", "unverified", "no finite maximum")
 #: The most steps of the climb from where a search stopped, and what is left
 #: to gain where it has arrived.
 _CLIMB = 200
@@ -2318,19 +2347,6 @@ def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
     res = copy.copy(verdict.res)
     res.x, res.fun, res.success = x, now, True
     return SearchVerdict(res, reached(True), derivatives, [])
-
-
-def _where_none_is(verdict: Any, coef_names: list[str]) -> Any:
-    """``verdict`` of a fit to data whose likelihood is shown to have no
-    upper limit (``has_no_ceiling``): a peak that passed its checks is a local
-    one, and a search that arrived at none was on its way up a spike, where the
-    scale runs off to 0 at one end of the covariate."""
-    if verdict.maximum in PASSED_CHECKS:
-        return verdict._replace(maximum="local maximum")
-    # (one covariate: the location's coefficient, if it has one, the scale's)
-    return verdict._replace(
-        maximum="no finite maximum", runaway=coef_names[-1:], baseline=()
-    )
 
 
 def _joint_run_off(
