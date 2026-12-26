@@ -17,13 +17,16 @@ from surpyval.recurrent import (
     ProportionalIntensityNHPP,
     RecurrentCoxFrailty,
     SharedFrailtyModel,
+    SplineNHPP,
+    _frailty_proof,
 )
-from surpyval.recurrent._frailty_proof import check_shared
+from surpyval.recurrent._frailty_proof import check_shared, has_maximum
 from surpyval.recurrent.regression._cox_frailty_proof import (
     check_recurrent_cox_frailty,
+    cox_frailty_has_maximum,
 )
-from surpyval.recurrent.shared_frailty import fit_shared_frailty
-from surpyval.utils.recurrent_utils import handle_xicn
+from surpyval.utils.frailty_proof import Histories, Windows, proves_none
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 FAMILIES = ["gamma", "lognormal", "inverse_gaussian"]
 
@@ -157,17 +160,96 @@ def test_systems_without_an_event_leave_a_maximum(family):
     assert model.theta > 0 and model.maximum == "verified"
 
 
-def test_a_shape_with_an_edge_that_is_best_is_not_verified():
+def test_a_shape_that_is_best_at_its_edge_is_refused():
     """Watched late, with every event soon after: the likelihood rises as the
     power law's shape goes to 0, which no law of the family reaches."""
     x = [10.5, 11, 12, 90, 10.2, 11, 95, 10.9, 80]
     i, c = [1, 1, 1, 1, 2, 2, 2, 3, 3], [0, 0, 0, 1, 0, 0, 1, 0, 1]
-    data = handle_xicn(x, i, c, tl=np.full(9, 10.0))
+    late = {"tl": np.full(9, 10.0)}
     for family in FAMILIES:
-        model = fitted(lambda: fit_shared_frailty(CrowAMSAA, data, family))
-        assert model.maximum == "unverified" and model.maximum_gap is None
-    line = fitted(lambda: fit_shared_frailty(CoxLewis, data, "gamma"))
-    assert line.maximum == "verified"
+        for dist in (CrowAMSAA, Duane):
+            with pytest.raises(NoFiniteMaximumError, match="falls to 0.*Cox"):
+                fitted(lambda: dist.fit(x, i, c, frailty=family, **late))
+        model = fitted(lambda: CoxLewis.fit(x, i, c, frailty=family, **late))
+        assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_a_shape_is_refused_only_where_a_search_goes_to_its_edge(family):
+    rng = np.random.default_rng(20270103)
+    law, said = _frailty_proof._LAWS[family], set()
+    for _ in range(14):
+        G = int(rng.integers(3, 12))
+        start, end = rng.uniform(5, 30, G), rng.uniform(60, 100, G)
+        b = rng.choice([-0.7, 0.4])
+        n = rng.poisson(rng.gamma(1.0, 3.0, G))
+        g = np.repeat(np.arange(G), n)
+        if n.sum() < 3:
+            continue
+        lo, hi = start[g] ** b, end[g] ** b
+        v = np.log((lo + rng.uniform(size=g.size) * (hi - lo)) ** (1 / b))
+        windows = Windows(
+            np.log(start),
+            np.log(end),
+            np.column_stack([np.ones(G), np.zeros(G)]),
+            np.ones(G, dtype=int),
+            np.arange(G),
+        )
+        h = Histories(np.array([n.sum(), v.sum()]), n, windows)
+        whole = law(h, (1,))
+        a = float(np.log(n.sum() / np.sum(np.log(end / start))))
+
+        def fun(p):
+            at = whole.h.at(np.array([p[:2]]))
+            return -whole.value(at, np.array([[np.exp(p[2])]]))[0]
+
+        found = min(
+            (
+                minimize(
+                    fun,
+                    [a, 0.3, theta],
+                    method="Nelder-Mead",
+                    bounds=[(-60, 60), (0, 20), (-12, 5)],
+                    options={"xatol": 1e-7, "fatol": 1e-10, "maxiter": 2000},
+                )
+                for theta in (-4.0, -1.0, 1.0)
+            ),
+            key=lambda res: res.fun,
+        )
+        at_edge = bool(found.x[1] < 1e-5)
+        with np.errstate(all="ignore"):
+            none = proves_none(whole, np.array([a, 0.0]))
+        # (never refused where there is one; nearly always where there is not)
+        assert at_edge or not none
+        said.add((at_edge, none))
+    assert {(True, True), (False, False)} <= said
+
+
+def test_a_spline_watched_from_0_is_proven():
+    rng = np.random.default_rng(20270104)
+    for family in (None, *FAMILIES):
+        d = fleet(rng, 12, 0.5)
+        model = fitted(
+            lambda: ProportionalIntensityNHPP.fit(
+                d["x"],
+                d["z"],
+                d["i"],
+                d["c"],
+                baseline=SplineNHPP(1),
+                frailty=family,
+            )
+        )
+        assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+        if family is not None:
+            best = highest(model, rng, 3)
+            assert best <= model.log_likelihood + 2e-6
+    d = fleet(rng, 12, 0.5, late=True)
+    model = fitted(
+        lambda: ProportionalIntensityNHPP.fit(
+            d["x"], d["z"], d["i"], d["c"], tl=d["t"], baseline=SplineNHPP(1)
+        )
+    )
+    assert model.maximum != "verified"
 
 
 @pytest.mark.parametrize("family", ["gamma", "lognormal"])
@@ -240,3 +322,42 @@ def test_many_lognormal_clusters_are_left_for_a_request():
         lambda: CrowAMSAA.fit(d["x"], d["i"], d["c"], frailty="gamma")
     )
     assert small.maximum == "verified" and check_shared(small).gap <= 1e-6
+
+
+def test_whether_there_is_a_maximum():
+    rng = np.random.default_rng(20270102)
+    d = fleet(rng, 9, 0.8, types=2)
+    x, i, c = d["x"], d["i"], d["c"]
+    site = {g: g // 3 for g in range(9)}
+    for call in (
+        lambda: CrowAMSAA.fit(x, i, c, frailty="gamma"),
+        lambda: CoxLewis.fit(x, i, c, frailty="inverse_gaussian"),
+        lambda: ProportionalIntensityNHPP.fit(
+            x, d["z"], i, c, baseline=CrowAMSAA, frailty="lognormal"
+        ),
+        lambda: CrowAMSAA.fit(
+            x, i, c, frailty="gamma", cluster=site, nested=True
+        ),
+        lambda: CauseSpecificFrailty.fit(
+            x, i=i, c=c, e=d["e"], baseline={"a": HPP, "b": CrowAMSAA}
+        ),
+    ):
+        model = fitted(call)
+        model.maximum_gap = None  # (as if nothing had been proven of it)
+        assert has_maximum(model)[0] is True
+    cox = fitted(lambda: RecurrentCoxFrailty.fit(x, d["z"], i=i, c=c))
+    assert cox_frailty_has_maximum(cox)[0] is True
+
+
+def test_events_at_the_end_of_every_watch_are_not_known_to_have_one():
+    """Each system watched to its one failure: the shape can run off with the
+    variance."""
+    x, i = [10.0, 14.0, 30.0, 55.0], [1, 2, 3, 4]
+    for family, known in (
+        ("gamma", None),
+        ("lognormal", None),
+        ("inverse_gaussian", True),
+    ):
+        model = fitted(lambda: CrowAMSAA.fit(x, i, frailty=family))
+        assert has_maximum(model)[0] is known
+        assert (model.maximum == "verified") <= bool(known)

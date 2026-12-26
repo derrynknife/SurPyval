@@ -69,6 +69,7 @@ from surpyval._likelihood_ratio.search import central_gradient
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._frailty_proof import (
+    no_best_shape,
     prove_shared,
     too_many_at_a_fit,
 )
@@ -695,6 +696,51 @@ def _baseline_start(data: Any, dist: Any) -> npt.NDArray:
         )
 
 
+def _settled(
+    full: tuple,
+    without: tuple,
+    n_obs: float,
+    prove: Any,
+    ran_off: bool,
+    large: bool,
+) -> "tuple[npt.NDArray, bool, bool, float | None]":
+    """What the search with a frailty and the one ``without`` (each with its
+    best answer) come to: the parameters, whether ``theta`` is at its
+    boundary 0, whether they pass the checks of a maximum, and the gap that
+    is proven (``None`` for none). The proof is not made of a ``large`` fit
+    that passes, nor where only the estimates are used."""
+    (search, best), (null, res0) = full, without
+    k = search.k
+    null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
+    ll_null = -float(res0.fun)
+    for _ in range(3):
+        std = null_nat.copy()
+        ll_full = -np.inf
+        verified = False
+        if best is not None and np.isfinite(best.fun) and best.fun < 1e300:
+            verified = _is_maximum(search, best.x, n_obs)
+            std = np.asarray(getval(search.natural(best.x)), dtype=float)
+            ll_full = -float(best.fun)
+        # theta at its boundary 0: the model without frailty.
+        boundary = bool(not (ll_full > ll_null + 1e-8) or std[k] < 1e-6)
+        if boundary:
+            std = null_nat.copy()
+            std[k] = 0.0
+            verified = _is_maximum(null, res0.x, n_obs)
+        if ran_off or (verified and (large or estimates_only_active())):
+            return std, boundary, verified, None
+        gap, better, *_ = prove(std)
+        if better is None or not better[1] > 0:
+            break
+        # A better fit turned up on the way: the search goes on from there
+        with np.errstate(all="ignore"):
+            res = minimise(search, search.search(better[0]))
+        if not res.fun < -max(ll_full, ll_null) - PROVEN_WITHIN:
+            break
+        best = res
+    return std, boundary, verified, gap
+
+
 def fit_shared_frailty(
     dist: Any,
     data: Any,
@@ -792,6 +838,9 @@ def fit_shared_frailty(
     # Each coefficient searched in its covariate's own scale
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
+    ran_off = ran_off or refuse_or_flag(
+        no_best_shape(dist, layout, Zk / sd, family)
+    )
     lik_s = _Likelihood(dist, layout, Zk / sd, family)
     units = (
         np.asarray(dist._search_units(data), dtype=float)
@@ -868,34 +917,14 @@ def fit_shared_frailty(
         res = minimise(search, u0)
         if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
             best = res
-    for _ in range(3):
-        std = null_nat.copy()
-        ll_full = -np.inf
-        verified = False
-        if best is not None and np.isfinite(best.fun) and best.fun < 1e300:
-            verified = _is_maximum(search, best.x, n_obs)
-            std = np.asarray(getval(search.natural(best.x)), dtype=float)
-            ll_full = -float(best.fun)
-        # theta at its boundary 0: the model without frailty.
-        boundary = not (ll_full > ll_null + 1e-8) or std[k] < 1e-6
-        if boundary:
-            std = null_nat.copy()
-            std[k] = 0.0
-            verified = _is_maximum(null, res0.x, n_obs)
-        gap = None
-        if ran_off or k != 2 or (verified and estimates_only_active()):
-            break
-        if verified and too_many_at_a_fit(family, layout.n_clusters):
-            break
-        gap, better, *_ = prove_shared(dist, layout, Zk / sd, std, family)
-        if better is None or not better[1] > 0:
-            break
-        # A better fit turned up on the way: the search goes on from there
-        with np.errstate(all="ignore"):
-            res = minimise(search, search.search(better[0]))
-        if not res.fun < -max(ll_full, ll_null) - PROVEN_WITHIN:
-            break
-        best = res
+    std, boundary, verified, gap = _settled(
+        (search, best),
+        (null, res0),
+        n_obs,
+        lambda at: prove_shared(dist, layout, Zk / sd, at, family),
+        ran_off,
+        too_many_at_a_fit(family, layout.n_clusters),
+    )
     if boundary:
         warnings.warn(
             "The frailty variance theta is estimated at its boundary 0: "

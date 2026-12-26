@@ -1,15 +1,46 @@
 """The likelihoods of the recurrent-event models with a frailty, as
 :mod:`surpyval.utils.frailty_proof` reads them: whether a fit is proven to be
-the maximum over every variance there is."""
+the maximum over every variance there is, and whether there is one.
+
+**Nested frailty.** An item's intensity has two gamma factors, its cluster's
+``v`` of variance :math:`\\theta_c` and its own of variance
+:math:`\\theta_i`. At fixed variances the log-likelihood is concave in the
+intensity (an integral over ``log v`` of a function log-concave in both). What
+is proven is that there is a maximum, wherever there is one with a rate for
+each item and no direction of ``regression._separation``. With ``n`` and ``A``
+an item's:
+
+- *Items that differ without end.* Given ``v`` an item adds at most
+  :math:`(v A)^{-n} e^{J(n, n, \\theta_i)}`. The powers of ``v`` cancel those
+  of the events. So whatever :math:`\\theta_c` the log-likelihood is at most
+  that with a rate for each item plus the sum of the ``J``, which falls to
+  minus infinity.
+- *Clusters that do.* The density of ``log v`` is at most :math:`a^a e^{-a} /
+  \\Gamma(a)`, with :math:`a = 1 / \\theta_c`, which falls to 0. A cluster
+  with an event has an item with one. The rest of its items are bounded as
+  above, and the integral over all of ``log v`` of what is left is
+  :math:`\\Gamma(n) A^{-n}` for that item, whatever :math:`\\theta_i`. So the
+  log-likelihood is at most that with a rate for each item, plus a number, plus
+  the log of that density's height for each cluster with an event.
+- *In between* both variances are bounded, and the directions are those
+  without a frailty. So the points as good as the fit are a closed and
+  bounded set.
+
+That a nested fit is the highest is not proven: a ceiling has to cover two
+variances, and the :math:`J` of a cluster is an integral with no closed
+form."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
+from surpyval.recurrent.parametric.spline_nhpp import SplineNHPP
+from surpyval.utils import maximum_proof
 from surpyval.utils.frailty_proof import (
     Gamma,
     Histories,
@@ -18,6 +49,7 @@ from surpyval.utils.frailty_proof import (
     Verdict,
     Windows,
     prove,
+    proves_none,
 )
 from surpyval.utils.intensity_proof import _process_of
 from surpyval.utils.no_maximum import PASSED_CHECKS
@@ -71,7 +103,12 @@ def line_of(dist: Any, last: float, span: float) -> "Line | None":
     return Line(v, to, back)
 
 
-def histories(S: NDArray, n: NDArray, windows: Windows) -> "Histories | None":
+def histories(
+    S: NDArray,
+    n: NDArray,
+    windows: Windows,
+    slopes: "NDArray | None" = None,
+) -> "Histories | None":
     """The :class:`Histories` of the clusters that were watched for some
     time; ``None`` where one that was not has an event, or where a count is
     not a whole number."""
@@ -82,7 +119,7 @@ def histories(S: NDArray, n: NDArray, windows: Windows) -> "Histories | None":
         return None
     if not n.sum() > 0:
         return None
-    return Histories(S, n, windows)
+    return Histories(S, n, windows, slopes)
 
 
 def shared_histories(
@@ -90,6 +127,8 @@ def shared_histories(
 ) -> "tuple[Histories, Line] | None":
     """The :class:`Histories` of a shared-frailty process with the covariates
     ``Z`` of its rows, whose ``phi`` is ``(a, b, *coefficients)``."""
+    if isinstance(dist, SplineNHPP):
+        return _spline_histories(dist, layout, Z)
     start, end, event = layout.prev, layout.x, layout.event
     last = float(end.max())
     span = last - float(start.min())
@@ -128,6 +167,101 @@ def shared_histories(
 _LOGNORMAL_AT_A_FIT = 300
 
 
+def _spline_histories(
+    dist: SplineNHPP, layout: Any, Z: NDArray
+) -> "tuple[Histories, Line] | None":
+    """:func:`shared_histories` of a spline, for systems all watched from age
+    0 without a break: its coefficients in units of the basis."""
+    start, end, event = layout.prev, layout.x, layout.event
+    goes_on = (
+        (start[1:] == end[:-1])
+        & (layout.group[1:] == layout.group[:-1])
+        & np.all(Z[1:] == Z[:-1], axis=1)
+    )
+    first = np.flatnonzero(np.r_[True, ~goes_on])
+    if np.any(start[first] != 0) or not np.all(end > 0):
+        return None
+    m, none = first.size, np.zeros((int(event.sum()), Z.shape[1]))
+    until = end[np.r_[first[1:], len(end)] - 1]
+    at, rises = dist._rows(end[event]), dist._rows(end[event], 1)
+    size = np.maximum(np.abs(dist._rows(until)).max(axis=0), 1e-300)
+    found = histories(
+        np.r_[(at / size).sum(axis=0), Z[event].sum(axis=0)],
+        layout.n_events,
+        Windows(
+            np.zeros(m),
+            np.ones(m),
+            np.column_stack([dist._rows(until) / size, Z[first]]),
+            np.full(m, -1),
+            layout.group[first],
+        ),
+        np.column_stack([rises / size, none]),
+    )
+    line = Line(np.log, lambda p: p * size, lambda t: t / size)
+    return None if found is None else (found, line)
+
+
+def prove_spline(
+    dist: Any,
+    data: Any,
+    params: NDArray,
+    Z: NDArray,
+    held: "list[int] | tuple[int, ...]" = (),
+) -> "tuple[NDArray, float | None] | None":
+    """:func:`surpyval.utils.intensity_proof.prove_intensity` for a spline
+    with covariates that stay as they are, where every system is watched from
+    age 0 and every event's age is known: the likelihood is concave."""
+    if not isinstance(dist, SplineNHPP) or np.any(
+        np.isin(np.asarray(data.c), (-1, 2))
+        | np.isfinite(np.asarray(data.tr, dtype=float))
+    ):
+        return None
+    k = len(dist.parameter_names)
+    kept = np.setdiff1d(np.arange(Z.shape[1]), np.asarray(held, int) - k)
+    if len(held) != Z.shape[1] - kept.size:
+        return None
+    rows = np.asarray(data.i, dtype=object).tolist()
+    code = {item: at for at, item in enumerate(dict.fromkeys(rows))}
+    group = np.array([code[item] for item in rows], dtype=int)
+    event = np.asarray(data.c) == 0
+    layout = SimpleNamespace(
+        prev=np.asarray(data.get_previous_x(), dtype=float),
+        x=np.asarray(data.x, dtype=float),
+        event=event,
+        group=group,
+        n_events=np.bincount(group[event], minlength=len(code)).astype(float),
+    )
+    sd = Z[:, kept].std(axis=0) if kept.size else np.ones(0)
+    found = shared_histories(dist, layout, Z[:, kept] / sd)
+    if found is None:
+        return None
+    h, line = found
+    family, zero = Gamma(h), np.zeros((1, 1))
+
+    def fun(phi: NDArray) -> "tuple[float, NDArray]":
+        points = h.at(phi[None])
+        value = family.value(points, zero)[0]
+        return float(value), family.slopes(points, zero)[0][0]
+
+    with np.errstate(all="ignore"):
+        phi = np.r_[line.to(params[:k]), params[k:][kept] * sd]
+        proof = maximum_proof.prove(
+            fun,
+            lambda t: family.slopes(h.at(t[None]), zero)[1][0],
+            phi,
+            lambda t: bool(np.isfinite(fun(t)[0])),
+        )
+    if not proof.holds:
+        return params, None
+    if not proof.moved:
+        return params, proof.short_by
+    out = np.array(params, dtype=float)
+    out[:k] = line.back(proof.at[:k])
+    out[k + kept] = proof.at[k:] / sd
+    # (between the failures the best of all splines can fall: no process)
+    return (out, proof.short_by) if dist._rises(out[:k]) else (params, None)
+
+
 def too_many_at_a_fit(family: str, clusters: int) -> bool:
     """Whether the proof is left for :func:`check_shared`."""
     return family == "lognormal" and clusters > _LOGNORMAL_AT_A_FIT
@@ -160,6 +294,67 @@ def check_shared(model: Any) -> Verdict:
     return told._replace(better=(better, told.better[1]))
 
 
+def has_maximum(model: Any) -> "tuple[bool | None, str]":
+    """Whether the likelihood of a fitted ``SharedFrailtyModel``,
+    ``NestedFrailtyModel`` or ``CauseSpecificFrailty`` has a maximum on its
+    data, over every intensity and every variance, and why: ``True``,
+    ``False``, or ``None`` where it is not known."""
+    if getattr(model, "maximum_gap", None) is not None:
+        return True, "the fit is proven to be the maximum"
+    lik = getattr(model, "_lik", None)
+    if lik is None:
+        return None, "the model was restored without its data"
+    law = _LAWS.get(getattr(model, "family", "gamma"))
+    if law is None:
+        return None, "nothing is proven of this frailty"
+    params = np.asarray(model.params, dtype=float)
+    if hasattr(lik, "h"):
+        base, coef = lik.parts[0]
+        kept = np.flatnonzero(~np.isnan(params[coef]))
+        parts = cause_histories(lik.h, lik.dists, lik.Z, lik.event_Z, kept)
+        found = None if parts is None else (parts[0], parts[1][1:])
+        dists, coefs = lik.dists, [params[c][kept] for _, c in lik.parts]
+        bases = [params[b] for b, _ in lik.parts]
+        span = 1.0 if parts is None else parts[1][0]
+    else:
+        at = lik.k + lik.n_frailty
+        kept = np.flatnonzero(~np.isnan(params[at:]))
+        sd = lik.Z[:, kept].std(axis=0) if kept.size else np.ones(0)
+        one = shared_histories(lik.dist, lik.layout, lik.Z[:, kept] / sd)
+        found = None if one is None else (one[0], [one[1]])
+        dists, coefs = [lik.dist], [params[at:][kept] * sd]
+        bases, span = [params[: lik.k]], 1.0
+    if found is None:
+        return None, "the log intensity is not known to be a line"
+    h, lines = found
+    phi, edges = _coordinates(h, dists, lines, bases, coefs, span)
+    if edges:
+        with np.errstate(all="ignore"):
+            none = len(dists) == 1 and proves_none(law(h, edges), phi)
+        if none:
+            return False, "the likelihood rises as the shape falls to 0"
+        return None, (
+            "nothing was watched from age 0, and the likelihood may be "
+            "highest as the shape goes to 0"
+        )
+    family = law(h)
+    with np.errstate(all="ignore"):
+        # (a ceiling at one variance is only found where no direction leaves
+        # the likelihood level or rising, and these are the same at each)
+        some = family.ceilings(phi[None], np.zeros(1))
+        off = None if some is None else family.runs_off(some.phi[0])
+    if some is None:
+        return None, "without a frailty there may be no maximum"
+    if off is None:
+        return None, (
+            "the shape may run off with a variance that does, as where every "
+            "event is at the very end of its own system's watch"
+        )
+    return True, (
+        "the likelihood falls away as the intensity or a variance runs off"
+    )
+
+
 def prove_shared(
     dist: Any, layout: Any, Z: NDArray, params: NDArray, family: str
 ) -> Verdict:
@@ -171,14 +366,45 @@ def prove_shared(
     if law is None or found is None or not np.all(np.isfinite(params)):
         return Verdict(None, None, "not a likelihood of this form")
     h, line = found
+    k = len(dist.parameter_names)
     with np.errstate(all="ignore"):
-        phi = np.r_[line.to(params[:2]), params[3:]]
-        verdict = prove(law(h, _edge_of(dist, h, 1)), phi, params[2])
+        phi = np.r_[line.to(params[:k]), params[k + 1 :]]
+        verdict = prove(law(h, _edge_of(dist, h, 1)), phi, params[k])
         if verdict.better is None:
             return verdict
         at, theta = verdict.better
-        better = np.r_[line.back(at[:2]), theta, at[2:]]
+        better = np.r_[line.back(at[:k]), theta, at[k:]]
     return verdict._replace(better=(better, theta))
+
+
+def no_best_shape(
+    dist: Any, layout: Any, Z: NDArray, family: str
+) -> "str | None":
+    """Why a shared-frailty process has no maximum with ``dist`` as its
+    intensity, a power law, where that is proven: nothing was watched from
+    age 0, and the likelihood rises as the shape falls to 0
+    (:func:`surpyval.utils.frailty_proof.proves_none`). It needs no fit."""
+    law = _LAWS.get(family)
+    found = shared_histories(dist, layout, Z)
+    if law is None or found is None:
+        return None
+    h, _ = found
+    edges = _edge_of(dist, h, 1)
+    if not edges:
+        return None
+    phi = np.zeros(h.S.size)
+    phi[0] = np.log(h.S[0] / h.at(phi[None]).A.sum())
+    if not proves_none(law(h, edges), phi):
+        return None
+    shape = getattr(dist, "_shape_parameter", "the shape")
+    return (
+        "The shared-frailty fit has no maximum: the likelihood keeps rising "
+        f"as {shape} falls to 0, whatever the variance of the frailty "
+        "(nothing was watched from time 0, and the events come sooner after "
+        "the start than any power law puts them). Use CoxLewis, whose rate "
+        "can fall faster, or give each item's record from time 0 if there "
+        "is one."
+    )
 
 
 def _edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
@@ -190,6 +416,33 @@ def _edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
         return ()
     low = h.windows.low[h.windows.slope == slope]
     return (slope,) if np.all(np.isfinite(low)) else ()
+
+
+def _coordinates(
+    h: Histories,
+    dists: list,
+    lines: list,
+    bases: list,
+    coefs: list,
+    span: float,
+) -> "tuple[NDArray, tuple[int, ...]]":
+    """Where the baselines' parameters ``bases`` and the coefficients
+    ``coefs`` of each type are in ``phi``, and the shapes with an edge
+    (:func:`_edge_of`). A type of no line has a constant rate, over an age in
+    units of ``span``."""
+    phi: list = []
+    edges: tuple = ()
+    at = 0
+    with np.errstate(all="ignore"):
+        for dist, line, base, coef in zip(dists, lines, bases, coefs):
+            if line is None:
+                phi.append(np.log(base * span))
+            else:
+                edges += _edge_of(dist, h, at + 1)
+                phi.append(line.to(base))
+            phi.append(coef)
+            at += phi[-2].size + coef.size
+    return np.concatenate(phi), edges
 
 
 def cause_histories(
@@ -246,18 +499,16 @@ def prove_causes(lik: Any, kept: NDArray, params: NDArray) -> Verdict:
     if found is None:
         return Verdict(None, None, "not a likelihood of this form")
     h, (span, *lines) = found
-    edges: tuple = ()
-    phi: list = []
+    phi, edges = _coordinates(
+        h,
+        lik.dists,
+        lines,
+        [params[base] for base, _ in lik.parts],
+        [params[coef][kept] for _, coef in lik.parts],
+        span,
+    )
     with np.errstate(all="ignore"):
-        for dist, line, (base, coef) in zip(lik.dists, lines, lik.parts):
-            if line is None:
-                phi.append(np.log(params[base] * span))
-            else:
-                at = sum(part.size for part in phi) + 1
-                edges += _edge_of(dist, h, at)
-                phi.append(line.to(params[base]))
-            phi.append(params[coef][kept])
-        verdict = prove(Gamma(h, edges), np.concatenate(phi), params[-1])
+        verdict = prove(Gamma(h, edges), phi, params[-1])
         if verdict.better is None:
             return verdict
         at, theta = verdict.better
