@@ -257,6 +257,78 @@ CASES = {
 }  # fmt: skip
 
 
+# The Gompertz: two peaks, a rectangle about each
+# ----------------------------------------------
+
+#: from, to, window from, to, how many
+ROWS = [
+    (5, 5, 2, 9, 2),
+    (3, 3, 2, 9, 3),
+    (4, 4, 2, 5, 3),
+    (1, 1, 0, 5, 1),
+    (2, 6, 2, np.inf, 1),
+    (5, np.inf, 0, np.inf, 3),
+]
+
+
+def gompertz(slope, level):
+    """Bounds of the log-likelihood for the hazard e^(level + slope (y -
+    4)). The integral of e^(slope t) falls with the slope where t is below 0
+    and rises where it is above."""
+
+    def part(a, t):
+        # (the integral from 0 to t, t above 0)
+        near = np.abs(a * t) < 1e-8
+        safe = np.where(near, 1.0, a)
+        return np.where(near, t + a * t * t / 2, np.expm1(safe * t) / safe)
+
+    def hazard(s, t):
+        s, t = s - 4.0, t - 4.0
+        zero = 0.0 * slope[0]
+        up_, down_ = (zero, zero), (zero, zero)
+        if t > 0:
+            up_ = tuple(part(a, t) - part(a, max(s, 0.0)) for a in slope)
+        if s < 0:
+            down_ = tuple(
+                part(-a, -s) - part(-a, max(-t, 0.0)) for a in slope[::-1]
+            )
+        return mul(up(np.exp, level), add(up_, down_))
+
+    total = 0.0, 0.0
+    for p, q, l, r, n in ROWS:
+        row = neg(hazard(l, p)) if p > l else (0.0, 0.0)
+        if p == q:
+            row = add(row, level, mul(slope, p - 4.0))
+        elif q < np.inf:
+            row = add(row, up(log1mexp, hazard(p, q)))
+        if r < np.inf:
+            row = add(row, neg(up(log1mexp, hazard(l, r))))
+        total = add(total, mul(n, row))
+    return total[0] - 1e-7, total[1] + 1e-7
+
+
+#: from, to for the slope and for the level, and a point inside
+GOMPERTZ = [
+    ((-0.65, 0.55, -5.7, -1.7), (-0.25, -3.22)),
+    ((0.2, 1.0, -1.58, -0.38), (0.59, -0.98)),
+]
+
+
+def about(box, point, pieces=4000):
+    a1, a2, b1, b2 = box
+    top = -np.inf
+    for lo, hi, fixed, first in (
+        (a1, a2, b1, True), (a1, a2, b2, True),
+        (b1, b2, a1, False), (b1, b2, a2, False),
+    ):  # fmt: skip
+        cut = np.linspace(lo, hi, pieces + 1)
+        run, held = (cut[:-1], cut[1:]), (np.full(pieces, fixed),) * 2
+        found = gompertz(run, held) if first else gompertz(held, run)
+        top = max(top, float(np.max(found[1])))
+    at = [(np.array([v]),) * 2 for v in point]
+    return float(gompertz(*at)[0][0]), top
+
+
 if __name__ == "__main__":
     np.seterr(all="ignore")
     for family, (data, box, point) in CASES.items():
@@ -264,3 +336,7 @@ if __name__ == "__main__":
         top = border(family, data, box)
         assert top < inside, (family, top, inside)
         print(f"{family:17s} {data} inside > {inside:.4f}, border < {top:.4f}")
+    for box, point in GOMPERTZ:
+        inside, top = about(box, point)
+        assert top < inside, (box, inside, top)
+        print(f"Gompertz {box} inside > {inside:.4f}, border < {top:.4f}")
