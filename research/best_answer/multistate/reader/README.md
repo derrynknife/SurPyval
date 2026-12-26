@@ -16,3 +16,6 @@ set to the version to be tried.
 - `slow.py`: panel fits that take long. `cost.py`: plain fits, timed.
 - `faults.py`: plants one fault at a time and runs the tests that should see
   it. Run it in a checkout of its own, from its root.
+- `last2.py FROM TO`: as `last.py`, with covariates, three causes, and moves
+  between two times. `diff.py`: what one head refuses that the one before it
+  (its outputs in `old/`) fitted.
