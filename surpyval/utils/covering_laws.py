@@ -126,6 +126,7 @@ def _chi(H: Array) -> tuple[Array, Array]:
 def _stretch(A: Array, B: Array, b: Any) -> tuple[Array, Array]:
     """The log of the integral of :math:`e^{b v}` over ``(A, B)``, ``A`` minus
     infinity or not, and the mean of ``v`` under it."""
+    b = np.asarray(b, dtype=float)
     known = np.isfinite(A)
     width = np.where(known, B - np.where(known, A, 0), 1.0)
     some = width > 0
@@ -141,6 +142,7 @@ def _stretch(A: Array, B: Array, b: Any) -> tuple[Array, Array]:
 
 def _spread(A: Array, B: Array, b: Any) -> Array:
     """The variance of ``v`` there. It falls as ``b`` grows."""
+    b = np.asarray(b, dtype=float)
     known = np.isfinite(A)
     width = np.where(known, B - np.where(known, A, 0), 1.0)
     x = b * width
@@ -148,7 +150,7 @@ def _spread(A: Array, B: Array, b: Any) -> Array:
     y = np.where(small, 1.0, x)
     out = 1 / y**2 - 1 / (4 * np.sinh(np.minimum(y, 600) / 2) ** 2)
     out = np.where(small, 1 / 12 - x * x / 240, out)
-    return np.where(known, width**2 * out, 1 / np.asarray(b) ** 2)
+    return np.where(known, width**2 * out, 1 / b**2)
 
 
 def _failing(H: Array) -> Array:

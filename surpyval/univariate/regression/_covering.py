@@ -1,0 +1,375 @@
+"""Whether a parametric regression on truncated data has a maximum, and
+whether the fit is it, looked at over every parameter value there is
+(:mod:`surpyval.utils.covering_proof`).
+
+This takes from a tenth of a second to minutes, so no fit runs it by itself.
+:func:`maximum_of` is given a fitted model. It covers the families whose ``z``
+is linear in every number fitted:
+
+- ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``, ``ExponentialPH``,
+  ``ExponentialAFT``;
+- ``LogNormalAFT``;
+- ``AFT(LogLogistic)``, ``LogisticPO``, ``PO(LogLogistic)``;
+- ``AcceleratedLife`` of the same laws, and of a Normal, Logistic or Gumbel,
+  with a life model whose log life, or life for the last three, is a sum of
+  terms;
+
+with any mix of failures, running units, units found failed and ranges, seen
+through any windows; and without windows too, though a proof is had more
+cheaply there. Nothing may be held (``fixed``), but for coefficients that the
+data cannot determine, whose columns are left out.
+
+What is proven is so of the numbers in memory: a log of an age or a stress is
+rounded, and its last place is not asked about.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from fractions import Fraction
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covering_laws import LAWS, Law, natural, standard
+from surpyval.utils.covering_proof import cover
+
+from ._no_maximum import (
+    _LIFE_LINKS,
+    _LINEAR,
+    _ON_THE_AGE,
+    LIFE_MODELS_HERE,
+    read_rows,
+)
+from .kinds import (
+    ACCELERATED_FAILURE_TIME,
+    ACCELERATED_LIFE,
+    PROPORTIONAL_HAZARD,
+    PROPORTIONAL_ODDS,
+)
+
+Array = npt.NDArray
+
+#: How much is looked at before the search gives up: cells times rows.
+WORK = 3_000_000
+#: The most covariates: a cell more has a corner more, and as many as there
+#: are parameters come of each.
+_COVARIATES = 3
+
+
+class Maximum(NamedTuple):
+    """What is proven of a fit (:func:`maximum_of`)."""
+
+    #: Whether the likelihood has a maximum; ``None`` where that is not known.
+    exists: "bool | None"
+    #: Whether the fit is it: nowhere is the log-likelihood more than ``gap``,
+    #: at most 1e-6, above the fit's. ``None`` where that is not known, and
+    #: ``False`` where ``params`` has a higher one.
+    verified: "bool | None"
+    gap: "float | None" = None
+    #: Parameters with a higher log-likelihood than the fit's, in the order of
+    #: the model's, and by how much (``None`` where there are none, or where
+    #: they are not worked out).
+    params: "Array | None" = None
+    higher_by: float = 0.0
+    #: Why nothing more is said.
+    why: str = ""
+
+
+class _Terms(NamedTuple):
+    """``z = a + b y + g'Z`` of a fitted model."""
+
+    link: str
+    #: Whether ``y`` is the log age, and whether ``b`` was fitted.
+    log: bool
+    spread: bool
+    Z: Array
+    a: float
+    b: float
+    g: Array
+    #: The parameters of such a ``z``, where that is known.
+    back: "Callable[[float, float, Array], Array] | None"
+
+
+def _unknown(why: str) -> Maximum:
+    return Maximum(None, None, why=why)
+
+
+#: The sign with which a coefficient enters ``z``, and whether ``b`` times it.
+_ENTERS = {
+    PROPORTIONAL_HAZARD: (1.0, False),
+    PROPORTIONAL_ODDS: (-1.0, False),
+    ACCELERATED_FAILURE_TIME: (1.0, True),
+}
+
+
+def _log_linear(model: Any) -> "_Terms | None":
+    """The terms of a proportional hazards or odds or an accelerated failure
+    time regression."""
+    name = canonical_name(model.distribution) or ""
+    link = _LINEAR.get((model.kind, name))
+    constant_rate = name == "Exponential" and model.kind != PROPORTIONAL_ODDS
+    if link is None and not constant_rate:
+        return None
+    k = model.k_dist
+    params = np.asarray(model.params, dtype=float)
+    Z = np.asarray(model.data.Z, dtype=float)
+    keep = np.setdiff1d(np.arange(params.size - k), model.aliased)
+    if params.size - k != Z.shape[1]:
+        return None
+    sign, scaled = _ENTERS[model.kind]
+    center = np.broadcast_to(np.asarray(model.center, float), Z.shape[1])
+    Z = (Z - center)[:, keep]
+    c = sign * params[k:][keep]
+    if constant_rate:
+
+        def rate(a: float, b: float, g: Array) -> Array:
+            out = np.array(params)
+            out[0], out[k + keep] = np.exp(a), g
+            return out
+
+        return _Terms(
+            "cloglog", False, False, Z, float(np.log(params[0])), 0.0, c, rate
+        )
+    shaped = name in ("Weibull", "LogLogistic")
+    b = params[1] if shaped else 1 / params[1]
+    a = -b * (np.log(params[0]) if shaped else params[0])
+
+    def back(a: float, b: float, g: Array) -> Array:
+        out = np.array(params)
+        out[0] = np.exp(-a / b) if shaped else -a / b
+        out[1] = b if shaped else 1 / b
+        out[k + keep] = sign * (g / b if scaled else g)
+        return out
+
+    g = b * c if scaled else c
+    log = name not in _ON_THE_AGE
+    return _Terms(link or "", log, True, Z, float(a), float(b), g, back)
+
+
+def _life(model: Any) -> "_Terms | None":
+    """The terms of an accelerated life model, its life read off at each unit's
+    stress: a sum of terms, it gives their coefficients back."""
+    fitter = model.model
+    life = fitter.life_model
+    form = life._linear_form()
+    name = canonical_name(model.distribution) or ""
+    if form is None or not type(life).__module__.startswith(LIFE_MODELS_HERE):
+        return None
+    link = _LIFE_LINKS[form.of_log].get(name)
+    constant_rate = form.of_log and name == "Exponential"
+    if (link is None and not constant_rate) or model.aliased.size:
+        return None
+    stress = np.asarray(model.data.Z, dtype=float)
+    phi = np.asarray(model.phi_params, dtype=float)
+    at = np.asarray(life.phi(stress, *phi), dtype=float).ravel()
+    columns = {
+        "as it is": lambda s: s,
+        "log": np.log,
+        "inverse": np.reciprocal,
+    }
+    Z = np.column_stack(
+        [columns[how](stress[:, j]) for j, (_, how) in enumerate(form.terms)]
+    )
+    m = np.log(at) if form.of_log else at
+    if form.power:
+        # (a power of the stress beside the terms goes with the age)
+        m = m - form.power * np.log(stress[:, 0])
+    ones = np.column_stack([np.ones(len(Z)), Z])
+    unit = np.max(np.abs(ones), axis=0)
+    theta = np.linalg.lstsq(ones / unit, m, rcond=None)[0] / unit
+    if constant_rate:
+        return _Terms(
+            "cloglog", False, False, Z, -theta[0], 0.0, -theta[1:], None
+        )
+    own = [
+        float(value)
+        for key, value in zip(fitter.dist.param_map, model.dist_params)
+        if key != fitter.life_parameter
+    ]
+    b = own[0] if name == "Weibull" else 1 / own[0]
+    return _Terms(
+        link or "",
+        form.of_log,
+        True,
+        Z,
+        -b * theta[0],
+        b,
+        -b * theta[1:],
+        None,
+    )
+
+
+def _times(model: Any) -> "Array | None":
+    """What multiplies each unit's age: one over the power of its stress that
+    multiplies the life."""
+    if model.kind != ACCELERATED_LIFE:
+        return None
+    form = model.model.life_model._linear_form()
+    if not form.power:
+        return None
+    return np.asarray(model.data.Z, float)[:, 0] ** -form.power
+
+
+class _Scaled(NamedTuple):
+    """The rows of a model in the coordinates of a law."""
+
+    law: Law
+    exact: Array
+    at: Array
+    #: What the log-likelihood of the ages is above the law's.
+    shift: float
+    #: From the law's coordinates to ``(a, b, g)``.
+    back: Callable[[Array], tuple[float, float, Array]]
+
+
+def _scaled(model: Any, terms: _Terms) -> "_Scaled | str":
+    """The rows, their ages on [0, 1] and their covariates about 0 and of the
+    size of 1; or why not."""
+    data = model.data
+    support = model.distribution.support
+    rows = read_rows(data, terms.Z, support, times=_times(model))
+    log = terms.log
+    factor = np.ones(len(rows.n)) if rows.times is None else rows.times
+
+    def y(x: Array, known: Array, none: float) -> Array:
+        x = np.where(known, x * factor, 1.0)
+        return np.where(known, np.log(x) if log else x, none)
+
+    late = rows.opens > rows.start
+    if not terms.spread:
+        late = np.ones_like(late)
+    ends = rows.closes < np.inf
+    l = y(rows.opens, late, -np.inf)  # noqa: E741
+    r = y(rows.closes, ends, np.inf)
+    s = np.where(rows.has_low, y(rows.low, rows.has_low, 0.0), l)
+    e = np.where(rows.has_high, y(rows.high, rows.has_high, 0.0), r)
+    e = np.where(rows.exact, s, e)
+    every = np.concatenate([l, s, e, r])
+    every = every[np.isfinite(every)]
+    if not every.size or not np.ptp(every) > 0:
+        return "every age is the same"
+    low, width = float(every.min()), float(np.ptp(every))
+    l, s, e, r = ((v - low) / width for v in (l, s, e, r))  # noqa: E741
+    if np.any((s > e) | (l > s) | (e > r) | (l >= r)):
+        return "an age is outside its window"
+    # the covariates about a number near their middle, in units of a power of
+    # 2; as fractions beside, for what has to be exact
+    p = rows.Z.shape[1]
+    middle, unit = [], []
+    for j in range(p):
+        column = rows.Z[:, j]
+        middle.append(Fraction(float(np.float32(np.median(column)))))
+        size = max(float(np.max(np.abs(column - float(middle[-1])))), 1e-300)
+        unit.append(Fraction(2) ** int(np.round(np.log2(size))))
+    exact = np.empty((len(rows.n), p + 1), dtype=object)
+    exact[:, 0] = Fraction(1)
+    for j in range(p):
+        exact[:, j + 1] = [
+            (Fraction(z) - middle[j]) / unit[j] for z in rows.Z[:, j].tolist()
+        ]
+    X = exact.astype(float)
+    law = LAWS[terms.link](X, l, s, e, r, rows.n)
+    known = {tuple(x): row for x, row in zip(X.tolist(), exact.tolist())}
+    if len({tuple(row) for row in exact.tolist()}) != len(known):
+        return "two values of a covariate are the same to rounding"
+    G = np.empty(law.G.shape, dtype=object)
+    G[:] = [known[tuple(x)] for x in law.G.tolist()]
+    m, u = np.array(middle, dtype=float), np.array(unit, dtype=float)
+    # the log hazard is that per unit of the ages on [0, 1]
+    hazard = terms.link == "cloglog"
+    more = np.log(width) if hazard else 0.0
+    more_of_b = hazard and terms.spread
+    a, b, g = terms.a, terms.b, np.asarray(terms.g, dtype=float)
+    lead = a + b * low + float(m @ g) + more
+    lead += np.log(b) if more_of_b else 0.0
+    at = np.r_[lead, g * u, b * width]
+    if terms.link == "probit":
+        at = natural(at)
+
+    def back(at: Array) -> tuple[float, float, Array]:
+        if terms.link == "probit":
+            at = standard(at)
+        b, g = float(at[-1]) / width, at[1:-1] / u
+        a = float(at[0]) - more - float(m @ g) - b * low
+        return a - (np.log(b) if more_of_b else 0.0), b, g
+
+    failures = rows.n[rows.exact]
+    ages = rows.high[rows.exact]
+    shift = -float(failures.sum()) * np.log(width)
+    if log:
+        shift -= float(failures @ np.log(ages))
+    return _Scaled(law, G, at, shift, back)
+
+
+def maximum_of(model: Any, work: float = WORK) -> Maximum:
+    """Whether the likelihood that ``model`` was fitted by has a maximum, and
+    whether the fit is it.
+
+    ``work`` is the most cells times rows to look at: about a minute for the
+    default. Where it runs out, or where the model is none of those above,
+    nothing is said, and ``why`` has the reason.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval import WeibullPH
+    >>> from surpyval.univariate.regression._covering import maximum_of
+    >>> x = [12, 15, 21, 25, 32, 38, 41, 55]
+    >>> Z = np.array([0, 1, 0, 1, 0, 1, 0, 1.0])
+    >>> model = WeibullPH.fit(x, Z=Z, tl=[5, 5, 10, 10, 5, 5, 10, 10], tr=60)
+    >>> found = maximum_of(model)
+    >>> found.exists, found.verified, found.gap < 1e-6
+    (True, True, True)
+    """
+    held = set(model._held()) - {
+        model.parameter_names[model.k_dist + j] for j in model.aliased.tolist()
+    }
+    if model.kind == ACCELERATED_LIFE:
+        # (the place of the life among the law's parameters)
+        held.discard(model.model.life_parameter)
+    if held or getattr(model.data, "w", None) is not None:
+        return _unknown("a parameter is held, or the rows have weights")
+    if model.kind == ACCELERATED_LIFE:
+        terms = _life(model)
+    elif model.kind in _ENTERS:
+        terms = _log_linear(model)
+    else:
+        terms = None
+    if terms is None:
+        return _unknown("the model's z is not linear in what was fitted")
+    if terms.Z.shape[1] > _COVARIATES:
+        return _unknown(f"there are more than {_COVARIATES} covariates")
+    with np.errstate(all="ignore"):
+        scaled = _scaled(model, terms)
+        if isinstance(scaled, str):
+            return _unknown(scaled)
+        law = scaled.law
+        here = float(law.value(scaled.at)[0]) + scaled.shift
+    neg_ll = float(model.neg_ll())
+    if not abs(here + neg_ll) < 1e-6 * (1 + abs(neg_ll)):
+        # (the two likelihoods are one, or nothing here is about the model)
+        return _unknown("the likelihood could not be worked out again")
+    found = cover(
+        law,
+        scaled.at,
+        terms.spread,
+        int(work / max(law.n.size, 10)),
+        scaled.exact,
+    )
+    higher = found.value + scaled.shift - here
+    params = None
+    if found.higher and terms.back is not None:
+        with np.errstate(all="ignore"):
+            params = terms.back(*scaled.back(found.at))
+    if not found.proven:
+        verified = False if found.higher else None
+        why = "the work ran out"
+        by = float(max(higher, 0.0))
+        return Maximum(None, verified, None, params, by, why)
+    gap = float((found.gap or 0.0) + max(higher, 0.0))
+    if found.higher or gap > 1e-6:
+        return Maximum(True, False, gap, params, float(max(higher, 0.0)))
+    return Maximum(True, True, gap)
