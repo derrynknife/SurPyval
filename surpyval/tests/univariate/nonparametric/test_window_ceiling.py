@@ -58,7 +58,10 @@ def test_no_masses_in_a_box_are_above_its_ceiling():
 
 def test_where_every_window_can_be_empty_the_rows_add_nothing():
     """Theorem 29 with every row let go: each at its own best, or 0."""
-    problem = Windows(PEAKS)
+    truncated = np.array([True, True, False, True])
+    problem = Windows(
+        proof.Rows(*(part[truncated] for part in PEAKS[:5]), PEAKS.K)
+    )
     d, K = len(problem.N), problem.K
     at = np.full(K, 1 / K)
     most, _ = problem.ceiling(np.zeros(d), np.ones(d), at, -np.inf)

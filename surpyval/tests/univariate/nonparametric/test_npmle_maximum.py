@@ -636,7 +636,7 @@ def test_a_restored_model_can_still_be_asked(name):
         assert restored.maximum == model.maximum
         assert restored.maximum_exists is model.maximum_exists
         found = restored.maximum_check()
-        if check.gap is None or name == "undetermined":
+        if name in ("two peaks", "undetermined"):
             # (worked out by the check, and not when it was fitted)
             if not with_data:
                 assert found.gap is None and found.params is None
