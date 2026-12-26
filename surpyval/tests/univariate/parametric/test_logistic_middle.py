@@ -8,9 +8,10 @@ the curvature of ``log_sf`` there was 0 and not 1/4."""
 import autograd.numpy as anp
 import numpy as np
 import pytest
-from autograd import elementwise_grad, grad, hessian
+from autograd import elementwise_grad, grad, hessian, make_jvp
 
 import surpyval as sp
+from surpyval.univariate.parametric import parametric
 from surpyval.univariate.parametric.distributions._stable import softplus
 
 Z = [0.0, -0.0, 1e-300, -1e-300, 1e-12, -1e-12, 1e-3, -1e-3, 1.0, -1.0]
@@ -41,6 +42,25 @@ def test_its_derivatives():
         third(z), p(z) * p(-z) * (p(-z) - p(z)), rtol=1e-12, atol=1e-16
     )
     assert second(0.0) == 0.25
+
+
+def test_its_derivatives_in_forward_mode():
+    # By which the bounds take their gradients, all times at once: without
+    # the rule they went back to one pass for each
+    z = np.array(Z)
+
+    def slope(z):
+        return make_jvp(softplus)(z)(np.ones(z.shape))[1]
+
+    np.testing.assert_allclose(slope(z), p(z), rtol=1e-14, atol=0)
+    np.testing.assert_allclose(
+        make_jvp(slope)(z)(np.ones(z.shape))[1], p(z) * p(-z), rtol=1e-14
+    )
+    model = sp.LogLogistic.fit([1.0, 2.0, 3.0, 5.0, 8.0])
+    parametric._REVERSE_ONLY.clear()
+    for on in ("sf", "ff", "hf", "Hf", "df"):
+        model.cb([1.0, 4.0], on=on)
+    assert not parametric._REVERSE_ONLY
 
 
 def _logistic(name, x, mu, sigma):

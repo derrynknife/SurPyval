@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
-from autograd.extend import defvjp, primitive
+from autograd.extend import defjvp, defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
 from scipy.special import expit as _sc_expit
@@ -143,6 +143,7 @@ def _logistic(z: Boxable) -> Boxable:
 
 
 defvjp(_logistic, lambda ans, z: lambda g: g * ans * _logistic(-z))
+defjvp(_logistic, lambda g, ans, z: g * ans * _logistic(-z))
 
 
 @primitive
@@ -161,7 +162,9 @@ def softplus(z: Boxable) -> Boxable:
     return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
 
 
+# (forward mode too, which the bounds take their gradients by)
 defvjp(softplus, lambda ans, z: lambda g: g * _logistic(z))
+defjvp(softplus, lambda g, ans, z: g * _logistic(z))
 
 
 @primitive
