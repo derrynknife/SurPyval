@@ -21,6 +21,7 @@ from ._maximum_exists import (
     _POSITION_SPREAD,
     Answer,
     failure_ranges,
+    meeting_time,
     read_data,
 )
 from ._start_stop import joined_rows
@@ -151,15 +152,43 @@ def _share_alone(model: Any) -> bool:
     return bool(model.lfp and not others and not model._user_fixed_idx())
 
 
+_LARGER_PAGE = "proofs/larger_families"
+#: The theorem that there is none where the best limit law stops at a failure.
+_LARGER = {"GeneralizedGamma_": "7", "ExpoWeibull_": "12"}
+
+
+def _without_options(model: Any) -> bool:
+    """Whether every parameter was free, on data without windows."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    windows = np.any(np.isfinite(np.asarray(model.surv_data.t)))
+    return not (options or model._user_fixed_idx() or windows)
+
+
+def _of_a_larger_family(name: str, rows: Any, exists: bool) -> str:
+    """The theorem of the GeneralizedGamma or the ExpoWeibull."""
+    if exists:
+        return f"{_LARGER_PAGE}: Theorem 1"
+    if meeting_time(rows) is not None:
+        return f"{_LARGER_PAGE}: Theorem 2"
+    if rows.one_sided:
+        return f"{_LARGER_PAGE}: Theorem 3"
+    if name == "GeneralizedGamma_" and np.all(rows.start == rows.end):
+        # (failures alone have a ceiling of their own, not on the page)
+        return ""
+    return f"{_LARGER_PAGE}: Theorem {_LARGER[name]}"
+
+
 def _theorem_of_rows(model: Any, exists: bool) -> str:
     """The theorem by which the rows, or the fit against the best limit, say
     whether there is a best value; ``""`` where none is written."""
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
-    if not _share_alone(model):
-        return ""
     name = type(model.dist).__name__
     rows = failure_ranges(model.dist, model.surv_data)
+    if name in _LARGER and _without_options(model):
+        return _of_a_larger_family(name, rows, exists)
+    if not _share_alone(model):
+        return ""
     if name in ("Exponential_", "Rayleigh_"):
         both = bool(np.any(rows.failed) and not np.all(rows.failed))
         number = "4" if rows.one_sided and both else "3"

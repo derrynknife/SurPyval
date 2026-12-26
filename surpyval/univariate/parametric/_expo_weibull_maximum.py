@@ -120,10 +120,12 @@ _TURN = 0.5
 #: The bound on the second derivative past it, ``_A0 + _A1 log mu``
 _A0, _A1 = 1.5, 0.25
 #: The ``L`` tried for the members beyond ``e^L``
-_FAR = (15.0, 20.0, 30.0, 45.0, 70.0, 100.0, 150.0)
+_FAR = (15.0, 20.0, 30.0, 45.0, 70.0, 100.0, 120.0, 150.0)
 _MOST = 1500
-#: The most for a proof on request
-_ON_REQUEST = 6000
+#: The most for a proof on request: up to the first number, and fewer where
+#: there are many rows, the second over their number. (A best ``mu`` of a few
+#: hundred can take 8,000.)
+_ON_REQUEST = 15_000, 2_000_000
 _ROUNDS = 40
 
 
@@ -534,13 +536,16 @@ def ceiling(
 
 
 def gap(
-    data: Scaled, fit: Any, within: float, most: int = _ON_REQUEST
+    data: Scaled, fit: Any, within: float, most: int | None = None
 ) -> float | None:
     """How far below the highest likelihood over every parameter value the
     ExpoWeibull ``fit``, ``(alpha, beta, mu)``, is at most: a number up to
     ``within``, where there is a maximum too (:func:`exists`); ``None``
     where that isn't shown. The log-likelihood counts the
     weights as they are in ``data``."""
+    if most is None:
+        each = sum(len(v) for v in data.rows) // 2 + 1
+        most = max(_MOST, min(_ON_REQUEST[0], _ON_REQUEST[1] // each))
     with np.errstate(all="ignore"):
         start = member(data, fit)
         if not np.all(np.isfinite(start)):

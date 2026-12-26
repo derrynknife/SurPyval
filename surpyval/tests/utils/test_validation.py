@@ -398,7 +398,7 @@ def test_printout_says_when_the_fit_is_not_a_verified_maximum():
     model.maximum = "unverified"
     assert "Maximum             : unverified" in repr(model)
     model.maximum = "no finite maximum"
-    assert "Maximum             : none finite" in repr(model)
+    assert "Maximum             : none found" in repr(model)
 
 
 def test_censoring_flag_refusal_names_interval_censoring():

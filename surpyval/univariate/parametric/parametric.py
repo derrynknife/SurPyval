@@ -745,7 +745,7 @@ _MAXIMUM_NOTES = {
         "check the fit (see the warning raised by fit)"
     ),
     "no finite maximum": (
-        "none finite -- a parameter runs off to a limit of its range; "
+        "none found -- a parameter runs off to a limit of its range; "
         "the values are where the search stopped"
     ),
 }

@@ -7,6 +7,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 
 from __future__ import annotations
 
+import contextlib
 import warnings
 from collections.abc import Callable, Sequence
 from numbers import Number
@@ -22,6 +23,7 @@ from surpyval.utils.no_maximum import (
     forget_no_maximum,
     maximum_warnings_quiet,
     no_maximum_said,
+    none_only_if,
     reached,
     warn_local_maximum,
     warn_nearly_level,
@@ -38,6 +40,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._maximum_exists import read_data
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
@@ -206,6 +209,25 @@ def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
     width = float(np.max(seen) - np.min(seen))
     distance = float(np.min(seen)) - float(gamma)
     return width > 0 and bool(np.spacing(abs(distance)) > 1e-3 * width)
+
+
+#: The families whose fits can end at a limit of theirs, no better than it,
+#: with a maximum elsewhere.
+_ASKED_FOR_A_PROOF = ("GeneralizedGamma_", "GeneralizedF_", "ExpoWeibull_")
+
+
+def _shown_to_have_none(
+    dist: Any, surv_data: SurpyvalData, options: tuple, hr: float
+) -> bool:
+    """Whether a fit with ``options`` (an offset, a limited share, zeros and
+    the parameters held) is proven to have no maximum."""
+    offset, lfp, zi, fixed = options
+    if offset and offset_has_no_ceiling(dist, surv_data, fixed, zi):
+        return True
+    answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
+    if answer is None or answer.refusal is None or answer.level:
+        return False
+    return True
 
 
 #: The same, of a search that ran off where there is a maximum.
@@ -1113,7 +1135,7 @@ turnbull_estimator, hr
             and (not fixed or self._limit_takes_fixed)
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
-            and self._warn_if_at_limit(
+            and self._said_at_limit(
                 surv_data,
                 {**results, "hr": hr, "offset": offset, "fixed": fixed or {}},
                 zi,
@@ -1174,7 +1196,8 @@ turnbull_estimator, hr
             )
             told = {**results, "falling": bool(falling), "limit_fits": fits}
             told["without_share"] = bool(lfp) and results["lfp_p"] == 1
-            self._warn_runaway(surv_data, runaway, told, offset, by_limit)
+            told["hr"], told["fixed"] = hr, fixed or {}
+            self._say_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False
             maximum = "no finite maximum"
@@ -1409,6 +1432,40 @@ turnbull_estimator, hr
         if not float(found.get("_neg_ll", np.inf)) < reached:
             return results
         return self._better_fit(model, results, found, info)
+
+    def _said_at_limit(
+        self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
+    ) -> bool:
+        """:meth:`_warn_if_at_limit`, saying no more than is shown."""
+        options = (bool(results["offset"]), lfp, zi, results["fixed"])
+        with self._none_only_if_shown(surv_data, options, results["hr"]):
+            return self._warn_if_at_limit(surv_data, results, zi, lfp)
+
+    def _say_runaway(
+        self,
+        surv_data: SurpyvalData,
+        runaway: list[str],
+        told: dict,
+        offset: bool,
+        by_limit: bool,
+    ) -> None:
+        """:meth:`_warn_runaway`, saying no more than is shown."""
+        shares = told["lfp_p"] != 1 or told["without_share"], told["f0"] != 0
+        options = (bool(offset), *shares, told["fixed"])
+        with self._none_only_if_shown(surv_data, options, told["hr"]):
+            self._warn_runaway(surv_data, runaway, told, offset, by_limit)
+
+    def _none_only_if_shown(
+        self, surv_data: SurpyvalData, options: tuple, hr: float
+    ) -> Any:
+        """The block in which a fit's warning claims that there is no maximum
+        only on a proof, for the families that ``_shown_to_have_none`` asks
+        about."""
+        if type(self).__name__ not in _ASKED_FOR_A_PROOF:
+            return contextlib.nullcontext()
+        return none_only_if(
+            lambda: _shown_to_have_none(self, surv_data, options, hr)
+        )
 
     def _proven_to_have_one(
         self, surv_data: SurpyvalData, plain: bool

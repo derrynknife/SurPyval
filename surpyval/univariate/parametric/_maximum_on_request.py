@@ -232,4 +232,5 @@ def beta4_exists(model: Any) -> Existence:
     said = shown(model.dist, model.surv_data, model.params)
     if said is None:
         return Existence(None)
-    return Existence(said.exists, said.reason)
+    page = "proofs/larger_families: Theorem 14" if said.exists is False else ""
+    return Existence(said.exists, said.reason, page)
