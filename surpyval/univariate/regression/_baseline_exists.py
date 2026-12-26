@@ -1,0 +1,366 @@
+r"""Whether data have a best fit under a model with a free baseline curve,
+from the data alone: ``IntervalCoxPH``, ``CoxPH``'s full likelihood and
+``ProportionalOdds``. For use on request; a fit asks it
+only where a coefficient's information says that it may have run off.
+
+``_baseline_runoff`` proves that some data have none. This is the other side:
+that the likelihood *does* have a highest point. Each row's part of it is a
+probability, at most 1. So on parameters along which the log-likelihood stays
+above some number, every row's part stays above one, and that alone bounds
+the parameters:
+
+**Proportional hazards.** Write ``u_kj = d_kj exp(beta_k'z)`` for a unit's
+hazard of cause ``k`` in atom ``j``.
+
+- A unit that ran through atom ``j`` after its entry has ``u_kj <= C`` for
+  every cause ``k``. (With a window that closes too: its chance is at most
+  ``e^{-u} / (1 - e^{-u})``.)
+- A unit, with no closing window, that failed of cause ``k`` in some atoms has
+  ``u_kj >= 1/C`` in one of them, as the sum of those is at least its chance.
+- So where a unit ``l`` ran through every atom that a failure ``i`` of cause
+  ``k`` may lie in, ``beta_k'(z_i - z_l) >= -C'``. If no direction ``d`` but 0
+  has ``d'(z_i - z_l) >= 0`` for all such pairs, ``beta_k`` is bounded: the
+  pairs then give each of its coordinates, up and down, as a sum of theirs with
+  weights not below 0 (:func:`_bounded`).
+- With one covariate the pairs need not share a unit. ``beta_k`` cannot go to
+  infinity if some failure has, *at each atom* it may lie in, a unit that ran
+  through it with a higher ``z``: every ``u_kj`` of the failure would go to 0.
+
+With the coefficients bounded the baselines are in a compact set: each atom's
+hazard in ``[0, inf]`` and the causes' shares of it. The likelihood is
+continuous on it, if a row's chance is never divided by one that vanishes. A
+unit that entered late has the hazards from its entry on, and nothing else, in
+its part, so an infinite hazard before is no matter. A window that closes has a
+chance above 0 if some failure whose own window does not close lies inside it.
+A continuous function on a compact set has a highest point. (In it the hazard
+of an atom that no unit ran through is infinite, as the last one's always is.)
+
+**Proportional odds.** ``G_j`` are the failure odds after step ``j``, and ``o =
+G exp(eta)``.
+
+- A failure at step ``j`` has ``o_j >= 1/C``: its chance is at most ``o / (1 +
+  o)``.
+- A unit that entered before the first failure and was seen at step ``j``,
+  running or failing, has ``o_j <= C``.
+- So a failure at or before the step at which such a unit was seen gives a
+  pair, and the coefficients are bounded as above. Then every jump is bounded
+  below, and above step by step: a failure's chance ``g e (1 + G_{tl} e) / (1 +
+  G_j e)^2`` goes to 0 as ``G_j`` does to infinity with ``G_{tl} <= G_{j-1}``
+  bounded. So there is a highest point.
+
+**What this leaves.** For one cause without truncation, for failures known to
+their atom, and for proportional odds without late entry, the pairs are those
+of ``_baseline_runoff``: every set of data has a maximum by the one, or none
+(or no single one) by the other, but for what rounding hides. Between the two
+are the failures whose interval holds an entry or another cause's atoms, the
+closing windows, and proportional odds with late entry. Of those the answer is
+``None`` where neither proof holds."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+from scipy.optimize import linprog
+
+from surpyval.univariate.nonparametric._turnbull_npmle import (
+    DOES_NOT_EXIST,
+    EXISTS,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+if TYPE_CHECKING:
+    from .proportional_hazards._cs_npmle import Structure
+    from .proportional_hazards._interval_npmle import Atoms
+
+#: The most pairs that are looked at: more are thinned out evenly
+#: (any of them that bound the coefficients prove it).
+_MOST_PAIRS = 200_000
+_EPS = float(np.finfo(float).eps)
+
+
+class Answer(NamedTuple):
+    """Whether there is a best fit (``None``: not known), and why."""
+
+    exists: "bool | None"
+    why: str
+
+
+SEPARATED = "the coefficients run off with the baseline"
+LEVEL = "the likelihood never falls along some direction: no single best"
+BOUNDED = "the units compared bound every coefficient"
+OPEN = (
+    "no proof either way: the units compared leave some combination of the "
+    "covariates free"
+)
+GAP = "the truncated data leave part of the baseline undetermined"
+WINDOW = "a closing window holds no failure with an open one"
+
+
+def _bounded(apart: npt.NDArray) -> bool:
+    """Whether 0 is the only ``d`` with ``apart @ d >= 0``.
+
+    For each coordinate and sign a linear programme gives weights ``mu >= 0``
+    with ``apart' mu`` next to it. With an error ``r`` in that, a ``d`` with
+    ``apart @ d >= 0`` has ``|d_i| <= |r|_1 max|d|`` for every ``i``: only 0,
+    if each ``|r|_1`` is below 1. A half is asked, with the rounding of the
+    differences and the sums added.
+    """
+    p = apart.shape[1]
+    if not p:
+        return True
+    apart = apart[np.any(apart != 0, axis=1)]
+    if not len(apart):
+        return False
+    if len(apart) > _MOST_PAIRS:
+        apart = apart[:: 1 + len(apart) // _MOST_PAIRS]
+    scale = np.abs(apart).max(axis=0)
+    if not np.all(scale > 0):
+        return False
+    unit = apart / scale
+    for i in range(p):
+        for sign in (1.0, -1.0):
+            target = np.zeros(p)
+            target[i] = sign
+            found = linprog(
+                np.ones(len(unit)),
+                A_eq=unit.T,
+                b_eq=target,
+                bounds=(0, None),
+                method="highs",
+            )
+            if found.status != 0:
+                return False
+            mu = np.maximum(found.x, 0.0)
+            off = float(np.abs(unit.T @ mu - target).sum())
+            size = float((np.abs(unit) @ np.ones(p)) @ mu)
+            if not off + (len(unit) + 8.0) * _EPS * size < 0.5:
+                return False
+    return True
+
+
+def _pairs(
+    low: npt.NDArray, high: npt.NDArray, Z: npt.NDArray, holds: npt.NDArray
+) -> npt.NDArray:
+    """``z_i - z_l`` for the rows ``i`` of ``low`` and ``l`` of ``high``
+    where ``holds[i, l]``, less those that rounding may have made."""
+    i, j = np.nonzero(holds)
+    if i.size > _MOST_PAIRS:
+        thin = slice(None, None, 1 + i.size // _MOST_PAIRS)
+        i, j = i[thin], j[thin]
+    return np.unique(Z[low[i]] - Z[high[j]], axis=0)
+
+
+def hazards_exist(
+    s: "Structure", n: npt.NDArray, Z: npt.NDArray
+) -> "bool | None":
+    """Whether the coefficients and baselines of the proportional hazards
+    likelihood of the structure ``s`` (rows with counts ``n`` and
+    covariates ``Z``, none aliased) are proven to have a best value:
+    ``True`` or ``None``."""
+    N, last = np.size(n), s.left.size - 1
+    a, b, cause = s.a[:N], s.b[:N], s.cause[:N]
+    w, closes = np.zeros(N, dtype=np.int64), np.full(N, last)
+    w[s.row[N:]], closes[s.row[N:]] = s.a[N:], s.b[N:]
+    open_ = closes == last
+    failed = (cause >= 0) | (b < last)
+    for i in np.flatnonzero(~open_):
+        inside = open_ & failed & (a >= w[i]) & (b <= closes[i])
+        if not np.any(inside):
+            return None
+    ran = a > w
+    j = np.arange(last + 1)
+    through = (w[:, None] <= j) & (j < a[:, None])
+    for k in range(s.allowed.shape[0]):
+        mine = failed & open_ & (cause == k)
+        if s.allowed.shape[0] == 1:
+            mine = failed & open_
+        within = (a[:, None] <= j) & (j <= b[:, None]) & s.allowed[k]
+        low, high = np.flatnonzero(mine), np.flatnonzero(ran)
+        if Z.shape[1] == 1:
+            z = Z[:, 0]
+            for sign in (1.0, -1.0):
+                above = np.where(through, sign * z[:, None], -np.inf).max(
+                    axis=0
+                )
+                beaten = above[None, :] > sign * z[low][:, None]
+                if not np.any(np.all(beaten | ~within[low], axis=1)):
+                    return None
+            continue
+        # l ran through every atom of i that cause k may use
+        missed = within[low].astype(float) @ (~through[high]).T
+        if not _bounded(_pairs(low, high, Z, missed < 0.5)):
+            return None
+    return True
+
+
+def odds_exist(
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    Z: npt.NDArray,
+) -> "bool | None":
+    """Whether the proportional odds likelihood of rows seen last at ``x``,
+    failed (``c = 0``) or running, ``n`` units each that entered at ``tl``,
+    with the covariates ``Z`` (none aliased), is proven to have a best value:
+    ``True`` or ``None``."""
+    times = np.unique(x[c == 0])
+    seen_at = np.searchsorted(times, x, side="right")
+    entered = np.searchsorted(times, tl, side="right")
+    # (a unit watched at no failure says nothing)
+    seen_at = np.where((n > 0) & (seen_at > entered), seen_at, 0)
+    failed_at = np.where(c == 0, seen_at, 0)
+    low = np.flatnonzero(failed_at > 0)
+    high = np.flatnonzero((seen_at > 0) & (entered == 0))
+    holds = failed_at[low][:, None] <= seen_at[high][None, :]
+    return True if _bounded(_pairs(low, high, Z, holds)) else None
+
+
+def interval_cox_exists(
+    x: npt.ArrayLike,
+    Z: npt.ArrayLike,
+    c: "npt.ArrayLike | None" = None,
+    n: "npt.ArrayLike | None" = None,
+    tl: "npt.ArrayLike | None" = None,
+) -> Answer:
+    """Whether ``IntervalCoxPH.fit`` of these data has a best fit.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression._baseline_exists import (
+    ...     interval_cox_exists,
+    ... )
+    >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
+    >>> interval_cox_exists(x, [0, 1, 0, 1, 0, 1], c=[2, 2, 2, 2, 2, 0]).exists
+    True
+    >>> interval_cox_exists([1, 2, 3, 3], [0, 0, 1, 1], c=[0, 0, 1, 1]).exists
+    False
+    """
+    from .proportional_hazards import interval_cox as fit
+
+    data = fit._validate(x, Z, c, n, tl)
+    kept = np.setdiff1d(np.arange(data.Z.shape[1]), fit._aliased(data)[0])
+    s = structure_of(
+        fit.find_atoms(data.xl, data.xr, data.c, data.tl, data.n), data.n
+    )
+    return _answer(
+        s.verdict,
+        lambda: fit._refuse_runoff(data, kept),
+        lambda: hazards_exist(s, data.n, data.Z[:, kept]),
+    )
+
+
+def structure_of(atoms: "Atoms", n: npt.NDArray) -> "Structure":
+    """The rows of an ``IntervalCoxPH`` fit as ``CoxPH`` lays them out."""
+    from .proportional_hazards._cs_npmle import Structure
+
+    m, N = atoms.left.size, n.size
+    allowed = np.ones((1, m), dtype=bool)
+    entered = np.flatnonzero(atoms.w > 0)
+    return Structure(
+        atoms.left,
+        atoms.right,
+        allowed,
+        np.zeros((1, m)),
+        -1,
+        np.r_[atoms.a, atoms.w[entered]],
+        np.r_[atoms.b, np.full(entered.size, m - 1)],
+        np.r_[np.where(atoms.finite, 0, -1), np.full(entered.size, -1)],
+        np.r_[n, -n[entered]],
+        np.r_[np.arange(N), entered],
+        atoms.verdict,
+        np.inf,
+    )
+
+
+def cox_exists(
+    x: npt.ArrayLike,
+    Z: npt.ArrayLike,
+    c: "npt.ArrayLike | None" = None,
+    n: "npt.ArrayLike | None" = None,
+    tl: "npt.ArrayLike | None" = None,
+    tr: "npt.ArrayLike | None" = None,
+    e: "npt.ArrayLike | None" = None,
+    masked: str = "refuse",
+) -> Answer:
+    """Whether ``CoxPH.fit`` of these data by the full likelihood has a best
+    fit.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression._baseline_exists import (
+    ...     cox_exists,
+    ... )
+    >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
+    >>> cox_exists(x, [0, 1, 0, 1, 0, 1], c=[2, 2, 2, 2, 2, 0]).exists
+    True
+    """
+    from .proportional_hazards import cox_npmle as fit
+
+    rows, causes, single = fit.parse(x, Z, c, n, tl, tr, e, masked)
+    kept = np.setdiff1d(np.arange(rows.Z.shape[1]), fit._aliased(rows)[0])
+    s = fit.engine.build(
+        rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, len(causes)
+    )
+    answer = _answer(
+        s.verdict,
+        lambda: fit._refuse_runoff(rows, causes, single, kept),
+        lambda: hazards_exist(s, rows.n, rows.Z[:, kept]),
+    )
+    if answer.why == OPEN and np.any(np.isfinite(rows.tr)):
+        return Answer(None, f"{OPEN} (or {WINDOW})")
+    return answer
+
+
+def odds_model_exists(
+    x: npt.ArrayLike,
+    Z: npt.ArrayLike,
+    c: "npt.ArrayLike | None" = None,
+    n: "npt.ArrayLike | None" = None,
+    tl: "npt.ArrayLike | None" = None,
+) -> Answer:
+    """Whether ``ProportionalOdds.fit`` of these data has a best fit.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression._baseline_exists import (
+    ...     odds_model_exists,
+    ... )
+    >>> odds_model_exists([1, 2, 3, 4], [0, 1, 0, 1]).exists
+    True
+    >>> odds_model_exists([1, 2, 3, 3], [0, 0, 1, 1], c=[0, 0, 1, 1]).exists
+    False
+    """
+    from .proportional_odds import proportional_odds as fit
+
+    x_, c_, n_, tl_, Z_ = fit._validate(x, Z, c, n, tl)
+    times = np.unique(x_[c_ == 0])
+    seen = np.searchsorted(times, x_, side="right")
+    entered = np.searchsorted(times, tl_, side="right")
+    told = (n_ > 0) & (seen > entered)
+    aliased = fit._po_aliased(Z_[told], n_[told], 1.0)[0]
+    kept = np.setdiff1d(np.arange(Z_.shape[1]), aliased)
+    return _answer(
+        EXISTS,
+        lambda: fit._refuse_runoff((x_, Z_, c_, n_, tl_), kept, ""),
+        lambda: odds_exist(x_, c_, n_, tl_, Z_[:, kept]),
+    )
+
+
+def _answer(verdict, refuse, exists) -> Answer:  # type: ignore
+    """The answer from the baseline's own ``verdict``, the refusal of a fit
+    and the proof that there is a maximum."""
+    if verdict == DOES_NOT_EXIST:
+        return Answer(False, GAP)
+    if verdict != EXISTS:
+        return Answer(None, GAP)
+    try:
+        refuse()
+    except NoFiniteMaximumError as error:
+        runoff = getattr(error, "runoff", None)
+        if runoff is not None and runoff.level:
+            return Answer(None, LEVEL)
+        return Answer(False, SEPARATED)
+    return Answer(True, BOUNDED) if exists() else Answer(None, OPEN)

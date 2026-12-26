@@ -763,7 +763,10 @@ def maximise(
                 break
         if not accepted:
             gstep = np.zeros_like(theta)
-            gstep[idx] = gF / max(np.max(np.abs(np.diag(HF))), 1.0)
+            # (none is free where every increment left is on its way to 0)
+            gstep[idx] = gF / max(
+                np.max(np.abs(np.diag(HF)), initial=0.0), 1.0
+            )
             t = 1.0
             for _ in range(MAX_HALVINGS):
                 new = theta + t * gstep

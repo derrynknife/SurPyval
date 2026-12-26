@@ -69,12 +69,13 @@ Journal of the American Statistical Association 95, 449-465.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import LinAlgError, solveh_banded
+from scipy.linalg import LinAlgError
 from scipy.special import expit
 from scipy.stats import norm
 
@@ -104,6 +105,7 @@ from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -133,6 +135,7 @@ from .._aliasing import (
     expand,
     warn_aliased,
 )
+from .._baseline_exists import odds_exist
 from .._baseline_runoff import curve_rows
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import (
@@ -175,6 +178,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._proof import shortfall, solve_tridiagonal
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -224,6 +228,7 @@ class _POLikelihood:
         K_x = np.searchsorted(self.t, x, side="right")
         K_tl = np.searchsorted(self.t, tl, side="right")
         entered = K_tl > 0
+        self.entered = entered
         # A row with no event time in its window (tl, x] has terms that
         # cancel: the likelihood does not depend on it.
         self.informative = K_x > K_tl
@@ -306,7 +311,7 @@ class _POLikelihood:
         y = rhs / (g[:, None] if rhs.ndim == 2 else g)
         # U^-1 y: y[k] - y[k + 1].
         y = y - np.concatenate([y[1:], np.zeros_like(y[:1])])
-        z = solveh_banded(ab, y, check_finite=False)
+        z = solve_tridiagonal(ab, y)
         # U^-T z: z[k] - z[k - 1].
         z = z - np.concatenate([np.zeros_like(z[:1]), z[:-1]])
         return z / (g[:, None] if rhs.ndim == 2 else g)
@@ -632,6 +637,9 @@ class ProportionalOddsModel(
     #: (``surpyval.utils.no_maximum``), as its warnings say; ``"unknown"``
     #: for a model restored from a dict saved without it.
     maximum: str = "unknown"
+    #: The most that the log-likelihood can be below its maximum, where that
+    #: is proven (``maximum`` is ``"verified"``); ``None`` otherwise.
+    maximum_gap: float | None = None
     #: The rows fitted, ``{"x", "c", "n", "Z", "tl"}``, for
     #: ``concordance`` and the printout; not saved.
     _fit_data: dict | None = None
@@ -1039,6 +1047,7 @@ class ProportionalOddsModel(
         "_data_summary",
         "n_iter",
         "maximum",
+        "maximum_gap",
     )
 
     def with_params(self, params: npt.ArrayLike) -> ProportionalOddsModel:
@@ -1599,7 +1608,7 @@ class ProportionalOddsModel(
             "_neg_ll": float(getattr(self, "_neg_ll", np.nan)),
             "ic_n": float(self._ic_sample_size()),
             "n_iter": int(self.n_iter),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if np.any(self._center()):
             out["center"] = self._center().tolist()
@@ -1648,6 +1657,7 @@ class ProportionalOddsModel(
         out._ic_n = cls._restored_ic_n(model_dict)
         out.n_iter = int(model_dict.get("n_iter", 0))
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._data_summary = model_dict.get("data_summary")
         out._restore_penalty(model_dict)
         restore_covariate_meta(out, model_dict)
@@ -1807,9 +1817,17 @@ class ProportionalOdds_(FitterRepr):
                 gamma, u, der, S, converged, n_iter = _profile_fit(
                     lik, u, gamma, tol, _OUTER_MAX_ITER
                 )
-        maximum = reached(True)
-        if kept.size:
-            maximum = _check_maximum(S, scale[kept], kept, converged, n_iter)
+        gap = shortfall(lik, u, gamma)
+        maximum = reached(True, proven=gap is not None)
+        if kept.size and gap is None:
+            maximum = _check_maximum(
+                S,
+                scale[kept],
+                kept,
+                converged,
+                n_iter,
+                lambda: odds_exist(x, c, n, tl, Z[:, kept]) is True,
+            )
 
         cov_k = _inverse_information(S)
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -1839,6 +1857,7 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.n_iter = int(n_iter)
         model.maximum = maximum
+        model.maximum_gap = gap
         if maximum == "no finite maximum":
             off = kept[_collapsed(S, scale[kept])]
             model._ran_off = frozenset(int(j) for j in off)
@@ -2194,6 +2213,7 @@ def _check_maximum(
     kept: npt.NDArray,
     converged: bool,
     n_iter: int,
+    exists: Callable[[], bool] = lambda: False,
 ) -> str:
     """One warning when the profile likelihood has no finite maximum or
     the iteration did not converge, and the model's ``maximum``: ``"no
@@ -2210,9 +2230,10 @@ def _check_maximum(
     coefficient whose profile information ``S`` has fallen below ``1e-8``
     of ``scale``, the number of events times the covariate's variance (of
     the order of the information about it, which on an ordinary fit is a
-    fraction of that), is taken to have run away."""
+    fraction of that), is taken to have run away, unless ``exists``, asked
+    then, proves from the data that there is a maximum."""
     collapsed = _collapsed(S, scale)
-    if collapsed.size:
+    if collapsed.size and not exists():
         warn_no_maximum(
             "the profile likelihood keeps increasing as coefficient(s) {} "
             "of Z grow without bound, so the estimate is infinite (the "

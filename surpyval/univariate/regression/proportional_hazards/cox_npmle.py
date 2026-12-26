@@ -113,6 +113,7 @@ from .._aliasing import (
     constant_columns,
     warn_aliased,
 )
+from .._baseline_exists import hazards_exist
 from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
@@ -132,6 +133,7 @@ from ..regression_data import (
     check_covariate_width,
 )
 from ..semi_parametric_regression_model import hazard_steps
+from . import _concave_baseline
 from . import _cs_npmle as engine
 from .cox_separation import LEAVE_OUT, refuse_if_separated
 
@@ -541,6 +543,15 @@ def _runaway(fit: _Fit, scale: npt.NDArray) -> npt.NDArray:
     )
 
 
+def _has_maximum(fit: _Fit) -> bool:
+    """Whether the data are proven to have a maximum
+    (:mod:`.._baseline_exists`)."""
+    if fit.s.verdict != EXISTS:
+        return False
+    Z = fit.rows.Z[:, fit.kept]
+    return hazards_exist(fit.s, fit.rows.n, Z) is True
+
+
 def _check_maximum(
     fit: _Fit, scale: npt.NDArray, names: list, warn: bool = True
 ) -> str:
@@ -551,7 +562,8 @@ def _check_maximum(
     kept = fit.kept
     if kept.size:
         collapsed = _runaway(fit, scale)
-        if collapsed.size:
+        # (a baseline hazard on its way to infinity can hide the information)
+        if collapsed.size and not _has_maximum(fit):
             if warn:
                 warn_no_maximum(
                     "the likelihood keeps increasing as coefficient(s) {} "
@@ -671,6 +683,17 @@ def _refuse_runoff(
         )
 
 
+def _proven_gap(fit: _Fit) -> float | None:
+    """How far the fit can be below the maximum, where it is proven to be
+    the maximum (:mod:`._concave_baseline`)."""
+    return _concave_baseline.shortfall(
+        _concave_baseline.rows_of_structure(fit.s, fit.rows.n),
+        fit.lik.Z,
+        fit.beta,
+        fit.d,
+    )
+
+
 def fit_npmle(
     rows: _Rows,
     causes: list,
@@ -715,7 +738,11 @@ def fit_npmle(
         _warn_tau(fit.s.tau)
     cols = coefficient_names(_Named(feature_names), p)
     names = _names(causes, single, [cols[i] for i in kept])
-    maximum = _check_maximum(fit, scale, names)
+    gap = _proven_gap(fit) if fit.s.verdict == EXISTS else None
+    if gap is None:
+        maximum = _check_maximum(fit, scale, names)
+    else:
+        maximum = reached(True, proven=True)
     if inference and kept.size and maximum != "no finite maximum":
         info = fit.profile_information()
     else:
@@ -756,6 +783,7 @@ def fit_npmle(
     model.log_likelihood = float(fit.solution.value)
     model.n_iter = int(fit.solution.n_iter)
     model.maximum = maximum
+    model.maximum_gap = gap
     if maximum == "no finite maximum":
         model._runaway = flat_kept[_runaway(fit, scale)]
     model._fit_data = rows
@@ -1042,6 +1070,9 @@ class CoxNPMLEModel(
     n_iter: int = 0
     tol: float = 1e-10
     maximum: str = "unknown"
+    #: The most that the log-likelihood can be below its maximum, where that
+    #: is proven (``maximum`` is ``"verified"``); ``None`` otherwise.
+    maximum_gap: float | None = None
     #: The coefficients (indices into ``params``) that ran away, where
     #: ``maximum`` is ``"no finite maximum"``.
     _runaway: npt.NDArray = np.array([], dtype=int)
