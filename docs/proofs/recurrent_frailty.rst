@@ -961,9 +961,6 @@ law let something be watched from age 0. Let*
 window is from age 0 on a power law and every* :math:`I_g = 1`, *then*
 :math:`L < B` *wherever* :math:`\theta \ge 2 G`.
 
-Without covariates :math:`T` is the sum of :math:`(v_g - v_0)_+` over all the
-clusters, with :math:`v_0` the lowest end of a cluster with an event.
-
 *Proof.* *T is above 0.* It is the value of a linear programme that is bounded
 below, so it is reached. Were it 0, the direction :math:`b = 1` with the reached
 :math:`\eta` would have :math:`w \cdot d = 0` at every event and at most 0
@@ -1029,6 +1026,9 @@ So the supremum of :math:`L` is at least :math:`B`. If some point reaches
 :math:`B`, then either the supremum is above :math:`B`, and points near it are
 bounded and :math:`L` reaches it, or it is :math:`B`, and is reached. If none
 does, the supremum is :math:`B` and is not reached. :math:`\blacksquare`
+
+Without covariates :math:`T` is the sum of :math:`(v_g - v_0)_+` over all the
+clusters, with :math:`v_0` the lowest end of a cluster with an event.
 
 *In the fit.* The best answer exists if the log-likelihood in hand is above
 :math:`B`. It does not if the ceilings of Theorem 9 are below :math:`B` up to some
