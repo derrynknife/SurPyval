@@ -10,6 +10,7 @@ changes nothing of the law keeps them, and so does one that brings its own.
 """
 
 import inspect
+import sys
 from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
@@ -132,14 +133,22 @@ _NOT_OF_THE_LAW = frozenset({"name", "plot_x_scale", "y_ticks"})
 _PARTS = frozenset({"dist", "latency", "base", "effort"})
 
 
-def is_a_law(obj: Any) -> bool:
-    """Whether ``obj`` is a distribution, or a process of events."""
-    from surpyval.recurrent.parametric.counting_process import CountingProcess
+def _laws_of() -> "tuple[type, ...]":
+    """The classes that every law of the package is built on."""
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
 
-    return isinstance(obj, (ParametricFitter, CountingProcess))
+    # (not imported here: it is asked while the package is being imported,
+    # and there is no process before its module is)
+    module = sys.modules.get("surpyval.recurrent.parametric.counting_process")
+    process = getattr(module, "CountingProcess", None)
+    return (ParametricFitter,) + (() if process is None else (process,))
+
+
+def is_a_law(obj: Any) -> bool:
+    """Whether ``obj`` is a distribution, or a process of events."""
+    return isinstance(obj, _laws_of())
 
 
 def family_of(obj: Any) -> "type | None":
@@ -161,14 +170,10 @@ def _as_made(family: type) -> Any:
 
 
 @lru_cache(maxsize=None)
-def _names_of_laws() -> "frozenset[str]":
-    """Every name that a class of a law of the package has."""
-    from surpyval.recurrent.parametric.counting_process import CountingProcess
-    from surpyval.univariate.parametric.parametric_fitter import (
-        ParametricFitter,
-    )
-
-    names, kinds = set(_PARTS), [ParametricFitter, CountingProcess]
+def _names_of(law: type) -> "frozenset[str]":
+    """Every name that the class ``law`` of the package, or one of the
+    package's that is built on it, has."""
+    names, kinds = set(_PARTS), [law]
     while kinds:
         kind = kinds.pop()
         if _ours(kind):
@@ -181,7 +186,9 @@ def _names_of_laws() -> "frozenset[str]":
 
 def _says_nothing(name: str) -> bool:
     """Whether the package never asks a law for ``name``."""
-    return not name.startswith("_") and name not in _names_of_laws()
+    return not name.startswith("_") and not any(
+        name in _names_of(law) for law in _laws_of()
+    )
 
 
 def _plain(value: Any) -> Any:

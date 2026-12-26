@@ -265,7 +265,9 @@ def test_a_known_time_that_explains_the_rest_is_refused(clock):
 
 def test_a_law_of_the_users_own_is_told_of_a_known_time():
     """What is proven of SurPyval's Weibull is not proven of theirs."""
-    mine = type("Mine", (type(sp.Weibull),), {"__module__": "users"})("Mine")
+    # (a class with something that cannot be told is the user's own)
+    theirs = {"__module__": "users", "_a_change": True}
+    mine = type("Mine", (type(sp.Weibull),), theirs)("Mine")
     units = [
         ("ill", 1, 2, "dead", 4),
         ("ill", 2, 3, "dead", 9),
