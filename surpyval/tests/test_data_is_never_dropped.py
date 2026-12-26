@@ -254,6 +254,10 @@ def test_states_in_landmark_data():
         ml.RandomSurvivalForest.fit,
         Dabrowska.fit,
         lambda data: dg.DestructiveDegradation.fit(data, [1.0], threshold=1),
+        ms.ParametricPanelMultiState.fit,
+        ms.ParametricPanelMultiState.fit_bayes,
+        ms.ParametricPanelMultiStateRegression.fit,
+        ms.ParametricPanelMultiStateRegression.fit_bayes,
     ],
 )
 def test_a_fit_of_arrays_says_so(fit):
@@ -339,6 +343,90 @@ def test_a_bayesian_repair_fit_takes_late_entry(name):
     assert np.max(np.abs(late.params / plain.params - 1.0)) > 0.1
     with pytest.raises(ValueError, match="does not take tr"):
         fitter.fit_bayes(x, i, c=c, tr=np.full(11, 70.0))
+
+
+def _says(fit, *args, **kwargs):
+    with pytest.raises(ValueError) as said:
+        fit(*args, **kwargs)
+    return str(said.value)
+
+
+def test_a_bayesian_fit_names_its_own_model_by_its_fit():
+    # "This fit takes no left truncation ... WeibullFrailty takes it", of
+    # WeibullFrailty.fit_bayes
+    x, g = np.arange(1.0, 13), np.arange(12) % 3
+    frame = pd.DataFrame({"x": x, "g": g, "tl": x - 0.5})
+    data = sp.SurpyvalData(x, tl=x - 0.5)
+    fit = sp.WeibullFrailty.fit_bayes
+    said = _says(fit, data, groups=g)
+    assert said.startswith("This Bayesian fit (fit_bayes) takes no left")
+    own = "By maximum likelihood, WeibullFrailty.fit{} takes left truncation"
+    assert own.format("(data)") in said
+    sides = np.column_stack([x - 0.5, x + 9])
+    said = _says(fit, x, groups=g, t=sides)
+    assert own.format("") in said and "WeibullPH" in said
+    fit = sp.WeibullFrailty.fit_bayes_from_df
+    said = _says(fit, frame, "x", "g", tl_col="tl")
+    assert own.format("_from_df") in said
+    # ... which is so
+    by_fit = sp.WeibullFrailty.fit(data, groups=g)
+    named = sp.WeibullFrailty.fit_from_df(frame, "x", "g", tl_col="tl")
+    np.testing.assert_allclose(named.params, by_fit.params, rtol=1e-6)
+
+
+def test_a_bayesian_multi_state_fit_names_its_own_model_by_its_fit():
+    stays = dict(
+        x=[2.0, 5, 3, 4, 6, 1, 7],
+        e=["ill", "dead", "dead", None, "ill", "dead", None],
+    )
+    state = ["well", "ill", "well", "well", "well", "ill", "ill"]
+    fit = ms.ParametricMultiState.fit_bayes
+    own = "ParametricMultiState.fit, by maximum likelihood, takes "
+    flags, late = np.zeros(7), np.full(7, 30.0)
+    assert own + "right" in _says(fit, **stays, state=state, tr=late)
+    assert own + "a move" in _says(fit, **stays, state=state, c=flags)
+    pairs = dict(stays, x=np.column_stack([np.zeros(7), stays["x"]]))
+    both = "ParametricMultiState.fit and ParametricMultiStateRegression.fit"
+    assert both in _says(fit, **pairs, state=state)
+    data = sp.SurpyvalData(**stays, s=state, i=range(7), tr=late)
+    assert "By maximum likelihood, " + both in _says(fit, data)
+
+
+@pytest.mark.parametrize(
+    "fitter, held, needed",
+    [
+        (sp.Weibull, "Z", ""),
+        (sp.Weibull, "e", ""),
+        (sp.Weibull, "m", "i"),
+        (sp.RoystonParmar, "Z", ""),
+        (sp.RoystonParmar, "w", ""),
+        (sp.WeibullPH, "e", "Z"),
+        (sp.WeibullPH, "m", "iZ"),
+        (sp.WeibullFrailty, "tr", ""),
+        (rc.ProportionalIntensityHPP, "e", "iZ"),
+        (rc.JelinskiMoranda, "Z", "i"),
+        (rc.JelinskiMoranda, "w", "i"),
+        (rc.LittlewoodVerrall, "tr", "i"),
+    ],
+)
+def test_a_bayesian_fit_of_data_says_that_it_is_one(fitter, held, needed):
+    # The checks it shares with ``fit`` spoke of "This fit"
+    x = np.arange(1.0, 13)
+    letters = {
+        "Z": np.zeros((12, 1)),
+        "e": ["worn", "burst"] * 6,
+        "tr": x + 9,
+        "w": np.full(12, 1.5),
+        "i": np.arange(12) if held == "m" else np.ones(12, dtype=int),
+        "m": sp.Measurements({0: {0.5: 1.0}}),
+    }
+    data = sp.SurpyvalData(x, **{k: letters[k] for k in (held, *needed)})
+    said = _says(fitter.fit_bayes, data)
+    assert said.startswith("This Bayesian fit (fit_bayes) takes no ")
+    names_others = " take" in said.partition(". ")[2]
+    assert names_others == said.endswith(
+        "(By their fit: a fit_bayes may not.)"
+    )
 
 
 def test_a_case_cohort_fit_reads_no_late_entry():

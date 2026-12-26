@@ -144,7 +144,8 @@ def bayes_data(what: str, x: Any = None, **arrays: Any) -> SurpyvalData:
     else:
         data = SurpyvalData(x=x, **arrays)
     refuse_weighted_data(data, what, BAYES_WHY, BAYES_INSTEAD)
-    refuse_unused_parts(data, what)
+    # (a fit_bayes says who it is where every one does: in_bayesian_words)
+    refuse_unused_parts(data, "This fit" if what == "fit_bayes" else what)
     return data
 
 

@@ -23,6 +23,7 @@ import pytest
 from surpyval import (
     ExactEventTime,
     Geometric,
+    KaplanMeier,
     LogNormal,
     Poisson,
     Weibull,
@@ -214,8 +215,8 @@ def test_a_continuous_cause_beside_shared_counts(h):
             "c": Weibull.from_params([8, 1.5], f0=0.15, lfp_p=0.8),
         },
         {
-            # counts half a count apart share nothing but the Weibulls' 0
-            "a": Geometric.from_params([0.3], gamma=0.5),
+            # offset counts, sharing each count from 2 with the others
+            "a": Geometric.from_params([0.3], gamma=1.0),
             "b": Geometric.from_params([0.2]),
             "c": Weibull.from_params([5, 2], f0=0.1),
             "d": Weibull.from_params([9, 2], f0=0.3),
@@ -255,13 +256,13 @@ def test_a_fit_to_draws_gives_the_hazards_back():
         np.testing.assert_allclose(model.cif(t, k), drawn, atol=0.017)
 
     t = np.array([1.0, 3.0])
-    for method in ("wald", "lr"):
-        bounds = model.cb(t, on="ff", method=method)
-        assert np.all(bounds[:, 0] < model.ff(t))
-        assert np.all(bounds[:, 1] > model.ff(t))
-        bounds = model.cb(t, event="a", method=method)
-        assert np.all(bounds[:, 0] < model.cif(t, "a"))
-        assert np.all(bounds[:, 1] > model.cif(t, "a"))
+    # (method="lr" is refused here: test_tied_causes_mixes)
+    bounds = model.cb(t, on="ff")
+    assert np.all(bounds[:, 0] < model.ff(t))
+    assert np.all(bounds[:, 1] > model.ff(t))
+    bounds = model.cb(t, event="a")
+    assert np.all(bounds[:, 0] < model.cif(t, "a"))
+    assert np.all(bounds[:, 1] > model.cif(t, "a"))
 
     for other in (
         pickle.loads(pickle.dumps(model)),
@@ -292,8 +293,8 @@ def test_a_fit_to_draws_gives_the_hazards_back():
             "b": Geometric.from_params([0.3]),
         },
         {
-            "a": Geometric.from_params([0.3], gamma=0.5),
-            "b": Geometric.from_params([0.2]),
+            "a": Geometric.from_params([0.3], gamma=2.0),
+            "b": Weibull.from_params([5, 2], f0=0.1),
         },
     ],
     ids=["one-f0", "one-on-counts", "apart", "offset-counts"],
@@ -309,3 +310,27 @@ def test_with_no_shared_instant_nothing_changes(causes):
     np.testing.assert_array_equal(
         model.Hf(t), sum(model.models[k].Hf(t) for k in model.causes)
     )
+
+
+def test_past_the_most_counts_looked_at_it_warns(monkeypatch):
+    from surpyval.univariate.competing_risks import _ties
+
+    monkeypatch.setattr(_ties, "_MOST_COUNTS", 64)
+    model = geometrics(0.002, 0.001)
+    with pytest.warns(RuntimeWarning, match="share more than 64 counts"):
+        survival = model.sf(np.array([10.0, 500.0]))
+    # the hazards add up to the last count looked at, and not past it
+    last = model._ties()[1].at[-1]
+    assert 64 <= last < 500
+    np.testing.assert_allclose(survival[0], 0.997**10, rtol=1e-12)
+    np.testing.assert_allclose(
+        survival[1],
+        0.997**last * (0.998 * 0.999) ** (500 - last),
+        rtol=1e-12,
+    )
+
+
+def test_non_parametric_causes_are_refused_with_what_to_use():
+    km = KaplanMeier.fit([1, 2, 3, 5, 8])
+    with pytest.raises(ValueError, match=r"CompetingRisks.fit\(x, e\)"):
+        model_of(a=km, b=Weibull.from_params([5, 2]))

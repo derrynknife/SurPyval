@@ -32,7 +32,11 @@ def test_cox_aalen_with_a_baseline_alone_has_cox_s_bounds():
     model = CoxAalen.fit(x, Z, c=c, additive=[])
     cox = CoxPH.fit(x, Z, c=c)
     rows = [[0.0, 0.0], [1.0, 0.5], [0.0, -1.0]]
-    for how in ({}, {"bound": "lower"}, {"bound_type": "log"}):
+    for how in (
+        {"bound_type": "log-log"},
+        {"bound_type": "log-log", "bound": "lower"},
+        {"bound_type": "log"},
+    ):
         got = model.quantile_cb([0.25, 0.5, 0.75], rows, **how)
         want = cox.quantile_cb([0.25, 0.5, 0.75], rows, **how)
         assert np.array_equal(got, want, equal_nan=True)

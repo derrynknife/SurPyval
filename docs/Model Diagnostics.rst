@@ -33,7 +33,9 @@ regressions; and Aalen's additive hazards model. The Cox and
 parametric proportional hazards and accelerated failure time reports also
 check the calibration of the predicted survival (#881). A few models have
 no checks yet, and their ``diagnose()`` refuses, saying what to check the
-model with meanwhile: Buckley-James (diagnose an AFT fit of the same data).
+model with meanwhile: ``BuckleyJames`` and ``RankAFT``, ``CoxAalen``,
+``CoxMixedEffects``, ``IntervalCoxPH``, ``ParametricCompetingRisksRegression``
+and ``CompetingRisksFrailty``.
 Bayesian fits have theirs: see `Bayesian fits`_.
 
 Verdicts

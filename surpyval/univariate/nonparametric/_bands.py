@@ -859,9 +859,8 @@ class BandsMixin:
             The scale the band is applied on: 'arcsine' the
             arcsine-square-root of the survival function, 'log-log' its
             log(-log), as the pointwise ``cb()`` default, and 'plain' the
-            survival function itself ('exp' and 'normal' until v0.30,
-            still accepted with a warning). 'arcsine' and 'log-log' keep
-            the band
+            survival function itself (the names 'exp' and 'normal' were
+            removed in v0.31). 'arcsine' and 'log-log' keep the band
             within [0, 1]. Defaults to 'arcsine', the one that holds its
             level from the first event on (see above).
         alpha_ci : scalar, optional

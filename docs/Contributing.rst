@@ -207,6 +207,10 @@ through each property that applies to it:
   nothing but its registration; an input that is valid for it goes in
   that module's ``EXEMPT`` with the reason, and a refusal it does not
   make yet in ``KNOWN``;
+- that it does not take its search's word for it
+  (``test_stopped_searches.py``): every scipy search of the fit is stopped
+  after one step and says that it succeeded, and what the fit then says of
+  itself has to pass the same check;
 - that every form of data is used or refused with the way out
   (``test_data_forms.py``, principle 1): the fixture given each letter of
   the data model and each censoring code it does not hold. A fit that has

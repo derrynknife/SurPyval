@@ -191,6 +191,7 @@ from .._prediction import (
     unique_rows,
 )
 from .._risk_set_least_squares import (
+    OwnUnits,
     RiskSetLeastSquares,
     from_the_middle,
     own_units,
@@ -203,7 +204,10 @@ from ..proportional_hazards._cox_bootstrap import (
     on_scale,
     warn_unestimated,
 )
-from ..proportional_hazards._curve_variance import survival_bounds
+from ..proportional_hazards._curve_variance import (
+    ADDITIVE_BOUND_TYPES,
+    survival_bounds,
+)
 from ..proportional_hazards.cox_separation import (
     describe_runoff,
     proven_runoff,
@@ -223,7 +227,6 @@ if TYPE_CHECKING:
 BASELINE = "baseline"
 _ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
-_BOUND_TYPES = ("log-log", "log", "plain")
 
 
 def _validate(
@@ -514,7 +517,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
         return np.array([], dtype=int)
     Zc = Z - (n @ Z) / float(n.sum())
     gram = (n[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 #: A search has run off where the log hazard ratio between two units is
@@ -683,12 +686,31 @@ def _raise_undetermined(columns: npt.NDArray, additive: bool) -> None:
     )
 
 
+def _runoff(
+    x: npt.NDArray,
+    Z: OwnUnits,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    groups: npt.NDArray | None = None,
+) -> tuple[npt.NDArray, bool] | None:
+    """``proven_runoff`` of the covariates in units of their own, with the
+    direction for them as they were given: what is said of it is said of
+    those."""
+    found = proven_runoff(x, Z.U[:, 1:], c, n, tl, groups)
+    if found is None or found[1]:
+        # (a column alone runs off whatever its unit)
+        return found
+    direction = found[0] / Z.size
+    return direction / np.max(np.abs(direction)), False
+
+
 def _refuse_runoff(
     x: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
-    Z: npt.NDArray,
+    Z: OwnUnits,
     last: float,
     groups: npt.NDArray,
     columns: npt.NDArray,
@@ -699,7 +721,7 @@ def _refuse_runoff(
     stratified by them (see the module docstring for the proof), over the
     event times used (those up to ``last``)."""
     used = np.where((c == 0) & (x <= last), 0, 1)
-    found = proven_runoff(x, Z, used, n, tl, groups)
+    found = _runoff(x, Z, used, n, tl, groups)
     if found is None:
         return
     direction, alone = found
@@ -724,7 +746,7 @@ def _warn_runoff(
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
-    Z: npt.NDArray,
+    Z: OwnUnits,
     last: float,
     beta: npt.NDArray,
     off: npt.NDArray,
@@ -734,7 +756,7 @@ def _warn_runoff(
     """Say that the search ran off along the columns ``off``, and why
     where the data show it."""
     used = np.where((c == 0) & (x <= last), 0, 1)
-    found = proven_runoff(x, Z, used, n, tl)
+    found = _runoff(x, Z, used, n, tl)
     why = ""
     if found is not None:
         why = " ({})".format(
@@ -1446,7 +1468,7 @@ class CoxAalenModel(
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: int | None = None,
         random_state: Any = None,
@@ -1457,10 +1479,15 @@ class CoxAalenModel(
 
         ``method='wald'`` (the default): the delta-method standard error
         of the cumulative hazard (see the module docstring), on the scale
-        ``bound_type`` as for ``CoxPH.cb`` (``"log-log"``, the default,
-        bounds ``log H``; ``"log"`` bounds ``log S``; ``"plain"`` bounds
-        ``S``). With the additive part the baseline alone these are
-        ``CoxPH``'s bounds (Breslow ties).
+        ``bound_type``: ``"log-log"`` bounds ``log H``, ``"log"`` bounds
+        ``log S`` and ``"plain"`` bounds ``S``, as for ``CoxPH.cb``;
+        ``"mixed"`` (the default) takes the survival's upper end from
+        ``"log"`` and its lower end from ``"log-log"``, held where the
+        estimate is below ``z`` standard errors, as log-log's own then falls
+        to 0. With the additive part the baseline alone the first three are
+        ``CoxPH``'s bounds (Breslow ties). Where the estimated hazard has not
+        risen above 0 the bounds of ``H`` are from 0 to ``e z`` standard
+        errors (``z`` of them by ``"log-log"`` and ``"log"``).
 
         ``method='bootstrap'``: the case bootstrap's percentile interval,
         the units refitted as for :meth:`param_cb` (``n_boot`` resamples,
@@ -1480,7 +1507,7 @@ class CoxAalenModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, BOUNDS)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._check_method("cb", method)
         check_alpha_ci(alpha_ci)
         if method == "bootstrap":
@@ -1519,7 +1546,7 @@ class CoxAalenModel(
         Z: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: int | None = None,
         random_state: Any = None,
@@ -1566,11 +1593,11 @@ class CoxAalenModel(
         >>> model.qf(0.5, [[0, 0], [1, 0]]).round(2)
         array([1.16, 0.57])
         >>> model.quantile_cb(0.5, [[0, 0], [1, 0]]).round(2)
-        array([[0.79, 1.46],
-               [0.42, 0.7 ]])
+        array([[0.79, 1.48],
+               [0.42, 0.74]])
         """
         check_option("bound", bound, BOUNDS)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._check_method("quantile_cb", method)
         check_alpha_ci(alpha_ci)
         width = int(self.additive.size + self.multiplicative.size)
@@ -1773,9 +1800,10 @@ class CoxAalenModel(
     # -- concordance ------------------------------------------------------
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
+        # the mean over the ages of failure, as AalenAdditive's
         (X, Zm), (A, _, _) = self._design(*self._rows(Z)), self._curves()
-        last = A[-1] if A.shape[0] else np.zeros(X.shape[1])
-        risk = (X @ last) * np.exp(Zm @ self._coef())
+        mean = A.mean(axis=0) if A.shape[0] else np.zeros(X.shape[1])
+        risk = (X @ mean) * np.exp(Zm @ self._coef())
         return np.broadcast_to(risk, x.shape)
 
     def _concordance_data(self) -> tuple | None:
@@ -2042,7 +2070,7 @@ class CoxAalen_(FitterRepr):
             if none.size:
                 _raise_undetermined(mult_k[none], X.shape[1] > 1)
             if refuse and groups is not None:
-                _refuse_runoff(*rows, Zm, last, groups, mult_k)
+                _refuse_runoff(*rows, scaled, last, groups, mult_k)
         beta_k, pieces, n_iter, converged = _solve(
             x_a, c_a, n_a, tl_a, X, Zm, times, tol, max_iter
         )
@@ -2070,7 +2098,7 @@ class CoxAalen_(FitterRepr):
         if off.size:
             converged = False
             ran = beta_k / scaled.size
-            _warn_runoff(*rows, Zm, last, ran, off, n_iter, mult_k)
+            _warn_runoff(*rows, scaled, last, ran, off, n_iter, mult_k)
         elif not converged:
             stuck = n_iter < max_iter
             warnings.warn(

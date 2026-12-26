@@ -393,7 +393,9 @@ the other, and the margins map one onto the other: the comonotone copula), no
 Clayton, Gumbel, Frank or Gaussian copula with a finite parameter matches
 them; the families reach that copula only as their parameter runs off to its
 limit. The likelihood then keeps increasing, and the parameter the search
-returns means nothing. The fit says so with a ``UserWarning`` (and Frank and
+returns means nothing. The fit says so with a ``UserWarning``, or refuses the
+data where the probabilities are equal to the last digit, as with
+``KaplanMeier`` margins (and Frank and
 Gaussian do the same for perfectly discordant data):
 
 .. jupyter-execute::
@@ -1170,9 +1172,8 @@ measures, and a correlated sampler. Points are given as rows ``[x1, x2]``:
 
 ``ff`` is an alias of ``cdf``. For Clayton the lower tail-dependence
 coefficient is :math:`2^{-1/\theta} \approx 0.71` and the upper one is zero.
-Spearman's rho is estimated by simulation for the Clayton and Gumbel copulas
-(closed forms are used for Frank, Gaussian and Independence), so for those
-two treat its third decimal place with caution.
+Spearman's rho is worked out by numerical integration for the Clayton and
+Gumbel copulas (closed forms are used for Frank, Gaussian and Independence).
 
 .. jupyter-execute::
     :hide-code:

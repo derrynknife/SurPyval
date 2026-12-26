@@ -887,7 +887,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     Zc = Z - covariate_center(Z, n)
     gram = Zc.T @ (onp.asarray(n, dtype=float)[:, None] * Zc)
     out = onp.zeros(Z.shape[1], dtype=bool)
-    out[aliased_columns(gram, Z.shape[0], constant)] = True
+    out[aliased_columns(gram, Z, constant)] = True
     return out
 
 

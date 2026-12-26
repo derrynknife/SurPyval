@@ -21,6 +21,7 @@ from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_gap,
     restored_maximum,
+    state_of_checks,
 )
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import (
@@ -487,9 +488,22 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         coefficients ``tested`` (those of ``parameter``) held at 0 and
         the rest as the model has them, started from the model's own
         estimates."""
-        coef_names = self._coefficient_names()
-        fixed = dict(self.fixed)
-        fixed.update({coef_names[j]: 0.0 for j in tested})
+        # The refit is of the bare matrix, whose coefficients are named by
+        # column, where a fit from a frame names them after its columns.
+        columns = np.concatenate(
+            [np.asarray(cols, dtype=int) for cols in self.covariate_positions]
+        )
+        plain = [
+            f"{name}_coef_{j}"
+            for name, cols in zip(
+                self.distribution.parameter_names, self.covariate_positions
+            )
+            for j in np.asarray(cols, dtype=int)
+        ]
+        assert len(plain) == len(columns)
+        renamed = dict(zip(self._coefficient_names(), plain))
+        fixed = {renamed.get(k, k): v for k, v in self.fixed.items()}
+        fixed.update({plain[j]: 0.0 for j in tested})
         init = np.array(self._eval_params(), dtype=float)
         init[[self.k_dist + j for j in tested]] = 0.0
         names = list(self.distribution.parameter_names)
@@ -513,7 +527,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
                 covariates=covariates,
                 links=dict(zip(names, self.links)),
             )
-        if null.maximum not in (*PASSED_CHECKS, "unknown"):
+        if state_of_checks(null) not in (*PASSED_CHECKS, "unknown"):
             raise ValueError(
                 "likelihood_ratio_test: the fit without the covariates on "
                 "{!r} did not reach a verified maximum ({}), so the test "
@@ -1248,6 +1262,8 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
+        if self._no_highest_point:
+            out["no_highest_point"] = True
         out.update(self._penalty_entry())
         ic_n = self._ic_sample_size_or_none()
         if ic_n is not None:
@@ -1375,6 +1391,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out.maximum_gap = restored_gap(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         out._restore_penalty(model_dict)
         out._ic_n = cls._restored_ic_n(model_dict)
         if model_dict.get("weighted") is True:

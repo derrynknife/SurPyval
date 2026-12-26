@@ -24,7 +24,6 @@ coefficients' own (:meth:`covariance`)."""
 
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
 import numpy as np
@@ -43,7 +42,6 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
-from surpyval.utils.warnings import caller_stacklevel
 
 from .._prediction import paired_probabilities, unique_rows
 from .._resampled_curves import (
@@ -56,14 +54,16 @@ from .._resampled_curves import (
     warn_past_the_end,
 )
 from ..proportional_hazards._coefficient_bounds import pseudo_likelihood_bound
-from ..proportional_hazards._curve_variance import survival_bounds
+from ..proportional_hazards._curve_variance import (
+    ADDITIVE_BOUND_TYPES,
+    survival_bounds,
+)
 
 _NO_LR = (
     "Lin and Ying's estimator solves linear estimating equations and has no "
     "likelihood",
     "method='wald' (the default)",
 )
-_BOUND_TYPES = ("log-log", "log", "plain")
 
 
 class LinYingBoundsMixin(CurveHooks):
@@ -231,11 +231,11 @@ class LinYingBoundsMixin(CurveHooks):
         bound_type: str,
     ) -> npt.NDArray:
         """The Wald bounds of the survival at ``t``, ``nan`` past the last
-        observed time and where the estimated hazard is still 0."""
+        observed time."""
         H, se = self._hazard_with_se(t, rows)
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
         lo, hi = survival_bounds(H, se, z, bound_type)
-        unknown = (t > self.x[-1]) | ((H <= 0) & (t > 0) & (se > 0))
+        unknown = t > self.x[-1]
         ends = {"lower": np.exp(-hi), "upper": np.exp(-lo)}
         ends = {k: np.where(unknown, np.nan, v) for k, v in ends.items()}
         if bound == "two-sided":
@@ -300,7 +300,7 @@ class LinYingBoundsMixin(CurveHooks):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: "int | None" = None,
         random_state: Any = None,
@@ -312,10 +312,10 @@ class LinYingBoundsMixin(CurveHooks):
         ``method="wald"`` (the default) is from the large-sample variance of
         the predicted cumulative hazard (Lin and Ying 1994, section 3), which
         carries the uncertainty of the baseline and of the coefficients, on
-        the scale ``bound_type`` (as for ``CoxPH.cb``: ``"log-log"``, the
-        default, bounds ``log H``). Where the estimate is held at an earlier
-        maximum (see :meth:`Hf`), the bounds are the maximum's; where it is
-        still 0 there is none, and they are ``nan``, with a warning.
+        the scale ``bound_type``. Where the estimate is held at an earlier
+        maximum (see :meth:`Hf`), the bounds are the maximum's; where it has
+        not risen above 0, those of ``Hf`` are from 0 to ``e z`` standard
+        errors (``z`` of them by ``"log-log"`` and ``"log"``).
         ``"bootstrap"`` and ``"bca"`` are the percentile and BCa intervals of
         the refits' curves, the units drawn with replacement; a refit has no
         value past its own last observed time, and is left out there. There
@@ -337,8 +337,12 @@ class LinYingBoundsMixin(CurveHooks):
             The total tail probability. Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        bound_type : {'log-log', 'log', 'plain'}, optional
-            The scale of the Wald bound.
+        bound_type : {'mixed', 'log-log', 'log', 'plain'}, optional
+            The scale of the Wald bound. ``'log-log'`` bounds ``log H``,
+            ``'log'`` bounds ``H`` and ``'plain'`` the survival; ``'mixed'``
+            (the default) takes the survival's upper end from ``'log'`` and
+            its lower end from ``'log-log'``, held where the estimate is below
+            ``z`` standard errors, as log-log's own then falls to 0.
         method : {'wald', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional
@@ -356,11 +360,11 @@ class LinYingBoundsMixin(CurveHooks):
         >>> model.sf([26, 52], [1, 3]).round(3)
         array([0.899, 0.775])
         >>> model.cb([26, 52], [1, 3]).round(3)
-        array([[0.855, 0.931],
-               [0.714, 0.824]])
+        array([[0.855, 0.938],
+               [0.714, 0.831]])
         """
         check_alpha_ci(alpha_ci)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._curve_method("cb", method)
         if method != "wald":
             n_boot = 1000 if n_boot is None else n_boot
@@ -383,24 +387,8 @@ class LinYingBoundsMixin(CurveHooks):
             np.array(t), rows, alpha_ci, swapped(bound, on), bound_type
         )
         asked = ~np.isnan(t) & ~np.isnan(rows).any(axis=1)
-        past = asked & (t > self.x[-1])
-        warn_past_the_end(t, past)
-        lost = np.isnan(out).reshape(size, -1).any(axis=1) if size else past
-        self._warn_still_0(t, asked & lost & ~past)
+        warn_past_the_end(t, asked & (t > self.x[-1]))
         return on_curve(out, on, bound)
-
-    def _warn_still_0(self: Any, t: npt.NDArray, at: npt.NDArray) -> None:
-        if not at.any():
-            return
-        shown = ", ".join(f"{v:g}" for v in np.unique(t[at])[:5])
-        warnings.warn(
-            f"cb: the Wald bounds are nan at x = {shown}, where the "
-            "estimated cumulative hazard is 0 (the additive effect takes it "
-            "no higher), which its logarithm has no bound at. "
-            "method='bootstrap' gives one.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
 
     @keeps_query_shape
     def quantile_cb(
@@ -409,7 +397,7 @@ class LinYingBoundsMixin(CurveHooks):
         Z: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: "int | None" = None,
         random_state: Any = None,
@@ -445,10 +433,10 @@ class LinYingBoundsMixin(CurveHooks):
         >>> model.qf(0.1, [1, 3]).round(1)
         np.float64(26.0)
         >>> model.quantile_cb(0.1, [1, 3]).round(1)
-        array([19., 36.])
+        array([19., 37.])
         """
         check_alpha_ci(alpha_ci)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._curve_method("quantile_cb", method)
         if method != "wald":
             n_boot = 1000 if n_boot is None else n_boot

@@ -45,9 +45,11 @@ reads the model to name from :data:`WHO_TAKES` (:func:`who_takes`).
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
-from collections.abc import Callable, Collection, Iterable
+import re
+from collections.abc import Callable, Collection, Iterable, Iterator
 from inspect import getattr_static
 from typing import Any, NoReturn, TypeVar
 
@@ -911,8 +913,8 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "a frailty."
         ),
         "tr": (
-            "No frailty fit takes it. Without the frailty, WeibullPH, "
-            "WeibullAFT and CoxPH take right truncation (tr)."
+            "No frailty fit takes right truncation (tr). Without the "
+            "frailty, WeibullPH, WeibullAFT and CoxPH do."
         ),
     },
     "relative": {
@@ -1322,6 +1324,104 @@ def public_name(owner: Any, qualname: str) -> str:
     return type(owner).__name__.strip("_").removesuffix("Fitter")
 
 
+# -- a Bayesian fit, whose model's own fit may take what it does not ---------
+
+#: How a Bayesian fit speaks of itself where a check it shares with ``fit``
+#: refuses the data ("This fit takes no ...").
+BAYESIAN_FIT = "This Bayesian fit (fit_bayes)"
+_SPEAKS = re.compile(r"This fit(?= (?:takes|needs|is of) )")
+#: The sentences that say already by which fit (:func:`by_own_fit`).
+_SAID = re.compile(
+    r"(?:By maximum likelihood, \S+|\S+\.fit, by maximum likelihood,) "
+    r"takes [^.]*\."
+)
+
+
+def by_their_fit(ways: str) -> str:
+    """The note that ends a ``fit_bayes``'s refusal whose ``ways`` name
+    models by what their ``fit`` takes; ``""`` where they name none."""
+    if re.search(r"\b(?:takes?|taken)\b", _SAID.sub("", ways)):
+        return " (By their fit: a fit_bayes may not.)"
+    return ""
+
+
+@contextlib.contextmanager
+def in_bayesian_words() -> Iterator[None]:
+    """Within it, a refusal by a check that ``fit`` and ``fit_bayes``
+    share, "This fit takes no ...", is said of the Bayesian fit: the model
+    it names to use instead may be the same one, by its ``fit``."""
+    try:
+        yield
+    except (ValueError, TypeError) as error:
+        said = error.args[0] if error.args else None
+        if isinstance(said, str) and _SPEAKS.match(said):
+            said = _SPEAKS.sub(BAYESIAN_FIT, said, count=1)
+            said += by_their_fit(said.partition(". ")[2])
+            error.args = (said, *error.args[1:])
+        raise
+
+
+def by_own_fit(
+    owner: Any,
+    letters: Iterable[str],
+    kind: str,
+    given: str = "arrays",
+    names: Collection[str] = (),
+) -> tuple[list[str], list[str]]:
+    """What a ``fit_bayes`` of the fitter ``owner``, a model of ``kind``,
+    says of the ``letters`` it has no place for where the same model's
+    maximum-likelihood fit takes them: the sentences, and the letters that
+    fit does not take either. ``given`` is how the data came:
+    ``"arrays"``, ``"data"`` (a ``SurpyvalData``) or ``"frame"``.
+    ``names`` are the arguments the ``fit_bayes`` takes.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.utils.ways_out import by_own_fit
+    >>> by_own_fit(sp.WeibullFrailty, ["tl", "tr"], "frailty")
+    (['By maximum likelihood, WeibullFrailty.fit takes left truncation \
+(tl).'], ['tr'])
+    """
+    name = public_name(owner, "")
+    fit = "fit_from_df" if given == "frame" else "fit"
+    takes = _parameters(getattr(owner, fit, None))
+    column = "_col" if given == "frame" else ""
+    call = fit + ("(data)" if given == "data" else "")
+    said, others = [], []
+    for letter in letters:
+        sides = [letter]
+        if (
+            letter == "t"
+            and not {"tl", "tr"} & set(names)
+            and {f"tl{column}", f"tr{column}"} & takes
+        ):
+            sides = ["tl", "tr"]  # (a window, by the sides that fit takes)
+        for side in sides:
+            if side + column not in takes:
+                others.append(side)
+                continue
+            # (the table's own sentence may say more)
+            ways = in_own_words(owner, who_takes(side, kind))
+            if not _SAID.match(ways):
+                what = MEANING[side].split(",")[0]
+                ways = (
+                    f"By maximum likelihood, {name}.{call} takes {what} "
+                    f"({side})."
+                )
+            said.append(ways)
+    return said, others
+
+
+def in_own_words(owner: Any, ways: str) -> str:
+    """``ways``, said by the ``fit_bayes`` of ``owner``: that model takes
+    what it takes by its ``fit``."""
+    name = public_name(owner, "")
+    return re.sub(
+        rf"\b{name}(?= takes )", f"{name}.fit, by maximum likelihood,", ways
+    )
+
+
 #: The fits to a sample of a cohort, methods of ``CoxPH``.
 SAMPLED = ("fit_case_cohort", "fit_nested_case_control")
 
@@ -1523,17 +1623,19 @@ def refuse_other_letters(
                 f"{taken[0]}=df[...]."
             )
         else:
-            if fit == "fit_bayes":
-                message += "By their fit: "
-            elif method.__name__ != fit and {"xl", "xr"} & set(letters):
+            if method.__name__ != fit and {"xl", "xr"} & set(letters):
                 message += "By fit, from arrays: "
-            message += _ways(
-                [letter for letter in letters if letter not in names]
-                or letters,
-                names,
-                # (a fitter whose arguments do not tell its kind says it)
-                getattr(owner, "_data_kind", None),
-            )
+            asked = [k for k in letters if k not in names] or letters
+            # (a fitter whose arguments do not tell its kind says it)
+            kind = getattr(owner, "_data_kind", None) or kind_of(names)
+            if fit == "fit_bayes":
+                given_as = "arrays" if fit == method.__name__ else "frame"
+                own, asked = by_own_fit(owner, asked, kind, given_as, names)
+                own.append(in_own_words(owner, _ways(asked, names, kind)))
+                ways = " ".join(filter(None, own))
+                message += ways + by_their_fit(ways)
+            else:
+                message += _ways(asked, names, kind)
         raise ValueError(message)
 
     return check
@@ -1549,6 +1651,7 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
         method = takes_ranges(method)
         check = refuse_other_letters(method, answered)
         names = set(inspect.signature(method).parameters)
+        bayesian = method.__name__.startswith("fit_bayes")
         weights = None
         if (
             method.__name__ in ("fit", *SAMPLED)
@@ -1573,6 +1676,9 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
                 raise refuse_unsupported_weights(
                     args[0] if args else None, method.__qualname__, weights
                 )
+            if bayesian:
+                with in_bayesian_words():
+                    return method(*args, **kwargs)
             return method(*args, **kwargs)
 
         return wrapper  # type: ignore[return-value]

@@ -828,8 +828,12 @@ agree to every printed digit:
           round(float(np.sqrt(reml12.measurement_var)), 4))
 
 They differ on unbalanced data and when the unit count is small, where REML is
-preferable. The method used is recorded as ``population_method`` on the fitted
-model. REML requires a positive measurement variance.
+preferable. ``model.maximum`` says whether the REML fit reached a maximum:
+``"not proven"`` where it passes the checks, ``"unverified"``, with a warning,
+where it does not (the life distribution's own fit has its own,
+``model.life_model.maximum``). The method used is recorded as
+``population_method`` on the fitted model. REML requires a positive measurement
+variance.
 
 REML does not always rescue the estimate: where the data hold no evidence of
 some direction of between-unit variation, its maximum is on the boundary of

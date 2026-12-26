@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``21bc761763d5``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``480f537f014f``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes, ``f169d7146b57``.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -13,7 +13,7 @@ What this page does not cover
 
 How far to trust a bound offered here, what its warnings mean and how to check one are in :doc:`Trusting a Bound`.
 
-Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 93 of the cells listed below under that heading (67: still running at the limit; 2: a bootstrap that ran out of time when it was called again with more replicates; 24: a ``param_cb`` stopped at the parameter that ran out of time). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 330 parameters in 28 cells (the one that ran out was timed alone in 4). The references (r) are recorded by hand, in the script's ``REFERENCE_TESTS``, and are filled in as they are added: a cell with none says that none is recorded, not that none exists. The coverage studies (c) say themselves what they cover, and :doc:`Coverage Map` lists them by bound.
+Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 93 of the cells listed below under that heading (67: still running at the limit; 2: a bootstrap that ran out of time when it was called again with more replicates; 24: a ``param_cb`` stopped at the parameter that ran out of time). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 360 parameters in 30 cells (the one that ran out was timed alone in 6). The references (r) are recorded by hand, in the script's ``REFERENCE_TESTS``, and are filled in as they are added: a cell with none says that none is recorded, not that none exists. The coverage studies (c) say themselves what they cover, and :doc:`Coverage Map` lists them by bound.
 
 Legend
 ------
@@ -93,20 +93,20 @@ Cells, one per case, bound function and target, and kind:
      - 13
      - 149
      - 27
-     - 97
+     - 112
      - 2
      - 8
-     - 1145
+     - 1160
    * - offered (no reference recorded)
-     - 1406
-     - 1370
+     - 1432
+     - 1402
      - 18
-     - 2111
-     - 1866
-     - 76
+     - 2155
+     - 1899
+     - 61
      - 16
      - 118
-     - 6981
+     - 7101
    * - offered (reference recorded)
      - 25
      - 20
@@ -118,37 +118,37 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 70
    * - refused (by design)
-     - 145
-     - 220
+     - 153
+     - 221
      - 134
      - 126
-     - 82
+     - 84
      - 0
      - 0
      - 71
-     - 778
+     - 789
    * - refused (not built)
      - 23
-     - 79
-     - 1993
-     - 1924
-     - 156
+     - 78
+     - 2027
+     - 1948
+     - 154
      - 0
      - 0
      - 0
-     - 4175
+     - 4230
    * - slow
      - 1
-     - 58
+     - 60
      - 0
      - 9
-     - 36
+     - 37
      - 0
      - 0
      - 0
-     - 104
+     - 107
 
-Gaps: 108 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 69 (by case, function, kind and alternative, of 730 distinct alternatives checked); offered with no reference recorded: 1115 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 37 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 104 cells; disagreements with the registry: 39 cells; bound methods the registry does not declare: 310; not called: 1626 (case and method); for the maintainer's ruling: 6.
+Gaps: 107 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 77 (by case, function, kind and alternative, of 730 distinct alternatives checked); offered with no reference recorded: 1117 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 45 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 107 cells; disagreements with the registry: 47 cells; bound methods the registry does not declare: 310; not called: 1627 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -220,7 +220,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence
+     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence[covariates]
    * - EquivalenceModel
      - mean_cb_at_usage
      - ●c
@@ -2145,7 +2145,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[inverse_gaussian], WeibullFrailty[lognormal] (+1 more)
+     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[entry], WeibullFrailty[interval] (+3 more)
    * - FrailtyModel
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -2165,7 +2165,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[inverse_gaussian], WeibullFrailty[lognormal] (+1 more)
+     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[entry], WeibullFrailty[interval] (+3 more)
    * - FrailtyModel
      - cs_cb
      - ●c
@@ -2185,7 +2185,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[inverse_gaussian], WeibullFrailty[lognormal] (+1 more)
+     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[entry], WeibullFrailty[interval] (+3 more)
    * - FrailtyModel
      - kendall_tau_cb
      - ●c
@@ -2225,7 +2225,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[inverse_gaussian], WeibullFrailty[lognormal] (+1 more)
+     - ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty[entry], WeibullFrailty[interval] (+3 more)
    * - FrailtyModel
      - quantile_cb
      - ●c
@@ -2645,7 +2645,7 @@ Non-parametric
    * - NonParametric
      - cs_cb
      - ○
-     - ◌
+     - ○
      - ◌
      - ●
      - ◌
@@ -2704,7 +2704,7 @@ Non-parametric
      - ◌
      - ●
      - ◌
-     - ◌
+     - ○
      - ·
      - ·
      - Turnbull
@@ -2737,7 +2737,7 @@ Non-parametric
      - ◌
      - ●
      - ◌
-     - ◌
+     - ○
      - ·
      - ·
      - Turnbull
@@ -4385,6 +4385,42 @@ Recurrent
      - ●
      - ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal, GeneralizedRenewal[kijima ii]
    * - RenewalRegressionModel
+     - next_failure_qf_cb
+     - ∅
+     - ●
+     - ◌
+     - ●
+     - ●
+     - ●
+     - ProportionalIntensityARA, ProportionalIntensityARI, ProportionalIntensityRenewal, ProportionalIntensityRenewal[kijima ii]
+   * - RenewalRegressionModel
+     - next_failure_qf_cb
+     - ●
+     - ●
+     - ◌
+     - ●
+     - ●
+     - ●
+     - ProportionalIntensityG1Renewal
+   * - RenewalRegressionModel
+     - next_failure_sf_cb
+     - ∅
+     - ●
+     - ◌
+     - ●
+     - ●
+     - ●
+     - ProportionalIntensityARA, ProportionalIntensityARI, ProportionalIntensityRenewal, ProportionalIntensityRenewal[kijima ii]
+   * - RenewalRegressionModel
+     - next_failure_sf_cb
+     - ●
+     - ●
+     - ◌
+     - ●
+     - ●
+     - ●
+     - ProportionalIntensityG1Renewal
+   * - RenewalRegressionModel
      - param_cb
      - ●
      - ●
@@ -4950,6 +4986,15 @@ Multistate / competing risks
      - ●
      - ParametricCompetingRisksRegression
    * - ParametricCompetingRisksRegression
+     - iif_cb
+     - ●
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ParametricCompetingRisksRegression[interval]
+   * - ParametricCompetingRisksRegression
      - mean_cb
      - ●c
      - ●
@@ -4959,6 +5004,15 @@ Multistate / competing risks
      - ●
      - ParametricCompetingRisksRegression
    * - ParametricCompetingRisksRegression
+     - mean_cb
+     - ●
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ParametricCompetingRisksRegression[interval]
+   * - ParametricCompetingRisksRegression
      - quantile_cb
      - ●c
      - ●c
@@ -4967,6 +5021,15 @@ Multistate / competing risks
      - ◌
      - ●
      - ParametricCompetingRisksRegression
+   * - ParametricCompetingRisksRegression
+     - quantile_cb
+     - ●
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ParametricCompetingRisksRegression[interval]
    * - ParametricMultiState
      - cb (occupancy)
      - ●c
@@ -5820,12 +5883,12 @@ Bayesian
      - WeibullFrailty[bayes]
    * - BayesianJelinskiMoranda
      - cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
      - current_rate_cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
@@ -5840,22 +5903,22 @@ Bayesian
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
      - remaining_faults_cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianLittlewoodVerrall
      - cri
-     - ●
+     - ●c
      - ·
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
      - current_rate_cri
-     - ●
+     - ●c
      - ·
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
@@ -5870,7 +5933,7 @@ Bayesian
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - LittlewoodVerrall[bayes]
    * - BayesianMixtureCure
@@ -5955,12 +6018,12 @@ Bayesian
      - ParametricPanelMultiState[bayes]
    * - BayesianPanelMultiState
      - length_of_stay_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiState[bayes]
    * - BayesianPanelMultiState
      - occupancy_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiState[bayes]
    * - BayesianPanelMultiState
@@ -5975,12 +6038,12 @@ Bayesian
      - ParametricPanelMultiStateRegression[bayes]
    * - BayesianPanelMultiStateRegression
      - length_of_stay_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiStateRegression[bayes]
    * - BayesianPanelMultiStateRegression
      - occupancy_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiStateRegression[bayes]
    * - BayesianPanelMultiStateRegression
@@ -6274,7 +6337,7 @@ Other
      - ·
      - ·
      - ·
-     - ●
+     - ●c
      - ·
      - DegradationAnalysis[bayes]
    * - BayesianDegradation
@@ -6318,7 +6381,7 @@ Other
      - ·
      - ·
      - ·
-     - ●
+     - ●c
      - ·
      - DegradationAnalysis[bayes]
    * - JointModel
@@ -6342,7 +6405,7 @@ Other
      - ●
      - ·
      - ·
-     - WeibullJointPH, WeibullJointPH[diagonal]
+     - WeibullJointAFT[causes], WeibullJointPH, WeibullJointPH[diagonal]
    * - JointModel
      - cb (sf, ff)
      - ●
@@ -6389,6 +6452,17 @@ Other
      - WeibullJointAFT, WeibullJointPH[diagonal]
    * - JointModel
      - param_cb
+     - ●
+     - ⧗
+     - ◌
+     - ●
+     - ◌
+     - ⧗
+     - ·
+     - ·
+     - WeibullJointAFT[causes], WeibullJointPH[cumulative], WeibullJointPH[markers], WeibullJointPH[slope], WeibullJointPH[spline]
+   * - JointModel
+     - param_cb
      - ●c
      - ⧗
      - ◌
@@ -6409,17 +6483,6 @@ Other
      - ·
      - ·
      - WeibullJointPH[causes], WeibullJointPH[markers+causes]
-   * - JointModel
-     - param_cb
-     - ●
-     - ⧗
-     - ◌
-     - ●
-     - ◌
-     - ⧗
-     - ·
-     - ·
-     - WeibullJointPH[cumulative], WeibullJointPH[markers], WeibullJointPH[slope], WeibullJointPH[spline]
    * - JointModel
      - param_cb
      - ●
@@ -6452,7 +6515,7 @@ Other
      - ●
      - ·
      - ·
-     - WeibullJointAFT, WeibullJointPH[diagonal], WeibullJointPH[lag]
+     - WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH[diagonal], WeibullJointPH[lag]
    * - JointModel
      - quantile_cb
      - ●c
@@ -6544,10 +6607,9 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **medium**: NonParametric, ``method='wald'`` on cs_cb: a Greenwood-type variance. Refused (by design: on interval-censored data the numbers at risk and of events are the EM's fractional masses, not counts of units, and a Greenwood-type sum over them is not the v). Cases: Turnbull.
 - **medium**: PanelCountRegression, ``method='wald'`` on param_cb: a sandwich or information variance. Refused (by design: the coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3), but their variance has no closed form and no estimator of it is given for these step-f). Cases: PanelCountRegression.
 - **medium**: DegradationModel, ``method='lr'`` on quantile_cb: a likelihood to profile. Refused (by design: the life model is fitted to pseudo failure times, a two-stage estimator with no joint likelihood to profile (Meeker & Escobar 1998, ch. 13, approximate degradat). Cases: DegradationAnalysis[linear], DegradationAnalysis[power], DegradationAnalysis[spline].
-- **medium**: NonParametric, ``method='lr'`` on cs_cb: an empirical likelihood (Thomas-Grunkemeier). Refused (not built). Cases: Turnbull.
 - **medium**: CaseCohortModel, ``method='bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, quantile_cb: resample the units. Refused (by design: a resample of the cohort needs the units that were not sampled, which the data do not hold). Cases: CoxPH[case-cohort].
 - **medium**: NestedCaseControlModel, ``method='bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, quantile_cb: resample the units. Refused (by design: a resample of the cohort needs the units that were not sampled, which the data do not hold). Cases: CoxPH[nested case-control].
-- **medium**: NonParametric, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cs_cb, mean_cb, rmst, median_cb, quantile_cb: the case bootstrap with a jackknife. Refused (not built). Cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull.
+- **medium**: NonParametric, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cs_cb, mean_cb, rmst: the case bootstrap with a jackknife. Refused (not built). Cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull.
 - **medium**: CompetingRisks, ``method='bca'`` on cb(on='cif'), cb(on='sf'), cb(on='ff'), cb(on='Hf'), rmtl: the case bootstrap with a jackknife. Refused (not built). Cases: CompetingRisks[Kaplan-Meier], CompetingRisks[Nelson-Aalen], CompetingRisks[interval], CompetingRisks[tl].
 - **medium**: CoxNPMLEModel, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, cb(on='cif'): the case bootstrap with a jackknife. Refused (not built). Cases: CoxPH[interval], CoxPH[interval, causes], CoxPH[right-truncated].
 - **medium**: QuantileRegressionModel, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, quantile_cb: the case bootstrap with a jackknife. Refused (not built). Cases: QuantileRegression, QuantileRegression[portnoy].
@@ -6612,8 +6674,8 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **low**: CoxFrailtyModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), quantile_cb: a profile over the baseline as well. Refused (not built). Cases: CoxFrailty, CoxFrailty[inverse_gaussian], CoxFrailty[positive_stable].
 - **low**: CoxNPMLEModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='cif'): a profile over the baseline as well. Refused (by design: with left- or interval-censored rows that are not current-status data (case 2 or mixed censoring), or with truncation, no limit of the likelihood ratio at a poi; its chi-square limit is proved for the Kaplan-Meier estimate (one cause, no covariate, no truncation term: Thomas and Grunkemeier 1975), and no theorem for the ). Cases: CoxPH[interval], CoxPH[interval, causes], CoxPH[right-truncated].
 - **low**: FineGrayModel, ``method='lr'`` on cb(on='cif'), cb(on='sf'), param_cb: a profile over the baseline as well. Refused (by design: its baseline is estimated without a likelihood to profile; the units that failed of another cause stay in the risk sets with estimated weights, so the partial likelihood is not one, and its ratio has no chi-squared law). Cases: FineGray, FineGray[cluster], FineGray[strata], FineGray[tl].
+- **low**: NonParametric, ``method='lr'`` on mean_cb, rmst, cs_cb: an empirical likelihood (Thomas-Grunkemeier). Refused (by design: the empirical likelihood of a mean here is of the masses of a distribution of right-censored data, whose maximum is the Kaplan-Meier estimate (Zhou, Theorem 1),; the empirical likelihood of a mean here is of the masses of a distribution of right-censored data, whose maximum is the Kaplan-Meier estimate (Zhou, Theorem 1),). Cases: FlemingHarrington, NelsonAalen, Turnbull.
 - **low**: BivariateNonParametric, ``method='lr'`` on cb(on='sf'), cb(on='ff'): an empirical likelihood (Thomas-Grunkemeier). Refused (by design: a likelihood-ratio bound needs a likelihood, which a non-parametric joint survival does not have (a copula, surpyval.multivariate.Clayton and the others, has on). Cases: Dabrowska, Dabrowska[lin-ying], Dabrowska[prentice-cai].
-- **low**: NonParametric, ``method='lr'`` on mean_cb, rmst: an empirical likelihood (Thomas-Grunkemeier). Refused (by design: the empirical likelihood of a mean here is of the masses of a distribution of right-censored data, whose maximum is the Kaplan-Meier estimate (Zhou, Theorem 1),; the empirical likelihood of a mean here is of the masses of a distribution of right-censored data, whose maximum is the Kaplan-Meier estimate (Zhou, Theorem 1),). Cases: FlemingHarrington, NelsonAalen, Turnbull.
 - **low**: CoxMixedEffectsModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), quantile_cb: a profile over the baseline as well. Refused (not built). Cases: CoxMixedEffects.
 - **low**: ProportionalOddsModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), quantile_cb: a profile over the baseline as well. Refused (not built). Cases: ProportionalOdds.
 - **low**: RecurrentCoxModel, ``method='lr'`` on param_cb: the partial likelihood profiled. Refused (by design: the events of one item are not independent, so the partial likelihood of them all is not one, and its ratio has no chi-squared law). Cases: AndersenGill, PrenticeWilliamsPeterson, PrenticeWilliamsPeterson[gap], WeiLinWeissfeld.
@@ -6624,7 +6686,7 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **low**: CaseCohortModel, ``method='lr'`` on param_cb: the partial likelihood profiled. Refused (by design: the units at risk are a sample, so the likelihood it would profile is not the cohort's, and its ratio is not held to the chi-squared law here). Cases: CoxPH[case-cohort].
 - **low**: CompetingRisksProportionalHazards, ``method='lr'`` on param_cb: the partial likelihood profiled. Refused (by design: the units that failed of another cause stay in the risk sets with estimated weights, so the partial likelihood is not one, and its ratio has no chi-squared law). Cases: CompetingRisksProportionalHazards[Fine-Gray].
 - **low**: NestedCaseControlModel, ``method='lr'`` on param_cb: the partial likelihood profiled. Refused (by design: the units at risk are a sample, so the likelihood it would profile is not the cohort's, and its ratio is not held to the chi-squared law here). Cases: CoxPH[nested case-control].
-- **low**: NonParametric, ``method='bca'`` on median_cb, quantile_cb: the case bootstrap with a jackknife. Refused (by design: its acceleration is a jackknife, which is inconsistent for the quantile of a curve that moves in steps (Efron and Tibshirani 1993, section 11.6)). Cases: FlemingHarrington, KaplanMeier, NelsonAalen.
+- **low**: NonParametric, ``method='bca'`` on median_cb, quantile_cb: the case bootstrap with a jackknife. Refused (by design: its acceleration is a jackknife, which is inconsistent for the quantile of a curve that moves in steps (Efron and Tibshirani 1993, section 11.6)). Cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull.
 - **low**: CoxFrailtyModel, ``method='bca'`` on quantile_cb: the case bootstrap with a jackknife. Refused (by design: its acceleration is a jackknife, which is inconsistent for the quantile of a curve that moves in steps (Efron and Tibshirani 1993, section 11.6)). Cases: CoxFrailty, CoxFrailty[inverse_gaussian], CoxFrailty[positive_stable].
 - **low**: RankAFTModel, ``method='bca'`` on quantile_cb: the case bootstrap with a jackknife. Refused (by design: its acceleration is a jackknife, which is inconsistent for the quantile of a curve that moves in steps (Efron and Tibshirani 1993, section 11.6)). Cases: RankAFT, RankAFT[logrank].
 - **low**: SemiParametricRegressionModel, ``method='bca'`` on quantile_cb: the case bootstrap with a jackknife. Refused (by design: its acceleration is a jackknife, which is inconsistent for the quantile of a curve that moves in steps (Efron and Tibshirani 1993, section 11.6)). Cases: CoxPH, CoxPH[strata].
@@ -6723,15 +6785,15 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - BayesianCompetingRisks: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCompetingRisksRegression: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCox: cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
-- BayesianDegradation: cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianDegradation: function_cri ``credible`` (1).
 - BayesianFrailty: function_cri ``credible`` (1).
-- BayesianJelinskiMoranda: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1); remaining_faults_cri ``credible`` (1).
-- BayesianLittlewoodVerrall: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianJelinskiMoranda: function_cri ``credible`` (1).
+- BayesianLittlewoodVerrall: function_cri ``credible`` (1).
 - BayesianMixtureCure: cure_cri ``credible`` (1); function_cri ``credible`` (2).
 - BayesianMultiState: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
 - BayesianMultiStateRegression: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
-- BayesianPanelMultiState: function_cri ``credible`` (1); length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1).
-- BayesianPanelMultiStateRegression: function_cri ``credible`` (1); length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1).
+- BayesianPanelMultiState: function_cri ``credible`` (1).
+- BayesianPanelMultiStateRegression: function_cri ``credible`` (1).
 - BayesianProportionalIntensity: function_cri ``credible`` (1).
 - BayesianRecurrence: function_cri ``credible`` (2).
 - BayesianRegression: cri ``credible`` (1); function_cri ``credible`` (5); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
@@ -6764,16 +6826,16 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - DiscreteTimeMultiState: cb(on='occupancy') ``bca`` (3); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (3); length_of_stay_cb ``bootstrap`` (2); length_of_stay_cb ``lr`` (2); length_of_stay_cb ``wald`` (2); param_cb ``bca`` (3); param_cb ``bootstrap`` (3); param_cb ``lr`` (3); param_cb ``wald`` (3); probability_of_reaching_cb ``bca`` (3); probability_of_reaching_cb ``bootstrap`` (2); probability_of_reaching_cb ``lr`` (2); probability_of_reaching_cb ``wald`` (2).
 - DiscreteTimeRegressionModel: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='hf') ``bca`` (2); cb(on='hf') ``bootstrap`` (2); cb(on='hf') ``lr`` (2); cb(on='hf') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2).
 - DistributionalRegressionModel: cb(on='Hf') ``bca`` (23); cb(on='Hf') ``bootstrap`` (23); cb(on='Hf') ``lr`` (23); cb(on='Hf') ``wald`` (23); cb(on='df') ``bca`` (23); cb(on='df') ``bootstrap`` (23); cb(on='df') ``lr`` (23); cb(on='df') ``wald`` (23); cb(on='ff') ``bca`` (23); cb(on='ff') ``bootstrap`` (23); cb(on='ff') ``lr`` (23); cb(on='ff') ``wald`` (23); cb(on='hf') ``bca`` (23); cb(on='hf') ``bootstrap`` (23); cb(on='hf') ``lr`` (23); cb(on='hf') ``wald`` (23); cb(on='sf') ``bca`` (23); cb(on='sf') ``bootstrap`` (23); cb(on='sf') ``lr`` (23); cb(on='sf') ``wald`` (19); cs_cb ``bca`` (23); cs_cb ``bootstrap`` (23); cs_cb ``lr`` (23); cs_cb ``wald`` (23); cure_probability_cb ``bca`` (10); cure_probability_cb ``bootstrap`` (10); cure_probability_cb ``lr`` (10); cure_probability_cb ``wald`` (10); mean_cb ``bca`` (23); mean_cb ``bootstrap`` (23); mean_cb ``lr`` (23); mean_cb ``wald`` (23); param_cb ``bca`` (23); param_cb ``bootstrap`` (22); param_cb ``lr`` (22); param_cb ``wald`` (18); quantile_cb ``bca`` (23); quantile_cb ``bootstrap`` (23); quantile_cb ``lr`` (23); quantile_cb ``wald`` (23); rmst ``default`` (23); rmst_cb ``bca`` (23); rmst_cb ``bootstrap`` (23); rmst_cb ``lr`` (23); rmst_cb ``wald`` (23).
-- EquivalenceModel: cb(on='Hf') ``bca`` (6); cb(on='Hf') ``bootstrap`` (6); cb(on='Hf') ``lr`` (6); cb(on='Hf') ``wald`` (6); cb(on='ff') ``bca`` (6); cb(on='ff') ``bootstrap`` (6); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (6); cb(on='sf') ``bca`` (6); cb(on='sf') ``bootstrap`` (6); cb(on='sf') ``lr`` (6); cb(on='sf') ``wald`` (6); cb_at_usage ``bca`` (6); cb_at_usage ``bootstrap`` (6); cb_at_usage ``lr`` (6); cb_at_usage ``wald`` (5); mean_cb_at_usage ``bca`` (5); mean_cb_at_usage ``bootstrap`` (4); mean_cb_at_usage ``lr`` (4); mean_cb_at_usage ``wald`` (4); param_cb ``bca`` (6); param_cb ``bootstrap`` (6); param_cb ``lr`` (5); param_cb ``wald`` (5); quantile_cb_at_usage ``bca`` (6); quantile_cb_at_usage ``bootstrap`` (6); quantile_cb_at_usage ``lr`` (6); quantile_cb_at_usage ``wald`` (5).
+- EquivalenceModel: cb(on='Hf') ``bca`` (6); cb(on='Hf') ``bootstrap`` (6); cb(on='Hf') ``lr`` (6); cb(on='Hf') ``wald`` (6); cb(on='ff') ``bca`` (6); cb(on='ff') ``bootstrap`` (6); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (6); cb(on='sf') ``bca`` (6); cb(on='sf') ``bootstrap`` (6); cb(on='sf') ``lr`` (6); cb(on='sf') ``wald`` (6); cb_at_usage ``bca`` (6); cb_at_usage ``bootstrap`` (6); cb_at_usage ``lr`` (6); cb_at_usage ``wald`` (5); mean_cb_at_usage ``bca`` (6); mean_cb_at_usage ``bootstrap`` (5); mean_cb_at_usage ``lr`` (5); mean_cb_at_usage ``wald`` (5); param_cb ``bca`` (6); param_cb ``bootstrap`` (6); param_cb ``lr`` (5); param_cb ``wald`` (5); quantile_cb_at_usage ``bca`` (6); quantile_cb_at_usage ``bootstrap`` (6); quantile_cb_at_usage ``lr`` (6); quantile_cb_at_usage ``wald`` (5).
 - ExcessHazard: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).
 - FineGrayModel: cb(on='cif') ``bootstrap`` (2); cb(on='sf') ``bootstrap`` (4); cb(on='sf') ``wald`` (4); param_cb ``bca`` (4); param_cb ``bootstrap`` (3); param_cb ``wald`` (3).
-- FrailtyModel: cb(on='Hf') ``bca`` (7); cb(on='Hf') ``bootstrap`` (7); cb(on='Hf') ``lr`` (7); cb(on='Hf') ``wald`` (7); cb(on='df') ``bca`` (7); cb(on='df') ``bootstrap`` (7); cb(on='df') ``lr`` (7); cb(on='df') ``wald`` (7); cb(on='ff') ``bca`` (7); cb(on='ff') ``bootstrap`` (7); cb(on='ff') ``lr`` (7); cb(on='ff') ``wald`` (7); cb(on='hf') ``bca`` (7); cb(on='hf') ``bootstrap`` (7); cb(on='hf') ``lr`` (6); cb(on='hf') ``wald`` (6); cb(on='sf') ``bca`` (7); cb(on='sf') ``bootstrap`` (6); cb(on='sf') ``lr`` (6); cb(on='sf') ``wald`` (6); cs_cb ``bca`` (7); cs_cb ``bootstrap`` (7); cs_cb ``lr`` (6); cs_cb ``wald`` (6); kendall_tau_cb ``bca`` (7); kendall_tau_cb ``bootstrap`` (7); kendall_tau_cb ``lr`` (6); kendall_tau_cb ``wald`` (6); param_cb ``bca`` (9); param_cb ``bootstrap`` (9); param_cb ``lr`` (9); param_cb ``wald`` (7); quantile_cb ``bca`` (7); quantile_cb ``bootstrap`` (6); quantile_cb ``lr`` (6); quantile_cb ``wald`` (6).
+- FrailtyModel: cb(on='Hf') ``bca`` (9); cb(on='Hf') ``bootstrap`` (9); cb(on='Hf') ``lr`` (9); cb(on='Hf') ``wald`` (9); cb(on='df') ``bca`` (9); cb(on='df') ``bootstrap`` (9); cb(on='df') ``lr`` (9); cb(on='df') ``wald`` (9); cb(on='ff') ``bca`` (9); cb(on='ff') ``bootstrap`` (9); cb(on='ff') ``lr`` (9); cb(on='ff') ``wald`` (9); cb(on='hf') ``bca`` (9); cb(on='hf') ``bootstrap`` (9); cb(on='hf') ``lr`` (8); cb(on='hf') ``wald`` (8); cb(on='sf') ``bca`` (9); cb(on='sf') ``bootstrap`` (8); cb(on='sf') ``lr`` (8); cb(on='sf') ``wald`` (8); cs_cb ``bca`` (9); cs_cb ``bootstrap`` (9); cs_cb ``lr`` (8); cs_cb ``wald`` (8); kendall_tau_cb ``bca`` (9); kendall_tau_cb ``bootstrap`` (9); kendall_tau_cb ``lr`` (8); kendall_tau_cb ``wald`` (8); param_cb ``bca`` (9); param_cb ``bootstrap`` (9); param_cb ``lr`` (9); param_cb ``wald`` (7); quantile_cb ``bca`` (9); quantile_cb ``bootstrap`` (8); quantile_cb ``lr`` (8); quantile_cb ``wald`` (8).
 - GammaProcessModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); mean_cb ``bca`` (1); mean_cb ``bootstrap`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); predict_rul ``default`` (1); quantile_cb ``bca`` (1).
 - GhoshLinModel: mcf_cb ``bca`` (1); param_cb ``bca`` (1).
 - IntervalCoxPHModel: cb(on='Hf') ``bootstrap`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); param_cb ``bootstrap`` (1).
 - JelinskiMorandaModel: current_rate_cb ``lr`` (1); current_rate_cb ``parametric_bootstrap`` (1); current_rate_cb ``wald`` (1); mtbf_cb ``lr`` (1); mtbf_cb ``parametric_bootstrap`` (1); mtbf_cb ``wald`` (1); next_failure_mean_cb ``lr`` (1); next_failure_mean_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``wald`` (1); next_failure_sf_cb ``lr`` (1); next_failure_sf_cb ``parametric_bootstrap`` (1); next_failure_sf_cb ``wald`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1); remaining_faults_cb ``lr`` (1); remaining_faults_cb ``parametric_bootstrap`` (1); remaining_faults_cb ``wald`` (1).
 - JointFrailtyModel: cif_cb ``bca`` (1); cif_cb ``bootstrap`` (1); cif_cb ``lr`` (1); cif_cb ``wald`` (1); iif_cb ``bca`` (1); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mcf_cb ``bca`` (1); mcf_cb ``bootstrap`` (1); mcf_cb ``lr`` (1); param_cb ``bootstrap`` (1); sf_cb ``bca`` (1); sf_cb ``bootstrap`` (1); sf_cb ``lr`` (1).
-- JointModel: cb(on='ff') ``bca`` (4); cb(on='ff') ``bootstrap`` (10); cb(on='ff') ``lr`` (5); cb(on='ff') ``wald`` (12); cb(on='sf') ``bca`` (4); cb(on='sf') ``bootstrap`` (10); cb(on='sf') ``lr`` (3); cb(on='sf') ``wald`` (12); param_cb ``bca`` (4); param_cb ``bootstrap`` (10); param_cb ``wald`` (7); quantile_cb ``bca`` (4); quantile_cb ``bootstrap`` (10); quantile_cb ``wald`` (10).
+- JointModel: cb(on='ff') ``bca`` (5); cb(on='ff') ``bootstrap`` (11); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (13); cb(on='sf') ``bca`` (5); cb(on='sf') ``bootstrap`` (11); cb(on='sf') ``lr`` (4); cb(on='sf') ``wald`` (13); param_cb ``bca`` (4); param_cb ``bootstrap`` (11); param_cb ``wald`` (8); quantile_cb ``bca`` (5); quantile_cb ``bootstrap`` (11); quantile_cb ``wald`` (11).
 - LandmarkCox: beta_cb ``bootstrap`` (1); beta_cb ``wald`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``wald`` (1).
 - LittlewoodVerrallModel: current_rate_cb ``parametric_bootstrap`` (1); mtbf_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``lr`` (1); next_failure_mean_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``wald`` (1); next_failure_qf_cb ``parametric_bootstrap`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1).
 - MixtureModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='df') ``bca`` (1); cb(on='df') ``bootstrap`` (1); cb(on='df') ``lr`` (1); cb(on='df') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='hf') ``bca`` (1); cb(on='hf') ``bootstrap`` (1); cb(on='hf') ``lr`` (1); cb(on='hf') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); cs_cb ``bca`` (1); cs_cb ``bootstrap`` (1); mean_cb ``bca`` (1); mean_cb ``bootstrap`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1); param_cb ``wald`` (1); quantile_cb ``bca`` (1); quantile_cb ``bootstrap`` (1); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1).
@@ -6788,7 +6850,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - PanelMultiStateRegression: cb(on='occupancy') ``bca`` (3); cb(on='occupancy') ``bootstrap`` (3); cb(on='occupancy') ``lr`` (3); cb(on='occupancy') ``wald`` (3); param_cb ``bca`` (1); param_cb ``bootstrap`` (3); param_cb ``lr`` (1); param_cb ``wald`` (3); sojourn_cb ``bca`` (3); sojourn_cb ``bootstrap`` (3); sojourn_cb ``lr`` (3); sojourn_cb ``wald`` (3).
 - Parametric: cb(on='Hf') ``bca`` (46); cb(on='Hf') ``bootstrap`` (38); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (22); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (20); cb(on='df') ``bca`` (44); cb(on='df') ``bootstrap`` (36); cb(on='df') ``lr`` (22); cb(on='df') ``wald`` (20); cb(on='ff') ``bca`` (46); cb(on='ff') ``bootstrap`` (38); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (22); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (20); cb(on='hf') ``bca`` (44); cb(on='hf') ``bootstrap`` (36); cb(on='hf') ``lr`` (22); cb(on='hf') ``wald`` (20); cb(on='sf') ``bca`` (43); cb(on='sf') ``bootstrap`` (35); cb(on='sf') ``lr`` (20); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (20); cs_cb ``bca`` (48); cs_cb ``bootstrap`` (48); cs_cb ``lr`` (22); cs_cb ``wald`` (21); mean_cb ``bca`` (48); mean_cb ``bootstrap`` (48); mean_cb ``exact`` (1); mean_cb ``lr`` (22); mean_cb ``wald`` (20); mrl_cb ``bca`` (46); mrl_cb ``bootstrap`` (38); mrl_cb ``lr`` (31); mrl_cb ``wald`` (20); param_cb ``bca`` (45); param_cb ``bootstrap`` (37); param_cb ``jeffreys`` (1); param_cb ``lr`` (18); param_cb ``pivotal`` (1); param_cb ``wald`` (19); quantile_cb ``bca`` (43); quantile_cb ``bootstrap`` (35); quantile_cb ``lr`` (22); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (20); rmst ``default`` (39); rmst_cb ``bca`` (40); rmst_cb ``bootstrap`` (32); rmst_cb ``lr`` (27); rmst_cb ``wald`` (19).
 - ParametricCompetingRisks: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mean_cb ``bca`` (2); mean_cb ``bootstrap`` (1); mean_cb ``lr`` (1); mean_cb ``wald`` (1); quantile_cb ``bca`` (2); quantile_cb ``bootstrap`` (1); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1); rmtl ``bca`` (2); rmtl ``bootstrap`` (2); rmtl ``lr`` (2); rmtl ``wald`` (1).
-- ParametricCompetingRisksRegression: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); iif_cb ``bca`` (1); iif_cb ``bootstrap`` (1); mean_cb ``bca`` (1); mean_cb ``bootstrap`` (1); mean_cb ``lr`` (1); quantile_cb ``bca`` (1); quantile_cb ``bootstrap`` (1).
+- ParametricCompetingRisksRegression: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (2); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mean_cb ``bca`` (2); mean_cb ``bootstrap`` (2); mean_cb ``lr`` (2); mean_cb ``wald`` (1); quantile_cb ``bca`` (2); quantile_cb ``bootstrap`` (2); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1).
 - ParametricMultiState: cb(on='occupancy') ``bca`` (4); cb(on='occupancy') ``bootstrap`` (4); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (4); length_of_stay_cb ``bootstrap`` (4); length_of_stay_cb ``lr`` (2); length_of_stay_cb ``wald`` (3); param_cb ``bca`` (4); param_cb ``bootstrap`` (3); param_cb ``lr`` (3); param_cb ``wald`` (3).
 - ParametricMultiStateRegression: cb(on='occupancy') ``bca`` (3); cb(on='occupancy') ``bootstrap`` (3); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (3); length_of_stay_cb ``bootstrap`` (3); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (3); param_cb ``bca`` (3); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2).
 - ParametricPanelMultiState: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1).
@@ -6803,7 +6865,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - RecurrentCoxModel: cif_cb ``bootstrap`` (4); param_cb ``bca`` (4); param_cb ``bootstrap`` (3); param_cb ``wald`` (3).
 - RelativeSurvival: cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``wald`` (1).
 - RenewalModel: next_failure_qf_cb ``bca`` (5); next_failure_qf_cb ``bootstrap`` (5); next_failure_qf_cb ``lr`` (4); next_failure_qf_cb ``parametric_bootstrap`` (5); next_failure_qf_cb ``wald`` (1); next_failure_sf_cb ``bca`` (5); next_failure_sf_cb ``bootstrap`` (5); next_failure_sf_cb ``lr`` (4); next_failure_sf_cb ``parametric_bootstrap`` (5); next_failure_sf_cb ``wald`` (1); param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (5); param_cb ``parametric_bootstrap`` (5); param_cb ``wald`` (5).
-- RenewalRegressionModel: param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (5); param_cb ``parametric_bootstrap`` (5); param_cb ``wald`` (5).
+- RenewalRegressionModel: next_failure_qf_cb ``bca`` (5); next_failure_qf_cb ``bootstrap`` (5); next_failure_qf_cb ``lr`` (5); next_failure_qf_cb ``parametric_bootstrap`` (5); next_failure_qf_cb ``wald`` (1); next_failure_sf_cb ``bca`` (5); next_failure_sf_cb ``bootstrap`` (5); next_failure_sf_cb ``lr`` (5); next_failure_sf_cb ``parametric_bootstrap`` (5); next_failure_sf_cb ``wald`` (1); param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (5); param_cb ``parametric_bootstrap`` (5); param_cb ``wald`` (5).
 - RoystonParmarModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); mean_cb ``bca`` (1); param_cb ``bca`` (1); quantile_cb ``bca`` (1).
 - SemiParametricRegressionModel: cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``wald`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bootstrap`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (1); param_cb ``lr`` (1); param_cb ``wald`` (1); quantile_cb ``bootstrap`` (1); quantile_cb ``wald`` (1).
 - ServiceAgeingModel: ageing_rate_cb ``bca`` (6); ageing_rate_cb ``bootstrap`` (6); ageing_rate_cb ``lr`` (5); ageing_rate_cb ``wald`` (5); cb(on='Hf') ``bca`` (6); cb(on='Hf') ``bootstrap`` (6); cb(on='Hf') ``lr`` (6); cb(on='Hf') ``wald`` (6); cb(on='ff') ``bca`` (6); cb(on='ff') ``bootstrap`` (6); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (6); cb(on='sf') ``bca`` (6); cb(on='sf') ``bootstrap`` (6); cb(on='sf') ``lr`` (6); cb(on='sf') ``wald`` (6); cb_at_interval ``bca`` (6); cb_at_interval ``bootstrap`` (6); cb_at_interval ``lr`` (5); cb_at_interval ``wald`` (5); interval_effect_cb ``bca`` (6); interval_effect_cb ``bootstrap`` (6); interval_effect_cb ``lr`` (5); interval_effect_cb ``wald`` (5); param_cb ``bca`` (6); param_cb ``bootstrap`` (6); param_cb ``lr`` (5); param_cb ``wald`` (5); quantile_cb_at_interval ``bca`` (6); quantile_cb_at_interval ``bootstrap`` (6); quantile_cb_at_interval ``lr`` (5); quantile_cb_at_interval ``wald`` (5).
@@ -6883,7 +6945,7 @@ A call whose every number is nan, with a warning that says why and names a bound
 - ProportionalIntensityRenewal: ``model.param_cb('q', method='wald')`` (the cell: offered, for its other parts): RuntimeWarning: The Wald confidence bound on the parameter 'q' is undefined: its variance from the inverse observed information is nan, so the information matrix is not positive definite (the ...
 - ProportionalIntensityRenewal[kijima ii]: ``model.param_cb('q', method='wald')`` (the cell: offered, for its other parts): RuntimeWarning: The Wald confidence bound on the parameter 'q' is undefined: its variance from the inverse observed information is nan, so the information matrix is not positive definite (the ...
 
-**docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')** (8)
+**docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')** (16)
 
 - ARA: ``model.next_failure_qf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at p = 0.5, unit 1 at p = 0.5, unit 2 at p = 0.5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not ...
 - ARA: ``model.next_failure_sf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at 5, unit 1 at 5, unit 2 at 5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not positive there ...
@@ -6893,6 +6955,14 @@ A call whose every number is nan, with a warning that says why and names a bound
 - GeneralizedRenewal: ``model.next_failure_sf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at 5, unit 1 at 5, unit 2 at 5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not positive there ...
 - GeneralizedRenewal[kijima ii]: ``model.next_failure_qf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at p = 0.5, unit 1 at p = 0.5, unit 2 at p = 0.5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not ...
 - GeneralizedRenewal[kijima ii]: ``model.next_failure_sf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at 5, unit 1 at 5, unit 2 at 5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not positive there ...
+- ProportionalIntensityARA: ``model.next_failure_qf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at p = 0.5, unit 1 at p = 0.5, unit 2 at p = 0.5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not ...
+- ProportionalIntensityARA: ``model.next_failure_sf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at 5, unit 1 at 5, unit 2 at 5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not positive there ...
+- ProportionalIntensityARI: ``model.next_failure_qf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at p = 0.5, unit 1 at p = 0.5, unit 2 at p = 0.5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not ...
+- ProportionalIntensityARI: ``model.next_failure_sf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at 5, unit 1 at 5, unit 2 at 5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not positive there ...
+- ProportionalIntensityRenewal: ``model.next_failure_qf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at p = 0.5, unit 1 at p = 0.5, unit 2 at p = 0.5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not ...
+- ProportionalIntensityRenewal: ``model.next_failure_sf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at 5, unit 1 at 5, unit 2 at 5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not positive there ...
+- ProportionalIntensityRenewal[kijima ii]: ``model.next_failure_qf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at p = 0.5, unit 1 at p = 0.5, unit 2 at p = 0.5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not ...
+- ProportionalIntensityRenewal[kijima ii]: ``model.next_failure_sf_cb(*args, method='wald')``: UserWarning: The Wald bound of 3 of 3 values (unit 0 at 5, unit 1 at 5, unit 2 at 5) is undefined, and nan: the variance of the estimate, from the inverse of the information, is not positive there ...
 
 Still running at the limit
 --------------------------
@@ -6923,6 +6993,9 @@ Still running at the limit
 - WeibullJointAFT: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
 - WeibullJointAFT: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
 - WeibullJointAFT: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
+- WeibullJointAFT[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time; alone: 151 s
+- WeibullJointAFT[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time; alone: 91 s
+- WeibullJointAFT[causes]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
 - WeibullJointPH: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
 - WeibullJointPH[causes]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
@@ -7036,6 +7109,14 @@ Where ``registry_bound_methods.py`` and the cases' swept bounds declare a kind o
 - GeneralizedRenewal: next_failure_sf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
 - GeneralizedRenewal[kijima ii]: next_failure_qf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
 - GeneralizedRenewal[kijima ii]: next_failure_sf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityARA: next_failure_qf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityARA: next_failure_sf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityARI: next_failure_qf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityARI: next_failure_sf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityRenewal: next_failure_qf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityRenewal: next_failure_sf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityRenewal[kijima ii]: next_failure_qf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
+- ProportionalIntensityRenewal[kijima ii]: next_failure_sf_cb ``method='wald'``: declared offered, undefined on this fit: documented (docs/Recurrent Event Modelling with SurPyval.rst (where the restoration parameter is on the edge of its range the Wald bound is nan, with a warning: use method='lr')).
 - Weibull[offset]: cb(on='sf') ``method='lr'``: declared offered, undefined on this fit: documented (docs/Parametric SurPyval Modelling.rst (an offset model's region that reaches the offset at the first failure: the bounds on functions of the model are nan, with a warning)).
 - Weibull[offset]: cb(on='ff') ``method='lr'``: declared offered, undefined on this fit: documented (docs/Parametric SurPyval Modelling.rst (an offset model's region that reaches the offset at the first failure: the bounds on functions of the model are nan, with a warning)).
 - Weibull[offset]: cb(on='Hf') ``method='lr'``: declared offered, undefined on this fit: documented (docs/Parametric SurPyval Modelling.rst (an offset model's region that reaches the offset at the first failure: the bounds on functions of the model are nan, with a warning)).
@@ -7097,9 +7178,17 @@ The first alternative a refusal names (another ``method=``, or another bound met
 - GeneralizedRenewal[kijima ii]: next_failure_qf_cb ``method='exact'`` names ``method='wald'``
 - GeneralizedRenewal[kijima ii]: next_failure_sf_cb ``method='exact'`` names ``method='wald'``
 - GeneralizedRenewal[kijima ii]: param_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityARA: next_failure_qf_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityARA: next_failure_sf_cb ``method='exact'`` names ``method='wald'``
 - ProportionalIntensityARA: param_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityARI: next_failure_qf_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityARI: next_failure_sf_cb ``method='exact'`` names ``method='wald'``
 - ProportionalIntensityARI: param_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityRenewal: next_failure_qf_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityRenewal: next_failure_sf_cb ``method='exact'`` names ``method='wald'``
 - ProportionalIntensityRenewal: param_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityRenewal[kijima ii]: next_failure_qf_cb ``method='exact'`` names ``method='wald'``
+- ProportionalIntensityRenewal[kijima ii]: next_failure_sf_cb ``method='exact'`` names ``method='wald'``
 - ProportionalIntensityRenewal[kijima ii]: param_cb ``method='exact'`` names ``method='wald'``
 - StudentTCopula[D=3]: kendall_tau_cb ``method='lr'`` names ``method='wald'``
 - StudentTCopula[D=3]: kendall_tau_cb ``method='exact'`` names ``method='wald'``
@@ -7497,7 +7586,7 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``release_time_cb`` (5 cases: CrowAMSAA, Duane, HPP, MusaOkumoto (+1 more)): needs the argument 'test_cost', which is not made
 - ``repair_test`` (10 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+6 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its conclusion about the repair is drawn at, not an interval's
 - ``rmst_diff`` (67 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+63 more)): left out of the conformance sweep (NOT_SWEPT): a comparison of two covariate rows' restricted means (a difference and its test), not a bound on the model's own quantity
-- ``summary`` (217 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+213 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
+- ``summary`` (218 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+214 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
 - ``table`` (2 cases: LandmarkCox, RelativeSurvival): left out of the conformance sweep (NOT_SWEPT): the dynamic prediction table: cb's bounds (swept) at each landmark and covariate profile
 - ``time_to_intensity_cb`` (2 cases: HPP, SplineNHPP): needs the argument 'target', which is not made
 - ``time_to_reliability_cb`` (2 cases: HPP, SplineNHPP): needs the argument 'target', which is not made
@@ -7524,6 +7613,11 @@ Calls still running at the limit during the collection that finished when called
 - RoystonParmarPH: rmst_cb ``lr``: 176 s, offered
 - RoystonParmarPO: rmst_cb ``lr``: 299 s, offered
 - SplineNHPP: next_failure_mean_cb ``lr``: 150 s, offered
+- WeibullJointAFT[causes]: cb(on='sf') ``lr``: 70 s, offered
+- WeibullJointAFT[causes]: cb(on='sf') ``bca``: 108 s, offered
+- WeibullJointAFT[causes]: cb(on='ff') ``lr``: 56 s, offered
+- WeibullJointAFT[causes]: cb(on='ff') ``bca``: 102 s, offered
+- WeibullJointAFT[causes]: quantile_cb ``bca``: 124 s, offered
 
 Bootstraps called again with more replicates
 --------------------------------------------
@@ -7635,13 +7729,13 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - DiscreteTimeRegressionModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (DiscreteTimeRegression, DiscreteTimeRegression[logit,constant])
 - DistributionalRegressionModel: 0 of 983 offered cells
   - DistributionalRegressionModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more))
-- EquivalenceModel: 0 of 164 offered cells
+- EquivalenceModel: 0 of 168 offered cells
   - EquivalenceModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence (+2 more))
 - ExcessHazard: 0 of 16 offered cells
   - ExcessHazard has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExcessHazard)
 - FineGrayModel: 0 of 28 offered cells
   - FineGrayModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (FineGray, FineGray[cluster], FineGray[strata], FineGray[tl])
-- FrailtyModel: 0 of 260 offered cells
+- FrailtyModel: 0 of 324 offered cells
   - FrailtyModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialFrailty, GammaFrailty, LogNormalFrailty, WeibullFrailty (+5 more))
 - GammaProcessModel: 0 of 25 offered cells
   - GammaProcessModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (GammaProcess)
@@ -7653,8 +7747,8 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - JelinskiMorandaModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JelinskiMoranda)
 - JointFrailtyModel: 0 of 19 offered cells
   - JointFrailtyModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JointFrailty)
-- JointModel: 0 of 111 offered cells
-  - JointModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullJointAFT, WeibullJointPH, WeibullJointPH[causes], WeibullJointPH[cumulative] (+8 more))
+- JointModel: 0 of 124 offered cells
+  - JointModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH, WeibullJointPH[causes] (+9 more))
 - LandmarkCox: 0 of 8 offered cells
   - LandmarkCox has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (LandmarkCox)
 - LittlewoodVerrallModel: 0 of 18 offered cells
@@ -7694,7 +7788,7 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - coverage_check does not yet reproduce left- or interval-censored data: their inspection times are a design the data do not record. To check a coverage there, simulate data sets with model.random (or random_data), censor them as your study was, refit each and count the bounds that hold the model's value; or use a bootstrap bound (method='bootstrap'), which resamples the data as they are. (Weibull[xcnt])
 - ParametricCompetingRisks: 0 of 64 offered cells
   - ParametricCompetingRisks has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricCompetingRisks, ParametricCompetingRisks[interval])
-- ParametricCompetingRisksRegression: 0 of 44 offered cells
+- ParametricCompetingRisksRegression: 0 of 56 offered cells
   - ParametricCompetingRisksRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricCompetingRisksRegression, ParametricCompetingRisksRegression[interval])
 - ParametricMultiState: 0 of 44 offered cells
   - ParametricMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricMultiState, ParametricMultiState[interval], ParametricMultiState[reset], ParametricMultiState[truncated])
@@ -7730,7 +7824,7 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - RelativeSurvival has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (RelativeSurvival)
 - RenewalModel: 0 of 67 offered cells
   - RenewalModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+1 more))
-- RenewalRegressionModel: 0 of 25 offered cells
+- RenewalRegressionModel: 0 of 67 offered cells
   - RenewalRegressionModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ProportionalIntensityARA, ProportionalIntensityARI, ProportionalIntensityG1Renewal, ProportionalIntensityRenewal (+1 more))
 - RoystonParmarModel: 0 of 24 offered cells
   - RoystonParmarModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (RoystonParmar)

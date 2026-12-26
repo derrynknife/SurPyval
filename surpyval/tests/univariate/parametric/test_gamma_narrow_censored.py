@@ -94,8 +94,22 @@ def test_a_uniform_keeps_its_answer():
     assert model.optimizer == "Nelder-Mead"
 
 
-@pytest.mark.parametrize("gain, answer", [(5e-6, 0.0), (0.05, 12.0)])
-def test_the_first_success_is_left_for_a_gain_that_matters(gain, answer):
+@pytest.mark.parametrize(
+    "gain, limits, answer",
+    [
+        # As likely a limit, and a gain of no account or not
+        (5e-6, {(0, 1.0): 100.0}, 0.0),
+        (0.05, {(0, 1.0): 100.0}, 12.0),
+        # A limit that is less likely, none on these data, and a family that
+        # declares none: there can be a maximum, and the best point is nearer
+        (5e-6, {(0, 1.0): 100.1}, 12.0),
+        (5e-6, {}, 12.0),
+        (5e-6, None, 12.0),
+    ],
+)
+def test_the_first_success_is_left_unless_a_limit_is_as_likely(
+    gain, limits, answer
+):
     """On the way to a limit, as ``u`` grows, the best point is the furthest
     out, wherever that is."""
 
@@ -106,9 +120,17 @@ def test_the_first_success_is_left_for_a_gain_that_matters(gain, answer):
         OptimizeResult(x=np.array([u]), fun=float(fun([u])), success=ok)
         for u, ok in ((0.0, True), (12.0, False))
     )
+    dist = SimpleNamespace(support=(0, np.inf))
+    if limits is not None:
+        dist._lr_limit_nlls = lambda neg_ll, params, data: limits
+    same = {"inv_trans": lambda u: u, "const": lambda u: u, "fixed_idx": []}
     model = SimpleNamespace(
-        dist=SimpleNamespace(support=(0, np.inf)),
+        dist=dist,
         hr=1.0,
+        offset=False,
+        lfp=False,
+        zi=False,
+        fitting_info=same,
         surv_data=SimpleNamespace(t=np.array([[0.0, np.inf]])),
     )
     derivatives = grad(fun), hessian(fun)
