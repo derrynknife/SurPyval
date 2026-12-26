@@ -829,7 +829,7 @@ chance of its window. For a range :math:`\log \Phi(q) - \log \Phi(q + \delta)` i
 most its length, from the start of the window on, times the highest hazard. Before an end it is the mirror image. In a shut window the log density has a slope of at most :math:`t |c| + k` in size. So a range or a known age is within the factor :math:`e^{(t |c| + k)(r - l)}` of its share of the length, and a density that falls at a rate of at most :math:`v` on both sides is at most
 :math:`v / (1 - e^{- v (r - l)}) \le v + 1 / (r - l)` over its chance. :math:`\blacksquare`
 
-Each sum in (b) is concave in :math:`c` on each of the three stretches :math:`|c| \le Z`, :math:`c \ge Z`, :math:`c \le -Z` (:math:`\log \Phi` and :math:`\log \alpha` are, the second by Sampford 1953), so its highest value is found by a search and bounded by chords.
+Each sum in (b) is concave in :math:`c` on each of the three stretches :math:`|c| \le Z`, :math:`c \ge Z`, :math:`c \le -Z` (:math:`\log \Phi` and :math:`\log \alpha` are, the second because the slope of :math:`\log \alpha` is :math:`\alpha(z) - z` and :math:`\alpha' < 1`, Sampford 1953), so its highest value is found by a search and bounded by chords.
 
 *The walk* is that of Theorem 11. At a large spread a unit found failed without a start of its window, or one still running without an end, can be next to certain, with huge bends that cancel. So on a piece where the ceiling fails, it is taken once more with one kind of these rows left out.
 
@@ -851,10 +851,11 @@ Each sum in (b) is concave in :math:`c` on each of the three stretches :math:`|c
      - 1.1 s
    * - Theorem 8, :math:`K = 3`, :math:`\rho = 40`, :math:`N = 2000`
      - 7.3 s
-     - 1,344
+     - 1,418
      - 14.9 s
 
-(``normal_ceiling.py``. **These rest on a computation in plain numbers**, not in intervals: a margin of :math:`10^{-12}` of the size of all terms is added to each ceiling. The means come from one Gauss rule with 120 points, whose own error is below :math:`10^{-50}` for these integrands; a stretch is cut where the density has fallen by
+(``normal_ceiling.py``. **These rest on a computation in plain numbers**, not in intervals: a margin of :math:`10^{-12}` of the size of all terms is added to each ceiling. The means come from one Gauss rule with 120 points, whose own error is far below the rounding for these integrands, polynomials of degree 8 at most times the density. (:math:`|f|^3` and :math:`|y|^3` have a kink, where the rule is good to
+:math:`10^{-6}` only. So :math:`E |f|^3 \le \sqrt{E f^2 \, E f^4}` is used, and the same for :math:`y`.) A stretch is cut where the density has fallen by
 :math:`e^{-45}`, no piece is taken whose corners raise it by more than :math:`e^{20}` anywhere, and the bounds of the third cumulants are widened by :math:`10^{-6}` for what was cut. Rows with the same window
 share its work, so many failures seen through one window cost no more than one.)
 
@@ -866,11 +867,22 @@ What a list of pieces has to hold
 A walk leaves a list that can be checked without the search. For the hazard :math:`\theta e^{b y}` (Theorem 10):
 
 1. the rows; the value :math:`v` to beat; and :math:`b_0 < b_1`;
-2. for each end, a rate or a place at which one tangent, or two that cross, are below :math:`v` for the rows of Theorem 11 or 12;
+2. for each end what its theorem asks for:
+
+   - *Theorem 11 (a), the shapes in* :math:`(0, b_0]`: fractions :math:`\varphi` and :math:`f`, and the inequalities of item 4 on this piece, with :math:`\varphi_1 = 0`, a bound of :math:`\ell` itself in the place of :math:`W`, and :math:`\theta` or
+     :math:`\theta b`, whichever the theorem names, as the rate that is held;
+   - *Theorem 11 (b), and Theorem 12:* the place :math:`\tau`, or :math:`B`, and one or two rates; the bound there is one concave function of the log of the rate, and the tangent at the one, or the two tangents where they cross, are below :math:`v`;
+   - *Theorem 11 (c):* the rows :math:`E` and :math:`F`, the three conditions at :math:`B = b_1`, and the two closed bounds below :math:`v`;
+
 3. numbers :math:`b_0 = u_0 < u_1 < \ldots < u_n = b_1`, all fractions;
 4. for each piece fractions :math:`m, \varphi_0, \varphi_1, f`, and the four inequalities: :math:`W + \max(S^+ (e^f - 1), S^- \kappa) < v`, the bounds :math:`W` and :math:`S^\pm`, and the sign of :math:`\ell_\varphi` at :math:`\varphi(b) + f`, and at :math:`\varphi(b) - f` if :math:`\kappa < 1`.
 
-Then: *every shape is in an end or in a piece, so no member is at* :math:`v` *or above it.* Nothing on the way to the list needs to be believed. The inequalities are between sums of terms :math:`e^{x}` and :math:`\log(1 - e^{-x})` at fractions, once each range over a piece is taken from the ends of the piece, in which :math:`z_J` and :math:`\eta` are monotone.
+Then: *every shape is in an end or in a piece, so no member is at* :math:`v` *or above it.* Nothing on the way to the list needs to be believed. :math:`z_J` *need not be monotone over a piece*, so its values at the two ends do not bound it. For a stretch of the length :math:`w` that ends at :math:`q`
+
+.. math:: \log z_J = (\varphi + b q) + \log w + \log \frac{1 - e^{-b w}}{b w} , \qquad \text{or } (\varphi + b q) - \log b \text{ from the start} .
+
+On the line the first term is linear in :math:`b`, and the last falls. So each is between its values at the ends of the piece, and the sum of the least and the sum of the largest bound :math:`\log z_J`. :math:`\eta(z)`, :math:`\psi(z)` and :math:`\log(1 - e^{-z})` are monotone in :math:`z`, and the mean of :math:`y` in a
+stretch rises with :math:`b`; so their ranges follow from ends, and those of products from corners. What is left are inequalities between finitely many numbers made from fractions with :math:`+, -, \times, /`, :math:`\exp` and :math:`\log`.
 
 What is open
 ------------
