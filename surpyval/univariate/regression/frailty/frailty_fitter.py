@@ -263,6 +263,36 @@ _EPS = float(np.finfo(float).eps)
 group_frailty_ll = _group_frailty_ll
 
 
+def _natural_covariance(
+    nll_nat: Callable, nat: npt.NDArray, exact: "npt.NDArray | None"
+) -> "npt.NDArray | None":
+    """The covariance of the natural parameters: the inverse of the ``exact``
+    information, or of a numerical one where there is none; ``None`` where it
+    has no finite inverse."""
+    with np.errstate(all="ignore"):
+        try:
+            if exact is not None:
+                Hmat = exact
+            else:
+                # The baseline's and the coefficients' steps are a
+                # thousandth of their scale in the likelihood, not a
+                # fraction of each parameter floored at 1: an
+                # exponential baseline's rate of 2.4e-5 (times in
+                # seconds) was stepped by 40% of itself, and its
+                # standard error was 37% off the one in hours. The
+                # frailty variance has no unit and keeps its step.
+                steps = 1e-5 * np.maximum(np.abs(nat), 1.0)
+                scales = curvature_scales(nll_nat, nat)
+                usable = np.isfinite(scales) & (scales > 0)
+                usable[-1] = False
+                steps = np.where(usable, 1e-3 * scales, steps)
+                Hmat = numerical_hessian(nll_nat, nat, step=steps)
+            cov = np.linalg.inv(Hmat)
+        except np.linalg.LinAlgError:
+            return None
+    return cov if np.all(np.isfinite(cov)) else None
+
+
 def _held_covariance(
     nll_nat: Callable, nat: npt.NDArray
 ) -> "npt.NDArray | None":
@@ -1117,35 +1147,21 @@ class FrailtyFitter(FitterRepr):
         def nll_nat(v: npt.NDArray) -> float:
             return self._neg_ll_of(v, data, n_beta)
 
-        exact = None
-        if not no_maximum:
-            exact = natural_information(
-                derivatives, lambda u: to_nat(u, n_beta, _AUTOGRAD), res.x
-            )
         covariance = None
-        with np.errstate(all="ignore"):
-            try:
-                if exact is not None:
-                    Hmat = exact
-                else:
-                    # The baseline's and the coefficients' steps are a
-                    # thousandth of their scale in the likelihood, not a
-                    # fraction of each parameter floored at 1: an
-                    # exponential baseline's rate of 2.4e-5 (times in
-                    # seconds) was stepped by 40% of itself, and its
-                    # standard error was 37% off the one in hours. The
-                    # frailty variance has no unit and keeps its step.
-                    steps = 1e-5 * np.maximum(np.abs(nat), 1.0)
-                    scales = curvature_scales(nll_nat, nat)
-                    usable = np.isfinite(scales) & (scales > 0)
-                    usable[-1] = False
-                    steps = np.where(usable, 1e-3 * scales, steps)
-                    Hmat = numerical_hessian(nll_nat, nat, step=steps)
-                cov = np.linalg.inv(Hmat)
-                if np.all(np.isfinite(cov)):
-                    covariance = cov
-            except np.linalg.LinAlgError:
-                covariance = None
+        if not held:
+            covariance = _natural_covariance(
+                nll_nat,
+                nat,
+                (
+                    None
+                    if no_maximum
+                    else natural_information(
+                        derivatives,
+                        lambda u: to_nat(u, n_beta, _AUTOGRAD),
+                        res.x,
+                    )
+                ),
+            )
         if held:
             # The end of theta's range itself, not where the search stopped
             # short of it: the other parameters' covariance with it known.

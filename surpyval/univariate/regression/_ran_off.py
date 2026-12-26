@@ -115,7 +115,8 @@ def with_held(cov: npt.NDArray, off: Collection[int]) -> npt.NDArray:
     """The covariance ``cov`` with the parameters ``off`` held at their
     values, their rows and columns ``nan``: the inverse of the rest of the
     information. (That of a coefficient that ran off is rounding, and so is
-    what it shares with the others in ``cov``.)
+    what it shares with the others in ``cov``.) One held already, ``nan`` on
+    the diagonal of ``cov`` (a frailty's ``theta`` of 0), stays held.
 
     Examples
     --------
@@ -126,8 +127,10 @@ def with_held(cov: npt.NDArray, off: Collection[int]) -> npt.NDArray:
            [ nan,  nan]])
     """
     out = np.full(np.shape(cov), np.nan)
-    kept = [i for i in range(len(out)) if i not in set(off)]
-    information = np.linalg.inv(cov)
-    block = np.ix_(kept, kept)
-    out[block] = np.linalg.inv(information[block])
+    there = np.flatnonzero(~np.isnan(np.diag(cov)))
+    information = np.linalg.inv(np.asarray(cov)[np.ix_(there, there)])
+    stays = ~np.isin(there, list(off))
+    out[np.ix_(there[stays], there[stays])] = np.linalg.inv(
+        information[np.ix_(stays, stays)]
+    )
     return out

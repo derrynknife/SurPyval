@@ -305,7 +305,7 @@ def test_truncated_regression_round_trip():
 def test_lognormal_all_truncated_fixture_is_an_interior_maximum():
     """The all-truncated fixture with LogNormal hazards: the death
     transitions do not run to a boundary (mu about 6.8, sigma about 2.1
-    and 2.4), the fit reports a verified maximum and no warning. Profiled
+    and 2.4), the fit reports it ("not proven") and no warning. Profiled
     in either death mu (the other parameters refitted), the negative
     log-likelihood is lowest there and rises on both sides, but slowly
     and towards a limit: 0.17 above at mu = 4, 0.09 at 14, 0.15 at 30

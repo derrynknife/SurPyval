@@ -218,7 +218,8 @@ def test_fine_gray_and_competing_risks():
 
 def test_frailty():
     # The constant column took -0.49 from the scale (1.00 -> 0.63), with a
-    # "No finite maximum" warning.
+    # "No finite maximum" warning. (The groups are no more than labels, so
+    # theta is 0 and the fit says so: with the column and without.)
     rng = np.random.default_rng(0)
     n = 200
     Z = rng.normal(size=(n, 2))
@@ -228,7 +229,9 @@ def test_frailty():
     model, messages, _ = _fit(
         lambda: sp.WeibullFrailty.fit(x, Z=np.c_[Z, np.ones(n)], groups=groups)
     )
-    assert len(messages) == 1 and messages[0].startswith(_aliased(2))
+    said = [m for m in messages if "theta is estimated at its bound" not in m]
+    assert len(messages) == 2
+    assert len(said) == 1 and said[0].startswith(_aliased(2))
     np.testing.assert_allclose(model.dist_params, ref.dist_params, rtol=1e-5)
     np.testing.assert_allclose(model.beta[:2], ref.beta, rtol=1e-5)
     assert np.isnan(model.beta[2])

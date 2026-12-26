@@ -567,9 +567,7 @@ def test_fixed_event_probability_is_unchanged_and_separate():
         FixedEventProbability.qf([P_BERN, 0.99], P_BERN), [0.0, np.inf]
     )
     for absent in ("df", "hf"):
-        assert not any(
-            absent in k.__dict__ for k in type(FixedEventProbability).__mro__
-        ), absent
+        assert not hasattr(FixedEventProbability, absent), absent
     assert FixedEventProbability.mean(P_BERN) == FixedEventProbability.moment(
         1, P_BERN
     )

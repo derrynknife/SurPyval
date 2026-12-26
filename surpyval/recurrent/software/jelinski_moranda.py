@@ -1055,7 +1055,11 @@ class JelinskiMorandaModel(SerialisableMixin):
                 "x is time ahead of now, so it cannot be negative; got "
                 "{}".format(values[values < 0][:5])
             )
-        return np.exp(-self.current_rate() * values)
+        rate = self.current_rate()
+        # (no fault left: no failure, however long the time)
+        if not rate:
+            return np.where(np.isnan(values), np.nan, 1.0)
+        return np.exp(-rate * values)
 
     def cif(self, x: ArrayLike) -> np.ndarray:
         """

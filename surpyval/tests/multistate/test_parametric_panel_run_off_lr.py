@@ -244,11 +244,22 @@ def test_a_family_with_a_shape_refuses_lr(visits, dist):
     # reaches toward that limit, which no member reaches and a search from
     # the edge cannot find (#1760): the Gompertz's rate 0 is a finite edge,
     # and it is refused all the same
+    # (the two units seen healthy at one visit and dead at the next are
+    # taken out: with them a shape far from 1 does better than no such move)
     import surpyval as sp
 
+    state = np.array(visits["s"])
+    i = np.array(visits["i"])
+    direct = (
+        (state[:-1] == "healthy") & (state[1:] == "dead") & (i[:-1] == i[1:])
+    )
+    assert direct.sum() == 2
+    kept = ~np.isin(i, i[1:][direct])
     model = _quiet(
         lambda: ParametricPanelMultiState.fit(
-            **visits, transitions=TM, dist=getattr(sp, dist)
+            **{k: np.asarray(v)[kept] for k, v in visits.items()},
+            transitions=TM,
+            dist=getattr(sp, dist),
         )
     )
     assert model.maximum == "no finite maximum"

@@ -1139,6 +1139,20 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
             start,
         )
 
+    def _search_covariance(self) -> Any:
+        """The covariance the likelihood-ratio searches take their steps
+        from: that of the fit, and a step of 0.1 in a ``theta`` of 0, which
+        has no variance (without one the search never left ``theta = 0``,
+        and missed a region off it). ``theta`` has no unit, and the bounds
+        found are the same from 0.01 to 10."""
+        cov = self._covariance
+        if cov is None or not np.isnan(cov[-1, -1]):
+            return cov
+        cov = np.array(cov, dtype=float)
+        cov[-1, :] = cov[:, -1] = 0.0
+        cov[-1, -1] = 0.01
+        return cov
+
     def _lr_region(self) -> Any:
         """The likelihood-ratio searches over the marginal likelihood of
         every parameter (``LikelihoodRegion``), kept while the parameters
@@ -1181,7 +1195,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
             list(self.parameter_names),
             bounds,
             set(aliased.tolist()),
-            self._covariance,
+            self._search_covariance(),
             point,
         )
         if self.family == "inverse_gaussian":

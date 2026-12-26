@@ -605,8 +605,9 @@ def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
             "Right truncation (a finite tr) is not taken: the likelihood "
             "of a life seen only if it failed by tr divides by F(tr), which "
             "is not a product of Bernoulli trials. Fit the units without it "
-            "(their tr infinite), or fit a parametric life with "
-            "surpyval.DiscreteWeibull or surpyval.Geometric, which take tr."
+            "(their tr infinite), or fit a parametric life, which takes tr: "
+            "surpyval.PH(surpyval.DiscreteWeibull) with the covariates, or "
+            "surpyval.DiscreteWeibull without."
         )
     if np.any(x != np.floor(x)) or np.any(~np.isfinite(x)):
         raise ValueError(
@@ -640,8 +641,9 @@ _CENSORING = (
     "are not taken: their likelihood, S(l) - S(r), is not a product of "
     "Bernoulli trials. For the grouped proportional hazards model "
     "(cloglog) fit surpyval.IntervalCoxPH to the counts as intervals; "
-    "otherwise fit a parametric life (surpyval.DiscreteWeibull, "
-    "surpyval.Geometric), which takes every kind of censoring."
+    "otherwise fit a parametric life, which takes every kind of censoring: "
+    "surpyval.PH(surpyval.DiscreteWeibull) with the covariates, or "
+    "surpyval.DiscreteWeibull without."
 )
 
 
