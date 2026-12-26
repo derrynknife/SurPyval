@@ -665,6 +665,15 @@ class LandmarkCox(SerialisableMixin):
                 out.append(j)
         return np.array(out, dtype=int)
 
+    @property
+    def maximum(self) -> str:
+        """What the fit reached: ``"verified"`` for a maximum of the partial
+        likelihood of the stacked data, ``"no finite maximum"`` where a
+        coefficient runs off to infinity (``nan`` for its standard error),
+        ``"unverified"`` where the search did not settle it; that of
+        ``model.cox``, the Cox fit of the stacked data."""
+        return str(self.cox.maximum)
+
     def _columns_of(self, j: int) -> list[int]:
         """The design columns of covariate ``j``'s change with ``s``."""
         if j not in self.varying:
@@ -704,6 +713,11 @@ class LandmarkCox(SerialisableMixin):
         p = self.params.size
         out = np.full((p, p), np.nan)
         out[np.ix_(k, k)] = D.T @ D
+        # A coefficient that runs off to infinity has no standard error, as
+        # in the Cox fit of the stacked data: its influences are those of
+        # where the search stopped
+        off = k[np.isnan(np.asarray(self.cox.standard_errors(), dtype=float))]
+        out[off], out[:, off] = np.nan, np.nan
         return out
 
     def covariance(self, robust: bool = True) -> npt.NDArray:
@@ -1544,8 +1558,11 @@ class LandmarkCox(SerialisableMixin):
 
     @classmethod
     def _from_fields(cls, values: dict[str, Any]) -> LandmarkCox:
+        from surpyval.utils.no_maximum import fit_anyway
+
         life = values.pop("_life")
-        with ignoring_warnings():
+        # (one fitted anyway, with no finite maximum, is read back as it was)
+        with ignoring_warnings(), fit_anyway():
             return cls._fit(
                 Lives(life),
                 life,

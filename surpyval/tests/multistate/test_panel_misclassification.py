@@ -644,11 +644,11 @@ def test_first_rows_the_default_start_cannot_explain_are_refused():
     assert model.viterbi().state[4] == "healthy"
 
 
-def test_a_probability_that_runs_to_zero_warns_no_finite_maximum(sample):
+def test_a_probability_whose_best_value_is_0_is_there(sample):
     """The true states as the data: the misclassification probabilities
-    have their maximum at 0, the edge of their range."""
+    have their maximum at 0, the end of their range."""
     keep = sample["i"] < 150
-    with pytest.warns(UserWarning, match="No finite maximum") as record:
+    with pytest.warns(UserWarning, match="ends of their ranges") as record:
         model = PanelMultiState.fit(
             sample["x"][keep],
             sample["true"][keep],
@@ -658,10 +658,11 @@ def test_a_probability_that_runs_to_zero_warns_no_finite_maximum(sample):
             misclassification=MIS,
             initial_probabilities="estimate",
         )
-    assert model.maximum == "no finite maximum"
+    assert model.maximum == "not proven"
+    assert len(record) == 1
     text = str(record[0].message)
-    assert "recorded as" in text and "'misclassification'" in text
-    assert model.params[4] < 1e-5 and model.params[5] < 1e-5
+    assert "recorded as" in text and "method='lr'" in text
+    assert model.params[4] == model.params[5] == 0.0
 
 
 @pytest.mark.parametrize(

@@ -89,7 +89,11 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
-from surpyval.utils.linalg import delta_method_se, log_transformed_cb
+from surpyval.utils.linalg import (
+    delta_method_se,
+    log_transformed_cb,
+    no_wald_at_an_end,
+)
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -440,7 +444,8 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         found_at = maximise(
             data, h, dists, kept, start, coefficient_names(p, names, [])
         )
-        out.params = found_at["params"]
+        # (a theta held at 0 comes back from its log scale as -0)
+        out.params = found_at["params"] + 0.0
         out.maximum = found_at["maximum"]
         if found_at["theta_zero"]:
             _warn_theta_zero(len(h.items))
@@ -1884,6 +1889,8 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
             return aliased
         if method == "wald":
             self._check_inference()
+            if name == "theta" and self.theta == 0:
+                return no_wald_at_an_end(name, bound)
             if not self._estimated()[names.index(name)]:
                 return np.full(2 if bound == "two-sided" else 1, np.nan)
             return super().param_cb(name, alpha_ci, bound)
