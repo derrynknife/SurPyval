@@ -35,6 +35,12 @@ _LEFT = 1e-12
 #: over its covariate's range.
 _WIDEST = 1e3
 
+#: The longest last step, in the same units. What a step promises is told from
+#: the size of the likelihood, and on the tail of a rising one with ten million
+#: units that is next to nothing; but each step is as long as the last there,
+#: about 1, and at a peak it is next to nothing too.
+_STILL = 1e-2
+
 
 class Within(NamedTuple):
     """What :func:`best_within` came to."""
@@ -184,7 +190,10 @@ def best_within(
                 on[np.argmax(np.where(wrong, np.abs(g), -1.0))] = 0
                 continue
             size_of = np.maximum(1.0, np.abs(u[move]))
-            if np.any(errors > _WIDEST * np.where(base[move], size_of, 1.0)):
+            size_of = np.where(base[move], size_of, 1.0)
+            if np.any(errors > _WIDEST * size_of) or np.any(
+                np.abs(step[move]) > _STILL * size_of
+            ):
                 return None
             full = np.asarray(whole(u), dtype=float)
             for j in np.flatnonzero(on):
