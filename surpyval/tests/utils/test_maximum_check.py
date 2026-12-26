@@ -1042,6 +1042,13 @@ def test_a_law_of_the_users_own_that_stops_at_a_limit_of_ours_is_told():
         assert told is level
 
 
+def test_a_law_of_the_users_own_is_held_to_the_limit_of_a_truncated_fit():
+    ages = {"x": [1, 6, 4, 3, 2, 7], "c": [0, 0, 0, 0, 0, 1]}
+    with pytest.warns(UserWarning, match="stopped level with it"):
+        model = _own("DiscreteWeibull").fit(**ages, tr=[3, 8, 4, 5, 3, 9])
+    assert model.maximum == "no finite maximum"
+
+
 @pytest.mark.filterwarnings("ignore:All-NaN slice")
 def test_a_law_of_the_users_own_is_told_why_ours_rises_without_end():
     """That limit has no value to be held to, and the proof is not about

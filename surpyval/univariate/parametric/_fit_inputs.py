@@ -45,7 +45,7 @@ from ._maximum_exists import (
     position_is_fixed,
     read_data,
 )
-from .fitters import offset_step
+from .fitters import _truncated_maximum, offset_step
 from .fitters._truncated_maximum import (
     own_end_proves_none,
     windows_decide,
@@ -770,6 +770,11 @@ class FitInputsMixin:
         if ours is None:
             return False
         limit = limit_to_beat(ours, surv_data, offset, lfp, zi, fixed, hr)
+        if limit is None and hr == 1:
+            # (that of a truncated sample, which its search is held to)
+            limit = _truncated_maximum.limit_to_beat(
+                ours, surv_data, offset, lfp, zi, fixed
+            )
         ll = -float(results.get("_neg_ll", np.nan))
         if limit is not None:
             level = 1e-6 * max(1.0, abs(limit.log_likelihood))
