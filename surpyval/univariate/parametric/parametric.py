@@ -89,6 +89,7 @@ from surpyval.utils.warnings import (
 
 from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
+from ._lr_constant_chance import infinite_ends
 from ._moments import shifted_moment
 from .probability_plotting import (
     adjust_heuristic,
@@ -5936,6 +5937,20 @@ class Parametric(
             return own
         fns: list[Callable[..., Any]]
         if extended is None:
+            ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)
+            if ends is not None:
+                rows = ends.reshape(len(ends), -1)
+                rest = np.isnan(rows).any(axis=1)
+                if not rest.all():
+                    if rest.any():
+                        ends[rest] = self._lr_summary(
+                            kind,
+                            np.asarray(args)[rest],
+                            alpha_ci,
+                            bound,
+                            scale,
+                        )
+                    return ends
             fns = self._lr_plain_fns(kind, args)
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
@@ -5944,6 +5959,8 @@ class Parametric(
                 # The end of the log scale: the region holds infinite ones
                 out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
                 self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
+            if ends is not None:
+                out = np.where(np.isnan(ends), out, ends)
             return out
 
         def value_of(phi: npt.NDArray, a: Any) -> float:
@@ -6020,6 +6037,20 @@ class Parametric(
                 out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
+
+    def _lr_infinite_ends(
+        self, kind: str, args: Any, alpha_ci: float, bound: str
+    ) -> npt.NDArray | None:
+        """The ends of ``_lr_summary`` that are known to be infinite, and
+        ``nan`` for the others (:func:`~._lr_constant_chance.infinite_ends`);
+        ``None`` where none is known. A mean on the whole line is ``mu`` plus
+        ``sigma`` times a number, as the quantile is that is this fit's mean.
+        """
+        if kind == "mean" and self.dist.support[0] == -np.inf:
+            args = [self.ff(self.mean())]
+        elif kind != "qf":
+            return None
+        return infinite_ends(self, args, alpha_ci, bound)
 
     def _lr_past_the_mass(
         self, out: npt.NDArray, probs: Any, alpha_ci: float, bound: str
