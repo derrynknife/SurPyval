@@ -832,9 +832,6 @@ _SURE, _SURER, _NEVER = 37.5, 708.0, -745.2
 #: many starts, and how far from 0 a level is in one that runs far
 _TURNS, _BESIDE = 4, 4
 _RUN = 12.0
-#: The shares of the way to the furthest point known that are looked at before
-#: a walk starts from there
-_SHARES = (0.2, 0.4, 0.6, 0.8, 1.0)
 #: The levels at the time asked for that a look at a rate starts with, those
 #: beside one, and the places between which its level is looked for
 _AT_LEVELS = np.concatenate(
@@ -927,9 +924,6 @@ class LinearRegion:
         if likelihood.steep and np.isfinite(likelihood.first):
             self.sharpest += _STEEP_HAZARD
         self._directions: Array | None = None
-        #: The points of the region that looks at a level have been at, and
-        #: those of looks at a rate
-        self.points, self.rate_points = _Points(self), _Points(self)
         #: How often the likelihood of a row was worked out
         self.spent = 0
         #: Whether the look under way is a thorough one
@@ -1307,43 +1301,6 @@ class LinearRegion:
         return _apart([_Valley(a, float(b)) for a, b in zip(*got)])
 
 
-class _Points:
-    """Points of a region: where (``LinearLikelihood.neg_ll``'s arguments),
-    in which coordinates of a ``_Level``, and their deviance."""
-
-    def __init__(self, region: LinearRegion) -> None:
-        self.region = region
-        self.kept: list[tuple[Array, ...]] = []
-
-    def keep(self, held: _Held, v: float, valleys: list[_Valley]) -> None:
-        for n, chart in enumerate(held.charts):
-            mine = [a for a in valleys if a.chart == n]
-            if mine:
-                x = np.array([a.x for a in mine])
-                s0, L0, lam, g = chart.place(v, x)
-                z0 = np.broadcast_to(chart.z0, (len(x), len(chart.z0)))
-                d = np.array([a.d for a in mine])
-                which = np.full(len(x), float(n))
-                self.kept.append((s0, L0, lam, g, z0, x, d, which))
-
-    def at(self, time: float) -> tuple[Array, Array]:
-        """The baseline's own place at ``time``, in its units, and the log of
-        1 / sigma at each of the points."""
-        if len(self.kept) > 1:
-            self.kept = [tuple(map(np.concatenate, zip(*self.kept)))]
-        s0, L0, lam, g, z0 = self.kept[0][:5]
-        W = self.region.f.scale.back(L0 - np.sum(g * z0, axis=1))
-        return W + np.exp(lam) * (time - s0), lam
-
-    def levels(self, time: float, z: Array) -> tuple[Array, ...]:
-        """The level at ``time`` and the covariates ``z`` at each of the
-        points, with the coordinates, the deviance and the chart of each."""
-        W, _ = self.at(time)
-        g, _, x, d, chart = self.kept[0][3:]
-        # (an accelerated life's scale is straight, and its level is this)
-        return self.region.f.scale.of(W) + g @ z, x, d, chart
-
-
 class _Held:
     """A function of the parameters held at a value ``v``: the coordinates
     ``x`` left, and where they are in ``LinearLikelihood.neg_ll``'s."""
@@ -1644,49 +1601,6 @@ class _Held:
         ``end`` on the side ``way``."""
         return False
 
-    def keep(self, v: float, valleys: list[_Valley]) -> None:
-        """Take note of the ``valleys`` at the value ``v``."""
-
-    def short_way(self, way: float, crit: float) -> End | None:
-        """``end``, from what other looks have seen of the region; ``None``
-        where that is not enough."""
-        return None
-
-    def _from_points(
-        self,
-        at: Array,
-        x: Array,
-        d: Array,
-        chart: npt.NDArray[np.intp],
-        way: float,
-        crit: float,
-    ) -> End | None:
-        """``short_way`` from the points ``x`` in the region, where the
-        function is ``at``, the deviance ``d`` and the coordinates those of
-        ``chart``. The walk starts at the furthest of them, once the values
-        up to it are seen to be in the region too."""
-        if not at.size:
-            return None
-        limit, goes_on = self.limit(way)
-        far = min(np.max(way * (at - self.hat)), way * (limit - self.hat))
-        if not far > 2.0 * self.step:
-            return None
-        line, before = _Line(self, crit), 0.0
-        valleys: list[_Valley] = []
-        for share in _SHARES:
-            v = self.hat + way * share * far
-            near = np.argsort(np.abs(at - v))[:_KEPT]
-            known = [_Valley(x[i], d[i], int(chart[i])) for i in near]
-            found = line.on(v, known, v)
-            low = _least(found)
-            # (one that rises and falls again could be past a gap)
-            if not low < crit or before > low + 0.05 * crit:
-                return None
-            before, valleys = low, found
-        rest = np.sqrt(crit / max(before, 0.01 * crit)) - 1.0
-        step = max(1.05 * float(rest), 1e-3) * far
-        return line.out(v, valleys, way, step, limit, goes_on, self.hat)
-
     def end(self, way: float, crit: float) -> End:
         """The end on the side ``way`` of its values over the region at
         ``crit``: where the least deviance crosses ``crit``, or infinite
@@ -1907,28 +1821,6 @@ class _Level(_Quantile):
         # (a level is the log of a hazard, or as good as)
         return min(super().told_apart(end), _SAME_LEVEL)
 
-    def keep(self, v: float, valleys: list[_Valley]) -> None:
-        self.region.points.keep(self, v, valleys)
-
-    def short_way(self, way: float, crit: float) -> End | None:
-        """``end``, from the points of the region that looks at other times
-        (or covariates) have been at: each is one here too, at a level of its
-        own."""
-        points = self.region.points
-        if not points.kept:
-            return None
-        with np.errstate(all="ignore"):
-            L, x, d, chart = points.levels(self.time, self.z0)
-            inside = np.isfinite(L) & (d < crit)
-            return self._from_points(
-                L[inside],
-                x[inside],
-                d[inside],
-                chart[inside].astype(int),
-                way,
-                crit,
-            )
-
     def limit(self, way: float) -> tuple[float, bool]:
         # (to where the survival is 0, or 1, to the last double; its log,
         # and what it is short of 1, go on from there)
@@ -2114,22 +2006,6 @@ class _Rate(_Held):
     def _topped(self, end: End) -> End:
         """``end``, or the greatest value there is for one without end."""
         return end._replace(value=min(end.value, self.top))
-
-    def keep(self, v: float, valleys: list[_Valley]) -> None:
-        self.region.rate_points.keep(self, v, valleys)
-
-    def short_way(self, way: float, crit: float) -> End | None:
-        points = self.region.rate_points
-        if not points.kept:
-            return None
-        with np.errstate(all="ignore"):
-            L, _, d, _ = points.levels(self.time, self.z0)
-            lam, g = points.kept[0][2:4]
-            at = self.value(L, lam, g @ self.z0)
-            some = np.isfinite(at) & (d < crit)
-            x, chart = self.coordinates(L[some], lam[some], g[some])
-            end = self._from_points(at[some], x, d[some], chart, way, crit)
-        return end and self._topped(end)
 
 
 class _RateByPlace(_Rate):
@@ -2675,19 +2551,16 @@ class _Line:
         step: float,
         limit: float,
         goes_on: bool = False,
-        origin: float | None = None,
     ) -> End:
         """Where the least deviance first crosses the critical value on the
         side ``way`` of ``start``, whose ``valleys`` are inside the region,
         in steps that start with ``step``; infinite where it is still below
         it at ``limit`` (with ``goes_on``, a value like any other, only
-        where it is also level enough to stay there). ``origin`` is where
-        the walk to ``start`` began, if not there."""
-        origin = start if origin is None else origin
-        track = _Track(self, origin)
+        where it is also level enough to stay there)."""
+        track = _Track(self, start)
         track.add(start, valleys)
         least = 1e-6 * step
-        looked = abs(start - origin)
+        looked = 0.0
         #: (at how many values one was taken for where the valley was lost)
         tried = 0
         for _ in range(_MOST_STEPS):
@@ -2726,7 +2599,7 @@ class _Line:
                     if step > least and not self._joined(track.at[-1], new):
                         step *= 0.4
                         continue
-                    looked = abs(new - origin)
+                    looked = abs(new - start)
                 change = 0.0
             if (
                 change > 0.3 * self.crit
@@ -2738,7 +2611,7 @@ class _Line:
                 share = np.sqrt(0.2 * self.crit / change)
                 step *= min(max(float(share), 0.05), 0.4)
                 continue
-            far = abs(new - origin)
+            far = abs(new - start)
             if low <= self.crit and far > _AGAIN * looked:
                 valleys = self.look(new, valleys)
                 looked = far
@@ -2762,7 +2635,7 @@ class _Line:
             # (just past it, once more from many starts, and with many
             # valleys from others, a little further)
             for n in range(1, 3 if self.many else 2):
-                past = stop + way * n * self.near(stop - origin)
+                past = stop + way * n * self.near(stop - start)
                 valleys = self.look(past, track.ahead(past), thorough=True)
                 low = _least(valleys)
                 if low <= self.crit:
@@ -2775,7 +2648,7 @@ class _Line:
                 rough = self.rough or self._without_a_least(stop, track)
                 return End(stop, seen and not rough)
             track.add(past, valleys)
-            step = max(0.02 * abs(past - origin), step)
+            step = max(0.02 * abs(past - start), step)
         return End(track.at[-1], False, left=self.many)
 
     def _joined(self, a: float, b: float) -> bool:
@@ -2880,7 +2753,6 @@ class _Track:
         self.at.append(s)
         self.least.append(_least(valleys))
         self.valleys.append([v for v in valleys if v.d <= self.crit + _ABOVE])
-        self.line.held.keep(s, self.valleys[-1])
 
     def stays(self) -> bool:
         """Whether the least deviance would stay below the critical value
