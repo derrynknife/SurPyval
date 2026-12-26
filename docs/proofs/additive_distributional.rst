@@ -164,7 +164,119 @@ condition, plus :math:`\log s` times a weight that is above 0, plus
 failure at 4 is not helped. For a Weibull :math:`3 \log 4 \ge \log(5 / 4)`: there
 is no highest point.
 
-**Which side is exact.** Theorems A1 and A2 are *enough* for there to be none. They
+**More baselines.** Of the baseline, the proof of Theorem A1 uses only a path of its
+parameters along which
+
+(i) :math:`h_0(x) \to 0` and :math:`H_0(x) \to 0` for :math:`x < A`;
+
+(ii) :math:`H_0(A)` has a finite limit :math:`H^* > 0`, and
+:math:`h_0(A) \to \infty`;
+
+(iii) for :math:`r > A`, below some :math:`\varrho A`, :math:`H_0(r) \to \infty` and
+:math:`\liminf r h_0(r) / H_0(r) > 1`.
+
+**Lemma A1.** *With (i) and (ii), and* :math:`H_0(r) \to \infty`, *(iii) holds at* :math:`r` *if the hazard rises
+from* :math:`A` *to* :math:`r`. *It does so for a law with a log-concave density.*
+
+*Proof.* If it rises, :math:`H_0(r) - H_0(A) \le (r - A) h_0(r)`, so
+:math:`r h_0(r) / H_0(r) \ge \frac{r}{r - A} (1 - H_0(A) / H_0(r)) \to \frac{r}{r - A}
+> 1`. For a log-concave density :math:`f`, :math:`f(x) / \int_0^\infty f(x + v) dv` rises
+with :math:`x`, as each :math:`f(x + v) / f(x)` falls. :math:`\blacksquare`
+
+These have such a path, each with :math:`\varrho = \infty` unless said:
+
+- *Gompertz*, :math:`H_0(x) = H^* (e^{sx} - 1) / (e^{sA} - 1)`, :math:`s \to \infty`: (i)
+  and (ii) are read off, and the hazard rises.
+- *GumbelLEV*, place :math:`A`, :math:`s \to \infty`: with :math:`z = s (x - A)` the
+  survival is :math:`1 - \exp(-e^{-z})`, which is constant at :math:`A`, and tends to 1
+  before it and to 0 after. The hazard is :math:`s e^{-z} / (\exp(e^{-z}) - 1)`: of the
+  order of :math:`s` at :math:`A`, and going to 0 before it. The density is log-concave.
+- *Gamma*, shape :math:`a \to \infty`, mean :math:`A`; and *Beta*, :math:`(A \nu, (1 - A)
+  \nu)`, :math:`\nu \to \infty`. Both have the mean :math:`A` and a variance that goes to
+  0, so the survival tends to 1 before :math:`A` and to 0 after (Chebyshev), and to one
+  half at it (a central limit theorem). By Stirling's formula the density at :math:`A` is of the order of
+  :math:`\sqrt a` or :math:`\sqrt \nu`, and at another :math:`x` that times
+  :math:`e^{-a I(x / A)}` or :math:`e^{-\nu I'}`, with :math:`I' > 0` the relative entropy
+  of the chances :math:`A` and :math:`x`. Both densities are log-concave once the
+  parameters are above 1.
+- *BirnbaumSaunders*, median :math:`A`, :math:`\alpha \to 0`: :math:`H_0(x) = G(\xi(x) /
+  \alpha)` with the normal :math:`G` and :math:`\xi = \sqrt{x / A} - \sqrt{A / x}`, which
+  rises. (i) and (ii) are as for the Normal, and as :math:`z g(z) / G(z) \to 2`,
+  :math:`r h_0(r) / H_0(r) \to 2 r \xi'(r) / \xi(r) = (r + A) / (r - A) > 1`.
+- *InverseGaussian*, mean :math:`A`, :math:`\lambda \to \infty`: the mean and the variance
+  give the survival's limits as above, and one half at :math:`A` by its distribution
+  function, :math:`\Phi(0) + e^{2 \lambda / A} \Phi(-2 \sqrt{\lambda / A})`. The log of the density
+  is :math:`-\lambda \psi(x) - \tfrac32 \log x + \tfrac12 \log \lambda` and a constant, with
+  :math:`\psi = (x - A)^2 / (2 A^2 x)`, convex. From :math:`r > A` on it falls at least at the
+  rate :math:`\lambda \psi'(r)`, so :math:`h_0(r) \ge \lambda \psi'(r)`. And the survival is at
+  least the integral of the density over a short stretch after :math:`r`, so
+  :math:`\limsup H_0(r) / \lambda \le \psi(r)`. So the limit in (iii) is at least
+  :math:`r \psi'(r) / \psi(r) = (r + A) / (r - A)`.
+- *ExpoWeibull* with :math:`\mu = 1` and *GeneralizedGamma* with :math:`Q = 1` are Weibulls,
+  and *GeneralizedF* with :math:`Q = 0` and :math:`P = 1` is a LogLogistic: their paths, with
+  its :math:`\varrho = e`.
+
+So Theorem A1 holds for them, and Theorem A2 for a Gompertz, whose :math:`\log h_0(x)` on
+this path is :math:`s (x - A) + \log s + O(1)`, with :math:`y` the time.
+
+**Units found failed, intervals and windows.** Let now :math:`A` be the last failure at a
+known time, and let a row say that its unit was still running at :math:`l_i \ge 0` and had
+failed by :math:`b_i \le \infty`, perhaps given that it failed in a window from
+:math:`l_i'` to :math:`b_i'`. Call every :math:`l` and :math:`l'` above 0, and every known
+failure's time, *alive*, and every finite :math:`b` and :math:`b'` *dead*. The support asks
+:math:`H_i \ge 0` at all of them and :math:`h_i \ge 0` at the :math:`l_i` and
+:math:`b_i` at which the unit was looked at.
+
+**Theorem A11.** *Let the baseline have (i) to (iii). Suppose that*
+
+1. *for each alive time* :math:`r > A`, *below* :math:`\varrho A`, *there is a*
+   :math:`u_r` *with* :math:`u_r' Z = -1` *at the units alive at* :math:`r` *and 0 at
+   every other alive time; at a dead time* :math:`b < r`, :math:`u_r' Z \ge 0`; *at one*
+   :math:`b \ge r`, :math:`u_r' Z \ge -1`; *and the negative ones among the*
+   :math:`u_r' Z` *of a dead time add to no less than -1. A dead time at which one is
+   negative is below* :math:`\varrho A`;
+2. *some* :math:`d` *has* :math:`d' Z \ge 0` *at every alive or dead time, and*
+   :math:`d' Z > 0` *at every failure before* :math:`A` *and at every dead time that is
+   before* :math:`A`, *or at which some* :math:`u_r' Z = -1` *with* :math:`r = b`.
+
+*Then* :math:`\ell` *has no upper limit.*
+
+*Proof.* Let :math:`\gamma(x) = H_0(x) / x`, and take :math:`\beta = d + \sum_r
+\gamma(r) u_r` along the path. At an alive time :math:`t` the limit of :math:`H_i` is
+:math:`t d' Z` for :math:`t \ne A` and :math:`H^* + A d' Z` for :math:`t = A`, as in Theorem
+A1, and failures at :math:`A` have :math:`h_i \to \infty`.
+
+*At a dead time* :math:`b`, :math:`H_i(b) = b \, [\gamma(b) + d' Z + \sum_r \gamma(r) u_r'
+Z]`. If :math:`b \le A` every :math:`u_r' Z \ge 0`. So :math:`H_i(b)` tends to
+:math:`\infty`, or to :math:`b d' Z > 0`, or for :math:`b = A` to :math:`H^* + A d' Z > 0`.
+Let :math:`b > A`. By (iii) there is a :math:`\kappa > 1` with :math:`x h_0(x) / H_0(x) \ge
+\kappa` from the first late :math:`r` to :math:`b`, from some point of the path on (it is
+enough here that the bounds behind (iii) hold evenly there, as those above do). As
+:math:`\gamma'(x) = (x h_0(x) / H_0(x) - 1) \gamma(x) / x`, :math:`\gamma(b) \ge (b /
+r)^{\kappa - 1} \gamma(r)` for :math:`r < b`. If the unit has :math:`u_b' Z = -1`, no other
+is negative, and :math:`H_i(b)` tends to :math:`b d' Z > 0` or to :math:`\infty`. Else let
+:math:`\eta < 1` be minus its :math:`u_b' Z` (0 if there is none, or if it is above 0). The others that are
+negative take at most :math:`(1 - \eta) (r / b)^{\kappa - 1} \gamma(b)`, with :math:`r < b`
+the last of them, so :math:`H_i(b) \ge b (1 - \eta) (1 - (r / b)^{\kappa - 1}) \gamma(b) \to
+\infty`. The hazard there is at least :math:`(\kappa - 1) \gamma(b) \ge 0`. (If none is
+negative, that :math:`H_0(b) \to \infty` is all that is needed.)
+
+*So every row's chance has a limit above 0.* It is :math:`e^{-H_i(l)} - e^{-H_i(b)}`. That is
+plain if :math:`H_i(b) \to \infty` or if there is no :math:`l > 0`. Else :math:`l < b`, both
+limits are finite, and the unit is alive at :math:`l`. Then :math:`u_b' Z = 0` by 1, so
+:math:`b` is not one of the cancelled times, and :math:`b \le A`, :math:`l < A`. The limits
+differ by :math:`(b - l) d' Z > 0`, or by that and :math:`H^*`. A window divides by a chance
+that is at most 1, and has a limit above 0 for the same reason: that raises the row. The
+failures at :math:`A` go to :math:`\infty`, and nothing goes to :math:`-\infty`.
+:math:`\blacksquare`
+
+The code decides these conditions in doubles, by a least squares fit and a linear
+programme, and calls a number within :math:`10^{-9}` of 0, in units of the largest, 0. *That
+it is 0 is assumed, not proven.* No data are refused on it: it is what
+``maximum_exists`` and the word ``"local maximum"`` rest on. (The search for the case of an
+earlier :math:`A` ends in exact arithmetic.)
+
+**Which side is exact.** Theorems A1, A2 and A11 are *enough* for there to be none. They
 are not shown to be necessary.
 
 When there is a highest point
@@ -584,7 +696,8 @@ the only one in the box. It says nothing of the rest: *the highest point* is not
 proven by it. Together with the strips it gives: no fit with :math:`s \le S` is more
 than :math:`10^{-6}` higher. The peak has to be one of the model with its support:
 the code checks that every :math:`h_i` and :math:`H_i` is above 0 all over the
-ball. A fit held at a hazard of 0 is not covered.
+ball. Logs, quotients and sums of the data are worked out with ranges too, from the times
+and covariates as given. A fit held at a hazard of 0 is not covered.
 
 ``ExcessHazard``
 ----------------
@@ -675,6 +788,10 @@ tends to the sum over the rows with :math:`\sigma > 0` of
 :math:`e^{\beta' \zeta} \sigma_{k_0}^\zeta > 0`, as every other row's share goes to 0.
 So far enough along, a small :math:`\lambda_{k_0} > 0` is better: a contradiction.
 :math:`\blacksquare`
+
+A row of :math:`k_0` with :math:`\sigma = 0` exactly may also stay still: it adds nothing to
+that sum. The code lets a row stay that it cannot tell from 0, to :math:`10^{-9}` of its
+terms. *That such a slope is not below 0 is assumed.*
 
 **Which side is exact.** With several intervals, or covariates that are not groups,
 Theorem E4 is *enough* for there to be none. When there is a best answer is known only
@@ -779,6 +896,53 @@ and the rates are those of Lemma E1. They are not all 0: with all rates 0 the li
 is :math:`\sum n_i \log p_i` at every :math:`\beta`, and neither limit is below that, as a
 limit is highest over rates that include 0. If it is below one of them everywhere, that limit
 is its upper limit, and is not reached. :math:`\blacksquare`
+
+**Theorem E8 (one covariate, far off).** *Let* :math:`B > 0`, *let* :math:`z_k^*` *be as in
+Theorem E7 and* :math:`T_k^*` *the time watched, by weight, of the units at it in interval*
+:math:`k`. *For* :math:`\beta \ge B`
+
+.. math::
+
+    P(\beta) \le c + \sum_k \sup_{\lambda \ge 0} \left[ \sum_{E_k} n_i \log \left(
+    p_i + \lambda e^{B (Z_i - z_k^*)} \right) - \lambda T_k^* \right] .
+
+*Let every event below its* :math:`z_k^*` *have* :math:`p_i > 0`. *For each lower value*
+:math:`\zeta` *watched in* :math:`k` *let* :math:`\sigma_k^\zeta` *be as in Theorem E4. Suppose
+that the nearest,* :math:`\zeta_1`, *has* :math:`\sigma_k^{\zeta_1} < 0`, *and, if some have*
+:math:`\sigma_k^\zeta > 0`, *that*
+
+.. math::
+
+    B \, (\zeta_1 - \zeta_2) \ge \log \frac{\sum_\zeta \max(\sigma_k^\zeta, 0)}{-
+    \sigma_k^{\zeta_1}} ,
+
+*with* :math:`\zeta_2` *the highest of those. If this holds in every interval that has a lower
+value, then* :math:`P(\beta) \le P_+` *for* :math:`\beta \ge B`, *and if* :math:`P < P_+` *somewhere then* :math:`P(\beta) < P_+` *for
+every* :math:`\beta > B`. *The same holds on the other side.*
+
+*Proof.* Put :math:`\lambda e^{-\beta z_k^*}` in the place of :math:`\lambda`. An event then has
+:math:`\lambda e^{\beta (Z_i - z_k^*)}`, at most what it is at :math:`B`, as
+:math:`Z_i \le z_k^*` (its unit was watched there). The units below :math:`z_k^*` have time
+watched, and leaving it out only raises the sum. That is the first part. For the second,
+:math:`\log(p + \lambda r) \le \log p + \lambda r / p` at the lower events. So
+:math:`\ell_k` is at most its part from the units at :math:`z_k^*`, plus the
+:math:`n_i \log p_i` of the lower events, plus
+
+.. math::
+
+    \lambda \sum_{\zeta < z_k^*} e^{\beta (\zeta - z_k^*)} \sigma_k^\zeta \;\le\; \lambda
+    e^{\beta (\zeta_1 - z_k^*)} \left[ \sigma_k^{\zeta_1} + e^{-\beta (\zeta_1 - \zeta_2)}
+    \sum_\zeta \max(\sigma_k^\zeta, 0) \right] \le 0 .
+
+What is left, at its highest over the rates and added up, is :math:`P_+`. For
+:math:`\beta > B` the last term is below 0 if :math:`\lambda > 0`. So :math:`P(\beta) = P_+`
+only if the best rates there are 0 in every interval with a lower value. The parts of the
+other intervals do not move with :math:`\beta`, so with the same :math:`\lambda` (measured
+from :math:`z_k^*`) the value :math:`P_+` is had at every :math:`\beta`, and :math:`P` is
+nowhere below it. :math:`\blacksquare`
+
+"No best answer" is said where the higher limit is above :math:`P` everywhere: by the second
+part from some :math:`B` on, or by the first, and by Theorem E6 between.
 
 A tie of :math:`P` with a limit is left undecided by the code.
 
@@ -1057,9 +1221,9 @@ are level only to rounding cost no more than four times their first-order effect
 What is open here
 -----------------
 
-- Additive hazards: data that meet none of Theorems A1 to A4; the number of peaks; a
-  hazard of 0 that holds the fit; units found failed, intervals, late entry and
-  windows; for the ceilings, a Gamma, Gompertz and the baselines of three and more
+- Additive hazards: data that meet none of Theorems A1 to A4 and A11; the number of peaks;
+  a hazard of 0 that holds the fit; for a best answer and the ceilings, units found
+  failed, intervals, late entry and windows; for the ceilings, a Gamma, Gompertz and the baselines of three and more
   parameters.
 - ``ExcessHazard``: several covariates.
 - ``Distributional``: the data between Theorems D2 and D3; intervals and windows; a Gamma

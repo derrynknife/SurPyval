@@ -178,7 +178,7 @@ class Data:
         log_J = -np.log(x) if law.log else np.zeros(x.size)
         self.log_Js = log_J - np.log(self.unit)
         self.log_J = self.log_Js[failed]
-        self.size = np.max(np.abs(Z), axis=0)
+        self.size, self.as_given = np.max(np.abs(Z), axis=0), Z
         Z = Z / self.size
         self.x, self.rows = x, Z
         self.Z, self.nf = Z[failed], n[failed]
@@ -262,6 +262,8 @@ class Data:
         sound = np.linalg.eigvalsh(A)[:, 0] > 1e-10
         A[~sound] = np.eye(p)
         push = np.einsum("mjk,mk->mj", np.abs(np.linalg.inv(A)), left / size)
+        # (an inverse of a matrix of a condition below 1e11 is out by less)
+        push = 1.001 * push
         change = v * ((push / size) @ np.abs(Z).T)
         sound &= np.all(m > 0, axis=1) & np.all(change < 0.01 * n * m, axis=1)
         with np.errstate(all="ignore"):
@@ -283,6 +285,22 @@ class Data:
         # (raising a hazard next to 0 can only raise the ceiling)
         u = np.exp(np.maximum(log_h[:, some] + log_s + self.log_J, _LEAST))
         return u, bend[:, some], H, h
+
+    def ranges(self) -> tuple:
+        """``y``, ``log J`` and the covariates, a row a unit, and ``T``, as
+        ranges that hold them: worked out from the times and covariates as
+        given, with the rounding of each step."""
+        x = en.constant(self.x)
+        y = en.log(x) if self.law.log else x
+        log_J = -en.log(x) if self.law.log else en.constant(0.0 * self.x)
+        y = (y - self.middle) / self.unit
+        log_J = log_J - en.log(en.constant(self.unit))
+        Z = [
+            en.constant(column) / size
+            for column, size in zip(self.as_given.T, self.size)
+        ]
+        T = [(z * x * self.n).sum() for z in Z]
+        return y, log_J, Z, T
 
     def supports(
         self, at: npt.NDArray, within: npt.NDArray, beta: npt.NDArray
@@ -504,7 +522,7 @@ def data_of(fitter: Any, data: Any, free: "list[int]") -> "Data | None":
         return None
     x = np.asarray(data.x, dtype=float)
     x = (x[:, 0] if x.ndim == 2 else x)[kept]
-    if law.log and not np.all(x > 0):
+    if not np.all(x > 0):
         return None
     Z = np.asarray(data.Z, dtype=float)[kept][:, [j - k for j in free[k:]]]
     if not np.all(np.max(np.abs(Z), axis=0) > 0):
@@ -561,7 +579,14 @@ _ENCLOSED = {
 
 def distance_of(model: Any) -> "float | None":
     """How far a peak can be from the fit at most, in standard errors
-    (``utils.box_proof.local_maximum``); ``None`` where none is proven."""
+    (``utils.box_proof.local_maximum``); ``None`` where none is proven.
+
+    Of its list for the author of a proof: ``terms`` is the log-likelihood in
+    the unit's own numbers but for a constant, with ``(a, log s)`` and the
+    coefficients times each covariate's size for parameters, one to one with
+    the model's; what is made of the data is made with ranges
+    (:meth:`Data.ranges`); no parameter has an end; and it is a local proof,
+    so that nothing is asked outside."""
     fitted = searched(model)
     if model.held_at is not None or fitted is None or fitted[1]:
         return None
@@ -572,18 +597,19 @@ def distance_of(model: Any) -> "float | None":
     k = int(model.model.k_dist)
     a, s = data.place(params[:k])
     beta = params[[j for j in free if j >= k]] * data.size
-    law = _ENCLOSED[data.law.terms]
+    law, failed = _ENCLOSED[data.law.terms], np.flatnonzero(data.failed)
+    y, log_J, Z, T = data.ranges()
 
     def terms(p: Any) -> Any:
         # (a, log s, and the coefficients)
         s = en.exp(p[1])
-        _, H = law(p[0] + s * data.y)
-        log_h, _ = law(p[0] + s * data.y[data.failed])
-        hazard = en.exp(log_h + p[1] + data.log_J)
+        _, H = law(p[0] + s * y)
+        log_h, _ = law(p[0] + s * y[failed])
+        hazard = en.exp(log_h + p[1] + log_J[failed])
         out = [-(H * data.n)]
         for j in range(beta.size):
-            hazard = hazard + p[2 + j] * data.Z[:, j]
-            out.append(p[2 + j] * -float(data.T[j]))
+            hazard = hazard + p[2 + j] * Z[j][failed]
+            out.append(p[2 + j] * -T[j])
         return [en.log(hazard) * data.nf, *out]
 
     with np.errstate(all="ignore"):
