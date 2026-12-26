@@ -1,0 +1,151 @@
+"""Frailty data whose likelihood is proven to have no highest point: an
+ordinary peak is kept, with a warning, and data without one are refused."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.regression.frailty import _ordinary_peak as op
+from surpyval.univariate.regression.frailty.frailty_fitter import (
+    FrailtyFitter,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+#: Failures at the last age of every group, two together in some: no maximum.
+#: The groups are alike enough for a peak without a frailty
+ALIKE = {
+    "x": [9, 9, 10, 1.8, 11, 4.1, 1.1, 7, 2.6, 4.5, 10, 2.8, 5.1, 7, 6.7]
+    + [3.1, 11, 6, 9, 6, 9],
+    "c": [0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1],
+    "groups": [0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 7, 8, 9]
+    + [10],
+}
+#: and here for one with a frailty
+PEAK = {
+    "x": [8, 8, 1.4, 10, 10, 3.7, 6.8, 5, 5, 3.5, 8, 6.5, 2.1, 9, 9, 8.4, 9]
+    + [8.4, 8],
+    "c": [0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1],
+    "groups": [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6],
+}
+#: Groups that differ, and nothing within them: no peak
+NO_PEAK = {
+    "x": [5, 5, 8, 8, 9],
+    "c": [0, 0, 0, 0, 1],
+    "groups": [0, 0, 1, 1, 2],
+}
+
+
+def told(fit):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fit()
+    return model, [str(w.message) for w in caught]
+
+
+@pytest.mark.parametrize(
+    "family, rows, theta",
+    [
+        ("gamma", PEAK, 0.5963),
+        ("gamma", ALIKE, 0.0),
+        ("lognormal", ALIKE, 0.0),
+        ("positive_stable", ALIKE, 0.0),
+    ],
+)
+def test_an_ordinary_peak_is_kept(family, rows, theta):
+    fitter = FrailtyFitter.create(sp.Weibull, family)
+    model, said = told(lambda: fitter.fit(**rows))
+    np.testing.assert_allclose(model.theta, theta, atol=1e-3)
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is False and model.maximum_gap is None
+    local = [m for m in said if m.startswith("A local maximum: ")]
+    assert len(local) == 1 and "no highest point" in local[0]
+    assert "ExponentialFrailty" in local[0]
+    # a peak: lower all about it
+    data = model._fit_data
+    nat = np.r_[model.dist_params, model.theta]
+    neg_ll = fitter._neg_ll_of(nat, data, 0)
+    for j in range(3):
+        for step in (-0.02, 0.02):
+            at = nat.copy()
+            at[j] += step * max(at[j], 0.1)
+            if at[-1] >= 0:
+                assert fitter._neg_ll_of(at, data, 0) > neg_ll
+    # its bounds can be had, and it is saved as it is
+    assert np.all(np.isfinite(model.param_cb("alpha")))
+    again = sp.from_dict(model.to_dict())
+    assert again.maximum == "local maximum" and again.maximum_exists is False
+
+
+def test_the_likelihood_is_higher_far_out():
+    """What the warning says: along the shape and the variance together the
+    log-likelihood passes the peak's."""
+    model, _ = told(lambda: sp.WeibullFrailty.fit(**PEAK))
+    fitter = sp.WeibullFrailty
+    values = [
+        -fitter._neg_ll_of(np.array([4.0, t, t]), model._fit_data, 0)
+        for t in (20.0, 50.0, 100.0, 200.0, 400.0)
+    ]
+    assert np.all(np.diff(values) > 0) and values[-1] > -model._neg_ll
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal", "positive_stable"])
+def test_data_without_a_peak_are_refused(family):
+    with pytest.raises(NoFiniteMaximumError, match="no peak at a usual"):
+        FrailtyFitter.create(sp.Weibull, family).fit(**NO_PEAK)
+
+
+def test_competing_risks():
+    e = [None if c else "ab"[k % 2] for k, c in enumerate(PEAK["c"])]
+    model, said = told(
+        lambda: sp.CompetingRisksFrailty.fit(
+            PEAK["x"], None, e, groups=PEAK["groups"]
+        )
+    )
+    assert model.maximum == "local maximum" and model.maximum_exists is False
+    assert sum(m.startswith("A local maximum: ") for m in said) == 1
+    e = ["a", "b", "a", "b", None]
+    with pytest.raises(NoFiniteMaximumError, match="no peak at a usual"):
+        sp.CompetingRisksFrailty.fit(
+            NO_PEAK["x"], None, e, groups=NO_PEAK["groups"]
+        )
+
+
+def test_the_peaks_of_a_known_curve():
+    """Two peaks over the last argument, and a rise past them."""
+    anp = op.anp
+
+    def fun(v):
+        s = v[-1]
+        curve = anp.exp(-((s + 2.0) ** 2)) + 1.5 * anp.exp(-((s - 1.0) ** 2))
+        return (v[0] - s) ** 2 - curve - 0.3 * anp.maximum(s - 3.0, 0.0)
+
+    at = np.linspace(-6, 8, 57)
+    found = op._peaks(fun, np.zeros(1), at, np.ones(1))
+    np.testing.assert_allclose([p[-1] for p in found], [1.0, -2.0], atol=0.26)
+    np.testing.assert_allclose([p[0] for p in found], [1.0, -2.0], atol=0.3)
+
+
+@pytest.mark.parametrize(
+    "x", [[1, 1, 3, 3], [[1, 2], [1, 2], [3, 4], [3, 4]]], ids=["ages", "seen"]
+)
+def test_a_covariate_that_explains_every_age(x):
+    """The shape and the coefficient grow together, whatever the variance."""
+    Z = [[1], [1], [0], [0]]
+    with pytest.raises(NoFiniteMaximumError, match="law tightens") as caught:
+        sp.WeibullFrailty.fit(x, Z=Z, groups=[0, 1, 0, 1])
+    assert "Exponential" in str(caught.value)
+    assert "fixed=" not in str(caught.value)
+
+
+def test_one_group_is_told_of_no_test():
+    _, said = told(
+        lambda: sp.WeibullFrailty.fit([4, 7, 9, 12], groups=[0, 0, 0, 0])
+    )
+    said = " ".join(said)
+    assert "one group says nothing" in said and "Test theta" not in said
+    _, said = told(
+        lambda: sp.WeibullFrailty.fit([4, 7, 9, 12], groups=[0, 1, 0, 1])
+    )
+    assert "Test theta = 0" in " ".join(said)

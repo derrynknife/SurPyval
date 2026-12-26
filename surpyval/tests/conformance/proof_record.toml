@@ -1484,7 +1484,7 @@ examples = [
 ]
 needs = "At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept and the log age among the covariates). That is what a fit without a frailty needs. It also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0."
 needs_is = "enough"
-none_where = "Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. It is refused. With one failure to a group, at its end, nothing is known."
+none_where = "Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused. With one failure to a group, at its end, nothing is known."
 just_enough = [
     "sp.WeibullFrailty.fit([5, 8, 9], c=[0, 1, 1], groups=[0, 0, 1])",
     "sp.WeibullFrailty.fit([5, 5, 8, 8, 9], c=[0, 0, 0, 0, 1], groups=[0, 0, 1, 1, 1])",
@@ -1547,7 +1547,7 @@ where = [
 cases = ["WeibullFrailty[lognormal]"]
 needs = "As for the gamma: what its row says."
 needs_is = "enough"
-none_where = "As for the gamma. It is refused."
+none_where = "As for the gamma, with the same said."
 peaks = "more than one"
 climb = "no"
 
@@ -1589,7 +1589,7 @@ where = ["univariate/regression/frailty/_on_request.py"]
 cases = ["WeibullFrailty[positive_stable]"]
 needs = "As for the gamma: what its row says."
 needs_is = "enough"
-none_where = "As for the gamma. It is refused."
+none_where = "As for the gamma, with the same said."
 
 [row.proofs]
 existence = ["proofs/frailty: Theorem 3"]
@@ -2158,7 +2158,7 @@ where = [
 cases = ["CompetingRisksFrailty"]
 needs = "For each cause, what its own fit without a frailty needs, the failures from other causes read as units still running; and for each cause with a Weibull baseline a group in which a unit failed from that cause before the group's last age, that no combination of the covariates moves to the end of its group. (An early failure from another cause is not enough.)"
 needs_is = "enough"
-none_where = "Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. It is refused."
+none_where = "Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused."
 just_enough = ["sp.CompetingRisksFrailty.fit([5, 8, 9, 9], None, ['a', 'b', None, None], groups=[0, 0, 0, 1])"]
 just_short = ["sp.CompetingRisksFrailty.fit([5, 5, 8, 8, 9], None, ['a', 'b', 'a', 'b', None], groups=[0, 0, 1, 1, 2])"]
 

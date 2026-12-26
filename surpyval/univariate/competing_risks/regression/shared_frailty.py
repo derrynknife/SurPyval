@@ -96,12 +96,18 @@ from surpyval.univariate.regression.frailty._entry_interval import (
 from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
 )
+from surpyval.univariate.regression.frailty._ordinary_peak import (
+    ordinary_peak,
+    variances,
+    warn_ordinary,
+)
 from surpyval.univariate.regression.frailty._variance_proof import (
     Cause,
     Ceiling,
     prove_gamma,
     proven_name,
     refuse_tied,
+    tied_words,
     watched,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
@@ -2012,10 +2018,15 @@ def _fit_rows(
                 "init must be finite, and above 0 for the baselines' "
                 f"positive parameters and theta; got {given.tolist()}."
             )
+    tied = None
     if refusal_wanted() and rows.tl is None:
-        _refuse_tied(rows, dists)
-    found_at = _maximise(lik, start, rows)
-    proof = _prove(lik, found_at)
+        tied = _tied(rows, dists)
+    if tied is None:
+        found_at = _maximise(lik, start, rows)
+        proof = _prove(lik, found_at)
+    else:
+        found_at = _ordinary(lik, start, rows, tied)
+        proof = Ceiling(None)
     if proof.better is not None:
         # There is a higher peak: up that one
         t, parts, _ = proof.better
@@ -2056,20 +2067,47 @@ def _fit_rows(
     return model
 
 
-def _refuse_tied(rows: Rows, dists: list) -> None:
-    """Refuse failures that are all together at the last age of their
-    groups, where every cause's baseline is a Weibull
-    (``_variance_proof.tied_at_the_end``)."""
-    if all(proven_name(dist) == "Weibull" for dist in dists):
-        refuse_tied(
-            rows.x,
-            rows.cause >= 0,
-            rows.n,
-            rows.inv,
-            "gamma",
-            "else use baselines with no shape of their own, such as the "
-            "Exponential",
-        )
+def _tied(rows: Rows, dists: list) -> "tuple[str, str] | None":
+    """What to say of failures that are all together at the last age of
+    their groups, where every cause's baseline is a Weibull: there is then no
+    maximum (``_variance_proof.tied_words``). ``None`` of other data."""
+    if not all(proven_name(dist) == "Weibull" for dist in dists):
+        return None
+    return tied_words(
+        rows.x,
+        rows.cause >= 0,
+        rows.n,
+        rows.inv,
+        "gamma",
+        "else use baselines with no shape of their own, such as the "
+        "Exponential",
+    )
+
+
+def _ordinary(
+    lik: Likelihood, start: npt.NDArray, rows: Rows, tied: "tuple[str, str]"
+) -> dict:
+    """:func:`_maximise` from the highest ordinary peak of a likelihood that
+    ``tied`` says has no highest point; refused where it has none."""
+    positive = lik.positive()
+    at = variances("gamma")
+    found = ordinary_peak(
+        _on_the_search_scale(lik),
+        lambda u: _maximise(
+            lik,
+            np.where(positive, np.exp(np.where(positive, u, 0.0)), u),
+            rows,
+        ),
+        lambda one: (one["maximum"], one["neg_ll"], float(one["at"][-1])),
+        np.where(positive, np.log(np.where(positive, start, 1.0)), start)[:-1],
+        np.log(at),
+        np.asarray(_floor(lik, rows))[:-1],
+        float(at[-1]),
+    )
+    if found is None:
+        refuse_tied(tied)
+    warn_ordinary(*tied)
+    return {**found, "maximum": "local maximum"}
 
 
 def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
@@ -2106,6 +2144,39 @@ def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
     )
 
 
+def _natural(positive: npt.NDArray, u: Any, ops: Any = AUTOGRAD_OPS) -> Any:
+    """The natural parameters of those of the search's scale, which has the
+    logs of the ``positive`` ones."""
+    xp = ops.np
+    return xp.array(
+        [xp.exp(u[j]) if pos else u[j] for j, pos in enumerate(positive)]
+    )
+
+
+def _on_the_search_scale(lik: Likelihood) -> Any:
+    """The negative log-likelihood there, to be differentiated."""
+    positive = lik.positive()
+
+    def traced(u: npt.NDArray) -> Any:
+        return lik.neg_ll(_natural(positive, u), AUTOGRAD_OPS)
+
+    return traced
+
+
+def _coefficients(lik: Likelihood) -> "list[tuple[int, int]]":
+    """Where each coefficient is, and its column."""
+    return [
+        (part.coef.start + j, int(col))
+        for part in lik.parts
+        for j, col in enumerate(part.kept)
+    ]
+
+
+def _floor(lik: Likelihood, rows: Rows) -> Any:
+    """The search's least unit for each parameter."""
+    return coefficient_floor(lik.size, _coefficients(lik), rows.Z)
+
+
 def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
     """The maximum-likelihood search from ``start`` (natural parameters),
     with a frailty variance on its way to 0 taken there: the parameters,
@@ -2113,25 +2184,17 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
     positive = lik.positive()
 
     def to_natural(u: Any, ops: Any = AUTOGRAD_OPS) -> Any:
-        xp = ops.np
-        return xp.array(
-            [xp.exp(u[j]) if pos else u[j] for j, pos in enumerate(positive)]
-        )
+        return _natural(positive, u, ops)
 
-    def traced(u: npt.NDArray) -> Any:
-        return lik.neg_ll(to_natural(u), AUTOGRAD_OPS)
+    traced = _on_the_search_scale(lik)
 
     def plain(u: npt.NDArray) -> float:
         v = np.array(u, dtype=float)
         v[positive] = np.exp(v[positive])
         return float(lik.neg_ll(v))
 
-    coefs = [
-        (part.coef.start + j, int(col))
-        for part in lik.parts
-        for j, col in enumerate(part.kept)
-    ]
-    floor = coefficient_floor(lik.size, coefs, rows.Z)
+    coefs = _coefficients(lik)
+    floor = _floor(lik, rows)
     u0 = np.where(positive, np.log(np.where(positive, start, 1.0)), start)
     n_units = float(np.sum(rows.n))
     with np.errstate(all="ignore"):
