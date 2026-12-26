@@ -188,22 +188,28 @@ class _Family:
 def _nodes(
     D: npt.NDArray, H: npt.NDArray, nu: float
 ) -> "tuple[npt.NDArray, npt.NDArray]":
-    """The nodes of the trapezoid rule for each group, and its step. The
-    log of the integrand curves by ``nu + H e^v``: it has fallen by 40 within
-    ``sqrt(80 / nu)`` of its peak, on the left, and the step is a third of
-    the narrowest scale there is up to the right end."""
+    r"""The nodes of the trapezoid rule for each group, and its step.
+
+    With ``t`` the distance from the peak of the integrand ``f`` and
+    :math:`\omega = H e^v` there, :math:`\ln f` has fallen by :math:`\omega
+    (e^t - 1 - t) + \nu t^2 / 2`. The ends are where that is 45 on the left,
+    and :math:`45 + 2 t` on the right, so that they do for the means of
+    :math:`e^v` and :math:`e^{2 v}` too. The step is a third of the narrowest
+    scale at the peak, and at most 0.12 (docs/proofs/frailty, "The lognormal's
+    integral")."""
     from .families import lognormal_mode
 
     mode, omega = lognormal_mode(D, H, 1.0 / nu)
-    curve = nu * (1.0 + omega)
-    wide = 9.5 / np.sqrt(nu)
-    # On the right it falls at least as a normal does with the curvature at
-    # the peak
-    right = 9.5 / np.sqrt(curve)
+    curve = nu + omega * nu
+    left = 9.5 / np.sqrt(nu)
+    # Where curve t^2 / 2 >= 45 + 2 t, or omega (e^t - 1 - t) is, if sooner
+    right = (2.0 + np.sqrt(4.0 + 90.0 * curve)) / curve
+    sooner = np.log1p(100.0 / np.maximum(omega * nu, 1e-300)) + 3.0
+    right = np.minimum(right, sooner)
     step = np.minimum(0.33 / np.sqrt(curve), 0.12)
-    count = int(np.ceil(np.max((wide + right) / step))) + 1
+    count = int(np.ceil(np.max((left + right) / step))) + 1
     k = np.arange(count)
-    return (mode - wide)[:, None] + step[:, None] * k, step
+    return (mode - left)[:, None] + step[:, None] * k, step
 
 
 class _Profile:
