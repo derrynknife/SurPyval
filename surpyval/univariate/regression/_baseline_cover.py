@@ -717,7 +717,8 @@ class Problem:
             lam_part = np.where(exact > 0, lam_up, 0.0) * exact
             still = lam_part + bent(s, s) * n
             M = np.einsum("mki,mli->mkl", V * still[:, None], V) + M_b
-            rise = rise_still = 0.0
+            zero = np.zeros(len(t))
+            rise, rise_still = zero, zero
             if joined is not None:
                 if self.link == "odds":
                     pull = np.broadcast_to(1.0, joined.slope.shape)
@@ -726,9 +727,8 @@ class Problem:
                         "mkr,mr->mk", joined.moves, joined.slope * self.many
                     )
                 else:
-                    pulls = tuple(
-                        one[:, self.row] for one in (s, low_s, high_s)
-                    )
+                    row = self.row
+                    pulls = s[:, row], low_s[:, row], high_s[:, row]
                 M_ranges, rise_still = joined.most(
                     pulls[0], pulls[0], self.many
                 )
