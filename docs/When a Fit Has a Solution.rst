@@ -21,7 +21,8 @@ what is open. It is not finished.
 A claim here is **proven** only where it names a written theorem, on
 :doc:`Proofs That a Fit Has a Solution` or a page like it. It is **argued** where
 the reasoning is in the code's documentation and has not been written out as a
-proof. :doc:`Proof Record` has every row in detail.
+proof, and **written, not read** where it has, and nobody but its author has
+checked it yet. :doc:`Proof Record` has every row in detail.
 
 What counts as a solution
 -------------------------
@@ -66,7 +67,7 @@ There can be more than one solution:
   conditions on this page are for a solution that is not one of a curve.
 
 *A lower peak* is not a solution, though a search can stop there. A fit whose
-``maximum`` is ``"verified"`` is proven to be a solution: no parameters are more
+``maximum`` is ``"verified"`` was found to be a solution: no parameters are more
 likely (by more than :math:`10^{-6}` in the log-likelihood).
 
 One description for all data
@@ -129,13 +130,15 @@ How a condition is found
 As parameters run off to the edge of their range, a family tends to a few
 simpler laws, its *limits*. A Weibull can gather at one age (its shape without
 end), or flatten until the chance of having failed is the same at every age
-(its shape to 0). On given data each limit has a likelihood of its own, often
-0.
+(its shape to 0). On given data the likelihood tends to some highest value on
+the ways to each limit, often 0. (Not always to one value: with a failure at 100
+and a unit running at 40 a law that gathers at 100 can have any density there.)
 
     **There is a solution exactly when some member of the family is at least
-    as likely as every limit.**
+    as likely as the highest value that the likelihood tends to on any way to
+    the edge.**
 
-(The likelihood is continuous, so if every limit is beaten by some member, the
+(The likelihood is continuous, so if those values are all beaten by some member, the
 search can be confined to a closed and bounded set of parameters, and there is
 a highest point in it.) So the work for a model is to list its limits, every
 way to the edge accounted for, and to say in terms of the ranges and windows
@@ -159,6 +162,11 @@ By maximum likelihood, without covariates or options. "One time explains every
 row" means that some single failure time lies in the range of each: an exact
 failure at 0.5 and a unit found failed at 1, say, or the intervals 1 to 3 and 2
 to 4. Ranges that only touch at a time share it.
+
+*Found failed* covers more than ``c=-1``. An interval that starts at 0, for a
+family of ages, says no more than that the unit had failed by its end, and nor
+does a discrete family's failure at the count 1. Each counts as a unit found
+failed, here and in the table.
 
 .. list-table:: Any mix of failures and censoring, no truncation
    :header-rows: 1
@@ -227,10 +235,9 @@ to 4. Ranges that only touch at a time share it.
        the last.
 
 *Exact*: there is a solution exactly when the data are so. *Enough*: when they
-are so there is a solution, and otherwise there may still be one. The condition
-of the first line is proven: Theorems 2 and 3 of
-:doc:`Proofs That a Fit Has a Solution`. The others in this table and the next
-are argued.
+are so there is a solution, and otherwise there may still be one. The grounds
+of each are in the tables under "What is in the package" and in
+:doc:`Proof Record`.
 
 .. list-table:: With truncation, on any mix of failures and censoring
    :header-rows: 1
@@ -252,10 +259,17 @@ are argued.
           side at least;
        4. no single time explains every row.
 
+       An interval that starts where its own window does says only that the unit
+       failed by its end, and one that ends where its window does only that it
+       was running at its start. For a GumbelLEV no failure may be at the end
+       of its own window either: it can raise the likelihood without limit.
+
        Where they do not all hold there can still be a solution: the fit has
        to beat the best limit. There is *none* where one time explains every
-       row; where no unit is known to have failed between two times; and, for
-       a Weibull, LogNormal, Normal and Gumbel whose units all entered late
+       row, with an exact failure at it or some room about it (ranges that only
+       touch settle nothing under a window); where no unit is known to have
+       failed between two times, no window has both ends, and the units without
+       a window all had failed, or were all running; and, for a Weibull, LogNormal, Normal and Gumbel whose units all entered late
        and then failed or are still running, where the failures come too
        early: their mean :math:`y` is below
        :math:`\sum (y^2 - l^2) / (2 \sum (y - l))` over all the units, with
@@ -329,17 +343,17 @@ In the tables below:
   that are fitted.
 - **Condition mostly checked**: the rows settle it for most data. For the rest,
   the fit has to beat the best limit, or it reports ``"no finite maximum"``.
-- **Fit proven** or **fit argued**: the numbers returned are shown to be a
+- **Fit shown to be the best**: the numbers returned are shown to be a
   solution, each time, by a ceiling over every parameter value or by a formula,
-  and ``model.maximum`` is ``"verified"``. *Proven* where a written theorem says
-  that the ceiling is one, and *argued* where that is still to be written out. On
-  a few samples the ceiling can fall short, and the fit then says
-  ``"not proven"``.
+  and ``model.maximum`` is ``"verified"``. On a few samples the ceiling can fall
+  short, and the fit then says ``"not proven"``. "Fit argued" is short for the
+  same, with an argument for the ceiling and no written theorem.
 - **Open**: neither. The fit is checked to be at a peak, and ``model.maximum`` is
   ``"not proven"``. Some data that have no solution may still be refused.
 
-A condition or a fit is followed by the theorems that it rests on. A condition
-with none is argued.
+Each is followed by its grounds: *proven* or *written, not read*, with the
+theorems that it rests on, or *argued*. Where a table names no theorem for what
+the data need, that is argued.
 
 "Fit argued" with no word of a condition means that there is a solution wherever
 the fit says ``"verified"``, but that nothing says so before the fit.
@@ -398,13 +412,22 @@ have none. It is still used for:
   but failures alone; a Hypoexponential with units found failed, intervals or
   more than two stages;
 - truncated data, for every family but the seven from Weibull to GumbelLEV,
-  the DiscreteWeibull, Gamma, Beta, BirnbaumSaunders and InverseGaussian, and,
-  on most data, the Gompertz;
+  the DiscreteWeibull, Gamma, Beta, BirnbaumSaunders, InverseGaussian and Uniform,
+  and, on most data, the Gompertz; and truncated data with any option, unless the
+  rows that the option cannot explain settle that there is a solution;
+- a known hazard ratio (``hr``) with a family whose condition is not for one: the
+  BirnbaumSaunders, InverseGaussian, GeneralizedGamma, Hypoexponential,
+  NegativeBinomial and BetaGeometric; and ``Discretize`` of a Beta;
 - the options, wherever the table of options does not say that the condition is
   checked: most families with an offset or with a parameter fixed; a limited
-  share without an exact failure for the Gamma, Beta and Gompertz; zeros where a unit found failed can
-  have been one, for all but the seven families; and two options at once other
-  than a limited share with zeros.
+  share for the InverseGaussian, BirnbaumSaunders and every family that the table
+  leaves open, and without an exact failure for the Gamma, Beta and Gompertz;
+  zeros where a unit found failed can have been one, for all but a Weibull,
+  LogNormal or LogLogistic with an exact failure above 0; and two options at once
+  other than a limited share with zeros;
+- ``JelinskiMoranda`` on one failure, though its condition is known, and
+  ``SplineNHPP``, ``ChangePoint`` and ``DestructiveDegradation``, by counts of
+  their own.
 
 Each condition found takes one of these off the list.
 
@@ -420,12 +443,16 @@ not pass the check will not be.
 What is asked of a proof
 ------------------------
 
-A claim is called proven only when all of this is there:
+A claim is called proven only when all of this is there (with all but the
+reading it is called *written, not read*):
 
 1. the condition or the ceiling as a theorem, with its proof written out, every
    way to the edge of the parameters' range named, and what it does not cover
    said;
-2. an allowance for rounding wherever two numbers are compared;
+2. an allowance for rounding wherever two numbers are compared. (For a fit it may
+   be an estimate of the rounding; :doc:`Proof Record` says where the numbers are
+   enclosed instead. Refusing data asks for more: exact arithmetic, or a margin
+   far beyond any rounding);
 3. a reading of the mathematics, step by step, by someone who did not write it,
    and then of the code: does it do what the theorem says?
 

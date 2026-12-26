@@ -279,7 +279,7 @@ def test_the_best_law_with_an_infinite_mean():
     x, c = np.array([4.0, 5, 100, 100, 100]), np.array([-1, 0, 1, 1, 1])
     data = sp.SurpyvalData(x, c)
     start, end = np.where(c == -1, -np.inf, x), np.where(c == 1, np.inf, x)
-    edge = _edge_laws.infinite_mean(Ranges(start, end, np.ones(5)))
+    edge = _edge_laws.infinite_mean(Ranges(start, end, np.ones(5), c != 1))
     assert not edge.rises
     # (the rows leave out the constants of the exact failure)
     best = edge.log_likelihood + 0.5 * np.log(2 * np.pi) + 1.5 * np.log(5)
@@ -334,3 +334,14 @@ def test_rows_that_say_nothing_are_left_out(dist):
     model = fit(ends, [*c, 2])
     assert model.maximum == "verified"
     assert model.params == pytest.approx(plain.params, rel=1e-5)
+
+
+def test_the_height_of_the_edge_is_a_ceiling():
+    """Two tangents of a concave function are above it, and close to it."""
+    x, c = np.array([4.0, 5, 100, 100, 100]), np.array([-1, 0, 1, 1, 1])
+    start, end = np.where(c == -1, -np.inf, x), np.where(c == 1, np.inf, x)
+    rows = Ranges(start, end, np.ones(5), c != 1)
+    edge = _edge_laws.infinite_mean(rows)
+    near = edge.value * np.exp(np.linspace(-1e-3, 1e-3, 201))
+    values = [_edge_laws.infinite_mean(rows, h).log_likelihood for h in near]
+    assert max(values) <= edge.log_likelihood < max(values) + 1e-10

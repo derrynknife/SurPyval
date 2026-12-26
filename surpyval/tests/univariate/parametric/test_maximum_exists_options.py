@@ -559,3 +559,34 @@ def test_truncated_rows_and_rows_with_no_failure_are_not_read():
             assert limit_to_beat(sp.Weibull, data, **options) is None
     assert read_data(sp.Exponential, truncated, offset=True) is None
     assert read_data(sp.Exponential, inspected, offset=True) is None
+
+
+@pytest.mark.parametrize("end", [1.0, 0.999])
+def test_a_failure_up_to_the_end_of_the_support_is_a_failure(end):
+    """A Beta's unit that failed between 0.7 and 1 needs the share, as one
+    that is still running at 0.7 does not: the age of the two others does not
+    explain it."""
+    x = [[0.5, 0.5], [0.5, 0.5], [0.7, end]]
+    model, _ = _fit(sp.Beta, x=x, c=[0, 0, 2], lfp=True)
+    assert model.maximum_exists is True and model.lfp
+    # every unit failed: the best share is 1, and the rest is the Beta on
+    # two failures and a unit running at 0.7
+    whole, _ = _fit(sp.Beta, x=[0.5, 0.5, 0.7], c=[0, 0, 1])
+    assert model.lfp_p == pytest.approx(1.0)
+    assert model.params == pytest.approx(whole.params, rel=1e-3)
+    if end == 1.0:
+        assert model.neg_ll() == pytest.approx(whole.neg_ll(), rel=1e-6)
+    # one that is still running may never fail
+    data = {"x": [0.5, 0.5, 0.7], "c": [0, 0, 1], "lfp": True}
+    with pytest.raises(NoFiniteMaximumError, match="every unit that failed"):
+        sp.Beta.fit(**data)
+    # but was seen because it failed, with a window to the end
+    with pytest.raises(NoFiniteMaximumError) as refusal:
+        sp.Beta.fit(**data, tr=1.0)
+    assert "every unit that failed" not in str(refusal.value)
+
+
+def test_the_age_of_an_exact_failure_still_explains_a_range_to_the_end():
+    x = [[0.8, 0.8], [0.8, 0.8], [0.7, 1.0], [0.6, 0.6]]
+    with pytest.raises(NoFiniteMaximumError, match="every unit that failed"):
+        sp.Beta.fit(x=x, c=[0, 0, 2, 1], lfp=True)

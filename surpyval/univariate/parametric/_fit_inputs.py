@@ -461,8 +461,9 @@ class FitInputsMixin:
         interval ``(xl, xr]``. The time exists when their intersection
         meets the support. With a limited failure population the right
         censored rows are explained by the units that never fail, so they
-        are left out. Only the families that approach a point mass
-        anywhere in their support are checked (``_POINT_MASS_FAMILIES``,
+        are left out, and only an exact failure at that time leaves the
+        likelihood without a limit. Only the families that approach a point
+        mass anywhere in their support are checked (``_POINT_MASS_FAMILIES``,
         and any scale family given an offset); a one-parameter family such
         as the Exponential has a maximum on such data.
 
@@ -488,6 +489,11 @@ class FitInputsMixin:
         if lfp:
             kept = c != 1
             lower, upper, c = lower[kept], upper[kept], c[kept]
+            if not np.any(c == 0):
+                # (units found failed by an age, or within an interval, have
+                # chances: a law at the one time is likely, and a member that
+                # tells the running units apart can be likelier, #2348)
+                return None
         if c.size == 0 or np.all(c == 1):
             return None
         if self.name == "Uniform" and not np.any(c == 0):

@@ -67,7 +67,9 @@ g(w, z_0) / g(T, z_1)`. At :math:`S = (w + T) / 2` and
 :math:`z = (z_0 + z_1) / 2` we have :math:`g(S, z) \ge \sqrt{g(w, z_0) \, g(T,
 z_1)}` and :math:`S' = (1 + T') / 2 \ge \sqrt{T'}`. So the integral at :math:`z`
 is at least :math:`\int g(S, z) S' dw \ge \sqrt{I_1 / I_0} \int g(w, z_0) dw =
-\sqrt{I_0 I_1}`. A function that is 0 outside a convex set, and log-concave on it,
+\sqrt{I_0 I_1}`. So the log of the integral, halfway between two points, is at least the mean
+of its values at them. Every integral on this page is continuous in :math:`z`, and a continuous
+function for which that holds is concave. A function that is 0 outside a convex set, and log-concave on it,
 is log-concave: this is the second claim. :math:`\blacksquare`
 
 **Lemma 2 (a sharper law).** *Let* :math:`0 < t < \bar x`. *For every member of a
@@ -505,7 +507,7 @@ is an exact failure, and at one :math:`k` its term :math:`w - k e^{w / k}` is st
 concave in :math:`u`.
 
 *Beta.* :math:`L = a \sum n_i \log x_i + b \sum n_i \log(1 - x_i) - n \log B(a, b)`,
-less a linear function of the data. :math:`\log B` is the log of an integral of
+and a constant. :math:`\log B` is the log of an integral of
 exponentials of :math:`a \log x + b \log(1 - x)`. By Hoelder's inequality it is
 convex, and strictly so, as no :math:`\log x \, da + \log(1 - x) \, db` is the same at
 every age.
@@ -610,6 +612,59 @@ that starts at the lower peak stays there. For the Gamma, the Beta and the
 InverseGaussian on other rows it is *not proven*. Where a fit in hand is proven by the
 next theorems, none of this matters.
 
+A limited share
+---------------
+
+With ``lfp=True`` only a share :math:`p` of the units, :math:`0 < p \le 1`, can ever fail
+(:doc:`/proofs/limited_share`). A *failed* row is one whose unit is known to have failed: an
+exact failure, or a range that the law gives :math:`p \, (F(r_i) - F(l_i))`. A unit still
+running at :math:`l` has :math:`1 - p \, F(l)`. The law of a member is its share failed by
+each age, :math:`p \, F(x)`. A *step* is a share that is 0 before one age of a row, some
+:math:`v` at it, and :math:`w` after it, with :math:`0 \le v \le w \le 1`.
+
+**Theorem 18.** *A Gamma, a Beta or a Gompertz with a limited share, any rows.*
+
+*(i) Let some failed row be an exact failure or two-ended. If no age explains every failed row, there is a
+best answer. If one does, and some failed row is an exact failure, there is none.*
+
+*(ii) Let no failed row be an exact failure, and none have* :math:`r_i = \bar x`. *Let* :math:`S` *be the
+highest log-likelihood of a step. There is a best answer exactly when some member has* :math:`L \ge S`.
+
+*Proof.* *(i)* Let :math:`C` be the log-likelihood of the failed rows alone with :math:`p = 1`, and :math:`n_F`
+their weight. By the proofs of Theorems 2 and 3, *(i)*, :math:`C \to -\infty` on every way out of the
+parameters of the law, if no age explains every failed row. No running row adds more than 0, so :math:`L \le
+n_F \log p + C`. The members at least as good as a given one have :math:`C` above some number, and so
+parameters in a closed and bounded set, and :math:`p` above some :math:`p_0 > 0`. On such a set the
+continuous :math:`L` has a highest value.
+
+Now let :math:`t` explain every failed row, one of them an exact failure at :math:`t`. Hold :math:`p = 1/2`,
+and take members that gather at :math:`t` with :math:`F(t) = 1/2`. There are such: for a Gamma for each
+:math:`k` some rate, and :math:`k \to \infty`; for a Beta for each :math:`N` some :math:`m`, and :math:`N \to
+\infty`; for a Gompertz for each :math:`s` some :math:`\theta`, and :math:`s \to \infty`. The density at
+:math:`t` has no limit. For the Gompertz it is :math:`\frac12` times the hazard, :math:`H(t) \, s / (1 - e^{-s
+t}) \ge s \log 2`. For the other two :math:`\log F` is concave in :math:`y`, so at any later age :math:`\log F
+\le \log \frac12 + 2 g(y_t) (y - y_t)`. The left side tends to 0, so :math:`g(y_t)` is in the end at least
+:math:`\log 2 / (3 (y - y_t))`, for every :math:`y > y_t`. A range that holds :math:`t` has a chance that tends
+to at least 1/4, and a running row at least 1/2. So :math:`L \to \infty`.
+
+*(ii)* :math:`L` is a continuous function, with :math:`-\infty` as a value, of the shares failed by the ages of
+the rows. *Members come as near to a step as wanted:* take one with :math:`0 < v < w < 1` at the age
+:math:`x_j`, :math:`p = w`, and members as in *(i)* that gather at :math:`x_j` with :math:`F(x_j) = v / w`. The
+other steps are limits of these. So members come as near to :math:`S` as wanted, and if all are below it none is the
+best.
+
+*Members tend to nothing else.* Take a sequence that leaves every closed and bounded set of members, on which
+:math:`p` and all shares have limits. If :math:`p \to 0` all shares go to 0. Else the parameters of the law go to
+an end. By the proofs of Theorems 2 and 3 the law gathers at an age, or :math:`F` has one limit at every age of a
+row. In each case the shares tend to a step. So the limit of :math:`L` is at most :math:`S`, and if some member is
+above it, there is a best one, as in Theorem 3 *(ii)*. If one is level with it and none above, that one is.
+:math:`\blacksquare`
+
+*Not proven here.* That no member is level with :math:`S` where no law of any kind is above it, which is argued in the
+code. A Beta of which some unit is only known to have failed after an age (a range that ends at 1), with no exact
+failure: the law can then split between 0 and 1, which is not a step, and nothing is said in advance. An
+InverseGaussian: it can run to an infinite mean as well.
+
 The fit in hand: a ceiling over one number
 ------------------------------------------
 
@@ -649,7 +704,7 @@ There the bound is a line plus a convex function, which is highest at an end.
 *(b)* is clear. *(c)* The points with :math:`s` in :math:`[s_1, s_J]` and :math:`L \ge
 c` are a closed set. It holds the fit and every better point. Let it not be bounded: it has points :math:`(s_i, u_i)` with :math:`|u_i| \to \infty`, and
 :math:`Q` is at least some :math:`c'` at them, as :math:`G` is bounded there. Take any
-:math:`u_0`, and a part of the sequence on which :math:`(u_i - u_0) / |u_i - u_0|` tends
+:math:`u_0` with :math:`L(s_0, u_0) > -\infty`, and a part of the sequence on which :math:`(u_i - u_0) / |u_i - u_0|` tends
 to some :math:`d`. The point at the distance :math:`R` from :math:`(s_0, u_0)` on the way
 to :math:`(s_i, u_i)` has :math:`Q \ge \min(c', Q(s_0, u_0))`, and tends to :math:`(s_0,
 u_0 + R d)`. So :math:`L(s_0, \cdot)` does not go to :math:`-\infty` along :math:`d`. So
@@ -706,8 +761,8 @@ entry, in* :math:`(s, \theta)`, *with*
 .. math:: G(s) = \sum n_i \, \gamma(s (r_i - l_i)) , \qquad \gamma(w) = \log
     \frac{e^w - 1}{w} ,
 
-*over the rows found failed. There* :math:`l_i` *is the age at which the unit was first
-seen, if it was found failed by* :math:`r_i`. :math:`G` *is convex. Beyond* :math:`s_J`,
+*over the rows that are ranges with* :math:`r_i < \infty`. *There* :math:`l_i` *is the age at
+which the unit was first seen, if nothing more is known than that it had failed by* :math:`r_i`. :math:`G` *is convex. Beyond* :math:`s_J`,
 :math:`P \le \text{hi}_J` *if the slope of the line through the last two values of* :math:`q`
 *and* :math:`\sum n_i (r_i - l_i)` *are below 0 together. Before* :math:`s_1`, :math:`P \le
 \text{hi}_1` *if the line through the first two does not fall. And if every row is
@@ -721,11 +776,11 @@ one-sided, none was seen late, and* :math:`s_1 < 0`, *then before* :math:`s_1`
 
 *With* :math:`\theta` *held the same holds of* :math:`L` *along that line in the place of*
 :math:`P`, *and before* :math:`s_1` :math:`L` *is at most*
-:math:`\sum_{\text{exact}} n_i (\theta + s_1 x_i) + \sum_{\text{found failed}} n_i \log(1 -
+:math:`\sum_{\text{exact}} n_i (\theta + s_1 x_i) + \sum_{r_i < \infty} n_i \log(1 -
 e^{-e^\theta W(0, r_i)})`, *at* :math:`s = s_1`.
 
 *Proof.* A running unit and an exact failure are concave by the proof of Theorem 7. A
-row found failed between :math:`l` and :math:`r` and first seen at :math:`c` adds
+range from :math:`l` to :math:`r < \infty` of a unit first seen at :math:`c` adds
 :math:`- e^\theta W(c, l) + M(z)` with
 
 .. math:: M(z) = \log(1 - e^{-e^z}) , \quad z = \theta + \log W(l, r) = \theta + s l +
