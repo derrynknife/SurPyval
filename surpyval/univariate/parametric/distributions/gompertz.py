@@ -115,6 +115,11 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     # (per unit of time).
     _time_roles = ("rate", "rate")
 
+    #: Whether a fit to right-truncated data looks for the higher of two
+    #: peaks (#2385). One that a regression starts from does not
+    #: (``baseline_start``): with covariates the other can be the higher.
+    _looks_for_both = True
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,
@@ -183,15 +188,15 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import Exponential
 
         shape = float(self._parameter_initialiser(data)[0])
-        falling = onp.array([-shape, shape])
+        further = [onp.array([-shape, shape])] if self._looks_for_both else []
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 fit = Exponential._fit_from_surpyval_data(data, how="MLE")
         except (ValueError, ArithmeticError):
-            return [falling]
+            return further
         if fit.maximum not in PASSED_CHECKS:
-            return [falling]
-        return [onp.array([0.0, float(fit.params[0])]), falling]
+            return further
+        return [onp.array([0.0, float(fit.params[0])]), *further]
 
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict

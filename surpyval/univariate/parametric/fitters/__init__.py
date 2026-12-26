@@ -559,6 +559,8 @@ def search_floor(model: Any) -> npt.NDArray:
     # (a Gompertz's shape is a rate, and has the ages' unit, #2374)
     first = 1 if model.offset else 0
     at = [i - first if i >= first else len(bounds) for i in free]
+    if not getattr(model.dist, "_looks_for_both", True):
+        return floor
     unit = in_age_units(np.ones(len(free)), model.dist, at, x)
     return np.where(unit != 1.0, unit, floor)
 
