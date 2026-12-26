@@ -42,6 +42,11 @@ from autograd import grad, value_and_grad
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 
+from surpyval.bayes._given_window import (
+    is_huge,
+    steep_windows,
+    terms_given_window,
+)
 from surpyval.bayes.likelihood import (
     FEW_DIGITS,
     TINY,
@@ -123,6 +128,8 @@ class LeanLikelihood:
         lo = float(dist.support[0])
         self._lo = lo if np.isfinite(lo) else -np.inf
         d = data
+        self._data = data
+        self._without: dict[bytes, LeanLikelihood] = {}
         x_o = np.asarray(d.x_o, dtype=float)
         n_o = np.asarray(d.n_o, dtype=float)
         self._n0 = 0.0
@@ -396,13 +403,61 @@ class LeanLikelihood:
 
     def __call__(self, params: Any) -> Any:
         dp, gamma, p, f0 = self._split(params)
+        windows = self._windows(self._trunc, dp, gamma, p, f0)
+        if is_huge(getval(windows)):
+            value = self._given_windows(params)
+            if value is not None:
+                return value
         return (
             self._observed(dp, gamma, p, f0)
             + self._right(dp, gamma, p, f0)
             + self._left(dp, gamma, p, f0)
             + self._windows(self._interval, dp, gamma, p, f0)
-            - self._windows(self._trunc, dp, gamma, p, f0)
+            - windows
         )
+
+    def _given_windows(self, params: Any) -> Any:
+        """The value with the rows whose windows have next to no chance
+        taken given them (``_given_window``), as the public likelihood takes
+        them; ``None`` where there are none."""
+        d = self._data
+        dp, gamma, _, _ = self._split(params)
+        shift = float(getval(gamma))
+        own = [float(getval(v)) for v in dp]
+        entry, end = np.asarray(d.t, dtype=float).T
+        alive, ending = steep_windows(
+            self.dist, own, (entry, end), shift, (self._lo, self.lfp, self.zi)
+        )
+        steep = alive | ending
+        if not steep.any():
+            return None
+        x = d.x if d.x.ndim == 2 else np.column_stack([d.x, d.x])
+        counts = np.asarray(d._likelihood_counts(), dtype=float)
+        out: Any = 0.0
+        for some, is_alive in ((alive, True), (ending, False)):
+            k = np.flatnonzero(some)
+            if not k.size:
+                continue
+            low, high, first, last = (
+                v[k] - gamma for v in (x[:, 0], x[:, 1], entry, end)
+            )
+            for at, value in terms_given_window(
+                self.dist,
+                dp,
+                d.c[k],
+                (low, high, first, last),
+                is_alive,
+                self._lo,
+            ):
+                out = out + _sum(value, counts[k][at])
+        if steep.all():
+            return out
+        key = steep.tobytes()
+        if key not in self._without:
+            self._without[key] = LeanLikelihood(
+                self.dist, d[~steep], self.offset, self.lfp, self.zi
+            )
+        return out + self._without[key](params)
 
 
 # -- the transforms, traceable ------------------------------------------

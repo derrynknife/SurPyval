@@ -20,6 +20,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.bayes._given_window import (
+    STEEP,
+    is_huge,
+    steep_windows,
+    terms_given_window,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 
 # The largest number of (point, row) evaluations held at once.
@@ -328,16 +334,24 @@ class LogLikelihood:
     def _evaluate(self, P: npt.NDArray) -> npt.NDArray:
         d = self.data
         dp, gamma, p, f0 = self._split(P)
+        windows = self._windows(
+            d.tl_unique, d.tr_unique, d.n_t_unique, dp, gamma, p, f0
+        )
         out = (
             self._observed(dp, gamma, p, f0)
             + self._right(dp, gamma, p, f0)
             + self._left(dp, gamma, p, f0)
             + self._windows(d.x_il, d.x_ir, d.n_i, dp, gamma, p, f0)
-            - self._windows(
-                d.tl_unique, d.tr_unique, d.n_t_unique, dp, gamma, p, f0
-            )
+            - windows
         )
         out = np.broadcast_to(np.asarray(out, dtype=float), (P.shape[0],))
+        far = np.broadcast_to(is_huge(windows), (P.shape[0],))
+        if far.any():
+            # (the rows beside so large a number have lost their digits)
+            every = np.ones(len(d.c), dtype=bool)
+            counts = d._likelihood_counts()
+            out = out.copy()
+            out[far] = self._pointwise(P[far], every) @ counts
         return np.where(np.isnan(out), -np.inf, out)
 
     def __call__(self, params: npt.ArrayLike) -> npt.NDArray:
@@ -445,10 +459,62 @@ class LogLikelihood:
             )
         keep, idx = take(d.truncated_mask)
         if idx.size:
-            out[:, idx] -= self._window_terms(
+            windows = self._window_terms(
                 d.x_tl[keep], d.x_tr[keep], dp, gamma, p, f0
             )
+            with np.errstate(invalid="ignore"):
+                out[:, idx] -= windows
+            self._given_windows(out, windows, np.flatnonzero(rows), idx, P)
         return np.where(np.isnan(out), -np.inf, out)
+
+    def _given_windows(
+        self,
+        out: npt.NDArray,
+        windows: npt.NDArray,
+        rows: npt.NDArray,
+        columns: npt.NDArray,
+        P: npt.NDArray,
+    ) -> None:
+        """Puts in ``out`` (``(N, m)``, for the data's ``rows``) the terms
+        given their windows where the log of the window's chance, of the
+        ``columns``, is below ``STEEP`` (``_given_window``)."""
+        i, j = np.nonzero(~(windows >= STEEP))
+        if not i.size:
+            return
+        d, dist = self.data, self.dist
+        dp, gamma, _, _ = self._split(P)
+        column = columns[j]
+        row = rows[column]
+        entry, end = d.t[row].T
+        shift = gamma[i, 0]
+        alive, ending = steep_windows(
+            dist,
+            [v[i, 0] for v in dp],
+            (entry, end),
+            shift,
+            (self._lo, self.lfp, self.zi),
+        )
+        x = d.x if d.x.ndim == 2 else np.column_stack([d.x, d.x])
+        for some, is_alive in ((alive, True), (ending, False)):
+            k = np.flatnonzero(some)
+            if not k.size:
+                continue
+            of = i[k]
+            ages = tuple(
+                v[k] - shift[k] for v in (x[row, 0], x[row, 1], entry, end)
+            )
+            total = np.zeros(k.size)
+            with np.errstate(all="ignore"):
+                for at, value in terms_given_window(
+                    dist,
+                    [v[of, 0] for v in dp],
+                    d.c[row][k],
+                    ages,  # type: ignore[arg-type]
+                    is_alive,
+                    self._lo,
+                ):
+                    total[at] += value
+            out[of, column[k]] = total
 
 
 def log_likelihood_fn(
