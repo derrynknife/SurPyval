@@ -9,7 +9,8 @@ causes together is at most the product of those of the causes alone. So
 
 - if every cause alone has a best law, and its likelihood falls to 0 at every
   edge, so does that of the causes together, and there is a best answer
-  (:func:`every_cause_alone`);
+  (:func:`every_cause_alone`), if its slope cannot go to 0 either: a failure of
+  the cause is at a known age or in a window that opens after the start;
 - that a cause alone has none does *not* say that the causes together have
   none: another cause's window may have to end where this one's law would
   gather. This is said (:func:`proven_none`) only where moving this one
@@ -51,6 +52,20 @@ from surpyval.univariate.competing_risks.labels import label_mask
 
 #: Families of one parameter, a rate, with all of the support open to it.
 _RATES = ("Exponential", "Rayleigh")
+#: Families that are a location and a scale on the log of the age, or on the
+#: age itself, with a log-concave density.
+_SCALES = {
+    "Weibull": "log",
+    "LogNormal": "log",
+    "LogLogistic": "log",
+    "Normal": "age",
+    "Logistic": "age",
+    "Gumbel": "age",
+    "GumbelLEV": "age",
+}
+
+#: How far a failure is moved, for rows to start a search from.
+_ABOUT = (0.8, 0.9, 1.0, 1.12, 1.25)
 
 
 class Alone(NamedTuple):
@@ -114,8 +129,7 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
         _POINT_MASS_FAMILIES,
     )
     from surpyval.univariate.parametric._maximum_exists import (
-        Ranges,
-        chance_rises,
+        _mean_ages,
         meeting_time,
     )
     from surpyval.utils.aliases import canonical_name
@@ -152,20 +166,8 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
         or np.any(rows.low[other] <= start)
     ):
         return False
-    scale = {
-        "Weibull": "log",
-        "LogNormal": "log",
-        "LogLogistic": "log",
-        "Normal": "age",
-        "Logistic": "age",
-        "Gumbel": "age",
-        "GumbelLEV": "age",
-    }.get(getattr(dist, "name", ""))
-    ranges = Ranges(
-        np.where(own, -np.inf, rows.low),
-        np.where(own, rows.high, np.inf),
-        rows.n,
-    )
+    scale = _SCALES.get(getattr(dist, "name", ""))
+    ranges = _ranges(rows, start)
     if scale is None or np.all(np.isneginf(ranges.start)):
         return False
     # (at one age alone every chance is as good as another: that is a best
@@ -173,23 +175,78 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
     ages = np.where(np.isneginf(ranges.start), ranges.end, ranges.start)
     if np.ptp(ages) == 0 or meeting_time(ranges) is not None:
         return False
-    return not chance_rises(scale, ranges)
+    # (means that agree but for rounding decide nothing)
+    failed, running, rounding = _mean_ages(scale, ranges)
+    return running - failed > rounding
+
+
+def _ranges(rows: Alone, start: float) -> Any:
+    """The ages at which the cause alone can have ended each unit."""
+    from surpyval.univariate.parametric._maximum_exists import Ranges
+
+    return Ranges(
+        np.where(rows.low > start, rows.low, -np.inf),
+        np.where(rows.own, rows.high, np.inf),
+        rows.n,
+        rows.own,
+    )
 
 
 def spread_out(
     x: npt.NDArray, c: npt.NDArray, own: npt.NDArray, start: float
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """Rows from which to start the search for a cause that alone has no best
-    law: three copies, with its failures (``own``) at the middle of their
-    windows, earlier and later by a fifth, and the others as they are."""
+    law: five copies, with its failures (``own``) at the middle of their
+    windows and up to a fifth earlier and later, and the others as they are."""
     x = np.asarray(x, dtype=float)
     xl, xr = (x, x) if x.ndim == 1 else (x[:, 0], x[:, 1])
     middle = np.where(c == -1, xr, 0.5 * (xl + xr))
     if np.isfinite(start):
-        about = [start + (middle - start) * by for by in (0.8, 1.0, 1.25)]
+        about = [start + (middle - start) * by for by in _ABOUT]
     else:
         ages = middle[np.isfinite(middle)]
         by = 0.2 * float(np.std(ages)) or 0.2 * max(1.0, abs(float(ages[0])))
-        about = [middle + by * k for k in (-1.0, 0.0, 1.0)]
+        about = [middle + by * k for k in (-1.0, -0.5, 0.0, 0.5, 1.0)]
     out = [np.where(own, at, xl) for at in about]
-    return np.concatenate(out), np.tile(np.where(own, 0, 1), 3)
+    return np.concatenate(out), np.tile(np.where(own, 0, 1), 5)
+
+
+def alone_is_enough(dist: Any, rows: Alone, start: float) -> bool:
+    """Whether the rows of a cause alone give its likelihood one highest
+    point, and one that falls to 0 at every edge."""
+    from surpyval.univariate.parametric._maximum_exists import meeting_time
+
+    own = rows.own
+    if not np.any(own):
+        return False
+    name = getattr(dist, "name", "")
+    if name in _RATES:
+        since = np.maximum(rows.entry, start)
+        return bool(np.any(rows.low > since))
+    if name not in _SCALES or np.any(rows.entry > start):
+        return False
+    if not np.any(own & (~rows.window | (rows.low > start))):
+        return False
+    return meeting_time(_ranges(rows, start)) is None
+
+
+def every_cause_alone(
+    dists: list,
+    causes: list,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    e: npt.NDArray,
+    entry: "npt.NDArray | None",
+) -> bool:
+    """Whether the causes together are proven to have a best answer by what
+    each has alone (the module docstring): the location and scale families
+    without late entries, the Exponential and the Rayleigh."""
+    return all(
+        alone_is_enough(
+            dist,
+            seen_by(k, causes, float(dist.support[0]), x, c, n, e, entry),
+            float(dist.support[0]),
+        )
+        for k, dist in zip(causes, dists)
+    )

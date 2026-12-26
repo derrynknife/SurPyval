@@ -668,6 +668,6 @@ def start(
                 own = c_k[keep] != 1
                 x_k, flags = _alone.spread_out(X_k[keep], c_k[keep], own, low)
                 with fit_anyway():
-                    model = dist.fit(x=x_k, c=flags, n=np.tile(n_k, 3))
+                    model = dist.fit(x=x_k, c=flags, n=np.tile(n_k, 5))
         out.append(np.ravel(np.asarray(model.params, dtype=float)))
     return np.concatenate(out)

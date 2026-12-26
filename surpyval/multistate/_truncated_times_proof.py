@@ -33,7 +33,7 @@ covariates, or a move known only to lie between two times.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -92,20 +92,29 @@ def _log_chance(rates: npt.NDArray, c: float) -> tuple[float, npt.NDArray]:
     return float(np.log(whole)), mean / whole
 
 
-def gap_of(data: Any, rates: npt.NDArray) -> "float | None":
-    """The most that the log-likelihood of right-truncated spells can be
-    above its value at the ``rates``, one for each transition; ``None`` where
-    that is not proven, or the data are of another kind."""
+class Reached(NamedTuple):
+    """What the log-likelihood reads (the module docstring)."""
+
+    #: ``D_h - N_h``, for each move.
+    left: npt.NDArray
+    #: ``T_k``, for each state.
+    time: npt.NDArray
+    #: How many truncated units there are, by their way and their cut-off.
+    units: dict
+
+
+def reached_of(data: Any) -> "Reached | None":
+    """:class:`Reached` of right-truncated spells; ``None`` where the data
+    are of another kind."""
     if data.tr is None or data.has_intervals:
         return None
     tm = data.tm
     frm, to = tm.from_index(), tm.to_index()
     r = int(data.reached)
-    H, K = frm.size, tm.n_states
     since = np.where(np.isfinite(data.tl), data.tl, 0.0)
-    if np.any(since < 0) or not np.all(rates > 0):
+    if np.any(since < 0):
         return None
-    time = np.bincount(data.g, data.n * (data.x - since), K)
+    time = np.bincount(data.g, data.n * (data.x - since), tm.n_states)
     left = np.array(
         [
             float(data.n[(data.g == a) & (data.h == b)].sum())
@@ -128,8 +137,21 @@ def gap_of(data: Any, rates: npt.NDArray) -> "float | None":
         key = (tuple(way), float(data.tr[k] - since[k]))
         units[key] = units.get(key, 0.0) + float(data.n[k])
         left[way] -= data.n[k]
-    if np.any(left < 0) or len(units) > 2000:
+    if np.any(left < 0):
         return None
+    return Reached(left, time, units)
+
+
+def gap_of(data: Any, rates: npt.NDArray) -> "float | None":
+    """The most that the log-likelihood of right-truncated spells can be
+    above its value at the ``rates``, one for each transition; ``None`` where
+    that is not proven, or the data are of another kind."""
+    found = reached_of(data)
+    if found is None or len(found.units) > 2000 or not np.all(rates > 0):
+        return None
+    left, time, units = found
+    tm = data.tm
+    frm, H, K = tm.from_index(), rates.size, tm.n_states
 
     def slope(q: npt.NDArray) -> npt.NDArray:
         total = np.bincount(frm, q, K)

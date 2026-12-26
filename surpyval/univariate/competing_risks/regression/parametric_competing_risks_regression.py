@@ -2024,6 +2024,8 @@ class ParametricCompetingRisksRegression(
             for model in found.models.values():
                 model.maximum = reached(True, proven=True)
                 model.maximum_gap = gap
+                # (proven of these parameters, not of those it started from)
+                model._keep_proven(anew=True)
 
     @classmethod
     @takes_unit

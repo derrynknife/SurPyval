@@ -204,15 +204,16 @@ def _masked(
     )
 
 
-def has_maximum(
-    data: Any, design: "npt.NDArray | None" = None
-) -> "tuple[bool | None, str]":
+def has_maximum(data: Any, design: Any = None) -> "tuple[bool | None, str]":
     """Whether visits have a maximum under constant intensities, and why:
     ``True`` (an intensity of 0 counted as one of its values), ``False``, or
     ``None`` where that is not known. ``design(gaps)`` gives the log
     intensities' design of the :class:`GapRows` with covariates or
     periods."""
+    enough = "every state that is left was seen at a later visit"
     if not _single(data):
+        if design is None and seen_later(data):
+            return True, enough
         return None, "a visit saw one of several states"
     why = unseen_state(data)
     if why is not None:
@@ -221,7 +222,7 @@ def has_maximum(
             f"no unit was seen in state {why!r} after its first visit",
         )
     if design is None and seen_later(data):
-        return True, "every state that is left was seen at a later visit"
+        return True, enough
     if not ends_there(data.tm):
         if design is None:
             sums = _two_way_shares(data)
@@ -243,7 +244,7 @@ def has_maximum(
     if not gaps.covered:
         return None, "a move was in a gap across a change of the intensities"
     return proof.has_maximum(
-        gaps.rows, _masked(data.tm, gaps, design, True)[0]
+        gaps.rows, _masked(data.tm, gaps, design(gaps), True)[0]
     )
 
 
@@ -295,6 +296,27 @@ def _reach(tm: Any, without: int = -1) -> npt.NDArray:
         for f, t in zip(frm[use], to[use]):
             out[:, t] |= out[:, f]
     return out
+
+
+def every_move_needed(data: Any) -> bool:
+    """Whether every move allowed was made for certain: each has a gap between
+    visits that no path without it explains. Its best intensity is then not 0,
+    which a hazard of an Exponential cannot be."""
+    tm, ends = data.tm, data.intervals()
+    one = data.obs.sum(axis=1) == 1
+    use = ends[one[ends - 1] & one[ends]]
+    state = np.argmax(data.obs, axis=1)
+    pairs = np.unique(np.column_stack([state[use - 1], state[use]]), axis=0)
+    frm, to = tm.from_index(), tm.to_index()
+    for h in range(frm.size):
+        reach = np.eye(tm.n_states, dtype=bool)
+        for _ in range(tm.n_states):
+            for k in range(frm.size):
+                if k != h:
+                    reach[:, to[k]] |= reach[:, frm[k]]
+        if np.all(reach[pairs[:, 0], pairs[:, 1]]):
+            return False
+    return True
 
 
 def seen_later(data: Any) -> bool:
@@ -857,11 +879,27 @@ def _shapes_gap(model: Any) -> "float | None":
     covariates, or where a unit entered late on the forward clock."""
     from surpyval.univariate.competing_risks import _shape_ratio_proof
 
+    found = lives_of(model)
+    if found is None or model._joint is None or len(found[0]) != 2:
+        return None
+    fits = model._models()
+    return _shape_ratio_proof.gap_of(
+        found[0],
+        [m.dist for m in fits],
+        [m.params for m in fits],
+        found[1],
+        float(model.neg_ll()),
+    )
+
+
+def lives_of(model: Any) -> "tuple[list, tuple] | None":
+    """The units of a model without covariates whose moves are all out of one
+    state, for states never left, as lives that end from one of several
+    causes, the states' numbers: ``(causes, (x, c, n, cause, entry))``;
+    ``None`` for any other."""
     tm = model.transitions
     frm, to = tm.from_index(), tm.to_index()
-    if model._regression or model._joint is None or frm.size != 2:
-        return None
-    if frm[0] != frm[1] or not ends_there(tm):
+    if model._regression or np.unique(frm).size != 1 or not ends_there(tm):
         return None
     panel = getattr(model, "_panel", None)
     if panel is not None:
@@ -890,11 +928,4 @@ def _shapes_gap(model: Any) -> "float | None":
     if model.clock == "reset":
         x, since = x - since[:, None], np.zeros(c.size)
     names = np.where(c == 1, None, into.astype(object))
-    fits = model._models()
-    return _shape_ratio_proof.gap_of(
-        [int(k) for k in to],
-        [m.dist for m in fits],
-        [m.params for m in fits],
-        (x, c, n, names, since),
-        float(model.neg_ll()),
-    )
+    return [int(k) for k in to], (x, c, n, names, since)

@@ -81,7 +81,9 @@ along which no row changes (Rockafellar, 1970, *Convex Analysis*, theorem
   and :math:`e_k \ge e_j` for every :math:`j` (the term is
   :math:`\log(\lambda_k / \Lambda) + \log(1 - e^{-\Lambda w})`);
 
-(a row of no time in which the unit stayed says nothing, and is left out);
+(a row of no time in which the unit stayed says nothing, and is left out; one
+that left at a known time 0 adds :math:`\eta_{ik}` alone, which has no upper
+bound: with such a row nothing but a rise is proven);
 and it does not change where every :math:`e_j` is 0, which is where all of
 these hold with equality. The conditions are linear in :math:`\delta`, so a
 linear program answers it (:func:`has_maximum`).
@@ -332,6 +334,9 @@ def has_maximum(
         return None, "no direction was proven, or ruled out"
     if rise.size:
         return False, "the log-likelihood rises for ever along a direction"
+    if np.any((rows.kind == LEFT) & ~(rows.time > 0) & (rows.n > 0)):
+        # (a density at time 0 has no upper bound to argue by)
+        return None, "a unit left at the very time of its entry"
     return True, "the log-likelihood falls in the end in every direction"
 
 

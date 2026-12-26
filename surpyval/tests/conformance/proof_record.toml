@@ -1865,18 +1865,326 @@ just_short = ['sp.ParametricCompetingRisks.fit([4, 5, 7], ["a", "a", "b"], dist=
 
 [[row]]
 section = "Competing risks and multi-state"
-models = "The same models"
-data = "With causes or transitions fitted together (interval or left censored)"
+models = "``ParametricCompetingRisks``"
+data = "Interval or left censored, every cause Exponential, or every one Rayleigh"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "utils/constant_rates_proof.py",
+    "univariate/competing_risks/_constant_rates.py",
+]
+cases = []
+examples = [
+    "sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], [\"a\", \"b\", \"a\", \"b\", \"b\", \"a\", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Exponential)",
+]
+needs = "Some unit is known to have run for some time without a failure: one found working before it failed, one that failed at a known age, or one still running."
+needs_is = "exact"
+just_enough = [
+    "sp.ParametricCompetingRisks.fit([[0, 1], [0, 2], [1, 1]], [\"a\", \"b\", None], c=[2, 2, 1], dist=sp.Exponential)",
+]
+just_short = [
+    "sp.ParametricCompetingRisks.fit([[0, 1], [0, 2]], [\"a\", \"b\"], c=[2, 2], dist=sp.Exponential)",
+]
+peaks = "one"
+climb = "yes"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 1"]
+peaks = ["proofs/multistate: Theorem 1"]
+climb = ["proofs/multistate: Theorem 1"]
+fit = ["proofs/multistate: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``ParametricCompetingRisksRegression``"
+data = "Interval or left censored, every cause Exponential (or every one Rayleigh) with proportional hazards or accelerated life, the cause of every window known"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "utils/constant_rates_proof.py",
+    "univariate/competing_risks/_constant_rates.py",
+]
+cases = []
+examples = [
+    "sp.ParametricCompetingRisksRegression.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], [[0], [1], [1], [0], [1], [0], [1]], [\"a\", \"b\", \"a\", \"b\", \"b\", \"a\", None], c=[2, 2, 0, 2, 0, 2, 1], model=sp.ExponentialPH)",
+]
+needs = "No way to move the coefficients of all causes at once so that no unit becomes less likely and one becomes more so. For a covariate that marks two groups: in each group a failure from each cause, and in each group a unit known to have run for some time."
+needs_is = "exact"
+just_enough = [
+    "sp.ParametricCompetingRisksRegression.fit([[1, 2], [2, 3], [1, 2], [2, 3]], [[0], [0], [1], [1]], [\"a\", \"b\", \"a\", \"b\"], c=[2, 2, 2, 2], model=sp.ExponentialPH)",
+]
+just_short = [
+    "sp.ParametricCompetingRisksRegression.fit([[1, 2], [2, 3], [1, 2], [2, 3]], [[0], [0], [1], [1]], [\"a\", \"b\", \"a\", \"a\"], c=[2, 2, 2, 2], model=sp.ExponentialPH)",
+]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 4"]
+peaks = ["proofs/multistate: Theorem 3"]
+fit = ["proofs/multistate: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``ParametricCompetingRisks``"
+data = "Interval or left censored, two causes or more, a cause with a shape of its own"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where the condition here holds"
+proven = "no"
+on_request = "two causes, every cause known, no late entry (gives up on some)"
+where = [
+    "univariate/competing_risks/_alone.py",
+    "univariate/competing_risks/_shape_ratio_proof.py",
+]
+cases = [
+    "ParametricCompetingRisks[interval]",
+]
+needs = "Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units."
+needs_is = "enough"
+none_where = "Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows"
+just_enough = [
+    "sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], [\"a\", \"b\", \"a\", \"b\", \"b\", \"a\", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)",
+]
+just_short = [
+    "sp.ParametricCompetingRisks.fit([[1, 2], [3, 4], [5, 6]], [\"a\", \"a\", \"b\"], c=[2, 2, 2], dist=sp.Weibull)",
+]
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 19", "proofs/multistate: Theorem 20"]
+fit = ["proofs/multistate: Theorem 22", "proofs/multistate: Theorem 23"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``ParametricCompetingRisksRegression``"
+data = "Interval or left censored, any other"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
+on_request = "two causes, every cause known, no late entry, covariates that act linearly (gives up on some)"
+where = [
+    "univariate/competing_risks/_shape_ratio_proof.py",
+]
+cases = [
+    "ParametricCompetingRisksRegression[interval]",
+]
+
+[row.proofs]
+fit = ["proofs/multistate: Theorem 22", "proofs/multistate: Theorem 23"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``ParametricMultiState``"
+data = "Moves known only to lie between two times, constant hazards"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where the condition here holds"
+proven = "some"
+on = "up to three states tied by such moves"
+where = [
+    "multistate/_unknown_times_proof.py",
+]
+cases = [
+    "ParametricMultiState[interval]",
+]
+needs = "In every state that is left, some unit is known to have spent some time."
+needs_is = "enough"
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 17"]
+peaks = ["proofs/multistate: Theorem 17"]
+climb = ["proofs/multistate: Theorem 17"]
+fit = ["proofs/multistate: Theorem 2", "proofs/multistate: Theorem 17"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``ParametricMultiState``"
+data = "Units seen only because they reached a state in time, constant hazards, one way there"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where the condition here holds"
+proven = "some"
+on = "a best hazard that is not 0"
+where = [
+    "multistate/_truncated_times_proof.py",
+]
+cases = []
+needs = "Every move was made by one unit more than those that had to make it to be seen."
+needs_is = "enough"
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 18"]
+peaks = ["proofs/multistate: Theorem 18"]
+fit = ["proofs/multistate: Theorem 18", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``ParametricMultiState``, ``ParametricMultiStateRegression``"
+data = "The same, with shapes, covariates or several ways"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+on = "moves into states never left only, with constant hazards"
 where = []
 cases = [
-    "ParametricCompetingRisks[interval]",
-    "ParametricCompetingRisksRegression[interval]",
-    "ParametricMultiState[interval]",
+    "ParametricMultiState[truncated]",
     "ParametricMultiStateRegression[interval]",
 ]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``PanelMultiState``"
+data = "Every move into a state that is never left"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "multistate/_constant_rates.py",
+    "utils/constant_rates_proof.py",
+]
+cases = []
+examples = [
+    "sp.PanelMultiState.fit([0, 1, 0, 2, 0, 1], [\"a\", \"a\", \"a\", \"d\", \"a\", \"w\"], [0, 0, 1, 1, 2, 2], transitions=[(\"a\", \"d\"), (\"a\", \"w\")])",
+]
+needs = "In every state that a unit was seen to leave, some unit was seen to stay from one visit to the next, or left it at a known time."
+needs_is = "exact"
+just_enough = [
+    "sp.PanelMultiState.fit([0, 1, 0, 2, 0, 1], [\"a\", \"a\", \"a\", \"d\", \"a\", \"w\"], [0, 0, 1, 1, 2, 2], transitions=[(\"a\", \"d\"), (\"a\", \"w\")])",
+]
+just_short = [
+    "sp.PanelMultiState.fit([0, 2, 0, 1], [\"a\", \"d\", \"a\", \"w\"], [0, 0, 1, 1], transitions=[(\"a\", \"d\"), (\"a\", \"w\")])",
+]
+peaks = "one"
+climb = "yes"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 5"]
+peaks = ["proofs/multistate: Theorem 1", "proofs/multistate: Theorem 5"]
+climb = ["proofs/multistate: Theorem 1"]
+fit = ["proofs/multistate: Theorem 2", "proofs/multistate: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``PanelMultiState``"
+data = "No state that can be come back to"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where the condition here holds"
+proven = "some"
+on = "where the rates give the shares of the moves seen"
+on_request = "healthy, ill and dead"
+where = [
+    "multistate/_constant_rates.py",
+    "multistate/_illness_proof.py",
+]
+cases = []
+needs = "Every state that is left was seen at some visit that is not its unit's first."
+needs_is = "enough"
+none_where = "No visit but a unit's first saw a state that is left only for final states, and a unit must have left it"
+just_enough = [
+    "sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], [\"a\", \"a\", \"a\", \"b\", \"b\", \"d\"], [0, 0, 1, 1, 2, 2], transitions=[(\"a\", \"b\"), (\"a\", \"d\"), (\"b\", \"d\")])",
+]
+just_short = [
+    "sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], [\"a\", \"a\", \"a\", \"d\", \"b\", \"d\"], [0, 0, 1, 1, 2, 2], transitions=[(\"a\", \"b\"), (\"a\", \"d\"), (\"b\", \"d\")])",
+]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 7", "proofs/multistate: Theorem 8"]
+peaks = ["proofs/multistate: Theorem 14"]
+climb = ["proofs/multistate: Theorem 14"]
+fit = ["proofs/multistate: Theorem 6", "proofs/multistate: Theorem 15", "proofs/multistate: Theorem 16"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``PanelMultiState``"
+data = "Two states, each left for the other, visits at equal gaps"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "multistate/_constant_rates.py",
+]
+cases = []
+examples = [
+    "sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1, 0, 1, 0, 1], [\"a\", \"b\", \"a\", \"a\", \"b\", \"b\", \"b\", \"a\", \"b\", \"b\"], [0, 0, 1, 1, 2, 2, 3, 3, 4, 4], transitions=[(\"a\", \"b\"), (\"b\", \"a\")])",
+]
+needs = "The share of the units found in the other state at the next visit, from the one state and from the other, add to less than 1."
+needs_is = "exact"
+just_enough = [
+    "sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], [\"a\", \"b\", \"a\", \"a\", \"b\", \"b\"], [0, 0, 1, 1, 2, 2], transitions=[(\"a\", \"b\"), (\"b\", \"a\")])",
+]
+just_short = [
+    "sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], [\"a\", \"b\", \"a\", \"b\", \"b\", \"b\"], [0, 0, 1, 1, 2, 2], transitions=[(\"a\", \"b\"), (\"b\", \"a\")])",
+]
+peaks = "one"
+climb = "yes"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 9"]
+peaks = ["proofs/multistate: Theorem 9"]
+climb = ["proofs/multistate: Theorem 9"]
+fit = ["proofs/multistate: Theorem 6"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``PanelMultiState``"
+data = "Two states, each left for the other, visits at any gaps"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where the condition here holds, or the ceilings settle it"
+proven = "no"
+on_request = "most data; the cover can give up"
+where = [
+    "multistate/_two_way_proof.py",
+]
+cases = []
+needs = "After the shortest gap more units are found in the state they were in than if a visit said nothing of the next."
+needs_is = "enough"
+none_where = "Every visit after a unit's first saw the same state, and a unit moved"
+just_enough = [
+    "sp.PanelMultiState.fit([0, 1, 0, 1, 0, 2], [\"a\", \"b\", \"a\", \"a\", \"b\", \"b\"], [0, 0, 1, 1, 2, 2], transitions=[(\"a\", \"b\"), (\"b\", \"a\")])",
+]
+just_short = [
+    "sp.PanelMultiState.fit([0, 1, 0, 2], [\"a\", \"b\", \"b\", \"b\"], [0, 0, 1, 1], transitions=[(\"a\", \"b\"), (\"b\", \"a\")])",
+]
+peaks = "no limit"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 10", "proofs/multistate: Theorem 13"]
+peaks = ["proofs/multistate: Theorem 11"]
+climb = ["proofs/multistate: Theorem 11"]
+fit = ["proofs/multistate: Theorem 12"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``PanelMultiStateRegression``"
+data = "Every move into a state that is never left, no move seen across a change of the rates"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "multistate/_constant_rates.py",
+    "utils/constant_rates_proof.py",
+]
+cases = []
+examples = [
+    "sp.PanelMultiStateRegression.fit([0, 1, 0, 2, 0, 1, 0, 2], [[0]] * 4 + [[1]] * 4, [\"a\", \"a\", \"a\", \"d\"] * 2, [0, 0, 1, 1, 2, 2, 3, 3], transitions=[(\"a\", \"d\")])",
+]
+needs = "No way to move the coefficients so that no unit becomes less likely and one becomes more so. For a covariate that marks two groups: in each group every move seen, and a unit seen to stay."
+needs_is = "exact"
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/multistate: Theorem 4", "proofs/multistate: Theorem 5"]
+peaks = ["proofs/multistate: Theorem 3"]
+fit = ["proofs/multistate: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -1956,21 +2264,45 @@ cases = [
 
 [[row]]
 section = "Competing risks and multi-state"
-models = "Panel multi-state models"
-data = "Any that they take"
+models = "``PanelMultiState``, ``PanelMultiStateRegression``, ``ParametricPanelMultiState``, ``ParametricPanelMultiStateRegression``"
+data = "Any other: states with a way back, covariates and moves out of a state that is moved into, a distribution for each move"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+on = "the rates give the shares of the moves seen, or, for a distribution for each move, each state has one way out, into a final state"
+where = ["multistate/_constant_rates.py"]
+cases = [
+    "PanelMultiState",
+    "PanelMultiStateRegression",
+    "ParametricPanelMultiState",
+    "ParametricPanelMultiStateRegression",
+]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+peaks = ["proofs/multistate: Theorem 11", "proofs/multistate: Theorem 14"]
+climb = ["proofs/multistate: Theorem 11"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``PanelMultiState``, ``PanelMultiStateRegression``"
+data = "States that can be recorded wrongly: two states that can be exchanged have every peak twice"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
 cases = [
-    "PanelMultiState",
     "PanelMultiState[misclassification]",
-    "PanelMultiStateRegression",
     "PanelMultiStateRegression[misclassification]",
     "PanelMultiStateRegression[misclassification_covariates]",
-    "ParametricPanelMultiState",
-    "ParametricPanelMultiStateRegression",
 ]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+peaks = ["proofs/multistate: Theorem 24"]
+climb = ["proofs/multistate: Theorem 24"]
 
 # ==== _COPULAS ==========================================================
 
