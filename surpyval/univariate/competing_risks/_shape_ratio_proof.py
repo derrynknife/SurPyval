@@ -73,6 +73,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import log_ndtr
 
+from surpyval.utils.linalg import finite_lstsq, finite_pinv, finite_svd
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     ceiling,
@@ -545,7 +546,7 @@ def _apart(walls: list) -> bool:
     c = np.array([c for _, c in walls])
     unit = np.linalg.norm(V, axis=1)
     V, c = V / unit[:, None], c / unit
-    weights = np.linalg.svd(V.T)[2][-1]
+    weights = finite_svd(V.T)[2][-1]
     weights = weights * np.sign(weights[np.argmax(np.abs(weights))])
     return bool(
         np.linalg.norm(weights @ V) < 1e-10
@@ -573,8 +574,8 @@ def _on_walls(
         V, c = V / unit[:, None], c / unit
         if np.linalg.matrix_rank(V) < len(V):
             return None
-        at = start + np.linalg.pinv(V) @ (c - V @ start)
-        N = np.linalg.svd(V)[2][len(V) :].T
+        at = start + finite_pinv(V) @ (c - V @ start)
+        N = finite_svd(V)[2][len(V) :].T
         if not inside(at):
             return None
     else:
@@ -606,7 +607,7 @@ def _on_walls(
     nu: list = []
     if walls:
         # g + sum nu v = 0
-        nu = list(-np.linalg.lstsq(V.T, g, rcond=None)[0] / unit)
+        nu = list(-finite_lstsq(V.T, g, rcond=None)[0] / unit)
     return at, value, g, H, nu
 
 

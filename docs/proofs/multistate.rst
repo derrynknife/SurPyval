@@ -181,11 +181,11 @@ for covariates with such rows.
 **Theorem 4.** *Call a direction* :math:`\delta` *of the parameters safe if, with*
 :math:`e_{ik} = d_{ik}^{\mathsf T} \delta`,
 
-- *for a row still there,* :math:`T > 0`: *every* :math:`e_{ij} \le 0`;
-- *for one that left by* :math:`k`, *at a known time or in a window,* :math:`T > 0`:
-  *every* :math:`e_{ij} \le 0` *and* :math:`e_{ik} = 0`;
-- *for one that left by* :math:`k` *in a window with* :math:`T = 0`: :math:`e_{ik} \ge 0`
-  *and* :math:`e_{ik} \ge e_{ij}` *for every* :math:`j`.
+1. *for a row still there,* :math:`T > 0`: *every* :math:`e_{ij} \le 0`;
+2. *for one that left by* :math:`k`, *at a known time or in a window,* :math:`T > 0`:
+   *every* :math:`e_{ij} \le 0` *and* :math:`e_{ik} = 0`;
+3. *for one that left by* :math:`k` *in a window with* :math:`T = 0`: :math:`e_{ik} \ge 0`
+   *and* :math:`e_{ik} \ge e_{ij}` *for every* :math:`j`.
 
 *Let no unit have left at a known time* :math:`T = 0`. *There is a best answer if and only if in
 every safe direction all these hold with equality.*
@@ -612,9 +612,9 @@ two; which, is by the start.
 :math:`r_1, r_2, r_3`, *every chance that is asked for above 0 at* :math:`c`. *In the box* :math:`\ell` *is at most* :math:`\ell(c) + \sum_i
 |\partial_i \ell(c)| \, r_i` *and, for each unit,*
 
-- *seen in the second state after the first:* :math:`t^2 (r_1 + r_2)^2 / 24`;
-- *in the last after the first:* :math:`\{ p_c (|g_\lambda| r_1^2 + |g_\mu| r_1 r_2) + r_3 \max |E - E_c| \} / A_c`;
-- *entering the last from the first at a known time:* :math:`\rho / f_c`, *with*
+1. *seen in the second state after the first:* :math:`t^2 (r_1 + r_2)^2 / 24`;
+2. *in the last after the first:* :math:`\{ p_c (|g_\lambda| r_1^2 + |g_\mu| r_1 r_2) + r_3 \max |E - E_c| \} / A_c`;
+3. *entering the last from the first at a known time:* :math:`\rho / f_c`, *with*
 
 .. math::
 
@@ -652,14 +652,14 @@ lowest rates and :math:`g_1` at the highest; :math:`|k''| \le t (2 + \lambda_1 t
 **Theorem 16.** (Any box.) *For* :math:`\lambda_0 \le \lambda \le \lambda_1`, :math:`\mu_0 \le \mu \le \mu_1`, :math:`p_0 \le p \le p_1`, *with ends
 that can be 0 or infinite,*
 
-- :math:`e^{-\lambda t} \le e^{-\lambda_0 t}`, :math:`e^{-\mu t} \le e^{-\mu_0 t}`, :math:`1 - e^{-\mu t} \le 1 - e^{-\mu_1 t}`;
-- :math:`p E \le p_1 \min\{F(\lambda_1) - G(\lambda_0, \mu_0), \; \lambda_1 g(\lambda_0, \mu_0)\}`;
-- :math:`A \le (1 - p_0) F(\lambda_1) + p_0 G(\lambda_1, \mu_1)`;
-- :math:`v e^{-v t}`, *for* :math:`v` *from* :math:`v_0` *to* :math:`v_1`, *is at most its value at the point of that range nearest to*
-  :math:`1 / t`;
-- *the density* :math:`\lambda \mu g` *is at most each of* :math:`\lambda_1 \mu_1 g(\lambda_0, \mu_0)`; *for any* :math:`0 < s < t` *with*
-  :math:`\mu_0 s > 1`, :math:`\lambda_1 e^{-\lambda_0 (t - s)} + \mu_0 e^{-\mu_0 s}`, *and the same with the two rates exchanged; and, with*
-  :math:`m = \min(\lambda_0, \mu_0)` *and* :math:`m t > 2`, :math:`\max(2 m, 4 m^2 t) e^{-m t}`.
+1. :math:`e^{-\lambda t} \le e^{-\lambda_0 t}`, :math:`e^{-\mu t} \le e^{-\mu_0 t}`, :math:`1 - e^{-\mu t} \le 1 - e^{-\mu_1 t}`;
+2. :math:`p E \le p_1 \min\{F(\lambda_1) - G(\lambda_0, \mu_0), \; \lambda_1 g(\lambda_0, \mu_0)\}`;
+3. :math:`A \le (1 - p_0) F(\lambda_1) + p_0 G(\lambda_1, \mu_1)`;
+4. :math:`v e^{-v t}`, *for* :math:`v` *from* :math:`v_0` *to* :math:`v_1`, *is at most its value at the point of that range nearest to*
+   :math:`1 / t`;
+5. *the density* :math:`\lambda \mu g` *is at most each of* :math:`\lambda_1 \mu_1 g(\lambda_0, \mu_0)`; *for any* :math:`0 < s < t` *with*
+   :math:`\mu_0 s > 1`, :math:`\lambda_1 e^{-\lambda_0 (t - s)} + \mu_0 e^{-\mu_0 s}`, *and the same with the two rates exchanged; and, with*
+   :math:`m = \min(\lambda_0, \mu_0)` *and* :math:`m t > 2`, :math:`\max(2 m, 4 m^2 t) e^{-m t}`.
 
 *Proof.* :math:`F` and :math:`G` are chances that times are over, and rise with the rates. :math:`E = F - G`, and :math:`g` falls in both. :math:`A =
 F - p (F - G)` falls in :math:`p` as :math:`G \le F`, and rises in both rates. :math:`v e^{-v t}` rises up to :math:`1 / t` and falls after.
@@ -776,8 +776,8 @@ opened.
 
 **Theorem 19.** (Enough.) *There is a best answer if for each cause* :math:`k`
 
-- *with a given slope: some row alone knows its unit to have been running for some time, and there is a failure from* :math:`k`;
-- *with a slope of its own: a failure from* :math:`k` *is at a known age or in a window that opens after the start, and no one age is allowed by every row alone.*
+1. *with a given slope: some row alone knows its unit to have been running for some time, and there is a failure from* :math:`k`;
+2. *with a slope of its own: a failure from* :math:`k` *is at a known age or in a window that opens after the start, and no one age is allowed by every row alone.*
 
 *An age is allowed by a failure at that age, by a window that holds it or ends at it or starts at it, and by a unit still running that was so then or before.*
 
