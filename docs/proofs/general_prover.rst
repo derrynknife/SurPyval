@@ -162,7 +162,8 @@ The functions are :math:`e^t`, :math:`e^t - 1`, :math:`\log t`,
 :math:`t^2`, :math:`1/t`, :math:`t^p`, :math:`\log \Phi(t)`,
 :math:`\log \Gamma(t)`, :math:`\log(1 + t) / t`, :math:`(1 - e^{-t}) / t`, the log
 of a sum of exponentials, and the logs of the regularised incomplete gamma and
-beta functions.
+beta functions. The log of :math:`\Phi(b) - \Phi(a)` is made of these in two ways, and what is given is the overlap
+of the two ranges: each holds the value, or the derivative, so the overlap does.
 
 *Proof.* The way is the same for all. If a function rises on :math:`U`, its values
 lie between those at the two ends; the same if it falls. So it is enough to know
@@ -479,6 +480,11 @@ sign, and :math:`\pm N` does in the place of each infinite one.) For these the c
 shown, and the range is closed. So it holds in the limit wherever the operation is continuous. (:math:`\phi` at an infinite argument is its
 limit.) Where it is not, it is one of the four. For the first three the range of slopes is everything, or the part that jumps
 does not depend on :math:`x_i`.
+
+If the range of :math:`f` is a single infinity (:math:`-\log y` at :math:`y = 0`), no finite numbers are in it, and
+:math:`f_1 = f_2`. A function of it has the same limit at both points. If that is finite the quotient is 0, which is in the range of the
+result, as that of :math:`\phi'` holds 0 (proof of Theorem 1). A product with it has the same infinity at both, unless the third jump is
+allowed. For a sum the range is not used, and the numbers serve as before.
 
 *The fourth.* At one of the two points let :math:`f = \infty` and :math:`g = -\infty`, so that :math:`f + g` is
 :math:`\infty`. Let the numbers for :math:`f` go to their limits first, and then those for :math:`g`. At that point the sum tends to
@@ -912,8 +918,13 @@ it is 1 is no proof that the count is right: a peak and a saddle that were both 
      - one peak found, at :math:`\theta = 0.35`
      - 500,000, then stopped
 
-The third parameter makes the last one long: that the fit is the highest point (Theorem 5) took 39,644 boxes for it. In the Kijima
-model a peak can also be on the edge :math:`q = 0`, which is not in these regions.
+The third parameter makes the last one long: that the fit is the highest point (Theorem 5) took 39,644 boxes for it.
+
+The edge :math:`q = 0`, at which a repair makes a unit as good as new, is not in the Kijima regions, and on both data sets it is a
+peak of its own: with the best :math:`\beta` and scale at each :math:`q` the log-likelihood falls as :math:`q` leaves 0, by 0.009
+down to the saddle for Mettas and Zhao, and by 1.29 for Kaminskiy and Krivtsov. (These two are values that were worked out, and
+no proof.) The peak in the table is higher than the edge, by 0.13 and 0.73. For a user this means that a search which starts close to
+:math:`q = 0` may end on that edge, and miss the best answer.
 
 *What stops it.* If the second derivative at a level point *cannot* be inverted (:math:`-x^4` at 0, or a ridge, where the data do not
 determine the parameters), no box that holds the point is ever closed: its slopes hold 0, and so does the determinant. Then there is no
