@@ -136,7 +136,11 @@ rows ask of the law, with the rest of the argument as above:
   ``N > 3 m`` too there is a maximum. With ``N = 3 m`` the likelihood is
   finite at the first failure, and rises from there where ``sum(u) *
   sum(1 / u) < N^2 / 2``, ``u`` the other times less the first: a rise
-  from both proves a maximum. Else the fit has to beat the limits.
+  from both proves a maximum. Else, with ``N > 3 m``, bounds on the slope of
+  the likelihood over every offset find its highest peak, which is the maximum
+  where it is above the Normal, and there is none where it is not
+  (``fitters.offset_formula``). What they leave open the fit has to settle: it
+  has to beat the limits.
 - The spread fixed (Weibull's beta, a sigma): some row's range must end
   and some must start, as only the position is left to move.
 - The position fixed (Weibull's alpha, a mu): the log-likelihood is
@@ -172,6 +176,7 @@ from surpyval.utils.no_maximum import (
 )
 
 from . import _edge_laws
+from .fitters.offset_formula import formula_peak
 from .fitters.share_proof import Split, split_zeros, zero_share
 
 if TYPE_CHECKING:
@@ -940,7 +945,9 @@ def _offset_refusal(dist: Any, first: float, why: str) -> str:
     )
 
 
-def _offset_inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
+def _offset_inverse_gaussian(
+    data: SurpyvalData, dist: Any, rows: Ranges
+) -> Answer:
     x, w = rows.end, rows.weight
     first, total = float(np.min(x)), float(np.sum(w))
     at_first = x - first <= LAST_DIGITS * abs(first)
@@ -988,7 +995,18 @@ def _offset_inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
                 advice,
             )
         )
-    return Answer(limit=max(limits, key=lambda limit: limit.log_likelihood))
+    limit = max(limits, key=lambda limit: limit.log_likelihood)
+    if not balanced:
+        found = formula_peak(dist, data)
+        if found is not None and found.highest:
+            return Answer()
+        if found is not None and found.highest is False:
+            why = "no offset leaves a member as likely as that"
+            return Answer(
+                edge_law_refusal(dist.name, limit.what, why, limit.advice),
+                limit,
+            )
+    return Answer(limit=limit)
 
 
 _GAMMA = _Family("log", "alpha")
@@ -1076,7 +1094,6 @@ _OFFSET_READERS: dict[str, _Reader] = {
     "Exponential_": _offset_first_failure,
     "Rayleigh_": _offset_first_failure,
     "Gompertz_": _offset_gompertz,
-    "InverseGaussian_": _offset_inverse_gaussian,
 }
 
 #: The readers whose slopes are those of the family itself, with no
@@ -1233,6 +1250,8 @@ def _option_reader(
         kinds = (0,) if name == "InverseGaussian_" else (0, 1)
         if not np.any(exact) or not np.all(np.isin(c, kinds)):
             return None
+        if name == "InverseGaussian_":
+            return partial(_offset_inverse_gaussian, surv_data)
         return _OFFSET_READERS.get(name)
     if lfp:
         return _share_reader(name, bool(np.any(exact)))

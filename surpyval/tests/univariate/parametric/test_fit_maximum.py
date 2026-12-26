@@ -208,7 +208,7 @@ def test_584_a_maximum_on_a_finite_bound_is_not_a_runaway():
     # finite bound.
     case = CASE_BY_NAME["Exponential[offset]"]
     model, rec = _caught(case.fit, case.data())
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert not rec
 
 

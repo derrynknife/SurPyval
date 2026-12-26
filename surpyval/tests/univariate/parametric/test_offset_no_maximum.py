@@ -596,7 +596,10 @@ def test_2043_an_offset_fits_verdict_does_not_depend_on_where_0_is(dist, kind):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             fits.append(dist.fit(x + shift, offset=True, **moved))
-    assert [m.maximum for m in fits] == ["not proven"] * 2
+    # (a Rayleigh with late entry has no proof)
+    open_ = dist is sp.Rayleigh and kind == "truncated"
+    says = "not proven" if open_ else "verified"
+    assert [m.maximum for m in fits] == [says] * 2
     assert fits[1].gamma + 45 == pytest.approx(fits[0].gamma, abs=1e-4)
 
 
