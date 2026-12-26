@@ -15,3 +15,5 @@ be tried; run in this folder.
   0: the least example, how often on random samples, and samples with two
   windows for each cause. `f2.py`: the likelihood of the silent run-off as the
   shape grows. `time3.py`: how long `maximum_check()` takes.
+- `again.py PART OF`: `maximum_check()` of the samples of `claims.py` (its
+  outputs `o.*`) at another version: which proofs are lost.
