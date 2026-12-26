@@ -42,6 +42,7 @@ from numpy.typing import NDArray
 from surpyval.recurrent.parametric.spline_nhpp import SplineNHPP
 from surpyval.utils import maximum_proof
 from surpyval.utils.frailty_proof import (
+    Family,
     Gamma,
     Histories,
     InverseGaussian,
@@ -162,9 +163,19 @@ def shared_histories(
     return None if found is None else (found, line)
 
 
-#: The most clusters whose log-normal frailty is proven at every fit: each
-#: takes a quadrature at every step. Of more, :func:`check_shared` tells.
-_LOGNORMAL_AT_A_FIT = 300
+#: The clusters up to which a proof is made at every fit, by the frailty: it
+#: then takes less than about a fifth of the fit's time in nine fits of ten.
+#: With more, only one of a few ceilings is (one of no frailty, mostly), and
+#: :func:`check_shared` tells of the rest.
+_AT_A_FIT = {"gamma": 200, "lognormal": 50, "inverse_gaussian": 25}
+_FEW = 8
+
+
+def _for_a_fit(family: Family, law: str) -> Family:
+    """``family``, to give a proof up that would take a fit too long."""
+    if family.h.G > _AT_A_FIT[law]:
+        family.most = _FEW
+    return family
 
 
 def _spline_histories(
@@ -262,11 +273,6 @@ def prove_spline(
     return (out, proof.short_by) if dist._rises(out[:k]) else (params, None)
 
 
-def too_many_at_a_fit(family: str, clusters: int) -> bool:
-    """Whether the proof is left for :func:`check_shared`."""
-    return family == "lognormal" and clusters > _LOGNORMAL_AT_A_FIT
-
-
 def check_shared(model: Any) -> Verdict:
     """:func:`prove_shared` of a fitted ``SharedFrailtyModel``, whatever its
     size. ``better``, if there is any, is ``(params, theta)``."""
@@ -356,7 +362,12 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
 
 
 def prove_shared(
-    dist: Any, layout: Any, Z: NDArray, params: NDArray, family: str
+    dist: Any,
+    layout: Any,
+    Z: NDArray,
+    params: NDArray,
+    family: str,
+    in_fit: bool = False,
 ) -> Verdict:
     """What is proven of a shared-frailty fit's ``params``, ``(*baseline,
     theta, *coefficients)`` with the covariates ``Z``: the most that the
@@ -369,7 +380,10 @@ def prove_shared(
     k = len(dist.parameter_names)
     with np.errstate(all="ignore"):
         phi = np.r_[line.to(params[:k]), params[k + 1 :]]
-        verdict = prove(law(h, _edge_of(dist, h, 1)), phi, params[k])
+        whole = law(h, _edge_of(dist, h, 1))
+        if in_fit:
+            whole = _for_a_fit(whole, family)
+        verdict = prove(whole, phi, params[k])
         if verdict.better is None:
             return verdict
         at, theta = verdict.better
@@ -377,13 +391,47 @@ def prove_shared(
     return verdict._replace(better=(better, theta))
 
 
+def tied_at_the_end(dist: Any, layout: Any, family: str) -> "str | None":
+    r"""Why a gamma or log-normal frailty leaves no maximum where every event
+    is at the last age of its own cluster, and a cluster has two or more.
+
+    Let the shape ``b`` grow with the level at :math:`a = -b v_0`, ``v_0`` the
+    first of the clusters' ends ``v_g``, the coefficients at 0, and the
+    variance be ``b`` (gamma) or :math:`b^2` (log-normal). A cluster's
+    cumulative intensity is :math:`e^{b (v_g - v_0)} / b` times the number of
+    its items that end last, near enough, and its events add
+    :math:`n_g b (v_g - v_0)`. With the law's :math:`\psi` a cluster with an
+    event then adds :math:`(n_g - 1) \log b` and a bounded number, and one
+    without a bounded number. So the likelihood has no bound."""
+    if family not in ("gamma", "lognormal") or process_of(dist) is None:
+        return None
+    last = np.full(layout.n_events.size, -np.inf)
+    np.maximum.at(last, layout.group, layout.x)
+    at_end = layout.x[layout.event] == last[layout.group[layout.event]]
+    if not (np.all(at_end) and np.any(layout.n_events >= 2)):
+        return None
+    shape = getattr(dist, "_shape_parameter", "the shape")
+    return (
+        "The shared-frailty fit has no maximum: the likelihood rises "
+        f"without end as {shape} and the variance of the frailty do "
+        "(every event is at the very end of what was watched of its own "
+        "cluster, and a cluster has two or more). Watch for longer, or leave "
+        "out 'frailty'."
+    )
+
+
 def no_best_shape(
     dist: Any, layout: Any, Z: NDArray, family: str
 ) -> "str | None":
     """Why a shared-frailty process has no maximum with ``dist`` as its
-    intensity, a power law, where that is proven: nothing was watched from
-    age 0, and the likelihood rises as the shape falls to 0
-    (:func:`surpyval.utils.frailty_proof.proves_none`). It needs no fit."""
+    intensity, where that is proven: :func:`tied_at_the_end`; or a power law
+    where nothing was watched from age 0, and the likelihood rises as the
+    shape falls to 0 (:func:`surpyval.utils.frailty_proof.proves_none`). It
+    needs no fit.
+    """
+    tied = tied_at_the_end(dist, layout, family)
+    if tied is not None:
+        return tied
     law = _LAWS.get(family)
     found = shared_histories(dist, layout, Z)
     if law is None or found is None:
@@ -491,7 +539,26 @@ def cause_histories(
     return None if found is None else (found, [span, *lines])
 
 
-def prove_causes(lik: Any, kept: NDArray, params: NDArray) -> Verdict:
+def check_causes(model: Any) -> Verdict:
+    """:func:`prove_causes` of a fitted ``CauseSpecificFrailty``, whatever its
+    size. ``better``, if there is any, is ``(params, theta)``."""
+    lik = getattr(model, "_lik", None)
+    if lik is None:
+        return Verdict(None, None, "the model was restored without its data")
+    if model.maximum not in PASSED_CHECKS:
+        return Verdict(None, None, "the fit did not pass its checks")
+    params = np.asarray(model.params, dtype=float)
+    kept = np.flatnonzero(~np.isnan(params[lik.parts[0][1]]))
+    told = prove_causes(lik, kept, np.nan_to_num(params, nan=0.0))
+    if told.better is None:
+        return told
+    better = np.where(np.isnan(params), np.nan, told.better[0])
+    return told._replace(better=(better, told.better[1]))
+
+
+def prove_causes(
+    lik: Any, kept: NDArray, params: NDArray, in_fit: bool = False
+) -> Verdict:
     """What is proven of the ``params`` of a ``CauseSpecificFrailty``, on the
     scale of its likelihood ``lik``: as :func:`prove_shared`. The covariates
     ``kept`` have coefficients."""
@@ -508,7 +575,10 @@ def prove_causes(lik: Any, kept: NDArray, params: NDArray) -> Verdict:
         span,
     )
     with np.errstate(all="ignore"):
-        verdict = prove(Gamma(h, edges), phi, params[-1])
+        whole = Gamma(h, edges)
+        if in_fit:
+            _for_a_fit(whole, "gamma")
+        verdict = prove(whole, phi, params[-1])
         if verdict.better is None:
             return verdict
         at, theta = verdict.better

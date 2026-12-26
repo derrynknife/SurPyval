@@ -403,6 +403,8 @@ class Family:
     #: whether that is the side at or above 0.
     below: "int | None" = None
     above_0: bool = False
+    #: The most ceilings to take before the proof is given up.
+    most: int = _MOST
 
     def __init__(self, histories: Any, edges: "tuple[int, ...]" = ()) -> None:
         self.h, self.edges = histories, edges
@@ -1281,7 +1283,7 @@ def _cover(
     done: set = set()
     for _ in range(_ROUNDS):
         knots = np.setdiff1d(knots, taken.theta)
-        if taken.theta.size + knots.size > _MOST:
+        if taken.theta.size + knots.size > family.most:
             break
         if knots.size:
             nearest = np.abs(knots[:, None] - taken.theta).argmin(axis=1)

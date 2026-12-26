@@ -28,6 +28,7 @@ from surpyval.recurrent.shared_frailty import (
     frailty_moments,
     mixed_poisson_log_moment,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.recurrent_utils import handle_xicn
 
 SEED = 468_113
@@ -315,7 +316,7 @@ def test_recovery_over_simulated_fleets(family, fleets):
                 baseline=CrowAMSAA,
                 frailty=family,
             )
-        assert model.maximum == "verified"
+        assert model.maximum in PASSED_CHECKS
         estimates.append(model.params)
     mean = np.mean(estimates, axis=0)
     assert mean[0] == pytest.approx(20.0, rel=0.10)

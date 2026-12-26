@@ -20,7 +20,11 @@ from surpyval.recurrent import (
     SplineNHPP,
     _frailty_proof,
 )
-from surpyval.recurrent._frailty_proof import check_shared, has_maximum
+from surpyval.recurrent._frailty_proof import (
+    check_causes,
+    check_shared,
+    has_maximum,
+)
 from surpyval.recurrent.regression._cox_frailty_proof import (
     check_recurrent_cox_frailty,
     cox_frailty_has_maximum,
@@ -310,18 +314,29 @@ def test_a_worse_cox_frailty_is_told_of_a_better():
     np.testing.assert_allclose(beta, at.beta, atol=1e-5)
 
 
-def test_many_lognormal_clusters_are_left_for_a_request():
+def test_a_long_proof_is_left_for_a_request():
     rng = np.random.default_rng(20270101)
-    d = fleet(rng, 310, 0.4)
+    for family, G in (("gamma", 210), ("lognormal", 60)):
+        d = fleet(rng, G, 0.4)
+        model = fitted(
+            lambda: CrowAMSAA.fit(d["x"], d["i"], d["c"], frailty=family)
+        )
+        assert model.maximum == "not proven" and model.maximum_gap is None
+        assert check_shared(model).gap <= 1e-6
+    # One of no frailty is short, whatever the size
+    d = fleet(rng, 210, 0.0)
     model = fitted(
         lambda: CrowAMSAA.fit(d["x"], d["i"], d["c"], frailty="lognormal")
     )
-    assert model.maximum == "not proven" and model.maximum_gap is None
-    assert check_shared(model).gap <= 1e-6
-    small = fitted(
-        lambda: CrowAMSAA.fit(d["x"], d["i"], d["c"], frailty="gamma")
+    if model.theta == 0 and model.maximum != "verified":
+        assert check_shared(model).gap <= 1e-6
+    d = fleet(rng, 10, 0.4, types=2)
+    model = fitted(
+        lambda: CauseSpecificFrailty.fit(
+            d["x"], i=d["i"], c=d["c"], e=d["e"], baseline=CrowAMSAA
+        )
     )
-    assert small.maximum == "verified" and check_shared(small).gap <= 1e-6
+    assert model.maximum == "verified" and check_causes(model).gap <= 1e-6
 
 
 def test_whether_there_is_a_maximum():
@@ -361,3 +376,67 @@ def test_events_at_the_end_of_every_watch_are_not_known_to_have_one():
         model = fitted(lambda: CrowAMSAA.fit(x, i, frailty=family))
         assert has_maximum(model)[0] is known
         assert (model.maximum == "verified") <= bool(known)
+
+
+# What the data need for a maximum: for each, a sample with just enough and
+# one just short of it
+
+
+@pytest.mark.parametrize("dist", [CrowAMSAA, Duane, CoxLewis])
+def test_needs_an_event_before_the_end_of_its_watch(dist):
+    """Two failures at the end of each system's watch, and nothing else: no
+    maximum, though the ends differ. One of them any earlier, and there is."""
+    i, c = [1, 1, 2, 2, 3], [0, 0, 0, 0, 1]
+    for family in ("gamma", "lognormal"):
+        with pytest.raises(NoFiniteMaximumError, match="very end.*cluster"):
+            fitted(lambda: dist.fit([10, 10, 14, 14, 9], i, c, frailty=family))
+        model = fitted(
+            lambda: dist.fit([4, 10, 14, 14, 9], i, c, frailty=family)
+        )
+        assert model.maximum == "verified"
+    # An inverse Gaussian frailty needs no more than the process itself
+    model = fitted(
+        lambda: dist.fit([10, 10, 14, 14, 9], i, c, frailty="inverse_gaussian")
+    )
+    assert has_maximum(model)[0] is not False
+
+
+@pytest.mark.parametrize("law", ["gamma", "lognormal"])
+def test_events_tied_at_the_end_have_no_bound(law):
+    """The likelihood itself, along the way that its refusal names."""
+    v, n = np.log([10.0, 14.0, 9.0]), np.array([2.0, 2.0, 0.0])
+    windows = Windows(
+        np.full(3, -np.inf),
+        v,
+        np.column_stack([np.ones(3), np.zeros(3)]),
+        np.ones(3, dtype=int),
+        np.arange(3),
+    )
+    family = _frailty_proof._LAWS[law](
+        Histories(np.array([4.0, n @ v]), n, windows)
+    )
+    b = 30.0 * 3.0 ** np.arange(3)  # (as far as e^(b v) goes in a float)
+    theta = b if law == "gamma" else b**2
+    phi = np.column_stack([-b * v.min(), b])
+    value = [
+        family.value(family.h.at(at[None]), np.array([[t]]))[0]
+        for at, t in zip(phi, theta)
+    ]
+    # Two clusters of two events: 2 log b, near enough
+    np.testing.assert_allclose(np.diff(value), 2 * np.log(3.0), rtol=0.05)
+
+
+def test_a_cox_frailty_needs_an_event_in_each_group():
+    x = [2.0, 4, 9, 3, 9, 5, 7, 9, 9, 6]
+    i, Z = [1, 1, 1, 2, 2, 3, 3, 3, 4, 5], [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]
+    for c, enough in (
+        ([0, 0, 1, 0, 1, 0, 0, 1, 1, 1], False),
+        ([0, 0, 1, 0, 1, 0, 0, 1, 1, 0], True),
+    ):
+        if not enough:
+            with pytest.raises(NoFiniteMaximumError):
+                RecurrentCoxFrailty.fit(x, Z, i=i, c=c)
+            continue
+        model = fitted(lambda: RecurrentCoxFrailty.fit(x, Z, i=i, c=c))
+        assert cox_frailty_has_maximum(model)[0] is True
+        assert check_recurrent_cox_frailty(model).gap <= 1e-6

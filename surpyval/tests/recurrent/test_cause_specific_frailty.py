@@ -29,7 +29,11 @@ from surpyval.recurrent.competing_risks.regression import (
 from surpyval.recurrent.regression import _separation
 from surpyval.recurrent.regression._separation import Watched
 from surpyval.tests.recurrent import _cause_frailty_sims as sims
-from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 X = [12, 31, 60, 22, 60, 60, 8, 15, 24, 39, 47, 55, 60]
 X += [5, 18, 26, 33, 41, 52, 58, 60, 28, 60]
@@ -257,7 +261,7 @@ def test_recovery():
     # errors of the truth (seed and size fixed beforehand).
     data = _simulated(items=1500, theta=0.6, seed=20261224)
     model = CauseSpecificFrailty.fit(**data, baseline=CrowAMSAA)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     truth = np.r_[sims.TRUTH, 0.6]
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 4), z

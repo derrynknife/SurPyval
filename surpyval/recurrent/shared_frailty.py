@@ -71,7 +71,6 @@ from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._frailty_proof import (
     no_best_shape,
     prove_shared,
-    too_many_at_a_fit,
 )
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
@@ -702,13 +701,12 @@ def _settled(
     n_obs: float,
     prove: Any,
     ran_off: bool,
-    large: bool,
 ) -> "tuple[npt.NDArray, bool, bool, float | None]":
     """What the search with a frailty and the one ``without`` (each with its
     best answer) come to: the parameters, whether ``theta`` is at its
     boundary 0, whether they pass the checks of a maximum, and the gap that
-    is proven (``None`` for none). The proof is not made of a ``large`` fit
-    that passes, nor where only the estimates are used."""
+    is proven (``None`` for none). The proof is not made where only the
+    estimates are used."""
     (search, best), (null, res0) = full, without
     k = search.k
     null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
@@ -727,7 +725,7 @@ def _settled(
             std = null_nat.copy()
             std[k] = 0.0
             verified = _is_maximum(null, res0.x, n_obs)
-        if ran_off or (verified and (large or estimates_only_active())):
+        if ran_off or (verified and estimates_only_active()):
             return std, boundary, verified, None
         gap, better, *_ = prove(std)
         if better is None or not better[1] > 0:
@@ -921,9 +919,10 @@ def fit_shared_frailty(
         (search, best),
         (null, res0),
         n_obs,
-        lambda at: prove_shared(dist, layout, Zk / sd, at, family),
+        lambda at: prove_shared(
+            dist, layout, Zk / sd, at, family, in_fit=True
+        ),
         ran_off,
-        too_many_at_a_fit(family, layout.n_clusters),
     )
     if boundary:
         warnings.warn(

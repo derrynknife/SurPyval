@@ -437,7 +437,7 @@ def maximise(
             break
         if verdict.maximum in PASSED_CHECKS and estimates_only_active():
             break
-        gap, better, *_ = prove_causes(lik, kept, found)
+        gap, better, *_ = prove_causes(lik, kept, found, in_fit=True)
         if better is None or not better[1] > 0:
             break
         # A better fit turned up on the way: the search goes on from there
