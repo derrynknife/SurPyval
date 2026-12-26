@@ -6,6 +6,9 @@ needed but the formula. The model writes its log-likelihood with the functions
 of :mod:`surpyval.utils.enclosures`, which then hold it, and its first and
 second derivatives, over a whole box of parameters at once, rounding included.
 
+The theorems and their proofs are in ``docs/proofs/general_prover.rst``;
+what follows is the short of it.
+
 **The peak** (:func:`peak`). In units of standard errors, ``t = S u`` with
 ``S`` a root of the inverse of the information at the fit, let every second
 derivative over a box round the fit be within ``e < 1`` of minus the identity
@@ -42,14 +45,14 @@ where one of these is no higher than the level ``K`` asked about:
    the box the plane there is close to that height, so that boxes next to the
    peak need not be small.
 
-or where the slope in one parameter keeps its sign over the box, ``L`` has a
-finite upper end there, and the box is not at the end of the region that the
-slope points to. A point of it cannot be the region's highest: ``L`` rises
-from it, inside the region. (``L`` is continuous where it is finite, falls
-continuously to minus infinity where that ends, and the region is closed and
-bounded, so there is a highest point.) If the box is at that end, ``L`` is at
-most what it is on the box's face there, and only that has to be looked at.
-Any other box is halved.
+or where the slope in one parameter keeps its sign over the box, every slope
+in it is bounded, ``L`` has a finite upper end there, and the box is not at the
+end of the region that the slope points to. ``L`` does not come as close as one
+likes to its highest value over the region there: bounded slopes make it
+continuous, and it rises from each point, inside the region. If the box is at
+that end, ``L`` is at most what it is on the box's face there (whether or not
+the slopes are bounded), and only that has to be looked at. Any other box is
+halved.
 
 So when no box is left, the highest point of the region is in the peak's box,
 or in a box whose ceiling was found, and then no higher than ``K``. A box that
@@ -79,17 +82,16 @@ each is met:
    no maximum: say so where the fit is there, and do not use ``exists``.
 4. ``outside=-inf`` says that there is nothing outside: the region is the
    whole parameter space, which is then closed and bounded.
-5. ``L`` is continuous where it is finite, falls continuously to minus
-   infinity where that ends, and is never plus infinity. The functions of
-   ``enclosures`` keep to it where the upper end is finite, but for two that
-   can jump and stay bounded: ``1 / x`` at ``x = 0``, inside a function that
-   levels off (``log_expit(-1 / p)``), and ``power(x, p)`` where ``x`` and
-   ``p`` are both 0. There the top may only be tended to, and reached by no
-   parameters. So :func:`prove_maximum` says that a maximum exists only where
-   nothing but the peak's box is as high as the fit, or where the author says
-   that ``L`` is ``continuous``. A function of one's own (``Jet.chain``) has
-   to keep to all this, and to hold the value and both derivatives over the
-   whole range.
+5. For ``exists`` with ``continuous=True`` alone: ``L`` is continuous on the
+   region, with values from minus infinity up. A formula can jump and stay
+   bounded: at ``1 / x`` with ``x = 0``, inside a function that levels off
+   (``log_expit(-1 / p)``), at ``power(x, p)`` where both are 0, and at a
+   product of 0 and infinity. There the top may only be tended to, and
+   reached by no parameters. "Proven", "higher" and ``only_one`` do not need
+   it: next to such a point the slopes have no bound, and are not used. A
+   function of one's own (``Jet.chain``) has to give ranges with no bound at
+   the ends of its domain and where it jumps, and to hold the value and
+   both derivatives over the whole range.
 6. ``lower`` and ``upper`` are given wherever the parameter space ends. The
    box round a peak, and so a local maximum, is otherwise taken to be all
    inside.
@@ -374,7 +376,11 @@ def peak(
     if not np.isfinite(value):
         return None
 
-    def judged(box: tuple[Array, Array], g: Iv, h: Iv) -> "Peak | None":
+    def judged(
+        box: tuple[Array, Array], over: Any, g: Iv, h: Iv
+    ) -> "Peak | None":
+        if not np.all(np.isfinite(over)):
+            return None
         return _peak_in(at, box, (low, high), S, free, size, g, h, within)
 
     def finished(found: Peak) -> Peak:
@@ -393,7 +399,12 @@ def peak(
         out = _in_parts(terms, lo, hi, 2, S)
         assert out.slope is not None and out.bend is not None
         for k in range(len(rooms)):
-            best = judged((lo[k], hi[k]), out.slope[k], out.bend[k])
+            best = judged(
+                (lo[k], hi[k]),
+                out.value.hi[k],
+                out.slope[k],
+                out.bend[k],
+            )
             if best is not None:
                 reached = rooms[k]
                 break
@@ -410,7 +421,9 @@ def peak(
         parts = _cut(lo[0], hi[0], (16, 8, 4, 3)[d - 1])
         out = _in_parts(terms, *parts, 2, S)
         assert out.slope is not None and out.bend is not None
-        found = judged((lo[0], hi[0]), _all(out.slope), _all(out.bend))
+        found = judged(
+            (lo[0], hi[0]), out.value.hi, _all(out.slope), _all(out.bend)
+        )
         if found is not None:
             return finished(found)
     return finished(best)
@@ -692,14 +705,18 @@ class _Search:
             over, _from_point(at.value.hi, at.slope, c - lo, hi - c, m, r)
         )
         keep = ~self.done(over, small)
-        # Where the slope keeps its sign: gone, or down to a face
+        # Where the slope keeps its sign: gone, or down to a face. Gone only
+        # where every slope along the box is finite, so that the likelihood
+        # is smooth at each point of it
+        flat = hi == lo
+        smooth = np.all(np.isfinite(slope.size) | flat, axis=1)
+        smooth &= bounded & self.by_slope
         for i in range(lo.shape[1]):
             known = keep & bounded & (hi[:, i] > lo[:, i])
             rises = known & (slope.lo[:, i] > 0)
             falls = known & (slope.hi[:, i] < 0)
             last, first = hi[:, i] >= self.hi[i], lo[:, i] <= self.lo[i]
-            if self.by_slope:
-                keep &= ~(rises & ~last) & ~(falls & ~first)
+            keep &= ~(smooth & ((rises & ~last) | (falls & ~first)))
             up, down = rises & last, falls & first
             lo[up, i] = hi[up, i]
             hi[down, i] = lo[down, i]

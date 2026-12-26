@@ -258,3 +258,72 @@ def test_the_corners_of_the_incomplete_beta_function():
             tail = mp.mpf(b[i]) * mp.log1p(-mp.mpf(x[i]))
             exact = mp.log(-mp.expm1(tail))
             assert out.lo[i] <= exact <= out.hi[i]
+
+
+# -- found on writing the proof out -------------------------------------------
+
+
+def test_sums_next_to_the_smallest_numbers():
+    """Where half a unit in the last place is a few times the smallest
+    number there is, in exact arithmetic."""
+    rng = np.random.default_rng(42)
+    least = 5e-324
+    a = 2.0 ** rng.integers(-1022, -960, 4000) * rng.integers(1, 3, 4000)
+    a = a + least * rng.integers(0, 9, 4000)
+    b = least * 2.0 ** rng.integers(0, 60, 4000) * rng.choice([-1, 1], 4000)
+    for found, sign in ((Iv(a) + Iv(b), 1), (Iv(a) - Iv(b), -1)):
+        for i in range(a.size):
+            exact = Fraction(a[i]) + sign * Fraction(b[i])
+            assert Fraction(float(found.lo[i])) <= exact
+            assert exact <= Fraction(float(found.hi[i]))
+    nothing = Iv(a) - Iv(a)
+    assert np.all(nothing.holds(0.0))
+
+
+def test_no_slope_next_to_a_jump():
+    """0 times minus infinity, 0 to the power 0 and 1 / 0."""
+    zero = np.array([0.0])
+    one = np.array([1.0])
+    w = Jet(Iv(zero, one), {0: Iv(1.0)})
+    v = Jet(Iv(zero, one), {1: Iv(1.0)})
+    for out in (
+        w * en.log(v),
+        en.power(w, v),
+        (1.0 + en.exp((w + v).inverse())).inverse(),
+    ):
+        for i in (0, 1):
+            assert out.g[i].lo[0] == -np.inf and out.g[i].hi[0] == np.inf
+
+
+def test_a_box_with_an_unbounded_slope_is_not_left_out():
+    """Its slope keeps its sign, and yet it is halved, or cut to a face."""
+
+    def terms(p):  # rises in p[0] everywhere, as fast as one likes at 0
+        return en.power(p[0], 0.5) + p[0] - p[1].square()
+
+    search = bp._Search(
+        terms, np.zeros(2), np.ones(2) * 4, 9.0, 9.0, 9.0, True, 1
+    )
+    search.level = search.aim = search.high = -1e9
+    search.high = np.inf
+    lo, hi = np.array([[0.0, 0.0]]), np.array([[1.0, 1.0]])
+    assert search.step(lo.copy(), hi.copy())[0].shape[0] == 2
+    # Away from 0 the same slope is bounded, and that settles it
+    lo, hi = np.array([[1.0, 0.0]]), np.array([[2.0, 1.0]])
+    assert search.step(lo.copy(), hi.copy())[0].shape[0] == 0
+
+
+def test_one_over_0_is_infinity_from_either_side():
+    for ends in ((-1.0, 0.0), (0.0, 1.0), (0.0, 0.0), (-1.0, 1.0)):
+        assert Iv(*ends).inverse().hi == np.inf
+
+
+def test_a_parameter_held_where_there_is_no_ceiling():
+    """The slope off the edge is below 0, and yet there is no maximum on it:
+    the log-likelihood has no upper end over any box there."""
+
+    def terms(p):
+        return -en.log(p[1]) - p[0].square()
+
+    here = [0.0, 0.0]
+    assert bp.local_maximum(terms, here, lower=[-np.inf, 0.0]) is None
