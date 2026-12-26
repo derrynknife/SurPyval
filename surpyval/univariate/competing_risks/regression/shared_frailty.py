@@ -97,7 +97,10 @@ from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
 )
 from surpyval.univariate.regression.frailty._ordinary_peak import (
+    LOCAL_LINE,
+    NO_INTERVAL,
     ordinary_peak,
+    refuse_likelihood_ratio,
     variances,
     warn_ordinary,
 )
@@ -1099,8 +1102,12 @@ class CompetingRisksFrailty(
         if name == "theta" and est == 0:
             warnings.warn(
                 "theta is estimated at 0, the edge of its space, where it "
-                "has no Wald interval (nan). Use method='lr', whose "
-                "interval starts at 0.",
+                "has no Wald interval (nan)"
+                + (
+                    f"; {NO_INTERVAL}."
+                    if self.maximum == "local maximum"
+                    else ". Use method='lr', whose interval starts at 0."
+                ),
                 UserWarning,
                 stacklevel=caller_stacklevel(),
             )
@@ -1141,6 +1148,7 @@ class CompetingRisksFrailty(
     def _lr_region(self) -> Any:
         """The likelihood-ratio searches over the marginal likelihood of
         every parameter, kept with what they find."""
+        refuse_likelihood_ratio(self)
         lik = self._data("Likelihood-ratio")
         kept = self.__dict__.get("_region")
         if kept is not None:
@@ -1469,6 +1477,8 @@ class CompetingRisksFrailty(
                 f"{self.entry_selects!r}, assumed of the sampling:"
                 f"\n                      {ENTRY_SELECTS[self.entry_selects]}"
             )
+        if self.maximum == "local maximum":
+            out += LOCAL_LINE
         return out
 
     # -- saving ------------------------------------------------------------
@@ -2047,7 +2057,7 @@ def _fit_rows(
         cov = full
     model._covariance = cov
     if theta_zero:
-        warn_boundary("gamma", lik.n_groups)
+        warn_boundary("gamma", lik.n_groups, tied is not None)
     model.frailties = {
         label: float(u)
         for label, u in zip(rows.labels, lik.posterior_means(at))

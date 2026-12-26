@@ -149,3 +149,50 @@ def test_one_group_is_told_of_no_test():
         lambda: sp.WeibullFrailty.fit([4, 7, 9, 12], groups=[0, 1, 0, 1])
     )
     assert "Test theta = 0" in " ".join(said)
+
+
+def _local(which):
+    if which == "frailty":
+        return told(lambda: sp.WeibullFrailty.fit(**PEAK))[0], "beta"
+    if which == "no frailty":
+        return told(lambda: sp.WeibullFrailty.fit(**ALIKE))[0], "beta"
+    x = [47.2, 47.2, 18, 18, 18, 18, 18, 20.5, 20.5, 31.5, 31.5, 9, 9, 9]
+    e = ["a", "b", "a", *[None] * 4, "b", None, "b", None, "b", None, None]
+    groups = [0, 0, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 4]
+    fit = sp.CompetingRisksFrailty.fit
+    return told(lambda: fit(x, None, e, groups=groups))[0], "a: beta"
+
+
+@pytest.mark.parametrize("which", ["frailty", "no frailty", "causes"])
+def test_what_a_local_maximum_says_and_refuses(which):
+    """It is printed, and there is no likelihood ratio to take: the
+    likelihood has no highest point to take it from."""
+    model, name = _local(which)
+    assert model.maximum == "local maximum"
+    assert "Maximum: local. The likelihood has no highest" in repr(model)
+    again = sp.from_dict(model.to_dict())
+    assert "Maximum: local." in repr(again)
+    with pytest.raises(ValueError, match="no likelihood-ratio bound here"):
+        model.param_cb(name, method="lr")
+    with pytest.raises(ValueError, match="no likelihood-ratio bound here"):
+        model.cb([5.0], on="Hf", method="lr")
+    assert np.all(np.isfinite(model.param_cb(name)))
+
+
+def test_a_variance_of_0_there_is_not_sent_to_the_likelihood_ratio():
+    for which in ("no frailty", "causes"):
+        model, _ = _local(which)
+        if model.theta > 0:
+            continue
+        bound, said = told(lambda model=model: model.param_cb("theta"))
+        assert np.all(np.isnan(bound)) and len(said) == 1
+        assert "no other interval" in said[0] and "lr" not in said[0]
+    _, said = told(lambda: sp.WeibullFrailty.fit(**ALIKE))
+    assert not any("likelihood ratio" in m or "'lr'" in m for m in said)
+
+
+def test_other_fits_print_and_answer_as_before():
+    x, groups = [4, 7, 9, 12, 5, 6, 15, 2], [0, 0, 1, 1, 2, 2, 3, 3]
+    model, _ = told(lambda: sp.WeibullFrailty.fit(x, groups=groups))
+    assert "Maximum: local" not in repr(model)
+    assert np.all(np.isfinite(model.param_cb("beta", method="lr")))
