@@ -323,33 +323,51 @@ The likelihood in :math:`\sigma` rises up to :math:`S / n` and falls after it. T
 is a constant as :math:`\sum s_j = 0`. If :math:`S = 0` it rises without end as :math:`\sigma \to 0`.
 :math:`\blacksquare`
 
-**Theorem 8 (existence).** *Let* :math:`m(d)` *be the least of the* :math:`d \cdot s_j` *over the increments that
-are not 0. (a) If* :math:`S(g) = 0` *for some* :math:`g`, *or* :math:`m(d) > 0` *for some* :math:`d`, *there is no
-best answer. (b) If* :math:`S > 0` *everywhere and* :math:`m(d) < 0` *for every* :math:`d \ne 0`, *there is one.*
+**Theorem 8 (existence).** *Suppose that* :math:`S > 0` *everywhere (else there is no best answer, by Lemma 6). Let* :math:`F` *be the
+increments that are not 0, and* :math:`G` *those of them,* :math:`j`, *for which some numbers* :math:`\lambda_i \ge 0`, :math:`i \in F`, *have*
+:math:`\sum_F \lambda_i s_i = 0` *and* :math:`\lambda_j > 0`.
 
-(:math:`S(g) = 0` says that all :math:`y_j > 0` and that every increment is proportional to its step on some clock. If no
-increment is 0, the second condition of (b) holds always: the :math:`d \cdot s_j` have the mean 0 and, as the
-stresses span, are not all 0. Without stress, (b) asks for two increments with different rates.)
+*(a) If* :math:`G` *is empty there is no best answer. That is so exactly if some* :math:`d` *has* :math:`d \cdot s_j > 0` *for every* :math:`j \in F`.
 
-*Proof.* (a) The first is Lemma 6. For the second go from any :math:`g` along :math:`d`: :math:`S(g + x d) \le A(g +
-x d) \le e^{- x m(d)} A(g)`, so :math:`Q \to -\infty`.
+*(b) If* :math:`G = F` *there is one.*
 
-(b) Take :math:`g_k` with :math:`|g_k| \to \infty`, and a part with :math:`g_k / |g_k| \to d`. The least of the
-:math:`g_k \cdot s_j / |g_k|` over the increments that are not 0 tends to :math:`m(d) < 0`, so :math:`A(g_k) \to
-\infty`. It is enough that :math:`S / A = 1 - Y^2 / (A T)` stays above some :math:`\varepsilon > 0`: then :math:`Q
-\ge n \log A + n \log \varepsilon \to \infty`, and Lemma 1 does the rest, as :math:`Q` is continuous where
-:math:`S > 0`.
+*(c) Otherwise let* :math:`a^*` *be the least value of* :math:`A_G(g) = \sum_G (y_j^2 / t_j) e^{- g \cdot s_j}`, *which it has. There is a best
+answer if and only if* :math:`S(g) \le a^*` *at some* :math:`g`.
 
-Suppose :math:`A T \to Y^2` along a part. The vectors with the entries :math:`a_j = |y_j| / \sqrt{\tau_j A}` and
-:math:`b_j = \sqrt{\tau_j / T}` have length 1, and :math:`a \cdot b = \sum |y_j| / \sqrt{A T} \ge Y / \sqrt{A T}
-\to 1`. So :math:`\sum |y_j| = Y`, no increment is below 0, and :math:`|a - b| \to 0`. For :math:`y_j \ne 0`
-:math:`a_j b_j \to y_j / Y > 0`, so :math:`\tau_j / T = b_j^2 \to y_j / Y`. For :math:`y_j = 0`, :math:`a_j = 0` and
-:math:`\tau_j / T \to 0`. So for two increments :math:`i, j` that are not 0, :math:`g_k \cdot (s_i - s_j)` tends to
-a number, and for one of 0, :math:`z`, :math:`g_k \cdot (s_z - s_j) \to -\infty`. Divide by :math:`|g_k|`:
-:math:`d \cdot s_i = d \cdot s_j = m(d)`, and :math:`d \cdot s_z \le m(d)`. So :math:`m(d)` is the greatest of the
-:math:`d \cdot s_j`, whose mean is 0, and :math:`m(d) \ge 0`. That is false. :math:`\blacksquare`
+(:math:`S(g) = 0` says that all :math:`y_j > 0` and that every increment is proportional to its step on some clock. If no increment is 0 then
+:math:`G = F`, with every :math:`\lambda_i = 1`: so (a) and (c) need increments of exactly 0. Without stress every :math:`s_j` is 0 and (b) asks for
+two increments with different rates.)
 
-*Open:* data with no :math:`m(d) > 0` and some :math:`m(d) = 0`, a tie that needs increments of exactly 0.
+*Proof.* *Some* :math:`d_0` *has* :math:`d_0 \cdot s_j = 0` *on* :math:`G` *and* :math:`> 0` *on the rest of* :math:`F`. For each :math:`j` of the
+rest there are no such :math:`\lambda`, so by Farkas' lemma some :math:`d` has :math:`d \cdot s_i \ge 0` on :math:`F` and :math:`d \cdot s_j > 0`.
+Add these up. For :math:`j \in G`, :math:`\sum_F \lambda_i \, d_0 \cdot s_i = 0` with no term below 0, so :math:`d_0 \cdot s_j = 0`.
+
+(a) If :math:`G` is empty, :math:`d_0` is above 0 on :math:`F`, and :math:`S(x d_0) \le A(x d_0) \to 0` as :math:`x \to \infty`: :math:`Q \to
+-\infty`. If some :math:`d` is above 0 on :math:`F`, :math:`\sum \lambda_i \, d \cdot s_i = 0` leaves no :math:`\lambda_i > 0`.
+
+:math:`T` *runs off with* :math:`g`. The :math:`s_j` have the sum 0 and span, so the greatest :math:`d \cdot s_j` is above 0 for each :math:`d` of
+length 1, and so at least some :math:`\eta > 0` for all of them. So :math:`T(g) \ge t_{\min} e^{\eta |g|}`.
+
+:math:`A_G` *has a least value* :math:`a^* > 0`, *if* :math:`G` *is not empty.* It depends on the part of :math:`g` in the span of the :math:`s_j`,
+:math:`j \in G`, alone. Add up the :math:`\lambda` of all :math:`j \in G`: a sum :math:`\sum_G \lambda_i s_i = 0` with every :math:`\lambda_i > 0`
+(those outside :math:`G` are 0). So for each :math:`u \ne 0` in that span some :math:`u \cdot s_i < 0`, and :math:`A_G \to \infty` as that part runs off.
+Lemma 1.
+
+*At infinity* :math:`S` *is no lower than* :math:`a^*`: :math:`S = A - Y^2 / T \ge a^* - Y^2 / T`, whose last term goes to 0.
+
+(c) If :math:`S(g_1) \le a^*`, let :math:`I \le a^*` be the lower limit of all values of :math:`S`. If :math:`I = a^*`, :math:`g_1` has it. If
+:math:`I < a^*`, a sequence with :math:`S \to I` stays bounded, and has a part with a limit, which has it. If :math:`S > a^*` everywhere: with
+:math:`g^*` a best point of :math:`A_G`, :math:`S(g^* + x d_0) \le A(g^* + x d_0) \to a^*`. So :math:`S` comes as near to :math:`a^*` as one likes and
+never has it.
+
+(b) Here :math:`A = A_G`, and :math:`S(g^*) = a^* - Y^2 / T < a^*`: as in (c). :math:`\blacksquare`
+
+*Both happen in (c).* With one covariate take an increment :math:`\varepsilon` at the stress 0, two others above 0 at the stresses 1 and 2, and
+increments of 0 that make the mean stress 0. :math:`S > a^*` says that :math:`A_H T > Y^2`, with :math:`A_H` the sum over the two. By Cauchy and
+Schwarz :math:`A_H T` is above the square of their sum :math:`Y_H` at every :math:`g`, as :math:`T` has more terms, and goes to infinity both ways. So it
+is above :math:`Y_H^2` by some fixed number, and :math:`S > a^*` everywhere for a small :math:`\varepsilon`: no best answer. With only the stress 1 in
+the place of the two, :math:`A_H T` tends to :math:`Y_H^2 < Y^2` as :math:`g \to \infty`: there is one. The code decides (a), and (b) where the
+stresses in :math:`F` span. It says "not known" for the others.
 
 **Theorem 9 (peaks).** *Without stress there is one peak at most. With one covariate let* :math:`M` *be the number
 of different values of* :math:`s_i - s_j + s_l`. *There are at most* :math:`M / 2` *peaks. There can be two.*
@@ -609,60 +627,62 @@ B)` in the same way, and :math:`h_0(A) \psi(T) e^{- H_0(A)} \le \beta \alpha^{-\
 B}{c_2} \beta u e^{-u}`, :math:`u = (A / \alpha)^\beta`. *Several modes:* the hazard of one, with a survival that is at most its own; of
 an unknown one, the sum. :math:`\blacksquare`
 
-**Theorem 20 (only the lifetime's parameters can run off).** *Let the path be as in Lemma 7, with one marker, no late entry and no truncation. Let*
-:math:`\mathcal M` *be the items with* :math:`n_i \ge 2` *and independent columns in* :math:`X_i`, :math:`M` *their number, and* :math:`k` *the number of
-items not in it that failed at a known age. Suppose*
+**Theorem 20 (only the lifetime's parameters can run off).** *Let the paths of all markers* :math:`l = 1, \dots, m` *be as in Lemma 7, with no late entry
+and no truncation. Marker* :math:`l` *has the noise* :math:`\sigma_l`, *the common parameters* :math:`C_l`, *and* :math:`N_l` *readings in all. The varying
+parameters* :math:`\theta_i` *of all markers have one covariance* :math:`\mathcal D`. *Let* :math:`\mathcal M` *be the items whose readings of every marker
+determine their varying parameters (independent columns),* :math:`M` *their number,* :math:`F` *the number of items that failed at a known age, and*
+:math:`k` *the number of those that are not in* :math:`\mathcal M`. *Suppose*
 
-1. :math:`M > k`;
+1. :math:`M > k`, *and* :math:`N_l > F` *for every marker;*
 2. *the* :math:`z_i` *of* :math:`\mathcal M` *span;*
-3. *the readings, with each item's own* :math:`\theta_i` *at its best, determine* :math:`C`, *and their sum of squares then,* :math:`R`, *is above 0.*
+3. *for every marker the readings, with each item's own* :math:`\theta_i` *at its best, determine* :math:`C_l`, *and their sum of squares then,*
+   :math:`R_l`, *is above 0.*
 
-*Then, for the lifetime's parameters in a bounded set,* :math:`L \to 0` *as* :math:`(M, C, \mathcal D, \sigma)` *leaves every closed and bounded part of*
-:math:`\{\sigma > 0, \mathcal D \ge 0\}`. *So for them in a closed and bounded set there is a best answer, with a covariance that may be singular.*
+*Then, for the lifetime's parameters in a bounded set,* :math:`L \to 0` *as* :math:`(M, C, \mathcal D, \sigma)` *leaves every closed and bounded part of the
+set of all* :math:`\sigma_l > 0` *and covariances* :math:`\mathcal D`, *singular ones included. So for them in a closed and bounded set there is a best answer.*
 
-*Proof.* :math:`c` stands for numbers that do not depend on the parameters. Let :math:`\nu` be the largest eigenvalue of :math:`\mathcal D`, :math:`G_i = (X_i'
-X_i)^{-1}`, :math:`W_i = \mathcal D + \sigma^2 G_i`, :math:`\hat \theta_i(C)` the item's own best, :math:`R_i(C)` its sum of squares there, and
-:math:`\omega_i = |W_i^{-1/2} (\hat \theta_i - M z_i)|`.
+(With one marker and two readings or more of each item of :math:`\mathcal M`, :math:`N \ge 2 M > M + k \ge F`: the second part of 1 follows from the first.)
 
-*An item of* :math:`\mathcal M`. :math:`\int p \phi \, d\theta` is a multiple of :math:`\sigma^{q - n_i} |W_i|^{-1/2} e^{- R_i / 2 \sigma^2 - \omega_i^2 / 2}`. Given
-the readings, :math:`\theta` is normal with the mean :math:`\hat \theta_i + \sigma^2 G_i W_i^{-1} (M z_i - \hat \theta_i)` and a covariance at most
-:math:`\sigma^2 G_i`. As :math:`\sigma^2 G_i W_i^{-1} \sigma^2 G_i \le \sigma^2 G_i`, that mean is within :math:`c \, \sigma \omega_i` of :math:`\hat
-\theta_i`. So by Lemma 7
+*Proof.* :math:`c` stands for numbers that do not depend on the parameters. Let :math:`X_{i l}` be the design of item :math:`i` in marker :math:`l`,
+:math:`n_{i l}` its readings and :math:`q_l` its varying parameters; :math:`R_{i l}(C)` its sum of squares with :math:`\theta_i` at its best,
+:math:`\hat \theta_i(C)`; :math:`\Gamma_i` the matrix with the blocks :math:`\sigma_l^2 (X_{i l}' X_{i l})^{-1}` on its diagonal; :math:`W_i = \mathcal D +
+\Gamma_i`; :math:`\omega_i = |W_i^{-1/2} (\hat \theta_i - M z_i)|` and :math:`\omega` the largest; :math:`\hat \sigma` the largest :math:`\sigma_l`;
+:math:`\chi_l = |C_l - C_{0 l}| / \sigma_l`, with :math:`C_0` the best common parameters, and :math:`\chi` the largest; :math:`\nu_l` the largest eigenvalue of the block of
+:math:`\mathcal D` of marker :math:`l`, and :math:`\tau` the largest :math:`\nu_l / \sigma_l^2`.
+
+*The readings of an item of* :math:`\mathcal M`. :math:`\int p \phi \, d \theta` is a multiple of :math:`\prod_l \sigma_l^{q_l - n_{i l}} e^{- R_{i l} / 2 \sigma_l^2}
+\, |W_i|^{-1/2} e^{- \omega_i^2 / 2}`. And :math:`|W_i| = |\Gamma_i| \, |I + \Gamma_i^{-1/2} \mathcal D \Gamma_i^{-1/2}|`, where the second is at least 1 plus the largest
+eigenvalue of :math:`\Gamma_i^{-1/2} \mathcal D \Gamma_i^{-1/2}`, which is at least that of each block, so at least :math:`c \tau`. So the powers :math:`\sigma_l^{q_l}`
+cancel, and the integral is at most :math:`c \, (1 + \tau)^{-1/2} e^{- \omega_i^2 / 2} \prod_l \sigma_l^{- n_{i l}} e^{- R_{i l} / 2 \sigma_l^2}`.
+
+*Its lifetime.* Given the readings, :math:`\theta` is normal with the mean :math:`\hat \theta_i + \Gamma_i W_i^{-1} (M z_i - \hat \theta_i)` and a covariance at most
+:math:`\Gamma_i`. As :math:`W_i \ge \Gamma_i`, :math:`\Gamma_i^{1/2} W_i^{-1} \Gamma_i^{1/2} \le I`, so that mean is within :math:`c \, \hat \sigma \omega_i` of
+:math:`\hat \theta_i`, and the mean of :math:`|\theta|` is at most :math:`c (1 + |C| + \hat \sigma + \hat \sigma \omega_i)`. Now :math:`|C| \le c (1 + \hat \sigma \chi)`.
+So by Lemma 7 a failure at a known age multiplies the bound by at most :math:`c (1 + \hat \sigma) (1 + \chi) (1 + \omega)`, and any other item by at most 1.
+
+*Any other item.* :math:`p \le c \prod_l \sigma_l^{- n_{i l}} e^{- R_{i l} / 2 \sigma_l^2}`, whatever :math:`\theta`. If it failed at a known age, Lemma 7 multiplies by at
+most :math:`c (1 + |C| + |M z_i| + \sqrt \nu)`, :math:`\nu` the largest eigenvalue of :math:`\mathcal D`, at most :math:`\sum \nu_l \le m \tau \hat \sigma^2`. By 2
+:math:`|M|` is at most a multiple of the largest :math:`|M z_j|`, :math:`j \in \mathcal M`, which is at most :math:`|\hat \theta_j| + |W_j^{1/2}| \, \omega \le c (1 + |C| +
+\omega (\sqrt \nu + \hat \sigma))`. So the factor is at most :math:`c (1 + \hat \sigma) (1 + \tau)^{1/2} (1 + \chi) (1 + \omega)`.
+
+*Together.* By 3, :math:`\sum_i R_{i l}(C) \ge R_l + c_0 |C_l - C_{0 l}|^2` with :math:`c_0 > 0`, which gives :math:`e^{- R_l / 2 \sigma_l^2 - c_0 \chi_l^2 / 2}`. Powers of
+:math:`\chi` and :math:`\omega` are outweighed by a part of their exponentials. There are :math:`F` factors :math:`1 + \hat \sigma`, :math:`k` factors :math:`(1 +
+\tau)^{1/2}` and :math:`M` factors :math:`(1 + \tau)^{-1/2}`:
 
 .. math::
 
-    L_i \le c \, \sigma^{q - n_i} |W_i|^{-1/2} e^{- R_i / 2 \sigma^2 - \omega_i^2 / 2} \, (1 + |C| + \sigma + \sigma \omega_i) ,
+    L \le c \, e^{- c_1 (\chi^2 + \omega^2)} \, (1 + \tau)^{(k - M) / 2} \, (1 + \hat \sigma)^F \prod_l \sigma_l^{- N_l} e^{- R_l / 2 \sigma_l^2} .
 
-the last factor only where it failed at a known age. *Any other item:* :math:`p \le c \, \sigma^{-n_i} e^{- R_i / 2 \sigma^2}`, :math:`R_i(C)` the least
-sum of squares over :math:`\theta`, so :math:`L_i \le c \, \sigma^{- n_i} e^{- R_i / 2 \sigma^2} (1 + |C| + |M z_i| + \sqrt{\nu})`, the last factor as before.
+Every factor of the product is bounded, and goes to 0 as its :math:`\sigma_l \to 0` or :math:`\infty`. With :math:`\hat \sigma = \sigma_l`, :math:`(1 + \hat \sigma)^F` times the
+factor of that :math:`l` is bounded too, and goes to 0 as :math:`\hat \sigma \to \infty`, as :math:`N_l > F`. So everything after :math:`c` is bounded, and each of these alone
+takes :math:`L` to 0, whatever the others do: some :math:`\sigma_l \to 0` or :math:`\infty`; :math:`\tau \to \infty`; :math:`\chi \to \infty`; :math:`\omega \to
+\infty`. On a part of the sequence on which none happens, every :math:`\sigma_l` stays between two numbers above 0, so :math:`\nu \le m \tau \hat \sigma^2`, :math:`C` and, by the
+bound above, :math:`M` stay bounded: nothing has left.
 
-By 3, :math:`\sum R_i(C) \ge R + c_0 |C - C_0|^2`, :math:`c_0 > 0`. With :math:`\chi = |C - C_0| / \sigma` the exponentials give :math:`e^{- R / 2
-\sigma^2 - c_0 \chi^2 / 2}`, and :math:`|C| \le c (1 + \sigma \chi)`. By 2, :math:`|M|` is at most a multiple of the largest :math:`|M z_j|`, :math:`j \in
-\mathcal M`, so at most :math:`c (1 + |C| + \omega (\sqrt \nu + \sigma))`, :math:`\omega = \max \omega_j`. Powers of :math:`\chi` and :math:`\omega` are
-outweighed by halves of their exponentials. Together
+:math:`L` is continuous on that set, by dominated convergence (a singular :math:`\mathcal D` has its law on a flat). Lemma 1. :math:`\blacksquare`
 
-.. math::
-
-    L \le c \, e^{- (c_0 \chi^2 + \omega^2) / 8} e^{- R / 2 \sigma^2} \; \prod_{\mathcal M} \sigma^{q - n_i} |W_i|^{-1/2} (1 + \sigma)^{f_i} \;
-    \prod_{i \notin \mathcal M} \sigma^{- n_i} \; (1 + \sqrt \nu + \sigma)^k ,
-
-:math:`f_i = 1` for a failure at a known age and 0 otherwise. And :math:`|W_i|^{-1/2} \le c \, \sigma^{-(q - 1)} \max(\sigma^2, \nu)^{-1/2}`. Go to a part on
-which :math:`\sigma`, :math:`\nu`, :math:`\nu / \sigma^2`, :math:`\chi` and :math:`\omega` tend to limits.
-
-- :math:`\sigma \to 0`. The powers of :math:`\sigma` are outweighed by :math:`e^{- R / 2 \sigma^2}`. What is left of :math:`\nu` is at most
-  :math:`(1 + \nu)^{(k - M) / 2}` and powers of :math:`\sigma`, bounded by 1. So :math:`L \to 0`.
-- :math:`\sigma` *tends to a number above 0.* :math:`L \le c \, e^{- (c_0 \chi^2 + \omega^2) / 8} (1 + \nu)^{(k - M) / 2}`, which goes to 0 if
-  :math:`\nu`, :math:`\chi` or :math:`\omega` goes to infinity. If none does, :math:`C`, :math:`\mathcal D` and :math:`M` stay bounded, and nothing has left.
-- :math:`\sigma \to \infty` *and* :math:`\nu / \sigma^2` *stays bounded.* An item of :math:`\mathcal M` gives at most :math:`c \, \sigma^{f_i - n_i}`, one of the
-  :math:`k` at most :math:`c \, \sigma^{1 - n_i}`, any other at most :math:`c`. The power is at most :math:`- 2 M + M + k < 0`.
-- :math:`\sigma \to \infty` *and* :math:`\nu / \sigma^2 \to \infty`. An item of :math:`\mathcal M` gives at most :math:`c \, \sigma^{1 - n_i + f_i} \nu^{-1/2}
-  \le c \, \nu^{-1/2}`, and one of the :math:`k` at most :math:`c \, \nu^{1/2}`. So :math:`L \le c \, \nu^{(k - M) / 2} \to 0`.
-
-:math:`L` is continuous on the closed set :math:`\{\sigma > 0, \mathcal D \ge 0\}` (each integral is, by dominated convergence, a singular :math:`\mathcal D` with
-the law on its flat). Lemma 1. :math:`\blacksquare`
-
-*Several markers,* with noise :math:`\sigma_l`: *not proven here.* The code uses the statement with, for each marker, 3 and one reading more than varying
-parameters for the items of :math:`\mathcal M`, and more readings than failures; the cases of the :math:`\sigma_l` that go different ways have to be written out.
+This is the statement that the code uses. It asks for a little more: two readings or more of an item of :math:`\mathcal M`, and with several markers one more of each than its
+varying parameters.
 
 **Existence** of a best answer over all parameters is *not proven* for any joint model, on any data. What is missing is that the lifetime's parameters do not
 run off. They can: as :math:`\zeta` and :math:`\beta` grow together the hazard tends to a threshold, at which an item fails for sure when its marker gets there.
@@ -686,10 +706,10 @@ What is open
 ------------
 
 - Gamma process: the number of peaks with increments of 0; a ceiling with increments of 0 and a stress; all of ``gauge=``.
-- Wiener process: existence in a tie; the most peaks with several covariates.
+- Wiener process: the most peaks with several covariates.
 - Destructive degradation: a Weibull or LogLogistic response with an exact reading at fewer than two times, or a reading known to be below a value outside the exact
   ones' times; its peaks with three times or more; every other response.
 - Paths: Gompertz; whether two peaks do happen for Michaelis-Menten and the offset exponential.
 - The population of paths: peaks, convergence, the fit in hand; all four with stress, or with paths that are not linear.
-- Joint models: existence over all parameters, peaks, convergence and the fit in hand; Theorem 20 for several markers.
+- Joint models: existence over all parameters, peaks, convergence and the fit in hand.
 - That the covers always end, and that the library's functions are as exact as is assumed.
