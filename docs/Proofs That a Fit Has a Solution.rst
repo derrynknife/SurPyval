@@ -413,8 +413,10 @@ that :math:`\theta_j` is at most :math:`B` above the fit at :math:`p = 0`, and h
 fallen by :math:`r |p| > B` at :math:`p`. :math:`\blacksquare`
 
 So where that ball lies in the parameter space, :math:`\ell` has a highest point,
-and it is in the ball. The code checks this as well. It shows that there is a
-highest point also for models whose condition on the data is not proven.
+and it is in the ball. The code checks this as well, for a simplex that holds the
+ball. For other models whose log-likelihood is concave, and with slopes computed as
+well as assumed here, it shows that there is a highest point even where no condition
+on the data is proven.
 
 The number of Theorem 6, with :math:`\rho = \eta / (4 d)`, is reported as
 ``model.maximum_gap`` (raised to the last digit that the log-likelihood itself is
