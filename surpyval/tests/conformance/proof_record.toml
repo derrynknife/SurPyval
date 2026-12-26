@@ -51,11 +51,20 @@
 #   peaks_on  the data for which, where not for any (optional)
 #   climb     does a climb with halved steps reach the best answer from any start? "yes" or "no";
 #             left out where not known. climb_on says from which, where not any
-#   proofs    the written theorems, by what they prove: existence, peaks, climb
+#   proofs    the written theorems, by what they prove: existence (needs, and
+#             none_where where there is no needs), none (none_where), peaks, climb
 #             and fit (the fit in hand), each a list of "page: Theorem 2", the
-#             page by its path under docs without .rst. A claim is called
-#             proven only where it names one; without, it is "argued". What
-#             only samples support is no claim: leave it out
+#             page by its path under docs without .rst. A theorem named is
+#             one for every model and all the data of the row: split the row
+#             where it is not. The page says "proven" only where theorems are
+#             named and all of them are in read, at the top of the rows;
+#             "written, not read" where one of them is not; and "argued"
+#             where none is named. No text of a row or a line may hold the
+#             word: it comes from the theorems alone. What only samples
+#             support is no claim: leave it out
+#   rounding  "enclosed" where the numbers that a proof of the fit rests on
+#             are enclosed by interval arithmetic; "allowed for", or left out,
+#             where the allowance for their rounding is an estimate
 #   where     the argument: modules (from the package's root) and pages of the
 #             documentation; may be empty only where nothing is claimed
 #   cases     the registered cases whose own fits are of this row. Every case
@@ -73,6 +82,46 @@
 #
 # exists is held to model.maximum_exists, proven to model.maximum, and
 # peak to model.maximum_check().
+
+# The theorems whose proofs somebody who did not write them has read, as they
+# now stand, and found to hold. A theorem or a proof that is changed comes off
+# this list until it is read again.
+read = [
+    "Proofs That a Fit Has a Solution: Theorem 1",
+    "Proofs That a Fit Has a Solution: Theorem 2",
+    "Proofs That a Fit Has a Solution: Theorem 3",
+    "Proofs That a Fit Has a Solution: Theorem 4",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+    "proofs/limited_share: Theorem 1",
+    "proofs/limited_share: Theorem 2",
+    "proofs/limited_share: Theorem 3",
+    "proofs/limited_share: Theorem 4",
+    "proofs/limited_share: Theorem 5",
+    "proofs/limited_share: Theorem 6",
+    "proofs/limited_share: Theorem 7",
+    "proofs/nonparametric: Lemma 1",
+    "proofs/nonparametric: Theorem 1",
+    "proofs/nonparametric: Theorem 2",
+    "proofs/nonparametric: Theorem 3",
+    "proofs/nonparametric: Theorem 4",
+    "proofs/nonparametric: Theorem 5",
+    "proofs/nonparametric: Theorem 6",
+    "proofs/nonparametric: Theorem 7",
+    "proofs/nonparametric: Theorem 8",
+    "proofs/nonparametric: Theorem 9",
+    "proofs/nonparametric: Theorem 11",
+    "proofs/nonparametric: Theorem 12",
+    "proofs/nonparametric: Theorem 13",
+    "proofs/nonparametric: Theorem 14",
+    "proofs/nonparametric: Theorem 15",
+    "proofs/nonparametric: Theorem 18",
+    "proofs/nonparametric: Theorem 19",
+    "proofs/nonparametric: Theorem 20",
+    "proofs/nonparametric: Theorem 23",
+    "proofs/nonparametric: Theorem 24",
+    "proofs/nonparametric: Theorem 25",
+]
 
 # ==== _ONE_SAMPLE =======================================================
 
@@ -102,7 +151,7 @@ cases = [
     "LogNormal[complete]",
 ]
 examples = ["sp.Weibull.fit(X, c=C)"]
-needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
+needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. A failure at the count 1, and an interval from the start of the support (0, or for the Normal, Logistic, Gumbel and GumbelLEV minus infinity), only say that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
 just_enough = [
     "sp.Weibull.fit([4, 5])",
@@ -113,6 +162,8 @@ just_short = [
     "sp.Weibull.fit([5, 5])",
     "sp.Weibull.fit([5, 3], c=[0, 1])",
     "sp.Weibull.fit([10, 20], c=[-1, 1])",
+    "sp.Weibull.fit([[0, 1], [3, 3]], c=[2, 1])",
+    "sp.DiscreteWeibull.fit([1, 3], c=[0, 1])",
     "sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])",
 ]
 peaks = "one"
@@ -487,11 +538,19 @@ where = [
 ]
 cases = ["Weibull[xcnt]"]
 examples = ["sp.Weibull.fit(X, tl=1)", "sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
-needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
+needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
 needs_is = "enough"
-none_where = "One failure time explains every row; or no unit is known to have failed between two ages; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
-just_enough = ["sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])"]
-just_short = ["sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)"]
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
+just_enough = [
+    "sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
+    "sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])",
+    "sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])",
+]
+just_short = [
+    "sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)",
+    "sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
+    "sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -515,11 +574,11 @@ models = "Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families"
 data = "With truncation"
 measure = "likelihood"
 exists = "not known"
-exists_on = "some data proven to have none are refused"
+exists_on = "some data shown to have none are refused"
 proven = "no"
 where = ["univariate/parametric/fitters/_truncated_maximum.py"]
 examples = ["sp.Gamma.fit(X, tl=1)"]
-counted = "every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian"
+counted = "every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer"
 counted_fits = [
     "sp.GeneralizedGamma.fit(X, tl=1)",
     "sp.NegativeBinomial.fit(X, tl=1)",
@@ -527,34 +586,220 @@ counted_fits = [
 
 [[row]]
 section = "One sample, with an option"
-models = "With a limited share (``lfp=True``): Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh, Gamma, Beta, InverseGaussian, Gompertz"
-data = "Without windows, any censoring"
+models = "With a limited share (``lfp=True``): Normal, LogNormal"
+data = "Failures at known ages and units still running, without windows"
 measure = "likelihood"
 exists = "tested"
-exists_on = "not for an InverseGaussian, nor for a Gamma, Beta or Gompertz without an exact failure"
-proven = "some"
-on = "for most data (the search for a proof can give up, more often with no exact failure): any mix of censoring for the first nine; failures and right censored rows for the Gamma, Beta and InverseGaussian"
+proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
+]
+cases = ["LogNormal[lfp]"]
+examples = ["sp.Normal.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+needs = "Failures at two different ages. The units still running have no say, as they may never fail."
+needs_is = "exact"
+just_enough = ["sp.LogNormal.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+just_short = ["sp.LogNormal.fit([5, 5, 20], c=[0, 0, 1], lfp=True)"]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 1"]
+peaks = ["proofs/limited_share: Theorem 5"]
+fit = ["proofs/limited_share: Theorem 6"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Exponential, Rayleigh"
+data = "Failures at known ages and units still running, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/share_proof.py",
+]
+cases = ["Exponential[lfp]"]
+examples = ["sp.Rayleigh.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+needs = "One failure. The units still running have no say, as they may never fail."
+needs_is = "exact"
+just_enough = ["sp.Exponential.fit([5, 20], c=[0, 1], lfp=True)"]
+just_short = ["sp.Exponential.fit([5, 20], c=[1, 1], lfp=True)"]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 3"]
+peaks = ["proofs/limited_share: Theorem 5"]
+fit = ["proofs/limited_share: Theorem 6"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals"
+data = "Any other censoring with a failure at a known age, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "some"
+on = "most data; the cover of the parameters by triangles can give up"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/_edge_laws.py",
+    "univariate/parametric/fitters/share_proof.py",
     "Parametric Estimation",
 ]
-cases = [
-    "Weibull[lfp]",
-    "Exponential[lfp]",
-    "Gamma[lfp]",
-    "LogNormal[lfp]",
-    "Weibull[lfp-counts]",
-]
-needs = "With an exact failure: no single failure time explains every unit that failed. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need only a failure, and a unit that lasted past age 0.) Without an exact failure, for the first seven, some member has to be more likely than the best law whose units fail at one age or never."
+cases = ["Weibull[lfp]"]
+needs = "No single failure time explains every unit that failed. Those still running have no say, as they may never fail."
 needs_is = "exact"
 just_enough = ["sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
 just_short = [
     "sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)",
     "sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)",
 ]
-counted = "BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families; without an exact failure also the Gamma, Beta and Gompertz"
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 1"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: the same seven families"
+data = "No failure at a known age, without windows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "the rows alone settle it for some data; for the rest the fit has to beat the best law whose units fail at one age or never"
+proven = "some"
+on = "many data; the cover of the parameters by triangles gives up more often than with a failure at a known age"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/_edge_laws.py",
+    "univariate/parametric/fitters/share_proof.py",
+    "Parametric Estimation",
+]
+cases = ["Weibull[lfp-counts]"]
+examples = ["sp.Logistic.fit([1, 2, 4, 3, 3], c=[-1, -1, -1, 1, -1], n=[3, 1, 1, 4, 5], lfp=True)"]
+needs = "Some member of the family is at least as likely as the best law whose units all fail at one age or never. An interval that starts after the start of the support is enough for it, where no single failure time explains every unit that failed. SurPyval refuses the data where it can be shown beforehand that no law of any kind is more likely than that one, and else asks it of the fit, which can fall short of it and say \"no finite maximum\"."
+needs_is = "exact"
+none_where = "No law of any kind, of the family or not, is more likely than the best one whose units all fail at one age or never, on data of three ages or more."
+just_enough = ["sp.Weibull.fit([[1, 3], [4, 6], [20, 20]], c=[2, 2, 1], lfp=True)"]
+just_short = ["sp.Weibull.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)"]
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 1", "proofs/limited_share: Theorem 2"]
+none = ["proofs/limited_share: Theorem 9"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Exponential, Rayleigh, with units found failed or intervals"
+data = "Any other with a failure at a known age, or an interval that starts after 0, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "some"
+on = "most data; the search over the scale can give up, more often with no failure at a known age"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/_edge_laws.py",
+    "univariate/parametric/fitters/share_proof.py",
+    "Parametric Estimation",
+]
+examples = ["sp.Exponential.fit([4, 7, 9, 12, 20], c=[0, -1, 0, 1, 1], lfp=True)"]
+needs = "Nothing more: one such failure is enough."
+needs_is = "exact"
+just_enough = ["sp.Exponential.fit([[4, 5], [20, 20]], c=[2, 1], lfp=True)"]
+just_short = ["sp.Exponential.fit([[0, 5], [20, 20]], c=[2, 1], lfp=True)"]
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 3"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Exponential, Rayleigh"
+data = "Units found failed and units still running alone, without windows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "the rows alone settle it for some data; for the rest the fit has to beat the same chance of failure at every age"
+proven = "some"
+on = "most data"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/share_proof.py",
+    "Parametric Estimation",
+]
+examples = ["sp.Exponential.fit([5, 10], c=[1, -1], lfp=True)"]
+needs = "Some member is at least as likely as the same chance of failure at every age. There is one where the share found failed at the youngest age is below the share over all."
+needs_is = "exact"
+none_where = "At every age, the share found failed among the units looked at up to it is at least the share over all; at two ages or more."
+just_enough = ["sp.Exponential.fit([5, 10], c=[1, -1], lfp=True)"]
+just_short = ["sp.Exponential.fit([5, 10], c=[-1, 1], lfp=True)"]
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 4"]
+none = ["proofs/limited_share: Theorem 4"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Gamma, Beta"
+data = "Failures at known ages and units still running, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/share_proof.py",
+]
+cases = ["Gamma[lfp]"]
+needs = "Failures at two different ages."
+needs_is = "exact"
+just_enough = ["sp.Gamma.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+just_short = ["sp.Gamma.fit([5, 5, 20], c=[0, 0, 1], lfp=True)"]
+peaks = "one"
+
+[row.proofs]
+peaks = ["proofs/limited_share: Theorem 5"]
+fit = ["proofs/limited_share: Theorem 6"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: InverseGaussian"
+data = "Failures at known ages and units still running, without windows"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+where = ["univariate/parametric/fitters/share_proof.py"]
+examples = ["sp.InverseGaussian.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+counted = "all"
 counted_fits = ["sp.InverseGaussian.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+peaks = "one"
+
+[row.proofs]
+peaks = ["proofs/limited_share: Theorem 5"]
+fit = ["proofs/limited_share: Theorem 6"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals"
+data = "Any other mix with a failure at a known age, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+where = ["univariate/parametric/_maximum_exists.py"]
+examples = ["sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+needs = "No single failure time explains every unit that failed."
+needs_is = "exact"
+just_enough = ["sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+just_short = ["sp.Gompertz.fit([5, 5, 20], c=[0, 0, 1], lfp=True)"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: any other family; and the Gamma, Beta and Gompertz with no failure at a known age"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+examples = ["sp.BirnbaumSaunders.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+counted = "all"
+counted_fits = [
+    "sp.BirnbaumSaunders.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)",
+    "sp.Gamma.fit([[2, 5], [7, 9], [12, 14], [20, 20]], c=[2, 2, 2, 1], lfp=True)",
+]
 
 [[row]]
 section = "One sample, with an option"
@@ -564,7 +809,7 @@ measure = "likelihood"
 exists = "tested"
 exists_on = "where the zeros split off, or for a Weibull, LogNormal or LogLogistic with an exact failure above 0"
 proven = "some"
-on = "any family, on the data that it is proven on without zeros, but for a left censored row or an interval from 0; any censoring for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh"
+on = "any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; with those the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh alone"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
@@ -580,8 +825,8 @@ needs = "Where no row but the zeros can be a zero: the other rows are what they 
 needs_is = "exact"
 just_enough = ["sp.Weibull.fit([0, 4, 5], zi=True)"]
 just_short = ["sp.Weibull.fit([0, 5, 5], zi=True)"]
-counted = "the discrete families, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4 and Uniform; with a left censored row every family but the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV"
-counted_fits = ["sp.Gamma.fit([0, *X], c=[0, 0, 0, -1, 0, 0], zi=True)"]
+counted = "the discrete families, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4 and Uniform; with a left censored row every family, but a Weibull, LogNormal or LogLogistic with an exact failure above 0"
+counted_fits = ["sp.Weibull.fit([0, 3, 2, 1], c=[0, -1, 1, -1], zi=True)", "sp.Gamma.fit([0, *X], c=[0, 0, 0, -1, 0, 0], zi=True)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -601,7 +846,7 @@ needs = "The rows that are not zeros are what a limited share needs, and some un
 needs_is = "exact"
 just_enough = ["sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)"]
 just_short = ["sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)"]
-counted = "BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families"
+counted = "InverseGaussian, BirnbaumSaunders, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families"
 counted_fits = ["sp.InverseGaussian.fit([0, *X, 20, 20], c=[0, *C, 1, 1], lfp=True, zi=True)"]
 
 [[row]]
@@ -623,7 +868,7 @@ cases = [
     "LogNormal[offset]",
 ]
 examples = ["sp.LogNormal.fit(X, offset=True)"]
-none_where = "The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is proven."
+none_where = "The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known."
 just_short = ["sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)"]
 counted = "all, and a Hypoexponential"
 counted_fits = ["sp.Weibull.fit(X, offset=True)"]
@@ -814,7 +1059,7 @@ models = "``GammaAFT``"
 data = "Any"
 measure = "likelihood"
 exists = "when proven"
-exists_on = "data proven to have none are refused"
+exists_on = "data shown to have none are refused"
 proven = "some"
 on = "failures; with the shape ``fixed``, any censoring"
 where = [
@@ -927,7 +1172,7 @@ models = "``RoystonParmar`` on any scale with covariates, ``RoystonParmarPH``, `
 data = "Any censoring"
 measure = "likelihood"
 exists = "when proven"
-exists_on = "data proven to have none are refused"
+exists_on = "data shown to have none are refused"
 proven = "some"
 on = "where the fitted spline rises everywhere; on the hazard scale with ``df=1`` also failures and right censored rows with left truncation"
 where = [
@@ -947,7 +1192,7 @@ models = "The other proportional hazards, accelerated failure time and proportio
 data = "Any"
 measure = "likelihood"
 exists = "not known"
-exists_on = "data proven to have none are refused"
+exists_on = "data shown to have none are refused"
 proven = "no"
 where = ["univariate/regression/_no_maximum.py"]
 cases = [
@@ -1003,7 +1248,7 @@ cases = [
     "LogisticAH",
 ]
 examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
-none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen."
+none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0."
 just_short = ["sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])"]
 
 [[row]]
@@ -1186,7 +1431,7 @@ models = "``ExcessHazard``"
 data = "Any"
 measure = "likelihood"
 exists = "not known"
-exists_on = "some data proven to have none are refused"
+exists_on = "some data shown to have none are refused"
 proven = "no"
 where = ["univariate/regression/_no_maximum.py"]
 cases = ["ExcessHazard"]
@@ -1208,10 +1453,16 @@ cases = [
     "CoxPH[strata]",
     "LandmarkCox",
 ]
-needs = "At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail have the largest value of all at risk (all the same value, with Breslow's or Efron's ties), and at one of them some other unit at risk has a smaller one. A group in which nobody failed is such a combination."
+needs = "At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination."
 needs_is = "exact"
-just_enough = ["sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])"]
-just_short = ["sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])"]
+just_enough = [
+    "sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])",
+    "sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1])",
+]
+just_short = [
+    "sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])",
+    "sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1], tie_method='exact')",
+]
 
 [[row]]
 section = "Semi-parametric regression"
@@ -1283,7 +1534,7 @@ data = "Any that it takes"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
-on = "the Cox fit without a frailty is proven, not the fit with one"
+on = "the Cox fit without a frailty is settled, not the fit with one"
 where = []
 cases = [
     "CoxFrailty",
@@ -1485,11 +1736,12 @@ exists = "when proven"
 proven = "some"
 on = "but where there are so many events that rounding hides the slopes"
 needs = "Some unit counted an event, and no combination of the covariates (that differs between units) puts every unit that has counted an event at or above all the units inspected with it or after it. For a model of several causes, of the counts of each."
-needs_is = "exact"
+needs_is = "enough"
+none_where = "Such a combination also puts a unit that never counted an event strictly below every unit that had counted one by its last inspection. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too."
 just_enough = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [1, 1, 0, 0], i=[1, 2, 3, 4])"]
 just_short = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [0, 1, 0, 1], i=[1, 2, 3, 4])"]
 peaks = "one"
-proofs = {existence = ["proofs/nonparametric: Theorem 22"], peaks = ["proofs/nonparametric: Theorem 23"], fit = ["proofs/nonparametric: Theorem 25"]}
+proofs = {existence = ["proofs/nonparametric: Theorem 22"], none = ["proofs/nonparametric: Theorem 22"], peaks = ["proofs/nonparametric: Theorem 23"], fit = ["proofs/nonparametric: Theorem 25"]}
 where = ["recurrent/_panel_proof.py", "proofs/nonparametric"]
 cases = ["PanelCountRegression", "CauseSpecificPanelCountRegression"]
 
@@ -1501,7 +1753,7 @@ models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHP
 data = "Failures at known ages, with or without late entry; covariates may change with time"
 measure = "likelihood"
 exists = "tested"
-exists_on = "data proven to have none are refused"
+exists_on = "data shown to have none are refused"
 proven = "yes"
 where = [
     "utils/intensity_proof.py",
@@ -1533,7 +1785,7 @@ models = "``HPP``, ``ProportionalIntensityHPP``"
 data = "Any but right truncated"
 measure = "likelihood"
 exists = "tested"
-exists_on = "data proven to have none are refused"
+exists_on = "data shown to have none are refused"
 proven = "yes"
 where = [
     "utils/intensity_proof.py",
@@ -1604,7 +1856,7 @@ models = "``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall
 data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
-exists_on = "some data proven to have none are refused"
+exists_on = "some data shown to have none are refused"
 proven = "no"
 where = ["Software Reliability Growth"]
 cases = [
@@ -1639,7 +1891,7 @@ where = [
     "Parametric Estimation",
 ]
 cases = ["JelinskiMoranda"]
-needs = "The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test."
+needs = "The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test. (One failure alone is refused by a count, though it can meet this.)"
 needs_is = "exact"
 just_enough = ["sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])"]
 just_short = ["sp.recurrent.JelinskiMoranda.fit([1, 8, 9, 10])"]
@@ -1707,7 +1959,7 @@ models = "Renewal and imperfect repair"
 data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
-exists_on = "some data proven to have none are refused"
+exists_on = "some data shown to have none are refused"
 proven = "no"
 where = ["recurrent/renewal/_no_maximum.py"]
 cases = [
@@ -1881,7 +2133,7 @@ data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
 exists = "when proven"
 proven = "some"
-on = "most data, where the fits of the margins are proven too"
+on = "most data, where the fits of the margins are verified too"
 where = [
     "multivariate/parametric/copula/_proof.py",
     "Parametric Estimation",
@@ -1906,7 +2158,7 @@ data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
 exists = "when proven"
 proven = "some"
-on = "every row observed in every series, where the fits of the margins are proven too"
+on = "every row observed in every series, where the fits of the margins are verified too"
 where = [
     "multivariate/parametric/copula/_proof.py",
     "Parametric Estimation",
@@ -1992,7 +2244,7 @@ models = "Joint models of a marker and a life"
 data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
-exists_on = "some data proven to have none are refused"
+exists_on = "some data shown to have none are refused"
 proven = "no"
 where = ["univariate/joint/joint_ph.py"]
 cases = [
@@ -2219,21 +2471,30 @@ silent = true
 #   cells     for the first two tables: the state on each kind of row, by
 #             window. A fit to standard data in every cell, of every family in
 #             families (with the arguments fit), is held to it
-#   proofs    the theorems behind its cells, of existence and of the fit, as
-#             above; without one the page says "argued"
+#   proofs    the theorems behind a cell, by window and kind of row as cells
+#             are, of existence and of the fit, as above. A cell without any
+#             says "argued", whatever the cell beside it does
 #   notes     what a cell adds, by window ("none", "left", "right", "both") or,
 #             without truncation, by kind of row
-#   needs, state  the other cells of the other tables
+#   needs, state  the other cells of the other tables. What a theorem says is
+#             followed by its name in double square brackets, "[[page: Theorem
+#             1; page: Theorem 3]]", which the page prints as "proven" or
+#             "written, not read", with links; else say "argued"
 #
-# A state is "tested, proven", "tested", "mostly tested, proven", "mostly
+# A state is what the fits do, and says nothing of the grounds: "tested, proven", "tested", "mostly tested, proven", "mostly
 # tested", "proven", "open" or "not taken". The page says what each means.
 
 [[line]]
 table = "without"
 models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull"
-proofs = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 families = ["Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic", "Gumbel", "GumbelLEV", "DiscreteWeibull"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+
+[line.proofs.none]
+failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
 [[line]]
 table = "without"
@@ -2363,14 +2624,14 @@ cells.both = {failures = "open", running = "open", mixed = "open", inspected = "
 [[line]]
 table = "options"
 models = "A limited share, ``lfp=True``"
-needs = "With an exact failure: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh: a failure, and a unit that lasted past age 0.) Without an exact failure, some member has to beat the best law whose units fail at one age or never."
-state = "Condition checked, fit argued: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh. Condition checked with an exact failure: Gamma, Beta, Gompertz; the Gamma and Beta argued on failures and running units, as an InverseGaussian is. Others open."
+needs = "With a failure at a known age: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never."
+state = "*Failures at known ages and running units:* condition checked for the Normal and LogNormal ([[proofs/limited_share: Theorem 1]]), the Exponential and Rayleigh ([[proofs/limited_share: Theorem 3]]), and the Gamma and Beta (argued); fit shown to be the best for these six and the InverseGaussian ([[proofs/limited_share: Theorem 6]]). *Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:* condition checked ([[proofs/limited_share: Theorem 1]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 3]]), fit argued. *With none:* condition mostly checked, as some data are settled only by the fit ([[proofs/limited_share: Theorem 2]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 4]]), fit argued. *Gompertz:* condition checked, with a failure at a known age (argued). Others open."
 
 [[line]]
 table = "options"
 models = "Zeros, ``zi=True``"
 needs = "Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros."
-state = "Condition checked as said; argued for each family on the data that it is argued on without zeros."
+state = "Condition checked as said; fit argued for each family on the data that it is argued on without zeros. Where a unit found failed can have been a zero, fit argued for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh alone."
 
 [[line]]
 table = "options"
@@ -2429,26 +2690,32 @@ state = "Open. The data need as many different ages of failure as there are free
 [[line]]
 table = "methods"
 models = "``MPP``"
-needs = "Without an offset the best line is a formula, and needs failures at two ages. *Exact.*"
+needs = "Without an offset the best line is a formula, and needs failures at two ages. *Exact, argued.*"
 state = "Condition checked, and a formula"
 
 [[line]]
 table = "covariates"
 models = "``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
-needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*"
+needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact, argued.*"
 state = "Condition checked, fit argued: any censoring; failures and running units with left truncation. Other truncation: open"
 
 [[line]]
 table = "covariates"
 models = "``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``"
-needs = "As above. *Exact.*"
+needs = "As above. *Exact, argued.*"
 state = "Condition checked, fit argued: any censoring. Truncation: open"
 
 [[line]]
 table = "covariates"
 models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``"
-needs = "As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact.*"
+needs = "As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact, argued.*"
 state = "Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open"
+
+[[line]]
+table = "covariates"
+models = "``AcceleratedLife`` with any other life model"
+needs = "Not known in advance"
+state = "Fit argued at as many different stresses as the life model has parameters, for the distributions and data of the line above. Else open"
 
 [[line]]
 table = "covariates"
@@ -2471,14 +2738,20 @@ state = "Fit argued for most data: any censoring, with or without left truncatio
 [[line]]
 table = "covariates"
 models = "The other parametric additive hazards models"
-needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one: the baseline can gather at that failure"
+needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure"
 state = "Known, and said (``\"local maximum\"``). Else open"
 
 [[line]]
 table = "covariates"
 models = "``Distributional`` regressions"
-needs = "*None* where the spread can shrink to 0 at one end of a covariate"
+needs = "Not known. With covariates on the spread some data have *none*: the spread shrinks to 0 at one end of a covariate"
 state = "Fit argued with covariates on the life only. Else open"
+
+[[line]]
+table = "covariates"
+models = "Zero-inflated regressions (``WeibullZeroInflated``, ...)"
+needs = "Not known in advance"
+state = "Fit argued for the Weibull, LogNormal, LogLogistic and Exponential, where it is said which units failed at 0. ``GammaZeroInflated``: open"
 
 [[line]]
 table = "covariates"
@@ -2489,13 +2762,13 @@ state = "Fit argued with covariates on ``theta`` (promotion time), or that only 
 [[line]]
 table = "covariates"
 models = "``BinomialRegression``, ``DiscreteTimeRegression``"
-needs = "No combination of the coefficients separates the outcomes. *Exact.*"
+needs = "No combination of the coefficients separates the outcomes. *Exact, argued.*"
 state = "Condition checked, fit argued"
 
 [[line]]
 table = "covariates"
 models = "``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models"
-needs = "An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. *Exact.*"
+needs = "An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) *Exact, argued.*"
 state = "Condition checked, fit argued"
 
 [[line]]
@@ -2525,25 +2798,25 @@ state = "Open"
 [[line]]
 table = "recurrent"
 models = "``HPP``, ``ProportionalIntensityHPP``"
-needs = "An event; with covariates, none that separate the events. *Exact.*"
+needs = "An event; with covariates, none that separate the events. *Exact, argued.*"
 state = "Condition checked, fit argued: all but right truncated data"
 
 [[line]]
 table = "recurrent"
 models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them, on events at known times"
-needs = "Not all events at the latest age that any system was watched to (for ``CoxLewis``, nor all at the earliest). With no system watched from 0, the events of the first two must not come too early. With covariates, none that separate the events. *Exact.*"
+needs = "Not all events at the latest age that any system was watched to (for ``CoxLewis``, nor all at the earliest). With no system watched from 0, the events of the first two must not come too early. With covariates, none that separate the events. *Exact, argued.*"
 state = "Condition checked, fit argued. Counts over intervals: open"
 
 [[line]]
 table = "recurrent"
 models = "``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, on failures at known times"
-needs = "The failures come early enough. For one system watched to :math:`T`: their mean time is below :math:`T / 2` (``GoelOkumoto``) or :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below :math:`T^2 / 2` (``RayleighDefects``). *Exact.*"
-state = "Condition checked. Counts over intervals: open"
+needs = "The failures come early enough. For one system watched to :math:`T`: their mean time is below :math:`T / 2` (``GoelOkumoto``) or :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below :math:`T^2 / 2` (``RayleighDefects``). *Exact, argued.*"
+state = "Condition checked. Counts over intervals: open, though data whose events were all counted in the first interval are refused (argued)"
 
 [[line]]
 table = "recurrent"
 models = "``JelinskiMoranda``"
-needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact.*"
+needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.* (One failure alone is refused by a count.)"
 state = "Condition checked, fit argued"
 
 [[line]]
@@ -2573,9 +2846,8 @@ state = "Open (``ProportionalIntensityG1Renewal``: argued where the regression o
 [[line]]
 table = "recurrent"
 models = "Panel counts"
-needs = "Nothing without covariates. With them, no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. *Exact.*"
-state = "Proven"
-proofs = {existence = ["proofs/nonparametric: Theorem 18", "proofs/nonparametric: Theorem 22"], fit = ["proofs/nonparametric: Theorem 19", "proofs/nonparametric: Theorem 25"]}
+needs = "Nothing without covariates ([[proofs/nonparametric: Theorem 18]]). With them, enough for a bounded set of best answers: no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. With such a combination there is *none*, or no single best answer ([[proofs/nonparametric: Theorem 22]])"
+state = "Condition checked; fit shown to be the best ([[proofs/nonparametric: Theorem 19]]; with covariates: [[proofs/nonparametric: Theorem 25]]), unless there are so many events that rounding hides the slopes"
 
 [[line]]
 table = "others"
@@ -2592,7 +2864,7 @@ state = "Open"
 [[line]]
 table = "others"
 models = "``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``"
-needs = "No combination of the coefficients separates the outcomes. *Exact.*"
+needs = "No combination of the coefficients separates the outcomes. *Exact, argued.*"
 state = "Condition checked, fit argued"
 
 [[line]]
@@ -2622,23 +2894,20 @@ state = "Open"
 [[line]]
 table = "others"
 models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data"
-needs = "Nothing without truncation. With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit reached. *Exact.*"
-state = "Proven"
-proofs = {existence = ["proofs/nonparametric: Theorem 1", "proofs/nonparametric: Theorem 10"], fit = ["proofs/nonparametric: Theorem 3", "proofs/nonparametric: Theorem 14"]}
+needs = "Nothing without truncation ([[proofs/nonparametric: Theorem 1]]). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* ([[proofs/nonparametric: Theorem 10]])."
+state = "Condition checked; fit shown to be the best without truncation ([[proofs/nonparametric: Theorem 3]]) and with it ([[proofs/nonparametric: Theorem 14]])"
 
 [[line]]
 table = "others"
 models = "``Turnbull`` in the same way, truncated on both sides"
-needs = "Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact.* With censoring: enough conditions only, as the counts can decide"
-state = "Proven for failures alone; with censoring open, and there can be two peaks"
-proofs = {existence = ["proofs/nonparametric: Theorem 9", "proofs/nonparametric: Theorem 11", "proofs/nonparametric: Theorem 13"], fit = ["proofs/nonparametric: Theorem 15"]}
+needs = "Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact* ([[proofs/nonparametric: Theorem 11]]). With censoring: enough conditions only ([[proofs/nonparametric: Theorem 9]]), as the counts can decide ([[proofs/nonparametric: Theorem 13]])"
+state = "Failures alone: condition checked, fit shown to be the best ([[proofs/nonparametric: Theorem 15]]). With censoring: open, and there can be two peaks ([[proofs/nonparametric: Theorem 16]])"
 
 [[line]]
 table = "others"
 models = "``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units"
-needs = "At no time does every unit being watched fail while another enters then or later (``MultiState``: nothing). *Exact.*"
-state = "Proven"
-proofs = {existence = ["proofs/nonparametric: Theorem 6", "proofs/nonparametric: Theorem 7", "proofs/nonparametric: Theorem 8"], fit = ["proofs/nonparametric: Theorem 6", "proofs/nonparametric: Theorem 7", "proofs/nonparametric: Theorem 8"]}
+needs = "At no time does every unit being watched fail while another enters then or later. *Exact* ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7]]). ``MultiState``: nothing ([[proofs/nonparametric: Theorem 8]])"
+state = "Condition checked, and a formula that gives the best answer ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7; proofs/nonparametric: Theorem 8]])"
 
 [[line]]
 table = "others"

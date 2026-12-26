@@ -16,7 +16,7 @@
      - Not known
      - Open
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
-     - No combination of the coefficients separates the outcomes. *Exact.*
+     - No combination of the coefficients separates the outcomes. *Exact, argued.*
      - Condition checked, fit argued
    * - Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins
      - *None* where both series are at the same fitted probability in every row, or every row is likeliest at perfect dependence
@@ -31,14 +31,14 @@
      - Not known; some data have *none*
      - Open
    * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data
-     - Nothing without truncation. With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit reached. *Exact.*
-     - Proven
+     - Nothing without truncation (proven: :doc:`Theorem 1 </proofs/nonparametric>`). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* (written, not read: :doc:`Theorem 10 </proofs/nonparametric>`).
+     - Condition checked; fit shown to be the best without truncation (proven: :doc:`Theorem 3 </proofs/nonparametric>`) and with it (proven: :doc:`Theorem 14 </proofs/nonparametric>`)
    * - ``Turnbull`` in the same way, truncated on both sides
-     - Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact.* With censoring: enough conditions only, as the counts can decide
-     - Proven for failures alone; with censoring open, and there can be two peaks
+     - Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact* (proven: :doc:`Theorem 11 </proofs/nonparametric>`). With censoring: enough conditions only (proven: :doc:`Theorem 9 </proofs/nonparametric>`), as the counts can decide (proven: :doc:`Theorem 13 </proofs/nonparametric>`)
+     - Failures alone: condition checked, fit shown to be the best (proven: :doc:`Theorem 15 </proofs/nonparametric>`). With censoring: open, and there can be two peaks (written, not read: :doc:`Theorem 16 </proofs/nonparametric>`)
    * - ``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units
-     - At no time does every unit being watched fail while another enters then or later (``MultiState``: nothing). *Exact.*
-     - Proven
+     - At no time does every unit being watched fail while another enters then or later. *Exact* (proven: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`). ``MultiState``: nothing (proven: :doc:`Theorem 8 </proofs/nonparametric>`)
+     - Condition checked, and a formula that gives the best answer (proven: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`, :doc:`Theorem 8 </proofs/nonparametric>`)
    * - ``NelsonAalen`` and the other estimates by a formula
      - Nothing: they are not found by a search, and maximise no likelihood
      - --
