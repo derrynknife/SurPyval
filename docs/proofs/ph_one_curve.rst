@@ -10,7 +10,8 @@ looked for along a line, and counted. This page says for which data that is so.
 - **No right truncation** (late entry is allowed, and failures, running units, units found failed and intervals): one curve for any covariates, or no best answer at any shape (Theorem 2).
 - **Right truncation:** a row whose range is, on the scale :math:`t^\beta`, not in the earlier half of its window does no harm. That is exact for the
   row (Theorem 3). So there is a shape, worked out from the ages alone, up to which there is one curve for any covariates (Corollary 1). Rows with the same covariates can
-  make up for each other (Theorem 4). Without that, two best answers at one shape are possible with three failures (Theorem 5).
+  make up for each other (Theorem 4). Without that, two best answers at one shape are possible with three failures (Theorem 5), also with
+  the shape free: then no one curve in the shape has all the peaks (Theorem 5a).
 - **Covariates that name groups**, each with a rate of its own: always one curve, any rows, any windows; it is the sum of the groups' curves (Theorem 6).
 - **A LogNormal or a Normal** regression has none of these exceptions: one curve in the spread for any rows, any windows and any covariates, or no best answer at any spread (Theorem 7). What the
   curve tends to at its two ends is known in most cases (Theorems 7a and 7b).
@@ -223,7 +224,34 @@ At :math:`u = 0`, :math:`\gamma = 4`: :math:`\varphi(4) > 4 - 1 = 3` and :math:`
 :math:`\varphi(u) < \log[1 / (1 - e^{-1})] < 0.46`, as :math:`w / (1 - e^{-w})` rises, so :math:`\ell < -1 + 0.92 + \max(u - e^u + 1) = -0.08`. For :math:`u \ge 0`, :math:`\varphi(u) < u + 0.46`, so :math:`\ell < 3 u - e^u + 0.92 \le 3 \log 3 - 3 + 0.92 < 1.3`. So no highest point has :math:`\gamma = 0`, and with :math:`\gamma`
 its mirror image :math:`-\gamma` is one as well. :math:`\blacksquare`
 
-Here :math:`\bar\beta = \log 2 / 4`, or 0.17, far below the shape held. So for such data the highest over :math:`k` at a held shape is itself a search with several hills, and the peaks need not lie on one curve. What is always left is this: at each :math:`(\beta, \gamma)`
+**Theorem 5a.** (*with the shape free as well*) *The likelihood of the three failures of Theorem 5, in the shape, the rate and the coefficient, has a highest point, and has two at one shape:* :math:`(\beta, u, \gamma)` *and* :math:`(\beta, u, -\gamma)`, :math:`\gamma \ne 0`. *So with right truncation the best answers, and the peaks, need not
+lie on one curve* :math:`(\beta, k(\beta))`.
+
+*Proof.* With :math:`q = \epsilon^\beta = e^{-4 \beta}` the log-likelihood is, for the ages :math:`\epsilon, \epsilon, 1`,
+
+.. math::
+
+    \ell = 3 \log \beta - 8 \beta + 8 + u - e^u + \varphi(u + \gamma) + \varphi(u - \gamma) , \qquad \varphi(s) = s - q e^s - \log(1 - e^{-e^s}) .
+
+*It has a highest point.* As :math:`w / (1 - e^{-w}) \le 1 + w`, :math:`\varphi(s) \le \log(1 + e^s) - q e^s`. That is at most :math:`\log 2 + \max(s, 0)`; and at most :math:`- \log q - 1 + q \le 4 \beta`, the highest value of :math:`\log(1 + w) - q w` over :math:`w`. Let :math:`\gamma \ge 0`. The second for :math:`u + \gamma` and the first for :math:`u - \gamma \le u` give
+
+.. math:: \ell \le 3 \log \beta - 4 \beta + 8 + \log 2 + u + \max(u, 0) - e^u .
+
+This tends to :math:`-\infty` as :math:`\beta \to 0`, :math:`\beta \to \infty`, :math:`u \to -\infty` and :math:`u \to \infty`. So the points as good as a given one have :math:`\beta` and :math:`u` in a closed and bounded set, :math:`\beta > 0`. There :math:`q` is bounded from below, so :math:`\varphi(u + \gamma) \to -\infty` as :math:`\gamma \to \infty`, and :math:`\gamma` is bounded as well.
+
+*It does not have* :math:`\gamma = 0`. At :math:`\beta = 3/4`, :math:`u = 0`, :math:`\gamma = 3`, :math:`q e^3 = 1`, so :math:`\varphi(3) > 3 - 1 = 2`. With :math:`w = e^{-3} = q`, :math:`\varphi(-3) = \log[w / (1 - e^{-w})] - w^2 > \log(1 + w / 2) - w^2 > 0`. So there :math:`\ell > 3 \log \frac34 - 6 + 8 - 1 + 2 = 3 + 3 \log \frac34 > 2.13`.
+
+At :math:`\gamma = 0`, with :math:`w = e^u`, :math:`\ell = A(\beta) + h_{1 + 2 q}(w)`, where
+
+.. math:: A(\beta) = 3 \log \beta - 8 \beta + 8 , \qquad h_c(w) = 3 \log w - 2 \log(1 - e^{-w}) - c w .
+
+:math:`A` is concave and highest at :math:`3/8`, with :math:`5 + 3 \log \frac38 < 2.06`. :math:`w h_c'(w) = 3 - 2 f(w) - c w` is concave, as :math:`f` is convex, is 1 at :math:`w = 0` and tends to :math:`-\infty`. So it is 0 once, and :math:`h_c` has one hump, whose height falls as :math:`c` grows. *By computation* of the one zero, the height is below 0.43 for :math:`c = 1` (at :math:`w = 2.6`) and
+below 0.02 for :math:`c = 1.18` (at :math:`w = 2.0`). For :math:`\beta \ge 0.6`, :math:`A \le A(0.6) < 1.67`, so :math:`\ell < 2.10`. For :math:`\beta < 0.6`, :math:`q > e^{-2.4} > 0.09`, so :math:`\ell < 2.06 + 0.02 = 2.08`. So no highest point has :math:`\gamma = 0`, and with :math:`\gamma` its mirror image
+is one as well. No function :math:`k(\beta)` has both. :math:`\blacksquare`
+
+(By computation again, the two are at :math:`\beta = 0.733`, :math:`u = 0.052`, :math:`\gamma = \pm 2.851`, with :math:`\ell = 2.161`; the highest with :math:`\gamma = 0` is 1.758.)
+
+Here :math:`\bar\beta = \log 2 / 4`, or 0.17, far below these shapes. So for such data the highest over :math:`k` at a held shape is itself a search with several hills, and the peaks need not lie on one curve. What is always left is this: at each :math:`(\beta, \gamma)`
 there is one best :math:`\lambda` at most. (With :math:`\gamma` held, :math:`\theta_i = \lambda e^{x_i' \gamma}` is linear in :math:`\lambda`, and each row is concave in it, by Theorem 2 of the counting page.) So the peaks lie on a surface in :math:`1 + p` numbers.
 
 Groups
@@ -395,6 +423,6 @@ What is open
 ------------
 
 - The largest number of humps for rows other than failures and running units.
-- Whether, for shapes above :math:`\bar\beta` and without (3), the peaks can lie off every curve in a way that the data show beforehand. (3) is needed for the rows of one value by themselves; for the sum over several values it is only enough.
+- For shapes above :math:`\bar\beta` and without (3) the peaks can lie off every curve (Theorem 5a). Whether the data show beforehand when they do is not known. (3) is needed for the rows of one value by themselves; for the sum over several values it is only enough.
 - The ends named as not worked out, and for the Weibull the ends with windows that end.
 - For the baselines of Theorem 10: whether the whole likelihood, with the shape free as well, can have two peaks without windows.
