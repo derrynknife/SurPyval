@@ -49,7 +49,7 @@ What is proven
      - enough (Theorem 5), of the steps of the fit
      - yes, of the steps of the fit (Theorem 3)
      - Theorem 7, where no failure of another cause may lie in the interval of a
-       failure (Theorem 3a)
+       failure (Theorems 3a, 3b)
    * - Hazards, several causes that share an interval; right truncation
      - enough (Theorem 5)
      - not proven
@@ -420,7 +420,8 @@ truncation no baselines have a higher likelihood than the best that rise at the
 steps of the fit.*
 
 *Proof.* A failure of cause :math:`c` at a known age gains from a rise of
-:math:`\Lambda_c` at that age. All other rises of :math:`\Lambda_c` that help some
+:math:`\Lambda_c` at that age, and one of unknown cause at a known age from a rise of
+any of them there. All other rises of :math:`\Lambda_c` that help some
 row are inside the interval of a failure of cause :math:`c`, and the rest can be
 left out. Take a stretch of ages covered by such intervals that overlap. No
 failure of another cause may lie in it, so the other baselines need not rise
@@ -433,9 +434,20 @@ the block argument before Theorem 1 holds within the stretch, with the total ris
 over it kept, and gives a curve with rises at the innermost intervals of these
 rows alone. :math:`\blacksquare`
 
-With late entry the fit keeps every step that some failure's interval covers, and
-under the same condition no two causes share one of positive length. Only such
-fits of several causes are said to be proven.
+**Theorem 3b.** *The same holds with late entry, where the fit keeps for each cause
+every step that an interval of one of its failures covers.*
+
+*Proof.* A row's chance, given its entry, depends only on the hazards after its
+entry. A rise of :math:`\Lambda_c` outside the intervals of the failures of cause
+:math:`c`, and away from the known ages of failures that are or may be of it, only
+lowers such chances: take all of these away. Cut what is left at every entry, and at
+every end of a row. The fit has one step for each piece. By the condition no two
+causes have a piece of positive length in common, and no row enters, begins or ends
+inside a piece. So every row's chance depends on the rises of :math:`\Lambda_c`
+inside a piece by their total alone. Put that total at the fit's step in the piece:
+no chance changes. :math:`\blacksquare`
+
+Only fits of several causes that meet this condition are said to be proven.
 
 *Where the kinds fail nothing is claimed*: a cut inside a failure's interval, or
 two causes in the steps of one interval. With a cut inside, the hazard of the
@@ -935,20 +947,37 @@ Put :math:`v = u + \log \cos \alpha`. The product of these bounds is
 :math:`f_j`. So :math:`N \le (\cos \alpha)^{-(d + 1)} L`, as :math:`q_j \le L`.
 :math:`\blacksquare`
 
-*The ends.* The rule is taken over the ages at which :math:`\log f` is within 60
-of its highest value on a coarse grid, one coarse step wider on each side, with 401
-points. :math:`\log f` is concave, so if it has fallen by 60 within a distance
-:math:`B` of its peak, it falls by at least :math:`60 / B` a unit beyond, and what
-is left out on that side is at most :math:`(B / 60) e^{-60}` times the peak.
+*The ends.* The rule is taken over 401 points that cover the ages at which
+:math:`\log f` is within 60 of its highest value on a coarse grid. Let :math:`F` be
+the highest value of :math:`f` at the points, and :math:`f` be :math:`e^{-s} F` at
+one end, a distance :math:`B` from there. :math:`\log f` is concave, so beyond that
+end it falls by at least :math:`s / B` a unit, and what the rule leaves out there is
+at most :math:`F e^{-s} \sum_{k \ge 1} h e^{-k h s / B} \le F e^{-s} B / s`. The
+same holds for :math:`f_j \le f`. Let :math:`\tau` be the two ends' sum of these, as
+a share of the sum that the rule takes. That sum is at most
+:math:`(1 + \epsilon) L`, so the ends add at most :math:`\tau (1 + \epsilon) L`.
 
-*What it means for the ceiling.* With tangent planes, a slope may be wrong by a
-small share of the distance of the points, :math:`10^{-5}` standard errors or
-more. The rule's own error, a multiple of :math:`\epsilon + e^{-60}`, is nothing
-beside that: with :math:`h = 0.061`, the step for two tied failures among a dozen
-units, :math:`\epsilon < 10^{-60}`, and with more ties the step is smaller. The
-bound depends on :math:`h`, which grows where the scores are very unlike one
-another, and **the code does not work it out**. The rounding of the sums is what is
-left, and **that it stays below what the ceiling allows is not proven**.
+*The slope.* So :math:`L` and each :math:`q_j` are off by at most
+:math:`\epsilon' L`, :math:`\epsilon' = \epsilon + \tau (1 + \epsilon)`. As
+:math:`0 \le q_j / L \le 1`, each mean is off by at most
+:math:`2 \epsilon' / (1 - \epsilon')`, where :math:`\epsilon' < 1`. The slope of
+:math:`\log L` is :math:`\sum_j (q_j / L) (z_j - \bar z)`, with :math:`\bar z` the
+mean of the others at risk, weighted by their scores. So it is off by at most
+that times :math:`\sum_j |z_j - \bar z|`, in each coefficient.
+
+*What it means for the ceiling.* The tangent planes at points a distance
+:math:`\eta` apart, in standard errors, still give a ceiling where each slope is
+within :math:`\eta / (4 d)` of the true one, with :math:`d` the number of
+coefficients now (Theorem 6 of the page *Proofs That a Fit Has a Solution*). The code
+works out the bound above from the step it used, at the fit and at every point,
+adds it over the ages of failure, and turns it into standard errors. Unless it is
+below :math:`\eta / (8 d)`, for the smallest :math:`\eta` in use, nothing is called
+proven. No number that the fit reports depends on it. With the step of an ordinary
+fit, :math:`h = 0.06`, the ends make up nearly all of the bound, and
+:math:`2 \epsilon'` is about :math:`4 \times 10^{-27}`.
+
+The other :math:`\eta / (8 d)` is left for the rounding of the sums. **That the
+rounding stays below it is not proven.**
 
 What is not proven
 ------------------
