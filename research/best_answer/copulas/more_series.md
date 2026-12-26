@@ -264,9 +264,12 @@ distances; no argument for every choice of families was found.
 `CopulaRegression(how="IFM")`, the regressions held.
 
 - *No covariate on the dependence*: one number, each row at its own margins.
-  Sections 1 to 4 hold as they are. Part of the fit now, as is the refusal.
+  Sections 1 to 4 hold as they are. The refusal is part of the fit. The proof
+  took 0.02 to 0.45 of the fit's time (medians, 100 and 500 rows), so it is
+  done on request.
 - *As many different rows of the design as coefficients* (groups): the
-  likelihood is a product over the groups, one number each. Part of the fit.
+  likelihood is a product over the groups, one number each. 0.14 to 0.81 of the
+  fit's time: on request.
 - *Frank and Gaussian, any covariate*: `_proof_dependence.py`, on request. Not
   concave in the link's coefficients: with the intercept alone section 2's two
   peaks are there. A ceiling over boxes of coefficients instead, with each row's
