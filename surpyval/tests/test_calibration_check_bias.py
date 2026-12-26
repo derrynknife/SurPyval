@@ -123,3 +123,59 @@ def test_the_smoke_run_takes_the_same_replicates(monkeypatch):
     )
     with pytest.raises(AssertionError, match="SMOKE s se / sd"):
         check_bias(est, 5.0, "s", standard_errors=se * 3.0, slack=1e9)
+
+
+def _with_bias(bias, reps=100):
+    """``reps`` estimates of 5 with a spread of exactly 1 and a mean off by
+    ``bias``."""
+    est = np.random.default_rng(7).normal(size=reps)
+    return 5.0 + bias + (est - est.mean()) / est.std(ddof=1)
+
+
+def test_a_recorded_miss_is_excused_alone_and_strictly():
+    """A line recorded as a miss is an expected failure while it misses as
+    recorded. The check fails once it passes, falls further or misses on
+    the other side, and where the record names no line; and it excuses no
+    other line. (At 100 replicates the rule is a bias of 0.5.)"""
+    name = "study standardised bias [0]"
+    known = {name: (0.70, "why it misses")}
+    with pytest.raises(AssertionError, match="0.7000"):
+        check_bias(_with_bias(0.7), 5.0, "study")
+    for near in (0.6, 0.7, 0.7 + mc.RECORD_SLACK / 2):
+        with pytest.raises(pytest.xfail.Exception, match="why it misses"):
+            check_bias(_with_bias(near), 5.0, "study", recorded=known)
+    with pytest.raises(AssertionError, match="now passes"):
+        check_bias(_with_bias(0.4), 5.0, "study", recorded=known)
+    for far in (0.75, -0.7):
+        with pytest.raises(AssertionError, match="recorded: 0.7000"):
+            check_bias(_with_bias(far), 5.0, "study", recorded=known)
+    two = np.column_stack([_with_bias(0.7), _with_bias(0.7)])
+    with pytest.raises(AssertionError, match=r"bias \[1\]"):
+        check_bias(two, 5.0, "study", recorded=known)
+    with pytest.raises(AssertionError, match="there is no such line"):
+        check_bias(_with_bias(0.0), 5.0, "renamed", recorded=known)
+
+
+def test_a_recorded_standard_error_is_excused_strictly():
+    # (at 100 replicates the ratio may be off by 0.312)
+    est, wide = _with_bias(0.0), np.full(100, 1.4)
+    known = {"study se / sd [0]": (1.4, "why it is wide")}
+    with pytest.raises(AssertionError, match="1.4000"):
+        check_bias(est, 5.0, "study", standard_errors=wide)
+    with pytest.raises(pytest.xfail.Exception, match="why it is wide"):
+        check_bias(est, 5.0, "study", standard_errors=wide, recorded=known)
+    for se in (1.0, 1.5, 0.6):
+        with pytest.raises(AssertionError, match="recorded"):
+            check_bias(
+                est,
+                5.0,
+                "study",
+                standard_errors=np.full(100, se),
+                recorded=known,
+            )
+
+
+def test_a_smoke_run_compares_no_recorded_miss(monkeypatch):
+    monkeypatch.setenv(mc.SMOKE_ENV, "1")
+    known = {"study standardised bias [0]": (0.70, "why")}
+    check_bias(_with_bias(0.0, 20), 5.0, "study", recorded=known)

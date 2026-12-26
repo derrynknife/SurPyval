@@ -62,7 +62,7 @@ RoystonParmar) one to two minutes each: five to six minutes with
 import math
 import warnings
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -149,7 +149,11 @@ def check_curve(
 
 
 def check_params(
-    estimates: np.ndarray, truth: np.ndarray, label: str, slack: float
+    estimates: np.ndarray,
+    truth: np.ndarray,
+    label: str,
+    slack: float,
+    recorded: Mapping[str, tuple[float, str]] | None = None,
 ) -> None:
     """``check_bias`` for the parameters that vary between refits; a
     parameter held fixed by the model (the unit scale of an accelerated
@@ -166,7 +170,13 @@ def check_params(
             label, k, est[0, k], truth[k]
         )
     if (~fixed).any():
-        check_bias(est[:, ~fixed], truth[~fixed], label, slack=slack)
+        check_bias(
+            est[:, ~fixed],
+            truth[~fixed],
+            label,
+            slack=slack,
+            recorded=recorded,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -204,6 +214,8 @@ class Plan:
     # The refit of one data set, given the truth too, when it is not the
     # case's own fit.
     fit: Callable[[Any, dict], Any] | None = None
+    # Lines of the parameters' check known to miss (``check_bias``).
+    recorded: Mapping[str, tuple[float, str]] | None = None
 
 
 def _censor(t: np.ndarray, t1: np.ndarray, t2: np.ndarray) -> dict:
@@ -1978,6 +1990,25 @@ for _name in (
         curve=_mcf_regression_curve(N_MCF),
         note=_AT_BOUND.format("q = 0, rho = 1"),
     )
+# Known misses (the maintainer, 26 Dec 2026; DECISIONS.md).
+_SHAPE_BIAS = (
+    "A small-sample bias with the restoration on its edge: over 900 "
+    "replicates of other seeds {}, a shape of 2.18 for 2.13; the draws of "
+    "this seed land above it"
+)
+for _name, _was, _over in (
+    ("ProportionalIntensityRenewal", 0.8348, "0.37"),
+    ("ProportionalIntensityRenewal[kijima ii]", 0.9075, "0.40"),
+):
+    PLANS[_name] = replace(
+        PLANS[_name],
+        recorded={
+            f"{_name} standardised bias [1]": (
+                _was,
+                _SHAPE_BIAS.format(_over),
+            )
+        },
+    )
 
 
 def _at(params):
@@ -2142,6 +2173,18 @@ for _name in (
     PLANS[_name] = Plan(
         _copula, 300, 60, params=_copula_params, grid=_copula_grid_nd
     )
+
+# A known miss (the maintainer, 26 Dec 2026; DECISIONS.md)
+PLANS["FrankCopula[D=3]"] = replace(
+    PLANS["FrankCopula[D=3]"],
+    recorded={
+        "FrankCopula[D=3] standardised bias [2]": (
+            0.5982,
+            "The draws of this seed: over 1,200 replicates of another it is "
+            "0.10, the small-sample bias of a Weibull shape",
+        )
+    },
+)
 
 
 def _vine_curve(case, model, grid):
@@ -2786,9 +2829,19 @@ def test_refit(name):
         check_rate(len(failures), plan.reps, 0.01, label, 0.0, "upper")
     else:
         assert len(failures) <= plan.reps // 100, failures[:3]
+    # (a recorded miss ends the test, so the curve is checked before it)
+    if plan.recorded:
+        check_curve(np.array(curves), true_curve, name, plan.curve_slack)
     if plan.params is not None:
-        check_params(np.array(estimates), plan.params(truth), name, plan.slack)
-    check_curve(np.array(curves), true_curve, name, plan.curve_slack)
+        check_params(
+            np.array(estimates),
+            plan.params(truth),
+            name,
+            plan.slack,
+            plan.recorded,
+        )
+    if not plan.recorded:
+        check_curve(np.array(curves), true_curve, name, plan.curve_slack)
 
 
 @pytest.mark.parametrize("name", [f"{base}AH" for base in _REAL_LINE])
