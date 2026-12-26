@@ -43,8 +43,9 @@ Array = npt.NDArray
 
 #: What the multipliers of the limits cost, in all, in log-likelihood
 _COST = 1e-7
-#: Ranges of shapes looked at before giving up
-RANGES = 2_000
+#: Ranges of shapes looked at before giving up (some 25 s; most fits take
+#: fewer than 500, and the most that one of 380 proven took is 3,426)
+RANGES = 5_000
 _AT_ONCE = 64
 #: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
 _FLOOR = 1e-8
@@ -1162,9 +1163,8 @@ def ceiling(
 
 def _most(rows: Rows) -> int:
     """How many ranges are looked at before giving up: fewer with many units,
-    where each is more work. (A proof takes some 80 to 700. All of these take
-    some 10 to 30 seconds.)"""
-    return int(RANGES / np.sqrt(1.0 + rows.x.size / 100.0))
+    where each is more work, so that all of them take some 30 seconds."""
+    return int(RANGES / np.sqrt(1.0 + rows.x.size / 20.0))
 
 
 def _cover(search: _Search, K: float, looked: int) -> Ceiling:
