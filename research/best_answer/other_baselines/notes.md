@@ -164,5 +164,5 @@ throughout, with `m + x'gamma` 0 at failures, `<= 0` running, `>= 0` found faile
 - *The sums `T` from the third age on* need no sign for the hazards: `u` there is within a constant of that of the second age
   wherever `v_2 >= b (y_2 - y_1) / 2`.
 
-**How common** (`how_common.py 100`, seed 11): no upper limit in 0 of 1600 samples of 25 to 80 rows with one or two covariates, half of them with the
+**How common** (`how_common.py 100`, seed 11): no upper limit in 0 of 2400 samples of 25 to 80 rows with one or two covariates, half of them with the
 first failure at the largest covariate, and a maximum proven in all; in 7 of 800 samples of 8 rows, with 70 open.
