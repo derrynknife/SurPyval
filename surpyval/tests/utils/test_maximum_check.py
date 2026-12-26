@@ -340,6 +340,7 @@ def test_a_proof_is_of_the_parameters_that_were_proven():
         "x",
         {},
         {"status": "splendid"},
+        {"status": ["proven"]},
         {"status": "proven", "maximum_exists": True},
         {"status": "proven", "maximum_exists": True, "gap": -1.0},
         {"status": "proven", "maximum_exists": "yes", "gap": 1e-9},
@@ -413,3 +414,59 @@ def test_no_two_answers_about_a_registered_fit_disagree(case):
     if model.maximum == "verified":
         # (the parameters that the proof is about are the model's)
         assert check.status == "proven"
+
+
+def _limited_share():
+    x, c = [*X, 20, 20, 20], [0] * 5 + [1] * 3
+    return sp.Weibull.fit(x, c=c, lfp=True), "lfp_p", 0.99
+
+
+def _zeros():
+    return sp.Weibull.fit([0, 0, *X], zi=True), "f0", 0.9
+
+
+def _intensity():
+    model = sp.recurrent.ProportionalIntensityHPP.fit(
+        [3, 8, 9, 4, 11], Z=[[0], [0], [0], [1], [1]], i=[1, 1, 1, 2, 2]
+    )
+    return model, "coeffs", np.array([9.0])
+
+
+def _cox():
+    model = sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])
+    return model, "beta", np.array([9.0])
+
+
+@pytest.mark.parametrize("fit", [_limited_share, _zeros, _intensity, _cox])
+def test_parameters_kept_beside_params_count_too(fit):
+    model, name, value = fit()
+    assert model.maximum_check().status == "proven"
+    setattr(model, name, value)
+    assert model.maximum_check().status == "exists"
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_changed_part_is_a_changed_whole():
+    x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
+    model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
+    assert model.maximum_check().status == "proven"
+    model.models["b"].params = np.array([1.0, 9.0])
+    assert model.maximum_check().status == "exists"
+
+
+def test_a_fit_in_another_unit_is_as_proven():
+    model = sp.Weibull.fit(X)
+    days = model.rescale_time(24)
+    assert days.maximum_check().status == "proven"
+    days.params = model.params
+    assert days.maximum_check().status == "exists"
+
+
+def test_saving_does_not_prove_changed_parameters():
+    model = sp.Weibull.fit(X)
+    model.params = np.array([1.0, 9.0])
+    saved = sp.from_dict(json.loads(model.to_json()))
+    for each in (saved, model.rescale_time(24)):
+        assert each.maximum == "not proven"
+        assert each.maximum_exists is True
+        assert each.maximum_check().status == "exists"

@@ -1552,9 +1552,12 @@ def _writes_unit(to_dict: Callable[..., Any]) -> Callable[..., Any]:
             out["unit"] = unit
         if isinstance(out, dict):
             # Whether what it maximises has a highest point, of every model
-            from surpyval.utils.maximum_check import existence_entry
+            from surpyval.utils.maximum_check import changed, existence_entry
 
             out.update(existence_entry(self))
+            if changed(self):
+                # (what was proven is not of the parameters it is saved with)
+                out.pop("maximum_gap", None)
         return out
 
     setattr(wrapper, _UNIT_ATTR, True)
@@ -2030,6 +2033,25 @@ def _declared_methods(owner: Any) -> None:
         setattr(owner, "from_dict", classmethod(checked_from_dict(from_dict)))
 
 
+#: What a proof of a fit is kept as, and the attributes that hold what a
+#: model was fitted to be: its parameters, wherever a class keeps them.
+_PROOFS = ("maximum_gap", "_proof")
+PARAMETER_ATTRIBUTES = (
+    "params",
+    "coeffs",
+    "coefficients",
+    "beta",
+    "dist_params",
+    "phi_params",
+    "lfp_p",
+    "f0",
+    "gamma",
+    "hr",
+    "q",
+    "restoration",
+)
+
+
 class SerialisableMixin:
     """Shared ``to_json`` / ``from_json`` plumbing for serialisable
     models: every class keeps only its ``to_dict`` / ``from_dict``
@@ -2076,22 +2098,33 @@ class SerialisableMixin:
     #: What was proven when the model was fitted by another measure than a
     #: likelihood, of which ``maximum`` does not speak.
     _proof: "MaximumCheck | None" = None
-    #: The parameters that a proof is about, as they were when both were
-    #: first there; see :meth:`__setattr__`.
-    _proven_params: Any = None
+    #: The parameters that a proof is about, by attribute, as they were when
+    #: both were first there; see :meth:`__setattr__`.
+    _proven_params: dict[str, Any] | None = None
 
     def __setattr__(self, name: str, value: Any) -> None:
-        """Set an attribute, and keep a copy of the parameters that a proof
-        (``maximum_gap``, ``_proof``) is about: ``maximum_check`` does not
-        repeat it of parameters that were changed since."""
+        """Set an attribute, and keep a copy of the parameters
+        (``PARAMETER_ATTRIBUTES``) that a proof (``maximum_gap``,
+        ``_proof``) is about: ``maximum_check`` does not repeat it of
+        parameters that were changed since."""
         super().__setattr__(name, value)
-        if name not in ("params", "maximum_gap", "_proof"):
-            return
+        if name in _PROOFS:
+            self._keep_proven()
+        elif name in PARAMETER_ATTRIBUTES:
+            self._keep_proven(name)
+
+    def _keep_proven(self, *names: str, anew: bool = False) -> None:
+        """Copy the parameters ``names`` (all, by default) that have no copy
+        yet, where something is proven of them; ``anew``, all of them, for a
+        model that is the same fit put another way (in another unit)."""
         own = self.__dict__
-        proven = own.get("maximum_gap"), own.get("_proof")
-        if own.get("_proven_params") is None and proven != (None, None):
-            if own.get("params") is not None:
-                own["_proven_params"] = copy.deepcopy(own["params"])
+        if all(own.get(proof) is None for proof in _PROOFS):
+            return
+        kept = {} if anew else dict(own.get("_proven_params") or {})
+        for name in names or PARAMETER_ATTRIBUTES:
+            if own.get(name) is not None and name not in kept:
+                kept[name] = copy.deepcopy(own[name])
+        own["_proven_params"] = kept
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

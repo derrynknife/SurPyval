@@ -450,14 +450,28 @@ def _of_two_measures(model: Any) -> bool:
     return len({measure_of(part) for part in parts.values()}) > 1
 
 
-def _changed(model: Any) -> bool:
-    """Whether the parameters of ``model`` are no longer those that were
-    proven (``SerialisableMixin.__setattr__``)."""
-    proven = getattr(model, "_proven_params", None)
-    if proven is None:
-        return False
-    now = vars(model).get("params")
-    return now is not None and not _same(proven, now)
+def changed(model: Any) -> bool:
+    """Whether the parameters of ``model``, or of a part of it, are no longer
+    those that were proven (``SerialisableMixin.__setattr__``).
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.maximum_check import changed
+    >>> model = surv.Weibull.fit([4, 7, 9, 12, 15])
+    >>> changed(model)
+    False
+    >>> model.params = [1.0, 9.0]
+    >>> changed(model)
+    True
+    """
+    own = getattr(model, "__dict__", {})
+    if any(
+        not _same(proven, own.get(name))
+        for name, proven in (own.get("_proven_params") or {}).items()
+    ):
+        return True
+    return any(changed(part) for part in (_fitted_apart(model) or {}).values())
 
 
 def _same(one: Any, other: Any) -> bool:
@@ -588,7 +602,7 @@ def maximum_check(model: Any) -> MaximumCheck:
     proof = getattr(model, "_proof", None)
     if _of_two_measures(model):
         answer = MaximumCheck.not_known(_TWO_MEASURES)
-    elif _changed(model):
+    elif changed(model):
         answer = MaximumCheck.not_known(_CHANGED)
     elif model.maximum == "verified" and gap is not None:
         answer = MaximumCheck.proven(gap, "proven when the model was fitted")
@@ -782,10 +796,11 @@ def existence_entry(model: Any) -> dict:
     >>> existence_entry(surv.Weibull.fit([4, 7, 9, 12, 15]))
     {}
     """
-    if getattr(model, "maximum", "verified") == "verified":
+    state, moved = getattr(model, "maximum", "verified"), changed(model)
+    if state == "verified" and not moved:
         return {}
     out: dict = {}
-    proof = getattr(model, "_proof", None)
+    proof = None if moved else getattr(model, "_proof", None)
     if proof is not None:
         out["maximum_check"] = {
             field.name: value
@@ -822,7 +837,7 @@ def _read_check(entry: Any) -> MaximumCheck:
     if not isinstance(entry, dict):
         raise refuse(f"must be a dictionary; got {type(entry).__name__}")
     status, exists = entry.get("status"), entry.get("maximum_exists")
-    if status not in STATUSES:
+    if not isinstance(status, str) or status not in STATUSES:
         raise refuse(f"has the status {status!r}, none of {list(STATUSES)}")
     if not (exists is None or isinstance(exists, bool)):
         raise refuse(
