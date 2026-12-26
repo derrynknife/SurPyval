@@ -158,9 +158,11 @@ throughout, with `m + x'gamma` 0 at failures, `<= 0` running, `>= 0` found faile
 - *A unit found failed after every other age* was left out for "no upper limit" too. That is right for an upper limit and wrong
   for its absence: `LogisticPH`, failures 1, 5, 6, 7, 8 with covariate 0, 1, 1.1, 1, 1.1 and one found failed by 9 with 5 was said to have
   none, and has -12, -22, -27, -39, -62, -106 at `log b = 0, 2, 4, 8, 16, 30`, best over the rest, from a search. It now counts in `Lambda`.
+- *`kappa Lambda` more than `n1` is not enough.* `v` at the first age can grow as `b^e`, `0 < e < 1`: `NormalPH`, ages 1, 1, 2, 2 with covariate
+  0.7, 0.7, 1, 1.01 has no upper limit by `e = 0.7` and 2.82 > 2 at `e = 0`. The condition is now for every `e < 1` (Theorems 11 and 12), and the code asks
+  exactly that: its two linear programmes are each other's dual, so that without a way out only equality is left open.
 - *The sums `T` from the third age on* need no sign for the hazards: `u` there is within a constant of that of the second age
-  wherever `v_2 >= b (y_2 - y_1) / 2`. `_bounded` still asks for it, so it says "yes" for less data than it could.
-- *`_never_rises`* set a rest below 0 against terms that grow without end: true at the arc, false at three times the distance. It
-  now counts as 0 there.
-- *The first age can also be let run up*, `v_1 = b^theta`, `0 < theta < 1`: Theorem 11 has the condition for every `theta`; `_no_upper_limit` looks at
-  `theta <= 0`.
+  wherever `v_2 >= b (y_2 - y_1) / 2`.
+
+**How common** (`how_common.py 100`, seed 11): no upper limit in 0 of 1600 samples of 25 to 80 rows with one or two covariates, half of them with the
+first failure at the largest covariate, and a maximum proven in all; in 7 of 800 samples of 8 rows, with 70 open.
