@@ -152,7 +152,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         array([9.87730216e-01, 8.20754808e-01, 3.67879441e-01, 4.24047953e-02,
                4.45617596e-04])
         """
-        return np.exp(-((x / alpha) ** beta))
+        return np.exp(-ratio_power(x, alpha, beta))
 
     def ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -188,7 +188,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         """
         # np.expm1 is accurate for small values of x while being the
         # same as np.exp for large values
-        return -np.expm1(-((x / alpha) ** beta))
+        return -np.expm1(-ratio_power(x, alpha, beta))
 
     def df(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -227,8 +227,8 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         # At x = 0 with beta < 1, 0 ** (beta - 1) is inf: the density
         # really is unbounded there.
         with np.errstate(divide="ignore"):
-            power = (x / alpha) ** (beta - 1)
-        sf = np.exp(-((x / alpha) ** beta))
+            power = ratio_power(x, alpha, beta - 1)
+        sf = np.exp(-ratio_power(x, alpha, beta))
         # Far in the tail the power overflows where sf is 0: the density
         # is 0 there, not inf * 0 (#561)
         return (beta / alpha) * np.where(sf == 0, 0.0, power) * sf
@@ -269,7 +269,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         # At x = 0 with beta < 1, 0 ** (beta - 1) is inf: the hazard
         # really is unbounded there.
         with np.errstate(divide="ignore"):
-            return (beta / alpha) * (x / alpha) ** (beta - 1)
+            return (beta / alpha) * ratio_power(x, alpha, beta - 1)
 
     def Hf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
