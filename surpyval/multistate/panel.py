@@ -69,6 +69,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     edge_entry,
     edge_line,
+    estimates_only_active,
     maximum_entry,
     reached,
     restored_edge,
@@ -3030,8 +3031,8 @@ def _other_starts(
     """The starts of the search beside ``theta``, whose hidden part begins at
     ``start``: with misclassified states, as their likelihood often has
     several peaks (``Hidden.other_starts``)."""
-    if hidden is None:
-        return []
+    if hidden is None or estimates_only_active():
+        return []  # (a resample is searched from one start)
     return [
         np.r_[theta[:start], eta] for eta in hidden.other_starts(theta[start:])
     ]

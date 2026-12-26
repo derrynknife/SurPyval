@@ -29,6 +29,7 @@ from surpyval.multistate.parametric import (
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
+    estimates_only_active,
     fit_anyway,
     quiet_maximum_warnings,
     reached,
@@ -1195,7 +1196,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
         alone = _constant_rates.one_way_fits(pdata, fitters, clock)
         starts = [alone or _exponential_starts(pdata, fitters)]
-        if alone is None:
+        if alone is None and not estimates_only_active():
             starts += cls._middle_starts(spells, fitters, clock)
         found: list = []
         for start in starts:
