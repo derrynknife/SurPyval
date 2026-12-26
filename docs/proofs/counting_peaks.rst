@@ -18,6 +18,8 @@ counted, and the count can be proven.
 - There is **no number that holds for all data**: for every :math:`K` there are data on which a Weibull has :math:`K` peaks (Theorem 8). An example with
   three is in Theorem 7.
 
+A fit can be proven the best without a count: by a ceiling on the ridge, for all rows in all windows (Theorems 10 and 11).
+
 The page says when there is a ridge (Theorem 1), for which families and rows (Theorem 2 and the table), and how a count is proven for one set of
 data (Theorems 4 and 5), with a script that does it for failures and running units.
 
@@ -585,6 +587,116 @@ a function of :math:`c` alone (the bracket is above 0, as :math:`\chi < \psi`). 
 falling sign in a row are not possible, and :math:`g < 0` in the end (Theorem 4 (b)). :math:`\blacksquare`
 
 For :math:`c < 3` the bound is not enough, and :math:`g` can rise at a zero there. Whether two peaks are possible is **not known**.
+
+A ceiling on the ridge
+----------------------
+
+A count needs every zero of the slope. To prove that a fit is the best takes less: a number that :math:`\ell^*` does not pass, for each piece of the shapes. Pieces with a number
+below the fit are done with, whatever peaks they hold. This works for all rows in all windows of a law with a rate in front.
+
+The law is the Weibull, on the log :math:`y` of the age: the cumulative hazard is :math:`\theta e^{b y}`, :math:`b > 0`. A row says that a unit failed in :math:`(p, q]`, or just at :math:`p = q`, seen only if it did
+in :math:`(l, r]`. For a stretch :math:`J` let :math:`z_J` be the hazard that adds up over it, and :math:`z_0, z_1, z_2` those over :math:`(l, p]`, :math:`(p, q]` and :math:`(l, r]`. With :math:`\eta(z) = z / (e^z - 1) = 1 - \psi(z)` a row adds
+
+.. math::
+
+    - z_0 + \log(1 - e^{-z_1}) - \log(1 - e^{-z_2}) , \quad \text{or} \quad - z_0 + \log(b \theta) + b p - \log(1 - e^{-z_2}) \text{ at a known age.}
+
+With :math:`\varphi = \log \theta` the slopes of these are
+
+.. math::
+
+    \frac{\partial}{\partial \varphi} : \; - z_0 + \psi(z_2) - \psi(z_1) \;\; (\psi(z_1) = 0 \text{ at a known age}) , \qquad \frac{\partial}{\partial b} \log z_J = q_J + \frac{\eta(b (q_J - p_J))}{b}
+
+for a stretch from :math:`p_J` to :math:`q_J`, :math:`q_J` alone if it is from the start.
+
+**Theorem 10.** *Let* :math:`[u, v]` *be a piece,* :math:`m` *in it, and* :math:`\varphi(b) = \varphi_0 + \varphi_1 (b - m)` *any line. Let* :math:`D` *be the slope of*
+:math:`\ell(b, \varphi(b))` *in* :math:`b`, *and*
+
+.. math::
+
+    W \ge \ell(m, \varphi_0) + \max_{[u, v]} D(b) (b - m) , \qquad S^+ \ge \ell_\varphi(b, \varphi(b)) , \quad S^- \ge - \ell_\varphi(b, \varphi(b)) , \quad S^\pm \ge 0 ,
+
+*all over the piece. If for some* :math:`f > 0` :math:`\ell_\varphi(b, \varphi(b) + f) < 0` *all over it, then there*
+
+.. math:: \ell^*(b) \le U = W + \max \left( S^+ (e^f - 1) , \; S^- \kappa \right) ,
+
+*with* :math:`\kappa = 1 - e^{-f}` *if also* :math:`\ell_\varphi(b, \varphi(b) - f) > 0` *all over it, and* :math:`\kappa = 1` *if not.* :math:`\ell^*` *is here the highest value over* :math:`\theta`, *or its limit
+as* :math:`\theta \to 0` *where there is no best. If the bounds* :math:`W` *and* :math:`S^\pm` *are off by no more than a constant times the square of the length* :math:`h` *of the piece, and* :math:`\varphi_0` *is best at* :math:`m`, *then* :math:`U`
+*is above the highest value of* :math:`\ell^*` *on the piece by no more than a constant times* :math:`h^2`.
+
+*Proof.* By the mean value theorem :math:`\ell(b, \varphi(b)) \le W`. At a given :math:`b`, :math:`\ell` is concave in :math:`\theta` (Theorem 2), so with :math:`\theta_0 = e^{\varphi(b)}` it is at most
+:math:`W + \theta_0 \ell_\theta (\theta / \theta_0 - 1)`, and :math:`\theta_0 \ell_\theta = \ell_\varphi`. As it falls at :math:`\theta_0 e^f`, the highest value is approached at some
+:math:`\theta / \theta_0` between 0 and :math:`e^f`, and above :math:`e^{-f}` if it rises there. That is the bound. For the last claim: :math:`D(b) = \ell^{*\prime}(m) + O(h)`, so :math:`W` is within :math:`O(h^2)` of the larger of
+:math:`\ell^*(m) \pm |\ell^{*\prime}(m)| h'` at the end concerned, and :math:`\ell^*` is as near to that. :math:`\ell_\varphi` is 0 at :math:`m` and :math:`O(h)` on the piece, and so is the :math:`f` that is needed. :math:`\blacksquare`
+
+The line is a guess, by plain numbers, and need not be right: a bad one makes :math:`U` larger, never wrong. Where the best :math:`\theta` is 0, or next to it, the line is held at a small :math:`\theta`.
+
+**Theorem 11.** *(The ends.) (a) On* :math:`(0, v]` *the bound of Theorem 10 holds with* :math:`\ell` *itself bounded in the place of* :math:`W`, *and a* :math:`\varphi` *that does not move. The rows have limits as* :math:`b \to 0`, *in the scale of* :math:`\theta` *if a unit watched from
+the start was not simply found failed, and in that of* :math:`\theta b` *if there is none; in the second case units watched from the start add at most 0 and are left out.*
+
+*(b) Let no failure be at a known age, and* :math:`\tau` *an age such that every row with* :math:`q < r` *and* :math:`q \le \tau` *is called early, and every other with* :math:`p > l` *and* :math:`p \ge \tau` *late. Let* :math:`\tilde \ell` *be the log-likelihood in which an early row is only known
+to have failed by* :math:`q`, *seen by* :math:`r`, *a late one only to have run to* :math:`p`, *seen from* :math:`l`, *and the others are left out. Then for every* :math:`b \ge B` :math:`\ell^*(b) \le \tilde \ell^*(B)`.
+
+*(c) Let there be* :math:`N` *failures at known ages. Let* :math:`E` *be rows with the same* :math:`q < r`, *and* :math:`F` *rows with the same* :math:`p > l`, *of the weights* :math:`n_E` *and* :math:`n_F`, :math:`q < p` *on the log age,* :math:`G = (p - q) / 2`, *and* :math:`\kappa(x) = 1 - e^{-B
+x}`. *Put* :math:`g = \min(G / 2, \min_E (r - q))`, :math:`\zeta = \kappa(\min_F (p - l)) \, e^{3 B G / 2}` *and* :math:`C = N \log B - \sum_{\text{exact}} n_i \log \kappa(p_i - l_i)`. *If* :math:`B g n_E > N`, :math:`\zeta \ge 2` *and* :math:`\frac32 B G (\zeta - 1) n_F > N`, *then
+for every* :math:`b \ge B` :math:`\ell^*(b)` *is at most the larger of*
+
+.. math::
+
+    C + \sum_E n_i \left[ \log 1.6 - B g - \log \kappa(r_i - l_i) \right] \quad \text{and} \quad C - n_F (\zeta - \log \zeta - 0.46) .
+
+*(The ages at which failures are known count on the log scale: a constant is left out.)*
+
+*Proof.* (a) Theorem 10's proof, with a bound of :math:`\ell` on the line in the place of :math:`W`. That the rows have limits: :math:`z_J / \theta` tends to 1 for a stretch from the start, and :math:`z_J / (\theta b)` to :math:`q_J - p_J` for another. The bounds are taken from the ratio
+:math:`z_1 / z_2`, in which :math:`\theta` and :math:`b` cancel.
+
+(b) For :math:`0 \le e \le x \le y`, :math:`(x - e) / (y - e) \le x / y`. So an early row has at most the chance :math:`(1 - e^{-\Lambda(q)}) / (1 - e^{-\Lambda(r)})`, :math:`\Lambda` being the cumulative hazard, and a late one at most :math:`e^{- \Lambda(p) + \Lambda(l)}`. Others
+add at most 0. Hold :math:`\Lambda(\tau)`; then :math:`\log \Lambda(x)` has the slope :math:`x - \tau` in :math:`b`. The log of the first has the slope :math:`\eta(\Lambda(q)) (q - \tau) - \eta(\Lambda(r)) (r - \tau)`. That is at most 0 if :math:`r \ge \tau`, and also if :math:`q < r < \tau`,
+as :math:`\eta` falls. The second has :math:`- \Lambda(p) (p - \tau) + \Lambda(l) (l - \tau) \le 0`, as :math:`p \ge \tau` and :math:`\Lambda(p) \ge \Lambda(l)`. So at each :math:`\Lambda(\tau)` the bound falls in :math:`b`, and so does its highest value.
+
+(c) An exact failure at :math:`p` adds the log of :math:`b \Lambda(p) e^{-(\Lambda(p) - \Lambda(l))} / (1 - e^{-(\Lambda(r) - \Lambda(l))})`. With :math:`\kappa = 1 - e^{-b (p - l)}` and :math:`z = \kappa \Lambda(p) = \Lambda(p) - \Lambda(l) \le \Lambda(r) - \Lambda(l)` it is at most
+:math:`(b / \kappa) \, z / (e^z - 1) \le b / \kappa`. That is :math:`C`, with :math:`b` for :math:`B`; ranges add at most 0. Let :math:`\tau` be the middle of :math:`q` and :math:`p`. *If* :math:`\Lambda(\tau) \le e^{b G / 2}`, then :math:`\Lambda(q) \le e^{-b G / 2}`. As :math:`1 - e^{-x} \ge
+\min(1, x) / 1.582`, a row of :math:`E` has at most the chance :math:`1.582 \max(\Lambda(q), \Lambda(q) / \Lambda(r)) \le 1.6 \, e^{- b g}`, and an exact one :math:`b / \kappa(r - l)` times that. *If not,* :math:`\Lambda(p) - \Lambda(l) \ge \zeta`, and a row of :math:`F` adds at most :math:`- \zeta`, or, if it is exact,
+:math:`\log (b / \kappa) + \log \zeta - \zeta + 0.46`. The two sums fall in :math:`b` from :math:`B` on by the three conditions. :math:`\blacksquare`
+
+*The walk.* Find a high point by any search. Shrink :math:`v` in (a) and raise :math:`B` in (b) or (c) until both are below it. Cut what lies between into pieces, and those whose :math:`U` is not below it into two, until none is left. Then *no Weibull is above the point found by more than the margin asked
+for* (:math:`10^{-6}` here), however many peaks there are. If one time explains every row, or if the best is approached at the shape 0 or at a rate of 0, the walk has no end, as it should: there is no best Weibull, and the script says *not proven*.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 18 16 14 18
+
+   * - Data
+     - Highest at the shape
+     - Search
+     - Pieces
+     - Proof
+   * - Theorem 7, 200 units
+     - 0.90575
+     - 0.2 s
+     - 588
+     - 1.1 s
+   * - Theorem 8, :math:`K = 3`, :math:`\rho = 40`, :math:`N = 2000`
+     - 23,862
+     - 0.2 s
+     - 186
+     - 1.2 s
+   * - :math:`K = 5`, :math:`\rho = 40`, :math:`N = 5000`
+     - 1,017,800
+     - 0.5 s
+     - 290
+     - 1.9 s
+   * - :math:`K = 7`, :math:`\rho = 20`, :math:`N = 9000`
+     - 28,160,000
+     - 1.3 s
+     - 368
+     - 2.1 s
+
+(``ceiling.py``. For the last three :math:`p_0 = 0.9`, :math:`p = \frac12`, :math:`c = 1`, :math:`d = 9`, :math:`n = 20`. They have few different rows. The logs of the ages, as the computer has them, are taken for the data. **The result for one set of data rests on a computation**, with the assumption on ``exp``, ``expm1`` and
+``log`` made above; the bound in (c) is worked out in plain numbers with a margin of :math:`10^{-9}` of its size, and so is the
+value at the point found.)
+
+The same holds for the Gumbel, whose law it is on the age, and by the mirror image for the GumbelLEV. A Gompertz needs the end :math:`b \to - \infty` as well: **not done**.
 
 What is open
 ------------
