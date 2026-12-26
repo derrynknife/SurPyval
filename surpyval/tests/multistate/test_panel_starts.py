@@ -7,8 +7,10 @@ import numpy as np
 import pytest
 
 from surpyval import (
+    LogNormal,
     PanelMultiState,
     PanelMultiStateRegression,
+    ParametricPanelMultiState,
 )
 from surpyval.multistate import panel
 from surpyval.multistate._mirrored import _exchanged, as_named
@@ -116,3 +118,41 @@ def test_names_that_cannot_be_exchanged_are_left():
     theta = np.zeros(lik.n_params)
     theta[-2:] = 1.0
     np.testing.assert_array_equal(as_named(lik, theta), theta)
+
+
+def _three_states(seed, units=15):
+    """Units seen healthy, ill or dead, ill for a time of its own."""
+    rng = np.random.default_rng(seed)
+    x, s, i = [], [], []
+    for unit in range(units):
+        ill, dead = rng.weibull(2.5) * 4, rng.weibull(1.2) * 8
+        path = [(min(ill, dead), "ill" if ill < dead else "dead")]
+        if ill < dead:
+            path.append((ill + rng.weibull(1.5) * 3, "dead"))
+        t = 0.0
+        while t < 9:
+            past = sum(at <= t for at, _ in path)
+            x.append(t)
+            s.append(["healthy", *(state for _, state in path)][past])
+            i.append(unit)
+            t += rng.uniform(0.8, 2.2)
+    return x, s, i
+
+
+def test_a_start_from_the_half_way_moves(monkeypatch):
+    """The search from exponential shapes alone ends 4.4 lower, and says
+    that there is no finite maximum. (The third of the samples of seed 2001
+    on, looked at in turn for one that differs.)"""
+    data = _three_states(2003)
+    kwargs = dict(
+        transitions=[MOVES[0], MOVES[1], MOVES[3]],
+        dist=LogNormal,
+        clock="reset",
+    )
+    model = ParametricPanelMultiState.fit(*data, **kwargs)
+    assert model.maximum == "not proven"
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_middle_starts", lambda *a: []
+    )
+    alone = ParametricPanelMultiState.fit(*data, **kwargs)
+    assert model.neg_ll() < alone.neg_ll() - 4

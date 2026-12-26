@@ -169,7 +169,12 @@ def test_the_likelihood_climbed_is_one(counted):
     assert model.maximum in ("unverified", "no finite maximum")
 
 
-def test_a_fit_whose_grid_is_held_says_so():
+def test_a_fit_whose_grid_is_held_says_so(monkeypatch):
+    # (from its first start alone: the second ends 0.47 higher, where the
+    # hazards are settled)
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_middle_starts", lambda *a: []
+    )
     data = _resampled(
         "ParametricPanelMultiState", np.random.default_rng([77, 5]), 1
     )
