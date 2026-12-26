@@ -13,7 +13,7 @@ What this page does not cover
 
 How far to trust a bound offered here, what its warnings mean and how to check one are in :doc:`Trusting a Bound`.
 
-Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 93 of the cells listed below under that heading (67: still running at the limit; 2: a bootstrap that ran out of time when it was called again with more replicates; 24: a ``param_cb`` stopped at the parameter that ran out of time). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 360 parameters in 30 cells (the one that ran out was timed alone in 6). The references (r) are recorded by hand, in the script's ``REFERENCE_TESTS``, and are filled in as they are added: a cell with none says that none is recorded, not that none exists. The coverage studies (c) say themselves what they cover, and :doc:`Coverage Map` lists them by bound.
+Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 27 of the cells listed below under that heading (6: still running at the limit; 2: a bootstrap that ran out of time when it was called again with more replicates; 19: a ``param_cb`` stopped at the parameter that ran out of time). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 360 parameters in 30 cells (the one that ran out was timed alone in 11). The references (r) are recorded by hand, in the script's ``REFERENCE_TESTS``, and are filled in as they are added: a cell with none says that none is recorded, not that none exists. The coverage studies (c) say themselves what they cover, and :doc:`Coverage Map` lists them by bound.
 
 Legend
 ------
@@ -98,15 +98,15 @@ Cells, one per case, bound function and target, and kind:
      - 8
      - 1171
    * - offered (no reference recorded)
-     - 1440
-     - 1412
+     - 1441
+     - 1433
      - 18
-     - 2168
-     - 1913
+     - 2173
+     - 1933
      - 61
      - 16
      - 118
-     - 7146
+     - 7193
    * - offered (reference recorded)
      - 25
      - 20
@@ -138,17 +138,17 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 4258
    * - slow
-     - 1
+     - 0
+     - 39
+     - 0
+     - 4
+     - 17
+     - 0
+     - 0
+     - 0
      - 60
-     - 0
-     - 9
-     - 37
-     - 0
-     - 0
-     - 0
-     - 107
 
-Gaps: 107 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 77 (by case, function, kind and alternative, of 740 distinct alternatives checked); offered with no reference recorded: 1137 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 45 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 107 cells; disagreements with the registry: 47 cells; bound methods the registry does not declare: 310; not called: 1627 (case and method); for the maintainer's ruling: 6.
+Gaps: 107 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 77 (by case, function, kind and alternative, of 740 distinct alternatives checked); offered with no reference recorded: 1138 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 45 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 60 cells; disagreements with the registry: 47 cells; bound methods the registry does not declare: 310; not called: 1627 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -5116,7 +5116,7 @@ Multistate / competing risks
      - ●
      - ◌
      - ●
-     - ParametricMultiState, ParametricMultiState[reset]
+     - ParametricMultiState
    * - ParametricMultiState
      - cb (occupancy)
      - ●
@@ -5126,6 +5126,15 @@ Multistate / competing risks
      - ◌
      - ●
      - ParametricMultiState[interval], ParametricMultiState[truncated]
+   * - ParametricMultiState
+     - cb (occupancy)
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ParametricMultiState[reset]
    * - ParametricMultiState
      - length_of_stay_cb
      - ●
@@ -5147,7 +5156,7 @@ Multistate / competing risks
    * - ParametricMultiState
      - length_of_stay_cb
      - ●c
-     - ⧗
+     - ●
      - ◌
      - ●
      - ◌
@@ -5188,16 +5197,7 @@ Multistate / competing risks
      - ●
      - ◌
      - ●
-     - ParametricMultiStateRegression[interval]
-   * - ParametricMultiStateRegression
-     - cb (occupancy)
-     - ●
-     - ⧗
-     - ◌
-     - ●
-     - ◌
-     - ●
-     - ParametricMultiStateRegression[reset]
+     - ParametricMultiStateRegression[interval], ParametricMultiStateRegression[reset]
    * - ParametricMultiStateRegression
      - length_of_stay_cb
      - ●
@@ -6492,6 +6492,28 @@ Other
    * - JointModel
      - cb (sf, ff)
      - ●
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH, WeibullJointPH[causes], WeibullJointPH[cumulative] (+6 more)
+   * - JointModel
+     - cb (sf, ff)
+     - ●
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ⧗
+     - ·
+     - ·
+     - WeibullJointPH[markers+causes]
+   * - JointModel
+     - cb (sf, ff)
+     - ●
      - ◐⧗
      - ◌
      - ●
@@ -6499,51 +6521,7 @@ Other
      - ●
      - ·
      - ·
-     - WeibullJointAFT, WeibullJointPH[lag]
-   * - JointModel
-     - cb (sf, ff)
-     - ●
-     - ●
-     - ◌
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - WeibullJointAFT[causes], WeibullJointPH, WeibullJointPH[diagonal]
-   * - JointModel
-     - cb (sf, ff)
-     - ●
-     - ⧗
-     - ◌
-     - ●
-     - ◌
-     - ⧗
-     - ·
-     - ·
-     - WeibullJointPH[causes], WeibullJointPH[cumulative], WeibullJointPH[markers], WeibullJointPH[markers+causes], WeibullJointPH[spline]
-   * - JointModel
-     - cb (sf, ff)
-     - ●
-     - ●
-     - ◌
-     - ●
-     - ◌
-     - ⧗
-     - ·
-     - ·
-     - WeibullJointPH[slope]
-   * - JointModel
-     - cb (sf, ff)
-     - ●
-     - ⧗
-     - ◌
-     - ⧗
-     - ◌
-     - ⧗
-     - ·
-     - ·
-     - WeibullJointPH[value+slope], WeibullJointPH[weight]
+     - WeibullJointPH[weight]
    * - JointModel
      - param_cb
      - ●
@@ -6620,11 +6598,11 @@ Other
      - ●
      - ·
      - ·
-     - WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH[diagonal], WeibullJointPH[lag]
+     - WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH[causes], WeibullJointPH[cumulative], WeibullJointPH[lag] (+3 more)
    * - JointModel
      - quantile_cb
      - ●c
-     - ⧗
+     - ●
      - ◌
      - ●
      - ◌
@@ -6635,6 +6613,17 @@ Other
    * - JointModel
      - quantile_cb
      - ●
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullJointPH[diagonal], WeibullJointPH[slope]
+   * - JointModel
+     - quantile_cb
+     - ●
      - ⧗
      - ◌
      - ●
@@ -6642,21 +6631,10 @@ Other
      - ⧗
      - ·
      - ·
-     - WeibullJointPH[causes], WeibullJointPH[cumulative], WeibullJointPH[markers], WeibullJointPH[markers+causes], WeibullJointPH[slope] (+1 more)
+     - WeibullJointPH[markers+causes]
    * - JointModel
      - quantile_cb
      - ●
-     - ⧗
-     - ◌
-     - ⧗
-     - ◌
-     - ⧗
-     - ·
-     - ·
-     - WeibullJointPH[value+slope]
-   * - JointModel
-     - quantile_cb
-     - ⧗
      - ⧗
      - ◌
      - ⧗
@@ -6940,7 +6918,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - IntervalCoxPHModel: cb(on='Hf') ``bootstrap`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); param_cb ``bootstrap`` (1).
 - JelinskiMorandaModel: current_rate_cb ``lr`` (1); current_rate_cb ``parametric_bootstrap`` (1); current_rate_cb ``wald`` (1); mtbf_cb ``lr`` (1); mtbf_cb ``parametric_bootstrap`` (1); mtbf_cb ``wald`` (1); next_failure_mean_cb ``lr`` (1); next_failure_mean_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``wald`` (1); next_failure_sf_cb ``lr`` (1); next_failure_sf_cb ``parametric_bootstrap`` (1); next_failure_sf_cb ``wald`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1); remaining_faults_cb ``lr`` (1); remaining_faults_cb ``parametric_bootstrap`` (1); remaining_faults_cb ``wald`` (1).
 - JointFrailtyModel: cif_cb ``bca`` (1); cif_cb ``bootstrap`` (1); cif_cb ``lr`` (1); cif_cb ``wald`` (1); iif_cb ``bca`` (1); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mcf_cb ``bca`` (1); mcf_cb ``bootstrap`` (1); mcf_cb ``lr`` (1); param_cb ``bootstrap`` (1); sf_cb ``bca`` (1); sf_cb ``bootstrap`` (1); sf_cb ``lr`` (1).
-- JointModel: cb(on='ff') ``bca`` (5); cb(on='ff') ``bootstrap`` (11); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (13); cb(on='sf') ``bca`` (5); cb(on='sf') ``bootstrap`` (11); cb(on='sf') ``lr`` (4); cb(on='sf') ``wald`` (13); param_cb ``bca`` (4); param_cb ``bootstrap`` (11); param_cb ``wald`` (8); quantile_cb ``bca`` (5); quantile_cb ``bootstrap`` (11); quantile_cb ``wald`` (11).
+- JointModel: cb(on='ff') ``bca`` (12); cb(on='ff') ``bootstrap`` (13); cb(on='ff') ``lr`` (13); cb(on='ff') ``wald`` (13); cb(on='sf') ``bca`` (12); cb(on='sf') ``bootstrap`` (13); cb(on='sf') ``lr`` (12); cb(on='sf') ``wald`` (13); param_cb ``bca`` (4); param_cb ``bootstrap`` (11); param_cb ``wald`` (8); quantile_cb ``bca`` (11); quantile_cb ``bootstrap`` (12); quantile_cb ``lr`` (3); quantile_cb ``wald`` (12).
 - LandmarkCox: beta_cb ``bootstrap`` (1); beta_cb ``wald`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``wald`` (1).
 - LittlewoodVerrallModel: current_rate_cb ``parametric_bootstrap`` (1); mtbf_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``lr`` (1); next_failure_mean_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``wald`` (1); next_failure_qf_cb ``parametric_bootstrap`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1).
 - MixtureModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='df') ``bca`` (1); cb(on='df') ``bootstrap`` (1); cb(on='df') ``lr`` (1); cb(on='df') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='hf') ``bca`` (1); cb(on='hf') ``bootstrap`` (1); cb(on='hf') ``lr`` (1); cb(on='hf') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); cs_cb ``bca`` (1); cs_cb ``bootstrap`` (1); mean_cb ``bca`` (1); mean_cb ``bootstrap`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1); param_cb ``wald`` (1); quantile_cb ``bca`` (1); quantile_cb ``bootstrap`` (1); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1).
@@ -6956,8 +6934,8 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - Parametric: cb(on='Hf') ``bca`` (46); cb(on='Hf') ``bootstrap`` (38); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (22); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (20); cb(on='df') ``bca`` (44); cb(on='df') ``bootstrap`` (36); cb(on='df') ``lr`` (22); cb(on='df') ``wald`` (20); cb(on='ff') ``bca`` (46); cb(on='ff') ``bootstrap`` (38); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (22); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (20); cb(on='hf') ``bca`` (44); cb(on='hf') ``bootstrap`` (36); cb(on='hf') ``lr`` (22); cb(on='hf') ``wald`` (20); cb(on='sf') ``bca`` (43); cb(on='sf') ``bootstrap`` (35); cb(on='sf') ``lr`` (20); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (20); cs_cb ``bca`` (48); cs_cb ``bootstrap`` (48); cs_cb ``lr`` (22); cs_cb ``wald`` (21); mean_cb ``bca`` (48); mean_cb ``bootstrap`` (48); mean_cb ``exact`` (1); mean_cb ``lr`` (22); mean_cb ``wald`` (20); mrl_cb ``bca`` (46); mrl_cb ``bootstrap`` (38); mrl_cb ``lr`` (31); mrl_cb ``wald`` (20); param_cb ``bca`` (45); param_cb ``bootstrap`` (37); param_cb ``jeffreys`` (1); param_cb ``lr`` (18); param_cb ``pivotal`` (1); param_cb ``wald`` (19); quantile_cb ``bca`` (43); quantile_cb ``bootstrap`` (35); quantile_cb ``lr`` (22); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (20); rmst ``default`` (39); rmst_cb ``bca`` (40); rmst_cb ``bootstrap`` (32); rmst_cb ``lr`` (27); rmst_cb ``wald`` (19).
 - ParametricCompetingRisks: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mean_cb ``bca`` (2); mean_cb ``bootstrap`` (1); mean_cb ``lr`` (1); mean_cb ``wald`` (1); quantile_cb ``bca`` (2); quantile_cb ``bootstrap`` (1); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1); rmtl ``bca`` (2); rmtl ``bootstrap`` (2); rmtl ``lr`` (2); rmtl ``wald`` (1).
 - ParametricCompetingRisksRegression: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (2); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mean_cb ``bca`` (2); mean_cb ``bootstrap`` (2); mean_cb ``lr`` (2); mean_cb ``wald`` (1); quantile_cb ``bca`` (2); quantile_cb ``bootstrap`` (2); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1).
-- ParametricMultiState: cb(on='occupancy') ``bca`` (4); cb(on='occupancy') ``bootstrap`` (4); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (4); length_of_stay_cb ``bootstrap`` (4); length_of_stay_cb ``lr`` (2); length_of_stay_cb ``wald`` (3); param_cb ``bca`` (4); param_cb ``bootstrap`` (3); param_cb ``lr`` (3); param_cb ``wald`` (3).
-- ParametricMultiStateRegression: cb(on='occupancy') ``bca`` (3); cb(on='occupancy') ``bootstrap`` (3); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (3); length_of_stay_cb ``bootstrap`` (3); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (3); param_cb ``bca`` (3); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2).
+- ParametricMultiState: cb(on='occupancy') ``bca`` (4); cb(on='occupancy') ``bootstrap`` (4); cb(on='occupancy') ``lr`` (3); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (4); length_of_stay_cb ``bootstrap`` (4); length_of_stay_cb ``lr`` (3); length_of_stay_cb ``wald`` (3); param_cb ``bca`` (4); param_cb ``bootstrap`` (3); param_cb ``lr`` (3); param_cb ``wald`` (3).
+- ParametricMultiStateRegression: cb(on='occupancy') ``bca`` (3); cb(on='occupancy') ``bootstrap`` (3); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (3); length_of_stay_cb ``bootstrap`` (3); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (3); param_cb ``bca`` (3); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2).
 - ParametricPanelMultiState: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1).
 - ParametricPanelMultiStateRegression: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``bootstrap`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``bootstrap`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1).
 - ParametricRecurrenceModel: cif_cb ``bca`` (12); cif_cb ``bootstrap`` (12); cif_cb ``exact`` (1); cif_cb ``lr`` (11); cif_cb ``parametric_bootstrap`` (12); cif_cb ``wald`` (7); expected_events_cb ``bca`` (12); expected_events_cb ``bootstrap`` (12); expected_events_cb ``lr`` (11); expected_events_cb ``parametric_bootstrap`` (12); expected_events_cb ``wald`` (12); iif_cb ``bca`` (12); iif_cb ``bootstrap`` (12); iif_cb ``exact`` (2); iif_cb ``lr`` (11); iif_cb ``parametric_bootstrap`` (12); iif_cb ``wald`` (7); mtbf_cb ``bca`` (12); mtbf_cb ``bootstrap`` (12); mtbf_cb ``exact`` (1); mtbf_cb ``lr`` (12); mtbf_cb ``parametric_bootstrap`` (12); mtbf_cb ``wald`` (12); next_failure_mean_cb ``bca`` (12); next_failure_mean_cb ``bootstrap`` (12); next_failure_mean_cb ``lr`` (11); next_failure_mean_cb ``parametric_bootstrap`` (12); next_failure_mean_cb ``wald`` (10); next_failure_qf_cb ``bca`` (12); next_failure_qf_cb ``bootstrap`` (12); next_failure_qf_cb ``lr`` (11); next_failure_qf_cb ``parametric_bootstrap`` (12); next_failure_qf_cb ``wald`` (11); next_failure_sf_cb ``bca`` (12); next_failure_sf_cb ``bootstrap`` (12); next_failure_sf_cb ``lr`` (11); next_failure_sf_cb ``parametric_bootstrap`` (12); next_failure_sf_cb ``wald`` (11); param_cb ``bca`` (12); param_cb ``bootstrap`` (11); param_cb ``lr`` (12); param_cb ``parametric_bootstrap`` (12); param_cb ``wald`` (6); release_time_cb ``bca`` (7); release_time_cb ``bootstrap`` (7); release_time_cb ``lr`` (7); release_time_cb ``parametric_bootstrap`` (7); release_time_cb ``wald`` (6); remaining_faults_cb ``bca`` (7); remaining_faults_cb ``bootstrap`` (7); remaining_faults_cb ``lr`` (7); remaining_faults_cb ``parametric_bootstrap`` (7); remaining_faults_cb ``wald`` (6); time_to_intensity_cb ``bca`` (10); time_to_intensity_cb ``bootstrap`` (10); time_to_intensity_cb ``lr`` (10); time_to_intensity_cb ``parametric_bootstrap`` (10); time_to_intensity_cb ``wald`` (9); time_to_reliability_cb ``bca`` (10); time_to_reliability_cb ``bootstrap`` (10); time_to_reliability_cb ``lr`` (10); time_to_reliability_cb ``parametric_bootstrap`` (10); time_to_reliability_cb ``wald`` (9).
@@ -7087,98 +7065,51 @@ Still running at the limit
 - ParametricMultiState: ``model.length_of_stay_cb(x, method='lr', on='length_of_stay')``: still running after 60 s
 - ParametricMultiStateRegression: ``model.cb(x, bound_type='log-log', method='lr', on='occupancy')``: still running after 60 s
 - ParametricMultiStateRegression: ``model.length_of_stay_cb(x, method='lr', on='length_of_stay')``: still running after 60 s
-- ParametricMultiStateRegression[interval]: ``model.param_cb('ill -> healthy: z0')``: not called for 'ill -> healthy: z0', 'ill -> dead: failure_rate', 'ill -> dead: z0': an earlier parameter's call ran out of time
-- ParametricMultiStateRegression[reset]: ``model.cb(x, bound_type='log-log', method='lr', on='occupancy')``: still running after 60 s
-- ParametricMultiStateRegression[reset]: ``model.length_of_stay_cb(x, method='lr', on='length_of_stay')``: still running after 60 s
-- ParametricMultiState[reset]: ``model.cb(x, bound_type='log-log', method='lr', on='occupancy')``: still running after 60 s
-- ParametricMultiState[reset]: ``model.length_of_stay_cb(x, method='lr', on='length_of_stay')``: still running after 60 s
-- ParametricPanelMultiStateRegression: ``model.param_cb('healthy -> ill: z0')``: not called for 'healthy -> ill: z0', 'healthy -> dead: failure_rate', 'healthy -> dead: z0', 'ill -> healthy: failure_rate', 'ill -> healthy: z0', 'ill -> dead: failure_rate', 'ill -> dead: z0': an earlier parameter's call ran out of time
+- ParametricMultiStateRegression[interval]: ``model.param_cb('ill -> healthy: z0')``: not called for 'ill -> healthy: z0', 'ill -> dead: failure_rate', 'ill -> dead: z0': an earlier parameter's call ran out of time; alone: 31 s
+- ParametricMultiStateRegression[reset]: ``model.length_of_stay_cb(x, method='lr', on='length_of_stay')``: did not finish in 300 s
+- ParametricPanelMultiStateRegression: ``model.param_cb('healthy -> ill: z0')``: not called for 'healthy -> ill: z0', 'healthy -> dead: failure_rate', 'healthy -> dead: z0', 'ill -> healthy: failure_rate', 'ill -> healthy: z0', 'ill -> dead: failure_rate', 'ill -> dead: z0': an earlier parameter's call ran out of time; alone: 59 s
 - RoystonParmarPH: ``model.mean_cb(*args, method='lr')``: did not finish in 300 s
 - RoystonParmarPO: ``model.mean_cb(*args, method='lr')``: did not finish in 300 s
-- WeibullJointAFT: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
 - WeibullJointAFT: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointAFT: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
+- WeibullJointAFT: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
 - WeibullJointAFT[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time; alone: 151 s
 - WeibullJointAFT[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time; alone: 91 s
 - WeibullJointAFT[causes]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
 - WeibullJointPH: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[causes]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
-- WeibullJointPH[causes]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[causes]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='ff')``: still running after 60 s
-- WeibullJointPH[causes]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
 - WeibullJointPH[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[causes]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[causes]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[cumulative]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
-- WeibullJointPH[cumulative]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[cumulative]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='ff')``: still running after 60 s
-- WeibullJointPH[cumulative]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
+- WeibullJointPH[causes]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
 - WeibullJointPH[cumulative]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[cumulative]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[cumulative]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[cumulative]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[diagonal]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[diagonal]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[lag]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
+- WeibullJointPH[cumulative]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time; alone: 66 s
+- WeibullJointPH[cumulative]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
+- WeibullJointPH[diagonal]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time; alone: 40 s
 - WeibullJointPH[lag]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[lag]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[markers]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr', on='sf')``: still running after 60 s
-- WeibullJointPH[markers]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[markers]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr', on='ff')``: still running after 60 s
-- WeibullJointPH[markers]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
+- WeibullJointPH[lag]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
 - WeibullJointPH[markers]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'alpha', 'beta', 'coef_0', 'vibration.marker_effect', 'temperature.marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[markers]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'alpha', 'beta', 'coef_0', 'vibration.marker_effect', 'temperature.marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[markers]: ``model.quantile_cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr')``: still running after 60 s
-- WeibullJointPH[markers]: ``model.quantile_cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr', on='sf')``: still running after 60 s
+- WeibullJointPH[markers]: ``model.quantile_cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr')``: did not finish in 300 s
 - WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr', on='ff')``: still running after 60 s
 - WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
 - WeibullJointPH[markers+causes]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: vibration.marker_effect', 'a: temperature.marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: vibration.marker_effect', 'b: temperature.marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[markers+causes]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: vibration.marker_effect', 'a: temperature.marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: vibration.marker_effect', 'b: temperature.marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[markers+causes]: ``model.quantile_cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr')``: still running after 60 s
-- WeibullJointPH[markers+causes]: ``model.quantile_cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
+- WeibullJointPH[markers+causes]: ``model.quantile_cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr')``: did not finish in 300 s
+- WeibullJointPH[markers+causes]: ``model.quantile_cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, random_state=0)``: did not finish in 300 s
 - WeibullJointPH[slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'slope_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'slope_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[slope]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[slope]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[spline]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
-- WeibullJointPH[spline]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[spline]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='ff')``: still running after 60 s
-- WeibullJointPH[spline]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
 - WeibullJointPH[spline]: ``model.param_cb('level_coef_0')``: not called for 'level_coef_0', 'rate', 'rate_coef_0', 's1', 's1_coef_0', 'sd_level', 'sd_rate', 'corr_level_rate', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[spline]: ``model.param_cb('level_coef_0')``: not called for 'level_coef_0', 'rate', 'rate_coef_0', 's1', 's1_coef_0', 'sd_level', 'sd_rate', 'corr_level_rate', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[spline]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[spline]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='ff')``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, on='ff', random_state=0)``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
+- WeibullJointPH[spline]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
 - WeibullJointPH[value+slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect', 'slope_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[value+slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect', 'slope_effect': an earlier parameter's call ran out of time; alone: 29 s
 - WeibullJointPH[value+slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect', 'slope_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[value+slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect', 'slope_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[value+slope]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[value+slope]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
-- WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='ff')``: still running after 60 s
-- WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, on='ff', random_state=0)``: still running after 60 s
-- WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
+- WeibullJointPH[value+slope]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
+- WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: did not finish in 300 s
 - WeibullJointPH[weight]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[weight]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[weight]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[weight]: ``model.quantile_cb(x)``: still running after 60 s
-- WeibullJointPH[weight]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
-- WeibullJointPH[weight]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, random_state=0)``: still running after 60 s
-- WeibullJointPH[weight]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, random_state=0)``: still running after 60 s
+- WeibullJointPH[weight]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
+- WeibullJointPH[weight]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, random_state=0)``: did not finish in 300 s
+- WeibullJointPH[weight]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, random_state=0)``: did not finish in 300 s
 
 Disagreements with the registry
 -------------------------------
@@ -7715,14 +7646,61 @@ Calls still running at the limit during the collection that finished when called
 - PanelMultiStateRegression[misclassification]: sojourn_cb ``bca``: 103 s, offered
 - PanelMultiStateRegression[misclassification_covariates]: cb(on='occupancy') ``bca``: 189 s, offered
 - PanelMultiStateRegression[misclassification_covariates]: sojourn_cb ``bca``: 190 s, offered
+- ParametricMultiStateRegression[reset]: cb(on='occupancy') ``lr``: 138 s, offered
+- ParametricMultiState[reset]: cb(on='occupancy') ``lr``: 67 s, offered
+- ParametricMultiState[reset]: length_of_stay_cb ``lr``: 63 s, offered
 - RoystonParmarPH: rmst_cb ``lr``: 176 s, offered
 - RoystonParmarPO: rmst_cb ``lr``: 299 s, offered
 - SplineNHPP: next_failure_mean_cb ``lr``: 150 s, offered
+- WeibullJointAFT: cb(on='sf') ``lr``: 45 s, offered
 - WeibullJointAFT[causes]: cb(on='sf') ``lr``: 70 s, offered
 - WeibullJointAFT[causes]: cb(on='sf') ``bca``: 108 s, offered
 - WeibullJointAFT[causes]: cb(on='ff') ``lr``: 56 s, offered
 - WeibullJointAFT[causes]: cb(on='ff') ``bca``: 102 s, offered
 - WeibullJointAFT[causes]: quantile_cb ``bca``: 124 s, offered
+- WeibullJointPH: quantile_cb ``lr``: 236 s, offered
+- WeibullJointPH[causes]: cb(on='sf') ``lr``: 68 s, offered
+- WeibullJointPH[causes]: cb(on='sf') ``bca``: 83 s, offered
+- WeibullJointPH[causes]: cb(on='ff') ``lr``: 69 s, offered
+- WeibullJointPH[causes]: cb(on='ff') ``bca``: 85 s, offered
+- WeibullJointPH[causes]: quantile_cb ``bca``: 95 s, offered
+- WeibullJointPH[cumulative]: cb(on='sf') ``lr``: 67 s, offered
+- WeibullJointPH[cumulative]: cb(on='sf') ``bca``: 65 s, offered
+- WeibullJointPH[cumulative]: cb(on='ff') ``lr``: 69 s, offered
+- WeibullJointPH[cumulative]: cb(on='ff') ``bca``: 63 s, offered
+- WeibullJointPH[cumulative]: quantile_cb ``bca``: 69 s, offered
+- WeibullJointPH[diagonal]: quantile_cb ``lr``: 187 s, offered
+- WeibullJointPH[lag]: cb(on='sf') ``lr``: 42 s, offered
+- WeibullJointPH[markers]: cb(on='sf') ``lr``: 63 s, offered
+- WeibullJointPH[markers]: cb(on='sf') ``bca``: 117 s, offered
+- WeibullJointPH[markers]: cb(on='ff') ``lr``: 58 s, offered
+- WeibullJointPH[markers]: cb(on='ff') ``bca``: 128 s, offered
+- WeibullJointPH[markers]: quantile_cb ``bca``: 108 s, offered
+- WeibullJointPH[markers+causes]: cb(on='sf') ``lr``: 151 s, offered
+- WeibullJointPH[markers+causes]: cb(on='ff') ``lr``: 159 s, offered
+- WeibullJointPH[slope]: cb(on='sf') ``bca``: 92 s, offered
+- WeibullJointPH[slope]: cb(on='ff') ``bca``: 93 s, offered
+- WeibullJointPH[slope]: quantile_cb ``lr``: 245 s, offered
+- WeibullJointPH[slope]: quantile_cb ``bca``: 95 s, offered
+- WeibullJointPH[spline]: cb(on='sf') ``lr``: 78 s, offered
+- WeibullJointPH[spline]: cb(on='sf') ``bca``: 218 s, offered
+- WeibullJointPH[spline]: cb(on='ff') ``lr``: 76 s, offered
+- WeibullJointPH[spline]: cb(on='ff') ``bca``: 221 s, offered
+- WeibullJointPH[spline]: quantile_cb ``bca``: 227 s, offered
+- WeibullJointPH[value+slope]: cb(on='sf') ``lr``: 45 s, offered
+- WeibullJointPH[value+slope]: cb(on='sf') ``bootstrap``: 30 s, offered
+- WeibullJointPH[value+slope]: cb(on='sf') ``bca``: 90 s, offered
+- WeibullJointPH[value+slope]: cb(on='ff') ``lr``: 46 s, offered
+- WeibullJointPH[value+slope]: cb(on='ff') ``bootstrap``: 31 s, offered
+- WeibullJointPH[value+slope]: cb(on='ff') ``bca``: 90 s, offered
+- WeibullJointPH[value+slope]: quantile_cb ``bootstrap``: 30 s, offered
+- WeibullJointPH[value+slope]: quantile_cb ``bca``: 105 s, offered
+- WeibullJointPH[weight]: cb(on='sf') ``bootstrap``: 77 s, offered
+- WeibullJointPH[weight]: cb(on='sf') ``bca``: 260 s, offered
+- WeibullJointPH[weight]: cb(on='ff') ``lr``: 298 s, offered
+- WeibullJointPH[weight]: cb(on='ff') ``bootstrap``: 76 s, offered
+- WeibullJointPH[weight]: cb(on='ff') ``bca``: 253 s, offered
+- WeibullJointPH[weight]: quantile_cb ``wald``: 6 s, offered
 
 Bootstraps called again with more replicates
 --------------------------------------------
@@ -7852,7 +7830,7 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - JelinskiMorandaModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JelinskiMoranda)
 - JointFrailtyModel: 0 of 19 offered cells
   - JointFrailtyModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JointFrailty)
-- JointModel: 0 of 124 offered cells
+- JointModel: 0 of 168 offered cells
   - JointModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH, WeibullJointPH[causes] (+9 more))
 - LandmarkCox: 0 of 8 offered cells
   - LandmarkCox has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (LandmarkCox)
@@ -7895,9 +7873,9 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - ParametricCompetingRisks has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricCompetingRisks, ParametricCompetingRisks[interval])
 - ParametricCompetingRisksRegression: 0 of 56 offered cells
   - ParametricCompetingRisksRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricCompetingRisksRegression, ParametricCompetingRisksRegression[interval])
-- ParametricMultiState: 0 of 44 offered cells
+- ParametricMultiState: 0 of 46 offered cells
   - ParametricMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricMultiState, ParametricMultiState[interval], ParametricMultiState[reset], ParametricMultiState[truncated])
-- ParametricMultiStateRegression: 0 of 31 offered cells
+- ParametricMultiStateRegression: 0 of 32 offered cells
   - ParametricMultiStateRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricMultiStateRegression, ParametricMultiStateRegression[interval], ParametricMultiStateRegression[reset])
 - ParametricPanelMultiState: 0 of 12 offered cells
   - ParametricPanelMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricPanelMultiState)
