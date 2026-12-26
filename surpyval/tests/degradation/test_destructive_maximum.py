@@ -483,3 +483,61 @@ def test_what_the_model_says_where_the_path_is_at_0():
     check = model.maximum_check()
     assert model.maximum_exists is False
     assert "Theorem 26" in check.theorem and "at 0 there" in check.why
+
+
+@pytest.mark.parametrize(
+    "x, y, c",
+    [
+        (
+            [1, 2, 2, 2, 2, 3, 3, 3, 10, 10, 10],
+            [1.25, 30.82, 2.61, 6.38, 2.18, 3.22, 3.06, 0.5, 0.01, 9.42, 0.01],
+            [-1, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1],
+        ),
+        (
+            [1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 10],
+            [1.97, 0.37, 0.07, 18.34, 7.01, 2.75, 0.26, 4.21, 3.03]
+            + [3.78, 0.27, 0.05, 0.09],
+            [-1, -1, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1, -1],
+        ),
+        (
+            [3, 3, 3, 3, 4, 4, 9, 9, 11],
+            [0.38, 2.62, 1.33, 0.35, 5.66, 2.31, 3.89, 5.4, 0.06],
+            [-1, -1, -1, -1, 0, 0, -1, -1, -1],
+        ),
+    ],
+)
+def test_of_two_ends_the_better_one_decides(x, y, c):
+    # the path rises off 0 at one end, whose best is the lower: a search
+    # finds nothing above the best of the other
+    from surpyval.degradation._destructive_proof import _LAWS, _lifted
+
+    x, y, c = np.array(x, float), np.array(y), np.array(c)
+    assert _of_alpha("Weibull", x, y, c)[0] is None
+    law = _LAWS["Weibull_"]
+    first, last = (_lifted(law, x, y, c, e) for e in (x[0], x[-1]))
+    better, end = max((first, x[0]), (last, x[-1]))
+    assert better[2] < 0 < min(first, last)[2]
+    assert _best_above_the_end("Weibull", x, y, c, end) < 1e-7
+
+
+def test_a_shape_next_to_1_is_not_known():
+    # LogLogistic: two exact readings a side of a shape of 1. The reading at
+    # the last time is lost as (level of the path) ** shape, the others gain
+    # as the level: which wins is not seen by its sign alone below 1
+    x, c = np.array([1.0, 1, 2, 2, 3]), np.array([0, 0, 0, 0, -1])
+    middle = np.array([10.0, 10, 7, 7, 4])
+
+    def of(width):
+        spread = np.exp(width * np.array([-1, 1, -1, 1, 0]))
+        return _of_alpha("LogLogistic", x, middle * spread, c)[0]
+
+    assert of(0.5) is True and of(2.5) is None
+    low, high = 0.5, 2.5
+    for _ in range(50):
+        width = (low + high) / 2
+        low, high = (width, high) if of(width) else (low, width)
+    from surpyval.degradation._destructive_proof import _LAWS, _lifted
+
+    y = middle * np.exp(low * np.array([-1, 1, -1, 1, 0]))
+    _, b, slope = _lifted(_LAWS["LogLogistic_"], x, y, c, 3.0)
+    assert slope > 1e-3 and 1 < b < 1 + 1e-5

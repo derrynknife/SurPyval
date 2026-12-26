@@ -371,8 +371,8 @@ def _lifted(
     total = float(np.sum(np.abs(each)))
     if not total > 0:
         return None
-    here = value - float(np.sum(np.log(away[exact])))
-    return here, float(t[1]), float(np.sum(each)) / total
+    # (per unit of log y, which is per unit of log u: no term of ``away``)
+    return value, float(t[1]), float(np.sum(each)) / total
 
 
 def verify(
