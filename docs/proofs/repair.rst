@@ -667,9 +667,11 @@ there are, whatever their times.*
 
 (A strict peak is a point that is higher than every other near it. The number is far
 too large to be of use to a search: it says that the peaks are finitely many, and not
-that they are few.)
+that they are few. No code uses this theorem or the next.)
 
-*Quoted.* (Khovanskii, *Fewnomials*, 1991; not yet compared with its source.) On
+*Quoted from memory of* Khovanskii, *Fewnomials* (1991), and not compared with it; the
+proof needs only that the number depends on nothing but :math:`m`, :math:`\ell` and
+the degrees. On
 :math:`\mathbb R^m` let :math:`f_1, \dots, f_\ell` be a *Pfaffian chain* of degree
 :math:`\alpha`: smooth functions of which each slope :math:`\partial f_i / \partial
 x_j` is a polynomial of degree at most :math:`\alpha` in :math:`x` and :math:`f_1,
