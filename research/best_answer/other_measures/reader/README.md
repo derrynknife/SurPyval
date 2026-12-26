@@ -16,3 +16,5 @@ and runs in about a minute.
 | `spacings_exact.py SEED` | spacings without an offset against a search, in 60 digits (1 to 4) |
 | `one_failure.py` | one failure: a line of best members, said to be none |
 | `regressions_moved.py`, `regressions_search.py` | the regressions, moved off their best and against a search |
+| `quick_offset_test.py SEED` | `beats_the_limit` never said yes where the measure falls from the limit law (1, 2) |
+| `newly_taken_data.py SEED` | data the count of failure ages refused and that are now fitted, against a search (1, 2) |
