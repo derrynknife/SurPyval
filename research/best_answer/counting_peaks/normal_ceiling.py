@@ -201,7 +201,7 @@ class Rows:
             third, mixed, cube, flat = 0.0, 0.0, 0.0, 0.0
             moved = np.zeros(m.shape)
             for y, f, w, n in parts:
-                a3 = b3 = a2 = b2 = 0.0
+                a4 = b4 = a2 = b2 = 0.0
                 for d in (back, on):
                     for g in (-rho, rho):
                         grow = d[:, None, None] * f + g[:, None, None] * y
@@ -210,16 +210,18 @@ class Rows:
                         # fallen by e^-25 still (the bounds get 1e-6 more)
                         high = (grow * (w > 0)).max(-1).max(-1)
                         moved = np.maximum(moved, high)
-                        a3 = np.maximum(a3, (q * np.abs(f) ** 3).sum(-1))
-                        b3 = np.maximum(b3, (q * np.abs(y) ** 3).sum(-1))
+                        a4 = np.maximum(a4, (q * f**4).sum(-1))
+                        b4 = np.maximum(b4, (q * y**4).sum(-1))
                         a2 = np.maximum(a2, (q * f**2).sum(-1))
                         b2 = np.maximum(b2, (q * y**2).sum(-1))
+                # E|f|^3 <= sqrt(E f^2 E f^4): the rule is exact to rounding
+                # for these, and not for |f|^3, which has a kink
                 # less their means under the moved law, which are integrals
                 # of variances along the way to it
                 H, P, c = h[:, None], rho[:, None], np.sqrt(a2 * b2)
                 more = 1 + 1e-6
-                F3 = (np.cbrt(a3) + H * a2 + P * c) * more
-                Y3 = (np.cbrt(b3) + H * c + P * b2) * more
+                F3 = ((a2 * a4) ** (1 / 6) + H * a2 + P * c) * more
+                Y3 = ((b2 * b4) ** (1 / 6) + H * c + P * b2) * more
                 third = third + (n * F3**3).sum(-1)
                 mixed = mixed + (n * F3**2 * Y3).sum(-1)
                 flat = flat + (n * F3 * Y3**2).sum(-1)
@@ -289,7 +291,7 @@ class Rows:
             return INF
         G = (p - q) / 2
         w = np.minimum(a - l, r - a)
-        with np.errstate(divide="ignore"):
+        with np.errstate(divide="ignore"):  # w = 0: a row not used below
             each = np.where(
                 x, 0.5 + np.log(np.maximum(np.sqrt(K), 1 / w)), 0.0
             )
@@ -300,9 +302,9 @@ class Rows:
         ):
             s = np.minimum(room, G / 2)
             z = K * G / 2 * s
-            gain = np.where(
-                x, np.log(K * G / 2) - np.log(np.expm1(np.minimum(z, 700))), -z
-            )
+            with np.errstate(divide="ignore"):  # z = 0: not of this side
+                gain = np.log(K * G / 2) - np.log(np.expm1(np.minimum(z, 700)))
+            gain = np.where(x, gain, -z)
             t = np.where(side, gain, each)
             up = 0.5 * n[x & ~side].sum() + n[x & side].sum()
             if not up < (n * np.where(side, z, 0.0)).sum():
