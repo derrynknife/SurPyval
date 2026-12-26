@@ -166,7 +166,6 @@ def shared_histories(
     return None if found is None else (found, line)
 
 
-<<<<<<< HEAD
 def _all_at_the_end(layout: Any) -> bool:
     """Whether every event is at the last age of its own cluster."""
     last = np.full(layout.n_events.size, -np.inf)
@@ -175,24 +174,14 @@ def _all_at_the_end(layout: Any) -> bool:
     return bool(np.all(layout.x[at] == last[layout.group[at]]))
 
 
-#: The clusters up to which a proof is made at every fit, by the frailty. The
-#: rule is a fifth of the fit's time or so, in nine fits of ten: up to these
-#: they took 0.11 to 0.25 of it, and with 200 clusters up to a half. A
-#: log-normal's needs an integral to each cluster, and an inverse Gaussian's
-#: fit is the quickest of the three, so theirs pass it sooner. With more
-#: clusters only a proof of a few ceilings is made (one of no frailty, mostly),
-#: and :func:`check_shared` makes the rest.
-_AT_A_FIT = {"gamma": 100, "lognormal": 50, "inverse_gaussian": 25}
-=======
 #: The clusters up to which a proof is made at every fit, by the frailty.
 #: The rule is that it takes at most a fifth of the rest of the fit's time or
-#: so, in nine fits of ten: up to these it was 0.15 to 0.22. A log-normal's needs an
-#: integral to each cluster (0.25 with 50 clusters), and an inverse Gaussian's
-#: fit is the quickest of the three (0.23 or more from 10 clusters on). With
-#: more clusters only a proof of a few ceilings is made (one of no frailty,
-#: mostly), and :func:`check_shared` makes the rest.
+#: so, in nine fits of ten: up to these it was 0.15 to 0.22. A log-normal's
+#: needs an integral to each cluster (0.25 with 50 clusters), and an inverse
+#: Gaussian's fit is the quickest of the three (0.23 or more from 10 clusters
+#: on). With more clusters only a proof of a few ceilings is made (one of no
+#: frailty, mostly), and :func:`check_shared` makes the rest.
 _AT_A_FIT = {"gamma": 100, "lognormal": 25, "inverse_gaussian": 8}
->>>>>>> claude/proof-recurrent-frailty
 _FEW = 8
 
 
