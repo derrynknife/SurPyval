@@ -135,6 +135,7 @@ from ..regression_data import (
 from ..semi_parametric_regression_model import hazard_steps
 from . import _concave_baseline
 from . import _cs_npmle as engine
+from . import _profile_cover
 from .cox_separation import LEAVE_OUT, refuse_if_separated
 
 if TYPE_CHECKING:
@@ -414,6 +415,7 @@ class _Fit:
         self.rows = rows
         self.K = K
         self.kept = kept
+        self.tol = tol
         self.mean = covariate_center(rows.Z, rows.n)
         self.s = engine.build(
             rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, K
@@ -683,6 +685,26 @@ def _refuse_runoff(
         )
 
 
+def _climb_on(fit: _Fit) -> None:
+    """Take the fit to a higher peak, where one is seen along the profile
+    (:func:`._profile_cover.higher_peak`), for one cause without right
+    truncation: with late entry the likelihood can have two."""
+    best = fit.solution
+    peak = _profile_cover.higher_peak(
+        _concave_baseline.rows_of_structure(fit.s, fit.rows.n),
+        fit.lik.Z,
+        fit.beta,
+        best.value,
+    )
+    if peak is None:
+        return
+    theta = fit.lik.join(peak[0], peak[1][None, :])
+    with np.errstate(all="ignore"):
+        found = engine.maximise(fit.lik, theta, tol=fit.tol)
+    if found.value > best.value:
+        fit.solution = found
+
+
 def _proven_gap(fit: _Fit) -> float | None:
     """How far the fit can be below the maximum, where it is proven to be
     the maximum (:mod:`._concave_baseline`)."""
@@ -740,6 +762,8 @@ def fit_npmle(
     names = _names(causes, single, [cols[i] for i in kept])
     gap = _proven_gap(fit) if fit.s.verdict == EXISTS else None
     if gap is None:
+        if fit.s.verdict == EXISTS and kept.size:
+            _climb_on(fit)
         maximum = _check_maximum(fit, scale, names)
     else:
         maximum = reached(True, proven=True)

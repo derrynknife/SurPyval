@@ -58,7 +58,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import linprog
+from scipy.optimize import linprog, minimize
 
 from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -67,6 +67,7 @@ from .._fit_skeleton import covariate_center
 from ._concave_baseline import (
     Rows,
     _best_ends,
+    _never_passed,
     rows_of_atoms,
     rows_of_structure,
 )
@@ -126,6 +127,37 @@ class _Data:
         t, on = _best_steps(r[f][:, None] * self.within * unit, n)
         y = r[f] * (self.within @ (t * unit))
         return t * unit, on, float(n @ np.log(-np.expm1(-y)) - t.sum())
+
+    def climb(self, beta: npt.NDArray) -> tuple[npt.NDArray, float]:
+        """The peak of the profile that a search from ``beta`` leads to. Its
+        slope is that of the likelihood with the best baseline held."""
+
+        def loss(at: npt.NDArray) -> tuple[float, npt.NDArray]:
+            d, _, value = self.at(at)
+            r = np.exp(self.Z @ at)
+            f = self.failed
+            y = r[f] * (self.within @ d)
+            slope = self.Z[f].T @ (self.n[f] * y / np.expm1(y))
+            slope -= self.Z.T @ (self.n * r * (self.ran @ d))
+            if not (np.isfinite(value) and np.all(np.isfinite(slope))):
+                return np.inf, np.zeros(at.size)
+            return -value, -slope
+
+        found = minimize(
+            loss, beta, jac=True, method="BFGS", options={"gtol": 1e-9}
+        )
+        return found.x, -float(found.fun)
+
+    def everywhere(self, d: npt.NDArray, beta: npt.NDArray) -> npt.NDArray:
+        """The increments ``d`` of the atoms kept, at the coefficients
+        ``beta``, on every atom: 0 on one that never helps, and on one that no
+        unit ran through so much that a failure there is certain."""
+        out = np.zeros(self.rows.allowed.shape[1])
+        out[self.kept] = d
+        sure = _never_passed(self.rows)
+        if sure.size:
+            out[sure] = 40.0 / float(np.exp(self.Z @ beta).min())
+        return out
 
     def far(self) -> "list[npt.NDArray]":
         """The ``g`` of the module's docstring."""
@@ -375,6 +407,70 @@ def cover(
                 to[side] += s * h[side]
                 heapq.heappush(queue, (-top, 2 * looked + (s > 0), to, h))
     return best._replace(gap=max(highest - best.value, 0.0), boxes=looked)
+
+
+#: The most rows times atoms for which a fit looks for other peaks. (Each look
+#: takes about a millisecond at this size, and more units leave fewer peaks.)
+_SMALL = 5_000
+#: How many coefficients are looked at along a line, and how many of the
+#: peaks seen are climbed.
+_LOOKS, _STARTS = 24, 4
+#: How much higher another peak has to be for the fit to go there.
+HIGHER = 1e-7
+
+
+def higher_peak(
+    rows: "Rows | None", Z: npt.NDArray, beta: npt.NDArray, value: float
+) -> "tuple[npt.NDArray, npt.NDArray] | None":
+    """The coefficients at a higher peak than ``value``, the log-likelihood of
+    the fit at ``beta``, with the best increments there (one for each atom);
+    ``None`` where none is seen, for a likelihood known to be concave, and for
+    data past :data:`_SMALL`.
+
+    The profile is looked at at :data:`_LOOKS` places along each covariate's
+    line through the fit, over the box outside which nothing is as high as the
+    fit (or eight times one over the covariate's spread either way, where the
+    units compared give no such box), and its highest few peaks are climbed. It
+    can miss one: :func:`cover` cannot."""
+    beta = np.ravel(np.asarray(beta, dtype=float))
+    p = beta.size
+    if rows is None or rows.allowed.shape[0] != 1 or p == 0:
+        return None
+    if rows.n.size * rows.allowed.shape[1] > _SMALL:
+        return None
+    found = []
+    with np.errstate(all="ignore"):
+        data = _Data(rows, Z)
+        if data.ended is None or not data.failed.size:
+            return None
+        far = data.far()
+        wide = 8.0 / np.maximum(np.std(Z, axis=0), 1e-300)
+        region = _region(np.array(far), value) if far else None
+        low, high = (-wide, wide) if region is None else region
+        low = np.minimum(low, beta)
+        high = np.maximum(high, beta)
+        for j in range(p):
+            line = np.linspace(low[j], high[j], _LOOKS)
+            line = np.unique(np.append(line, beta[j]))
+            looks = np.tile(beta, (line.size, 1))
+            looks[:, j] = line
+            heights = np.array([data.at(at)[2] for at in looks])
+            heights[~np.isfinite(heights)] = -np.inf
+            around = np.concatenate([[-np.inf], heights, [-np.inf]])
+            tops = np.flatnonzero(
+                (heights > around[:-2]) & (heights > around[2:])
+            )
+            for k in tops:
+                if line[k] != beta[j]:
+                    found.append((heights[k], looks[k]))
+        out = None
+        for _, at in sorted(found, key=lambda top: -top[0])[:_STARTS]:
+            top, height = data.climb(at)
+            if height > value + HIGHER:
+                value = height
+                d = data.at(top)[0]
+                out = top, data.everywhere(d, top)
+    return out
 
 
 def check(model: Any) -> Cover:

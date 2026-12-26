@@ -172,7 +172,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
-from . import _concave_baseline
+from . import _concave_baseline, _profile_cover
 from ._interval_npmle import ICLikelihood, find_atoms, maximise, profile
 from .cox_npmle import (
     _CURVE_LR_REFUSAL,
@@ -311,6 +311,7 @@ class _Fit:
     def __init__(self, data: _Data, kept: npt.NDArray, tol: float):
         self.data = data
         self.kept = kept
+        self.tol = tol
         self.mean = covariate_center(data.Z, data.n)
         self.atoms = find_atoms(data.xl, data.xr, data.c, data.tl, data.n)
         Zc = (data.Z - self.mean)[:, kept]
@@ -1687,6 +1688,25 @@ def _refuse_runoff(data: _Data, kept: npt.NDArray) -> None:
     )
 
 
+def _climb_on(fit: _Fit) -> None:
+    """Take the fit to a higher peak, where one is seen along the profile
+    (:func:`._profile_cover.higher_peak`): with late entry the likelihood can
+    have two."""
+    best = fit.solution
+    peak = _profile_cover.higher_peak(
+        _concave_baseline.rows_of_atoms(fit.atoms, fit.data.n),
+        fit.lik.Z,
+        best.beta,
+        best.value,
+    )
+    if peak is None:
+        return
+    with np.errstate(all="ignore"):
+        found = maximise(fit.lik, peak[0], peak[1][: fit.lik.k], tol=fit.tol)
+    if found.value > best.value:
+        fit.solution = found
+
+
 def _proven_gap(fit: _Fit) -> float | None:
     """How far the fit can be below the maximum, where it is proven to be
     the maximum (:mod:`._concave_baseline`)."""
@@ -1733,6 +1753,8 @@ def _fit_rows(data: _Data, tol: float, center: bool) -> IntervalCoxPHModel:
         )
     gap = _proven_gap(fit) if verdict == EXISTS else None
     if gap is None:
+        if verdict == EXISTS and kept.size:
+            _climb_on(fit)
         maximum = _check_maximum(fit, scale, kept)
     else:
         maximum = reached(True, proven=True)
