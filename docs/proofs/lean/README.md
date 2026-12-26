@@ -31,6 +31,9 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 | There is a best scale with best coefficients at every shape, or at none, and a condition on the covariates says which; if at none, there is no top. | The same | `best_iff_notSeparated`, `best_at_every_shape`, `no_top_if_separated` | `Separation.lean` |
 | There is one peak at most, and a peak is the best answer. | Failures at known ages and units still running, late entry | `ph_one_top_followed`, `ph_top_is_best_followed` | `OnePeakPH.lean` |
 | The same. | Any rows, no truncation; ages and covariates that tell the shape and the coefficients apart | `ph_one_top_no_windows`, `ph_top_is_best_no_windows` | `OnePeakPH.lean` |
+| There is a best answer, and only one, exactly if no rule (an age for each unit whose log is linear in its covariates) explains every row and the covariates do not separate the rows. | Any rows, no truncation; a failure at a known age, or a range that starts after age 0 | `ph_best_iff_no_windows`, `ph_one_best_no_windows` | `ExistencePH.lean` |
+| There is a best answer exactly under the same two conditions. | Failures at known ages and units still running, late entry, some unit watched from the start | `ph_best_iff_from_start` | `LateEntryPH.lean` |
+| There is one exactly if, besides, the likelihood rises from the best law whose hazard is constant in the log of the age. | The same, but every unit came late | `ph_best_iff_late` | `LateEntryPH.lean` |
 | The peaks with a shape below some shape are, one to one, those of a single curve. The shape is one at which every row has the *middle rule*: the middle of what is known is not before the middle of the window, on the scale `x^shape`. | Any rows, late entry and right truncation; no unit found failed whose window has an end | `ph_peaks_of_curve_below` | `OneCurveBelow.lean` |
 | At the shapes up to that one there is a best scale with best coefficients at all, or at none. | The same | `best_iff_middleRule` | `OneCurveBelow.lean` |
 | The shapes at which a row has the middle rule are all, none, or those up to some shape. For a failure at `x`, watched from the start and in the data because it came by `r`, that is `log 2 / log(r / x)`. | One row | `middleRule_shapes`, `middleRule_exact` | `OneCurveBelow.lean` |
@@ -41,7 +44,8 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 - That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood.
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more.
 - When a Weibull has a best answer with right truncation, or with late entry and units found failed or ranges.
-- When a Weibull regression has a best answer over all shapes. The table says when it has one at a given shape.
+- When a Weibull regression has a best answer with right truncation, with late entry and units found failed or ranges, or, without
+  truncation, on units only found failed or still running.
 - A Weibull regression with right truncation, at the shapes at which some row has not the middle rule. The proof does not carry over.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
@@ -118,6 +122,18 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
   regression, and so is a point at which all slopes are 0 (`ph_top_is_best_followed`, `ph_flat_is_best_followed`, and the same
   with `no_windows`). It does not say that there is one. For one sample, without covariates, the last is
   `flat_is_best_followed` and `flat_is_best_no_windows`.
+- `SurpyvalProofs/ExistencePH.lean`: when a Weibull regression without truncation has a best answer. The covariates have full rank, and
+  some failure has a known age or some range starts after the age 0. There is a best answer exactly if no rule, an age for each unit
+  whose log is linear in its covariates, explains every row, and the covariates do not separate the rows, as in `Separation.lean`
+  (`ph_best_iff_no_windows`). There is only one (`ph_one_best_no_windows`).
+- `SurpyvalProofs/LateEntryPH.lean`: when a Weibull regression on failures and running units with late entry has a best answer. The
+  covariates have full rank. If some unit was watched from the start, the two conditions of `ExistencePH.lean` decide
+  (`ph_best_iff_from_start`). If every unit came late, the likelihood also has to rise from the best law whose hazard is constant in
+  the log of the age (`ph_best_iff_late`). Those laws are the limit as the shape goes to 0 (`edge_is_limit`, `edgeSlope_is_slope`).
+
+As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
+does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
+`Existence.lean`, and with one covariate 387 for `ExistencePH.lean` and 393 for `LateEntryPH.lean`.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.

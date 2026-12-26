@@ -19,3 +19,5 @@ import SurpyvalProofs.OnePeakPH
 import SurpyvalProofs.Stretch
 import SurpyvalProofs.MiddleRule
 import SurpyvalProofs.OneCurveBelow
+import SurpyvalProofs.ExistencePH
+import SurpyvalProofs.LateEntryPH
