@@ -23,8 +23,9 @@ described below.
   fleet; ``ChangePoint`` with ``tau`` left out, and ``change_point_cb``; the expected counts
   of repair models, now calculated; the bands of ``AalenAdditive`` and ``CoxAalen``;
   ``RoystonParmar`` and ``CoxPH.fit_bayes`` on tied ages;
-  and discrete distributions between whole counts. Each entry says how to have the earlier
-  numbers, where that is possible.
+  discrete distributions between whole counts; and the Wald bounds of a fit with no finite
+  maximum, now ``nan``. Each entry says how to have the earlier numbers, where that is
+  possible.
 - **Fit again, or compute again, if you used:**
 
   - ``AalenAdditive`` or ``CoxAalen`` with late entry (``tl``), with a covariate far from 0 or
@@ -53,6 +54,8 @@ described below.
     ``mean(tau=...)`` of a ``MixtureModel``;
   - an additive hazards fit to intervals from 0, or one that warned that it ended on the
     boundary of its support;
+  - a distribution's fit with a known hazard ratio (``hr=``) to units that entered late,
+    where it warned;
   - ``BinomialRegression`` or ``DiscreteTimeRegression`` with ``link="cloglog"`` or
     ``"probit"`` and very many trials in some rows;
   - a regression on 8,000 rows or more that dropped a power of a covariate, such as the cube
@@ -686,7 +689,23 @@ described below.
 
 - A ``Poisson`` of counts that are all 0, and a ``Geometric`` of values that
   are all 1, came back ``"verified"``. They now warn and say "no finite
-  maximum". Their bounds do not change.
+  maximum".
+- **The Wald bounds of a fit with no finite maximum are nan.** A Wald bound comes
+  from how the likelihood curves at its maximum, and such a fit has none. Many models gave
+  numbers all the same, mostly with nothing said: a ``Poisson`` of counts that are all 0 had
+  an upper bound of 1e233 on its mean. ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb``,
+  the intervals and p-values of ``rmst``, ``rmst_diff`` and ``rmtl``, and those of
+  ``direct_adjustment`` now give ``nan``, with one warning that says what to use, such as
+  ``method="lr"`` where it answers.
+
+  - Bounds that do not depend on what ran off stay, such as those of a parameter that was
+    held, or of the causes whose own fit has a maximum. Some models cannot tell them apart
+    and give ``nan`` for all, such as the distributional regressions and ``FineGray``.
+  - ``covariance()`` and ``standard_errors()`` keep their numbers, with a warning. The
+    intervals that ``summary()`` prints do too, without one: do not use them for such a fit.
+  - ``coverage_check`` counts such a bound as a miss and says how many there were, so the
+    coverage that it reports for Wald bounds can be lower.
+
 - **Asking a model for a bound it does not have** (``cb``, ``param_cb``,
   ``quantile_cb``, ``mean_cb``, ``cif_cb``, ...) says so, why, and what to use on that
   model instead, as a ``ValueError`` (#1602). It was Python's ``AttributeError``, which
@@ -1098,6 +1117,10 @@ described below.
 - ``Weibull``, ``Normal`` and others on units inspected once could stop short of a
   maximum on a nearly flat stretch of the likelihood, or take a maximum far out for a
   run-off.
+- **A fit with a known hazard ratio** (``hr=``) **to units that entered late** could say "no
+  finite maximum" or "unverified" of data that have a maximum, and stop below it: by 3.4 and
+  5.4 in log-likelihood on two small samples. It now goes on to the maximum. **Fit again** if
+  such a fit warned.
 - **A limited-failure fit** (``lfp=True``) **that runs off no longer passes for checked.**
   Where every unit entered late, a fit can run to a power law of the age beside units that
   never fail (for ``Normal``, ``Logistic``, ``Gumbel`` and ``GumbelLEV``, to an exponential
@@ -1220,8 +1243,9 @@ described below.
   fits with a covariate's mean 0 to 400 of its standard deviations from 0, 108 are better,
   by up to 90 in log-likelihood, and none is worse. Fits with every covariate near 0 are as
   they were. Where the baseline at ``Z = 0`` that fits the data is out of floating point's
-  reach, the fit is ``"unverified"`` and says to use ``fit(..., center=True)``. Such a fit
-  takes about twice as long.
+  reach, the fit is ``"unverified"`` and says to use ``fit(..., center=True)``. So is one
+  that a simpler law is seen to beat, which can be a warning too many on a good fit (2 in 121
+  random ones). Such a fit takes about twice as long.
 - ``BinomialRegression`` and ``DiscreteTimeRegression`` with ``link="cloglog"`` or
   ``"probit"``: where some rows have very many trials the search could stop far from the
   maximum. With 100,000 failures in 100,000 and 0 in 3,000,000 at covariate 0, 0 in 3 at
@@ -1287,6 +1311,11 @@ described below.
 - An ``AcceleratedLife`` fit no longer warns of its starting fit's maximum ("No finite
   maximum") where its own answer is fine, and a weighted fit with few effective units
   gives that warning once, not twice.
+- **An additive hazards fit that runs off to a constant hazard says so.** On a ``Normal``,
+  ``Logistic``, ``Gumbel`` or ``GumbelLEV`` baseline, where every unit has an entry time
+  (``tl``), the baseline can run off far below the data. Such a fit was "verified", at a
+  ``mu`` of -1,000,000 for example. It now says "no finite maximum" and names
+  ``ExponentialAH``, which fits as well.
 - **An** ``ExponentialAH`` **whose hazards are far apart reaches its maximum.** With a
   covariate far from 0 (1e9, say), or one group's hazard a millionth of another's or less,
   the fit could stop 3 to 93 short in the log-likelihood, with "No finite maximum" or
@@ -1643,6 +1672,8 @@ described below.
   ``AttributeError``.
 - The refusal of a marker reading that is not a number no longer advises leaving out a
   reading below a limit of detection, which biases the fit.
+- ``accelerated_test_plan`` refuses an ``allocation=`` with a missing share. With ``nan`` in
+  the last place it planned a test of a negative number of units.
 - A bootstrap bound on a degradation process (``WienerProcess``, ``GammaProcess``) warns
   with fewer than 10 units to resample: a 90% interval held the truth in 69 to 80 of 100
   samples of 4 units, and in 79 to 83 of 8. The bounds do not change.
