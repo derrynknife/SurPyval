@@ -38,6 +38,10 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 | At the shapes up to that one there is a best scale with best coefficients at all, or at none. | The same | `best_iff_middleRule` | `OneCurveBelow.lean` |
 | The shapes at which a row has the middle rule are all, none, or those up to some shape. For a failure at `x`, watched from the start and in the data because it came by `r`, that is `log 2 / log(r / x)`. | One row | `middleRule_shapes`, `middleRule_exact` | `OneCurveBelow.lean` |
 | Without the middle rule a row is not concave in the log of its rate, so this proof ends there. | One row | `concave_iff_middleRule` | `MiddleRule.lean` |
+| **A LogNormal regression** (`LogNormalAFT`) and a Normal one, any number of covariates of full rank | | | |
+| The peaks in the spread, the constant and the coefficients are, one to one, those of a single curve in the spread. | Any rows, any truncation | `lognormal_peaks_of_curve`, `normal_peaks_of_curve` | `NormalRegression.lean` |
+| At each spread the log-likelihood is strictly concave in the constant and the coefficients together. | The same | `strictConcave_lineLik` | `NormalRegression.lean` |
+| The variance of a normal law that is cut to a stretch grows with the stretch. | No data: a fact on the normal law | `spread_lt` | `NormalStretch.lean` |
 
 **What is not in Lean:**
 
@@ -47,6 +51,7 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 - When a Weibull regression has a best answer with right truncation, with late entry and units found failed or ranges, or, without
   truncation, on units only found failed or still running.
 - A Weibull regression with right truncation, at the shapes at which some row has not the middle rule. The proof does not carry over.
+- When a LogNormal or a Normal regression has a best answer, at a spread or over all spreads.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
 
@@ -134,6 +139,11 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
 `Existence.lean`, and with one covariate 387 for `ExistencePH.lean` and 393 for `LateEntryPH.lean`.
+- `SurpyvalProofs/NormalStretch.lean`: the normal law cut to a stretch: its variance is above 0 (`spread_pos`) and grows with the
+  stretch (`spread_lt`).
+- `SurpyvalProofs/NormalRegression.lean`: Theorem 7 of `ph_one_curve.rst` with Theorem 1 (b). The rows on the line and the log-likelihood
+  of a regression of the normal law, to compare with the package (`LineRow`, `lineLik`, and `lognormalLik` for rows of ages);
+  `normal_peaks_of_curve` and `lognormal_peaks_of_curve`. When there is a best answer is not in it.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
