@@ -127,6 +127,10 @@ def simplex_corners(d: int) -> npt.NDArray:
     return corners / np.linalg.norm(corners[0])
 
 
+#: The function's earlier name: it goes when nothing uses it any more.
+_corners = simplex_corners
+
+
 def _root(matrix: Any) -> "npt.NDArray | None":
     """``S`` with ``S S'`` the symmetric ``matrix``, or ``None`` where it
     is not positive definite."""
