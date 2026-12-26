@@ -300,7 +300,7 @@ at :math:`a = 0` their limits :math:`t / \bar x` and :math:`t x / \bar x`. **Lem
 So the shapes from 0 up and from 0 down are two half lines, each with its own smooth form, both with the end 0. There is no gap at 0, so Theorem 4 is not needed. There are two far
 ends.
 
-**Theorem 8 (rising far up).** *Let* :math:`k`, :math:`B`, :math:`J`, :math:`B_f`, :math:`\theta_i`, :math:`\kappa` *and* :math:`N` *be as in Theorem 3, but*
+**Theorem 8.** (rising far up) *Let* :math:`k`, :math:`B`, :math:`J`, :math:`B_f`, :math:`\theta_i`, :math:`\kappa` *and* :math:`N` *be as in Theorem 3, but*
 :math:`\varrho_f > 0` *is* :math:`x_k` *less the last age in* :math:`B_f`, *and* :math:`V_f = \sum_{B_f} v_i / v_f`. *Let* :math:`R = \sum_J n_f \varrho_f`,
 :math:`S \ge N / R`, *and* :math:`U = S x_k / (1 - e^{- S x_k})`. *Then for every* :math:`a \ge S`
 
@@ -324,7 +324,7 @@ So :math:`\ell` is at most the terms without :math:`T`, with :math:`a` for :math
 and for :math:`u > 1` it is :math:`N \log u - \kappa T`, at most :math:`N \log(a C x_k N / \kappa) - N`. :math:`C` falls with :math:`a`, so it is enough to look at
 :math:`-R a + N \log a`, which falls from :math:`N / R` on. :math:`\blacksquare`
 
-**Theorem 9 (falling far down).** *Let* :math:`B` *be any balance, with numbers* :math:`w`. *Let* :math:`J` *be a set of failures, not empty, each in a balance* :math:`B_f`; *let*
+**Theorem 9.** (falling far down) *Let* :math:`B` *be any balance, with numbers* :math:`w`. *Let* :math:`J` *be a set of failures, not empty, each in a balance* :math:`B_f`; *let*
 :math:`m_f > 0` *be the first age in it, and* :math:`V_f` *as before. Let* :math:`R = \sum_J n_f m_f`, :math:`N_J = \sum_J n_f`, *and* :math:`S \ge N_J / R`. *Let*
 :math:`\theta_i` *and* :math:`n_i'` *be as in Theorem 3, and*
 
