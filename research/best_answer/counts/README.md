@@ -17,9 +17,10 @@ docstrings of the modules named here. Nothing in this folder is imported.
 
 ## Open
 
-- `Discretize` of a Gamma, InverseGaussian, Gompertz, GeneralizedGamma or
-  ExpoWeibull. Missing: a proof of the family on intervals. Whatever is added
-  to `fitters/concave.py` for intervals is taken over with no more work.
+- `Discretize` of an InverseGaussian, Gompertz, GeneralizedGamma or
+  ExpoWeibull, and of a Gamma until its proof for intervals is joined.
+  Missing: a proof of the family on intervals. Whatever is added for them to
+  `fitters/concave.py`, or as a family's `_ceiling_above_fit`, is taken over.
 - `NegativeBinomial` in windows. Missing: concavity in the log odds at a given
   size, as the log of the window's probability is taken off. No second peak in
   3,014 random samples of 3 to 7 late entries (`peaks_search.py nb`), which
@@ -36,7 +37,10 @@ docstrings of the modules named here. Nothing in this folder is imported.
   Missing: the sign of the slope at the limit and a bound on the profile's bend
   *upwards* beside it. The fit is held to the limit and says "no finite
   maximum".
-- `Hypoexponential` with three stages or more. With the mean rate taken out two
+- `Hypoexponential` with three stages or more. There is a maximum exactly
+  where some member is above the best with one stage fewer (for three that is
+  proven; for more, the best of one fewer is itself not). The proof that a fit
+  is it is missing. With the mean rate taken out two
   numbers are left; the chord ceiling needs boxes for ranges. No second peak
   (but for the order of the rates) in 246 samples (`peaks_search.py hypo3`),
   which proves nothing.
@@ -69,3 +73,20 @@ up for it: the limit there is a log-logistic law.
 `beta_tail_rounding.py` compares scipy's incomplete beta function with mpmath
 at 40 digits: over 110,000 points it is within 5.1 units of the last place of
 the terms' size. The proof allows 32.
+
+## Three stages below two
+
+Adding a stage that takes no time to the best two-stage law does not always
+raise the likelihood: the slope was below 0 on some of 1,052 random samples.
+On failures at 3.132, 3.491, 1.394, 4.695, 1.547, 3.488 and 0.139 the best two
+stages have -13.44655, and a search for three ends at a peak with -13.45428.
+
+## The count of distinct failures
+
+Fits refused for "too few distinct values" that have a maximum: three stages
+on failures `[4]` and units running at 2, 6 and 9; a `PromotionTime` of a
+Weibull, Gamma or LogNormal on failures at 3 and 5 and two units running at 9;
+a Gompertz given as a `CustomDistribution` on the first of these. Without the
+count, the fits of the count and promotion-time models that run off say so by
+themselves, but for a few that end on a level stretch as "not proven": these
+warn of the few failures.
