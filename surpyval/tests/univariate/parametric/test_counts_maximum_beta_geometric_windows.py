@@ -229,11 +229,25 @@ def test_a_proven_fit_is_the_best_a_search_finds():
             tl=[0, 0, 2, 0],
             tr=[4, 5, INF, INF],
         ),
+        # units from the start that may have failed on their first trial, and
+        # later ones still running
+        dict(x=[1, 2, 1, 6, 9], c=[0, -1, 0, 1, 1], tl=[0, 0, 0, 2, 3]),
     ],
 )
 def test_data_with_no_best_answer_are_refused(rows):
     with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
         sp.BetaGeometric.fit(**rows)
+
+
+def test_a_class_of_the_users_own_is_not_the_packages():
+    class BetaGeometric_(type(sp.BetaGeometric)):
+        pass
+
+    from surpyval.univariate.parametric._maximum_exists import covered
+
+    data = sp.SurpyvalData([3, 3, 4], c=[0, 0, -1], tl=2)
+    assert covered(sp.BetaGeometric, data) is not None
+    assert covered(BetaGeometric_("BetaGeometric"), data) is None
 
 
 @pytest.mark.parametrize(
@@ -253,7 +267,7 @@ def test_data_with_no_best_answer_are_refused(rows):
     ],
 )
 def test_one_unit_otherwise_is_not_said_to_have_none(rows):
-    assert bgw.gathers(sp.SurpyvalData(**rows)) == 0
+    assert bgw.gathers(sp.SurpyvalData(**rows)) == ""
 
 
 def test_few_failures_are_counted_only_where_no_member_is_above_the_edges():

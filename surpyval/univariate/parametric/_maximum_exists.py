@@ -940,32 +940,32 @@ def _windowed_trials(surv_data: SurpyvalData, dist: Any, _: Ranges) -> Answer:
 
     side = windows.gathers(surv_data)
     if side:
-        return Answer(
-            refusal=edge_law_refusal(
-                dist.name,
-                (
-                    "one under which every unit fails on the first trial "
-                    "that its window (`tl`, `tr`) lets it be seen at"
-                    if side < 0
-                    else "one under which a unit fails on its first trial or "
-                    "never"
-                ),
-                (
-                    "every observation allows that first trial"
-                    if side < 0
-                    else "every unit is still running, or was seen only as "
-                    "it failed (`tr`) and may have failed on its first trial"
-                ),
-                (
-                    "Provide units that outlived the first trial after "
-                    "their entry"
-                    if side < 0
-                    else "Provide units seen without an end to their window "
-                    "that failed, or some that failed after their first "
-                    "trial"
-                ),
-            )
-        )
+        law, why, advice = {
+            "first": (
+                "one under which every unit fails on the first trial that "
+                "its window (`tl`, `tr`) lets it be seen at",
+                "every observation allows that first trial",
+                "Provide units that outlived the first trial after their "
+                "entry",
+            ),
+            "never": (
+                "one under which a unit fails on its first trial or never",
+                "every unit is still running, or was seen only as it failed "
+                "(`tr`) and may have failed on its first trial",
+                "Provide units seen without an end to their window that "
+                "failed, or some that failed after their first trial",
+            ),
+            "at once": (
+                "one under which a unit fails on its first trial or never, "
+                "and all of those seen from the start do on the first",
+                "every unit seen from the start may have failed on its first "
+                "trial, and every one that entered later (`tl`) is still "
+                "running",
+                "Provide units seen from the start that outlived their first "
+                "trial, or some that entered later and failed",
+            ),
+        }[side]
+        return Answer(refusal=edge_law_refusal(dist.name, law, why, advice))
     rows = windows.windowed(surv_data)
     assert rows is not None  # (:func:`covered`)
     best = max(windows.edges(rows), key=lambda edge: edge.log_likelihood)
@@ -1695,6 +1695,9 @@ def covered(
     once (an offset, a limited failure population, zero inflation, a fixed
     parameter; but a limited share with zeros is where the zeros split off),
     or with one that no rule is proven for."""
+    # (when run: the fitters import this module)
+    from .fitters.concave import family_of
+
     base = getattr(dist, "dist", dist)
     name = type(base).__name__
     low, high = base.support
@@ -1702,7 +1705,7 @@ def covered(
     tr = np.asarray(surv_data.tr, dtype=float)
     options = int(offset) + int(lfp or zi) + len(fixed or {})
     if (
-        name in ("NegativeBinomial_", "BetaGeometric_")
+        family_of(base) in ("NegativeBinomial_", "BetaGeometric_")
         and not options
         and hr == 1
         and (np.any(tl > low) or np.any(np.isfinite(tr)))

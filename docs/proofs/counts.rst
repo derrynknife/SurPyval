@@ -1272,13 +1272,16 @@ with :math:`R(s, \infty) = 0`, as :math:`\sum_j (1 - \rho_j) = \infty`. So a row
     \sum_{j = e_i}^{s_i - 1} \log \rho_j + [b_i < \infty] \log(1 - R(s_i, b_i)) - [d_i < \infty] \log(1 - R(e_i, d_i)) .
 
 **Theorem 26. No best answer.** *(a) If every row has* :math:`s_i = e_i`, *or (b) if every row in an open window has* :math:`b_i =
-\infty` *and every row in a shut one* :math:`e_i = s_i = 0`, *there is no best BetaGeometric.*
+\infty` *and every row in a shut one* :math:`e_i = s_i = 0`, *or (c) if every row with* :math:`e_i = 0` *has* :math:`s_i = 0` *and every row with* :math:`e_i \ge 1`
+*is in an open window and has* :math:`b_i = \infty`, *there is no best BetaGeometric.*
 
 *Proof.* Every member gives each number of a window a chance above 0, and each row leaves one out, so :math:`\ell < 0`.
 (a) Let :math:`\alpha \to \infty` with :math:`\beta` held. Then :math:`\rho_j \to 0`, all mass goes to :math:`e_i`, and :math:`\ell \to 0`.
 (b) Let :math:`\beta \to 0` and :math:`\alpha = \beta^2`. Then :math:`\rho_j \to 1` for every :math:`j`, so a unit in an open window passes any given
 trials with a chance that goes to 1. In a shut window from 0 the mass at :math:`y \ge 1` is that at 0 times :math:`\rho_0 \cdots \rho_{y - 1}
-(\alpha + \beta) / (\alpha + \beta + y) \to 0`. So :math:`\ell \to 0`. :math:`\blacksquare`
+(\alpha + \beta) / (\alpha + \beta + y) \to 0`. So :math:`\ell \to 0`.
+(c) Let :math:`\alpha \to 0` and :math:`\beta = \alpha^2`. Then :math:`\rho_0 \to 0` and :math:`\rho_j \to 1` for :math:`j \ge 1`. A unit seen from the start fails on its first trial with a chance that
+goes to 1, in a shut window as in (b), and one that entered later passes any given trials with a chance that goes to 1. So :math:`\ell \to 0`. :math:`\blacksquare`
 
 **Theorem 27. Existence.** *In all other cases there is a best BetaGeometric if and only if some member is at least as likely, in the
 same windows, as every one of these edge laws under which the data have a chance above 0:*
@@ -1385,7 +1388,7 @@ window.*
 *Proof.* (a), (b) As in Theorem 19: :math:`C - \Lambda` is convex, so highest at a corner; both functions do not fall, so on an edge :math:`W` is at least its value at the edge and
 :math:`C` at most that at the far side. Where :math:`A = 0` is in the box the sum of the weights of :math:`\log A` is that of the rows that end in open windows, as each row in a shut window ends and has its window
 taken off. It is not below 0, so :math:`\log A` is in :math:`C`. The rest of :math:`W` is made of :math:`\log M`, finite at the edges as the term :math:`y = s` of :math:`M` is a product of
-:math:`h_j` with :math:`j \ge 1`; of :math:`G`, finite where :math:`A > 0`; of :math:`\Psi_j`, finite where :math:`g_j > 0`, and equal to :math:`\log h_0` where :math:`g_0 = B = 0`, as :math:`k_0`
+:math:`h_j` with :math:`j \ge 1`; of :math:`G`, finite where :math:`A > 0`; of :math:`\Psi_j`, finite where :math:`g_j > 0`, and equal to :math:`\log h_j` where :math:`g_j = 0`, as :math:`k_j`
 is 1 there; and of :math:`\log h_j`, finite but for :math:`h_0 = A + B` at :math:`A = B = 0`. There the first way is used, and the weight of
 :math:`\log h_0` is minus that of the rows with :math:`e_i = 0` in open windows, as those in shut ones cancel.
 
@@ -1417,8 +1420,14 @@ windows. It is strictly concave if the* :math:`z` *of the rows that say somethin
 
 *Proof.* Let :math:`\Lambda(t) = 1 / (1 + e^{-t})`, the distribution function of the logistic law. A row says that the count is in :math:`(k_0, k_1]`, with :math:`k_0 =
 0` or :math:`k_1 = \infty` allowed, and has the chance :math:`\Lambda(\beta^{\mathsf T} z + c(k_1)) - \Lambda(\beta^{\mathsf T} z + c(k_0))`: that of a logistic variable to be in an
-interval that moves with :math:`\beta^{\mathsf T} z`. The density of the logistic law is strictly log-concave, so the log of this chance is strictly concave in the place of the
-interval (Prékopa 1973), unless the interval is the whole line. A strictly concave function of :math:`\beta^{\mathsf T} z` is constant along no direction with :math:`\delta^{\mathsf T}
+interval that moves with :math:`t = \beta^{\mathsf T} z`. With :math:`c_0 < c_1` both finite it is
+
+.. math::
+
+    \frac{e^t (e^{c_1} - e^{c_0})}{(1 + e^{t + c_1})(1 + e^{t + c_0})} ,
+
+and with :math:`k_0 = 0` or :math:`k_1 = \infty` it is :math:`e^{t + c_1} / (1 + e^{t + c_1})` or :math:`1 / (1 + e^{t + c_0})`. The log of each is a linear function of :math:`t` less one or two
+of the form :math:`\log(1 + e^{t + c})`, which is strictly convex. A strictly concave function of :math:`\beta^{\mathsf T} z` is constant along no direction with :math:`\delta^{\mathsf T}
 z \ne 0`. :math:`\blacksquare`
 
 **Theorem 31. More than one peak.** *Take four units with* :math:`z` *2.9, 2.7, 2.1 and 2.3: found failed by 4, failed on 7, still running at 3, and found failed by 7. The log-likelihood

@@ -37,13 +37,13 @@ The models of the conformance suite, on the data that each is registered with. T
      - 138
      - 136
    * - How many peaks?
-     - 19
-     - 1
+     - 20
+     - 0
      - 0
      - 276
    * - Does a climb with halved steps reach it?
-     - 15
-     - 1
+     - 16
+     - 0
      - 0
      - 280
    * - Is the fit in hand it?
@@ -198,10 +198,10 @@ One sample, by maximum likelihood
    * - BetaGeometric
      - With right truncation, with or without left; any censoring
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 27 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 27 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>` (with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``))
+     - At the fit, *proven*: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>` (with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``))
      - :doc:`proofs/counts`, ``univariate/parametric/_beta_geometric_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, two stages
      - Without windows, any censoring
@@ -422,8 +422,8 @@ One sample, by maximum likelihood
 
 - **BetaGeometric** (With right truncation, with or without left; any censoring)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 27 </proofs/counts>`) Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial.
+  - *Exactly when:* (*proven*: :doc:`Theorem 27 </proofs/counts>`) Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never.
+  - *There is none where:* (*written, not read*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial; or every unit seen from the start may have failed on its first trial, and every one that entered later is still running.
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)``
   - *Just short:* ``sp.BetaGeometric.fit([1, 1, 2, 3], tl=[0, 0, 1, 2], tr=9)``
 
@@ -884,8 +884,8 @@ Parametric regression
      - Any
      - Likelihood
      - None on some data, *argued*
-     - More than one, the most not known, *written, not read*: :doc:`Theorem 31 </proofs/counts>`
-     - No, *written, not read*: :doc:`Theorem 31 </proofs/counts>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 31 </proofs/counts>`
+     - No, *proven*: :doc:`Theorem 31 </proofs/counts>`
      - Open
      - :doc:`proofs/counts`, ``univariate/regression/_no_maximum.py``
    * - ``ExponentialAH``, ``AH(Rayleigh)``

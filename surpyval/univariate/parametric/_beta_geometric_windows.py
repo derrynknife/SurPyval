@@ -47,9 +47,11 @@ log-likelihood plus ``PROVEN_WITHIN``, and in a box on an edge at most the
 fit's itself. Where this ends there is a maximum, and the fit is within that
 of it.
 
-**No maximum.** Where every row allows the first count of its window, and
-where every row is one of a unit still running, or of one seen from the start,
-only as it failed, that may have failed on its first trial (:func:`gathers`).
+**No maximum.** Where every row allows the first count of its window; where
+every row is one of a unit still running, or of one seen from the start, only
+as it failed, that may have failed on its first trial; and where every unit
+seen from the start may have failed on its first trial, and every one that
+entered later is still running (:func:`gathers`).
 
 **What is not proven.** Counts past :data:`_LONGEST`; fits so near an edge that
 the boxes run out (:data:`_MOST_BOXES`); and that there is *no* maximum where
@@ -518,21 +520,27 @@ def windowed(surv_data: Any) -> "_Rows | None":
     return _Rows(*sets)
 
 
-def gathers(surv_data: Any) -> int:
-    """-1 where every row allows the first count of its window. 1 where the
-    law under which units fail on their first trial if the window ends, and
-    never if not, makes every row certain. Else 0."""
+def gathers(surv_data: Any) -> str:
+    """The law at an edge that makes every row certain, or ``""``: units fail
+    on the ``"first"`` trial of their windows; or on their own first trial if
+    the window ends, and ``"never"`` if not; or, of those seen from the start,
+    all ``"at once"`` on their first trial, and the others never."""
     from ._negative_binomial_windows import _sets
 
     sets = _sets(surv_data)
     if sets is None:
-        return 0
+        return ""
     first, last, low, high, n = sets
     says = (n > 0) & ((first > low) | (last < high))
     if np.all((first == low)[says]):
-        return -1
-    sure = np.where(np.isinf(high), np.isinf(last), first == 0)
-    return int(np.all(sure[says]))
+        return "first"
+    # (a row whose window does not end, or whose window does)
+    good, at_once = np.isinf(high), first == 0
+    never = np.isinf(last)
+    if np.all(np.where(good, never, at_once)[says]):
+        return "never"
+    later = good & (low > 0)
+    return "at once" if np.all(np.where(later, never, at_once)[says]) else ""
 
 
 class Edge(NamedTuple):
