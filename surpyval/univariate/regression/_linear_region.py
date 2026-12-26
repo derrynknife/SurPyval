@@ -835,6 +835,8 @@ _RUN = 12.0
 #: The shares of the way to the furthest point known that are looked at before
 #: a walk starts from there
 _SHARES = (0.2, 0.4, 0.6, 0.8, 1.0)
+#: and the share of the critical value that their deviance is to stay below
+_WELL_INSIDE = 0.8
 #: The levels at the time asked for that a look at a rate starts with, those
 #: beside one, and the places between which its level is looked for
 _AT_LEVELS = np.concatenate(
@@ -1679,8 +1681,9 @@ class _Held:
             known = [_Valley(x[i], d[i], int(chart[i])) for i in near]
             found = line.on(v, known, v)
             low = _least(found)
-            # (one that rises and falls again could be past a gap)
-            if not low < crit or before > low + 0.05 * crit:
+            # (one that rises and falls again could be past a gap, and one
+            # that is near the critical value over one between two of these)
+            if not low < _WELL_INSIDE * crit or before > low + 0.05 * crit:
                 return None
             before, valleys = low, found
         rest = np.sqrt(crit / max(before, 0.01 * crit)) - 1.0

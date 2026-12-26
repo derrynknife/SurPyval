@@ -1136,6 +1136,26 @@ def test_the_starts_are_not_all_on_one_plateau():
     assert len(every) == 101
 
 
+@pytest.mark.parametrize("share, trusted", [(0.5, True), (0.95, False)])
+def test_what_others_saw_near_the_critical_value(share, trusted, monkeypatch):
+    # Where the least deviance is near the critical value, it can be above it
+    # between two of the values that are looked at: the way there is walked
+    model = sp.WeibullPO.fit(**_narrow_windows(11002))
+    region = LinearRegion.of(lr.lr_search(model, reported=False))
+    held = region.level(np.log(8.0), np.zeros(1), "sf")
+    at = held.hat + np.linspace(0.5, 5.0, 10)
+    points = np.tile(held.x_hat, (10, 1)), np.full(10, 0.5), np.zeros(10, int)
+    crit, end = 2.7, End(at[-1], True)
+
+    def on(self, a, valleys, s, *more):
+        return [_linear_region._Valley(held.x_hat, share * crit)]
+
+    monkeypatch.setattr(_linear_region._Line, "on", on)
+    monkeypatch.setattr(_linear_region._Line, "out", lambda *_: end)
+    found = held._from_points(at, *points, 1.0, crit)
+    assert found == (end if trusted else None)
+
+
 @pytest.mark.parametrize("deviance", [1e234, np.inf])
 def test_a_curvature_past_all_bounds_is_not_known(deviance, monkeypatch):
     # The eigenvalues of a matrix with such entries can be ones that are not
