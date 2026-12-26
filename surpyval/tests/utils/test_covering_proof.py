@@ -89,30 +89,82 @@ def test_far_is_told_from_near():
     assert _far(M, out, True)
 
 
-def test_no_cell_with_the_best_point_has_a_slope_nowhere_0():
-    # ages watched from the start and one from 0.4: the cells that go on for
-    # ever in b next to the best answer, where the bounds once gave way
-    inf, y = np.inf, np.array([0.152, 0.287, 0.967])
-    entry = np.array([-inf, -inf, 0.4])
-    law = LAWS["cloglog"](
-        np.ones((3, 1)), entry, y, y, np.full(3, inf), np.ones(3)
-    )
-    best = cover(law, [0.0, 2.0])
+INF = np.inf
+#: Rows by themselves [l, s, e, r], with a best answer under each law.
+ONE_SAMPLE = {
+    # two watched from the start, one from 0.4: the cells that go on for
+    # ever in b are where the bounds once gave way
+    "failures": [
+        (-INF, 0.152, 0.152, INF),
+        (-INF, 0.287, 0.287, INF),
+        (0.4, 0.967, 0.967, INF),
+    ],
+    "any": [
+        (-INF, 0.2, 0.2, INF),
+        (-INF, 0.6, 0.6, INF),
+        (0.0, 0.3, 0.3, 0.9),
+        (-INF, -INF, 0.5, 1.0),
+        (0.1, 0.4, INF, INF),
+        (0.2, 0.5, 0.7, 0.8),
+    ],
+}
+
+
+@pytest.mark.parametrize("law", LAWS)
+@pytest.mark.parametrize("kind", ONE_SAMPLE)
+def test_no_cell_with_the_best_point_has_a_slope_nowhere_0(law, kind):
+    ages = np.array(ONE_SAMPLE[kind]).T
+    size = ages.shape[1]
+    M = LAWS[law](np.ones((size, 1)), *ages, np.ones(size))
+    best = cover(M, [0.0, 2.0])
     assert best.proven
-    search = _Search(law, best.at, True, 4000, None, True)
+    with np.errstate(all="ignore"):
+        search = _Search(M, best.at, True, 4000, None, True)
     store = search.cells
     for eps in (0.01, 0.05, 0.2):
-        for way in ((0, 1), (1, 3), (-1, 3)):
-            below = best.at - eps * np.array([w / 3 for w in way])
-            left, right = below - [eps, 0], below + [eps, 0]
+        for way in ((0, 1), (1, 3), (-1, 3), (1, 0), (-1, 0)):
+            below = best.at - eps * np.array(way) / 3
+            # (the best point is beyond the middle of the two, on the way)
+            aside = [0, eps] if way[1] == 0 else [eps, 0]
+            if min(below[1] - aside[1], below[1]) <= 0:
+                continue
             corners = [
-                store.point(left),
-                store.point(right),
+                store.point(below - aside),
+                store.point(below + aside),
                 store.way((Fraction(way[0]), Fraction(way[1]))),
             ]
             with np.errstate(all="ignore"):
                 _, look = search.settle(np.array([corners]))
                 assert not search._level(look, np.ones(1, dtype=bool))[0]
+
+
+@pytest.mark.parametrize("law", LAWS)
+@pytest.mark.parametrize("kind", ONE_SAMPLE)
+def test_the_slopes_on_cells_that_go_on_for_ever(law, kind):
+    # each bound is a number or infinite, and the slopes are between them
+    ages = np.array(ONE_SAMPLE[kind]).T
+    size = ages.shape[1]
+    M = LAWS[law](np.ones((size, 1)), *ages, np.ones(size))
+    rng = np.random.default_rng([4, 40])
+    low = np.repeat(rng.normal(size=(60, 1)) * 3, len(M.n), 1)
+    high = np.where(np.arange(60)[:, None] % 3, low + 1, INF)
+    b0 = np.where(np.arange(60) % 4, np.exp(rng.normal(size=60)), 0.0)
+    b1 = np.where(np.arange(60) % 2, INF, b0 + 1)
+    with np.errstate(all="ignore"):
+        ends = M.slope_ranges(low, high, b0, b1)
+        assert not np.isnan(ends).any()
+        for _ in range(40):
+            up, more = np.exp(2 * rng.normal(size=(2, 60, 1)))
+            mu = np.where(np.isinf(high), low + up, low + up / (1 + up))
+            b = b0[:, None] + np.where(
+                np.isinf(b1[:, None]), more, more / (1 + more)
+            )
+            slopes = M.slopes(mu, b)
+            for x, least, most in zip(slopes, ends[::2], ends[1::2]):
+                lost = 1e-9 * (1 + np.abs(x))
+                known = np.isfinite(x)
+                assert np.all((x >= least - lost)[known])
+                assert np.all((x <= most + lost)[known])
 
 
 def test_a_group_that_all_but_stands_still_is_not_taken_to():

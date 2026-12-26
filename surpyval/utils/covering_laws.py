@@ -162,6 +162,17 @@ def _failing(H: Array) -> Array:
     return np.where(H < 1e-8, 1 - H / 2, H / np.expm1(H))
 
 
+def _known(least: Array, most: Array) -> tuple[Array, Array]:
+    """Two bounds, none where one is not a number: a sum or a product of
+    bounds that has no value (infinity less infinity, or 0 times it) says
+    nothing. Every bound of a slope passes through here."""
+    unknown = np.isnan(least) | np.isnan(most)
+    return (
+        np.where(unknown, -np.inf, least),
+        np.where(unknown, np.inf, most),
+    )
+
+
 def _wide(x: Array) -> Array:
     """A row's number, the same at every corner of a cell."""
     return x[:, None, :]
@@ -490,7 +501,7 @@ class Logistic(Law):
     ) -> tuple[Array, Array, Array, Array]:
         lo, hi, w, v = b0[:, None], b1[:, None], self.w, self.v
         less = expit(low[:, self.i] + lo * v)
-        more = expit(high[:, self.i] + hi * v)
+        more = expit(high[:, self.i] + np.where(v > 0, hi * v, 0.0))
         least = np.where(w > 0, w * less, w * more)
         most = np.where(w > 0, w * more, w * less)
         out = [self.lead + self._by_row(x) for x in (least, most)]
@@ -510,7 +521,7 @@ class Logistic(Law):
                 + np.where(self.up, up, 0.0)
                 - np.where(self.down, down, 0.0)
             )
-        return out[0], out[1], out[2], out[3]
+        return *_known(out[0], out[1]), *_known(out[2], out[3])
 
     def tails(
         self, side: Array, high: Array, b0: Array, b1: Array
@@ -534,7 +545,7 @@ class Logistic(Law):
         low = np.where(whole != 0, -np.inf, low)
         top = np.where(whole != 0, -np.inf, top)
         low, top = np.where(still, 0.0, low), np.where(still, 0.0, top)
-        return self._by_group(low), self._by_group(top)
+        return _known(self._by_group(low), self._by_group(top))
 
     def curve(self, mu: Array, b: Array, mu0: Array, b0: Array) -> Array:
         z = self._z(mu, b)[..., self.flat]
@@ -734,14 +745,13 @@ class Hazard(Law):
                 H1 = np.where(np.isnan(H1), 1.0, H1)
             means = _stretch(A, B, lo)[1], _stretch(A, B, hi)[1]
             sides = [x * m for x in (H0, H1) for m in means]
-            none = np.logical_or.reduce([np.isnan(x) for x in sides])
-            m0 = np.where(none, -np.inf, np.minimum.reduce(sides))
-            m1 = np.where(none, np.inf, np.maximum.reduce(sides))
+            # (a minimum with one that is not a number is none either)
+            m0, m1 = _known(np.minimum.reduce(sides), np.maximum.reduce(sides))
             if sign <= 0:
                 H0, H1, m0, m1 = -H1, -H0, -m1, -m0
             for k, x in enumerate((H0, H1, m0, m1)):
                 out[k] = out[k] + np.where(on, x, 0.0)
-        return out[0], out[1], out[2], out[3]
+        return *_known(out[0], out[1]), *_known(out[2], out[3])
 
     def tails(
         self, side: Array, high: Array, b0: Array, b1: Array
@@ -775,7 +785,7 @@ class Hazard(Law):
         up = np.where(gone, -np.inf, -least)
         still = way == 0
         low, up = np.where(still, 0.0, low), np.where(still, 0.0, up)
-        return self._by_group(low), self._by_group(up)
+        return _known(self._by_group(low), self._by_group(up))
 
     # -- ceilings -------------------------------------------------------------
 
@@ -1378,7 +1388,7 @@ class Natural(Law):
             none = -np.inf if k % 2 == 0 else np.inf
             x = np.where(np.isnan(x) | ~self.late, none, x)
             out[k] = np.where(known[:, None], x, none)
-        return out[0], out[1], out[2], out[3]
+        return *_known(out[0], out[1]), *_known(out[2], out[3])
 
     def _corners(self, i: Array, mu: Array, b: Array, fin: Array) -> Array:
         """The log of a range's integral at the corners, or its steepest slope
