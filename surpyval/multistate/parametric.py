@@ -487,7 +487,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 joint = _ridge.flag_ridge(
                     joint, _ridge.spell_moves(data, rows, clock), neg_lls
                 )
-            if together.size and not truncated:
+            if together.size:
                 joint = cls._prove(joint, data, Z, together, lik)
             models = dict(zip(data.tm.transitions, joint.models))
         else:
@@ -516,6 +516,10 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         from surpyval.multistate import _constant_rates
         from surpyval.utils.no_maximum import combined_gap
 
+        if data.tr is not None:
+            # (every transition is fitted together then)
+            gap = _constant_rates.truncated_gap(data, joint.models)
+            return _constant_rates.prove_joint(joint, gap)
         gap = _constant_rates.spells_gap(data, Z, joint.models, together, lik)
         apart = [m for h, m in enumerate(joint.models) if h not in together]
         rest = combined_gap(apart) if apart else 0.0

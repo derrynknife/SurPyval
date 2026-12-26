@@ -61,7 +61,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate import _two_way_proof, _unknown_times_proof
+from surpyval.multistate import (
+    _truncated_times_proof,
+    _two_way_proof,
+    _unknown_times_proof,
+)
 from surpyval.utils import constant_rates_proof as proof
 from surpyval.utils.constant_rates_proof import LEFT, STAYED, WINDOW, Rows
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -658,6 +662,17 @@ def spells_gap(
             return None
         total += gap
     return total
+
+
+def truncated_gap(data: Any, models: list) -> "float | None":
+    """The most that the log-likelihood of right-truncated spells can be
+    above its value for the transitions' ``models``, where all have constant
+    hazards and no covariates (:mod:`._truncated_times_proof`); ``None`` where
+    that is not proven."""
+    if hasattr(models[0], "kind") or not _constant(models):
+        return None
+    rates = np.array([float(np.ravel(m.Hf(1.0))[0]) for m in models])
+    return _truncated_times_proof.gap_of(data, rates)
 
 
 def prove_joint(joint: Any, gap: "float | None") -> Any:
