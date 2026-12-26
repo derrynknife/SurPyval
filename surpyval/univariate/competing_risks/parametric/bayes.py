@@ -32,8 +32,6 @@ fitted on the joint target of :mod:`._joint_bayes` instead
 
 from __future__ import annotations
 
-from surpyval.utils.distribution_argument import require_distribution
-
 from collections.abc import Mapping
 from typing import Any
 
@@ -51,6 +49,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
     ordered_labels,
 )
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     check_alpha_ci,
