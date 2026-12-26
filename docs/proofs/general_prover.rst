@@ -798,6 +798,41 @@ is to be shown).
 The sum comes with the count, and costs nothing. Where the hypothesis on the faces holds and it is not 1, there is a mistake. That
 it is 1 is no proof that the count is right: a peak and a saddle that were both missed would not show.
 
+*On data that come with the package.* Each row is the count for one region, and for no more than that:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 10 20 10
+
+   * - Model and data
+     - Region
+     - Peaks
+     - Other level points
+     - Boxes
+   * - Weibull with an offset, bearings (23 lives)
+     - :math:`\alpha` 20 to 245, :math:`\beta` 0.37 to 4.5, offset 0.018 to 55 below the first failure
+     - 1
+     - none
+     - 8,096
+   * - Kijima I, the one system of Kaminskiy and Krivtsov (12 failures)
+     - :math:`q` 0.001 to 22,000, :math:`\beta` 0.06 to 4.3
+     - 1, at :math:`q = 17`
+     - a saddle at :math:`q = 0.099`
+     - 5,066
+   * - Kijima I, the six systems of Mettas and Zhao
+     - :math:`q` 0.001 to 22,000, :math:`\beta` 0.086 to 5.3
+     - 1, at :math:`q = 0.11`
+     - a saddle at :math:`q = 0.0019`
+     - 32,585
+   * - Weibull with a gamma frailty, kidney infections (38 patients)
+     - :math:`\theta` 0.001 to 1, :math:`\beta` 0.21 to 7.2
+     - no count
+     - one peak found, at :math:`\theta = 0.35`
+     - 500,000, then stopped
+
+The third parameter makes the last one long: that the fit is the highest point (Theorem 5) took 39,644 boxes for it. In the Kijima
+model a peak can also be on the edge :math:`q = 0`, which is not in these regions.
+
 *What stops it.* If the second derivative at a level point *cannot* be inverted (:math:`-x^4` at 0, or a ridge, where the data do not
 determine the parameters), no box that holds the point is ever closed: its slopes hold 0, and so does the determinant. Then there is no
 count, and the code says so. It cannot say that a count is impossible, only that it has none. Such points are the exception. When the data
