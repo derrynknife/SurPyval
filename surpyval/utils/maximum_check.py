@@ -1312,7 +1312,6 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
             return found
         # (the proof of the model's own family is asked first: its reason
         # says more than that of a general one)
-        # (the first that has something to say of what is in the way)
         answer = answer if answer.why else found
     return answer
 

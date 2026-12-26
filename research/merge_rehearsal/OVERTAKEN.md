@@ -11,12 +11,24 @@ pass, on this branch: copy them from there.
 | counts after gamma-beta | `tests/utils/test_maximum_check.py::test_a_proof_and_a_quick_answer_are_both_saved` | the example is a Hypoexponential of **3** stages | It needs a fit with a best answer that is not proven. gamma-beta proves the Gamma that was there, and put in one of 2 stages; counts proves that |
 | counts after gamma-beta | `proof_record.toml`, row "Discretize of a Gamma, Gompertz or InverseGaussian" | `proven = "some"`, with `on` and the three `*_proof.py` in `where` | A `Discretize` hands its counts to the family as ranges, and gamma-beta has the ceilings for ranges |
 | additive-distributional after the record | `tests/utils/test_maximum_check.py::test_a_label_alone_does_not_say_that_there_is_none` | a `WeibullAH` with ranges, with the label put on by hand; the old example is now `False` | The old example has no best answer by Theorem A11 of additive-distributional, not by its label |
-| larger-families after other-measures | `proof_record.toml`, row "The other fits with `how="MPS"`" | the example `ExpoWeibull` becomes `GeneralizedF` | A product of spacings is the likelihood of ranges, and larger-families shows from the ranges that an ExpoWeibull has a best answer. (That it has could be a row of its own) |
+| larger-families and other-measures (whichever is second) | `proof_record.toml`, row "The other fits with `how="MPS"`" | the example `ExpoWeibull` becomes `GeneralizedF` | A product of spacings is the likelihood of ranges, and larger-families shows from the ranges that an ExpoWeibull has a best answer. (That it has could be a row of its own) |
 | offsets-mixtures after the record | `tests/univariate/parametric/test_existence.py::test_an_offset_with_no_ceiling_says_so_whatever_the_search_found` (seeds 1 to 4) | refused with `NoFiniteMaximumError`, or a fit with `maximum_exists` `False` | Offsets refuses such data where the search ends at no peak |
 | offsets-mixtures after the record | `tests/univariate/parametric/test_existence.py::test_a_mixture_that_can_shrink_says_so` | `True` for the mixture of Exponentials | Offsets proves that it has a best answer |
 | counts after gamma-beta | `tests/univariate/parametric/test_existence.py::test_a_model_saved_with_its_data_can_still_be_asked` | a Hypoexponential of **3** stages | as in the first row |
 | counts after gamma-beta | `docs/Parametric SurPyval Modelling.rst`, a hidden cell | the Hypoexponential of two stages is `"verified"` | counts proves it |
 | the flat run-off (#2363) after semiparametric | `tests/univariate/regression/test_penalised_run_off.py::test_covariates_that_are_nearly_the_same_have_a_peak` | the plain fit `"verified"`; the one with `penalizer=0.0` stays `"not proven"` | semiparametric proves the plain fit |
+| #2360 after counts-2 | `tests/univariate/parametric/test_counts_maximum_verdicts.py::test_a_class_of_the_users_own_is_read_as_no_family` (19 laws) | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
+| #2360 after counts-2 | `tests/univariate/parametric/test_counts_maximum_beta_geometric_windows.py::test_a_class_of_the_users_own_is_not_the_packages` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
+| #2360 after other-measures | `tests/univariate/parametric/test_other_measures.py::test_a_law_of_the_users_own_has_no_proof_by_its_name` (9 cases) | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
+| #2360 after truncated | `tests/univariate/parametric/test_windowed_check.py`: `test_a_law_of_the_users_own_is_not_held_to_the_limits_of_a_gompertz`, and `..._that_stops_at_the_spike_is_told` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours; the second also has the words of the record's warning ("limit where SurPyval's Normal") | #2360, and the record |
+| #2360 after truncated-regressions | `tests/univariate/regression/test_covering.py::test_nothing_is_said_of_another_likelihood` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
+| #2360 after joint-existence | `tests/degradation/test_destructive_maximum.py::test_a_response_of_the_users_own_is_not_judged` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
+| #2360 after multistate | `tests/univariate/competing_risks/test_shape_ratio_proof.py::test_the_name_alone_of_a_law_proves_nothing` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
+| #2360 after equivalence, additive-distributional | `tests/univariate/test_profile_proof.py::test_nothing_is_claimed_of_another_life_by_the_same_name`, `tests/univariate/regression/test_proven_spread_on_covariates.py::test_nothing_is_said_of_a_law_that_only_has_the_name` | refused with `ValueError` ("... (changed)") | OPEN: whether `Distributional` takes a changed law is for #2360 to settle |
+| gamma-beta, counts-2 (either second) | `tests/univariate/parametric/test_counts_maximum_discretize.py::test_a_proof_for_exact_failures_is_not_one_for_counts` | `"verified"`, at the height of the fit to the ranges, and not at that of the exact failures; renamed | a `Discretize` hands its counts on as ranges, and gamma-beta proves those of the InverseGaussian and the Gompertz |
+| truncated, counts-2 (either second) | `tests/univariate/parametric/test_counts_maximum_verdicts.py::test_nothing_is_said_where_a_hypothesis_is_not_met`, the case `Discretize`, `tl=[2, 2]` | taken out of the list; a test of its own expects the refusal | two rows, 4 and 5, later than 2: the chances add up to 1 at most, so the product is below 1/4, which ever steeper Weibulls about 4 come up to |
+| truncated, gamma-beta (either second) | `tests/univariate/parametric/test_ceilings_ask_for_their_likelihood.py::test_a_window[Beta-tl]` | `maximum_check()` is `"proven"` | Theorem 18 of proofs/truncated |
+| other-measures, larger-families (either second) | `tests/univariate/parametric/test_shape_proof_hypotheses.py::test_nothing_is_claimed_of_another_method` | for the GeneralizedGamma and the ExpoWeibull `maximum_exists` is `True` and the check `"exists"`; renamed | a product of spacings is the likelihood of the ranges between the ages |
 
 Not in the list: failures of one branch by itself, which its author has.
 
@@ -37,6 +49,23 @@ Not in the list: failures of one branch by itself, which its author has.
   by `type(dist).__name__`, and a name by `name_of_the_family`, not by the label.
   Else a Normal called "Gompertz" is given a theorem on the Gompertz.
   `known.py` makes the change, `names.py` shows what is left.
+  The processes of events have such tables too (`recurrent/`): `known.py` and
+  `known2.py` list the files.
+- additive-late-entry and regressions with truncated-regressions,
+  `utils/maximum_check.py`, `_slow`: of several proofs that know nothing, the
+  first with a reason gives it. The general cover, asked last, else puts its own
+  ("z is not linear") in the place of "the work ran out" or "truncated".
+  (multistate brings the same rule.)
+- larger-families with other-measures, `fitters/spacings_proof.py`,
+  `best_exists`: an answer with `level` is `True`, many equally good, not none.
+  (`test_one_age_for_other_families` waits for larger-families' own mend of
+  `ExpoWeibull.fit([5, 5], c=[-1, 1])`; it fails here on purpose.)
+- #2361 with #2367, `ParametricFitter._ll_from_entry`: whichever is second
+  returns `ll + ParametricFitter._log_likelihood(self, rest, *params, hr=hr)`,
+  else a Gompertz's bounds raise `AttributeError`. (Not tried here: neither is
+  in this tree.)
+- complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
+  out of `_fit_from_surpyval_data`, to keep flake8's limit of 25.
 - `own_law.is_a_law` must not import `surpyval.recurrent`: regressions asks
   `is_own` while the package is imported, and `import surpyval.bayes` then fails.
 - multistate after frailty, `utils/maximum_check.py`: both assign `_MULTI_STATE`.
