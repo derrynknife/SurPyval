@@ -2613,31 +2613,6 @@
    "length_of_stay_cri:length_of_stay": "credible",
    "param_cri": "credible"
   },
-  "ParametricPanelMultiState[bayes]": {
-   "occupancy_cri:occupancy": "credible",
-   "length_of_stay_cri:length_of_stay": "credible"
-  },
-  "ParametricPanelMultiStateRegression[bayes]": {
-   "occupancy_cri:occupancy": "credible",
-   "length_of_stay_cri:length_of_stay": "credible"
-  },
-  "JelinskiMoranda[bayes]": {
-   "cri:cif": "credible",
-   "cri:iif": "credible",
-   "remaining_faults_cri": "credible",
-   "current_rate_cri": "credible",
-   "quantile_cri": "credible"
-  },
-  "LittlewoodVerrall[bayes]": {
-   "cri:next_failure_sf": "credible",
-   "current_rate_cri": "credible",
-   "quantile_cri": "credible"
-  },
-  "DegradationAnalysis[bayes]": {
-   "cri:sf": "credible",
-   "cri:ff": "credible",
-   "quantile_cri": "credible"
-  },
   "PanelCountRegression": {
    "mcf_cb:mcf": "bootstrap"
   },

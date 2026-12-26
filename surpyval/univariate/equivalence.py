@@ -2992,7 +2992,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         every parameter (``k`` included), on the log of the mean for the
         Wald bound. A mean that is infinite at the estimates has no Wald
         bound: ``nan``, with a warning; the others give its lower bound
-        where the data allow a finite one.
+        where the data allow a finite one. ``Z`` is the covariates of a
+        model fitted with some: one row for every rate, or one each.
 
         Examples
         --------

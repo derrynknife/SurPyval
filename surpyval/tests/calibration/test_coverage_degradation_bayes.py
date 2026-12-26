@@ -14,6 +14,10 @@ The designs, seeds and rules were fixed before the first run (25 Dec 2026):
   engine (50% and 90% coverage within three standard errors, uniformity by
   Kolmogorov-Smirnov at 0.001, no fit refused). 300 repetitions, seed
   2225100.
+  The intervals of the shares of the fleet working and failed, and of the
+  time by which 10% have failed, are counted on the same fits, under the
+  rules of ``_bayes_quantities.py``, which were fixed after the run below
+  and before any of them was counted; their results are there.
 - **prediction** (``test_a_units_life``): one fleet, fixed, with no priors
   given. ``a`` normal about 10 (sd 3), ``b`` about 0.3 (sd 0.03),
   independent, readings with sd 3 every 100 hours to 1,000, failure at 450.
@@ -53,6 +57,7 @@ import pytest
 import surpyval as sp
 from surpyval.degradation import DegradationAnalysis
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration import _bayes_quantities as quantities
 from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
@@ -71,7 +76,12 @@ MODULES = (
 )
 #: The bounds this study covers (_covers.py).
 COVERS = (
-    covers("test_sbc", "DegradationAnalysis[bayes]", "param_cri", "credible"),
+    covers(
+        "test_sbc",
+        "DegradationAnalysis[bayes]",
+        ("param_cri", "cri:sf", "cri:ff", "quantile_cri"),
+        "credible",
+    ),
     covers(
         "test_a_units_life",
         "DegradationAnalysis[bayes]",
@@ -124,8 +134,10 @@ def _fit(data):
 
 def test_sbc():
     names = ["a", "b", "sd_a", "sd_b", "corr_a_b", "sd_noise"]
-    result = kit.sbc(_truth, _fleet, _fit, names, REPS, 2225100)
+    also = quantities.Held(quantities.degradation)
+    result = kit.sbc(_truth, _fleet, _fit, names, REPS, 2225100, also)
     print(f"\ndegradation paths: {kit.describe_sbc(result)}")
+    also.check("degradation paths", exact=True)
     if smoke_run():
         # the intervals' coverage by the smoke rule; the uniformity is the
         # full run's

@@ -55,14 +55,16 @@ from .._resampled_curves import (
     warn_past_the_end,
 )
 from ..proportional_hazards._coefficient_bounds import pseudo_likelihood_bound
-from ..proportional_hazards._curve_variance import survival_bounds
+from ..proportional_hazards._curve_variance import (
+    ADDITIVE_BOUND_TYPES,
+    survival_bounds,
+)
 
 _NO_LR = (
     "Lin and Ying's estimator solves linear estimating equations and has no "
     "likelihood",
     "method='wald' (the default)",
 )
-_BOUND_TYPES = ("log-log", "log", "plain")
 
 
 class LinYingBoundsMixin(CurveHooks):
@@ -301,7 +303,7 @@ class LinYingBoundsMixin(CurveHooks):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: "int | None" = None,
         random_state: Any = None,
@@ -313,11 +315,10 @@ class LinYingBoundsMixin(CurveHooks):
         ``method="wald"`` (the default) is from the large-sample variance of
         the predicted cumulative hazard (Lin and Ying 1994, section 3), which
         carries the uncertainty of the baseline and of the coefficients, on
-        the scale ``bound_type`` (as for ``CoxPH.cb``: ``"log-log"``, the
-        default, bounds ``log H``). Where the estimate is held at an earlier
+        the scale ``bound_type``. Where the estimate is held at an earlier
         maximum (see :meth:`Hf`), the bounds are the maximum's; where it has
-        not risen above 0, its logarithm has no bound, and that of ``Hf`` is
-        from 0 to ``z`` standard errors.
+        not risen above 0, those of ``Hf`` are from 0 to ``e z`` standard
+        errors (``z`` of them by ``"log-log"`` and ``"log"``).
         ``"bootstrap"`` and ``"bca"`` are the percentile and BCa intervals of
         the refits' curves, the units drawn with replacement; a refit has no
         value past its own last observed time, and is left out there. There
@@ -339,8 +340,12 @@ class LinYingBoundsMixin(CurveHooks):
             The total tail probability. Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        bound_type : {'log-log', 'log', 'plain'}, optional
-            The scale of the Wald bound.
+        bound_type : {'mixed', 'log-log', 'log', 'plain'}, optional
+            The scale of the Wald bound. ``'log-log'`` bounds ``log H``,
+            ``'log'`` bounds ``H`` and ``'plain'`` the survival; ``'mixed'``
+            (the default) takes the survival's upper end from ``'log'`` and
+            its lower end from ``'log-log'``, held where the estimate is below
+            ``z`` standard errors, as log-log's own then falls to 0.
         method : {'wald', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional
@@ -358,11 +363,11 @@ class LinYingBoundsMixin(CurveHooks):
         >>> model.sf([26, 52], [1, 3]).round(3)
         array([0.899, 0.775])
         >>> model.cb([26, 52], [1, 3]).round(3)
-        array([[0.855, 0.931],
-               [0.714, 0.824]])
+        array([[0.855, 0.938],
+               [0.714, 0.831]])
         """
         check_alpha_ci(alpha_ci)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._curve_method("cb", method)
         if method != "wald":
             n_boot = 1000 if n_boot is None else n_boot
@@ -396,7 +401,7 @@ class LinYingBoundsMixin(CurveHooks):
         Z: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        bound_type: str = "log-log",
+        bound_type: str = "mixed",
         method: str = "wald",
         n_boot: "int | None" = None,
         random_state: Any = None,
@@ -432,10 +437,10 @@ class LinYingBoundsMixin(CurveHooks):
         >>> model.qf(0.1, [1, 3]).round(1)
         np.float64(26.0)
         >>> model.quantile_cb(0.1, [1, 3]).round(1)
-        array([19., 36.])
+        array([19., 37.])
         """
         check_alpha_ci(alpha_ci)
-        check_option("bound_type", bound_type, _BOUND_TYPES)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._curve_method("quantile_cb", method)
         if method != "wald":
             n_boot = 1000 if n_boot is None else n_boot

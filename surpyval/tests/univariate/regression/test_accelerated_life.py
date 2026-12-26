@@ -1054,3 +1054,28 @@ def test_mean_cb_lr_of_an_exponential_is_t_over_its_hf_bound():
     np.testing.assert_allclose(lr, 5.0 / H[:, ::-1], rtol=1e-6)
     assert np.all(lr[:, 0] < model.mean([[0], [1]]))
     assert np.all(model.mean([[0], [1]]) < lr[:, 1])
+
+
+def test_a_level_whose_own_law_runs_past_the_largest_number():
+    # The default start fits the law at each stress alone. Between two ages,
+    # the level at stress 1 is best described by a LogNormal with mu near
+    # 896 (its density there is nearly a power of time): finite parameters,
+    # verified, and a life of exp(896), which overflows. The fit then had no
+    # start ("not finite at the initial parameter values"), although 0.35
+    # fitted this sample, where the level's own search stopped at mu 151.
+    rng = np.random.default_rng(0)
+    s = np.repeat([1.0, 2.0, 3.0], 20)
+    x = 30 / s * rng.weibull(2, 60)
+    seen = (x > 2) & (x < 40)
+    x, Z = x[seen], s[seen][:, None]
+    level = surpyval.LogNormal.fit(x[Z[:, 0] == 1], tl=2.0, tr=40.0)
+    assert level.params[0] > np.log(np.finfo(float).max)
+    fitter = surpyval.AcceleratedLife(
+        surpyval.LogNormal, surpyval.life_models.Power
+    )
+    model = fitter.fit(x, Z, tl=2.0, tr=40.0)
+    assert model.maximum == "verified"
+    # 0.35's estimates
+    np.testing.assert_allclose(
+        model.params, [1, 0.59798, 27.1847, -1.15426], rtol=1e-4
+    )

@@ -323,8 +323,8 @@ Estimation
     (``"verified"``, ``"not proven"``, ``"unverified"`` or ``"no finite
     maximum"``, or
     ``"local maximum"`` for an additive hazards fit, an offset fit, a
-    mixture or a change point at an estimated time on a likelihood with no
-    highest point and for a distribution, an ``ExpoWeibull`` say, that a
+    mixture, a change point at an estimated time or a distributional
+    regression on a likelihood with no highest point and for a distribution, an ``ExpoWeibull`` say, that a
     limit of its family fits better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a fit that
@@ -408,6 +408,14 @@ Estimation
     higher peak elsewhere, or a likelihood that has none, can pass them.
     The word changes nothing else: bounds, tests and ``fit_best`` treat it
     as ``"verified"``.
+
+    A search's own report that it succeeded is not evidence. *Checked* by
+    ``conformance/test_stopped_searches.py``: every scipy search of every
+    registered fit is stopped after one step and says that it succeeded, and
+    the fit has to find its answer wanting, or put it right. It says ``"no
+    finite maximum"`` only from where a search came to rest or the
+    likelihood is seen to rise on; and an offset fit, only where no offset
+    fits better than the limit of its family.
 
 14. **Entry points agree.** ``fit``, ``fit_from_df``, a formula,
     ``from_params`` and ``fit_tvc`` give the same model for the same data.

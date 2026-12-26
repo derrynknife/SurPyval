@@ -1855,9 +1855,9 @@ class RenewalModel(
             failures = [np.zeros(0) for _ in now]
         return units, failures, now
 
-    def _units_covariates(self, age: "ArrayLike | None") -> Any:
-        """The covariates of the units of :meth:`_histories`, for a model
-        that has some."""
+    def _units_covariates(self, age: "ArrayLike | None", Z: Any) -> Any:
+        """The covariates of the units of :meth:`_histories`, those given
+        by ``age`` having ``Z``, for a model that has some."""
         return None
 
     def _units_after(self, histories: tuple, covariates: Any) -> UnitStates:
@@ -3038,12 +3038,23 @@ class RenewalModel(
                [0.   , 0.582],
                [0.093, 0.888]])
         """
-        from surpyval._function_bounds import FROM_HAZARD
-
         check_alpha_ci(alpha_ci)
         method = self._next_failure_kind(
             "next_failure_sf_cb", alpha_ci, bound, method
         )
+        return self._sf_bounds(
+            x, age, None, method, alpha_ci, bound, n_boot, random_state
+        )
+
+    def _sf_bounds(
+        self, x: ArrayLike, age: "ArrayLike | None", Z: Any, *asked: Any
+    ) -> np.ndarray:
+        """:meth:`next_failure_sf_cb` once what is ``asked`` (the method,
+        the level, the side, the refits and their seed) is checked, for
+        units given by ``age`` with the covariates ``Z``, if the model has
+        some."""
+        from surpyval._function_bounds import FROM_HAZARD
+
         values = self._ahead(x)
         return self._next_failure_bounds(
             lambda model, states, ahead: model._next_failure_hazard(
@@ -3052,12 +3063,10 @@ class RenewalModel(
             values,
             [f"{v:g}" for v in np.ravel(values)],
             FROM_HAZARD["sf"],
+            None,
             age,
-            method,
-            alpha_ci,
-            bound,
-            n_boot,
-            random_state,
+            Z,
+            *asked,
         )
 
     @wald_needs_a_maximum
@@ -3100,18 +3109,28 @@ class RenewalModel(
                [ 0.2 ,  2.42],
                [ 0.86,  6.78]])
         """
-        from surpyval._function_bounds import time_scale
-
         check_alpha_ci(alpha_ci)
         method = self._next_failure_kind(
             "next_failure_qf_cb", alpha_ci, bound, method
         )
+        return self._qf_bounds(
+            p, age, None, method, alpha_ci, bound, n_boot, random_state
+        )
+
+    def _qf_bounds(
+        self, p: ArrayLike, age: "ArrayLike | None", Z: Any, *asked: Any
+    ) -> np.ndarray:
+        """:meth:`next_failure_qf_cb`, as :meth:`_sf_bounds`."""
+        from surpyval._function_bounds import time_scale
+
         values = np.asarray(p, dtype=float)
         outside = warn_outside_unit_interval(values, "next_failure_qf_cb")
         inside = ~outside & (values > 0) & (values < 1)
         values = np.where(inside, values, np.nan)
-        half = np.ravel(self.next_failure_qf(0.5, age))
-        half = half[np.isfinite(half) & (half > 0)]
+        now = self._units_after(
+            self._histories(age), self._units_covariates(age, Z)
+        )
+        hat = np.ravel(self._next_gaps(now, np.ravel(values)[None, :]))
 
         def never(model: Any, states: Any, probs: np.ndarray) -> np.ndarray:
             # (how far the most that can build up is below what p takes: it
@@ -3127,14 +3146,11 @@ class RenewalModel(
             ),
             values,
             [f"p = {v:g}" for v in np.ravel(values)],
-            time_scale(method, float(np.median(half)) if half.size else 1.0),
-            age,
-            method,
-            alpha_ci,
-            bound,
-            n_boot,
-            random_state,
+            time_scale(asked[0], hat),
             never,
+            age,
+            Z,
+            *asked,
         )
 
     def _next_failure_kind(
@@ -3155,13 +3171,14 @@ class RenewalModel(
         values: np.ndarray,
         names: list[str],
         scale: Any,
+        past: Any,
         age: "ArrayLike | None",
+        Z: Any,
         method: str,
         alpha_ci: float,
         bound: str,
         n_boot: int,
         random_state: Any,
-        past: Any = None,
     ) -> np.ndarray:
         """The bounds of ``ahead_of(model, states, values)``, a row a unit,
         with each unit's state worked out again from its failures at every
@@ -3175,7 +3192,7 @@ class RenewalModel(
 
         flat = np.ravel(values)
         histories = self._histories(age)
-        covariates = self._units_covariates(age)
+        covariates = self._units_covariates(age, Z)
         units = len(histories[2])
 
         def read(of: Any) -> Any:
@@ -3190,14 +3207,6 @@ class RenewalModel(
                 return np.ravel(rows)[at]
 
             return value
-
-        def covariance() -> np.ndarray:
-            # (a restoration parameter on its edge has no variance: nan,
-            # which matters only to a unit that has failed)
-            cov = np.array(self.covariance(), dtype=float)
-            if age is not None and self._restoration_at_edge():
-                cov[0, :] = cov[:, 0] = 0.0
-            return cov
 
         def region() -> Any:
             self._check_fitted()
@@ -3230,7 +3239,7 @@ class RenewalModel(
             )
 
         out = function_bounds(
-            Source(self.params, covariance, region, resampled),
+            Source(self.params, self.covariance, region, resampled),
             read(ahead_of),
             units * flat.size,
             scale,

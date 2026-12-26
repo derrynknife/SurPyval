@@ -48,6 +48,7 @@ from ._regression_engine import (
     Dependence,
     RegressionLayout,
     Series,
+    neg_ll_gradient_of,
     neg_ll_of,
 )
 from .copula import _U_CLIP
@@ -885,6 +886,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             layout.bounds,
             set(onp.flatnonzero(~layout.estimated).tolist()),
             cov,
+            neg_ll_grad=neg_ll_gradient_of(layout, self.data, cov),
         )
         self.__dict__["_lr_region_kept"] = region
         return region

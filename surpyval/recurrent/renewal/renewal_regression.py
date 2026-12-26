@@ -886,9 +886,9 @@ class RenewalRegressionModel(RenewalModel):
             float(np.exp(self._unit_covariates(Z) @ self._coef()))
         )
 
-    def _ratios(self, Z: Any, units: int) -> np.ndarray:
-        """``exp(beta'Z)`` for each of ``units`` units, from one row each
-        or one for all."""
+    def _rows_of_units(self, Z: Any, units: int) -> np.ndarray:
+        """The covariates of ``units`` units: a row each, or one for
+        all."""
         p = self.coeffs.size
         rows = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
         if rows.ndim == 0 or (rows.ndim == 1 and p > 1):
@@ -906,6 +906,11 @@ class RenewalRegressionModel(RenewalModel):
                 "Z has a missing (NaN) or infinite value; every covariate "
                 "of a unit is needed to predict its failures."
             )
+        return rows
+
+    def _ratios(self, Z: Any, units: int) -> np.ndarray:
+        """``exp(beta'Z)`` for each of ``units`` units."""
+        rows = self._rows_of_units(Z, units)
         return np.broadcast_to(np.exp(rows @ self._coef()), (units,)).copy()
 
     def _items_covariates(self) -> np.ndarray:
@@ -952,23 +957,7 @@ class RenewalRegressionModel(RenewalModel):
         assert states.intensity_ratio is not None
         return self._ratio_sampler(states.intensity_ratio, states)
 
-    def _units_covariates(self, age: ArrayLike | None) -> np.ndarray:
-        if age is not None:
-            raise ValueError(
-                "The bounds on the next failure are of the fitted data's "
-                "items, whose covariates are known: leave age out. For a "
-                "unit of another age next_failure_sf(x, states=model.states("
-                "age, Z=...)) gives the estimate, without a bound."
-            )
-        return self._items_covariates()
-
-    def _units_after(self, histories: tuple, covariates: Any) -> UnitStates:
-        states = super()._units_after(histories, covariates)
-        ratios = self._ratios(covariates, states.now.size)
-        return replace(states, intensity_ratio=ratios)
-
-    def _states(self, age: ArrayLike | None = None, Z: Any = None) -> Any:
-        states = super()._states(age)
+    def _units_covariates(self, age: ArrayLike | None, Z: Any) -> np.ndarray:
         if age is None:
             if Z is not None:
                 raise ValueError(
@@ -976,15 +965,144 @@ class RenewalRegressionModel(RenewalModel):
                     "fitted data's items have their own covariates, so "
                     "leave it out."
                 )
-            Z = self._items_covariates()
-        elif Z is None:
+            return self._items_covariates()
+        if Z is None:
+            raise ValueError(
+                "Units given by their age need their covariates: give Z, "
+                "with one row per unit (or one for all)."
+            )
+        return self._rows_of_units(Z, np.size(age))
+
+    def _units_after(self, histories: tuple, covariates: Any) -> UnitStates:
+        states = super()._units_after(histories, covariates)
+        ratios = self._ratios(covariates, states.now.size)
+        return replace(states, intensity_ratio=ratios)
+
+    def _states(self, age: ArrayLike | None = None, Z: Any = None) -> Any:
+        if age is not None and Z is None:
             raise ValueError(
                 "Units given by their age need their covariates: give "
                 "states=model.states(age, Z=...), with one row of Z per "
                 "unit, in place of age."
             )
-        return replace(
-            states, intensity_ratio=self._ratios(Z, states.now.size)
+        histories = self._histories(age)
+        return self._units_after(histories, self._units_covariates(age, Z))
+
+    def next_failure_sf_cb(
+        self,
+        x: ArrayLike,
+        age: ArrayLike | None = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+        *,
+        Z: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_sf`, the chance that each
+        unit runs a further ``x`` from now without a failure, given its
+        history and its covariates.
+
+        The bounds of :meth:`RenewalModel.next_failure_sf_cb
+        <surpyval.recurrent.renewal.renewal_model.RenewalModel.next_failure_sf_cb>`,
+        with the coefficients uncertain too. The fitted data's items have
+        their own covariates; units given by ``age`` have ``Z``.
+
+        Parameters
+        ----------
+        x : array_like
+            Times ahead of now (at least 0).
+        age : array_like, optional
+            Units that have run this long since new without a failure, in
+            place of the fitted data's items.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis.
+        method : {'wald', 'lr', 'bootstrap', 'bca', 'parametric_bootstrap'}
+            The kind of bound, as for the plain model. ``"wald"`` by
+            default.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
+        Z : array_like, optional
+            The covariates of the units given by ``age``: one row per unit,
+            or one for all (keyword only).
+
+        Returns
+        -------
+        numpy.ndarray
+            One row per unit, one column per ``x`` where it is not a
+            scalar, with a last axis of 2 for two-sided bounds.
+
+        Examples
+        --------
+        The chance that a new unit survives 5, for two values of the
+        covariate:
+
+        >>> import numpy as np
+        >>> from surpyval.recurrent import ProportionalIntensityRenewal
+        >>> x = [4, 9, 12, 5, 8, 12, 2, 5, 6, 9, 12, 3, 4, 8, 10, 12]
+        >>> i = [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        >>> Z = np.isin(i, [3, 4]).astype(float)
+        >>> model = ProportionalIntensityRenewal.fit(x, Z, i=i, c=c)
+        >>> new = {"age": [0.0, 0.0], "Z": [[0.0], [1.0]]}
+        >>> model.next_failure_sf_cb(5.0, **new, method="lr").round(3)
+        array([[0.054, 0.687],
+               [0.   , 0.108]])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._next_failure_kind(
+            "next_failure_sf_cb", alpha_ci, bound, method
+        )
+        return self._sf_bounds(
+            x, age, Z, method, alpha_ci, bound, n_boot, random_state
+        )
+
+    def next_failure_qf_cb(
+        self,
+        p: ArrayLike,
+        age: ArrayLike | None = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+        *,
+        Z: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_qf`, the time ahead of now
+        by which each unit fails with probability ``p``, given its history
+        and its covariates: those of :meth:`RenewalModel.next_failure_qf_cb
+        <surpyval.recurrent.renewal.renewal_model.RenewalModel.next_failure_qf_cb>`,
+        with the coefficients uncertain too.
+
+        ``Z`` (keyword only) and the rest are as for
+        :meth:`next_failure_sf_cb`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import ProportionalIntensityRenewal
+        >>> x = [4, 9, 12, 5, 8, 12, 2, 5, 6, 9, 12, 3, 4, 8, 10, 12]
+        >>> i = [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        >>> Z = np.isin(i, [3, 4]).astype(float)
+        >>> model = ProportionalIntensityRenewal.fit(x, Z, i=i, c=c)
+        >>> new = {"age": [0.0, 0.0], "Z": [[0.0], [1.0]]}
+        >>> model.next_failure_qf_cb(0.5, **new, method="lr").round(2)
+        array([[3.2 , 6.09],
+               [2.06, 3.48]])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._next_failure_kind(
+            "next_failure_qf_cb", alpha_ci, bound, method
+        )
+        return self._qf_bounds(
+            p, age, Z, method, alpha_ci, bound, n_boot, random_state
         )
 
     def _resolve_states(

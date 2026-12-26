@@ -59,11 +59,13 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
+from autograd import grad
 from autograd import hessian as _ag_hessian
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
 
+from surpyval._likelihood_ratio.search import central_gradient
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import (
@@ -106,6 +108,7 @@ from surpyval.univariate.regression.frailty.families import (
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
     reached,
     restored_maximum,
@@ -595,6 +598,28 @@ class _FloatLikelihood:
     def __call__(self, params: Any) -> float:
         with np.errstate(all="ignore"):
             return float(self.lik(np.asarray(params, dtype=float)))
+
+
+class _LikelihoodGradient:
+    """The gradient of a log-normal frailty's negative log-likelihood at a
+    plain array, by autograd: what the likelihood-ratio searches take in
+    place of differences (the frailty integral is most of a likelihood, and
+    differences cost one or two of it for each parameter). The integral's
+    nodes are held, which is its own derivative to the rule's accuracy
+    (``log_frailty_integral``). Below a ``theta`` of 1e-3 it is differences:
+    there the density's terms in ``1 / theta`` cancel, and the likelihood at
+    ``theta`` of 0 has no ``theta`` in it. A class, as
+    ``_FloatLikelihood`` is."""
+
+    def __init__(self, lik: _Likelihood) -> None:
+        self.lik = lik
+
+    def __call__(self, params: Any) -> npt.NDArray:
+        at = np.asarray(params, dtype=float)
+        with np.errstate(all="ignore"):
+            if not at[self.lik.k] >= 1e-3:
+                return central_gradient(_FloatLikelihood(self.lik), at)
+            return np.asarray(grad(self.lik)(at), dtype=float)
 
 
 class _Search:
@@ -1357,6 +1382,16 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 self._parameter_bounds(),
                 held,
                 cov,
+                # (the families with a closed form or a Laplace
+                # approximation are cheap by differences)
+                neg_ll_grad=(
+                    _LikelihoodGradient(self._lik)
+                    if self.family == "lognormal"
+                    # (a fit that is no maximum is searched by differences,
+                    # as the joint frailty model's is)
+                    and self.maximum in PASSED_CHECKS
+                    else None
+                ),
             )
             if self.family == "inverse_gaussian":
                 # Its limit as theta grows (``StableHalfLimit``)

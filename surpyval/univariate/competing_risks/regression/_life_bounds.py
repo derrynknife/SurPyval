@@ -303,14 +303,12 @@ class RegressionLifeBoundsMixin:
             float(self.models[k].distribution.support[0]) for k in self.causes
         )
 
-    def _typical(self: Any, rows: npt.NDArray) -> float:
-        """A life of the size of those at the covariate ``rows``."""
+    def _typical(self: Any, rows: npt.NDArray) -> npt.NDArray:
+        """A life of the size of those at each of the covariate ``rows``."""
         if not rows.shape[0]:
-            return 1.0
+            return np.ones(0)
         with np.errstate(all="ignore"):
-            half = np.asarray(self.qf(0.5, rows), dtype=float)
-        half = half[np.isfinite(half)]
-        return float(np.median(half)) if half.size else 1.0
+            return np.asarray(self.qf(0.5, rows), dtype=float).reshape(-1)
 
     def _additive_causes(self: Any) -> tuple[Any, bool]:
         """``(constant, stuck)``: what :meth:`cb` takes the likelihood-ratio
