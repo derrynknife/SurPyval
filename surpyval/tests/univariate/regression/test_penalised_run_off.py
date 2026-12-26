@@ -159,7 +159,7 @@ def test_covariates_that_are_nearly_the_same_have_a_peak():
         warnings.simplefilter("error")
         plain = sp.ProportionalOdds.fit(x, Z)
         free = sp.ProportionalOdds.fit(x, Z, penalizer=0.0)
-    assert plain.maximum == free.maximum == "not proven"
+    assert plain.maximum == "verified" and free.maximum == "not proven"
 
 
 def test_a_peak_far_out_is_kept():
