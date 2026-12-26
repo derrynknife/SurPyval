@@ -879,6 +879,18 @@ class Layout:
 #: linear in the parameters.
 LINEAR_BASELINES = ("Weibull", "Exponential")
 
+
+def proven_name(dist: Any) -> str:
+    """The name of a baseline that the proofs are about, and ``""`` for any
+    other: a law of the user's own can bear the name of one of them."""
+    import surpyval
+
+    for name in LINEAR_BASELINES:
+        if dist is getattr(surpyval, name):
+            return name
+    return ""
+
+
 #: What a proof may cost in a fit: about a fifth of it. A longer one is made
 #: on request.
 MOST_ROWS_IN_A_FIT = 400

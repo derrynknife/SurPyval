@@ -100,6 +100,7 @@ from surpyval.univariate.regression.frailty._variance_proof import (
     Cause,
     Ceiling,
     prove_gamma,
+    proven_name,
     refuse_tied,
     watched,
 )
@@ -2051,7 +2052,7 @@ def _refuse_tied(rows: Rows, dists: list) -> None:
     """Refuse failures that are all together at the last age of their
     groups, where every cause's baseline is a Weibull
     (``_variance_proof.tied_at_the_end``)."""
-    if all(dist.name == "Weibull" for dist in dists):
+    if all(proven_name(dist) == "Weibull" for dist in dists):
         refuse_tied(
             rows.x,
             rows.cause >= 0,
@@ -2070,7 +2071,9 @@ def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
         return Ceiling(None, reason="the fit does not pass its own checks")
     x = None
     if lik.tl is None or lik.by_unit:
-        x = watched(lik.x, lik.tl, [part.dist.name for part in lik.parts])
+        x = watched(
+            lik.x, lik.tl, [proven_name(part.dist) for part in lik.parts]
+        )
     if x is None:
         return Ceiling(None, reason="late entry")
     at = found["at"]
@@ -2081,7 +2084,12 @@ def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
         lik.Z,
         lik.inv,
         [
-            Cause(part.dist.name, at[part.base], at[part.coef], part.kept)
+            Cause(
+                proven_name(part.dist),
+                at[part.base],
+                at[part.coef],
+                part.kept,
+            )
             for part in lik.parts
         ],
         float(at[-1]),

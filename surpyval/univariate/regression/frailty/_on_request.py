@@ -5,6 +5,7 @@ the maximum (:func:`prove`), and whether there is one at all
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -18,6 +19,7 @@ from ._variance_proof import (
     Ceiling,
     Layout,
     _endless,
+    proven_name,
     tied_at_the_end,
     without,
 )
@@ -26,6 +28,11 @@ UNCOVERED = (
     "there is no argument for this baseline, or for late entry and inspected "
     "units"
 )
+#: Every proof here is of the likelihood alone (or for ``CoxMixedEffects`` of
+#: the integrated partial likelihood): a penalty makes another function of it.
+PENALISED = "the fit is of a penalised likelihood, which no proof is about"
+#: The page of the theorems named below
+PAGE = "proofs/frailty"
 _COX = "CoxFrailtyModel"
 _CAUSES = "CompetingRisksFrailty"
 _MIXED = "CoxMixedEffectsModel"
@@ -41,7 +48,7 @@ def _layout_of(model: Any) -> "Layout | None":
         x, cause, n, Z, inv = lik.x, lik.cause, lik.n, lik.Z, lik.inv
         at = np.r_[_free_params(model)]
         causes = [
-            Cause(p.dist.name, at[p.base], at[p.coef], p.kept)
+            Cause(proven_name(p.dist), at[p.base], at[p.coef], p.kept)
             for p in lik.parts
         ]
     else:
@@ -53,7 +60,7 @@ def _layout_of(model: Any) -> "Layout | None":
         beta = model.beta[np.isfinite(model.beta)]
         causes = [
             Cause(
-                model.dist.name,
+                proven_name(model.dist),
                 model.dist_params,
                 beta,
                 np.arange(beta.size),
@@ -79,6 +86,8 @@ def prove(model: Any) -> Ceiling:
     """The most that the log-likelihood can be above the fit's anywhere, a
     higher point where one is met, or why nothing is proven. It takes from a
     fifth of the fit's time to a few times it."""
+    if getattr(model, "penalty", None) is not None:
+        return Ceiling(None, reason=PENALISED)
     kind = type(model).__name__
     if kind == _MIXED:
         # (its log determinant moves with the best effects, and is neither
@@ -205,6 +214,8 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
       to its end, but for a factor that goes to 0: ``nu``, its root, and
       ``alpha``. There is none where failures are together at the end of
       every group (:func:`tied_at_the_end`)."""
+    if getattr(model, "penalty", None) is not None:
+        return None, PENALISED
     kind = type(model).__name__
     if kind == _MIXED:
         return _mixed_has_maximum(model)
@@ -247,9 +258,37 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
     )
 
 
-def exists(model: Any) -> "tuple[bool | None, str]":
+def exists(model: Any) -> "tuple[bool | None, str, str]":
     """``maximum_exists`` (``utils.maximum_check``)."""
-    return has_maximum(model)
+    known, why = has_maximum(model)
+    return known, why, _theorem_of(model, known)
+
+
+def _theorem_of(model: Any, known: "bool | None") -> str:
+    """The theorem by which :func:`has_maximum` says what is ``known``."""
+    if known is None:
+        return ""
+    if not known:
+        return f"{PAGE}: Theorem 4"
+    kind = type(model).__name__
+    family = getattr(model, "family", "gamma")
+    if kind == _MIXED or (kind == _COX and family == "lognormal"):
+        number = 13
+    elif family == "inverse_gaussian":
+        number = 5
+    elif kind == _COX and family == "gamma":
+        number = 11
+    else:
+        number = 3
+    return f"{PAGE}: Theorem {number}"
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorems by which a fit found ``"verified"``, or by
+    :func:`check`, is the best."""
+    if type(model).__name__ == _COX:
+        return f"{PAGE}: Theorems 9, 11 and 12"
+    return f"{PAGE}: Theorems 9 and 10"
 
 
 def check(model: Any) -> MaximumCheck:
@@ -257,24 +296,30 @@ def check(model: Any) -> MaximumCheck:
     known, why = has_maximum(model)
     found = prove(model)
     if found.gap is not None:
-        return MaximumCheck.proven(
+        proven = MaximumCheck.proven(
             found.gap,
             "a ceiling over every variance, and at each over all the other "
             "parameters",
-            exists=known,
+            exists=None,
         )
+        return replace(proven, theorem=theorem_of_fit(model))
     if found.better is not None:
         theta, point, by = found.better
         return MaximumCheck.beaten(
             _in_order(model, theta, point),
             by,
             "a higher peak at another variance",
-            exists=known,
+            exists=None,
         )
     if known is False:
-        return MaximumCheck.none(why)
+        return replace(
+            MaximumCheck.none(why), theorem=_theorem_of(model, known)
+        )
     if known:
-        return MaximumCheck.exists(f"{why}; of the fit: {found.reason}")
+        return replace(
+            MaximumCheck.exists(f"{why}; of the fit: {found.reason}"),
+            theorem=_theorem_of(model, known),
+        )
     return MaximumCheck.not_known(found.reason or why)
 
 

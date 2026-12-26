@@ -107,6 +107,7 @@ from ._variance_proof import (
     Cause,
     Ceiling,
     prove_gamma,
+    proven_name,
     refuse_tied,
     watched,
     without_is_higher,
@@ -1041,7 +1042,7 @@ class FrailtyFitter(FitterRepr):
             return data["x"], data["c"] == 0
         if not rows.by_unit or not np.isin(rows.c, (0, 1)).all():
             return None
-        x = watched(rows.x[:, 0], rows.tl, [self.dist.name])
+        x = watched(rows.x[:, 0], rows.tl, [proven_name(self.dist)])
         return None if x is None else (x, rows.c == 0)
 
     def _prove(
@@ -1063,7 +1064,8 @@ class FrailtyFitter(FitterRepr):
         if held:
             nat = np.r_[nat[:-1], 0.0]
         beta, theta = nat[k:-1], float(nat[-1])
-        cause = Cause(self.dist.name, nat[:k], beta, np.arange(beta.size))
+        name = proven_name(self.dist)
+        cause = Cause(name, nat[:k], beta, np.arange(beta.size))
         w, inv = data["w"], data["inv"]
         neg_ll = float(self._neg_ll_of(nat, data, beta.size))
         if self.family == "gamma":
@@ -1306,7 +1308,8 @@ class FrailtyFitter(FitterRepr):
                 )
 
         # (after the baseline's own refusal, of failures all at one age)
-        if refuse and self.dist.name == "Weibull" and "rows" not in data:
+        weibull = proven_name(self.dist) == "Weibull"
+        if refuse and weibull and "rows" not in data:
             refuse_tied(
                 data["x"],
                 c == 0,
