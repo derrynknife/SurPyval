@@ -64,3 +64,30 @@ def test_a_theorem_on_one_kind_of_rows_is_not_said_of_all(
     cells = script.solution_table("without").splitlines()[-4:]
     # (nothing in the record can say which of the four Theorem 1 is about)
     assert not all("Theorem 1" in cell for cell in cells)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Remark.** This is not proven.\n\n*Proof that a case holds.* See. ",
+        "*This is believed, and not proven.*\n\n*Proof.* For one row only. ",
+    ],
+)
+def test_a_remark_that_it_is_not_proven_is_no_statement(text, tmp_path):
+    from surpyval.tests.conformance.test_proof_record import _written_out
+
+    (tmp_path / "a.rst").write_text(
+        f"**Theorem 1.** *It is so.*\n\n{text}:math:`\\blacksquare`\n"
+    )
+    assert _written_out("a: Theorem 1", tmp_path)
+
+
+def test_a_theorem_changed_after_it_was_read_is_noticed(tmp_path):
+    """The read list has to hold what was read, not only its name."""
+    import tomllib
+
+    from surpyval.tests.conformance import test_proof_record as record
+
+    path = record.ROOT / "surpyval/tests/conformance/proof_record.toml"
+    read = tomllib.loads(path.read_text(encoding="utf-8"))["read"]
+    assert isinstance(read, dict), "names alone: a changed proof stays read"

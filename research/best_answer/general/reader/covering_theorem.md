@@ -93,46 +93,40 @@ segment, and the mean value theorem gives the claim. The same downwards for
 at or below the point of the face on the same line, so a bound on the face is one on
 `B`. This proves the last sentence of the theorem.
 
-**Step 3 (drop).** Let `S` be the supremum of `L` over `R`, and suppose `S > K` and `S >
-sup over P`. Every box put aside has a finite `U` or a ceiling, there are finitely many,
-and a face move does not lower the supremum, so `S < inf`. Take points `x_n` with
-`L(x_n)` rising to `S`, all in one final box `B_1` (there are finitely many), and
-converging to a point `z` of it (`R` is compact). `B_1` is not a done box and not `P`, so
-it was dropped, say because `L` rises in `i_1` over it.
+**Step 3 (drop).** *(An earlier version chose the next box among the final ones. Another reader found the gap: once a box has been replaced by its face, the final boxes need not hold the points just beyond a neighbour's face. This version keeps every box, and goes down through the faces.)*
 
-*(a) `z` is on the far face of `B_1` in `i_1`.* If not, `x_n` can be moved by a fixed
-length `q > 0` in that direction, inside `B_1`, for all large `n`. By step 1 `L` is then
-at least `L(x_n) + s q`, which is above `S` for large `n`: a contradiction.
+Think of the boxes as a tree. A box that is not halved is an *end box*: done, dropped, or *faced* (replaced by its face, which starts a tree of its own). The first boxes cover `R` less `P`, halving loses no point, so
 
-*(b) Move `x_n` to that face.* Replace the coordinate `i_1` of `x_n` by that of `z`. `L`
-does not fall, so the new points `y_n` have `L(y_n)` to `S` as well, and still tend to
-`z`. They are in `B_1`. The face is not at the end of `R`. So there is a final box `B_2`
-that holds, for infinitely many `n`, `y_n` and a short segment from it in the
-direction `i_1`, beyond the face. (The boxes' ends in `i_1` are finitely many numbers:
-take the segment shorter than the gap to the next one.) As before `B_2` was dropped, for a
-direction `i_2`, up or down.
+- (T) the end boxes of the first trees cover `R` less `P`, and the end boxes of a face's tree cover that face. All are closed, and there are finitely many.
 
-*(c) `i_2` is not `i_1`.* If `L` rises in `i_1` over `B_2` as well, `z` is not on its far
-face, and (a) gives a contradiction. If it falls there, the slope at `y_n` is below 0 by
-`B_2` and above 0 by `B_1`, which both hold `y_n`: a contradiction.
+Let `S` be the supremum of `L` over `R`, and suppose `S > K` and `S > sup over P`. `S < inf`: each end box has a finite `U`, a ceiling, or a face that is no lower (step 1), and so on down. Take `x_n` in `R` with `L(x_n)` rising to `S` and tending to a point `z` (`R` is compact). For large `n`, `L(x_n)` is finite and above
+`K` and the supremum over `P`, so `x_n` is not in `P` nor in a done box. This stays true of every point below, as `L` never falls.
 
-*(d) Go on.* By (a) `z` is on the far face of `B_2` in `i_2`. Replace the coordinate `i_2`
-of `y_n` by that of `z`. The new points are in `B_2`. They are also in `B_1`: that is a
-product of intervals that holds `y_n` and `z`, and each coordinate of a new point is that
-of one or the other. Choose `B_3` to hold the new points and short segments from them
-beyond both faces. As in (c), it can have been dropped neither for `i_1` nor for `i_2`,
-up or down. After at most `d` such steps no direction is left. So `S > max(K, sup over P)`
-is impossible. []
+*(a) Let `B` be a box that holds the `x_n` for infinitely many `n`, and on which `L` rises in `i`. Then `z` is on its upper face in `i`.* If not, `x_n` can be moved up in `i` by a fixed length `q > 0` inside `B`, for all large `n`, and `L` is then at least `L(x_n) + s q`, above `S` for large `n`: a contradiction. The same downwards.
+*So replace the coordinate `i` of `x_n` by that of `z`:* the new points are in `B`, `L` has not fallen, they tend to `z`. They are also in every box that held the old ones: that is a product of intervals that holds `x_n` and `z`, and each coordinate of a new point is that of one or the other.
+
+*The state.* A set `D` of directions, each with a side (up or down), such that for each `i` in `D`: some earlier box that holds all the points has a slope in `i` that points to that side; the coordinate `i` of every `x_n` is `z_i`; and `z_i` is not the end of `R` on that side. At the start `D` is empty. Let `x_n(u)` be `x_n` moved by `u > 0` to its side in every direction of `D`.
+
+*(b) One round adds a direction to `D`.* The ends of all boxes, of `P` and of `R` in each direction are finitely many numbers. Take `u_0` below the gap from `z_i` to the next of them on its side, for each `i` in `D`. A closed box that holds `x_n(u)` for one `u` in `(0, u_0)` holds it for every `u` in `[0, u_0]`, `x_n` itself included. `x_n(u)` is in `R`, and not in `P`, as `x_n`
+is not. So by (T) some end box `B` of the first trees holds `x_n(u)`, `0 <= u <= u_0`, for infinitely many `n`; keep those `n`. `B` holds `x_n`, so it is not done.
+
+*No direction `i` of `D` is the one that `B` is faced or dropped for.* If its slope pointed to the same side, `z` would be on that face of `B` by (a), but `B` holds points beyond `z_i`. If to the other, the slope of `L` at `x_n`, where `L` is finite, would have two signs, by `B` and by the earlier box.
+
+*If `B` is faced, for `j`,* `z` is on that face by (a). Move the `x_n` to it: then the `x_n(u)` are on it too, as `j` is not in `D`. By (T) an end box of the face's tree holds them, for infinitely many `n`. Go on with that one: it is not done, and the argument above holds of it for `D`. It is not faced or dropped for `j` again: it has no width in `j` and lies at the end of `R` to which `L` rises, so a move for `j` could only
+be a drop towards the other end, and the slope in `j` at `x_n` would have two signs. So this happens for each direction once at most, and after at most `d` faces the end box is dropped, for some `i`, not in `D`. Then `z` is on its face in `i` by (a), and that is not at the end of `R`, by the rule for a drop. Move the `x_n` to it. `D` with `i`, on that side, is a state as asked: the earlier boxes still hold the points.
+
+*(c)* After at most `d` rounds `D` holds every direction, and the next end box cannot be faced or dropped for any, nor be done. So `S > max(K, sup over P)` is impossible. []
 
 **The maximum need not be attained** for this. If `L` is continuous to `[-inf, inf)`, one
 can take a highest point `z` of `R` itself, and step 3 is two lines: `z` cannot be in a
 dropped box, inside or on the far face, as the slope there is not 0.
 
 **Where the supposition holds.** All functions of `enclosures` are smooth inside their
-domains and `-inf`, or without an upper bound, beyond, but for two.
+domains and `-inf`, or without an upper bound, beyond, but for three.
+`0 times -inf` (`w log v` at `w = v = 0`): the product is not defined there, or 0 by a rule, and as `v` falls to 0 with a `w > 0` it is `-inf`. `L` can jump up along `w`. This was missing here (the prover's author found it); the code has to give no slope with a sign over a box that holds such a point.
 `1/x`: over a box that holds `x = 0` the slope has no bound in any parameter that `x`
 depends on, so `G_i` has no sign there; in the other parameters `x` does not move.
-`x^p` at `x = 0`: as a function of `p` it is `inf`, 1, 0 for `p` below, at and above 0. It
+`x^p` at `x = 0` (at `p = 1` its slopes have a bound and are not continuous, so (E2) has to be refused there too; Lemma 1 asks for it): as a function of `p` it is `inf`, 1, 0 for `p` below, at and above 0. It
 jumps, but only downwards, and the range of its slope in `p` reaches `-inf` over a box
 that holds the point. So if `G_i` has a sign, that is the sign of the jump, and step 1 holds with
 "does not fall" across it. In (c), the two boxes on either side of `p = 0`
