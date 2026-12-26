@@ -1319,7 +1319,12 @@ class FitInputsMixin:
             # f0's bounds, which the optimiser's arctanh transform maps to
             # -inf: every evaluation then warned (35 RuntimeWarnings for a
             # small lfp + zi fit). Start just inside instead.
-            init = np.concatenate([init, [np.clip(f_0_init, 1e-3, 0.999)]])
+            f0 = np.clip(f_0_init, 1e-3, 0.999)
+            if lfp and init[-1] <= f0:
+                # (p is the share of all of the units that ever fail, the
+                # zeros among them: at or below f0 there is no likelihood)
+                init[-1] = 0.5 * (1.0 + f0)
+            init = np.concatenate([init, [f0]])
 
         return init
 
