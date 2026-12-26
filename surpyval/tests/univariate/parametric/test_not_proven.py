@@ -13,6 +13,7 @@ import pytest
 from scipy.optimize import minimize_scalar
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters.gompertz_proof import gap
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     MAXIMUM_STATES,
@@ -96,7 +97,7 @@ def test_verified_comes_with_its_proof(dist, x, c, extra):
     assert 0 <= model.maximum_gap <= 1e-6
 
 
-def test_two_peaks_are_never_verified():
+def test_of_two_peaks_the_higher_is_verified():
     # A Gompertz whose units were found failed by 1, 2 and 4: one peak has a
     # falling hazard (shape -1.106, log-likelihood -121.6573) and one a
     # rising hazard (shape 1.0107, -119.0408), both with a zero gradient and
@@ -107,19 +108,27 @@ def test_two_peaks_are_never_verified():
         c=[-1, -1, 0, 1, 1],
         n=[13, 30, 2, 7, 180],
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
     assert model.neg_ll() == pytest.approx(119.0408, abs=1e-4)
 
-    def profile(shape):
+    def at_shape(shape):
         def at(log_scale):
             values = (shape, np.exp(log_scale), 0.0, 0.0, 1.0)
             return float(sp.Gompertz._neg_ll_func(model.surv_data, *values))
 
-        return minimize_scalar(at, bounds=(-15, 5), method="bounded").fun
+        return at
+
+    def profile(shape):
+        return minimize_scalar(
+            at_shape(shape), bounds=(-15, 5), method="bounded"
+        ).fun
 
     lower_peak, beside = profile(-1.1060), (profile(-1.3), profile(-0.9))
     assert lower_peak == pytest.approx(121.6573, abs=1e-4)
     assert lower_peak < min(beside)
+    # ... and the lower one is not taken for it, a fit from beside it included
+    rate = float(np.exp(minimize_scalar(at_shape(-1.1060)).x))
+    assert gap(model.surv_data, [-1.1060, rate]) is None
 
 
 def test_two_peaks_with_a_share_of_zeros_and_the_higher_is_proven():

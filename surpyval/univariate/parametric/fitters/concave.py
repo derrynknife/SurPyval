@@ -26,6 +26,9 @@ parameter at a value is, where it is a linear equation in them.
   entry*: the log hazard is ``a + b v``, ``v`` the log of the time or the
   time, and a row adds it, if it failed, less the integral of its
   exponential over the time it was watched.
+  The Gompertz with left censored or interval rows can have two peaks: with
+  its shape held it is concave in the log of the rate, and otherwise it is
+  proven by a ceiling over the shape (``fitters.gompertz_proof``).
 - *Exponential and Rayleigh, any censoring and window*: in the rate, the
   second derivative of a row is the variance of the law inside the row's
   range less that inside its window, which is the wider.
@@ -332,6 +335,9 @@ def coordinates(
         return None
     if family_of(dist) == "Gamma_":
         known += _gamma_censored(data, fixed)
+    if family_of(dist) == "Gompertz_" and set(fixed) == {0}:
+        # (at one shape the summed hazard is linear in the rate)
+        known += (_GOMPERTZ_HAZARD._replace(data=_ANY | _ENTRY),)
     if family_of(dist) == "Beta_" and len(fixed) == 1:
         known += _beta_with_one_held(fixed)
     kinds = kinds_of_data(data, dist.support)

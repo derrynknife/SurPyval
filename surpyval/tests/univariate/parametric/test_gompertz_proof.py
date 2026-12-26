@@ -1,0 +1,198 @@
+"""Gompertz fits to any censoring, with or without late entry, proven to be the
+maximum by a ceiling over the shape (``fitters.gompertz_proof``), against
+likelihoods written by hand. Seeds were fixed before the first run."""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize_scalar
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters.gompertz_proof import (
+    _flat_bound,
+    gap,
+    rows_of,
+)
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+KINDS = ["running", "mixed", "inspected", "intervals", "late entry"]
+
+
+def drawn(kind, rng):
+    size = int(rng.integers(4, 25))
+    shape = rng.choice([-1.5, -0.3, 0.3, 1.0, 3.0])
+    room = 1 + shape * rng.exponential(1, size) * rng.uniform(0.3, 3)
+    # (with a falling hazard some units never fail)
+    x = np.where(room > 0, np.log(np.maximum(room, 1e-300)) / shape, 9.0)
+    x = np.minimum(x, 9.0)
+    q = rng.uniform(0.1, 3, size)
+    c = (x > q).astype(int)
+    if kind == "inspected":
+        return sp.SurpyvalData(np.ceil(3 * q) / 3, np.where(c == 1, 1, -1))
+    if kind == "intervals":
+        first = np.floor(x / 0.7) * 0.7
+        return sp.SurpyvalData(np.c_[first, first + 0.7].tolist(), [2] * size)
+    y = np.minimum(x, q)
+    if kind != "running":
+        c[(rng.random(size) < 0.5) & (c == 0)] = -1
+    if kind == "late entry":
+        late = rng.random(size) < 0.6
+        return sp.SurpyvalData(y, c, tl=y * rng.uniform(0, 0.8, size) * late)
+    return sp.SurpyvalData(y, c)
+
+
+def summed(a, b, shape):
+    """The hazard between two ages, over the rate."""
+    return (np.exp(shape * b) - np.exp(shape * a)) / shape
+
+
+def by_hand(data, shape, rate):
+    out = np.sum(
+        data.n_o
+        * (np.log(rate) + shape * data.x_o - rate * summed(0, data.x_o, shape))
+    )
+    out -= np.sum(data.n_r * rate * summed(0, data.x_r, shape))
+    left = rate * summed(0, data.x_l, shape)
+    out += np.sum(data.n_l * np.log(-np.expm1(-left)))
+    between = rate * summed(data.x_il, data.x_ir, shape)
+    out += np.sum(
+        data.n_i
+        * (np.log(-np.expm1(-between)) - rate * summed(0, data.x_il, shape))
+    )
+    entry = np.maximum(data.tl_unique, 0.0)
+    return float(
+        out + np.sum(data.n_t_unique * rate * summed(0, entry, shape))
+    )
+
+
+def samples(kind, stream, count):
+    rng = np.random.default_rng([20261226, stream, KINDS.index(kind)])
+    for _ in range(count):
+        data = drawn(kind, rng)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                model = sp.Gompertz.fit(data)
+            except NoFiniteMaximumError:
+                continue
+        if model.maximum != "no finite maximum":
+            yield data, model
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_no_search_finds_more_than_the_ceiling(kind):
+    proven = 0
+    for data, model in samples(kind, 31, 24):
+        assert model.maximum == "verified"
+        assert 0 <= model.maximum_gap <= PROVEN_WITHIN
+        proven += 1
+        shape, rate = model.params
+        fit = by_hand(data, shape, rate)
+        assert fit == pytest.approx(-model.neg_ll(), rel=1e-9, abs=1e-9)
+        # (the hazard summed to the last age is of order 1 about the top)
+        last = np.nanmax(np.where(np.isfinite(data.x), data.x, np.nan))
+        for s in shape + np.linspace(-6, 6, 25) + 1e-7:
+
+            def lower(log_rate, s=s):
+                with np.errstate(all="ignore"):
+                    value = by_hand(data, s, np.exp(log_rate))
+                return -value if np.isfinite(value) else 1e300
+
+            at = -np.log(summed(0, last, s))
+            found = minimize_scalar(lower, bracket=(at - 0.1, at + 0.1))
+            assert -found.fun <= fit + model.maximum_gap + 1e-9
+        for more, by in ((0.05, 1), (-0.1, 1), (0, 1.02)):
+            lost = fit - by_hand(data, shape + more, rate * by)
+            if lost > 1.01 * PROVEN_WITHIN:
+                assert gap(data, [shape + more, rate * by]) is None
+    assert proven >= 10
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_all_but_the_known_part_is_concave(kind):
+    """``L - G`` half way between two points is no lower than the mean of its
+    values at them; and ``L`` alone can be."""
+    rng = np.random.default_rng([20261226, 32, KINDS.index(kind)])
+    for _ in range(10):
+        rows = rows_of(drawn(kind, rng))
+        s = rng.normal(0, 5, (500, 2))
+        theta = rng.normal(0, 2, (500, 2)) - np.maximum(s, 0)
+        s = np.c_[s, s.mean(axis=1)]
+        theta = np.c_[theta, theta.mean(axis=1)]
+        c = theta + np.maximum(s, 0)
+        with np.errstate(all="ignore"):
+            at = rows.look(s.ravel(), c.reshape(-1, 1))
+        q = at.value.reshape(-1, 3) - rows.known(s)
+        q = q[np.all(np.isfinite(q), axis=1)]
+        size = 1e-11 * (1 + np.max(np.abs(q), axis=1))
+        assert np.all(q[:, 2] >= 0.5 * (q[:, 0] + q[:, 1]) - size)
+
+
+def test_the_bound_next_to_the_flat_law():
+    data = sp.SurpyvalData(
+        [1, 2, 3, 3, 4], [1, -1, 1, -1, -1], [5, 1, 3, 2, 6]
+    )
+    rows = rows_of(data)
+    flat = 9 * np.log(9 / 17) + 8 * np.log(8 / 17)
+    for first in (-3.0, -30.0, -300.0):
+        bound = _flat_bound(rows, first)
+        for shape in first / 4 * np.array([1.0, 1.5, 4.0]):
+            for part in np.linspace(0.05, 5, 100):
+                # (the hazard adds up to ``part`` over all time)
+                assert by_hand(data, shape, -shape * part) <= bound + 1e-12
+        assert bound >= flat
+    assert bound <= flat + 1e-10
+    # Not with a failure at a known age, nor above a shape of 0
+    assert _flat_bound(rows, 1.0) == np.inf
+    more = sp.SurpyvalData([1, 2, 3], [0, -1, 1])
+    assert _flat_bound(rows_of(more), -3.0) == np.inf
+
+
+def test_against_40_digits():
+    """Each kind of row, at shapes far from 0 and next to it."""
+    from mpmath import exp, expm1, log, mp, mpf
+
+    data = sp.SurpyvalData(
+        [[2, 2], [3, 3], [5, 5], [1, 4]], [0, 1, -1, 2], tl=[0.5, 1, 0, 0]
+    )
+    rows = rows_of(data)
+    rng = np.random.default_rng([20261226, 33])
+    shapes = [-40.0, -3.0, -1e-3, -1e-9, 1e-9, 1e-5, 0.4, 3.0, 40.0]
+    for s in shapes:
+        for c in rng.normal(0, 3, 4):
+            at = rows.look(np.array([s]), np.array([[c]]))
+            with mp.workdps(40):
+                S, rate = mpf(s), exp(mpf(float(c)) - max(mpf(s), 0))
+
+                def H(x, S=S, rate=rate):
+                    return rate * expm1(S * mpf(x) / 5) / S
+
+                right = log(rate) + S * mpf(2) / 5 - H(2) + H(0.5)
+                right += H(1) - H(3) + log(-expm1(-H(5)))
+                right += log(exp(-H(1)) - exp(-H(4)))
+                off = abs(mpf(float(at.value[0])) - right)
+            assert float(off) <= at.rounding[0]
+
+
+def test_with_zeros_and_with_the_shape_held():
+    x, c = [0, 0, 1, 2, 3, 3, 4, 5], [0, 0, 0, 0, 1, 0, 1, 1]
+    assert sp.Gompertz.fit(x, c, zi=True).maximum == "verified"
+    x, c = [1, 2, 3, 3, 4, 5], [-1, 0, 1, -1, 1, 1]
+    held = sp.Gompertz.fit(x, c, tl=0.5, fixed={"shape": -0.4})
+    assert held.maximum == "verified"
+    assert held.maximum_gap <= PROVEN_WITHIN
+    # (no line through the coordinates in which it is known to be concave)
+    held = sp.Gompertz.fit(x, c, fixed={"rate": 0.2})
+    assert held.maximum == "not proven"
+
+
+def test_what_is_not_proven():
+    x, c = [1, 2, 3, 3, 4, 5], [-1, 0, 1, -1, 1, 1]
+    data = sp.SurpyvalData(x, c)
+    params = sp.Gompertz.fit(data).params
+    assert gap(data, params) is not None
+    assert gap(data, params, 100) is None
+    assert gap(sp.SurpyvalData(x, c, tr=9.0), params) is None
+    assert gap(data, [np.nan, 1.0]) is None
