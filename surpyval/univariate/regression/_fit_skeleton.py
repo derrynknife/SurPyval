@@ -114,7 +114,12 @@ from ._no_maximum import (
 from ._ran_off import names_of
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
-from ._user_bounds import on_its_bounds, warn_on_its_bounds
+from ._user_bounds import (
+    best_within,
+    near_a_limit,
+    off_the_limits,
+    warn_on_its_bounds,
+)
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -1299,6 +1304,9 @@ def prepare_regression_fit(
         with np.errstate(all="ignore"):
             init = centring.from_origin(np.asarray(init, dtype=float))
 
+    # (a start on a limit, as a bootstrap's refits have, is where the search
+    # cannot move)
+    init = off_the_limits(init, bounds, fitter.k_dist, Z_data)
     transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
         data.x, bounds, fixed, param_map
     )
@@ -3910,10 +3918,52 @@ def fit_log_linear(
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)
+        # A coefficient at a limit that the user gave has not run off (#2352)
+        free = nothing_bounded(phi_bounds, data.Z)
+        on_bounds: list[str] = []
+        params = neg_ll = None
+        found = np.asarray(inv_trans(const(verdict.res.x)), dtype=float)
+        if not free and (
+            verdict.maximum not in PASSED_CHECKS
+            or near_a_limit(found, bounds, fitter.k_dist, data.Z)
+        ):
+            k = fitter.k_dist
+            searched_for = free_parameters(fitter, fixed, pmap)
+            within = best_within(
+                functools.partial(fitter.neg_ll, data),
+                found,
+                bounds,
+                k,
+                (transform, inv_trans),
+                tuple(set(range(k + len(pmap))) - set(searched_for)),
+                data.Z,
+            )
+            level = 1e-9 * max(1.0, abs(float(verdict.res.fun)))
+            if within is None or within.neg_ll > verdict.res.fun + level:
+                pass
+            elif within.on:
+                params, neg_ll = within.params, within.neg_ll
+                names = {k + number: name for name, number in pmap.items()}
+                on_bounds = [
+                    f"{names[i]} {'<=' if side > 0 else '>='} "
+                    f"{params[i]:.6g}"
+                    for i, side in sorted(within.on.items())
+                ]
+                verdict = verdict._replace(
+                    maximum=reached(True), runaway=[], baseline=(), gap=None
+                )
+            elif verdict.maximum not in PASSED_CHECKS:
+                # A peak inside the limits, that the search did not come to
+                start = np.asarray(transform(within.params), dtype=float)
+                other = searched(start[searched_for])
+                if other.maximum in PASSED_CHECKS and (
+                    other.res.fun <= verdict.res.fun + level
+                ):
+                    verdict = other
         # (its steps know of no limits on the coefficients: with some, only
         # from a peak inside them, which is then the only one)
-        free = nothing_bounded(phi_bounds, data.Z)
-        if log_linear and (free or verdict.maximum in PASSED_CHECKS):
+        inside_them = verdict.maximum in PASSED_CHECKS and not on_bounds
+        if log_linear and (free or inside_them):
             verdict = prove_verdict(
                 fun,
                 verdict,
@@ -3928,6 +3978,7 @@ def fit_log_linear(
             )
         if (
             ridge
+            and not on_bounds
             and verdict.gap is None
             and not (verdict.no_maximum and _law_runs_off(law()))
         ):
@@ -3942,32 +3993,8 @@ def fit_log_linear(
             )
         res = verdict.res
 
-    params = inv_trans(const(res.x))
-    # A coefficient at a limit that the user gave has not run off (#2352)
-    on_bounds: list[str] = []
-    neg_ll = None
-    if verdict.no_maximum and not free:
-        with np.errstate(all="ignore"):
-            on_bounds, params = on_its_bounds(
-                fitter,
-                data,
-                verdict,
-                (
-                    make_objective(fitter, data, inv_trans, const),
-                    float(np.sum(data.n)),
-                    floor,
-                    one_sided_positions(
-                        bounds, free_parameters(fitter, fixed, pmap)
-                    ),
-                ),
-                np.asarray(params, dtype=float),
-                bounds,
-                fixed,
-                pmap,
-            )
-    if on_bounds:
-        verdict = verdict._replace(maximum=reached(True), runaway=[], gap=None)
-        neg_ll = float(fitter.neg_ll(data, *params))
+    if params is None:
+        params = inv_trans(const(res.x))
 
     model = assemble_regression_model(
         fitter,

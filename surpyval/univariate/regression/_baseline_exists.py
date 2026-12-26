@@ -82,7 +82,7 @@ TIGHTENS = (
     "The likelihood has no upper limit: the units that failed at the first "
     "age are set apart by their covariates, so that the baseline can tighten "
     "about that age while the coefficients keep every later unit's hazard "
-    "where it was."
+    "where it was"
 )
 _WAY_OUT = (
     "it is not ruled out that the baseline and the coefficients run off "

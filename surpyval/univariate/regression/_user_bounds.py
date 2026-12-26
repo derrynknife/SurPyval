@@ -1,93 +1,247 @@
-"""A fit that ends on a bound that the user gave to a parameter
-(``phi_bounds``): the best of the values allowed, and not one with no finite
-maximum."""
+"""A fit with limits that the user gave to its coefficients (``phi_bounds``),
+taken to the best of the values allowed.
+
+The search goes by the log of a coefficient's distance from its limit, so it
+creeps up on one for ever, and where the limits are narrow in the covariate's
+units it can stop where it began. :func:`best_within` goes on from there by
+Newton's method in the coefficients themselves, some of them held on a limit.
+One is let go again where the likelihood rises as it comes off. So it ends at a
+peak inside the limits, or where every coefficient on a limit would rather be
+past it: the slope says that, with the others at their best there, and no
+distance has to be called near. Newton's steps do not depend on the units."""
 
 from __future__ import annotations
 
 import warnings
-from typing import Any
+from typing import Any, NamedTuple
 
+import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
-from surpyval.utils.no_maximum import PASSED_CHECKS, maximum_warnings_quiet
+from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+_Array = npt.NDArray
 
-def on_its_bounds(
-    fitter: Any,
-    data: Any,
-    verdict: Any,
-    search: tuple,
-    params: npt.NDArray,
+#: The most steps, and the most that a baseline parameter's log moves in one.
+_STEPS, _FARTHEST = 60, 3.0
+#: How much of the log-likelihood a further step may promise at the end.
+_LEFT = 1e-12
+#: The largest standard error, of a baseline parameter's log (or in units of
+#: the others' own size) or a coefficient's in units of one over its
+#: covariate's range, of an answer: a likelihood that is level so far has none.
+_WIDEST = 1e3
+
+
+class Within(NamedTuple):
+    """What :func:`best_within` came to."""
+
+    params: _Array
+    #: Minus the log-likelihood there
+    neg_ll: float
+    #: The coefficients on a limit, by position: 1 on the upper, -1 the lower
+    on: dict[int, int]
+
+
+def units_of(Z: Any, count: int) -> _Array:
+    """The size of each of ``count`` coefficients: one over the range of its
+    covariate, or 1 where they are not one for each."""
+    Z = np.asarray(Z, dtype=float)
+    if Z.ndim != 2 or Z.shape[1] != count or not len(Z):
+        return np.ones(count)
+    wide = np.ptp(Z, axis=0)
+    return np.where(wide > 0, 1.0 / np.where(wide > 0, wide, 1.0), 1.0)
+
+
+def off_the_limits(params: _Array, bounds: Any, k: int, Z: Any) -> _Array:
+    """``params`` with a coefficient (from position ``k`` on) that is on a
+    limit moved a little inside, where the search can start: the log of its
+    distance from the limit is finite there.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression._user_bounds import off_the_limits
+    >>> bounds = ((0, None), (-1, 2))
+    >>> off_the_limits([3.0, 2.0], bounds, 1, [[0.0], [1.0]]).tolist()
+    [3.0, 1.999]
+    """
+    out = np.array(params, dtype=float)
+    units = units_of(Z, out.size - k)
+    for i in range(k, out.size):
+        low, high = _ends(bounds[i])
+        step = 1e-3 * min(units[i - k], high - low)
+        if out[i] == low:
+            out[i] = low + step
+        elif out[i] == high:
+            out[i] = high - step
+    return out
+
+
+def near_a_limit(params: _Array, bounds: Any, k: int, Z: Any) -> bool:
+    """Whether a coefficient is so near a limit that the search, by the log
+    of the distance, can take it for a peak."""
+    units = units_of(Z, len(params) - k)
+    for value, bound, unit in zip(params[k:], bounds[k:], units):
+        low, high = _ends(bound)
+        if min(value - low, high - value) < 1e-2 * min(unit, high - low):
+            return True
+    return False
+
+
+def _ends(bound: Any) -> tuple[float, float]:
+    low, high = bound
+    return (
+        -np.inf if low is None else float(low),
+        np.inf if high is None else float(high),
+    )
+
+
+def best_within(
+    neg_ll: Any,
+    params: _Array,
     bounds: Any,
-    fixed: dict,
-    phi_param_map: dict,
-) -> tuple[list[str], npt.NDArray]:
-    """The parameters of a life model or a link that a fit ended on a bound of
-    (``phi_bounds``), as ``["b >= 0"]``, where that is the best of the values
-    allowed: the likelihood is no lower on the bounds than at ``params``,
-    falls as each parameter comes off its own, and has a zero gradient and
-    curves down in all the others; and ``params`` with those on their bounds.
-    Empty, and ``params``, where it is not so, or for a fit that ``verdict``
-    finds at a maximum inside them.
+    k: int,
+    maps: tuple[Any, Any],
+    held: "tuple[int, ...]",
+    Z: Any,
+) -> "Within | None":
+    """The best parameters near ``params`` with each coefficient (from
+    position ``k`` on) inside its ``bounds`` or on one of them, for ``neg_ll``
+    of all the parameters; ``None`` where the steps come to none.
 
-    Searched as the log of its distance from the bound, such a parameter
-    runs off to minus infinity, which read as an estimate that is infinite.
-    ``search`` is the objective and the scales of the check
-    (``is_verified``)."""
-    from ._fit_skeleton import free_coefficients, is_verified
+    ``maps`` take the parameters to the search's scale, one by one, and back:
+    the baseline's are searched on it. Those ``held``, by position, stay."""
+    transform, natural = maps
+    params = np.asarray(params, dtype=float)
+    size = params.size
+    coefficient = np.arange(size) >= k
+    units = np.r_[np.ones(k), units_of(Z, size - k)]
+    ends = np.array([_ends(b) for b in bounds], dtype=float)
+    low = np.where(coefficient, ends[:, 0], -np.inf) / units
+    high = np.where(coefficient, ends[:, 1], np.inf) / units
+    with np.errstate(all="ignore"):
+        begin = np.asarray(transform(params), dtype=float)
+    # (a map of the search's takes a coefficient at 0 to something finite)
+    begin = np.where(coefficient, 0.0, begin)
+    free = np.array([i for i in range(size) if i not in held], dtype=int)
 
-    if verdict.maximum in PASSED_CHECKS or verdict.baseline:
-        return [], params
-    fun, n_obs, floor, one_sided = search
-    k_dist = len(fitter.param_map)
-    names = sorted(phi_param_map, key=phi_param_map.__getitem__)
-    said, held, numbers = [], [], []
-    at = params.copy()
-    inside = []
-    for position, number in free_coefficients(fitter, fixed, phi_param_map):
-        i = k_dist + number
-        for side, bound, way in zip((">=", "<="), bounds[i], (1.0, -1.0)):
-            if bound is None or not np.isfinite(bound):
-                continue
-            size = max(1.0, abs(bound))
-            # (a search creeps up on it; the likelihood decides, below)
-            if abs(params[i] - bound) < 1e-4 * size:
-                said.append(f"{names[number]} {side} {bound:g}")
-                held.append(position)
-                numbers.append(number)
-                inside.append((i, way * 1e-3 * size))
-                at[i] = bound
-    if not said or not set(verdict.runaway) <= set(numbers):
-        return [], params
+    def whole(u: Any) -> Any:
+        """All the parameters, of the free ones in their own scale."""
+        full: Any = np.where(coefficient, params / units, begin)
+        for j, i in enumerate(free):
+            full = anp.where(np.arange(size) == i, u[j], full)
+        own = natural(anp.where(coefficient, inside, full))
+        out = anp.where(coefficient, full * units, own)
+        fixed = np.isin(np.arange(size), held)
+        return anp.where(fixed, params, out)
 
-    def neg_ll(p: npt.NDArray) -> float:
+    # Something that every map back is finite at, for the coefficients
+    inside = np.zeros(size)
+
+    def fun(u: Any) -> Any:
+        return neg_ll(*whole(u))
+
+    def value(u: _Array) -> float:
         with np.errstate(all="ignore"), ignoring_warnings():
-            value = float(fitter.neg_ll(data, *p))
-        return value if np.isfinite(value) else np.inf
+            found = float(fun(u))
+        return found if np.isfinite(found) else np.inf
 
-    there = neg_ll(at)
-    if not there <= neg_ll(params) + 1e-9 * max(1.0, abs(there)):
-        return [], params
-    for i, step in inside:
-        off = at.copy()
-        off[i] += step
-        if neg_ll(off) <= there:
-            return [], params
-    x = verdict.res.x
-    derivatives = verdict.derivatives or search_derivatives(fun, x)
-    others = is_verified(x, derivatives, n_obs, tuple(held), floor, one_sided)
-    return (said, at) if others else ([], params)
+    u = np.where(coefficient, params / units, begin)[free]
+    low, high = low[free], high[free]
+    u = np.clip(u, low, high)
+    here = value(u)
+    if not np.isfinite(here):
+        return None
+    on = np.zeros(free.size, dtype=int)
+    for _ in range(_STEPS):
+        derivatives = search_derivatives(fun, u)
+        if derivatives is None:
+            return None
+        H, g = derivatives
+        if not (np.all(np.isfinite(H)) and np.all(np.isfinite(g))):
+            return None
+        move = np.flatnonzero(on == 0)
+        step, promised, errors = _newton(H, g, move)
+        if promised <= _LEFT * max(1.0, abs(here)):
+            # (at the best with these held: is one of them better let go?)
+            wrong = (on != 0) & (g * on > 0)
+            if wrong.any():
+                on[np.argmax(np.where(wrong, np.abs(g), -1.0))] = 0
+                continue
+            if np.any(errors > _WIDEST):
+                return None
+            full = np.asarray(whole(u), dtype=float)
+            for j in np.flatnonzero(on):
+                # (exactly the number that was given)
+                full[free[j]] = ends[free[j], 1 if on[j] > 0 else 0]
+            sides = {int(free[j]): int(on[j]) for j in np.flatnonzero(on)}
+            return Within(full, value_of(neg_ll, full), sides)
+        base = ~coefficient[free]
+        far = float(np.max(np.abs(step[base]), initial=0.0))
+        step = step * min(1.0, _FARTHEST / far if far > 0 else 1.0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            room = np.where(
+                step > 0,
+                (high - u) / step,
+                np.where(step < 0, (low - u) / step, np.inf),
+            )
+        first = int(np.argmin(room))
+        most = min(1.0, float(room[first]))
+        slope = float(g @ step)
+        scale = most
+        while scale > 1e-12 * most or scale == most:
+            new = np.clip(u + scale * step, low, high)
+            there = value(new)
+            if there <= here + 1e-4 * scale * slope + 1e-15 * abs(here):
+                break
+            scale *= 0.4
+            if scale < 1e-12:
+                return None
+        else:
+            return None
+        if scale == most and most < 1.0:
+            on[first] = 1 if step[first] > 0 else -1
+            new[first] = high[first] if step[first] > 0 else low[first]
+        u, here = new, there
+    return None
+
+
+def value_of(neg_ll: Any, params: _Array) -> float:
+    """``neg_ll`` at ``params``, infinite where it is not a number."""
+    with np.errstate(all="ignore"), ignoring_warnings():
+        found = float(neg_ll(*params))
+    return found if np.isfinite(found) else np.inf
+
+
+def _newton(
+    H: _Array, g: _Array, move: _Array
+) -> tuple[_Array, float, _Array]:
+    """Newton's step downhill in the coordinates ``move``, what it promises,
+    and their standard errors (infinite where nothing curves up)."""
+    step = np.zeros(g.size)
+    if not move.size:
+        return step, 0.0, np.zeros(0)
+    inner, slope = H[np.ix_(move, move)], g[move]
+    scale = np.sqrt(np.maximum(np.abs(np.diag(inner)), 1e-300))
+    values, axes = np.linalg.eigh(inner / np.outer(scale, scale))
+    along = axes.T @ (slope / scale)
+    curved = np.maximum(np.abs(values), 1e-10)
+    step[move] = -(axes @ (along / curved)) / scale
+    promised = float(np.sum(along**2 / curved))
+    if values[0] <= 1e-12:
+        # (no peak here, however flat)
+        return step, max(promised, 0.0), np.full(move.size, np.inf)
+    errors = np.sqrt(np.sum(axes**2 / values, axis=1)) / scale
+    return step, promised, errors
 
 
 def warn_on_its_bounds(
     said: list[str], fit: str, whose: str, model: str
 ) -> None:
-    """The warning of a ``fit`` that ended on the bounds ``said``
-    (:func:`on_its_bounds`), those of ``whose`` ``phi_bounds``, by its
-    ``model``."""
+    """The warning of a ``fit`` that ended on the bounds ``said`` (``["b >=
+    0"]``), those of ``whose`` ``phi_bounds``, by its ``model``."""
     if maximum_warnings_quiet():
         return
     names = " and ".join(each.split(" ")[0] for each in said)
