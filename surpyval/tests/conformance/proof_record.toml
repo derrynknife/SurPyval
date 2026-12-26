@@ -3109,11 +3109,27 @@ section = "Copulas and other multivariate models"
 models = "The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series"
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
-exists = "when proven"
+exists = "tested"
+exists_on = "but where no row is ruled out and the rows seen in both series do not outnumber those with one series found failed and the other still running (or intervals) that share one probability only: outnumbered, there is one; as many, and the values decide, and the model says what is known. A window is open"
+needs = "One row that perfect dependence rules out. Turn each age into its fitted probability: the two series may not agree, in every row, with being at one and the same probability. A row seen in both at two different probabilities is enough, and so is one seen at 0.9 in one series whose other is known to be below 0.5. The Frank and the Gaussian, which reach perfect opposites too, need also a row that rules out probabilities that add up to 1. A rotation turns the one into the other. The AMH and the independence copula need nothing."
+needs_is = "exact"
+just_enough = [
+    "sp.multivariate.Clayton.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)",
+    "sp.multivariate.Gumbel.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)",
+    "sp.multivariate.Frank.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)",
+]
+just_short = [
+    "sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)",
+    "sp.multivariate.Gumbel.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)",
+    "sp.multivariate.Frank.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)",
+]
 proven = "some"
 on = "most data, where the fits of the margins are verified too"
 where = [
+    "proofs/copulas",
     "multivariate/parametric/copula/_proof.py",
+    "multivariate/parametric/copula/_powers.py",
+    "multivariate/parametric/copula/_existence.py",
     "Parametric Estimation",
 ]
 cases = [
@@ -3127,42 +3143,184 @@ cases = [
     "ClaytonCopula[rotation=180]",
     "ClaytonCopula[margins=KaplanMeier]",
 ]
-none_where = "Every row is seen in both series and is at the same fitted probability in both; or every row is likeliest at perfect dependence, which no member of the family reaches."
+peaks = "more than one"
+peaks_on = "but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
+fit = ["proofs/copulas: Theorem 5"]
 
 [[row]]
 section = "Copulas and other multivariate models"
-models = "The Gaussian copula of more series, and a ``Vine`` whose later trees are independence"
+models = "The Clayton, Gumbel, Frank and Joe copulas of more series"
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
-exists = "when proven"
+exists = "tested"
+exists_on = "but where no row is ruled out and few are seen in two series or more: there a count of the rows decides, or where that is even their values, and the model says what is known. A window is open"
+needs = "One row that perfect dependence rules out: the series may not agree, in every row, with being all at one and the same fitted probability. A row seen in two series at two different probabilities is enough."
+needs_is = "exact"
+just_enough = [
+    "sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 3)",
+]
+just_short = [
+    "sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 3)",
+]
 proven = "some"
-on = "every row observed in every series, where the fits of the margins are verified too"
+on = "up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are verified too; other data with ``maximum_check()``, most of them for three series"
 where = [
+    "proofs/copulas",
+    "multivariate/parametric/copula/_proof_nd.py",
+    "multivariate/parametric/copula/_curvature_nd.py",
+]
+cases = [
+    "ClaytonCopula[D=3]",
+    "GumbelCopula[D=3]",
+    "FrankCopula[D=3]",
+    "JoeCopula[D=3]",
+]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 1"]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
+fit = ["proofs/copulas: Theorem 5"]
+
+[[row]]
+section = "Copulas and other multivariate models"
+models = "The Gaussian copula of more series"
+data = "``how=\"IFM\"``, given the fitted margins"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where needs holds and there is no window: that is asked of the data when the model is, not before the fit"
+needs = "As many rows seen in every series as there are series, whose normal scores do not all lie in one plane through the origin (with parametric margins, any that many different rows)."
+needs_is = "enough"
+proven = "some"
+on = "every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are verified too"
+where = [
+    "proofs/copulas",
     "multivariate/parametric/copula/_proof.py",
-    "Parametric Estimation",
+    "multivariate/parametric/copula/_proof_gaussian.py",
 ]
 cases = [
     "GaussianCopula[D=3]",
     "GaussianCopula[D=3,exchangeable]",
 ]
+peaks = "more than one"
+peaks_on = "and one best answer where the fit is verified"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 6"]
+fit = ["proofs/copulas: Theorem 7", "proofs/copulas: Theorem 8"]
 
 [[row]]
 section = "Copulas and other multivariate models"
-models = "The other copulas, and ``CopulaRegression``"
-data = "Any that they take"
+models = "``CopulaRegression``"
+data = "``how=\"IFM\"``, given the fitted regressions: one dependence for every row"
+measure = "likelihood"
+exists = "tested"
+exists_on = "with the exceptions of the copulas of two series"
+needs = "As for the copulas of two series, each age at its row's own covariates."
+needs_is = "exact"
+just_enough = [
+    "sp.multivariate.CopulaRegression.fit([[9, 8, 1, 8], [1, 2, 9, 2]], c=[[0, 0, 1, 0], [1, 1, 0, -1]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')",
+]
+just_short = [
+    "sp.multivariate.CopulaRegression.fit([[9, 8, 1, 2], [1, 2, 9, 8]], c=[[0, 0, 1, 1], [1, 1, 0, 0]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')",
+]
+proven = "no"
+on = "with ``maximum_check()``: most data. A dependence that follows covariates: where they only name groups, and for the Frank and the Gaussian any covariate, without intervals"
+where = [
+    "proofs/copulas",
+    "multivariate/parametric/copula/_proof.py",
+    "multivariate/parametric/copula/_existence.py",
+    "multivariate/parametric/copula/_proof_dependence.py",
+]
+examples = [
+    "sp.multivariate.CopulaRegression.fit([[1, 2, 3, 4, 5], [2, 1, 5, 3, 4]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')",
+]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
+
+[[row]]
+section = "Copulas and other multivariate models"
+models = "The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third"
+data = "``how=\"MLE\"``, margins and copula fitted together; any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where needs holds: that is asked of the data when the model is, not before the fit"
+needs = "Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are."
+needs_is = "enough"
+none_where = "Two rows, which margins can put at one probability in both series; and some data of three rows, as the log ages (0, 0), (1, 1) and (2, 2.05) with a Clayton and Weibull margins."
+proven = "no"
+on = "the likelihood is concave in no coordinates, and no ceiling is known"
+where = ["proofs/copulas", "multivariate/parametric/copula/_existence.py"]
+examples = [
+    "sp.multivariate.Clayton.fit([[1, 2, 3, 4, 5], [2, 1, 5, 3, 4]], margins=[sp.Weibull] * 2, how='MLE')",
+]
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 14"]
+
+[[row]]
+section = "Copulas and other multivariate models"
+models = "The Student-t copula"
+data = "``how=\"IFM\"``, given the fitted margins"
+measure = "likelihood"
+exists = "not known"
+none_where = "Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused."
+proven = "no"
+on = "of two series, there is known to be one where a Student-t copula is likelier than every Gaussian: the rows must show joint extremes. Else the fit runs to the Gaussian, its limit, which is then the best that was found, and may not be the best"
+where = ["proofs/copulas", "multivariate/parametric/copula/_existence.py"]
+cases = [
+    "StudentTCopula",
+    "StudentTCopula[D=3]",
+]
+peaks = "more than one"
+peaks_on = "with the degrees of freedom held; not known with both free"
+
+[row.proofs]
+existence = ["proofs/copulas: Theorem 9", "proofs/copulas: Theorem 15"]
+
+[[row]]
+section = "Copulas and other multivariate models"
+models = "``Vine``"
+data = "``how=\"IFM\"``, given the fitted margins"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+on = "but where every tree after the first is independence and every row is seen in every series: there the vine is verified where each of its pairs is"
+where = ["proofs/copulas", "multivariate/parametric/copula/_proof.py"]
+cases = [
+    "VineCopula[D=3]",
+    "VineCopula[D=3,censored]",
+]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+peaks = ["proofs/copulas: Theorem 4"]
+climb = ["proofs/copulas: Theorem 4"]
+
+[[row]]
+section = "Copulas and other multivariate models"
+models = "``CopulaRegression``, and the copulas that no row above has"
+data = "``how=\"MLE\"``, margins and dependence fitted together"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
 cases = [
-    "StudentTCopula",
-    "StudentTCopula[D=3]",
-    "ClaytonCopula[D=3]",
-    "GumbelCopula[D=3]",
-    "FrankCopula[D=3]",
-    "JoeCopula[D=3]",
-    "VineCopula[D=3]",
-    "VineCopula[D=3,censored]",
     "CopulaRegression",
     "CopulaRegression[dependence]",
 ]
@@ -4761,14 +4919,44 @@ state = "Condition checked, fit argued"
 [[line]]
 table = "others"
 models = "Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins"
-needs = "*None* where both series are at the same fitted probability in every row, or every row is likeliest at perfect dependence"
-state = "Fit argued for most data"
+needs = "One row that cannot have the same fitted probability in both series; for the Frank and the Gaussian also one whose two cannot add up to 1. The AMH needs nothing. Without such a row there is *none* where some row is seen in both series, but for rare ties ([[proofs/copulas: Theorem 1; proofs/copulas: Theorem 2]])."
+state = "Condition checked, fit for most data ([[proofs/copulas: Theorem 5]])"
 
 [[line]]
 table = "others"
-models = "Other copulas, vines, ``CopulaRegression``"
-needs = "Not known"
-state = "Open (the Gaussian copula of more series: argued on complete rows)"
+models = "Clayton, Gumbel, Frank and Joe copulas of more series, given the margins"
+needs = "One row that cannot have the same fitted probability in all its series. Without it there is *none* where some row is seen in two series or more, but for rare ties ([[proofs/copulas: Theorem 1]])."
+state = "Condition checked, fit for complete rows ([[proofs/copulas: Theorem 5]]); for most others with ``maximum_check()``"
+
+[[line]]
+table = "others"
+models = "Gaussian copula of more series, given the margins"
+needs = "As many complete rows as series, whose normal scores are not all in one plane through the origin. *Enough* ([[proofs/copulas: Theorem 6]])."
+state = "Fit where few rows are censored ([[proofs/copulas: Theorem 7; proofs/copulas: Theorem 8]])"
+
+[[line]]
+table = "others"
+models = "Student-t copula, given the margins"
+needs = "Of two series: *none* where the rows at one fitted probability in both outnumber all that rule it out ([[proofs/copulas: Theorem 9]]). Of more: not known"
+state = "That case is refused; else open"
+
+[[line]]
+table = "others"
+models = "``CopulaRegression``, given the regressions"
+needs = "With one dependence for every row, as for the copulas of two series, each age at its row's covariates ([[proofs/copulas: Theorem 1]])."
+state = "Condition checked, fit argued with ``maximum_check()``"
+
+[[line]]
+table = "others"
+models = "Margins and copula fitted together (``how='MLE'``)"
+needs = "Two series and margins of one kind: more than half of the rows seen in both series off any one line. *Enough* ([[proofs/copulas: Theorem 14]]). Else not known, and some data have *none*"
+state = "Open, but for that condition"
+
+[[line]]
+table = "others"
+models = "Vines"
+needs = "Not known, but where every later tree is independence: there as for each pair ([[proofs/copulas: Theorem 10]])."
+state = "Open, but for that case"
 
 [[line]]
 table = "others"

@@ -60,6 +60,7 @@ from surpyval.utils.no_maximum import (
     combined_gap,
     combined_maximum,
     fitted_anyway,
+    maximum_warnings_quiet,
     no_maximum_refusal,
     reached,
     warn_no_maximum,
@@ -1315,13 +1316,28 @@ class Copula:
         elif verified:
             maximum = reached(True, proven=gap is not None)
             self._warn_if_at_independence(data, theta)
-            self._warn_if_in_one_order(margin_models, data, theta, fitted)
+            if not self._warn_if_nearly_perfect(data, theta, dims, fitted):
+                self._warn_if_in_one_order(margin_models, data, theta, fitted)
         else:
             maximum = "unverified"
-            warn_unverified(
-                f"The {self.name} copula fit",
-                None if known else _BELOW_FLOATS,
-            )
+            if not self._warn_if_nearly_perfect(
+                data, theta, dims, fitted, stopped=True
+            ):
+                highest = (
+                    how == "IFM"
+                    and not maximum_warnings_quiet()
+                    and self._has_a_highest_point(dims, data.n, theta)
+                )
+                warn_unverified(
+                    f"The {self.name} copula fit",
+                    None if known else _BELOW_FLOATS,
+                    known=(
+                        "With these margins the likelihood has a highest "
+                        "point, which the search may not have reached"
+                        if known and highest
+                        else None
+                    ),
+                )
         if how == "IFM":
             # The two-stage estimate is a maximum where each stage is: the
             # margins fitted here say what theirs reached (and warned).
@@ -1394,19 +1410,38 @@ class Copula:
     def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
         """Refuse data on which, with these margins, the likelihood is
         proven to have no maximum (``_proof.runs_off``)."""
-        from surpyval.multivariate.parametric.copula import _proof
+        if data.D == 2:
+            self._refuse_rows_that_run_off(
+                self._prepared(margin_models, data), data.n
+            )
 
-        if fitted_anyway() or data.D != 2 or not _proof.may_run_off(self):
+    def _refuse_rows_that_run_off(self, dims: list, weights: Any) -> None:
+        """:meth:`_refuse_if_it_runs_off`, for two series' rows as they are
+        prepared."""
+        from surpyval.multivariate.parametric.copula import _existence, _proof
+
+        if fitted_anyway() or not _proof.may_run_off(self):
             return
-        way = _proof.runs_off(
-            self, self._prepared(margin_models, data), data.n
-        )
+        way = _proof.runs_off(self, dims, weights)
+        if way is None:
+            way = _existence.mostly_tied(self, dims, weights)
         if way is None:
             return
         up = way.endswith("+")
         order = "the same order" if up else "opposite orders"
         limit = self.dependence_limits[1 if up else -1]
-        if way.startswith("unbounded"):
+        if way.startswith("tied"):
+            why = (
+                "the rows, observed in both series, to which the margins give "
+                + (
+                    "one probability in the two"
+                    if up
+                    else "probabilities that add up to 1"
+                )
+                + " outnumber the others, and with nu small enough the "
+                f"likelihood grows without bound as {limit}"
+            )
+        elif way.startswith("unbounded"):
             why = (
                 f"in the rows observed in both, the two series are in exactly "
                 f"{order}, and the margins give the "
@@ -1486,6 +1521,77 @@ class Copula:
             )
             return
 
+    def _perfect_pairs(self) -> list:
+        """The perfect dependences that the family only tends to: each the
+        pairs of series, with the sign, that it takes together."""
+        if self.n_axes == 2:
+            return [[(0, 1, sign)] for sign in self.dependence_limits]
+        pairs = itertools.combinations(range(self.n_axes), 2)
+        return [[(i, j, 1) for i, j in pairs]]
+
+    def _has_a_highest_point(
+        self, dims: list, weights: Any, theta: npt.NDArray
+    ) -> bool:
+        """Whether that is proven, with these margins (``_existence``)."""
+        from ._existence import copula_stage
+
+        params = onp.asarray(theta, dtype=float)
+        return copula_stage(self, dims, weights, params).exists is True
+
+    def _warn_if_nearly_perfect(
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        fitted: list,
+        stopped: bool = False,
+    ) -> bool:
+        """Warn of series that nearly determine each other: margins fitted to
+        the data give them the same probabilities but for the accuracy of a
+        fit, and the parameter says how nearly. ``stopped``: the search ended
+        without a verified maximum. Returns whether the rows are so."""
+        from ._perfect import nearly_on_the_line
+
+        for pairs in self._perfect_pairs():
+            if nearly_on_the_line(pairs, dims, data.n, fitted):
+                break
+        else:
+            return False
+        if maximum_warnings_quiet():
+            return True
+        i, j, sign = pairs[0]
+        both = onp.all(data.c[:, [i, j]] == 0, axis=1)
+        same = (
+            "the same probability"
+            if sign > 0
+            else "probabilities that add up to 1"
+        )
+        lies = (
+            "With these margins the likelihood has a highest point, and it "
+            if self._has_a_highest_point(dims, data.n, theta)
+            else "A highest point of the likelihood, if it has one, "
+        )
+        warnings.warn(
+            f"Series {i} and {j} nearly determine each other: in every one "
+            f"of the {int(onp.sum(data.n[both]))} rows that observe both, "
+            f"the fitted margins give them {same}, as nearly as margins can "
+            f"be fitted. {lies}lies at a dependence next to a "
+            f"perfect one. The reported {self._reported(theta, i, j)} "
+            + (
+                "is where the search stopped, not a verified maximum, and "
+                if stopped
+                else ""
+            )
+            + "says only how nearly those margins map one series onto the "
+            "other; the dependence measures and standard errors derived from "
+            f"it mean little. If series {j} is a function of series {i}, "
+            "model that relationship directly rather than with a copula; if "
+            "not, pass margins fitted to other data.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return True
+
     def _reported(self, theta: npt.NDArray, i: int, j: int) -> str:
         """What the fit reports of the dependence of series ``i`` and ``j``,
         for a warning."""
@@ -1542,8 +1648,8 @@ class Copula:
             for name, value in zip(self.parameter_names, theta)
         )
         margins = (
-            "margins of these families can map one series exactly onto the "
-            "other in them"
+            "margins of these families can map one series onto the "
+            "other in them, as near as a search can tell"
             if joint
             else "the margins map one series exactly onto the other in them"
         )
