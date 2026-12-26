@@ -196,3 +196,31 @@ def test_a_fit_by_spacings(unit):
 def test_the_unit_of_the_shape(ages, unit):
     floor = in_age_units(np.ones(3), sp.Gompertz, range(3), ages)
     np.testing.assert_allclose(floor, [unit, 1.0, 1.0])
+
+
+def test_ages_far_from_0():
+    """With a unit of one over the greatest age the search ran off to the
+    limit as the rate falls to 0, -152.361, and said that there was no
+    maximum."""
+    rng = np.random.default_rng(1)
+    x = 300 + np.round(np.log1p(0.1 * rng.exponential(1, 60) / 0.05) / 0.1, 2)
+    x = np.sort(x)[:50]
+    end = x[-1] + 0.01
+    model = sp.Gompertz.fit(x, tr=end)
+
+    def log_likelihood(shape, at_end):
+        # with the hazard and its integral written from the window's end
+        level = -np.expm1(-shape * end)
+        hazard = np.log(shape * at_end / level) + shape * (x - end)
+        reached = at_end * np.exp(shape * (x - end))
+        reached = reached * -np.expm1(-shape * x) / level
+        return np.sum(hazard - reached - np.log(-np.expm1(-at_end)))
+
+    best = max(
+        log_likelihood(shape, at_end)
+        for shape in np.linspace(0.236, 0.243, 71)
+        for at_end in np.linspace(3.3, 3.7, 81)
+    )
+    assert model.maximum == "not proven"
+    assert -1e-6 < -model.neg_ll() - best < 1e-3
+    assert model.params[0] == pytest.approx(0.2394, abs=1e-4)
