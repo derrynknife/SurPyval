@@ -7,7 +7,7 @@ This page is about the Poisson, the Geometric, the BetaGeometric, the
 NegativeBinomial, the Hypoexponential and ``Discretize`` of a continuous family,
 fitted by maximum likelihood without windows (no late entry and no right
 truncation; the BetaGeometric with late entry too, where it says so), and about
-the NegativeBinomial in windows of any kind, in a section of its own. For each it
+the NegativeBinomial in windows of any kind and ``PromotionTime``, each in a section of its own. For each it
 gives what is proven of four statements: when there is a best answer, how many
 peaks there can be, whether a climb gets to the best one, and the ceiling that
 proves a fit in hand. A step that is not proven says so where it stands.
@@ -976,6 +976,279 @@ enough, and that the functions of the library used for the tail of a NegativeBin
 are computed on numbers so moved; the few operations that follow are not enclosed one by one, but the
 :math:`10^{-7}` between the level used and :math:`10^{-6}` is left for them.
 
+PromotionTime
+-------------
+
+Here :math:`S(x) = e^{-\theta F_0(x)}` with :math:`\theta > 0`: a share :math:`e^{-\theta}` never fails. The ages
+are any numbers above 0. Every row is a failure at a known age :math:`x_i > 0` or a unit still running at
+:math:`x_i > 0`, watched from the age :math:`e_i < x_i` on; *watched from new* is :math:`e_i = 0`. Write
+:math:`d_i = n_i` for a failure and :math:`d_i = 0` for a running unit, :math:`R = \sum d_i > 0`, :math:`X = \max_i x_i`
+and :math:`y = \log x`. With :math:`v(x) = \log(\theta f_0(x))`, the log of the hazard,
+
+.. math::
+
+    \ell = \sum_i d_i v(x_i) - \sum_i n_i \int_{e_i}^{x_i} e^{v(u)}\, du .
+
+For four families :math:`v(x) = k + p\, a(x) - q\, g(x) + h(x)`, with the numbers :math:`(k, p, q)` free (there is no
+:math:`p` for the Rayleigh):
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`F_0`
+     - :math:`a`
+     - :math:`g`
+     - :math:`h`
+     - :math:`p`, :math:`q`
+     - members
+   * - Rayleigh
+     -
+     - :math:`x^2`
+     - :math:`\log x`
+     - :math:`q = 1 / (2 \sigma^2)`
+     - :math:`q > 0`
+   * - Gamma
+     - :math:`\log x`
+     - :math:`x`
+     - :math:`-\log x`
+     - the shape, the rate
+     - :math:`p > 0`, :math:`q > 0`
+   * - LogNormal
+     - :math:`\log x`
+     - :math:`\log^2 x`
+     - :math:`-\log x`
+     - :math:`\mu / \sigma^2`, :math:`1 / (2 \sigma^2)`
+     - :math:`q > 0`
+   * - InverseGaussian
+     - :math:`-1 / x`
+     - :math:`x`
+     - :math:`-\tfrac32 \log x`
+     - :math:`\lambda / 2`, :math:`\lambda / (2 \mu^2)`
+     - :math:`p > 0`, :math:`q > 0`
+
+In each, :math:`k` is :math:`\log \theta` and a function of the other parameters, so it takes every value, and the
+members are one to one with the points :math:`(k, p, q)` of the last column: an open convex set :math:`T`.
+
+**Theorem 21. One peak.** *For these four families* :math:`\ell` *is strictly concave on* :math:`T`. *So there is at most
+one best answer, no other point has a slope of zero, and where there is one a climb from a member more likely than every
+edge law converges to it.*
+
+*Proof.* The first sum is linear in :math:`(k, p, q)`. Along a direction the second derivative of :math:`\ell` is
+:math:`-\sum n_i \int_{e_i}^{x_i} (\delta v)^2 e^v du`, with :math:`\delta v = \delta k + \delta p\, a - \delta q\, g`. The
+functions 1, :math:`a` and :math:`g` are linearly independent on every interval, so :math:`\delta v` is zero on none unless
+the direction is zero, and the second derivative is below 0. A point of zero slope of a strictly concave function is its
+only highest point. Slopes of zero, and peaks, are the same in any smooth parameters that are one to one with these. The
+climb is Lemma 2. :math:`\blacksquare`
+
+For the next theorem let every unit be watched from new. Put :math:`L(k, p, q)` for the right hand side of :math:`\ell` on
+the closed set :math:`q \ge 0` (and :math:`p \ge 0` for the Gamma and the InverseGaussian), with the value
+:math:`-\infty` where an integral is infinite, and :math:`-\infty` outside this set. At :math:`q = 0` the law is no
+member: the hazard is :math:`e^k x` for the Rayleigh, :math:`e^k x^{p - 1}` for the Gamma and the LogNormal, which is that
+of a Weibull with the shape :math:`p`, and :math:`e^k e^{-p / x} x^{-3/2}` for the InverseGaussian.
+
+**Theorem 22. Existence.** *Let every unit be watched from new, and let the failures be at two ages or more (one or more
+for the Rayleigh). Then* :math:`L` *has a highest point* :math:`t` *among those with* :math:`q = 0`, *and only one. Let*
+:math:`v_0` *be its* :math:`v`, *and*
+
+.. math::
+
+    s = \sum_i n_i \int_0^{x_i} g(u)\, e^{v_0(u)}\, du - \sum_i d_i\, g(x_i) .
+
+*There is a best answer if and only if* :math:`s > 0`. *If* :math:`s \le 0` *every member is less likely than* :math:`t`,
+*and members come as near to it as one likes.*
+
+*Proof.*
+
+*(i)* :math:`L` *has a highest point, and so it has on the part with* :math:`q = 0`. :math:`L` is concave. It is upper
+semicontinuous: :math:`e^v` is continuous in :math:`(k, p, q)` at each age and never below 0, so by Fatou's lemma an
+integral at a limit is at most the lower limit of the integrals. So the set :math:`\{L \ge c\}` is closed and convex.
+Take :math:`c` such that it is not empty. If it were not bounded it would hold a ray from one of its points, in a direction
+:math:`(\delta k, \delta p, \delta q) \ne 0`. The ray stays where :math:`L` is finite, so :math:`\delta q \ge 0`, and
+:math:`\delta p \ge 0` for the InverseGaussian. If :math:`\delta v > 0` at some age below :math:`X`, it is so on an
+interval, the integral over it for a unit seen to :math:`X` grows exponentially along the ray, the first sum changes
+linearly, and :math:`L \to -\infty`. So :math:`\delta v \le 0` on :math:`(0, X)`, and up to :math:`X` by continuity. The
+integrals are not below 0, so :math:`L \ge c` along the ray needs :math:`\sum d_i \delta v(x_i) \ge 0`, and so
+:math:`\delta v = 0` at every failure.
+
+- *Rayleigh:* :math:`\delta v = \delta k - \delta q\, x^2` is 0 at a failure. If :math:`\delta q > 0` it is above 0 before
+  it, which cannot be. If :math:`\delta q = 0` then :math:`\delta k = 0`.
+- *Gamma and LogNormal:* as a function of :math:`y`, :math:`\delta v` is :math:`\delta k + \delta p\, y` less
+  :math:`\delta q\, e^y` or :math:`\delta q\, y^2`. If :math:`\delta q > 0` it is strictly concave and 0 at two ages, so above
+  0 between them, which cannot be. If :math:`\delta q = 0` it is linear and 0 at two ages, so 0.
+- *InverseGaussian:* :math:`\delta v = \delta k - \delta p / x - \delta q\, x` is strictly concave in :math:`x` if
+  :math:`\delta p > 0` or :math:`\delta q > 0`, and the same follows. If both are 0 then :math:`\delta k = 0`.
+
+So the set is bounded, and an upper semicontinuous function has a highest point on a closed and bounded set that is not
+empty. Nothing changes with :math:`\delta q = 0` throughout, so the same holds on :math:`q = 0`. There
+:math:`L` is strictly concave, as in Theorem 21, so :math:`t` is the only one.
+
+*(ii) Where* :math:`p` *is at* :math:`t`. For the Gamma and the InverseGaussian :math:`L = -\infty` at :math:`p = 0`, as
+:math:`x^{-1} e^{-q x}` and :math:`x^{-3/2} e^{-q x}` have no finite integral from 0; for the LogNormal at :math:`q = 0` it is so
+where :math:`p \le 0`. So :math:`t` has :math:`p > 0`, it is inside the part with :math:`q = 0`, and the slopes of
+:math:`L` there in :math:`k` and :math:`p` are 0.
+
+*(iii) If* :math:`s \le 0`. Let :math:`m` be a member and :math:`\delta` the direction from :math:`t` to it, so
+:math:`\delta q > 0`. For :math:`0 \le \epsilon \le \epsilon_0`, small, :math:`|\delta v|\, e^{v_0 + \epsilon \delta v}` is below
+one function with a finite integral over :math:`(0, X)`: near 0, :math:`e^{\epsilon \delta v}` is at most a constant times
+:math:`x^{-\epsilon |\delta p|}` for the Gamma and the LogNormal, where :math:`v_0` has the power :math:`p - 1 > -1`; for the
+Rayleigh it is at most a constant; and for the InverseGaussian the exponent of the product has :math:`-(p + \epsilon \delta p) / x \le -p / (2 x)`. So the slope
+of :math:`L` from :math:`t` towards :math:`m` can be taken under the integral. It is
+:math:`0 \cdot \delta k + 0 \cdot \delta p + s\, \delta q \le 0`. :math:`L` is strictly concave on the segment, so
+:math:`L(m) < L(t)`. The points of the segment next to :math:`t` are members and :math:`L` tends to :math:`L(t)` along
+them. So the supremum over the members is :math:`L(t)`, and none reaches it.
+
+*(iv) If* :math:`s > 0`. Raise :math:`q` alone from :math:`t`: the slope is :math:`s > 0`, so some member is above
+:math:`L(t)`. By (i) :math:`L` has a highest point. It is above :math:`L(t)`, so it has :math:`q > 0`. By (ii) it has
+:math:`p > 0` for the Gamma and the InverseGaussian. It is a member. :math:`\blacksquare`
+
+**A Weibull F0.** With the shape :math:`b` and the scale :math:`\alpha`, put :math:`q = \alpha^{-b}` and
+:math:`\kappa = \log(\theta q)`. As :math:`\theta f_0(x) = b\, x^{b - 1} e^{\kappa - q x^b}`, with :math:`w_i = x_i^b`
+
+.. math::
+
+    \ell = R \log b + (b - 1) \sum_i d_i y_i + \sum_i d_i (\kappa - q w_i)
+    - \sum_i n_i \int_0^{w_i} e^{\kappa - q u}\, du .
+
+Write :math:`L(\kappa, q; b)` for this with :math:`q \ge 0`, and :math:`P(b)` for its supremum over :math:`\kappa` and
+:math:`q \ge 0`. At :math:`q = 0` the law is a Weibull, which is no member. Its best at the shape :math:`b` has
+:math:`e^\kappa = c(b) = R / \sum n_i w_i`, and there the slope in :math:`q` is
+
+.. math::
+
+    s(b) = \tfrac12\, c(b) \sum_i n_i w_i^2 - \sum_i d_i w_i .
+
+**Theorem 23. A Weibull F0.** *Let every unit be watched from new, and let the failures be at two ages or more.*
+
+*(a) At each* :math:`b`, :math:`L` *is strictly concave in* :math:`(\kappa, q)` *and has one highest point. It is a
+member if and only if* :math:`s(b) > 0`.
+
+*(b)* :math:`P(b) \to -\infty` *as* :math:`b \to 0` *and as* :math:`b \to \infty`. *With* :math:`C = -\sum d_i y_i`
+
+.. math::
+
+    P(b) \le C + R (\log b - 1) .
+
+*Let* :math:`Y` *be the log of a failure age that is not the first. Call a failure late if* :math:`y_i > Y`, *and early if
+not. Let* :math:`r` *and* :math:`r_Y` *be the weights of the early failures and of those at* :math:`Y`, :math:`N` *that
+of the units with* :math:`y_i \ge Y` *that are not late failures, and* :math:`D = \sum_{early} d_i (Y - y_i) > 0`. *Then*
+
+.. math::
+
+    P(b) \le C + R \log b - b D + r \log \frac rN - r + r \log \frac r{r_Y} - r + r_Y - (R - r) .
+
+*(c)* :math:`P` *reaches its supremum, at some* :math:`b`, *with some* :math:`(\kappa, q)`.
+
+*(d) Let* :math:`a` *be the shape of the best Weibull fit to the same rows. If* :math:`s(a) > 0` *there is a best answer.*
+
+*(e) If there is a number* :math:`\ell_0`, *with* :math:`\ell_0 \le P(b')` *for some* :math:`b'`, *such that for each*
+:math:`b` *either* :math:`P(b) < \ell_0` *or* :math:`s(b) \le 0`, *there is no best answer.*
+
+*Proof.* (a) In the unit :math:`u = x^b` of age the law is that of an Exponential F0, and :math:`\delta v = \delta \kappa - \delta q\, u`.
+The proof of Theorem 21, and of Theorem 22 for the Rayleigh with :math:`u` for :math:`x^2`, hold as they stand; one failure age is enough. The
+integral of :math:`u\, c` to :math:`w_i` is :math:`c w_i^2 / 2`.
+
+(b) Let :math:`q > 0`; the case :math:`q = 0` is its limit. A running unit adds at most 0. A failure adds
+:math:`\log K + \log(f_0 / F_0) - K` with :math:`K = \theta F_0(x_i)`, and :math:`\log K - K \le -1`. With :math:`z = q x_i^b`,
+:math:`f_0 / F_0 = (b / x_i)\, z / (e^z - 1) \le b / x_i`. The sum is the first bound. It goes to :math:`-\infty` as
+:math:`b \to 0`.
+
+For the second, let each late failure add at most :math:`\log b - 1 - y_i` as before. Let :math:`Z = q e^{b Y}` and
+:math:`K = \theta (1 - e^{-Z})`, so that an early failure adds :math:`\log K + \log(f_0(x_i) / F_0(e^Y))` less an integral. The integral
+is at least :math:`K` for each of the :math:`N` units and at least 0 for the others. So the terms in :math:`K` are at most
+:math:`r \log K - K N \le r \log(r / N) - r`. Next, with :math:`z_i = Z e^{-b (Y - y_i)}`,
+
+.. math::
+
+    \log \frac{f_0(x_i)}{F_0(e^Y)} = \log b - y_i - b (Y - y_i) - z_i + \log \frac{Z}{1 - e^{-Z}} .
+
+Leave out :math:`-z_i \le 0` but for the failures at :math:`Y`, where it is :math:`-Z`. As :math:`(1 + Z) e^{-Z} \le 1`,
+:math:`Z / (1 - e^{-Z}) \le 1 + Z`. And :math:`r \log(1 + Z) - r_Y Z` is highest at :math:`1 + Z = r / r_Y \ge 1`, with
+the value :math:`r \log(r / r_Y) - r + r_Y`. The sum of all is the second bound. It goes to :math:`-\infty` as
+:math:`b \to \infty`.
+
+(c) Let :math:`b_j`, and :math:`t_j = (\kappa_j, q_j)`, have :math:`L(t_j; b_j) \to \sup P`. By (b) the
+:math:`b_j` stay in a closed interval inside :math:`(0, \infty)`, and a part tends to some :math:`b`. If the :math:`t_j` are
+bounded, a part tends to some :math:`t`, and by Fatou's lemma, as in Theorem 22 (i), :math:`L(t; b) \ge \sup P`. If not, a part has :math:`|t_j| \to \infty` and
+:math:`t_j / |t_j| \to \delta`. Let :math:`c` be a number below every :math:`L(t_j; b_j)` of it and every :math:`L(0; b_j)`; there is one, as
+:math:`L(0; \cdot)` is continuous. For each :math:`\lambda > 0` and :math:`j` large, :math:`\lambda t_j / |t_j|` is between 0 and :math:`t_j`, so by concavity
+:math:`L \ge c` there at :math:`b_j`, and in the limit :math:`L(\lambda \delta; b) \ge c`. That is a ray on which :math:`L(\cdot; b)`
+does not go to :math:`-\infty`, and (a), by step (i) of Theorem 22, says that there is none.
+
+(d) :math:`P(a) > L(\log c(a), 0; a)`, the log-likelihood of the best Weibull, by (a). So the highest point of (c) is above
+every law with :math:`q = 0`. It has :math:`q > 0`: it is a member.
+
+(e) A best answer with the shape :math:`b` would have :math:`\ell = P(b) = \sup P \ge \ell_0`: it is the highest point at its shape, and the members at :math:`b'` come as near to
+:math:`P(b')` as one likes. So :math:`s(b) \le 0`, and by (a) the highest point at :math:`b` is not a member.
+:math:`\blacksquare`
+
+**How many peaks.** For the four families: one, by Theorem 21, with late entry too. For a Weibull: one at each shape, by (a). Over all
+shapes that is not proven; no bound is known here, and no data with two.
+
+**Theorem 24. The ceiling over the shapes.** *Under the hypotheses of Theorem 23:*
+
+*(a) For* :math:`b_0 \le b \le b_1` *choose for each row a number* :math:`\beta_i \in [b_0, b_1]`, *and put*
+:math:`w_i(b) = e^{\beta_i y_i} (1 + (b - \beta_i) y_i)`. *Let all of these be above 0 at* :math:`b_0` *and at* :math:`b_1`. *Let*
+:math:`Q(w) = \sup_{\kappa,\, q \ge 0} \sum d_i (\kappa - q w_i) - \sum n_i \int_0^{w_i} e^{\kappa - q u} du`, *and let* :math:`Q_0` *and*
+:math:`Q_1` *be no lower than* :math:`Q(w(b_0))` *and* :math:`Q(w(b_1))`. *Then*
+
+.. math::
+
+    P(b) \le R \log b + (b - 1) \sum_i d_i y_i + Q_0 + (Q_1 - Q_0) \frac{b - b_0}{b_1 - b_0}
+    \quad (b_0 \le b \le b_1) .
+
+*(b) Let* :math:`\ell_0` *be the log-likelihood of a member. Let finitely many intervals cover the shapes at which neither
+bound of Theorem 23 (b) is below* :math:`\ell_0`, *and let the ceiling (a) be at most* :math:`\ell_0 + \delta` *on each. Then no
+member has a log-likelihood above* :math:`\ell_0 + \delta`. *If moreover on each of these intervals either the ceiling (a) is
+below* :math:`\ell_0`, *or* :math:`L(\log c(b), 0; b) < \ell_0` *throughout, there is a best answer.*
+
+*(c) Let* :math:`|b - m| \le h`, :math:`\tau_i = h (Y - y_i)` *with* :math:`Y = \max_i y_i`, :math:`w_i = e^{m (y_i - Y)}`,
+:math:`H_i = R w_i / \sum_j n_j w_j` *and* :math:`M = e^{\max \tau} \big( \sum_i n_i H_i (e^{\tau_i} - 1)^2 / R \big)^{1/2} < 1`. *If*
+
+.. math::
+
+    \sum_i d_i w_i e^{-\tau_i} > \frac{1}{2 (1 - M)} \sum_i n_i H_i w_i e^{2 \tau_i}
+
+*then* :math:`s(b) < 0`.
+
+*Proof.* (a) For a given :math:`(\kappa, q)` with :math:`q \ge 0` the function in :math:`Q` falls in each :math:`w_i`, and is
+convex: the first sum is linear, and the integral has the slope :math:`e^{\kappa - q w_i}`, which does not rise, so less the
+integral is convex. The supremum :math:`Q` of such functions falls in each :math:`w_i` and is convex. :math:`e^{b y_i}` is
+convex in :math:`b` and so at least its tangent :math:`w_i(b)` at :math:`\beta_i`. So
+:math:`Q(e^{b y}) \le Q(w(b))`. The :math:`w_i(b)` are linear in :math:`b`, so above 0 between two values above 0, and
+:math:`Q(w(b))` is convex in :math:`b` and at most the straight line between its ends.
+
+(b) Outside the intervals :math:`P < \ell_0`, and a member's log-likelihood is at most :math:`P` at its shape. For the last
+part take the highest point of Theorem 23 (c). It is at least :math:`\ell_0`, so its shape is in an interval of the second kind, where a law with
+:math:`q = 0` is below :math:`\ell_0`. So it is a member.
+
+(c) :math:`s(b)` has the same sign in any unit of age: take :math:`e^Y`. The :math:`w_i` at :math:`b`, say :math:`w_i'`, is
+between :math:`w_i e^{-\tau_i}` and :math:`w_i e^{\tau_i}`. As :math:`\sum n_j H_j = R`, the ratio
+:math:`\sum n_j w_j' / \sum n_j w_j` is a mean of numbers :math:`w_j' / w_j \ge e^{-\tau_j} \ge 1 - (e^{\tau_j} - 1)` with the
+weights :math:`n_j H_j / R`. By the Cauchy-Schwarz inequality it is at least :math:`1 - M`. So
+:math:`c(b)\, w_i' \le H_i e^{\tau_i} / (1 - M)`, and :math:`s(b)` is at most the right hand side of the condition less the left.
+:math:`\blacksquare`
+
+**The fit in hand.** For the four families the first page's Theorem 5 applies in the numbers :math:`(k, p, q)`, by Theorem 21. For a
+Weibull it is Theorem 24 (b): the ranges start about the fit's shape and are halved until each ceiling is within
+:math:`9 \cdot 10^{-7}` of the fit's log-likelihood. :math:`Q_0` and :math:`Q_1` are each the value at the end of a Newton climb plus
+twice the rise that one more step promises. *That this is no lower than* :math:`Q` *is a computation and is not enclosed.* That there
+is none is Theorem 23 (e), with the ceiling of Theorem 24 (a) for :math:`P(b) < \ell_0`, and part (c) for :math:`s(b) \le 0`.
+
+**Theorem 25. All failures at one age.** *Let* :math:`F_0` *be a Weibull, Gamma, LogNormal, InverseGaussian, LogLogistic,
+BirnbaumSaunders, GeneralizedGamma or ExpoWeibull, with all its parameters free. Let every failure be at the one age*
+:math:`x_1`. *Then* :math:`\ell` *has no upper limit, and there is no best answer.*
+
+*Proof.* Take :math:`\theta = 1`. A running unit adds at least :math:`-1`. A failure adds :math:`\log f_0(x_1) - F_0(x_1)`, less at most
+1 again, so it is enough that :math:`f_0(x_1)` can be as large as one likes. With the median :math:`x_1` it is, for a Weibull of the shape
+:math:`b`, :math:`b \log 2 / (2 x_1)`; for a LogNormal :math:`1 / (\sigma x_1 \sqrt{2 \pi})`; for a LogLogistic of the shape
+:math:`b`, :math:`b / (4 x_1)`; for a BirnbaumSaunders of the shape :math:`\alpha`, :math:`1 / (\alpha x_1 \sqrt{2 \pi})`. With the
+mean :math:`x_1` it is, for an InverseGaussian, :math:`(\lambda / (2 \pi x_1^3))^{1/2}`; and for a Gamma of the shape :math:`p`,
+:math:`p^p e^{-p} / (x_1 \Gamma(p))`, which is :math:`(p / 2 \pi)^{1/2} / x_1` times a number that tends to 1. The other two families hold every
+Weibull. :math:`\blacksquare`
+
+The code says so for failures in ranges too, where one is at a known age that all the ranges hold; that is not proven here. The Rayleigh is
+not in the theorem: with one failure age Theorem 22 decides.
+
 What is not proven here
 -----------------------
 
@@ -993,8 +1266,10 @@ What is not proven here
 - The number of peaks of a NegativeBinomial in windows. That it has *no* best answer where the fit runs to an edge and Theorem 16
   does not say so.
 - Windows for the Hypoexponential, and right truncation for the BetaGeometric. One parameter held at a value. Zeros and limited shares.
-- ``PromotionTime``, ``CustomDistribution`` and proportional odds of a DiscreteWeibull. Their arguments are in the
-  modules of the code, and not yet on a page.
+- ``PromotionTime`` of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull with failures at two ages or more. With
+  rows found failed or failed in a range. When there is a best answer with late entry, and the fit in hand of a Weibull with late entry. The
+  number of peaks of a Weibull over all shapes.
+- ``CustomDistribution`` and proportional odds of a DiscreteWeibull. Their arguments are in the modules of the code, and not yet on a page.
 
 References
 ----------

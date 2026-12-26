@@ -697,13 +697,49 @@ cases = [
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian"
+models = "PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian"
 data = "Failures and right censored rows"
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
-on = "with weights and zeros too; with left truncation, but for the Weibull"
+on = "with weights and zeros too; with left truncation too"
 where = [
+    "proofs/counts",
+    "univariate/parametric/fitters/promotion_time_proof.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = []
+examples = [
+    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+]
+needs = "Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen."
+needs_is = "exact"
+just_enough = [
+    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+]
+just_short = [
+    "sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])",
+]
+peaks = "one"
+climb = "yes"
+climb_on = "from any start better than the law whose hazard never levels off, for units watched from new"
+
+[row.proofs]
+existence = ["proofs/counts: Theorem 22"]
+peaks = ["proofs/counts: Theorem 21"]
+climb = ["proofs/counts: Lemma 2", "proofs/counts: Theorem 21"]
+fit = ["proofs/counts: Theorem 21", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "PromotionTime of a Weibull"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+on = "with weights and zeros too"
+where = [
+    "proofs/counts",
     "univariate/parametric/fitters/promotion_time_proof.py",
     "univariate/parametric/_maximum_exists.py",
 ]
@@ -711,18 +747,21 @@ cases = [
     "PromotionTime(Weibull)",
 ]
 examples = [
-    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+    "sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
 ]
-needs = "Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull with shape b; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen. For a Weibull, with g the age to the power b, that is enough; where it is not so, there can be one at another shape, and the shapes are searched."
+needs = "Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched."
 needs_is = "exact"
 just_enough = [
-    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
     "sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
 ]
 just_short = [
-    "sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])",
     "sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])",
 ]
+
+[row.proofs]
+existence = ["proofs/counts: Theorem 23"]
+none = ["proofs/counts: Theorem 23", "proofs/counts: Theorem 25"]
+fit = ["proofs/counts: Theorem 23", "proofs/counts: Theorem 24"]
 
 [[row]]
 section = "One sample, by maximum likelihood"

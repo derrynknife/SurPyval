@@ -33,8 +33,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Open
    * - Is there a best answer?
      - 21
-     - 0
-     - 139
+     - 1
+     - 138
      - 136
    * - How many peaks?
      - 19
@@ -48,8 +48,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 281
    * - Is the fit in hand it?
      - 17
-     - 3
-     - 125
+     - 4
+     - 124
      - 151
 
 One sample, by maximum likelihood
@@ -243,14 +243,22 @@ One sample, by maximum likelihood
      - Open
      - Open
      -
-   * - PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian
+   * - PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *argued*
+     - Exact condition, *written, not read*: :doc:`Theorem 22 </proofs/counts>`
+     - One, *written, not read*: :doc:`Theorem 21 </proofs/counts>`
+     - Yes, from any start better than the law whose hazard never levels off, for units watched from new, *written, not read*: :doc:`Lemma 2 </proofs/counts>`, :doc:`Theorem 21 </proofs/counts>`
+     - At the fit, *written, not read*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
+     - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
+   * - PromotionTime of a Weibull
+     - Failures and right censored rows
+     - Likelihood
+     - Exact condition, *written, not read*: :doc:`Theorem 23 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *argued* (with weights and zeros too; with left truncation, but for the Weibull)
-     - ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
+     - At the fit, *written, not read*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 24 </proofs/counts>` (with weights and zeros too)
+     - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
    * - PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull
      - Without windows, any censoring
      - Likelihood
@@ -438,11 +446,17 @@ One sample, by maximum likelihood
 
   - *Still refused by a count:* all
 
-- **PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
+- **PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* (*argued*) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull with shape b; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen. For a Weibull, with g the age to the power b, that is enough; where it is not so, there can be one at another shape, and the shapes are searched.
-  - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``, ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
-  - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``, ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
+  - *Exactly when:* (*written, not read*: :doc:`Theorem 22 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
+  - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
+  - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``
+
+- **PromotionTime of a Weibull** (Failures and right censored rows)
+
+  - *Exactly when:* (*written, not read*: :doc:`Theorem 23 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
+  - *Just enough:* ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
+  - *Just short:* ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
 
 - **PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull** (Without windows, any censoring)
 
