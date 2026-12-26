@@ -10,6 +10,13 @@ which data there is a best answer, whether there is only one, whether a climb
 finds it, and what is worked out to show that the fit in hand is it. What is
 not proven is said in its place, and gathered at the end.
 
+**What is fitted must be the likelihood below.** Units are counted whole (``n``
+copies of a row are ``n`` units of the group; the fits take no other weights). With
+a *penalty* on the coefficients none of the theorems is about the fit. With the
+*variance given*, Theorems 1, 2, 7 and 8 are, and what is said over all variances
+is not. A law of the user's own is not a Weibull, whatever its name. In each of
+these cases, and on the rows listed at the end, the fits say "not known".
+
 The likelihood
 --------------
 
@@ -219,7 +226,7 @@ lemma some combination of its lines, with weights at least 0, would read
 solution then either. So it has one with 0, which is a gathering direction.
 :math:`\blacksquare`
 
-**Theorem 3 (gamma, lognormal, positive stable).** *If no direction separates and
+**Theorem 3.** *(Gamma, lognormal, positive stable.)* *If no direction separates and
 none is gathering,* :math:`\ell` *has a highest point over all* :math:`\phi` *and
 all* :math:`\theta`. *Its* :math:`\theta` *is 0 or finite (below 1 for the
 positive stable).*
@@ -251,7 +258,7 @@ whatever :math:`\phi` does. So the points as good as a given one have
 :math:`\theta` in a range of Lemma 1, and Theorem 2 finishes the proof.
 :math:`\blacksquare`
 
-**Theorem 4 (no highest point).** *Take the same three laws. Let a direction*
+**Theorem 4.** *(No highest point.)* *Take the same three laws. Let a direction*
 :math:`v` *be gathering, with a rising shape for every cause. If there are more
 failures than groups with a failure, the likelihood has no upper limit.*
 
@@ -289,7 +296,7 @@ a stretch of length :math:`t`), and :math:`e^{-s} \ge c` for the third. So
 
 with :math:`G_+` the groups with a failure. :math:`\blacksquare`
 
-**Theorem 5 (inverse Gaussian).** *If no direction separates,* :math:`\ell` *has a
+**Theorem 5.** *(Inverse Gaussian.)* *If no direction separates,* :math:`\ell` *has a
 highest point, at a* :math:`\theta` *that is 0 or finite.*
 
 *Proof.* By Theorem 2 there is a best point with :math:`\theta \le 1`. For
@@ -318,7 +325,7 @@ and to :math:`G` for all: from any point with :math:`\kappa = 0` the
 log-likelihood rises. The better of the two best points is the highest of all.
 :math:`\blacksquare`
 
-**Theorem 6 (one group).** *With* :math:`G = 1` *and any of the four laws, every*
+**Theorem 6.** *(One group.)* *With* :math:`G = 1` *and any of the four laws, every*
 :math:`(\phi, \theta)` *with* :math:`\theta > 0` *is lower than some point with*
 :math:`\theta = 0`.
 
@@ -457,9 +464,10 @@ less that at 0, is
      - 0.0629
      - -0.6522
 
-(computed; each entry is the highest value of a strictly concave function, which
-Theorem 7 or, with Efron's ties, Theorem 11 makes the only peak there). It falls
-from 0, where there is a peak, and rises to a higher one.
+Each entry is computed: it is the highest value of a concave function (Theorem
+11), and Lemma 3 at the point found leaves less than :math:`10^{-11}` above it. So
+the function falls from 0, where there is a peak, and rises to a higher one.
+*There can be more than one peak, then; the most that there can be is not known.*
 
 Convergence
 -----------
@@ -482,9 +490,8 @@ section says when what they return is the highest.
 The fit in hand: a ceiling over every variance
 ----------------------------------------------
 
-**Theorem 9.** *Let* :math:`P(\nu)` *be as follows. Then* :math:`P` *is convex,*
-:math:`C` *is concave, and the best log-likelihood at* :math:`\theta = 1 / \nu`
-*is* :math:`C(\nu) + P(\nu)`, *up to a constant.*
+The best log-likelihood at one variance, as a function of :math:`\nu = 1 /
+\theta`, comes in two parts:
 
 .. list-table::
    :header-rows: 1
@@ -502,8 +509,12 @@ The fit in hand: a ceiling over every variance
      - :math:`\max_\phi \{ \sum_f [\log b + y_f \cdot \phi] +
        \sum_g \log \int e^{D_g w - H_g e^w + r(w) - \nu q(w)} dw \}`
 
-*with* :math:`q = w^2 / 2`, :math:`r = 0` *or* :math:`q = \cosh w - 1`,
+with :math:`q = w^2 / 2`, :math:`r = 0` or :math:`q = \cosh w - 1`,
 :math:`r = -w / 2`.
+
+**Theorem 9.** *With* :math:`C` *and* :math:`P` *of this table,* :math:`P` *is
+convex,* :math:`C` *is concave, and the best log-likelihood at* :math:`\theta =
+1 / \nu` *is* :math:`C(\nu) + P(\nu)`, *up to a constant.*
 
 *Proof.* For the gamma, :math:`E[u^D e^{-u H}] = \frac{\Gamma(D + \nu)}
 {\Gamma(\nu)} \nu^{-D} (1 + H / \nu)^{-(D + \nu)}`. Put
@@ -517,8 +528,56 @@ log-convex in :math:`\nu` by Hölder's inequality, as :math:`\nu` enters by
 :math:`e^{-\nu q(w)}`. The largest of convex functions is convex.
 :math:`\blacksquare`
 
-Nothing was used here of how :math:`H_g` depends on :math:`\phi`: this holds for
-any baseline.
+For the gamma this used that the levels can be moved, as the baselines of this
+page allow. A baseline without a level needs another :math:`P`:
+
+**Theorem 9a.** *(Any baseline, and units inspected.)* *Let* :math:`H_g(\phi)` *be
+any cumulative hazards, and* :math:`h_f(\phi)` *the hazards of the failures. The
+best log-likelihood at* :math:`\theta = 1 / \nu` *is again* :math:`C(\nu) +
+P(\nu)` *up to a constant, with* :math:`P` *convex and* :math:`C` *concave: for the
+lognormal and the inverse Gaussian with those of Theorem 9* (:math:`\log h_f` *in
+place of* :math:`\log b + y_f \cdot \phi`), *and for the gamma with the same*
+:math:`C` *and*
+
+.. math::
+
+    P(\nu) = \max_\phi \Big\{ \sum_f \log h_f + \sum_g \left[ \nu \log \nu -
+    (D_g + \nu) \log(\nu + H_g) \right] \Big\} .
+
+*Where units were inspected, let* :math:`L_g(u, \phi)` *be the likelihood of a
+group with the frailty* :math:`u`. *Then for the gamma*
+
+.. math::
+
+    C(\nu) = G [\nu \log \nu - \log \Gamma(\nu)] , \qquad
+    P(\nu) = \max_\phi \sum_g \log \int L_g(e^w, \phi) \, e^{-\nu (e^w - w)} \,
+    dw ,
+
+*and for the other two* :math:`C = \frac{G}{2} \log \nu` *and the same*
+:math:`P` *with* :math:`r(w) - \nu q(w)` *of Theorem 9 in place of*
+:math:`- \nu (e^w - w)`.
+
+*Proof.* For the lognormal and the inverse Gaussian the proof of Theorem 9 holds
+as it stands: :math:`\nu` enters by :math:`e^{-\nu q(w)}`, whatever
+:math:`H_g` is. For the gamma :math:`E[u^D e^{-u H}] = \frac{\Gamma(D + \nu)}
+{\Gamma(\nu)} \nu^\nu (\nu + H)^{-(D + \nu)}`, which gives the form above. At a
+fixed :math:`\phi` the bracket has the second derivative
+
+.. math::
+
+    \frac{1}{\nu} - \frac{2}{\nu + H} + \frac{D + \nu}{(\nu + H)^2}
+    = \frac{H^2 + \nu D}{\nu (\nu + H)^2} \ge 0 ,
+
+and the largest of convex functions is convex. Units inspected: the densities of
+:math:`w` give the three forms. The integrals are log-convex in :math:`\nu` by
+Hölder's inequality, as :math:`\nu` enters by the exponential of a multiple of
+itself and :math:`L_g \ge 0`. The second derivative of :math:`\nu \log \nu - \log
+\Gamma(\nu)` is :math:`1 / \nu - \psi_1(\nu) < 0`, as :math:`\psi_1(\nu) =
+\sum_{k \ge 0} (\nu + k)^{-2} > \int_\nu^\infty x^{-2} dx`.
+:math:`\blacksquare`
+
+The Corollary below holds for these too. What is missing for them is a ceiling
+:math:`\bar P_i` at one variance, and the two ends.
 
 **Corollary.** *Let* :math:`\nu_1 < \nu_2`, *let* :math:`\bar P_i \ge P(\nu_i)`,
 *and let* :math:`\nu_0 > 0`. *At every* :math:`\nu \in [\nu_1, \nu_2]` *and every*
@@ -548,8 +607,11 @@ For the inverse Gaussian the form in the proof of Theorem 5 gives a second pair:
 - *Gamma*: the next lemma.
 
 **Lemma 3.** *Let* :math:`f` *be concave,* :math:`\phi_0` *a point, and measure
-lengths by* :math:`|v|^2 = -v^{\mathsf T} \nabla^2 f(\phi_0) v`. *Suppose that along
-every line the third derivative is at most* :math:`R |v|` *times minus the second.
+lengths by* :math:`|v|^2 = -v^{\mathsf T} \nabla^2 f(\phi_0) v`. *Suppose that in
+every direction* :math:`v` *of length 1 minus the second derivative of*
+:math:`f(\phi_0 + t v)` *is at least* :math:`e^{-R t}` *for all* :math:`t \ge 0`
+*up to the edge of the range of* :math:`\phi`. *(It is so where the third
+derivative along every line is at most* :math:`R |v|` *times minus the second.)
 Let* :math:`\lambda` *be the largest slope of* :math:`f` *at* :math:`\phi_0` *over
 directions of length 1. If* :math:`y = \lambda R < 1`, *then everywhere*
 
@@ -560,9 +622,9 @@ directions of length 1. If* :math:`y = \lambda R < 1`, *then everywhere*
 *and at a distance* :math:`t` *from* :math:`\phi_0` *it is at most*
 :math:`f(\phi_0) + \lambda t - (e^{-R t} + R t - 1) / R^2`.
 
-*Proof.* Along a direction of length 1 minus the second derivative is 1 at
-:math:`\phi_0`, and its log changes at a rate of at most :math:`R`. So at
-:math:`t` it is at least :math:`e^{-R t}`. Integrate twice for the second claim.
+*Proof.* Integrate twice for the second claim. (For the remark in brackets: minus
+the second derivative is 1 at :math:`t = 0`, and its log falls at a rate of at most
+:math:`R`.)
 The bound is highest where :math:`e^{-R t} = 1 - y`, which gives the first.
 :math:`\blacksquare`
 
@@ -571,14 +633,16 @@ third derivative of :math:`\log(1 + H_g)` are the variance and the third central
 moment of :math:`v \cdot y_m` under the shares of the atoms, with an atom of
 value 0 for the 1. The third is at most the range of the values times the
 variance, and the range is at most
-:math:`2 \max_m |v \cdot y_m|`. The second derivative of :math:`\log b` falls
-off as :math:`(1 + t v_b / b)^{-2} \ge e^{-2 t |v_b| / b}`. So
+:math:`2 \max_m |v \cdot y_m|`, so minus the second derivative of each such term
+falls off no faster than :math:`e^{-R t}`. The second derivative of
+:math:`\log b` falls off as :math:`(1 + t v_b / b)^{-2} \ge e^{-2 t |v_b| / b}`. What each term obeys
+their sum does. So
 :math:`R = 2 \max(\max_m |v \cdot y_m|, |v_b| / b)`, over :math:`|v| = 1`, will
 do.
 
-**Theorem 10 (the two ends).**
+**Theorem 10.** *(The two ends.)*
 
-(a) *A variance without end.* *For the gamma, the Corollary holds with*
+*(a) A variance without end. For the gamma, the Corollary holds with*
 :math:`\nu_1 = 0` *and* :math:`\bar P_1 \ge P(0) = \sup_\phi \{ \sum_f [\log b +
 y_f \cdot \phi] - \sum_g D_g \log H_g \}`. *For the lognormal the log-likelihood
 is at most*
@@ -588,7 +652,7 @@ is at most*
     \frac{G_+}{2} \log \frac{\nu}{2 \pi} + \sum_{D_g \ge 1} \log \Gamma(D_g)
     + P(0) .
 
-(b) *A variance next to 0.* *Let* :math:`\ell_0(\phi) = \ell(\phi, 0)`,
+*(b) A variance next to 0. Let* :math:`\ell_0(\phi) = \ell(\phi, 0)`,
 :math:`\phi_0` *a point,* :math:`B` *a closed bounded convex set around it, and*
 :math:`\theta_1 > 0`. *Let* :math:`F \ge \partial \ell / \partial \theta` *on*
 :math:`B` *for all* :math:`\theta \in [0, \theta_1]`, *and* :math:`\ell(\phi_0,
@@ -677,7 +741,10 @@ Corollary covers each piece; the first piece begins at 0, or for the lognormal
 at the :math:`\nu` below which (a) is no higher than the fit. In each piece the
 bound holds for every :math:`\phi`. ``maximum_gap`` is the highest of all these
 bounds less the log-likelihood of the fit, and the fit is ``"verified"`` where it
-is at most :math:`10^{-6}`.
+is at most :math:`10^{-6}`. The lognormal fit works out its log-likelihood by 30
+Gauss-Hermite nodes, which are far off at a large variance, and the ceilings by the
+rule of Lemma 4. What the two differ by at the fit is added to ``maximum_gap``: a
+fit whose own numbers are off is not ``"verified"``.
 
 **The lognormal's integral** is the trapezoid rule with a step :math:`h`, for
 :math:`f(w) = \exp(D w - H e^w - \nu w^2 / 2)`.
@@ -725,9 +792,24 @@ end is at :math:`t = -9.5 / \sqrt \nu`, a fall of at least 45. The right end is
 where the fall is at least :math:`45 + 2 t`: at the :math:`t` with
 :math:`K t^2 / 2 = 45 + 2 t`, or at :math:`3 + \log(1 + 100 / \omega)` if that is
 sooner. There :math:`\omega e^t = e^3 (\omega + 100)` is above 2000, and
-:math:`\omega (e^t - 1 - t) \ge 1900`. What is cut off is then of the order
-:math:`e^{-45}` of the integral, times at most :math:`3 (1 + \sqrt{K / \nu})`,
-for all three.
+:math:`\omega (e^t - 1 - t) \ge 1900`. What is cut off is at most
+
+.. math::
+
+    e^{-45} \max(1, \sqrt K) \left( \frac{0.22}{\sqrt \nu} + \frac{T}{21}
+    \right)
+
+of the integral, :math:`T` the right end, for :math:`D`, :math:`D + 1` and
+:math:`D + 2` alike. For let :math:`f` be 1 at its peak, and
+:math:`j = 0, 1, 2` the power of :math:`e^t` that multiplies it. For
+:math:`0 \le t \le 1` the fall is at most :math:`0.72 K t^2`, so the integral is
+at least :math:`0.48 \min(1, 1 / \sqrt K)`. On the left :math:`e^{j t} \le 1`, and
+what is cut off is at most :math:`e^{-45} / (9.5 \sqrt \nu)`. On the right the fall
+less :math:`2 t` is convex, 0 at :math:`t = 0` and at least 45 at :math:`T`: past
+:math:`T` it grows by at least :math:`45 / T` for each unit, and what is cut off is
+at most :math:`e^{-45} T / 45`. (The second of the right ends is long enough for
+:math:`\omega \ge 10^{-300}`; a smaller one has the first.) The factor grows
+without end as :math:`\nu \to 0`, where Theorem 10 (a) takes over from the rule.
 
 **The Cox fit with a gamma frailty.** It has as many parameters as failure times,
 and with Efron's ties it is not a likelihood of the form above. ``CoxFrailty``
@@ -805,7 +887,7 @@ block of :math:`\beta` after :math:`\omega`, a row :math:`y = (z, e_g)` has
     \le \frac{1}{\nu e^{\omega_g}} + s^{\mathsf T} \mathcal{S}^{-1} s , \qquad
     s = z - \mathcal{B}^{\mathsf T} \mathcal{C}^{-1} e_g .
 
-**Theorem 12 (Cox gamma, next to a variance of 0).** *Let* :math:`\hat\beta` *be
+**Theorem 12.** *(Cox gamma, next to a variance of 0.)* *Let* :math:`\hat\beta` *be
 the best without a frailty, and* :math:`r_g` *the slope of* :math:`PL` *in*
 :math:`\omega_g` *at* :math:`(\hat\beta, 0)`: *the failures of the group less
 those expected. For* :math:`\nu > \max_g (-r_g)`
@@ -824,8 +906,8 @@ slope in :math:`\beta` is 0. So :math:`P(\nu) \le PL(\hat\beta, 0) + \sum_g
 :math:`\nu`, so it is convex. :math:`\blacksquare`
 
 The Corollary applies to this function on a grid up to a :math:`\nu` past which
-:math:`(1 + t) \log(1 + t) - t \le t^2` leaves at most :math:`\sum_g r_g^2 /
-\nu`. With :math:`C`, the slope in :math:`\theta` at 0 is :math:`\frac12 \sum_g
+:math:`(1 + t) \log(1 + t) - t \le t^2` (as :math:`\log(1 + t) \le t`) leaves at
+most :math:`\sum_g r_g^2 / \nu`. With :math:`C`, the slope in :math:`\theta` at 0 is :math:`\frac12 \sum_g
 (r_g^2 - D_g)`: the bound is right to first order, and where that is below 0 it
 shows that no frailty is better than any small variance. For :math:`\nu` down to
 0, :math:`P(0)` is at most the maximum of :math:`PL` over :math:`\beta` and an
@@ -874,6 +956,22 @@ both bounded, the shares in the risk set of a failure with units of two groups
 are bounded away from 0 and 1, and so is :math:`\mathrm{tr} \, \mathcal{I}` from
 0: a contradiction. :math:`\blacksquare`
 
+**Theorem 13a.** *(None where one separates.)* *If a combination of the covariates
+separates, there is no best* :math:`(\beta, b)` *at any variances, and so no fit:
+with one random effect or several, of any covariance, with strata and with late
+entry.*
+
+*Proof.* What is maximised in :math:`(\beta, b)` is :math:`PL(\beta, b)` less a
+penalty on :math:`b` alone. Let :math:`v` separate. From any :math:`(\beta, b)` go
+to :math:`(\beta + t v, b)`: the penalty stays. A term of :math:`PL` is the log of
+a share, the failures' :math:`z \cdot \beta` less logs of weighted sums of
+:math:`e^{z_j \cdot \beta + \dots}` over those at risk, the weights above 0 or,
+for tied failures with Efron's ties, above 0 too. The failures at that time have
+the same :math:`z \cdot v`, and nobody at risk a larger one. So no term falls, and
+one with a smaller :math:`z_j \cdot v` at risk rises strictly. No
+:math:`(\beta, b)` is the best. :math:`\ell_I` is defined by the best one, at each
+:math:`s`, and is defined at none. :math:`\blacksquare`
+
 With one group, :math:`PL` does not depend on :math:`b`, :math:`b = 0` is best and
 :math:`\mathcal{I} = 0`: :math:`\ell_I` is the same at every :math:`s`, and every
 variance is as good as any other.
@@ -903,14 +1001,16 @@ What is not proven here
   many failures as groups with one, whether there is a best answer.
 - *Late entry.* With ``entry_selects="units"`` an Exponential depends only on the
   time that each unit was watched, :math:`x` less its entry, and all of the above
-  holds with that in place of :math:`x`. For a Weibull with it Theorem 9 holds,
+  holds with that in place of :math:`x`. For a Weibull with it Theorem 9a holds,
   and Theorem 7 is not shown. With ``"groups"`` neither is, and there are data
   with two peaks: an Exponential with a gamma frailty can have a peak at
   :math:`\theta = 0` and another at 0.64.
-- *Units inspected* (intervals, and units found failed): Theorem 9 holds.
+- *Units inspected* (intervals, and units found failed): Theorem 9a holds.
   The rest is not written out.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
-  exponentials of linear functions. Theorem 9 holds, and nothing else is shown.
+  exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
+- *How many peaks* there can be over the variance: more than one, and the most is
+  not known.
 - *The positive stable*: one peak at a given :math:`\alpha > 1/2` with two
   failures in a group; and a ceiling over :math:`\alpha`. No fit is
   ``"verified"``.
