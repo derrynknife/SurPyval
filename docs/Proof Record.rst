@@ -47,10 +47,10 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 285
    * - Is the fit in hand it?
-     - 14
+     - 23
      - 0
      - 126
-     - 156
+     - 147
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -987,7 +987,31 @@ Frailty
      - Open
      - Open
      -
-   * - Frailty models of recurrent events
+   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP`` with a gamma, log-normal or inverse Gaussian frailty
+     - Any that they take
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100, 25 and 8 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - ``CauseSpecificFrailty``
+     - Any that it takes
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - ``RecurrentCoxFrailty``
+     - Any that it takes
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 16 </proofs/recurrent_frailty>` (a variance that is given)
+     - ``recurrent/regression/_cox_frailty_proof.py``
+   * - Nested gamma frailty, positive stable frailty and ``JointFrailty``
      - Any that they take
      - Likelihood
      - Open
