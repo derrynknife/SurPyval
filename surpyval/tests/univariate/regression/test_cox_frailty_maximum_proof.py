@@ -193,3 +193,39 @@ def test_the_known_part_is_concave_and_rises_to_0():
     )
     near = nu < 1e3
     np.testing.assert_allclose(value[near], direct[near], atol=1e-8)
+
+
+# -- the other families: where the best variance is ---------------------------
+
+
+def test_an_inverse_gaussian_variance_past_100_is_found():
+    """Four groups of ten that fail one after another: the best variance is
+    in the thousands, and was said not to exist at 100, the end of the
+    search."""
+    x, g = np.arange(1.0, 41.0), np.repeat(np.arange(4), 10)
+    model = CoxFrailty.fit(x, groups=g, family="inverse_gaussian")
+    assert model.maximum == "not proven"
+    assert 1000 < model.theta < 4000
+
+    def at(theta, family="inverse_gaussian"):
+        return CoxFrailty.fit(
+            x, groups=g, family=family, theta=theta
+        ).log_likelihood
+
+    assert model.log_likelihood > at(100.0) + 0.2
+    # The limit of an endless variance is the positive stable's with an
+    # index of 1/2, and the likelihood falls to it by the number of groups
+    # for each unit of 1 / theta
+    limit = at(0.5, "positive_stable")
+    assert model.log_likelihood > limit + 1e-4
+    slope = (at(1e6) - limit) * 1e6
+    np.testing.assert_allclose(slope, 4.0, rtol=0.01)
+
+
+@pytest.mark.parametrize("family", ["inverse_gaussian", "positive_stable"])
+def test_the_other_families_find_the_peak_beside_none(family):
+    x, Z, c, g, _ = sample(260)
+    model = CoxFrailty.fit(
+        x, Z=Z, c=c, groups=g, tie_method="breslow", family=family
+    )
+    assert model.log_likelihood > model.log_likelihood_no_frailty + 1.8

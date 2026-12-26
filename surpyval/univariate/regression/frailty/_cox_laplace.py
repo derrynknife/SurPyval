@@ -29,6 +29,37 @@ maximises the profile of it. At ``theta = 0`` it is the Breslow full
 likelihood of the Cox model, whose maximum over the jumps is the Breslow
 partial likelihood up to the constant ``sum_k d_k (log d_k - 1)``.
 
+**The best variance is finite.** The likelihood has a maximum over
+``theta``, at 0 or a finite value (below 1 for the positive stable),
+wherever the Cox fit without a frailty has one. A direction of ``beta`` and
+the log-jumps is one along which it rises for ever at one ``theta``, 0 among
+them, exactly where it is so at any other: in all of them it is one that
+leaves every failure's hazard where it is and lowers another. What is left is
+``theta`` at the end of its range.
+
+* *Inverse Gaussian*, ``nu = 1 / theta`` to 0. With ``S_g = nu A_g``, which
+  moves only the baseline, and ``rho_g = sqrt(nu^2 + 2 S_g)``, a group's term
+  is, up to the ``D_g log nu`` that the jumps give back,
+
+  .. math::
+      \\nu - \\rho_g - D_g \\log \\rho_g + \\log \\sum_{k < D_g} \\frac{(D_g -
+      1 + k)!}{k! \\, (D_g - 1 - k)!} (2 \\rho_g)^{-k}.
+
+  At ``nu = 0`` it is the positive stable's with ``theta = 1/2``, at a finite
+  best point. From there it rises: ``rho_g`` has the slope ``nu / rho_g``,
+  which is 0 at ``nu = 0``, so the slope in ``nu`` is the number of groups at
+  risk. So no fit with an endless variance is as good as one with a large
+  finite one. That can be beyond any limit set beforehand: groups that fail
+  one wholly after another have a best variance in the thousands.
+* *Positive stable*, ``alpha = 1 - theta`` to 0. The coefficients
+  ``c_{D,j}`` have a factor ``alpha`` each, so ``I(D, A) A^D`` is at most
+  ``alpha`` times a constant for a group with a failure, and the jumps and
+  ``exp(beta'Z)`` of its failures over ``A^D`` are at most 1: the
+  log-likelihood goes to minus infinity.
+
+Which of the finite values is the highest is not proven: the profile can have
+two peaks, one of them at 0.
+
 The covariance of ``(beta, theta)`` is the inverse of the profile
 information: the full observed information in ``beta``, ``theta`` and
 every jump, analytically (:func:`_information`), with the jumps' block
@@ -63,6 +94,14 @@ from .families import laplace_log_integral, posterior_mean, whole_counts
 _LOG_THETA_BOUNDS = {
     "inverse_gaussian": (np.log(1e-6), np.log(100.0)),
     "positive_stable": (np.log(1e-6), np.log(0.999)),
+}
+# How much further the inverse Gaussian's variance is searched where the
+# likelihood still rises at the end of that
+_LOG_VARIANCE_FURTHEST = np.log(1e8)
+# Where a higher peak is looked for before no frailty is reported
+_BESIDE_NONE = {
+    "inverse_gaussian": np.log([0.3, 1.0, 4.0, 20.0]),
+    "positive_stable": np.log([0.1, 0.25, 0.5, 0.75]),
 }
 _EM_TOL = 1e-12
 
@@ -285,6 +324,45 @@ def warn_cox_boundary(family: str, n_groups: int) -> None:
     )
 
 
+def _best_theta(
+    em: Any, family: str, no_frailty: float, search: bool
+) -> "tuple[float, float | None]":
+    """The ``theta`` with the highest marginal likelihood, and the end of the
+    search where that is where it stopped. ``no_frailty`` is the
+    log-likelihood at 0; ``search`` is off where the coefficients run off,
+    and nothing is asked but where the first search stopped."""
+
+    def between(low: float, high: float) -> Any:
+        return minimize_scalar(
+            em.profile,
+            bounds=(low, high),
+            method="bounded",
+            options={"xatol": 1e-7},
+        )
+
+    low, high = _LOG_THETA_BOUNDS[family]
+    res = between(low, high)
+    if not search:
+        if res.x - low < 1e-3 and -res.fun <= no_frailty + 1e-9:
+            return 0.0, None
+        at_the_end = high - res.x < 1e-3
+        return float(np.exp(res.x)), np.exp(high) if at_the_end else None
+    if family == "inverse_gaussian" and high - res.x < 1e-3:
+        # There is a best variance further out (the module docstring)
+        high = _LOG_VARIANCE_FURTHEST
+        res = between(res.x - 1.0, high)
+    if -res.fun <= no_frailty + 1e-9:
+        # The profile can fall from 0 and rise to a higher peak, which a
+        # search that starts beside 0 passes by
+        beside = [(-em.profile(t), t) for t in _BESIDE_NONE[family]]
+        value, near = max(beside)
+        if value <= no_frailty + 1e-9:
+            return 0.0, None
+        res = between(near - 1.5, min(near + 1.5, high))
+    at_the_end = high - res.x < 1e-3
+    return float(np.exp(res.x)), np.exp(high) if at_the_end else None
+
+
 def laplace_cox_frailty(
     x: npt.NDArray,
     Zfull: npt.NDArray,
@@ -336,25 +414,14 @@ def laplace_cox_frailty(
 
     boundary = False
     if theta is None:
-        bounds = _LOG_THETA_BOUNDS[family]
-        res = minimize_scalar(
-            em.profile,
-            bounds=bounds,
-            method="bounded",
-            options={"xatol": 1e-7},
-        )
-        theta_hat = float(np.exp(res.x))
-        if res.x - bounds[0] < 1e-3 and -res.fun <= no_frailty + 1e-9:
-            theta_hat = 0.0
-            boundary = True
-        elif bounds[1] - res.x < 1e-3:
+        theta_hat, last = _best_theta(em, family, no_frailty, not monotone)
+        boundary = theta_hat == 0
+        if last is not None:
             maximum = "no finite maximum"
             warn_no_maximum(
                 "the frailty's theta runs to the edge of its search, {:g}, "
                 "with the marginal likelihood still increasing (groups that "
-                "differ more than the family allows)".format(
-                    np.exp(bounds[1])
-                ),
+                "differ more than the family allows)".format(last),
                 "The reported theta, its standard error and its bounds are "
                 "meaningless",
                 "check for groups whose events all come first, try another "
