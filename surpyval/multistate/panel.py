@@ -1204,6 +1204,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             _constant_rates.refuse(
                 data, out._gap_design(False), out.covariance_names
             )
+        from surpyval.multistate._panel_likelihood import has_cycle
+
         n_obs = lik.n_obs
         passed: list[float] = [-np.inf]  # (what is higher, and ran off)
         usual = _Usual(out, lik, passed)
@@ -1219,6 +1221,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         edge = [] if hidden is None else out._hidden_edge(theta)
         by_effect = [] if hidden is None else hidden.by_an_effect(edge)
         without_end = out._without_end(lik, theta)
+        faster = False
         out._theta, out._neg_ll = theta, float(lik.fun(theta))
         if without_end or not runaway:
             # (a proof settles it: a coefficient far out can be the best one)
@@ -1235,9 +1238,47 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 ok = is_local_minimum(
                     lik.fun, lik.jac, lik.hess, theta, obj_scale=n_obs
                 )
-            if not ok:
+            faster = (
+                hidden is None
+                and has_cycle(data.tm)
+                and _ever_faster(lik, theta, H)
+            )
+            if faster:
+                maximum = "no finite maximum"
+            elif not ok:
                 maximum = "unverified"
-        if maximum == "no finite maximum" and edge and not runaway:
+        out._say_reached(maximum, runaway, edge, faster)
+        out.n_obs = n_obs
+        out._theta = theta
+        out._neg_ll = float(lik.fun(theta))
+        if maximum == reached(True):
+            # (with what is held at an end of its range)
+            out.maximum_gap = out._proven_gap(lik)
+            maximum = reached(True, proven=out.maximum_gap is not None)
+        out.maximum = _beside(maximum, max(passed) + out._neg_ll)
+        information = lik.hess(theta)
+        out._information_finite = bool(np.all(np.isfinite(information)))
+        out._cov_theta = out._inverse(information)
+        return out
+
+    def _say_reached(
+        self, maximum: str, runaway: list, edge: list, faster: bool
+    ) -> None:
+        """The warning of a fit that reached no ``maximum``: which moves are
+        ``runaway``, which probabilities at an ``edge``, or that all moves
+        are ever ``faster``."""
+        hidden = self._hidden
+        if faster:
+            warn_no_maximum(
+                "the intensities of all moves rise together: the likelihood "
+                "is no lower with rates without end, by which each visit "
+                "forgets the one before and only the shares of the states "
+                "seen count",
+                "The estimates, their standard errors and bounds are "
+                "meaningless",
+                "take visits closer together, or leave out a transition",
+            )
+        elif maximum == "no finite maximum" and edge and not runaway:
             edges = ", ".join(repr(n) for n in edge)
             some = ""
             fixes = []
@@ -1288,23 +1329,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         elif maximum == "unverified":
             warn_unverified("The panel multi-state fit")
-        elif out._at_edge is not None:
+        elif self._at_edge is not None:
             warn_at_an_end(
-                out._at_edge,
+                self._at_edge,
                 "the likelihood of the visits is highest there",
             )
-        out.n_obs = n_obs
-        out._theta = theta
-        out._neg_ll = float(lik.fun(theta))
-        if maximum == reached(True):
-            # (with what is held at an end of its range)
-            out.maximum_gap = out._proven_gap(lik)
-            maximum = reached(True, proven=out.maximum_gap is not None)
-        out.maximum = _beside(maximum, max(passed) + out._neg_ll)
-        information = lik.hess(theta)
-        out._information_finite = bool(np.all(np.isfinite(information)))
-        out._cov_theta = out._inverse(information)
-        return out
 
     def _without_end(self, lik: _Likelihood, theta: npt.NDArray) -> bool:
         """Whether the search vector ``theta`` runs to where the likelihood
@@ -3012,6 +3041,24 @@ def _run_offs(
     )
 
 
+#: How many times as fast all moves are made, for the limit of rates without
+#: end.
+_FASTER = 1e3
+
+
+def _ever_faster(lik: _Likelihood, theta: npt.NDArray, H: int) -> bool:
+    """Whether the likelihood is no lower, but for 1e-6, with all ``H``
+    intensities a thousand times as high: visits that forget the ones before,
+    of which only the shares of the states seen count. A search that has come
+    there is not at a peak, though it is as flat as one to the last places."""
+    from surpyval.utils.warnings import ignoring_warnings
+
+    faster = np.array(theta)
+    faster[:H] += np.log(_FASTER)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        return bool(lik.fun(faster) <= lik.fun(theta) + 1e-6)
+
+
 def _scoring(
     lik: _Likelihood,
     theta: npt.NDArray,
@@ -3278,7 +3325,8 @@ def _second_look(
     With two states and no covariates the likelihood is looked at on a grid
     (``_two_way_proof.highest_seen``). With more, and a way back, the search
     is made again from rates ten and a hundred times as fast, where the first
-    ran off or stopped short of a peak."""
+    ran off or stopped short of a peak; and from slower ones, where it came to
+    rates without end (:func:`_ever_faster`)."""
     from surpyval.multistate import _two_way_proof
     from surpyval.multistate._panel_likelihood import has_cycle
     from surpyval.univariate.parametric.fitters import is_local_minimum
@@ -3299,13 +3347,18 @@ def _second_look(
         ran = _run_offs(lik, theta, H)
         with np.errstate(all="ignore"), ignoring_warnings():
             peak = not (np.any(ran[0]) or np.any(ran[1]) or ran[2])
-            if peak and is_local_minimum(
-                lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+            fast = _ever_faster(lik, theta, H)
+            if (
+                peak
+                and not fast
+                and is_local_minimum(
+                    lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+                )
             ):
                 return theta
         starts = []
-        for times in (10.0, 100.0):
-            start = np.array(theta0)
+        for times in (0.1, 0.3) if fast else (10.0, 100.0):
+            start = np.array(theta if fast else theta0)
             start[:H] += np.log(times)
             starts.append(start)
     return _highest_of(lik, theta, starts, usual)

@@ -353,6 +353,87 @@ def flag_run_off(joint: Any, neg_ll: Any, tm: Any, what: str) -> Any:
     )
 
 
+#: How much of itself a cumulative hazard may still rise by, over the times of
+#: the data, to be nearly one that is all at the start.
+_NEARLY_FLAT = 0.1
+
+
+class _AtOnce:
+    """The limit of a transition's law whose shape runs to 0: its cumulative
+    hazard is that of ``model`` at the time ``at``, all of it at the start. A
+    unit makes the move at once, or never."""
+
+    def __init__(self, model: Any, at: float) -> None:
+        self.model, self.at = model, at
+
+    def Hf(self, t: Any, *_: Any) -> npt.NDArray:
+        t = np.asarray(t, dtype=float)
+        level = float(np.ravel(self.model.Hf(np.array([self.at])))[0])
+        return np.where(t > 0, level, 0.0)
+
+    def hf(self, t: Any, *_: Any) -> npt.NDArray:
+        return np.zeros(np.shape(t))
+
+
+def flag_at_once(joint: Any, lik: Any, tm: Any, times: npt.NDArray) -> Any:
+    """The joint fit without covariates, with each transition flagged whose
+    law has run off to :class:`_AtOnce`: a warning that there is no finite
+    maximum, naming it, ``maximum = "no finite maximum"``, and ``nan`` for its
+    parameters' variances and covariances.
+
+    That is asked only of a law whose cumulative hazard is nearly the same
+    from the first of the ``times`` (those that the data tell of, above 0) to
+    the last. It has run off if the likelihood ``lik`` is no lower at the
+    limit, the others at the fit, to the accuracy of a grid (each on a grid
+    planned for it). No parameters reach the limit, and it is not said that
+    none do better."""
+    from surpyval.utils.no_maximum import warn_no_maximum
+    from surpyval.utils.warnings import ignoring_warnings
+
+    def value(models: list) -> float:
+        if hasattr(lik, "plan"):  # (the reset clock has no grid)
+            lik.plan(models)
+        return float(lik.neg_ll(models))
+
+    ends = np.array([times.min(), times.max()])
+    gone = []
+    with np.errstate(all="ignore"), ignoring_warnings():
+        for h, model in enumerate(joint.models):
+            first, last = np.ravel(model.Hf(ends))
+            if not 0 < first <= last <= (1 + _NEARLY_FLAT) * first < np.inf:
+                continue
+            at = float(np.median(times))
+            models = list(joint.models)
+            own = value(models)
+            models[h] = _AtOnce(model, at)
+            limit = value(models)
+            if limit <= own or _same(limit, own):
+                gone.append((h, float(-np.expm1(-model.Hf(at))), own - limit))
+    if not gone:
+        return joint
+    names = tm.transition_names()
+    warn_no_maximum(
+        "the law of "
+        + ", ".join(
+            f"{names[h]} runs off to a limit, by which a unit makes that move "
+            f"at once (with the chance {p:.3g}) or never (the log-likelihood "
+            f"{max(up, 0.0):.2g} higher there than at the fit)"
+            for h, p, up in gone
+        ),
+        "Its estimates, standard errors (nan) and bounds mean nothing",
+        "give that transition a distribution of one parameter (Exponential), "
+        "leave it out of 'transitions', or add visits close to the start",
+    )
+    edges = np.r_[
+        0, np.cumsum([len(m.covariance_names) for m in joint.models])
+    ]
+    cov = np.array(joint.cov, dtype=float)
+    for h, *_ in gone:
+        cov[edges[h] : edges[h + 1]] = np.nan
+        cov[:, edges[h] : edges[h + 1]] = np.nan
+    return replace(joint, cov=cov, maximum="no finite maximum")
+
+
 def _warn_unbounded(what: str, stopped: bool, left: float) -> None:
     """The warning of a fit whose search was ``stopped`` at the most steps
     it is given, or whose likelihood is taken with an error of ``left`` in
@@ -391,6 +472,15 @@ def _warn_beside(higher: float) -> None:
         "take more visits, or closer together, or use a simpler "
         "distribution (Exponential)",
     )
+
+
+def _times_told_of(pdata: Any, clock: str) -> npt.NDArray:
+    """The times since the start (forward clock), or since a visit (reset), at
+    which visits were made."""
+    if clock == "forward":
+        return pdata.x[pdata.x > 0]
+    ends = pdata.intervals()
+    return pdata.x[ends] - pdata.x[ends - 1]
 
 
 def _same(one: float, other: float) -> bool:
@@ -633,6 +723,13 @@ class _PanelFit:
             if off > 0.0 and np.isfinite(value):
                 joint = replace(joint, neg_ll=value)
             left = max(left, off)
+        if joint.maximum != "no finite maximum" and not cls._regression:
+            joint = flag_at_once(
+                joint,
+                cls._likelihood(pdata, fitters, clock, max_moves),
+                pdata.tm,
+                _times_told_of(pdata, clock),
+            )
         if joint.maximum != "no finite maximum" and left > _LEFT:
             joint = replace(joint, maximum="unverified")
         if joint.maximum == "unverified":
