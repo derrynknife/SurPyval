@@ -30,6 +30,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._cut_off_laws import best_cut_off_law
 from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
 from ._laplace_limit import best_laplace, laplace_regions
@@ -761,7 +762,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         out: list = []
         gamma = self._gg_fit(data)
         if gamma is not None and float(gamma._neg_ll) < most:
-            out.append(GammaEdge(neg_ll, gamma.params, most))
+            limit = best_cut_off_law(data, logs=True)
+            out.append(GammaEdge(neg_ll, gamma.params, most, limit))
 
         def member(mu: float, a: float, b: float) -> npt.NDArray:
             return self._ridge_params(mu, a, b, self._RIDGE_C / max(1.0, a, b))
