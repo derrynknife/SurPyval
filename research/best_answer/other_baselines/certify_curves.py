@@ -58,6 +58,8 @@ def claims(link, law, side, sg):
     elif 0: out["v lam' <= |v|"] = (lambda x: 1-sg*D(lam(x)), 2)
     elif side.most == 0: out["v lam' <= 0"] = (lambda x: -sg*D(lam(x)), 2)
     else: out["v lam' <= most"] = (lambda x: side.most-x*D(lam(x)), 2)
+    # the sign of lam' where neither the text nor the claims above give it
+    if (link, law, sg) == ("hazard", "largest", -1): out["lam' < 0"] = (lambda x: -D(lam(x)), 2)
     if not side.power: out["v lam' falls"] = (lambda x: -D(x*D(lam(x))), 3)
     return out
 
@@ -65,6 +67,11 @@ if __name__ == "__main__":
     for (link, law), sides in _SIDES.items():
         if sys.argv[1:] and link+law not in sys.argv[1:]: continue
         lo, hi = RANGE[law]; t0 = time.time(); fails = []; done = 0
+        if (link, law) == ("odds", "normal"):  # lam' is 0 at 0 (and odd)
+            lam = lambda x: D(psi("odds", "normal", x)).log()
+            for name, f, need, a, b in (("lam'' > 0", lambda x: D(lam(x), 2), 3, 0., 1.2), ("lam' > 0", lambda x: D(lam(x)), 2, 1., 8.)):
+                ok, where, n = shown(f, need, a, b); done += ok
+                if not ok: fails.append((name, 1, where))
         for side, sg, a, b in ((sides[0], -1, lo, 0.), (sides[1], 1, 0., hi)):
             for name, (f, need) in claims(link, law, side, sg).items():
                 ok, where, n = shown(f, need, a, b); done += ok

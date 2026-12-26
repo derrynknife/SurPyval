@@ -160,5 +160,7 @@ throughout, with `m + x'gamma` 0 at failures, `<= 0` running, `>= 0` found faile
   none, and has -12, -22, -27, -39, -62, -106 at `log b = 0, 2, 4, 8, 16, 30`, best over the rest, from a search. It now counts in `Lambda`.
 - *The sums `T` from the third age on* need no sign for the hazards: `u` there is within a constant of that of the second age
   wherever `v_2 >= b (y_2 - y_1) / 2`. `_bounded` still asks for it, so it says "yes" for less data than it could.
+- *`_never_rises`* set a rest below 0 against terms that grow without end: true at the arc, false at three times the distance. It
+  now counts as 0 there.
 - *The first age can also be let run up*, `v_1 = b^theta`, `0 < theta < 1`: Theorem 11 has the condition for every `theta`; `_no_upper_limit` looks at
   `theta <= 0`.
