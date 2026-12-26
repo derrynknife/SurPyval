@@ -93,6 +93,7 @@ from surpyval.univariate.regression._aliasing import (
     collect_aliased,
     dataframe_covariates,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -1438,8 +1439,10 @@ class AdditiveHazardsFitter(
         given = any(v == v and v != 0 for v in fixed.values())
 
         def shown(ridge: Ridge) -> bool:
-            # (measured from their means the covariates are rounded)
-            if given or center:
+            # (measured from their means the covariates are rounded; and a
+            # user's own class or law can have any likelihood)
+            ours = f"{type(self).__module__}.".startswith("surpyval.")
+            if given or center or not (ours and is_own(self.dist)):
                 return False
             start = float(self.dist.support[0])
             return gathers_last(data, start, ridge, moved)

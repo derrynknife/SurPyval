@@ -359,10 +359,13 @@ def _slopes(rows: Rows, s: float, floor: float = 0.0) -> "tuple[Array, Array]":
     return h, np.column_stack([b, rows.edge[:, None] * rows.Z])
 
 
-def best_at(rows: Rows, s: float, floor: float = 0.0) -> Any:
+def best_at(
+    rows: Rows, s: float, floor: float = 0.0, within: float = _COST
+) -> Any:
     """``(t, beta)`` close to the best at the shape ``s``, by Newton's steps
     on the log-likelihood with a small multiple of the logs of the limits
-    added; ``None`` where none is found."""
+    added; ``None`` where none is found. ``within`` is what the
+    limits' logs may cost."""
     A, B = _slopes(rows, s, floor)
     d, N = A.shape[1], rows.x.size
     gain = rows.n * rows.failed
@@ -376,7 +379,7 @@ def best_at(rows: Rows, s: float, floor: float = 0.0) -> Any:
     p = np.zeros(d)
     p[0] = np.sum(gain) / max(loss[0], 1e-300)
     cost = 1e-2 * np.sum(gain)
-    last = _COST / (2.0 * N)
+    last = within / (2.0 * N)
 
     def value(p: Array, cost: float) -> float:
         h, H = A @ p, B @ p

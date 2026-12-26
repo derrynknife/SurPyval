@@ -160,3 +160,18 @@ def test_the_ceiling_of_the_limit():
     limit = 2 * np.log(2 / D) - 2
     found = _shape_ceiling.ceiling_at_0(rows)
     assert limit <= found <= limit + 1e-5
+
+
+def test_a_users_own_class_is_not_told_what_is_proven_of_ours():
+    # The warning of a fit whose baseline gathers at the last failure
+    ours = type(sp.WeibullAH)
+    own = type("Own", (ours,), {"__module__": "mine"})
+    x, Z = [4, 5, 6, 9], [[1.0], [1], [1], [0]]
+    said = []
+    for fitter in (sp.WeibullAH, own("Own", sp.Weibull)):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fitter.fit(x, Z)
+        said.append(" ".join(str(w.message) for w in caught))
+    assert "no highest point" in said[0]
+    assert "no highest point" not in said[1]

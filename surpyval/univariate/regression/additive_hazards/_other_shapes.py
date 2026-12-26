@@ -39,12 +39,14 @@ from ._shape_ceiling import (
 #: The shapes looked at: a Weibull's, and a Gompertz's growth times the last
 #: age. The fit's own are added, and some about it.
 _SHAPES = {
-    True: np.r_[np.geomspace(0.1, 10.0, 13), 0.95, 1.0, 1.05],
+    True: np.r_[np.geomspace(0.1, 10.0, 10), 0.95, 1.0, 1.05],
     False: np.r_[-20, -10, -5, -2.5, -1, -0.3, 0, 0.3, 1, 2.5, 5, 10, 20],
 }
-_ABOUT = np.array([0.3, 0.6, 1.0, 1.6, 3.0])
+_ABOUT = np.array([0.6, 1.0, 1.6])
 #: How much higher another peak has to be to be gone to.
 HIGHER = 1e-4
+#: How far below its height the curve may be read while it is looked at.
+_ROUGH = 1e-5
 
 
 def rows_from(fitter: Any, data: Any, fixed: dict) -> "Rows | None":
@@ -83,12 +85,14 @@ def parameters(rows: Rows, s: float, best: npt.NDArray) -> npt.NDArray:
         return np.r_[s / last, t / per, best[1:]]
 
 
-def value(rows: Rows, s: float) -> "tuple[float, npt.NDArray | None]":
-    """The highest log-likelihood at the shape ``s``, nearly, in doubles, and
-    the parameters there."""
+def value(
+    rows: Rows, s: float, within: float = 1e-7
+) -> "tuple[float, npt.NDArray | None]":
+    """The highest log-likelihood at the shape ``s``, to ``within``, in
+    doubles, and the parameters there."""
     rows = law_at(rows, s)
     with np.errstate(all="ignore"):
-        best = best_at(rows, abs(s))
+        best = best_at(rows, abs(s), within=within)
         if best is None:
             return -np.inf, None
         a, _, loss = rows.numbers(abs(s))
@@ -113,7 +117,7 @@ def higher_peak(
     grid = np.unique(np.r_[_SHAPES[weibull], own * _ABOUT])
     if weibull:
         grid = grid[(grid > 1e-3) & (grid < 1e3)]
-    at = [value(rows, float(s))[0] for s in grid]
+    at = [value(rows, float(s), _ROUGH)[0] for s in grid]
     top, found = level + HIGHER, None
     for k in range(1, grid.size - 1):
         if not (at[k] >= at[k - 1] and at[k] >= at[k + 1] > -np.inf):
@@ -123,7 +127,7 @@ def higher_peak(
         if at[k] + max(at[k] - min(at[k - 1], at[k + 1]), 0.0) < top:
             continue
         seen = minimize_scalar(
-            lambda s: -value(rows, float(s))[0],
+            lambda s: -value(rows, float(s), _ROUGH)[0],
             bounds=ends,
             method="bounded",
             options={"xatol": 1e-4 * (ends[1] - ends[0]), "maxiter": 30},
