@@ -56,12 +56,16 @@ The rows are worked out here in numpy (``_line_laws``), and the proof takes
 about a millisecond.
 
 *None* can only be with every exact failure at one age ``x``. If they are
-tied, or some unit is censored on the far side of it, whether there is a best
-answer is again that of the made up rows: none if no unit was found failed
-before ``x`` and none was still running after it, as the law can gather there;
-and, for one failure alone at ``x``, none either if the units found failed are
-on average no later than those still running (the flat law). The fit then
-warns (:func:`best_exists`).
+tied, or some unit is censored at another age, whether there is a best answer
+is again that of the made up rows: none if no unit was found failed before
+``x`` and none was still running after it, as the law can gather there; and,
+for one failure alone at ``x``, none either if the units found failed are on
+average no later than those still running (the flat law). The fit then warns
+(:func:`best_exists`).
+
+*Many.* With a single failure and no unit at another age the measure is that
+of the chance of failure by ``x`` alone, and every member with the best chance
+(a half, for the failure by itself) is a best answer: a whole line of them.
 
 *A window* leaves an Exponential's and a Rayleigh's log-likelihood concave,
 and the proof is that of the likelihood (:func:`prove_in_window`), slower.
@@ -414,6 +418,25 @@ def _windowed(dist: Any, tl: float, tr: float, offset: bool) -> bool:
     return bool(tl > low or tr < high)
 
 
+#: Why there are best answers and no single one
+_MANY = (
+    "every row is at one age and no failure is tied there: every law with "
+    "the best chance of failure by it is as good, so that there is no one "
+    "best answer"
+)
+
+
+def _one_age(rows: Spacings) -> bool:
+    """Whether the measure is one of the chance of failure by one age alone,
+    for a family with a second parameter to spare."""
+    ages = np.concatenate([rows.ages, rows.left, rows.right])
+    return bool(
+        np.all(ages == ages[0])
+        and np.all(rows.ties <= 1)
+        and (rows.ages.size or (rows.left.size and rows.right.size))
+    )
+
+
 def best_exists(
     dist: Any,
     rows: Spacings,
@@ -422,7 +445,8 @@ def best_exists(
     window: "tuple[float, float]" = (-np.inf, np.inf),
 ) -> "tuple[bool | None, str]":
     """Whether some parameters of ``dist`` have the highest product of
-    spacings, read from the data: ``True``; ``False``, with the law that it
+    spacings, read from the data: ``True`` (with a reason where they are many,
+    a whole line of them); ``False``, with the law that it
     keeps rising towards; or ``None``, not known, with why.
 
     Examples
@@ -460,6 +484,10 @@ def best_exists(
         return None, "the offset can fall without bound"
     from .._maximum_exists import read_data
 
+    if _one_age(rows):
+        if fixed:
+            return None, "every row is at one age"
+        return True, _MANY
     names = sorted(dist.param_map, key=dist.param_map.__getitem__)
     held = {names[i]: v for i, v in (fixed or {}).items()}
     answer = read_data(dist, as_data(rows), fixed=held)
@@ -584,6 +612,7 @@ def _prove_uniform(
     short = 2.0 * np.log(room) - np.log(p) - np.log(q)
     short += (units + 1.0) * np.log((params[1] - params[0]) / wide)
     gap = max(float(short), 0.0) + 1e-12
+    gap += 64.0 * float(np.finfo(float).eps) * units * abs(np.log(wide))
     if gap <= PROVEN_WITHIN:
         return Proof(params, gap, False), params
     return Proof(best, 1e-12, True), best

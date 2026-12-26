@@ -218,6 +218,8 @@ def solution_exists(
     first = float(x.min())
     if gamma is None:
         return None, "the shape is past those looked at"
+    if abs(gamma - first) <= 1e-9 * np.sqrt(v) + 1e-14 * abs(first):
+        return None, "the one member starts at the first failure, to rounding"
     if gamma < first:
         return True, only
     return False, (

@@ -51,7 +51,8 @@ def _said(known: "bool | None", why: str) -> MaximumCheck:
 def data_have_one(
     dist: Any, surv_data: Any, how: str, offset: bool, fixed: "dict | None"
 ) -> bool:
-    """Whether data are proven to have a best answer by ``how``, ``"MPS"`` or
+    """Whether data are proven to have a best answer, and not a whole line of
+    them, by ``how``, ``"MPS"`` or
     ``"MSE"``, before they are fitted.
 
     Examples
@@ -73,9 +74,10 @@ def data_have_one(
             return False
         window = (float(surv_data.tl[0]), float(surv_data.tr[0]))
         rows = spacings_proof.spacings_of(x, c, n)
-        return bool(
-            spacings_proof.best_exists(dist, rows, offset, held, window)[0]
+        known, many = spacings_proof.best_exists(
+            dist, rows, offset, held, window
         )
+        return bool(known and not many)
     from .fitters.mse import plotted_points
 
     if offset or fixed:

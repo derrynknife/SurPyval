@@ -32,10 +32,12 @@ SAMPLES = [
 
 
 def _exists(dist, how, data):
+    """Whether there is a best answer, and whether there are many."""
     if how == "MPS":
-        return best_exists(dist, spacings_of(data.x, data.c, data.n))[0]
+        exists, many = best_exists(dist, spacings_of(data.x, data.c, data.n))
+        return exists, bool(exists and many)
     points = mse.plotted_points(data.x, data.c, data.n, data.t)
-    return least_exists(dist, *points)[0]
+    return least_exists(dist, *points)[0], False
 
 
 def _said(caught, how):
@@ -51,12 +53,12 @@ def test_every_small_sample(name, how):
     every = 20 if name == "Gamma" else 5  # (its fits take longer)
     for k, (x, c) in enumerate(SAMPLES):
         data = sp.SurpyvalData(x, c)
-        exists = _exists(dist, how, data)
+        exists, many = _exists(dist, how, data)
         counted_out = too_few_distinct(data, 2) is not None
         # (all that the count gets wrong, and some of the others)
         if not (counted_out and exists) and k % every:
             continue
-        if counted_out and not exists:
+        if counted_out and (many or not exists):
             with pytest.raises(NoFiniteMaximumError, match="too few to pin"):
                 dist.fit(x, c=c, how=how)
             continue

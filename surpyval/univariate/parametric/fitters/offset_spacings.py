@@ -70,10 +70,11 @@ with the width; its highest value with the place anywhere between two linear
 functions is concave as well. So the piece has a concave function of three
 coordinates above the measure, and its highest point, by the planes of
 ``utils.maximum_proof``, is a ceiling for every member with an offset in the
-piece. (Outside ``0 <= t <= b`` it need not count: a multiple, not
-below 0, of the constraint is added, which only raises it inside. So is a
-little of ``t (b - t) / b``, concave and not below 0 there, without which the
-planes could be level in ``t``.) All the
+piece. It is concave for all ``t >= 0``, and the planes are taken there
+alone: below 0 a row's two bounds have changed sides. (Outside ``0 <= t <= b``
+it need not count: a multiple, not below 0, of the constraint is added, which
+only raises it inside. So is a little of ``t (b - t) / b``, concave and not
+below 0 there, without which the planes could be level in ``t``.) All the
 bounds touch at ``s = l``, so a ceiling is off by the square of the piece's
 length, and halving the pieces settles all but ties.
 
@@ -81,8 +82,9 @@ The last piece, up to ``s = 1 / D``, has no chord for the first age: the
 chances that it is a bound of are taken from 0 there, which is above them.
 
 *None, near the limit law.* On the first piece, from ``s = 0``, all bounds
-touch at the limit law. Where the ceiling falls as ``t`` leaves 0 no offset
-in the piece reaches it.
+touch at the limit law. Where the ceiling falls as ``t`` rises from 0 at the
+best ``(a, b)`` it is, being concave, below the limit law's measure all over
+the piece, and no offset in the piece reaches it.
 """
 
 from __future__ import annotations
@@ -107,6 +109,10 @@ _MOST_PIECES = 400
 
 #: The most added to a piece's ceiling to give it one highest point
 _BENT = 1e-7
+
+#: How far inside a piece the highest point of a ceiling that falls into it
+#: is put, in its own standard errors
+_INSIDE = 3e-4
 
 #: The families: the law of ``z``, the parameters from ``alpha`` and
 #: ``beta`` of ``z = alpha + beta log(x - gamma)``, and those from them
@@ -275,15 +281,18 @@ class _Offsets:
     def above(
         self, piece: _Piece, at: _Array
     ) -> "tuple[float, _Array, _Array]":
-        """The concave function above the measure on a piece, its gradient
-        and minus its second derivative."""
+        """The concave function above the measure on a piece, for ``t`` of 0
+        and above, its gradient (at ``t = 0``, into the piece) and minus its
+        second derivative."""
         law = self.law
 
         def placed(low: _Array, high: _Array, best: _Array) -> tuple:
             """Where a row is, and the linear function that holds it there."""
             below, over = low @ at, high @ at
             z = np.clip(best, below, np.maximum(below, over))
-            by = np.where((z == below)[:, None], low, high)
+            # (where the two meet, at t = 0, the one that holds the row for
+            # t above 0)
+            by = np.where((best >= over)[:, None], high, low)
             free = (z > below) & (z < over)
             return z, np.where(free[:, None], 0.0, by)
 
@@ -358,7 +367,9 @@ class _Offsets:
         piece = self.piece(e, f)
 
         def inside(v: _Array) -> bool:
-            return bool(v[1] > 0 and np.all(piece.slope @ v > 0))
+            # (below t = 0 the bounds of a row's place have changed sides, and
+            # the function is not concave across it)
+            return bool(v[1] > 0 and v[2] >= 0 and np.all(piece.slope @ v > 0))
 
         bend = 4.0 * _BENT / low[2][1]
 
@@ -385,11 +396,37 @@ class _Offsets:
             return float(at(proof[0])[0] + proof[1])
 
         begin = np.r_[low[2], 0.0]
-        slope = self.above(piece, begin)[1][2]
+        _, grad, info = self.above(piece, begin)
+        slope = float(grad[2])
         if slope <= 0:
-            top = settled(with_push(-slope, 0.0), begin)
-            # (the end's own only where it falls by more than rounding)
-            return None if top is None else (top, slope < -_BENT)
+            # Pushed a little further than to level, so that the highest
+            # point is far enough inside for the planes around it
+            try:
+                # (the bend is all of the curvature in t where the piece is
+                # too short for the ages to tell)
+                bent = info + np.diag([0.0, 0.0, 2.0 * bend / low[2][1]])
+                spread = np.linalg.inv(bent)
+                along = 1.0 / float(np.sqrt(spread[2, 2]))
+                off = np.linalg.solve(info[:2, :2], grad[:2])
+                cross = np.linalg.solve(info[:2, :2], info[:2, 2])
+            except np.linalg.LinAlgError:
+                return None
+            if not np.isfinite(along):
+                return None
+            begin[2] = _INSIDE / along
+            push = max(_INSIDE * along - bend - slope, 0.0)
+            top = settled(with_push(push, 0.0), begin)
+            if top is None:
+                return None
+            # How far the slope can be from that at the very best (a, b): the
+            # Newton step left times the mixed derivative, and 10 for what
+            # is of higher order
+            wrong = 10.0 * abs(float(info[:2, 2] @ off))
+            wrong += 10.0 * float(
+                np.sqrt(abs(grad[:2] @ off))
+                * np.sqrt(abs(info[:2, 2] @ cross))
+            )
+            return top, slope + wrong < -_BENT
 
         # On the other end
         def on_end(v: _Array) -> tuple:
@@ -573,7 +610,12 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
         beside = e == 1.0 and at_end
         others = [h for h in heap[1:3]] if beside else heap[:1]
         highest = max((-h[0] for h in others), default=-np.inf)
-        if beside and limit[0] >= value and highest < limit[0]:
+        if (
+            beside
+            and limit[0] >= value
+            and highest < limit[0]
+            and -top <= limit[1] + PROVEN_WITHIN
+        ):
             return Verdict(
                 False,
                 "every member's product of spacings is below that of the law "

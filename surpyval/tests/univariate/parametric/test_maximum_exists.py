@@ -497,10 +497,17 @@ def test_a_bootstrap_keeps_the_resamples_that_run_to_a_flat_law():
 # -- what the tests do not cover ---------------------------------------------
 
 
-@pytest.mark.parametrize("how", ["MPS", "MSE"])
-def test_other_methods_keep_the_count(how):
+def test_other_methods_keep_the_count():
     with pytest.raises(NoFiniteMaximumError, match="1 distinct non-right"):
-        sp.Weibull.fit(**_ONE, how=how)
+        sp.Weibull.fit(**_ONE, how="MSE")
+
+
+def test_the_count_gives_way_to_a_proven_best_by_spacings():
+    # A failure at 100, and units still running at 40 and 150
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Weibull.fit(**_ONE, how="MPS")
+    assert model.maximum_check().status == "proven"
 
 
 @pytest.mark.parametrize(

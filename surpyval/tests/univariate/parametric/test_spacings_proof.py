@@ -12,6 +12,7 @@ import mpmath
 import numpy as np
 import pytest
 from scipy.optimize import minimize
+from scipy.special import ndtri
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import offset_spacings
@@ -23,6 +24,7 @@ from surpyval.univariate.parametric.fitters.spacings_proof import (
     prove_best,
     spacings_of,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 CONCAVE = {
     "Weibull": (10.0, 2.0),
@@ -406,3 +408,95 @@ def test_a_uniform_has_a_formula():
     assert proof.moved
     assert params.tolist() == [-0.5, 14.5]
     assert best_exists(sp.Uniform, rows) == (True, "")
+
+
+# -- a single failure, and the join of a piece at the limit law --------------
+
+
+@pytest.mark.parametrize("c", [[0], [0, 1], [0, -1], [1, -1]])
+def test_one_age_leaves_a_line_of_best_answers(c):
+    x = [5.0] * len(c)
+    exists, why = best_exists(sp.Normal, spacings_of(x, c, np.ones(len(c))))
+    assert exists is True
+    assert "no one best answer" in why
+    # The chance of failure by 5 is all that counts: q units before, of all
+    failed, before, after = c.count(0), c.count(-1), c.count(1)
+    share = (failed + before) / (2 * failed + before + after)
+    found = [
+        _measure(sp.Normal, x, c, [5.0 - s * ndtri(share), s])
+        for s in (0.1, 1.0, 10.0)
+    ]
+    assert np.ptp(found) < 1e-9
+    other = _measure(sp.Normal, x, c, [5.0 - ndtri(share + 0.05), 1.0])
+    assert other < found[0]
+    with pytest.raises(NoFiniteMaximumError, match="too few to pin"):
+        sp.Normal.fit(x, c=c, how="MPS")
+
+
+@pytest.mark.parametrize(
+    "name, x, n, member",
+    [
+        (
+            "LogNormal",
+            [16.0, 16.68, 23.95, 36.631],
+            [1, 8, 58, 1],
+            None,
+        ),
+        (
+            "Weibull",
+            [13.77, 15.13, 19.28, 21.143],
+            [1, 1, 54, 1],
+            [-374.29142857142836, 393.73273053163, 603.232057460177],
+        ),
+    ],
+)
+def test_a_member_just_above_the_limit_law_is_not_said_to_be_none(
+    name, x, n, member
+):
+    # The slope of the ceiling at the limit law was that on the wrong side of
+    # it: below 0, where members with an offset are higher
+    dist = getattr(sp, name)
+    rows = spacings_of(x, np.zeros(4), np.array(n, float))
+    assert best_offset(dist, rows).exists is not False
+    if member is not None:
+        assert offset_spacings.beats_the_limit(dist, rows, member)
+        assert best_offset(dist, rows, member).exists is True
+
+
+@pytest.mark.parametrize("name", WITH_OFFSET)
+def test_a_piece_is_concave_from_its_start(name):
+    rng = np.random.default_rng(12)
+    for seed in range(8):
+        dist, x, c = _sample(
+            name, WITH_OFFSET[name], 700 + seed, (0, 0, 1, -1), 4
+        )
+        rows = spacings_of(x, c, np.ones(x.size))
+        if offset_spacings._no_answer(rows) is not None:
+            continue
+        over = offset_spacings._Offsets(dist, rows)
+        with np.errstate(all="ignore"):
+            for e, f in ((1.0, 0.8), (1.0, 0.99), (0.3, 0.1), (0.05, 0.0)):
+                piece = over.piece(e, f)
+                start = over.start(e)
+                at = np.r_[start, 0.0]
+                value, slope, _ = over.above(piece, at)
+                # The slope is the one into the piece ...
+                h = 1e-7 * start[1]
+                rise = over.above(piece, at + [0, 0, h])[0] - value
+                assert rise / h == pytest.approx(
+                    slope[2], abs=1e-4 * (1 + abs(slope[2]))
+                )
+                # ... and no point of it is above the tangent there
+                for _ in range(20):
+                    v = np.array(
+                        [
+                            start[0] + rng.normal(),
+                            start[1] * np.exp(rng.normal()),
+                            0.0,
+                        ]
+                    )
+                    v[2] = v[1] * rng.random() ** 3
+                    there = over.above(piece, v)[0]
+                    if np.isfinite(there):
+                        most = value + slope @ (v - at)
+                        assert there <= most + 1e-9 * abs(most)
