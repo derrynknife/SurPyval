@@ -20,8 +20,7 @@ READ = frozenset(
     {
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
-        # (4 and 26 were changed since)
-        *(f"{_OTHER}: Theorem {k}" for k in range(1, 27) if k not in (4, 26)),
+        *(f"{_OTHER}: Theorem {k}" for k in range(1, 27)),
     }
 )
 

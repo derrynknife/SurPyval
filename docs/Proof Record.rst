@@ -1465,10 +1465,10 @@ Other measures
    * - Exponential, Rayleigh, with ``how="MSE"``
      - Any that it takes
      - MSE
-     - Exact condition, *written, not read*: :doc:`Theorem 26 </proofs/other_measures>`
+     - Exact condition, *proven*: :doc:`Theorem 26 </proofs/other_measures>`
      - More than one, the most not known, *argued*
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 18 </proofs/other_measures>`, :doc:`Theorem 26 </proofs/other_measures>`
+     - At the fit, *proven*: :doc:`Theorem 18 </proofs/other_measures>`, :doc:`Theorem 26 </proofs/other_measures>`
      - ``univariate/parametric/fitters/squares_proof.py``
    * - Gamma, with ``how="MSE"``
      - The first age is that of a failure, and there are failures at two different ages or more
@@ -1489,16 +1489,16 @@ Other measures
    * - Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with ``how="MOM"``
      - Failures
      - MOM
-     - Exact condition, *written, not read*: :doc:`Theorem 4 </proofs/other_measures>`
-     - One, *written, not read*: :doc:`Theorem 4 </proofs/other_measures>`
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
      - Open
      - At the fit, *argued*
      - ``univariate/parametric/fitters/moments_proof.py``
    * - BirnbaumSaunders, with ``how="MOM"``
      - Failures
      - MOM
-     - Exact condition, *written, not read*: :doc:`Theorem 4 </proofs/other_measures>`
-     - One, *written, not read*: :doc:`Theorem 4 </proofs/other_measures>`
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
      - Open
      - At the fit, *argued* (Where the moments have a member)
      - ``univariate/parametric/fitters/moments_proof.py``
@@ -1662,7 +1662,7 @@ Other measures
 
 - **Exponential, Rayleigh, with how="MSE"** (Any that it takes)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 26 </proofs/other_measures>`) Some unit is known to have failed.
+  - *Exactly when:* (*proven*: :doc:`Theorem 26 </proofs/other_measures>`) Some unit is known to have failed.
   - *Just enough:* ``sp.Exponential.fit([4], how="MSE")``
   - *Just short:* ``sp.Exponential.fit([4, 5], c=[1, 1], how="MSE")``
 
@@ -1677,13 +1677,13 @@ Other measures
 
 - **Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with how="MOM"** (Failures)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 4 </proofs/other_measures>`) Two different ages; one for the Exponential and the Rayleigh.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/other_measures>`) Two different ages; one for the Exponential and the Rayleigh.
   - *Just enough:* ``sp.Weibull.fit([4, 5], how="MOM")``
   - *Just short:* ``sp.Weibull.fit([4, 4], how="MOM")``
 
 - **BirnbaumSaunders, with how="MOM"** (Failures)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 4 </proofs/other_measures>`) The variance of the ages is above 0 and less than 5 times the square of their mean.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/other_measures>`) The variance of the ages is above 0 and less than 5 times the square of their mean.
   - *Just enough:* ``sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 70], how="MOM")``
   - *Just short:* ``sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 1, 1, 1000], how="MOM")``
 
