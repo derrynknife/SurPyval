@@ -21,7 +21,7 @@ READ = frozenset(
     {
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
-        *(f"{_ADDITIVE}: Theorem A{k}" for k in range(1, 11)),
+        *(f"{_ADDITIVE}: Theorem A{k}" for k in range(1, 12)),
         *(f"{_ADDITIVE}: Theorem E{k}" for k in range(2, 9)),
         *(f"{_ADDITIVE}: Theorem D{k}" for k in range(1, 7)),
         *(f"{_ADDITIVE}: Theorem L{k}" for k in range(1, 5)),
