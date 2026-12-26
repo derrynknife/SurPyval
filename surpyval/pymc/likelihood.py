@@ -7,6 +7,12 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.pymc._given_window import (
+    at_rows,
+    given_window,
+    rows_off,
+    windowed,
+)
 from surpyval.pymc._logp import FAMILIES, Family, log1mexp
 from surpyval.pymc._optional import pymc, pytensor_assert, pytensor_tensor
 from surpyval.pymc._regression import (
@@ -166,6 +172,7 @@ def _log_windows(
     hi: np.ndarray,
     index: np.ndarray,
     params: list,
+    off: Any = None,
 ) -> Any:
     """``log[F(hi) - F(lo)]`` for each window, with a bound outside the
     support (or infinite) taken as its limit, the rows ``index``.
@@ -176,7 +183,8 @@ def _log_windows(
     the branch it drops, and ``0 * inf`` is NaN). Which bounds those are
     depends on the parameters, so it is decided in the graph, with no
     gradient; and every form is evaluated, on the rows it does not serve,
-    at the family's ``centre``, where it is finite."""
+    at the family's ``centre``, where it is finite. The rows that are
+    ``off`` (one value a row, decided in the graph) are 0."""
     still = importlib.import_module("pytensor.gradient").disconnected_grad
     lo_in = np.isfinite(lo) & (lo > support[0])
     hi_in = np.isfinite(hi) & (hi < support[1])
@@ -188,9 +196,12 @@ def _log_windows(
     p = _take(params, index[rows])
     centre = still(family.centre(pt, *p) * pt.ones(len(rows)))
     lo_ok, hi_ok = lo_in[rows], hi_in[rows]
+    if off is not None:
+        lo_ok = pt.and_(lo_ok, ~off[rows])
+        hi_ok = pt.and_(hi_ok, ~off[rows])
     # each bound, or the centre where it is not inside the support
-    lo_x = pt.switch(lo_ok, np.where(lo_ok, lo[rows], 0.0), centre)
-    hi_x = pt.switch(hi_ok, np.where(hi_ok, hi[rows], 0.0), centre)
+    lo_x = pt.switch(lo_ok, np.where(lo_in[rows], lo[rows], 0.0), centre)
+    hi_x = pt.switch(hi_ok, np.where(hi_in[rows], hi[rows], 0.0), centre)
     # a bound counts where the probability beyond it is not 0
     lo_on = pt.and_(lo_ok, ~pt.isinf(still(family.log_ff(pt, lo_x, *p))))
     hi_on = pt.and_(hi_ok, ~pt.isinf(still(family.log_sf(pt, hi_x, *p))))
@@ -407,6 +418,15 @@ def _sum_rows(
 ) -> Any:
     support = tuple(float(s) for s in dist.support)
     total: Any = pt.as_tensor_variable(np.float64(0.0))
+    # The rows whose window has next to no chance are taken given it
+    off: Any = None
+    seen = windowed(data, support)
+    if seen is not None:
+        given = given_window(pt, family, seen, _take(theta, seen.index))
+        if given is not None:
+            off = rows_off(pt, seen, given.taken, rows=len(data.c))
+            n = np.asarray(data.n, dtype=float)[seen.index]
+            total = pt.sum(n * (given.row - given.rest))
     for mask, xs, ns, fn in (
         (data.mask_o, data.x_o, data.n_o, family.log_df),
         (data.mask_r, data.x_r, data.n_r, family.log_sf),
@@ -414,7 +434,15 @@ def _sum_rows(
     ):
         if mask.any():
             index = np.flatnonzero(mask)
-            terms = fn(pt, xs.astype(float), *_take(theta, index))
+            terms = at_rows(
+                pt,
+                family,
+                fn,
+                xs.astype(float),
+                _take(theta, index),
+                off,
+                index,
+            )
             total = total + pt.sum(ns.astype(float) * terms)
     if data.mask_i.any():
         index = np.flatnonzero(data.mask_i)
@@ -426,6 +454,7 @@ def _sum_rows(
             data.x_ir.astype(float),
             index,
             theta,
+            None if off is None else off[index],
         )
         total = total + pt.sum(data.n_i.astype(float) * terms)
     if data.truncated_mask.any():
@@ -438,6 +467,7 @@ def _sum_rows(
             data.x_tr.astype(float),
             index,
             theta,
+            None if off is None else off[index],
         )
         total = total - pt.sum(data.n_t.astype(float) * terms)
     return total

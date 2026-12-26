@@ -22,6 +22,12 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.pymc._given_window import (
+    at_rows,
+    given_window,
+    rows_off,
+    windowed,
+)
 from surpyval.pymc._optional import pymc, pytensor_tensor
 from surpyval.pymc.likelihood import (
     _family,
@@ -207,6 +213,36 @@ def _mixture_term(
     support = tuple(float(s) for s in dist.support)
     rows = len(data.c)
     log_w = pt.log(w)
+    # The rows whose window has next to no chance under any component are
+    # taken given it: the components' shares are those among the units that
+    # reached the window (one whose chance rounds to 0 has none).
+    off: Any = None
+    taken_terms: Any = 0.0
+    seen = windowed(data, support)
+    if seen is not None:
+        by = [
+            given_window(pt, family, seen, [v[k] for v in theta])
+            for k in range(m)
+        ]
+        if by[0] is not None:
+            taken = pt.any(pt.stack([g.taken for g in by]), axis=0) & pt.all(
+                pt.stack([pt.or_(g.taken, g.lost) for g in by]), axis=0
+            )
+            off = rows_off(pt, seen, taken, rows)
+            shares = pt.special.log_softmax(
+                pt.stack(
+                    [
+                        log_w[k] + pt.switch(g.lost & taken, -1e300, g.edge)
+                        for k, g in enumerate(by)
+                    ]
+                ),
+                axis=0,
+            )
+            own, rest = (
+                pt.logsumexp(shares + pt.stack(part), axis=0)
+                for part in ([g.row for g in by], [g.rest for g in by])
+            )
+            taken_terms = pt.switch(taken, own - rest, 0.0)
 
     def rows_of(k: int) -> Any:
         """Component ``k``'s log term of every row, in row order."""
@@ -220,7 +256,8 @@ def _mixture_term(
             if mask.any():
                 index = np.flatnonzero(mask)
                 out = pt.set_subtensor(
-                    out[index], fn(pt, xs.astype(float), *p)
+                    out[index],
+                    at_rows(pt, family, fn, xs.astype(float), p, off, index),
                 )
         if data.mask_i.any():
             index = np.flatnonzero(data.mask_i)
@@ -232,6 +269,7 @@ def _mixture_term(
                 data.x_ir.astype(float),
                 np.zeros(index.size, dtype=int),
                 p,
+                None if off is None else off[index],
             )
             out = pt.set_subtensor(out[index], terms)
         return out
@@ -255,11 +293,13 @@ def _mixture_term(
                     data.x_tr.astype(float),
                     np.zeros(index.size, dtype=int),
                     p,
+                    None if off is None else off[index],
                 )
             )
         total = total - pt.sum(
             data.n_t.astype(float) * pt.logsumexp(pt.stack(windows), axis=0)
         )
+        total = total + pt.sum(data.n_t.astype(float) * taken_terms)
     return total
 
 

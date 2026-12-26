@@ -109,11 +109,21 @@ def _gompertz_h(pt: Any, x: Any, a: Any, b: Any) -> Any:
     return pt.switch(small, b * x * series, b / a_l * pt.expm1(a_l * x_l))
 
 
+def _gompertz_centre(pt: Any, a: Any, b: Any) -> Any:
+    """Where ``H`` is ``log 2``, the median: ``H(1 / b)`` overflows for a
+    steep hazard. A hazard that falls so fast that there may be no median
+    has ``H`` below ``log 2``, and above 0, at the exponential's."""
+    y = _LOG2 * a / b
+    curved = (y > 1e-6) | ((y < -1e-6) & (y > -0.5))
+    y_c = pt.switch(curved, y, 1.0)
+    return _LOG2 / b * pt.switch(curved, pt.log1p(y_c) / y_c, 1.0)
+
+
 GOMPERTZ = Family(
     log_df=lambda pt, x, a, b: pt.log(b) + a * x - _gompertz_h(pt, x, a, b),
     log_sf=lambda pt, x, a, b: -_gompertz_h(pt, x, a, b),
     log_ff=lambda pt, x, a, b: log1mexp(pt, -_gompertz_h(pt, x, a, b)),
-    centre=lambda pt, a, b: 1.0 / b,
+    centre=_gompertz_centre,
 )
 
 
