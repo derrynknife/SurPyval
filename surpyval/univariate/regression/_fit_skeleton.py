@@ -3825,10 +3825,10 @@ def _between_the_limits(
     transform, natural, inv_trans = maps
     k = fitter.k_dist
     found = np.asarray(natural(verdict.res.x), dtype=float)
-    if verdict.maximum in PASSED_CHECKS and not near_a_limit(
+    settled = verdict.maximum in PASSED_CHECKS and not near_a_limit(
         found, bounds, k, data.Z
-    ):
-        return verdict, [], None, None
+    )
+    tail: dict[int, bool] = {}
     within = best_within(
         functools.partial(fitter.neg_ll, data),
         found,
@@ -3837,7 +3837,24 @@ def _between_the_limits(
         (transform, inv_trans),
         tuple(set(range(k + len(pmap))) - set(searched_for)),
         data.Z,
+        tail,
     )
+    if settled and (within is not None or not tail):
+        return verdict, [], None, None
+    if settled:
+        # Level from there to the limit, which is far off: the search takes
+        # that for a peak (#2380). (Unless the data are known to have one)
+        known = getattr(data, "_answer", None)
+        rising = [j for j, rises in tail.items() if rises]
+        if known is not None and known.exists:
+            rising = []
+        verdict = verdict._replace(
+            maximum="no finite maximum" if rising else "unverified",
+            runaway=rising,
+            baseline=(),
+            gap=None,
+        )
+        return verdict, [], None, None
     level = 1e-9 * max(1.0, abs(float(verdict.res.fun)))
     if within is None or within.neg_ll > verdict.res.fun + level:
         return verdict, [], None, None

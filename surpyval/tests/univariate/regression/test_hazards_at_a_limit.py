@@ -524,3 +524,32 @@ def test_data_known_to_have_a_best_answer_do_not_run_off():
         model = fitter.fit(x, Z=z / size, c=c)
     assert model.maximum == "unverified"
     assert not any("No finite maximum" in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize(
+    "dist, limit",
+    [
+        *(("Exponential", limit) for limit in (50, 100, 300)),
+        *(("Weibull", limit) for limit in (30, 50)),
+    ],
+)
+def test_separated_data_and_a_limit_far_away_are_told(dist, limit):
+    """The likelihood is level from a coefficient of 20 or so to the limit:
+    the search took where it stopped for a peak, in silence (#2380)."""
+    model, messages = _fit(getattr(sp, dist), _ratio, (-limit, limit))
+    assert model.maximum in ("no finite maximum", "unverified")
+    assert len(messages) == 1
+    # ... and one unit without the covariate that failed gives it a best one
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        getattr(sp, dist),
+        _ratio,
+        "mine",
+        phi_bounds=((-limit, limit),),
+        phi_param_map={"beta_0": 0},
+        phi_init=lambda Z: np.full(1, 0.1),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = fitter.fit(X, Z=Z, c=[0] * 5 + [1] * 3)
+    assert model.maximum in ("verified", "not proven")

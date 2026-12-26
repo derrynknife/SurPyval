@@ -40,6 +40,9 @@ _WIDEST = 1e3
 #: units that is next to nothing; but each step is as long as the last there,
 #: about 1, and at a peak it is next to nothing too.
 _STILL = 1e-2
+#: The shortest step on such a tail: ``exp(beta'Z)`` levels off by ``e`` in a
+#: unit of the covariate that has the widest range, or more slowly.
+_ON_A_TAIL = 0.5
 
 
 class Within(NamedTuple):
@@ -124,13 +127,20 @@ def best_within(
     maps: tuple[Any, Any],
     held: "tuple[int, ...]",
     Z: Any,
+    tail: "dict[int, bool] | None" = None,
 ) -> "Within | None":
     """The best parameters near ``params`` with each coefficient (from
     position ``k`` on) inside its ``bounds`` or on one of them, for ``neg_ll``
     of all the parameters; ``None`` where the steps come to none.
 
     ``maps`` take the parameters to the search's scale, one by one, and back:
-    the baseline's are searched on it. Those ``held``, by position, stay."""
+    the baseline's are searched on it. Those ``held``, by position, stay.
+
+    A dictionary ``tail`` is given the coefficients, numbered from 0, that the
+    likelihood is level in at the start: ``True`` where the first step is still
+    a unit long or so (later ones are of rounding), ``False`` where rounding
+    is all there is. From where next to nothing is left to gain, and with no
+    answer, that is a likelihood that levels off towards a limit far away."""
     transform, natural = maps
     params = np.asarray(params, dtype=float)
     size = params.size
@@ -174,7 +184,7 @@ def best_within(
         return None
     on = np.zeros(free.size, dtype=int)
     base = ~coefficient[free]
-    for _ in range(_STEPS):
+    for turn in range(_STEPS):
         derivatives = search_derivatives(fun, u)
         if derivatives is None:
             return None
@@ -183,6 +193,10 @@ def best_within(
             return None
         move = np.flatnonzero(on == 0)
         step, promised, errors = _newton(H, g, move)
+        if tail is not None and turn == 0:
+            tail.update(
+                {int(free[j]) - k: rises for j, rises in _level(H, g, u, base)}
+            )
         if promised <= _LEFT * max(1.0, abs(here)):
             # (at the best with these held: is one of them better let go?)
             wrong = (on != 0) & (g * on > 0)
@@ -231,6 +245,20 @@ def best_within(
             new[first] = high[first] if step[first] > 0 else low[first]
         u, here = new, there
     return None
+
+
+def _level(H: _Array, g: _Array, u: _Array, base: _Array) -> list:
+    """The coefficients that a likelihood with the derivatives ``H`` and ``g``
+    at ``u`` is level in, each with whether Newton's step still goes on in it.
+    A baseline parameter above 1 (``base``) is taken by its log, as the search
+    has one below 1 already: a scale that runs off with a coefficient does so
+    by the exponential of it."""
+    by = np.where(base & (u > 1.0), u, 1.0)
+    H = H * np.outer(by, by) + np.diag(np.where(by != 1.0, by * g, 0.0))
+    step, _, errors = _newton(H, by * g, np.arange(u.size))
+    goes_on = np.abs(step) > _ON_A_TAIL
+    level = ~base & (goes_on | (errors > _WIDEST))
+    return [(j, bool(goes_on[j])) for j in np.flatnonzero(level)]
 
 
 def value_of(neg_ll: Any, params: _Array) -> float:
