@@ -75,7 +75,7 @@ def intensity_check(model: Any) -> MaximumCheck:
         found = growth.prove_shape(dist, data, model.params)
     if found is None:
         return MaximumCheck.not_known(
-            "the proof is of some models only, and not for right truncated data"
+            "the proof is of some models only, and not of right truncated data"
         )
     gap, better = found
     if gap is not None:
