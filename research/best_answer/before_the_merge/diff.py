@@ -2,7 +2,7 @@
 import sys,json,numpy as np,collections
 NN=3
 import re
-W=lambda z:re.sub(r'[-+0-9.e]*[0-9][-+0-9.e]*','#',z)[:90]
+W=lambda z:re.sub(r'[-+0-9.e]*[0-9][-+0-9.e]*','#',z.replace('maximum found:','maximum:'))[:90]
 i=sys.argv.index('--'); rd=lambda fs:{r['name']:r for f in fs for r in map(json.loads,open(f))}
 A,B=rd(sys.argv[1:i]),rd(sys.argv[i+1:]); C=[k for k in A if k in B]; cnt=collections.Counter(); ex=collections.defaultdict(list)
 def add(k,n,d): cnt[k]+=1; ex[k].append((n,d))
