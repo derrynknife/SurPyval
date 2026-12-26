@@ -17,3 +17,5 @@ say; they prove nothing. Seeds are fixed. Run in this folder.
   PromotionTime with a Weibull F0. Its best shape and the sign of `s` there by
   another way (Theorem 23), with late entry too, and data moved up to the edge
   from both sides.
+- `near_label.py FIRST LAST`: PromotionTime with five laws, data on each side of
+  the edge: what the fit is called, against the sign of the slope there.
