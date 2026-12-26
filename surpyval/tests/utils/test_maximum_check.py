@@ -20,6 +20,7 @@ from surpyval.utils.maximum_check import (
     MaximumCheck,
     ProofEntry,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 HERE = __name__
 X = [4, 7, 9, 12, 15]
@@ -28,6 +29,8 @@ ANSWERS: dict = {}
 
 
 def exists(model):
+    if ANSWERS["spares"] and model.maximum == "verified":
+        return None
     return ANSWERS["exists"]
 
 
@@ -37,10 +40,11 @@ def check(model):
 
 @pytest.fixture
 def plugged(monkeypatch):
-    """Plug in answers for a Parametric fit by maximum likelihood."""
+    """Plug in answers for a Parametric fit by maximum likelihood; with
+    ``spares`` for none that is ``"verified"``."""
 
-    def plug(said=None, slow=None, measures=("likelihood",)):
-        ANSWERS.update(exists=said, check=slow)
+    def plug(said=None, slow=None, measures=("likelihood",), spares=False):
+        ANSWERS.update(exists=said, check=slow, spares=spares)
         entry = ProofEntry(
             "Parametric",
             f"{HERE}:exists",
@@ -106,10 +110,17 @@ def test_a_proof_is_asked_only_about_its_measure(plugged):
 def test_two_answers_that_disagree_are_not_passed_on(plugged):
     plugged(True)
     model = not_proven()
+    # the label says where the search stopped, and denies nothing
     model.maximum = "no finite maximum"
-    assert mc.asked(model).exists is True
-    assert model.maximum_exists is None
-    assert "one of them is wrong" in model.maximum_check().why
+    assert model.maximum_exists is True
+    answer = model.maximum_check()
+    assert (answer.status, answer.maximum_exists) == ("exists", True)
+    assert "this fit stopped short of it, at the limit" in repr(answer)
+    assert "whether the fit is it" not in repr(answer)
+    # a fit that has its ceiling, and a proof that there is no best one
+    plugged((False, "it rises"))
+    with pytest.raises(RuntimeError, match="one of them is wrong"):
+        sp.Weibull.fit(X).maximum_check()
     plugged(True, MaximumCheck.none("it rises"))
     with pytest.raises(RuntimeError, match="one of them is wrong"):
         not_proven().maximum_check()
@@ -203,7 +214,7 @@ def test_a_model_fitted_in_parts_has_what_its_parts_have(plugged):
         (None, MaximumCheck.beaten([1, 2], 0.3), "beaten"),
         (True, MaximumCheck.proven(1e-9), "proven"),
     ):
-        plugged(said, slow)
+        plugged(said, slow, spares=True)
         answer = model.maximum_check()
         assert answer.status == status, answer
         if said is not None:
@@ -306,7 +317,8 @@ def test_parts_at_a_peak(plugged):
     model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
     part = model.models["b"]
     part.maximum, part.maximum_gap = "not proven", None
-    plugged((False, "it rises"), MaximumCheck.peak(1e-4, region="inside"))
+    peak = MaximumCheck.peak(1e-4, region="inside")
+    plugged((False, "it rises"), peak, spares=True)
     answer = model.maximum_check()
     assert (answer.status, answer.maximum_exists) == ("peak", False)
     assert (answer.distance, answer.region) == (1e-4, "of 'b', inside")
@@ -410,9 +422,7 @@ def test_no_two_answers_about_a_registered_fit_disagree(case):
     said["maximum_exists"] = model.maximum_exists
     check = model.maximum_check()
     said["maximum_check"] = check.maximum_exists
-    said["maximum"] = {"verified": True, "no finite maximum": False}.get(
-        model.maximum
-    )
+    said["maximum"] = True if model.maximum == "verified" else None
     assert len({answer for answer in said.values()} - {None}) < 2, said
     if model.maximum == "verified":
         # (the parameters that the proof is about are the model's)
@@ -694,3 +704,69 @@ def test_a_proof_is_not_asked_of_another_likelihood(
 
 def names_one(model):
     return "a: Theorem 1"
+
+
+class Halved(type(sp.Weibull)):
+    """A law of the user's own that is still called a Weibull: a mixture
+    that never gathers at one time."""
+
+    def sf(self, x, *params):
+        return 0.5 * (super().sf(x, *params) + anp.exp(-anp.array(x) / 9.0))
+
+    def ff(self, x, *params):
+        return 1.0 - self.sf(x, *params)
+
+    def df(self, x, *params):
+        other = anp.exp(-anp.array(x) / 9.0) / 9.0
+        return 0.5 * (super().df(x, *params) + other)
+
+    def hf(self, x, *params):
+        return self.df(x, *params) / self.sf(x, *params)
+
+    def Hf(self, x, *params):
+        return -anp.log(self.sf(x, *params))
+
+    def log_sf(self, x, *params):
+        return anp.log(self.sf(x, *params))
+
+    def log_ff(self, x, *params):
+        return anp.log(self.ff(x, *params))
+
+    def log_df(self, x, *params):
+        return anp.log(self.df(x, *params))
+
+
+Halved.__name__ = "Weibull_"  # (as the package's own class is)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("options", [{}, {"tl": 1.0}, {"lfp": True}])
+def test_a_law_of_the_users_own_gets_no_theorem(options):
+    x, c = [*X, 20, 20], [0, 0, 0, 0, 0, 1, 1]
+    model = Halved("Weibull").fit(x, c=c, **options)
+    assert mc.options_of(model) == {"distribution"}
+    assert model.maximum != "verified"
+    answer = model.maximum_check()
+    assert (answer.status, model.maximum_exists) == ("not known", None)
+    assert "a distribution of the user's own" in answer.why
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("options", [{}, {"tl": 1.0}, {"lfp": True}])
+def test_a_law_of_the_users_own_is_not_refused_by_its_name(options):
+    """One failure time explains these rows, which is a Weibull's reason."""
+    data = dict(x=[5, 8, 9, 20], c=[0, -1, -1, -1], **options)
+    with pytest.raises(NoFiniteMaximumError, match="single failure time"):
+        sp.Weibull.fit(**data)
+    model = Halved("Weibull").fit(**data)
+    assert model.maximum != "verified" and model.maximum_exists is None
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_label_alone_does_not_say_that_there_is_none():
+    model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is None
+    # an offset's comes from comparing the ages
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
+    assert sp.Weibull.fit(x, offset=True).maximum_exists is False
