@@ -100,8 +100,8 @@ from . import _frailty_bounds
 from ._curve_bounds import CurveBoundsMixin
 from ._entry_interval import ENTRY_SELECTS
 from ._ordinary_peak import (
-    LOCAL_LINE,
     NO_INTERVAL,
+    local_line,
     refuse_likelihood_ratio,
 )
 from .families import (
@@ -1317,7 +1317,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
             + block("frailty")
         )
         if self.maximum == "local maximum":
-            out += LOCAL_LINE
+            out += local_line(self)
         return out + self._edge_printout()
 
     # -- serialisation -----------------------------------------------------

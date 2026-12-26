@@ -103,12 +103,13 @@ from surpyval.univariate.regression.frailty._frailty_bounds import (
 )
 from surpyval.univariate.regression.frailty._late_groups import (
     Climbed,
+    at_an_end,
     settled,
     with_raised_hazard,
 )
 from surpyval.univariate.regression.frailty._ordinary_peak import (
-    LOCAL_LINE,
     NO_INTERVAL,
+    local_line,
     ordinary_peak,
     refuse_likelihood_ratio,
     variances,
@@ -1494,7 +1495,7 @@ class CompetingRisksFrailty(
                 f"\n                      {ENTRY_SELECTS[self.entry_selects]}"
             )
         if self.maximum == "local maximum":
-            out += LOCAL_LINE
+            out += local_line(self)
         return out
 
     # -- saving ------------------------------------------------------------
@@ -2075,7 +2076,8 @@ def _fit_rows(
         cov = full
     model._covariance = cov
     if theta_zero:
-        warn_boundary("gamma", lik.n_groups, tied is not None)
+        local = found_at["maximum"] == "local maximum"
+        warn_boundary("gamma", lik.n_groups, local)
     else:
         warn_large_variance(float(at[-1]), found_at["maximum"])
     model.frailties = {
@@ -2181,7 +2183,13 @@ def _late(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
 
     def climb(at: npt.NDArray) -> Climbed:
         one = _maximise(lik, at, rows)
-        return Climbed(one, one["maximum"], one["neg_ll"], one["ran_off"])
+        return Climbed(
+            one,
+            one["maximum"],
+            one["neg_ll"],
+            one["ran_off"],
+            partial(at_an_end, plain, _on_scale(lik, one["at"]), positive),
+        )
 
     def near() -> "list[Climbed]":
         out = []
@@ -2193,6 +2201,11 @@ def _late(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
         return out
 
     names = [proven_name(part.dist) for part in lik.parts]
+    traced = _on_the_search_scale(lik)
+    positive = [int(i) for i in np.flatnonzero(lik.positive()[:-1])]
+
+    def plain(u: npt.NDArray) -> float:
+        return float(traced(u))
 
     def far() -> Climbed:
         at = np.array(first.found["at"], dtype=float)
@@ -2205,8 +2218,7 @@ def _late(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
         first = climb(start)
     found, maximum = settled(first, far if all(names) else None, near)
     if maximum not in (*PASSED_CHECKS, "local maximum") and not first.ran_off:
-        # (with what it has to say)
-        return _maximise(lik, start, rows)
+        found["say"]()
     return {**found, "maximum": maximum}
 
 
@@ -2217,6 +2229,16 @@ def _natural(positive: npt.NDArray, u: Any, ops: Any = AUTOGRAD_OPS) -> Any:
     return xp.array(
         [xp.exp(u[j]) if pos else u[j] for j, pos in enumerate(positive)]
     )
+
+
+def _on_scale(lik: Likelihood, at: npt.NDArray) -> npt.NDArray:
+    """Natural parameters on the search's scale."""
+    out, positive = np.array(at, dtype=float), lik.positive()
+    with np.errstate(divide="ignore"):
+        out[positive] = np.log(out[positive])
+    # (a variance of 0)
+    out[-1] = max(out[-1], _NO_FRAILTY)
+    return out
 
 
 def _on_the_search_scale(lik: Likelihood) -> Any:
@@ -2253,7 +2275,11 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
             there = _without(lik, found, rows)
             if there is None:
                 break
-            other = _climb(lik, np.r_[there, theta], rows)
+            try:
+                other = _climb(lik, np.r_[there, theta], rows)
+            except ValueError:
+                # (it went to where the likelihood is not finite)
+                continue
             if other["neg_ll"] < found["neg_ll"]:
                 found = other
     found["say"]()

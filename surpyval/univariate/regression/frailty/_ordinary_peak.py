@@ -114,12 +114,24 @@ def warn_ordinary(what: str, instead: str) -> None:
     )
 
 
-#: What the printout says of such a fit, as the repair models' does
-LOCAL_LINE = (
-    "\nMaximum: local. The likelihood has no highest point on this data, and"
-    "\n      these are the estimates at an ordinary peak of it. See"
-    "\n      model.maximum_check()."
-)
+def local_line(model: Any) -> str:
+    """What the printout says of a fit at a local maximum, as the repair
+    models' does. (With late entry it is one below the likelihood of hazards
+    without end, ``_late_groups``: whether there is a highest point is then
+    not known.)"""
+    if model.maximum_exists is not False:
+        return (
+            "\nMaximum: local. The likelihood is higher as the hazards grow "
+            "without end,\n      and these are the estimates at an ordinary "
+            "peak of it. See\n      model.maximum_check()."
+        )
+    return (
+        "\nMaximum: local. The likelihood has no highest point on this data, "
+        "and\n      these are the estimates at an ordinary peak of it. See"
+        "\n      model.maximum_check()."
+    )
+
+
 #: What to do about a variance of 0 there, in place of a likelihood ratio
 NO_INTERVAL = "a fit at a local maximum has no other interval for it"
 
@@ -133,9 +145,12 @@ def refuse_likelihood_ratio(model: Any) -> None:
     # (60 refits of the usual example of one: an upper bound of 3,161 for the
     # shape, where Wald's is 19, and 40 of the refits not at a maximum)
     if model.maximum == "local maximum":
+        which = "with no highest point"
+        if model.maximum_exists is not False:
+            which = "that is higher as the hazards grow without end"
         raise ValueError(
             "There is no likelihood-ratio bound here: the fit is a local "
-            "maximum of a likelihood with no highest point, and a likelihood "
-            "ratio is taken from the highest. Use method='wald' (the bounds "
-            "about this peak)."
+            f"maximum of a likelihood {which}, and a likelihood ratio is "
+            "taken from the highest. Use method='wald' (the bounds about "
+            "this peak)."
         )

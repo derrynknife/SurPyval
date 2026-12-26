@@ -57,11 +57,33 @@ class Climbed(NamedTuple):
     maximum: str
     neg_ll: float
     off: "npt.NDArray | None" = None
+    #: Whether it is at an end of the baseline's law (:func:`at_an_end`)
+    at_end: "Callable[[], bool]" = lambda: False
 
     @property
     def ran_off(self) -> bool:
         """Whether it did."""
         return self.off is not None
+
+
+def at_an_end(
+    neg_ll: "Callable[[npt.NDArray], float]",
+    u: npt.NDArray,
+    positive: "list[int]",
+) -> bool:
+    """Whether the likelihood at ``u``, where the ``positive`` parameters are
+    logs, is as high with one of them ``1e6`` times smaller or larger: a
+    search that passes every check there has run off with that parameter (a
+    Gamma's ``alpha`` to 0, say), and is at no ordinary peak."""
+    with np.errstate(all="ignore"):
+        limit = float(neg_ll(u)) + _HIGHER
+        for i in positive:
+            for step in (-1.0, 1.0):
+                there = np.array(u, dtype=float)
+                there[i] += step * np.log(1e6)
+                if float(neg_ll(there)) <= limit:
+                    return True
+    return False
 
 
 def with_raised_hazard(name: str, params: npt.NDArray) -> npt.NDArray:
@@ -88,7 +110,9 @@ def settled(
     best = first
     with quiet_maximum_warnings(), ignoring_warnings():
         if first.ran_off:
-            peaks = [one for one in near() if ordinary(one)]
+            peaks = [
+                one for one in near() if ordinary(one) and not one.at_end()
+            ]
             beyond = first
             if not peaks:
                 best = first

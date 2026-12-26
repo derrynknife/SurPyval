@@ -31,6 +31,7 @@ module maximises its own marginal likelihood on a fresh optimiser.
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
@@ -106,7 +107,7 @@ from ._entry_interval import (
     check_interval_family,
     ran_off,
 )
-from ._late_groups import Climbed, settled, with_raised_hazard
+from ._late_groups import Climbed, at_an_end, settled, with_raised_hazard
 from ._ordinary_peak import ordinary_peak, variances, warn_ordinary
 from ._variance_proof import (
     NOT_COMPARED,
@@ -926,7 +927,13 @@ class _Search:
                 if there is None:
                     break
                 there[-1] = theta
-                other = self.start_from(self.to_unc(there, self.n_beta), False)
+                try:
+                    other = self.start_from(
+                        self.to_unc(there, self.n_beta), False
+                    )
+                except ValueError:
+                    # (it went to where the likelihood is not finite)
+                    continue
                 if other[0].res.fun < verdict.res.fun:
                     verdict, held = other
         if verdict.maximum not in PASSED_CHECKS or estimates_only_active():
@@ -975,7 +982,13 @@ class _Search:
                     self.data,
                     self.n_beta,
                 )
-            return Climbed(found, verdict.maximum, float(verdict.res.fun), off)
+            return Climbed(
+                found,
+                verdict.maximum,
+                float(verdict.res.fun),
+                off,
+                partial(at_an_end, self.plain, u, positive),
+            )
 
         def climb(at: npt.NDArray) -> Climbed:
             u = self.to_unc(at, self.n_beta)
@@ -999,6 +1012,11 @@ class _Search:
 
         u0 = self.to_unc(nat, self.n_beta)
         name = proven_name(self.fitter.dist)
+        positive = [
+            i
+            for i, bounds in enumerate(self.fitter.dist.bounds)
+            if tuple(bounds) == (0, None)
+        ]
         if estimates_only_active():
             # (a refit: no other peak is looked for)
             first = climbed(self.highest(u0))
@@ -1011,8 +1029,7 @@ class _Search:
         if maximum in ("unverified", "no finite maximum") and not (
             first.ran_off
         ):
-            # (with what it has to say)
-            return self.highest(u0)
+            say_verdict(found[0])
         verdict, held, proof = found
         return verdict._replace(maximum=maximum), held, proof
 
@@ -1593,7 +1610,9 @@ class FrailtyFitter(FitterRepr):
             post = np.ones(n_groups)
             covariance = _held_covariance(nll_nat, nat)
             if verdict.maximum in (*PASSED_CHECKS, "local maximum"):
-                _warn_boundary(self.family, n_groups, tied is not None)
+                _warn_boundary(
+                    self.family, n_groups, verdict.maximum == "local maximum"
+                )
         elif self.family != "positive_stable":
             warn_large_variance(theta, verdict.maximum)
 

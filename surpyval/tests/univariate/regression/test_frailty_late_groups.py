@@ -323,3 +323,58 @@ def test_nor_are_competing_risks_or_a_penalised_fit():
         lambda: sp.ExponentialFrailty.fit(x, Z=Z, penalizer=0.1, **by)
     )
     assert held._neg_ll <= plain.neg_ll() + 1e-6
+
+
+def test_a_search_from_no_frailty_that_fails_is_let_go():
+    """It went to where the likelihood is not finite, and its error ended a
+    fit whose first search had an answer."""
+    fit = FrailtyFitter.create(sp.Weibull, "inverse_gaussian").fit
+    model, said = told(
+        lambda: fit(ROWS["x"], groups=ROWS["groups"], tl=ROWS["tl"])
+    )
+    assert np.isfinite(model._neg_ll)
+    assert model.maximum in ("unverified", "no finite maximum")
+    assert any("did not reach a verified" in m or "ran off" in m for m in said)
+
+
+#: Six pairs, all alive at the age 1. A Weibull with an inverse Gaussian
+#: frailty has an ordinary peak at a variance of 0, below the far end
+PAIRS = {
+    "x": [3.246, 1.661, 8.41, 4.747, 2.499, 8.774]
+    + [6.721, 12.163, 1.188, 1.152, 2.39, 7.933],
+    "groups": np.repeat(np.arange(6), 2),
+    "tl": 1.0,
+}
+
+
+def test_what_a_peak_below_the_far_end_says():
+    fit = FrailtyFitter.create(sp.Weibull, "inverse_gaussian").fit
+    model, said = told(lambda: fit(**PAIRS))
+    assert model.maximum == "local maximum" and model.theta == 0
+    assert model.maximum_exists is None
+    # that there is no highest point is not known, and is not said
+    assert "is higher as the hazards grow without end" in repr(model)
+    assert repr(sp.from_dict(model.to_dict())).count("grow without end") == 1
+    with pytest.raises(ValueError, match="that is higher as the hazards"):
+        model.param_cb("beta", method="lr")
+    assert not any("no highest point" in m for m in [repr(model), *said])
+    # nor is the way that is refused named
+    assert not any("method='lr'" in m for m in said)
+    assert not any("likelihood ratio" in m for m in said)
+
+
+def test_an_end_of_the_law_is_no_ordinary_peak():
+    """A Gamma whose alpha fell to 0 was kept as one, 3.3 lower."""
+    fit = FrailtyFitter.create(sp.Gamma, "positive_stable").fit
+    model, _ = told(lambda: fit(**ROWS))
+    assert model.maximum == "no finite maximum"
+    assert model._neg_ll < 20.7
+
+    def one_way(u):
+        return (u[0] - 1) ** 2 + np.exp(u[1])
+
+    assert lg.at_an_end(one_way, np.array([1.0, -40.0]), [0, 1])
+    assert not lg.at_an_end(one_way, np.array([1.0, -40.0]), [0])
+    away = climbed("away", 4.0, True)
+    usual = climbed("usual", 5.0)._replace(at_end=lambda: True)
+    assert settle(away, None, [usual])[:2] == ("away", "no finite maximum")
