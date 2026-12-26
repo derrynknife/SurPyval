@@ -40,6 +40,11 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 _PAGE = "proofs/multistate"
 _FIRST = "Proofs That a Fit Has a Solution: Theorems 5 and 6"
 _ALONE = "each cause alone, of what is known of it, has a best law"
+_NO_HIGHER = "searches from further starts ended no higher"
+_RAN_OUT = (
+    "the proof takes more work than it is given, and was stopped; nothing was "
+    "found against the fit"
+)
 _NOT_ALONE = "a cause alone would have no best law, or it is not known"
 
 
@@ -115,13 +120,18 @@ def causes_exist(model: Any) -> Existence:
 def check_causes(model: Any) -> MaximumCheck:
     """The slower proof for two causes with a shape each."""
     from surpyval.univariate.competing_risks._shape_ratio_proof import (
-        of_fit as shape_ratio_gap,
+        RanOut,
+        of_fit,
     )
 
     if model._joint is None:
         return MaximumCheck.not_known("")
+    try:
+        gap = of_fit(model)
+    except RanOut:
+        return MaximumCheck.not_known(_RAN_OUT)
     return _of_gap(
-        shape_ratio_gap(model),
+        gap,
         "a ceiling over every ratio of the two shapes",
         _by(22, 23),
     )
@@ -258,6 +268,8 @@ def _plain_design(models: list, Z: Any) -> Any:
 def check_states(model: Any) -> MaximumCheck:
     """The slower proofs for visits, and for two ways out of one state with a
     shape each."""
+    from surpyval.univariate.competing_risks._shape_ratio_proof import RanOut
+
     if getattr(model, "_joint", True) is None:
         return MaximumCheck.not_known("")
     constant = not hasattr(model, "_models") or rates._constant(
@@ -265,10 +277,16 @@ def check_states(model: Any) -> MaximumCheck:
     )
     two = model.transitions.n_states == 2
     numbers = (22, 23) if not constant else (12,) if two else (15, 16)
+    try:
+        gap = rates.checked_gap(model)
+    except RanOut:
+        again = _searched_again(model)
+        if again.status != "not known":
+            return again
+        looked = "; " + _NO_HIGHER if _NO_HIGHER in again.why else ""
+        return MaximumCheck.not_known(_RAN_OUT + looked)
     found = _of_gap(
-        rates.checked_gap(model),
-        "a ceiling over every value of the parameters",
-        _by(*numbers),
+        gap, "a ceiling over every value of the parameters", _by(*numbers)
     )
     return _searched_again(model) if found.status == "not known" else found
 
@@ -317,7 +335,7 @@ def _searched_again(model: Any) -> MaximumCheck:
         )
     return MaximumCheck.not_known(
         "no ceiling on the likelihood is known for this model and data; "
-        "searches from further starts ended no higher"
+        + _NO_HIGHER
     )
 
 

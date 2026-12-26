@@ -17,6 +17,7 @@ from surpyval import (
     LogNormalAFT,
     ParametricCompetingRisks,
     ParametricCompetingRisksRegression,
+    ParametricMultiState,
     Rayleigh,
     Weibull,
     WeibullPH,
@@ -312,3 +313,23 @@ def test_the_name_alone_of_a_law_proves_nothing():
     assert proof.gap_of(["a", "b"], [Weibull] * 2, *args) is not None
     for dists in ([mine, Weibull], [Weibull, mine]):
         assert proof.gap_of(["a", "b"], dists, *args) is None
+
+
+def test_a_proof_that_is_stopped_says_so(monkeypatch):
+    """By the count of its work, in which every look at the likelihood is
+    some points."""
+    x, e, c = _data(1, 60)
+    model = ParametricCompetingRisks.fit(x, e, c=c)
+    lik, theta = _likelihood(
+        x, e, c, [Weibull] * 2, [model.models[k].params for k in "ab"]
+    )
+    before = lik.read
+    lik(theta, *proof.ITSELF)
+    assert lik.read > before + proof._LOOK
+    monkeypatch.setattr(proof, "_READ", 1000)
+    check = model.maximum_check()
+    assert check.status == "exists"
+    assert "more work than it is given" in check.why
+    assert "nothing was found against the fit" in check.why
+    states = ParametricMultiState.fit(x, e, ["s"] * len(e), dist=Weibull)
+    assert "more work than it is given" in states.maximum_check().why

@@ -13,8 +13,8 @@
      - What each fit needs by itself, with the units that left another way as still running
      - As each fit
    * - The same, fitted together (interval or left censored rows); panel multi-state models
-     - Not known
-     - Open
+     - With constant rates: some unit known to have spent time in each state that is left, and for most ways back a little more. With shapes: failures from each cause that no one age fits. Not known for wrongly recorded states and most other data
+     - Condition checked where one is known; the fit for most constant rates, and for two causes on request
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
      - No combination of the coefficients separates the outcomes. *Exact, argued.*
      - Condition checked, fit argued
