@@ -69,6 +69,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from surpyval.recurrent import SplineNHPP
 from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
@@ -200,6 +201,9 @@ class Plan:
     xfail: str = ""
     # The model simulated from, given the fixture's fit (the default).
     truth: Callable[[Any], Any] | None = None
+    # The refit of one data set, given the truth too, when it is not the
+    # case's own fit.
+    fit: Callable[[Any, dict], Any] | None = None
 
 
 def _censor(t: np.ndarray, t1: np.ndarray, t2: np.ndarray) -> dict:
@@ -1830,7 +1834,6 @@ for _name in (
     "CrowAMSAA",
     "Duane",
     "CoxLewis",
-    "SplineNHPP",
     "GoelOkumoto",
     "YamadaDelayedS",
     "InflectionS",
@@ -1844,6 +1847,19 @@ for _name in (
     PLANS[_name] = Plan(
         _recurrent_own, 40, 100, params=lambda m: np.asarray(m.params)
     )
+# A spline's coefficients mean the same thing only on the same knots, and a
+# fit places its own at its data's failures. Compared across knots they
+# were off by 1.4 and 1.5 standard deviations (200 replicates), and by 0.15
+# at most with the knots held (400).
+PLANS["SplineNHPP"] = Plan(
+    _recurrent_own,
+    40,
+    100,
+    params=lambda m: np.asarray(m.params),
+    fit=lambda truth, d: SplineNHPP(knots=truth.dist.knots).fit(**d),
+    note="each refit is given the simulated model's knots, on which its "
+    "coefficients depend",
+)
 for _name in ("ProportionalIntensityHPP", "ProportionalIntensityNHPP"):
     PLANS[_name] = Plan(_pi_own, 42, 60, params=lambda m: np.asarray(m._mle))
 
@@ -2747,7 +2763,9 @@ def test_refit(name):
                 if r:
                     data = draw(rng)
                 try:
-                    model = case.fit(data)
+                    model = (
+                        plan.fit(truth, data) if plan.fit else case.fit(data)
+                    )
                 except Exception as error:  # a refit that fails is a finding
                     failures.append(repr(error))
                     continue
