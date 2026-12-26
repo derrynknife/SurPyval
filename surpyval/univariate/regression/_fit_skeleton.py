@@ -867,9 +867,13 @@ class Centring:
                 for i, (value, (lower, upper)) in enumerate(
                     zip(params_0, bounds)
                 )
+                # (a coefficient can be at a limit that was given)
                 if not np.isfinite(value)
-                or (lower is not None and not value > lower)
-                or (upper is not None and not value < upper)
+                or (i < k or value not in (lower, upper))
+                and (
+                    (lower is not None and not value > lower)
+                    or (upper is not None and not value < upper)
+                )
             ]
             if out:
                 reason = (
@@ -3941,9 +3945,10 @@ def fit_log_linear(
     params = inv_trans(const(res.x))
     # A coefficient at a limit that the user gave has not run off (#2352)
     on_bounds: list[str] = []
+    neg_ll = None
     if verdict.no_maximum and not free:
         with np.errstate(all="ignore"):
-            on_bounds = on_its_bounds(
+            on_bounds, params = on_its_bounds(
                 fitter,
                 data,
                 verdict,
@@ -3962,6 +3967,7 @@ def fit_log_linear(
             )
     if on_bounds:
         verdict = verdict._replace(maximum=reached(True), runaway=[], gap=None)
+        neg_ll = float(fitter.neg_ll(data, *params))
 
     model = assemble_regression_model(
         fitter,
@@ -3973,6 +3979,7 @@ def fit_log_linear(
         bounds,
         pmap,
         fixed,
+        neg_ll=neg_ll,
         centring=centring,
         runaway=verdict.runaway,
         baseline=verdict.baseline,

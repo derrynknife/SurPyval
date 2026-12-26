@@ -24,13 +24,14 @@ def on_its_bounds(
     bounds: Any,
     fixed: dict,
     phi_param_map: dict,
-) -> list[str]:
+) -> tuple[list[str], npt.NDArray]:
     """The parameters of a life model or a link that a fit ended on a bound of
     (``phi_bounds``), as ``["b >= 0"]``, where that is the best of the values
     allowed: the likelihood is no lower on the bounds than at ``params``,
     falls as each parameter comes off its own, and has a zero gradient and
-    curves down in all the others. Empty where it is not so, or for a fit
-    that ``verdict`` finds at a maximum inside them.
+    curves down in all the others; and ``params`` with those on their bounds.
+    Empty, and ``params``, where it is not so, or for a fit that ``verdict``
+    finds at a maximum inside them.
 
     Searched as the log of its distance from the bound, such a parameter
     runs off to minus infinity, which read as an estimate that is infinite.
@@ -39,7 +40,7 @@ def on_its_bounds(
     from ._fit_skeleton import free_coefficients, is_verified
 
     if verdict.maximum in PASSED_CHECKS or verdict.baseline:
-        return []
+        return [], params
     fun, n_obs, floor, one_sided = search
     k_dist = len(fitter.param_map)
     names = sorted(phi_param_map, key=phi_param_map.__getitem__)
@@ -60,7 +61,7 @@ def on_its_bounds(
                 inside.append((i, way * 1e-3 * size))
                 at[i] = bound
     if not said or not set(verdict.runaway) <= set(numbers):
-        return []
+        return [], params
 
     def neg_ll(p: npt.NDArray) -> float:
         with np.errstate(all="ignore"), ignoring_warnings():
@@ -69,16 +70,16 @@ def on_its_bounds(
 
     there = neg_ll(at)
     if not there <= neg_ll(params) + 1e-9 * max(1.0, abs(there)):
-        return []
+        return [], params
     for i, step in inside:
         off = at.copy()
         off[i] += step
         if neg_ll(off) <= there:
-            return []
+            return [], params
     x = verdict.res.x
     derivatives = verdict.derivatives or search_derivatives(fun, x)
     others = is_verified(x, derivatives, n_obs, tuple(held), floor, one_sided)
-    return said if others else []
+    return (said, at) if others else ([], params)
 
 
 def warn_on_its_bounds(

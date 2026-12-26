@@ -62,7 +62,7 @@ def test_a_coefficient_at_its_limit_is_the_best_allowed(
     assert f"ends on a bound you gave: {said} (phi_bounds" in message
     assert model.maximum == "not proven"
     limit = float(said.split()[-1])
-    assert model.params[-1] == pytest.approx(limit, abs=1e-4)
+    assert model.params[-1] == limit
 
     def best_at(beta):
         def neg_ll(p):
@@ -80,7 +80,7 @@ def test_a_coefficient_at_its_limit_is_the_best_allowed(
         how = {"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000}
         return -minimize(neg_ll, start, method="Nelder-Mead", options=how).fun
 
-    assert -model.neg_ll() == pytest.approx(best_at(limit), abs=1e-4)
+    assert -model.neg_ll() == pytest.approx(best_at(limit), abs=1e-6)
     assert best_at(limit - 0.1) < best_at(limit)
     # what it says to use, and what it says there is not
     low, high = model.param_cb("beta_0", method="lr")
@@ -113,7 +113,7 @@ def test_the_best_beyond_a_limit(dist, limit):
 
     own, other = fit(LogLinearPhi.phi), fit(_ratio)
     assert own.maximum == other.maximum == "not proven"
-    assert own.params[-1] == pytest.approx(limit, abs=1e-4)
+    assert own.params[-1] == other.params[-1] == limit
     np.testing.assert_allclose(own.params, other.params, rtol=1e-4)
 
 

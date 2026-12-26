@@ -101,7 +101,7 @@ def _or_on_its_bounds(
     model (:func:`on_its_bounds`, whose arguments these are), a maximum
     there and True: the best of the values that the life model allows, with
     a warning."""
-    on_bounds = on_its_bounds(fitter, data, verdict, *args)
+    on_bounds, _ = on_its_bounds(fitter, data, verdict, *args)
     if not on_bounds:
         return verdict, False
     # (the user's own: the bounds of the package's are where a life would be 0)
