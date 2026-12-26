@@ -353,9 +353,36 @@ Two checks:
 
     assert model.follow_up()["sufficient"]
 
-When the data have no plateau at all, the likelihood has no maximum
-inside the model: the susceptible probability runs to 1, for every unit
-or for those of one group. Where that can be proven the fit refuses
+When the data have no plateau at all, the best susceptible probability is 1,
+for every unit or for those of one group. Without covariates on ``lfp_p`` that
+is a value it can take, at the end of its range: the fit is the latency's own
+regression, with ``lfp_p`` = 1 and a warning that says so. ``lfp_p`` then has
+no standard error and no Wald bound, and the Wald bounds of the others take it
+as known. Its likelihood-ratio bound ends at 1 and says how large a share of
+units that never fail the data still allow:
+
+.. jupyter-execute::
+    :hide-output:
+
+    x_all = [5, 8, 11, 14, 15, 19, 22, 26, 30, 41]   # every unit failed
+    z_all = [0, 1, 0, 1, 1, 0, 1, 0, 1, 0]
+    all_failed = sp.WeibullMixtureCure.fit(
+        x_all, Z=z_all, covariates={"alpha": [0]}
+    )
+
+.. jupyter-execute::
+
+    all_failed.params[2], all_failed.param_cb("lfp_p", method="lr")
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert all_failed.params[2] == 1
+    assert all_failed.maximum == "verified"
+
+With covariates on ``lfp_p`` the likelihood has no maximum inside the model:
+their coefficients would be infinite. Where that can be proven the fit refuses
 (``NoFiniteMaximumError``), names the group, and says to fit the latency
 alone; elsewhere it warns "No finite maximum", naming ``lfp_p``, and
 ``model.maximum`` is ``"no finite maximum"``. It can be proven for a
@@ -365,8 +392,9 @@ fit?`_).
 
 The fit also refuses data in which
 
-- every unit failed, or a covariate separates the units that failed from
-  those that did not, as a group in which none failed does;
+- every unit failed, and ``lfp_p`` has covariates, or a covariate separates
+  the units that failed from those that did not, as a group in which none
+  failed does;
 - the covariates of the latency reproduce every failure age exactly, as
   with one failure age in each group. The latency then tightens around
   those ages without end, however many units were still running: they
@@ -587,11 +615,14 @@ shape :math:`-\lambda` and rate :math:`\lambda\theta`, which is what
 Known limits
 ------------
 
-- Too short a follow-up is refused with a proof for a Weibull, LogNormal,
-  Gamma or Exponential latency whose covariates only name groups. For a
+- Too short a follow-up is refused with a proof, where ``lfp_p`` has
+  covariates, for a Weibull, LogNormal, Gamma or Exponential latency whose
+  covariates only name groups. For a
   LogLogistic, with late entry, with left or interval censored units, or
   with a covariate that is a number, the fit can only warn.
-- In the same cases ``model.maximum`` is ``"not proven"`` at best.
+- In the same cases ``model.maximum`` is ``"not proven"`` at best. So it is
+  for a fit with ``lfp_p`` = 1 of a Weibull or LogLogistic whose follow-up is
+  too short and whose latency has covariates.
 - Next to the edge of the rule above, within rounding, whether there is a best
   fit cannot be told: the fit goes through, with a cured share near 0, and
   ``model.maximum`` is ``"not proven"``.

@@ -650,6 +650,11 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
         names = list(model.parameter_names)
         held = model._held()
+        ends = [i for i, nm in enumerate(names) if nm in model._on_an_end()]
+        if ends:
+            # A share of 1 is at infinity on the search's scale: from beside it
+            params = np.array(params, dtype=float)
+            params[ends] = 1.0 - 1e-9
         super().__init__(
             self._regression_neg_ll,
             params,

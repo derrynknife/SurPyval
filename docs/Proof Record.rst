@@ -705,7 +705,7 @@ Parametric regression
 
 - **WeibullMixtureCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
-  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave).
+  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it. With covariates on the share also where no unit was still running, or the units still running in a group were not followed for long enough to show that some never fail (proven where the log-likelihood is concave). Without them such data are best fitted by ``lfp_p`` = 1, which is a value of it: that fit is given.
   - *Just short:* ``sp.WeibullMixtureCure.fit([4, 5, 9], Z=[[0], [0], [0]])``
 
 - **BinomialRegression, DiscreteTimeRegression, with any link** (Any that they take)

@@ -28,6 +28,7 @@ checks, the bounds and the saved model are that family's.
 
 from __future__ import annotations
 
+import copy
 import warnings
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
@@ -39,9 +40,17 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
+    unboxed,
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariance_state import says_its_state
+from surpyval.utils.linalg import no_wald_at_an_end
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    estimates_only_active,
+    reached,
+    warn_at_an_end,
+)
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
@@ -54,6 +63,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
+from .._fit_skeleton import optimise_ph, search_derivatives
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -158,6 +168,11 @@ class CuredDistribution:
 
     def log_sf(self, x: Numeric, *params: Boxable) -> Boxable:
         *lat, p = params
+        if onp.all(unboxed(p) == 1.0):
+            # (the sum below has no slope there: each term's is infinite)
+            alone = self.latency.log_sf(x, *lat)
+            cured = (1.0 - p) * np.exp(np.minimum(-alone, 700.0))
+            return alone + np.log(p + cured)
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.logaddexp(
                 np.log1p(-p), np.log(p) + self.latency.log_sf(x, *lat)
@@ -282,6 +297,44 @@ def _check_latency(latency: Any) -> None:
         )
 
 
+#: Where on the search's scale of any link the share is 1 in floating point
+_AT_ONE = 40.0
+#: A share of 1 is looked at where the log-likelihood there, the other
+#: parameters as the search left them, is at most this much lower.
+_WITHIN_REACH = 5.0
+
+
+def _at_one(verdict: Any) -> bool:
+    """Whether the ``verdict`` is of a search that was put at a share of 1."""
+    return bool(onp.any(onp.asarray(verdict.res.x) == _AT_ONE))
+
+
+def _best_beside(
+    fun: Any, at: npt.NDArray, place: int, near: float
+) -> "npt.NDArray | None":
+    """The minimum of ``fun`` from ``at`` with the coordinate ``place`` as it
+    is, or ``None`` where the search does not end at one. It is searched for
+    with that coordinate at ``near``, the last value in floating point where
+    the slopes are defined."""
+
+    def beside(v: Any) -> Any:
+        return fun(np.concatenate([v[:place], onp.array([near]), v[place:]]))
+
+    res = optimise_ph(beside, onp.delete(at, place), quiet=True)
+    derivatives = search_derivatives(beside, res.x)
+    if derivatives is None:
+        return None
+    H, g = derivatives
+    try:
+        onp.linalg.cholesky(H)
+        gain = float(g @ onp.linalg.solve(H, g))
+    except (onp.linalg.LinAlgError, ValueError):
+        return None
+    if not gain <= 2e-6:
+        return None
+    return onp.insert(onp.asarray(res.x, dtype=float), place, at[place])
+
+
 class MixtureCureFitter(DistributionalFitter):
     """A mixture-cure regression fitter; build one with
     :func:`MixtureCure`.
@@ -365,8 +418,10 @@ class MixtureCureFitter(DistributionalFitter):
         names: list[str],
         words: Words = COVARIATES,
     ) -> None:
+        # (a share that no covariate moves can be 1: ``_at_an_end``)
         if words is not UNPENALISED and INCIDENCE not in held:
-            _ways_out.refuse_all_failed(self, data)
+            if not self._share_is_constant(held):
+                _ways_out.refuse_all_failed(self, data)
         super()._refuse_no_maximum(data, held, names, words)
         if words is UNPENALISED:
             # (with a penalty, only of the covariates that it leaves alone)
@@ -381,6 +436,99 @@ class MixtureCureFitter(DistributionalFitter):
         Z: npt.NDArray,
     ) -> bool:
         return _ways_out.refuse_short_follow_up(self, data, held, params, Z)
+
+    def _share_is_constant(self, held: Any) -> bool:
+        """Whether the share that can fail is estimated, and has no
+        covariates."""
+        on_it = onp.size(self._require_positions()[-1])
+        return INCIDENCE not in held and not on_it
+
+    def _inside(self, start: npt.NDArray) -> npt.NDArray:
+        # (such as the estimate that a refit starts from)
+        k = self.k_dist - 1
+        if start[k] < 1.0:
+            return start
+        start = onp.array(start, dtype=float)
+        start[k] = _START[1]
+        return start
+
+    def _at_an_end(
+        self,
+        fun: Any,
+        verdict: Any,
+        data: SurpyvalData,
+        held: dict,
+        space: Any,
+    ) -> Any:
+        """The best fit with every unit able to fail, ``lfp_p = 1``, where no
+        covariate moves the share and that is no less likely than ``verdict``:
+        a maximum at the end of the range, which the logit of the search does
+        not reach. ``"verified"`` where it is proven to be the highest
+        (``_by_univariate.best_at_one``)."""
+        k = self.k_dist - 1
+        if not self._share_is_constant(held):
+            return None
+        place = space.positions_free[k]
+        x = onp.asarray(verdict.res.x, dtype=float)
+        if not onp.all(onp.isfinite(x)):
+            return None
+        with onp.errstate(all="ignore"):
+            at = onp.array(x)
+            at[place] = _AT_ONE
+            if float(space.to_natural(at)[k]) != 1.0:
+                return None
+            f = float(verdict.res.fun)
+            if not float(fun(at)) <= f + _WITHIN_REACH:
+                return None
+
+            def none_better(at: Any) -> bool:
+                """Whether no share below 1 is better: neither one a little
+                below it, nor where the search was."""
+                inside = onp.array(at)
+                inside[place] = _links.link(self.links[k], 1.0 - 1e-6)
+                least = float(fun(at))
+                slack = 1e-12 * max(abs(least), 1.0)
+                return (
+                    least <= float(fun(inside)) + slack and least <= f + slack
+                )
+
+            at = _best_beside(
+                fun,
+                at,
+                place,
+                float(_links.link(self.links[k], 1.0 - 2.0**-52)),
+            )
+            if at is None or not none_better(at):
+                return None
+            proof = None
+            if not estimates_only_active():
+                free = onp.array(space.free, dtype=int)
+                natural = onp.asarray(space.to_natural(at), dtype=float)
+                proof = _by_univariate.best_at_one(
+                    self, data, held, natural[free]
+                )
+            if proof is not None:
+                full = onp.array(space.values, dtype=float)
+                full[free] = onp.insert(proof.params, place, 0.5)
+                proven = onp.asarray(space.to_search(full), dtype=float)
+                proven[place] = _AT_ONE
+                if none_better(proven):
+                    at = proven
+                else:
+                    proof = None
+            f_end = float(fun(at))
+        res = copy.copy(verdict.res)
+        res.x, res.fun, res.success = at, f_end, True
+        gap = None if proof is None else proof.short_by
+        state = reached(True, proven=gap is not None)
+        return verdict._replace(
+            res=res,
+            maximum=state,
+            derivatives=None,
+            runaway=[],
+            baseline=(),
+            gap=gap,
+        )
 
     def _concave(self, data: SurpyvalData, held: dict) -> Any:
         return _concave.cure(self, data, held, mixture=True)
@@ -430,6 +578,13 @@ class MixtureCureFitter(DistributionalFitter):
                 "longer".format(self.dist.latency.name),
             )
             return
+        if p == 1.0 and verdict.res.x is not None and _at_one(verdict):
+            warn_at_an_end(
+                {INCIDENCE: 1.0},
+                "the data show no units that never fail (every unit failed, "
+                "or the follow-up is too short to show them), and no share "
+                "below 1 is more likely",
+            )
         super()._say_verdict(verdict, values)
 
     def _repr_details(self) -> list[str]:
@@ -747,6 +902,9 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
         names = list(self.parameter_names)
         share = float(self.params[names.index(INCIDENCE)])
         at_limit = min(share, 1.0 - share) < _SHARE_LIMIT
+        if self._on_an_end():
+            # (the others' bounds take it as known)
+            at_limit = False
         if at_limit:
             where = (
                 "the share that can ever fail (lfp_p) with every covariate "
@@ -763,7 +921,9 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
             _, _, cov = self._inference_state()
         except ValueError:
             return None
-        smallest = _smallest_eigenvalue(cov, self._held(), names)
+        smallest = _smallest_eigenvalue(
+            cov, self._held() | self._on_an_end(), names
+        )
         if smallest is None:
             return None
         if not onp.isfinite(smallest[1]):
@@ -774,6 +934,30 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
                 f"(its smallest eigenvalue is {smallest[1]:.3g})"
             )
         return None
+
+    def _on_an_end(self) -> set:
+        """``lfp_p`` where its estimate is 1, the end of its range, and the
+        fit is a maximum there."""
+        share = float(self.params[list(self.parameter_names).index(INCIDENCE)])
+        at = share == 1.0 and INCIDENCE not in self.fixed
+        return {INCIDENCE} if at and self.maximum in PASSED_CHECKS else set()
+
+    def _parameter_at_rows_cb(
+        self,
+        name: str,
+        Z: Any,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        *args: Any,
+        **kwargs: Any,
+    ) -> npt.NDArray:
+        if method == "wald" and name in self._on_an_end():
+            row = no_wald_at_an_end(name, bound, 1.0)
+            return onp.tile(row, (len(self._prepare_Z(Z)), 1))
+        return super()._parameter_at_rows_cb(
+            name, Z, alpha_ci, bound, method, *args, **kwargs
+        )
 
     def _refuse_wald(self, method: str) -> None:
         """Refuse the Wald bounds where :meth:`_wald_problem` says they
@@ -832,6 +1016,8 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
             else self.distribution.parameter_names
         ):  # (any other is refused there)
             warn_past_tested(alpha_ci, method)
+        if method == "wald" and Z is None and name in self._on_an_end():
+            return no_wald_at_an_end(name, bound, 1.0)
         return super().param_cb(
             name,
             alpha_ci=alpha_ci,
@@ -850,7 +1036,9 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
     def covariance(self) -> npt.NDArray:
         cov = super().covariance()
         names = list(self.parameter_names)
-        smallest = _smallest_eigenvalue(cov, self._held(), names)
+        smallest = _smallest_eigenvalue(
+            cov, self._held() | self._on_an_end(), names
+        )
         if smallest is not None and (
             not onp.isfinite(smallest[1]) or smallest[0] <= 0.0
         ):

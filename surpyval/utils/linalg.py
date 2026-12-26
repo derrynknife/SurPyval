@@ -449,6 +449,9 @@ def delta_method_se(
             sd = np.sqrt(np.diag(np.asarray(cov, dtype=float)))
         usable = np.isfinite(sd) & (sd > 0)
         step = np.where(usable, h * np.where(usable, sd, 1.0), step)
+    # (a parameter taken as known can be at an end of its range, with nothing
+    # on the other side of it)
+    known = ~np.any(np.asarray(cov) != 0, axis=0)
     at = None
     cols = []
     for i in range(mle.size):
@@ -467,7 +470,7 @@ def delta_method_se(
             if at is None:
                 at = np.asarray(func(mle), dtype=float)
             col = np.where(np.isfinite(at), column(small), col)
-        cols.append(col)
+        cols.append(np.where(np.isfinite(col), col, 0.0) if known[i] else col)
     J = np.stack(cols, axis=-1)
     var = np.einsum("...i,ij,...j->...", J, cov, J)
     with np.errstate(invalid="ignore"):

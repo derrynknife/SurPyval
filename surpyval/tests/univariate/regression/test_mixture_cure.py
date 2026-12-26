@@ -471,19 +471,24 @@ def test_follow_up_check():
 
 
 def test_no_cured_fraction_in_the_data_says_so():
-    # Every unit fails: the susceptible probability runs to 1.
+    # Every unit fails: the susceptible probability is 1, or runs to it where
+    # the covariate is on it too.
     rng = np.random.default_rng(28)
     z = rng.binomial(1, 0.5, 200)
     x = 50.0 * np.exp(-0.5 * z) * rng.weibull(1.5, 200)
     with pytest.raises(NoFiniteMaximumError, match="every unit failed"):
-        sp.WeibullMixtureCure.fit(x, z, covariates={"alpha": [0]})
+        sp.WeibullMixtureCure.fit(x, z)
     with (
         fit_anyway(),
         pytest.warns(UserWarning, match="no sign of units that never fail"),
     ):
-        model = sp.WeibullMixtureCure.fit(x, z, covariates={"alpha": [0]})
+        model = sp.WeibullMixtureCure.fit(x, z)
     assert model.maximum == "no finite maximum"
     assert model.params[2] > 0.999
+    with pytest.warns(UserWarning, match="show no units that never fail"):
+        model = sp.WeibullMixtureCure.fit(x, z, covariates={"alpha": [0]})
+    assert model.maximum == "verified"
+    assert model.params[2] == 1.0
 
 
 def test_refusals():

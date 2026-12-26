@@ -143,22 +143,23 @@ def _exponential_sample(end):
 
 @pytest.mark.parametrize("end, maximum", [(6.0, False), (25.0, True)])
 def test_the_rule_of_an_exponential_mixture(end, maximum):
-    """There is a maximum exactly where, at the best fit without a cured
-    share, the running units' F / S add up to more than the failures."""
+    """The best share is below 1 exactly where, at the best fit without a
+    cured share, the running units' F / S add up to more than the failures;
+    else it is 1, and the fit is that one."""
     x, c = _exponential_sample(end)
     rate = 5 / x.sum()
     assert (np.sum(np.expm1(rate * x[c == 1])) > 5) == maximum
     fitter = sp.ExponentialMixtureCure
     none = np.zeros((8, 0))
     if maximum:
-        assert fitter.fit(x, none, c=c).maximum == "verified"
-        return
-    with pytest.raises(NoFiniteMaximumError, match="too short to show units"):
-        fitter.fit(x, none, c=c)
-    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         m = fitter.fit(x, none, c=c)
+        assert m.maximum == "verified" and m.params[1] < 1
+        return
+    with pytest.warns(UserWarning, match="too short to show them"):
+        m = fitter.fit(x, none, c=c)
+    assert m.maximum == "verified" and m.params[1] == 1.0
     plain = 5 * np.log(rate) - 5
-    assert -m.neg_ll() <= plain + 1e-9
+    assert -m.neg_ll() == pytest.approx(plain, abs=1e-6)
 
 
 @pytest.mark.parametrize("end", [6.0, 25.0])
@@ -212,18 +213,20 @@ def _cured_share_rule(end):
 @pytest.mark.parametrize("off", [-1e-6, -1e-9, 0.0, 1e-9, 1e-6])
 def test_next_to_the_edge_of_the_rule_nothing_is_refused(off):
     """Within rounding of a tie, on either side of it, the fit goes through,
-    with nothing said to be proven, nor that there is no maximum: on one
-    side of the tie there is one."""
+    and if anything is said to be proven it is that no fit is higher by more
+    than 1e-6: the best share is 1 or next to it."""
     end = brentq(_cured_share_rule, 6, 25, xtol=1e-14) + off
     x, c = _exponential_sample(end)
     none = np.zeros((8, 0))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", "The estimate of 'lfp_p' is 1")
         m = sp.ExponentialMixtureCure.fit(x, none, c=c)
-        with fit_anyway():
-            anyway = sp.ExponentialMixtureCure.fit(x, none, c=c)
-    assert m.maximum == anyway.maximum == "not proven"
-    assert m.maximum_gap is None
+    assert m.maximum in ("verified", "not proven")
+    assert m.maximum == "not proven" or m.maximum_gap <= 1e-6
+    assert m.params[1] > 1 - 1e-5
+    plain = 5 * np.log(5 / x.sum()) - 5
+    assert -m.neg_ll() == pytest.approx(plain, abs=1e-6)
 
 
 def _plain_rule(law, x, c):
@@ -235,7 +238,7 @@ def _plain_rule(law, x, c):
 
 
 @pytest.mark.parametrize("law", LAWS)
-def test_a_tie_is_not_proven_for_each_latency(law):
+def test_each_side_of_a_tie_for_each_latency(law):
     x, c, none = _short()
 
     def at(end):
@@ -245,12 +248,17 @@ def test_a_tie_is_not_proven_for_each_latency(law):
     fitter = sp.MixtureCure(getattr(sp, law))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        m = fitter.fit(at(end * 1.001), none, c=c)
+        assert m.maximum == "verified" and m.params[-1] < 0.9999
+        warnings.filterwarnings("ignore", "The estimate of 'lfp_p' is 1")
         for off in (-1e-8, 0.0, 1e-8, 1e-6):
             m = fitter.fit(at(end * (1 + off)), none, c=c)
-            assert m.maximum == "not proven"
-        assert fitter.fit(at(end * 1.001), none, c=c).maximum == "verified"
-    with pytest.raises(NoFiniteMaximumError, match="too short"):
-        fitter.fit(at(end * 0.999), none, c=c)
+            assert m.maximum in ("verified", "not proven")
+            assert m.maximum == "not proven" or m.maximum_gap <= 1e-6
+            assert m.params[-1] > 1 - 1e-4
+    with pytest.warns(UserWarning, match="too short"):
+        m = fitter.fit(at(end * 0.999), none, c=c)
+    assert m.maximum == "verified" and m.params[-1] == 1.0
 
 
 def test_a_tie_of_a_promotion_time_cure_is_not_proven():
@@ -283,8 +291,9 @@ def test_clear_of_the_edge_each_side_is_proven():
     x, c = _exponential_sample(end + 0.01)
     assert sp.ExponentialMixtureCure.fit(x, none, c=c).maximum == "verified"
     x, c = _exponential_sample(end - 0.01)
-    with pytest.raises(NoFiniteMaximumError, match="too short"):
-        sp.ExponentialMixtureCure.fit(x, none, c=c)
+    with pytest.warns(UserWarning, match="too short"):
+        m = sp.ExponentialMixtureCure.fit(x, none, c=c)
+    assert m.maximum == "verified" and m.params[1] == 1.0
 
 
 def _short():
@@ -296,8 +305,11 @@ def _short():
 
 @pytest.mark.parametrize("law", LAWS)
 def test_the_refusal_says_what_to_do_and_can_be_overruled(law):
-    x, c, Z = _short()
-    fitter = sp.MixtureCure(getattr(sp, law))
+    """Of a share with covariates: one of 1 in a group is at infinity."""
+    x, c, _ = _short()
+    x, c = np.r_[x, x], np.r_[c, c]
+    Z = np.repeat([0.0, 1.0], 40)[:, None]
+    fitter = sp.MixtureCure(getattr(sp, law), covariates={"lfp_p": [0]})
     with pytest.raises(NoFiniteMaximumError) as refused:
         fitter.fit(x, Z, c=c)
     said = str(refused.value)
@@ -321,11 +333,12 @@ def test_a_prior_on_the_share_is_fitted_to_a_short_follow_up(
 ):
     """As the refusal advises, with the prior it gives."""
     x, c, Z = _short()
-    with pytest.raises(NoFiniteMaximumError) as refused:
-        maker(sp.Weibull).fit(x, Z, c=c)
     low, high = prior
-    advice = f"priors={{'{share}': surpyval.prior.between({low}, {high})}}"
-    assert advice in str(refused.value)
+    if share == "theta":
+        with pytest.raises(NoFiniteMaximumError) as refused:
+            maker(sp.Weibull).fit(x, Z, c=c)
+        advice = f"priors={{'{share}': surpyval.prior.between({low}, {high})}}"
+        assert advice in str(refused.value)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         m = maker(sp.Weibull).fit_bayes(

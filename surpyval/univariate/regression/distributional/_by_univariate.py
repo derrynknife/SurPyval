@@ -39,8 +39,8 @@ A share of 1 (:func:`best_at_one`)
       ``W_g`` of ``w``, adds ``-(R_g - W_g) A(l_g)``, a linear term and ``-w``
       times the log of each integral. ``A`` and those logs are convex, as logs
       of sums of exponentials: where ``W_g <= R_g`` in every group ``U`` is
-      concave, and planes show that ``t`` is its highest point. And ``log p
-      <= 0`` with ``R >= sum w``. So nothing is above ``t``.
+      concave, and planes show how far its highest point is above ``t``. And
+      ``log p <= 0`` with ``R >= sum w``. So nothing is above ``t`` by more.
 
     In the first two a proof of ``t`` (:func:`._concave.life_alone`) is the
     proof.
@@ -69,6 +69,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     prove_in,
 )
 from surpyval.univariate.parametric.fitters.share_proof import prove_shares
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 from . import _concave, _ways_out
@@ -171,6 +172,9 @@ def best_at_one(
         held.get(name, 1.0) != 0 for name in share_coefs
     ):
         return None
+    if any(value != 0 for value in held.values()):
+        # (of the life's parameters all, and its coefficients those left)
+        return None
     if not kinds_of_data(data, bound.latency.support) <= {"exact", "right"}:
         return None
     life = _Life(bound, held)
@@ -180,11 +184,12 @@ def best_at_one(
         _ways_out.refuse_short_follow_up(
             bound, data, held, params, np.asarray(data.Z, dtype=float)
         )
+        short = False
     except NoFiniteMaximumError:
-        return _best_life(life, data, start)
+        short = True
     alone = _best_life(life, data, start)
     if alone is not None:
-        return _short_in_each(life, data, alone.params)
+        return alone if short else _short_in_each(life, data, alone.params)
     # (a Gamma's own regression is not known to be concave with units still
     # running, but the bound is above it too, and its proof is of both)
     with np.errstate(all="ignore"):
@@ -243,9 +248,10 @@ def _short_in_each(life: Any, data: Any, best: npt.NDArray) -> "AtOne | None":
     if found is None:
         return None
     # The two touch at ``best`` alone: that is what the proof has to be of
-    if found.params.tolist() != best.tolist():
+    beside = max(float(upper(best)) - float(upper(found.params)), 0.0)
+    if not found.short_by + beside <= PROVEN_WITHIN:
         return None
-    return AtOne(best, found.short_by)
+    return AtOne(best, found.short_by + beside)
 
 
 def _natural(life: Any, data: Any) -> "tuple[Any, npt.NDArray] | None":

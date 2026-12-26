@@ -340,7 +340,7 @@ class InferenceMixin:
         if cached is not None and same and not known:
             return cached[1].copy()
         names = self.parameter_names
-        held = self._held() | set(known)
+        held = self._held() | self._on_an_end() | set(known)
         free = [i for i, nm in enumerate(names) if nm not in held]
         n = len(names)
         cov = np.zeros((n, n))
@@ -573,6 +573,12 @@ class InferenceMixin:
         return np.where(near, np.minimum(step, plain), step)
 
     @says_its_state
+    def _on_an_end(self) -> set:
+        """The estimated parameters at an end of their range, which have no
+        standard error and are taken as known by the others' (none, but for a
+        model that says so)."""
+        return set()
+
     def standard_errors(self) -> npt.NDArray:
         """
         Standard errors of the fitted parameters (square roots of the diagonal
@@ -581,10 +587,14 @@ class InferenceMixin:
         life parameter, whose slot in ``params`` holds a placeholder 1
         (the life model gives the life at each stress): index the
         life-model parameters by name, or use :meth:`summary`, which
-        leaves the placeholder out.
+        leaves the placeholder out. That of a mixture-cure model's ``lfp_p``
+        whose estimate is 1, the end of its range, is ``nan``.
         """
         with np.errstate(invalid="ignore"):
-            return np.sqrt(np.diag(self.covariance()))
+            errors = np.sqrt(np.diag(self.covariance()))
+        ends = [name in self._on_an_end() for name in self.parameter_names]
+        errors[ends] = np.nan
+        return errors
 
     def robust_covariance(
         self, cluster: npt.ArrayLike | None = None

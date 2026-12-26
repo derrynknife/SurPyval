@@ -367,6 +367,24 @@ class DistributionalFitter(
         or ``None`` where none are known."""
         return _concave.life_alone(self, data, held)
 
+    def _inside(self, start: npt.NDArray) -> npt.NDArray:
+        """The parameters ``start`` given to start from, with any at an end of
+        its range that the search does not reach moved off it."""
+        return start
+
+    def _at_an_end(
+        self,
+        fun: Any,
+        verdict: Any,
+        data: SurpyvalData,
+        held: dict,
+        space: Any,
+    ) -> Any:
+        """The verdict on the best fit with a parameter at an end of its range
+        that the model can take, where that is as likely as the one that the
+        search made ``verdict`` of; ``None`` for none."""
+        return None
+
     def _share_alone(
         self, data: SurpyvalData, held: dict, at: npt.NDArray
     ) -> Any:
@@ -951,7 +969,7 @@ class DistributionalFitter(
         user_init = init is not None and len(np.atleast_1d(init)) > 0
         with np.errstate(all="ignore"):
             if user_init:
-                nat = space.with_held(np.atleast_1d(init))
+                nat = space.with_held(bound._inside(np.atleast_1d(init)))
                 if moves and not center:
                     nat = np.asarray(space.shift(nat, 1.0), dtype=float)
                 init_t = space.to_search(nat)
@@ -978,7 +996,12 @@ class DistributionalFitter(
         n_obs = float(np.sum(data.n))
         with np.errstate(all="ignore"):
             res = optimise_ph(fun, init_t, quiet=True, floor=floor)
-            verdict = judge_search(
+            at_an_end = None
+            if estimates_only_active():
+                # (before the search is judged, which takes far longer)
+                reach = SearchVerdict(res, reached(False), None, [])
+                at_an_end = bound._at_an_end(fun, reach, data_c, held, space)
+            verdict = at_an_end or judge_search(
                 fun,
                 res,
                 coef_free,
@@ -990,29 +1013,33 @@ class DistributionalFitter(
             )
             if verdict.maximum not in PASSED_CHECKS:
                 verdict = _unless_climbed(fun, verdict, floor)
-            if verdict.maximum in PASSED_CHECKS:
+            if verdict.maximum in PASSED_CHECKS and at_an_end is None:
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
-            verdict, higher = _settle(
-                bound,
-                fun,
-                verdict,
-                (data, data_c, Z_data),
-                held,
-                space,
-                refuse,
-                default_init if user_init else None,
-                lambda res, at: judge_search(
+            verdict, higher = (
+                (at_an_end, None)
+                if at_an_end
+                else _settle(
+                    bound,
                     fun,
-                    res,
-                    coef_free,
-                    at,
-                    n_obs,
-                    floor=floor,
-                    one_sided=(),
-                    baseline=baseline,
-                ),
+                    verdict,
+                    (data, data_c, Z_data),
+                    held,
+                    space,
+                    refuse,
+                    default_init if user_init else None,
+                    lambda res, at: judge_search(
+                        fun,
+                        res,
+                        coef_free,
+                        at,
+                        n_obs,
+                        floor=floor,
+                        one_sided=(),
+                        baseline=baseline,
+                    ),
+                )
             )
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
@@ -2193,6 +2220,10 @@ def _settle(
             asked = level(verdict)
             if asked is not verdict:
                 return asked, None
+    if verdict.gap is None:
+        at_an_end = bound._at_an_end(fun, verdict, centred, held, space)
+        if at_an_end is not None:
+            return at_an_end, None
     verdict = _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse)
     verdict = unless_proven(verdict)
     return verdict, higher
