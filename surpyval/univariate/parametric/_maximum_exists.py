@@ -1708,14 +1708,23 @@ def covered(
         and (np.any(tl > low) or np.any(np.isfinite(tr)))
     ):
         from . import _beta_geometric_windows, _negative_binomial_windows
+        from ._fit_inputs import too_few_distinct
 
         windows: Any = _negative_binomial_windows
         reader: Any = _windowed_counts
         if name == "BetaGeometric_":
             windows, reader = _beta_geometric_windows, _windowed_trials
-        if windows.windowed(surv_data) is None:
-            if not windows.gathers(surv_data):
-                # (counts too long to be looked at)
+        if windows.gathers(surv_data):
+            return partial(reader, surv_data)
+        rows = windows.windowed(surv_data)
+        if rows is None:
+            # (counts too long to be looked at)
+            return None
+        if too_few_distinct(surv_data, dist.k) is not None:
+            # (the count refuses them, unless there is a member above every
+            # edge found)
+            best = max(edge.log_likelihood for edge in windows.edges(rows))
+            if windows.member_above(surv_data, best) is None:
                 return None
         return partial(reader, surv_data)
     if options > 1 or np.any(tr < high):

@@ -74,7 +74,10 @@ added up where they fall fast, and else scipy's incomplete beta function
 (gamma, near ``q = 0``). The sums from the other counts follow by the recursion
 :math:`t_j = 1 + t_{j + 1} (a + q j) / (j + 1)`, whose terms are all positive.
 The size of each log's terms is kept, and :data:`_ULPS` units of their last
-place allowed for. That scipy's function keeps to that is measured, and not
+place allowed for. A log near 0 is counted as 1, as that is what its number is
+rounded to, and a running sum of logs adds half a unit of itself at every step.
+``a`` and ``q`` stand at ``exp(-200)`` for 0, where ``W`` is higher than on the
+edge by far less than the allowance. That scipy's function keeps to that is measured, and not
 proven: a proof rests on it.
 """
 
@@ -207,6 +210,7 @@ class _Rows:
             # (rows are sorted: the last is the furthest)
             w = np.zeros((u.size, logs.shape[1] + 1))
             np.cumsum(logs, axis=1, out=w[:, 1:])
+            size += (np.cumsum(np.abs(w), axis=1)[:, b - a] / (2 * _ULPS)) @ n
             top = np.maximum(np.max(w, axis=1, keepdims=True), 0.0)
             part = np.log(np.cumsum(np.exp(w - top), axis=1)[:, b - a]) + top
             far = top[:, 0] > 600.0
@@ -214,7 +218,10 @@ class _Rows:
                 # (the first terms have no digits next to the largest)
                 part[far] = np.logaddexp.accumulate(w[far], axis=1)[:, b - a]
             total += part @ n
-            size += (1.0 + np.cumsum(np.abs(logs), axis=1)[:, b - a - 1]) @ n
+            each = np.abs(steps[:, a : b[-1]]) + np.log(
+                self.j[a : b[-1]] + 1.0
+            )
+            size += (1.0 + np.cumsum(1.0 + each, axis=1)[:, b - a - 1]) @ n
         if sums.from_.size:
             t, terms = self.tails(sums.from_, u, v)
             total += t @ sums.n_from
@@ -233,7 +240,8 @@ class _Rows:
         rho = (a[:, None] + q[:, None] * j) / (j + 1.0)
         log_w = np.zeros((u.size, last - low + 1))
         np.cumsum(np.log(rho), axis=1, out=log_w[:, 1:])
-        size = size + np.sum(np.abs(np.log(rho)), axis=1)
+        size = size + np.sum(1.0 + np.abs(np.log(rho)), axis=1)
+        size = size + np.sum(np.abs(log_w), axis=1) / (2.0 * _ULPS)
         # the masses from the first count on, each in terms of the largest,
         # and their sums from the end
         log_w[:, -1] += log_t
@@ -273,8 +281,9 @@ class _Rows:
             r = a / q
             j = np.arange(k, dtype=float)
             before = np.log((a[:, None] + q[:, None] * j) / (j + 1.0))
-            each = np.sum(np.abs(before), axis=1)
+            each = np.sum(1.0 + np.abs(before), axis=1)
             before = np.cumsum(before, axis=1)
+            each += np.sum(np.abs(before), axis=1) / (2.0 * _ULPS)
             # The chance is 1 less those of the counts before, where that
             # leaves its digits
             under = np.exp(-whole) + np.sum(
@@ -371,7 +380,8 @@ class _Rows:
         whole = np.ones(u.size)
         if self.latest:
             one = _Sums(*np.array([[0.0], [self.latest], [1.0]]))
-            whole = np.exp(self.sums(one, u, v, steps)[0]) * (1.0 + 1e-12)
+            total, size = self.sums(one, u, v, steps)
+            whole = np.exp(total + _ULPS * _EPS * size) * (1.0 + 1e-15)
         w = np.minimum(1.0, whole * self.late / (self.late + self.early))
         with np.errstate(divide="ignore"):
             top = self.early * np.log(whole - w)
@@ -451,7 +461,9 @@ def _halves(c: _Array, side: int) -> _Array:
 
 def _split(c: _Array, bends: _Array) -> _Array:
     """Each cell in two or four: a side that adds little is left."""
+    # (two that rounding has below 0 are level)
     with np.errstate(invalid="ignore"):
+        bends = np.maximum(bends, 0.0)
         u, v = (~(4.0 * bends[:, i] < bends[:, 1 - i]) for i in (0, 1))
     c = np.concatenate([_halves(c[u], 0), c[~u]])
     v = np.concatenate([v[u], v[u], v[~u]])
@@ -715,12 +727,18 @@ def _why_not(surv_data: Any, params: npt.ArrayLike) -> str:
 
 def check(model: Any) -> MaximumCheck:
     """``model.maximum_check()`` of a NegativeBinomial of counts in windows,
-    with ``r`` and ``p`` both fitted and no option.
+    with ``r`` and ``p`` both fitted and no option; and of a BetaGeometric
+    (``_beta_geometric_windows``).
 
     It takes 20 to 50 ms, about as long as the fit: too long for each one."""
     from ._bootstrap import _fixed
+    from .distributions.beta_geometric import BetaGeometric_
     from .distributions.negative_binomial import NegativeBinomial_
 
+    if type(model.dist) is BetaGeometric_:
+        from ._beta_geometric_windows import check
+
+        return check(model)
     plain = not (model.offset or model.lfp or model.zi or _fixed(model))
     if type(model.dist) is not NegativeBinomial_ or not plain:
         return MaximumCheck.not_known(

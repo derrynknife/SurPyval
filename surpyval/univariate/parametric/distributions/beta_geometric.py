@@ -116,13 +116,14 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         that is proven to be within ``PROVEN_WITHIN``, for any censoring and
         late entry (``_beta_geometric_maximum``), and for windows that end
         (``_beta_geometric_windows``: a tenth of the fit's time)."""
-        from .. import _beta_geometric_maximum, _beta_geometric_windows
+        from .._beta_geometric_maximum import shortfall as without_ends
+        from .._beta_geometric_windows import shortfall
 
         if not np.any(np.isfinite(surv_data.tr)):
-            gap = _beta_geometric_maximum.shortfall(surv_data, params)
+            gap = without_ends(surv_data, params)
             if gap is not None or not np.any(surv_data.tl > 0):
                 return gap
-        return _beta_geometric_windows.shortfall(surv_data, params)
+        return shortfall(surv_data, params)
 
     def _warn_if_at_limit(
         self,

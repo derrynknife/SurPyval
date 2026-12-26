@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 21
-     - 1
+     - 22
+     - 0
      - 138
      - 136
    * - How many peaks?
@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 280
    * - Is the fit in hand it?
-     - 20
-     - 1
+     - 21
+     - 0
      - 124
      - 151
 
@@ -185,7 +185,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 17 </proofs/counts>`
      - Open
      - Open
-     - At the fit; on request: with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge, *written, not read*: :doc:`Theorem 18 </proofs/counts>`, :doc:`Theorem 19 </proofs/counts>`, :doc:`Theorem 20 </proofs/counts>` (when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out)
+     - At the fit; on request: with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge, *proven*: :doc:`Theorem 18 </proofs/counts>`, :doc:`Theorem 19 </proofs/counts>`, :doc:`Theorem 20 </proofs/counts>` (when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out)
      - ``univariate/parametric/_negative_binomial_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - BetaGeometric
      - Any censoring, with or without left truncation
@@ -255,17 +255,17 @@ One sample, by maximum likelihood
      - Failures and right censored rows
      - Likelihood
      - Exact condition, *written, not read*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
-     - One, *written, not read*: :doc:`Theorem 21 </proofs/counts>`
-     - Yes, from any start better than the law whose hazard never levels off, for units watched from new, *written, not read*: :doc:`Lemma 2 </proofs/counts>`, :doc:`Theorem 21 </proofs/counts>`
-     - At the fit, *written, not read*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
+     - One, *proven*: :doc:`Theorem 21 </proofs/counts>`
+     - Yes, from any start better than the law whose hazard never levels off, for units watched from new, *proven*: :doc:`Lemma 2 </proofs/counts>`, :doc:`Theorem 21 </proofs/counts>`
+     - At the fit, *proven*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
      - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
    * - PromotionTime of a Weibull
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 24 </proofs/counts>` (with weights and zeros too)
+     - At the fit, *proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 24 </proofs/counts>` (with weights and zeros too)
      - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
    * - PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull
      - Without windows, any censoring
@@ -417,7 +417,6 @@ One sample, by maximum likelihood
 
   - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`) Some BetaGeometric is at least as likely as the best Geometric and, where no unit is known to have failed after 1, as the best law whose units fail at 1 or never: the two laws that the family runs to. (Where some unit seen from the start outlived its first trial.) On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary.
   - *There is none where:* (*proven*: :doc:`Theorem 2 </proofs/counts>`) No exact failure and no interval, and a share found failed that is never below its value over all ages.
-  - *Still refused by a count:* with left truncation
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 9])``
   - *Just short:* ``sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])``
 
@@ -470,7 +469,7 @@ One sample, by maximum likelihood
 
 - **PromotionTime of a Weibull** (Failures and right censored rows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
+  - *Exactly when:* (*proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
   - *Just enough:* ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
 

@@ -498,3 +498,32 @@ def test_the_check_says_what_is_in_the_way(data, status, why):
         assert model.maximum != "no finite maximum"
     else:
         assert model.maximum_exists is None
+
+
+@pytest.mark.parametrize(
+    "first, last, u, v",
+    [
+        # the logs of ratios near 1, and long running sums of them
+        (2000, 3000, 0.255139, -3.85593e-6),
+        (3000, np.inf, -0.6071342, -0.00023525115),
+        (3000, np.inf, 7.55167, -1.03291),
+    ],
+)
+def test_the_rounding_of_long_sums_is_allowed_for(first, last, u, v):
+    """The points at which the allowance was 9.5, 3.3 and 1.2 times too
+    small."""
+    low, high = np.array([float(first)]), np.array([float(last)])
+    rows = nbw._Rows(low + 1, high, low, high, np.ones(1))
+    value, size = rows.looked(np.array([u]), np.array([v]))
+    off = nbw._ULPS * nbw._EPS * size[0]
+    with mp.workdps(50):
+        a, q = mp.exp(mp.mpf(u)), mp.exp(mp.mpf(v))
+        if np.isinf(last):
+            exact = mp.log(mp.hyp2f1(first + a / q, 1, first + 1, q))
+        else:
+            term = total = mp.mpf(1)
+            for y in range(first, last):
+                term *= (a + q * y) / (y + 1)
+                total += term
+            exact = mp.log(total)
+        assert abs(mp.mpf(float(value[0])) - exact) <= off < 1e-9

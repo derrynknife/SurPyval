@@ -134,10 +134,6 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
         check="surpyval.univariate.parametric._negative_binomial_windows:"
         "check",
     ),
-    ProofEntry(
-        "Parametric",
-        check="surpyval.univariate.parametric._beta_geometric_windows:check",
-    ),
 )
 
 # -- regression, parametric and semi-parametric

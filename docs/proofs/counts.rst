@@ -572,7 +572,9 @@ gives the first part. :math:`\blacksquare`
 
 This is a cover by computed ceilings: what is enclosed is :math:`C` and :math:`W` at points, as in *Rounding* above, and the tail of
 the sums comes from the library's incomplete beta function, whose error is measured and not proven. For units that entered after many trials the terms of the logs are large and cancel, and
-their size is counted. The best law on each edge, which
+their size is counted. Two things more are: the log of a ratio near 1 is near 0, but its error is that of a number of size 1; and a running sum of up to 3,000 logs is
+rounded at every step, by up to half a unit in the last place of what it has reached. The value 0 of :math:`a` or :math:`q` stands at :math:`e^{-200}`, where :math:`W` is higher than on
+the edge by far less than the allowance. The best law on each edge, which
 the warning of a fit without a best answer names, is found by a search. It is a floor and no ceiling, and "there is a best answer" is
 never said on its strength.
 
@@ -1075,8 +1077,8 @@ integrals are not below 0, so :math:`L \ge c` along the ray needs :math:`\sum d_
 - *Gamma and LogNormal:* as a function of :math:`y`, :math:`\delta v` is :math:`\delta k + \delta p\, y` less
   :math:`\delta q\, e^y` or :math:`\delta q\, y^2`. If :math:`\delta q > 0` it is strictly concave and 0 at two ages, so above
   0 between them, which cannot be. If :math:`\delta q = 0` it is linear and 0 at two ages, so 0.
-- *InverseGaussian:* :math:`\delta v = \delta k - \delta p / x - \delta q\, x` is strictly concave in :math:`x` if
-  :math:`\delta p > 0` or :math:`\delta q > 0`, and the same follows. If both are 0 then :math:`\delta k = 0`.
+- *InverseGaussian:* :math:`\delta v = \delta k - \delta p / x - \delta q\, x`. If :math:`\delta p > 0` it is strictly concave in :math:`x` and 0 at two ages, so
+  above 0 between them, which cannot be. If :math:`\delta p = 0` it is linear in :math:`x` and 0 at two ages, so 0.
 
 So the set is bounded, and an upper semicontinuous function has a highest point on a closed and bounded set that is not
 empty. Nothing changes with :math:`\delta q = 0` throughout, so the same holds on :math:`q = 0`. There
@@ -1097,7 +1099,8 @@ of :math:`L` from :math:`t` towards :math:`m` can be taken under the integral. I
 :math:`L(m) < L(t)`. The points of the segment next to :math:`t` are members and :math:`L` tends to :math:`L(t)` along
 them. So the supremum over the members is :math:`L(t)`, and none reaches it.
 
-*(iv) If* :math:`s > 0`. Raise :math:`q` alone from :math:`t`: the slope is :math:`s > 0`, so some member is above
+*(iv) If* :math:`s > 0`. Raise :math:`q` alone from :math:`t`: the slope is :math:`s`, which is finite as :math:`g\, e^{v_0}` has a finite integral by the powers in (iii), and
+above 0, so some member is above
 :math:`L(t)`. By (i) :math:`L` has a highest point. It is above :math:`L(t)`, so it has :math:`q > 0`. By (ii) it has
 :math:`p > 0` for the Gamma and the InverseGaussian. It is a member. :math:`\blacksquare`
 
@@ -1236,7 +1239,7 @@ is none is Theorem 23 (e), with the ceiling of Theorem 24 (a) for :math:`P(b) < 
 
 **Theorem 25. All failures at one age.** *Let* :math:`F_0` *be a Weibull, Gamma, LogNormal, InverseGaussian, LogLogistic,
 BirnbaumSaunders, GeneralizedGamma or ExpoWeibull, with all its parameters free. Let every failure be at the one age*
-:math:`x_1`. *Then* :math:`\ell` *has no upper limit, and there is no best answer.*
+:math:`x_1`, *the units being watched from new or from later on. Then* :math:`\ell` *has no upper limit, and there is no best answer.*
 
 *Proof.* Take :math:`\theta = 1`. A running unit adds at least :math:`-1`. A failure adds :math:`\log f_0(x_1) - F_0(x_1)`, less at most
 1 again, so it is enough that :math:`f_0(x_1)` can be as large as one likes. With the median :math:`x_1` it is, for a Weibull of the shape

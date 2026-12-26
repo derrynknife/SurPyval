@@ -56,7 +56,8 @@ the boxes run out (:data:`_MOST_BOXES`); and that there is *no* maximum where
 the search runs to an edge.
 
 *Rounding.* Every number is a sum of terms above 0. The size of each log's
-terms is kept, and ``ULPS`` units of their last place allowed for.
+terms is kept, and ``ULPS`` units of their last place allowed for, a log near
+0 counted as 1, and half a unit of a running sum at each of its steps.
 """
 
 from __future__ import annotations
@@ -155,11 +156,14 @@ class _Rows:
         fails = -np.log1p(rest / a)
         value = passes @ self.passed + fails @ self.on
         size = -(passes @ self.passed) - fails @ np.abs(self.on)
+        # (a sum of many terms, not in pairs)
+        size *= 1.0 + self.top / (16.0 * ULPS)
         for s, t, n in self.sets:
             all_ = np.cumsum(passes[:, s : t[-1] + 1], axis=1)[:, t - s]
             logs = np.log(-np.expm1(all_))
             value += logs @ n
-            size += (1.0 - logs) @ np.abs(n)
+            # (each step of a running sum adds half a unit of what it has)
+            size += (1.0 - logs + (t - s + 1) / (2.0 * ULPS)) @ np.abs(n)
         return value, ULPS * _EPS * size
 
 
@@ -282,7 +286,12 @@ class _Square:
                     d_r = np.cumsum(d_up - d, axis=2)[:, :, at]
                     logs, d = each_part[:, cut], d_each_part[:, :, cut]
                 sums, d_sums = np.cumsum(logs, axis=1), np.cumsum(d, axis=2)
-                sizes = np.cumsum(np.abs(logs), axis=1)
+                # (a log near 0 is of a number rounded to a unit of 1, and
+                # running sums, here and of up - logs, add half a unit of
+                # what they have at each step)
+                run = np.abs(sums) + np.abs(np.cumsum(up - whole[:, cut], 1))
+                sizes = 2.0 + np.abs(whole[:, cut]) + np.abs(up)
+                sizes = np.cumsum(sizes + run / (2.0 * ULPS), axis=1)
                 if form == 0:
                     # The log of M: its terms in units of the first, which is
                     # the largest, and the slope of each
@@ -318,15 +327,17 @@ class _Square:
         if sign > 0:
             ups = rows.passed - left * less
             value += np.sum(ups * passed, axis=1)
-            size += np.sum(np.abs(ups * passed), axis=1)
+            size += np.sum(np.abs(ups) * (1.0 + np.abs(passed)), axis=1)
             slopes += np.sum(ups * d_passed, axis=2)
         value += np.sum(parts * each_part, axis=1)
-        size += np.sum(parts * (whole - passed + np.abs(each_part)), axis=1)
+        off = 2.0 + np.abs(whole) + np.abs(passed)
+        size += np.sum(parts * off, axis=1)
         slopes += np.sum(parts * d_each_part, axis=2)
         of_a = np.maximum(sign * of_a, 0.0)
         of_a[of_a < 1e-12 * rows.size] = 0.0
         value += np.sum(steps * whole, axis=1) + of_a * log_a
-        size += np.sum(steps * np.abs(whole), axis=1) + of_a * np.abs(log_a)
+        size += np.sum(steps * (1.0 + np.abs(whole)), axis=1)
+        size += of_a * (1.0 + np.abs(log_a))
         slopes += np.sum(steps * d_whole, axis=2)
         if self.largest != 1:
             slopes[0] += of_a
@@ -441,7 +452,9 @@ def _halves(c: _Array, side: int) -> _Array:
 
 def _split(c: _Array, bends: _Array) -> _Array:
     """Each box in two or four: a side that adds little is left."""
+    # (two that rounding has below 0 are level)
     with np.errstate(invalid="ignore"):
+        bends = np.maximum(bends, 0.0)
         u, v = (~(4.0 * bends[:, i] < bends[:, 1 - i]) for i in (0, 1))
     c = np.concatenate([_halves(c[u], 0), c[~u]])
     v = np.concatenate([v[u], v[u], v[~u]])

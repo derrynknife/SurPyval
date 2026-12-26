@@ -252,10 +252,15 @@ def test_data_with_no_best_answer_are_refused(rows):
         ),
     ],
 )
-def test_one_unit_otherwise_is_not_refused(rows):
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        sp.BetaGeometric.fit(**rows)
+def test_one_unit_otherwise_is_not_said_to_have_none(rows):
+    assert bgw.gathers(sp.SurpyvalData(**rows)) == 0
+
+
+def test_few_failures_are_counted_only_where_no_member_is_above_the_edges():
+    model = sp.BetaGeometric.fit([4, 9, 9], [0, 1, 1], tl=[0, 2, 3])
+    assert model.maximum == "verified"
+    with pytest.raises(NoFiniteMaximumError, match="too few to pin"):
+        sp.BetaGeometric.fit([4, 4, 4], tr=9)
 
 
 @pytest.mark.parametrize(
@@ -264,9 +269,10 @@ def test_one_unit_otherwise_is_not_refused(rows):
         (dict(x=[2, 3, 5, 9, 1], tl=[1, 1, 1, 1, 0]), "with b = 0"),
         (
             dict(
-                x=[1, 4, 1, 6, 9, 9],
-                c=[0, 1, 0, 1, 1, 1],
-                tr=[5, INF, INF, INF, INF, INF],
+                x=[1, 4, 1, 6, 9, 9, 3],
+                c=[0, 1, 0, 1, 1, 1, 0],
+                tl=[0, 0, 0, 0, 0, 0, 2],
+                tr=[5, INF, INF, INF, INF, INF, 6],
             ),
             "on its first trial or never",
         ),

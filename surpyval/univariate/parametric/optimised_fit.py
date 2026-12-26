@@ -1124,13 +1124,10 @@ turnbull_estimator, hr
         )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
-        if runaway and seeks and not (offset or zi or lfp or fixed or hr != 1):
-            gap = self._gap_where_it_ran(surv_data, results)
-            if gap is not None:
-                # (not on its way to a limit: at the top of a long ridge)
-                results["maximum_gap"] = gap
-                runaway, warning, unverified = [], None, False
-                maximum = "verified"
+        plain = seeks and not (offset or zi or lfp or fixed or hr != 1)
+        runaway, warning, unverified, maximum = self._unless_proven(
+            surv_data, results, plain, (runaway, warning, unverified, maximum)
+        )
         if runaway and maximum != "no finite maximum":
             # (nothing is said in a bootstrap's refits, nor worked out)
             fits = not maximum_warnings_quiet() and (
@@ -1292,6 +1289,21 @@ turnbull_estimator, hr
                 # (the search that was there is kept)
                 return results
         return self._better_fit(model, results, *found)
+
+    def _unless_proven(
+        self, surv_data: SurpyvalData, results: dict, plain: bool, said: tuple
+    ) -> tuple:
+        """What is ``said`` of a search that ran off (which parameters did,
+        the warning, whether that is unverified, and the maximum), unless a
+        ceiling proves of a ``plain`` fit that it is at the top of a long
+        ridge and not on its way to a limit."""
+        gap = None
+        if said[0] and plain:
+            gap = self._gap_where_it_ran(surv_data, results)
+        if gap is None:
+            return said
+        results["maximum_gap"] = gap
+        return [], None, False, "verified"
 
     def _searched_again(
         self,

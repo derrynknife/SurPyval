@@ -519,8 +519,6 @@ just_enough = [
 just_short = [
     "sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])",
 ]
-counted = "with left truncation"
-counted_fits = ["sp.BetaGeometric.fit([1, 1, 1, 2, 5, 14], tl=[0, 0, 0, 0, 1, 1])"]
 
 [row.proofs]
 existence = ["proofs/counts: Theorem 6", "proofs/counts: Theorem 7"]
