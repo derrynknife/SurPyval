@@ -1,7 +1,7 @@
-"""What _baseline_exists says of the data, against the cover and a look far out."""
+"""What _data_say says of the data, against the cover and a look far out."""
 import sys, collections, time
 import numpy as np
-from surpyval.univariate.regression import _baseline_cover as C, _baseline_exists as X
+from surpyval.univariate.regression import _baseline_cover as C, _data_say as X
 from surpyval.univariate.regression._baseline_scan import best_of_all
 from surpyval.univariate.regression._baseline_curves import _SIDES
 np.seterr(all="ignore"); seed, reps = map(int, sys.argv[1:3])

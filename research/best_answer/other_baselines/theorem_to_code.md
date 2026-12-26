@@ -8,7 +8,7 @@ covariates with the other sign, so that `z = psi(v) + gamma'Z` for both. The pag
 | Theorems 1, 3, 6, 7 (a direction; units looked at once) | `regression/_no_maximum.py`, with `_model_of` choosing the form of the row |
 | Theorems 2, 5, with Theorem 6 of the first page | `parametric/fitters/concave.py` (the coordinates in which it is concave), `utils/maximum_proof.py: ceiling, prove` |
 | Theorem 8, existence | `regression/_grouped_ages.py: grouped_ages_say`; the coordinates `(r, m)`: `grouped_coordinates` |
-| Rows left out, Part 4 | `_baseline_exists.py: _Told.of`; `late=True` keeps the units found failed after all else |
+| Rows left out, Part 4 | `_data_say.py: _Told.of`; `late=True` keeps the units found failed after all else |
 | Theorem 9 | `_no_way_out`: slopes `s`, below 0 running, above 0 found failed, `sum n s = 0`, `sum n s Z = 0`, all later sums `T` below 0 |
 | Theorem 11 | `_no_upper_limit`: `e = d - c`, the programme in `gamma, c, d` and the shortfalls, then checked by itself |
 | Theorem 12 | `_held_at_first`: the dual's slopes, `T[0] - T[1] = S >= 0`, `T[0] = S + T <= 0`, `T[1] = T < -n1 / kappa` |

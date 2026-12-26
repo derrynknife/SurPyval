@@ -135,7 +135,7 @@ Far out a range is dropped: its log chance is at most 0.
 
 ## 7. What the data need
 
-`_baseline_exists.py`; its docstring has the argument. A *way out*: `m` never falling with the age and `gamma`, `m` not 0
+`_data_say.py`; its docstring has the argument. A *way out*: `m` never falling with the age and `gamma`, `m` not 0
 throughout, with `m + x'gamma` 0 at failures, `<= 0` running, `>= 0` found failed.
 
 - **Odds.** No way out, two ages, and a failure at a known age: a maximum. *Proof.* `J(u, gamma)`, the rows' concave part, has no

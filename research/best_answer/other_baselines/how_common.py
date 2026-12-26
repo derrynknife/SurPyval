@@ -5,7 +5,7 @@ LogLogistic-like lives; effects of the covariates of 0.7 in the log hazard."""
 import sys, time
 import numpy as np
 from surpyval.univariate.regression._baseline_cover import Problem
-from surpyval.univariate.regression._baseline_exists import data_say
+from surpyval.univariate.regression._data_say import data_say
 
 
 def count(rng, n, p, running, extreme, law, reps):

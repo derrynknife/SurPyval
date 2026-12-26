@@ -1,9 +1,9 @@
-"""Where _baseline_exists says that a hazards likelihood has no upper limit: it
+"""Where _data_say says that a hazards likelihood has no upper limit: it
 is followed, in 400 digits, along the way out itself."""
 import sys, numpy as np
 from mpmath import mp, mpf, log, exp, erfc, sqrt, expm1, log1p
 from scipy.optimize import linprog
-from surpyval.univariate.regression import _baseline_cover as C, _baseline_exists as X
+from surpyval.univariate.regression import _baseline_cover as C, _data_say as X
 mp.dps = 400; seed, reps = map(int, sys.argv[1:3])
 def parts(law, v):
     if law == "normal":
