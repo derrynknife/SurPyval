@@ -590,11 +590,11 @@ def _covered(
         most_there = top + linear + curved
         ok = np.isfinite(M).all(axis=(1, 2))
         # A concave parabola's top is another bound
-        for i in np.flatnonzero(ok & ~(most_there <= level)):
-            m = np.linalg.eigvalsh(M[i])[-1]
+        for k in np.flatnonzero(ok & ~(most_there <= level)):
+            m = np.linalg.eigvalsh(M[k])[-1]
             if m < 0:
-                peak = top[i] + 0.5 * float(size_g[i] @ size_g[i]) / -m
-                most_there[i] = min(most_there[i], peak)
+                peak = top[k] + 0.5 * float(size_g[k] @ size_g[k]) / -m
+                most_there[k] = min(most_there[k], peak)
         # Along one side at a time the slope and the bend work together
         q = diagonal + cross
         with np.errstate(all="ignore"):
@@ -610,12 +610,12 @@ def _covered(
         lo, hi, cost = lo[open_], hi[open_], (each * 1.0)[open_]
         cost = np.where(np.isfinite(cost), cost, (hi - lo) * 1e6)
         side = np.argmax(np.maximum(cost, 1e-12 * (hi - lo)), axis=1)
-        k = np.arange(len(side))
-        middle = 0.5 * (lo[k, side] + hi[k, side])
-        if (hi[k, side] - lo[k, side] < 1e-6).any():
+        own = np.arange(len(side))
+        middle = 0.5 * (lo[own, side] + hi[own, side])
+        if (hi[own, side] - lo[own, side] < 1e-6).any():
             return None
         upper, lower = lo.copy(), hi.copy()
-        upper[k, side], lower[k, side] = middle, middle
+        upper[own, side], lower[own, side] = middle, middle
         lows = np.concatenate([lows, lo, upper])
         highs = np.concatenate([highs, lower, hi])
     return max(0.5 * within, gap) + error

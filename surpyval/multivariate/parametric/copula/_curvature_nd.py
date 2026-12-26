@@ -120,7 +120,7 @@ def joe_polynomial(k: int) -> Terms:
         new: dict[int, Terms] = {}
         for j, p in rows.items():
             new[j] = _add(new.get(j, {}), _times(p, {(0, 0, 0): j}))
-            step = {(1, 0, 0): j, (0, 0, 0): j - 1}
+            step: Terms = {(1, 0, 0): j, (0, 0, 0): j - 1}
             new[j + 1] = _add(new.get(j + 1, {}), _times(p, step))
         rows = new
     out: Terms = {}

@@ -628,8 +628,16 @@ def prove(
     if not np.isfinite(theta):
         return Proof(theta, None)
     problem = ProblemND(family, dims, weights, times)
-    if times <= 1 and any(g.differences for g in problem.groups):
-        return Proof(theta, None)  # (it would not be done in time)
+    if times <= 1:
+        # It would not be done in time: the first cells alone take this
+        first = sum(
+            _WORK_KIND + _WORK_CELL * (g.k + g.below.shape[1]) * 36 * g.n.size
+            for g in problem.groups
+        )
+        if first > problem.work.left or any(
+            g.differences for g in problem.groups
+        ):
+            return Proof(theta, None)
     return prove_problem(problem, None, theta, within)
 
 
