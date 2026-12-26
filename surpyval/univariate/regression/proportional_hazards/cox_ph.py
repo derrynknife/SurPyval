@@ -16,9 +16,11 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
-from numpy.linalg import inv, pinv
+from numpy.linalg import inv
 from scipy.optimize import OptimizeResult, minimize, root
 from scipy.stats import norm
+
+from surpyval.utils.linalg import finite_pinv
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -348,7 +350,7 @@ def _solve_beta_and_p_values(
     # Use the pseudo-inverse if the hessian does not have a diagonal that
     # is all positive.
     if np.any(var <= 0):
-        covariance = np.atleast_2d(pinv(hessian_matrix))
+        covariance = np.atleast_2d(finite_pinv(hessian_matrix))
         var = np.diag(covariance)
     # A near-singular information matrix (e.g. a degenerate start-stop
     # design with duplicated rows) can still leave a non-positive

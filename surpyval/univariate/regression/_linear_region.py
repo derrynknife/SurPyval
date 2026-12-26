@@ -66,6 +66,7 @@ from surpyval.univariate.parametric.distributions.lognormal import LogNormal_
 from surpyval.univariate.parametric.distributions.normal import Normal_
 from surpyval.univariate.parametric.distributions.rayleigh import Rayleigh_
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.utils.linalg import finite_svd
 
 from ._closed_form_qf import _family
 from ._second_peak import in_logs
@@ -1330,7 +1331,7 @@ class _Held:
         size = np.sqrt(np.sum(J**2, axis=1)) + 1e-12
         least = np.broadcast_to(1e-9 * np.eye(p), (m, p, p))
         J = np.concatenate([J / size[:, None, :], least], axis=1)
-        U, S, V = np.linalg.svd(np.nan_to_num(J), full_matrices=False)
+        U, S, V = finite_svd(np.nan_to_num(J), full_matrices=False)
         steps = np.swapaxes(V, 1, 2) / S[:, None, :] / size[:, :, None]
         return weight, U[:, : level.shape[1]], steps
 

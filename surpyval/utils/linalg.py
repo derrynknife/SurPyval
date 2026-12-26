@@ -32,6 +32,54 @@ from surpyval.utils.warnings import ignoring_warnings
 # -- guarded linear algebra ------------------------------------------------
 
 
+def _only_finite(m: Any) -> None:
+    if min(np.shape(m)) > 2 and not np.all(np.isfinite(m)):
+        raise np.linalg.LinAlgError(
+            "The matrix has an entry that is infinite or not a number."
+        )
+
+
+def finite_pinv(m: Any, *args: Any, **kwargs: Any) -> npt.NDArray:
+    """
+    ``numpy.linalg.pinv(m, ...)``, raising ``LinAlgError`` at once where
+    ``m`` has an entry that is infinite or ``nan`` and three or more rows
+    and columns. LAPACK's search for the singular vectors of such a matrix
+    mostly ends in that error too, but for 20 of 500 random ones it never
+    returned, and it cannot be interrupted (numpy 2.5.3 with OpenBLAS).
+    With one or two rows or columns it always returns (24,000 random ones),
+    and numpy's answer is given. The package calls this, ``finite_lstsq``
+    and ``finite_svd`` in place of numpy's own; singular values alone
+    (``matrix_rank``, ``cond``, ``compute_uv=False``) do not hang.
+
+    Examples
+    --------
+    >>> from surpyval.utils.linalg import finite_pinv
+    >>> finite_pinv([[2.0, 0.0], [0.0, 4.0]])
+    array([[0.5 , 0.  ],
+           [0.  , 0.25]])
+    """
+    _only_finite(m)
+    return np.linalg.pinv(m, *args, **kwargs)
+
+
+def finite_lstsq(m: Any, b: Any, *args: Any, **kwargs: Any) -> Any:
+    """
+    ``numpy.linalg.lstsq(m, b, ...)``, raising ``LinAlgError`` at once
+    where :func:`finite_pinv` does.
+    """
+    _only_finite(m)
+    return np.linalg.lstsq(m, b, *args, **kwargs)
+
+
+def finite_svd(m: Any, *args: Any, **kwargs: Any) -> Any:
+    """
+    ``numpy.linalg.svd(m, ...)``, raising ``LinAlgError`` at once where
+    :func:`finite_pinv` does.
+    """
+    _only_finite(m)
+    return np.linalg.svd(m, *args, **kwargs)
+
+
 def safe_inv(m: npt.NDArray) -> npt.NDArray:
     """
     Inverse of ``m``, falling back to the Moore-Penrose pseudo-inverse
@@ -45,7 +93,7 @@ def safe_inv(m: npt.NDArray) -> npt.NDArray:
             raise np.linalg.LinAlgError
         return out
     except np.linalg.LinAlgError:
-        return np.linalg.pinv(m)
+        return finite_pinv(m)
 
 
 def fixed_order_dot(B: Any, g: Any) -> Any:
@@ -104,7 +152,7 @@ def safe_quadform(V: npt.NDArray, u: npt.NDArray) -> float:
     try:
         return float(u @ np.linalg.solve(V, u))
     except np.linalg.LinAlgError:
-        return float(u @ np.linalg.pinv(V) @ u)
+        return float(u @ finite_pinv(V) @ u)
 
 
 # -- finite differences ----------------------------------------------------

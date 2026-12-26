@@ -64,6 +64,7 @@ from surpyval.univariate.trials_maximum import (
     shortfall,
     turned,
 )
+from surpyval.utils.linalg import finite_lstsq, finite_pinv
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 __all__: list[str] = []
@@ -312,9 +313,7 @@ class Design:
         A = gram[np.ix_(rest, lead)]
         left = (
             gram[np.ix_(rest, rest)]
-            - A
-            @ np.linalg.pinv(gram[np.ix_(lead, lead)], hermitian=True)
-            @ A.T
+            - A @ finite_pinv(gram[np.ix_(lead, lead)], hermitian=True) @ A.T
         )
         flat = constant_columns(Zr)
         column = np.concatenate(
@@ -715,7 +714,7 @@ def _solve(info: npt.NDArray, score: npt.NDArray) -> npt.NDArray:
     try:
         return np.linalg.solve(info, score)
     except np.linalg.LinAlgError:
-        return np.linalg.lstsq(info, score, rcond=None)[0]
+        return finite_lstsq(info, score, rcond=None)[0]
 
 
 class Path:

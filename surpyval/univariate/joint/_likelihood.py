@@ -100,6 +100,8 @@ from autograd.extend import defjvp, defvjp, primitive
 from autograd.scipy.special import logsumexp
 from autograd.tracer import getval, isbox
 
+from surpyval.utils.linalg import finite_lstsq, finite_pinv
+
 #: Gauss-Hermite points a dimension: in the fit (adaptive; 2-3 fail on
 #: sparse data), and in a prediction (by the number of varying path
 #: parameters: 15, 15, then 9 for three and 7 for four and five).
@@ -2604,7 +2606,7 @@ def _newton_steps(H: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
                 out[k] = -np.linalg.solve(H[k], g[k])
             except np.linalg.LinAlgError:
                 try:
-                    out[k] = -np.linalg.lstsq(H[k], g[k], rcond=None)[0]
+                    out[k] = -finite_lstsq(H[k], g[k], rcond=None)[0]
                 except (np.linalg.LinAlgError, ValueError):
                     pass
         return out
@@ -2868,7 +2870,7 @@ def modes(
     # one an hour, and its curvature that squared larger.
     H = H * np.outer(scale, scale)[None]
     with np.errstate(all="ignore"):
-        cov = np.linalg.pinv(H)
+        cov = finite_pinv(H)
     cov = 0.5 * (cov + np.swapaxes(cov, -1, -2))
     if not np.all(np.isfinite(cov)):
         raise np.linalg.LinAlgError("the integrand's curvature is not finite")

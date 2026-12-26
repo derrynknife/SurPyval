@@ -62,6 +62,7 @@ from surpyval.univariate.trials_maximum import (
     warn_state,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.validation import (
@@ -198,7 +199,7 @@ def _start(
     with np.errstate(divide="ignore", invalid="ignore"):
         target = g(link, (y + 0.5) / (m + 1.0)) - off
     root = np.sqrt(m)
-    return np.linalg.lstsq(X * root[:, None], target * root, rcond=None)[0]
+    return finite_lstsq(X * root[:, None], target * root, rcond=None)[0]
 
 
 @np.errstate(all="ignore")
@@ -234,7 +235,7 @@ def fit_glm(
         try:
             step = np.linalg.solve(info, score)
         except np.linalg.LinAlgError:
-            step = np.linalg.lstsq(info, score, rcond=None)[0]
+            step = finite_lstsq(info, score, rcond=None)[0]
         decrement = float(score @ step)
         if not np.isfinite(decrement):
             break
