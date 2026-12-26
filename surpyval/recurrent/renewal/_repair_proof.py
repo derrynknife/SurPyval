@@ -42,7 +42,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.recurrent.renewal._no_maximum import _GATHERS
+from surpyval.recurrent.renewal._no_maximum import _GATHERS, life_of
 from surpyval.recurrent.renewal._repair_ceiling import (
     _TOPS,
     History,
@@ -55,7 +55,6 @@ from surpyval.recurrent.renewal._repair_ceiling import (
     tail_ceiling,
     tail_way,
 )
-from surpyval.utils.aliases import canonical_name
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.no_maximum_proof import exactly
@@ -122,7 +121,7 @@ class RepairProblem:
         names: Array | None = None,
     ) -> None:
         self.names = names
-        self.kind, self.name = kind, str(canonical_name(dist))
+        self.kind, self.name = kind, life_of(dist)
         gap = np.asarray(data.get_interarrival_times(), dtype=float)
         failed = np.asarray(data.c) == 0
         self.h = History(
@@ -212,7 +211,7 @@ class RepairProblem:
             c = ceiling(self.p, self.top, B - 2 * margin, margin)
         if c.best > B + margin:
             return Answer(True)
-        if c.top < B - 0.5 * margin:
+        if c.top < self.limit.found - 0.5 * margin:
             return self._runs_off(B)
         return Answer(None)
 
@@ -281,18 +280,20 @@ class RepairProblem:
         shift = alone.h.shift
         with np.errstate(all="ignore"):
             value, highest, b = alone.best_at([-np.inf])
-            # The value for b <= 1, which is not reached
+            # The value for b <= 1, which is not reached: a ceiling of it, and
+            # what was found
             if b[0] < 1:
-                # (a ceiling of it: what is found is a floor)
                 bound = float(highest[0]) - shift
+                found = float(value[0]) - shift
             else:
                 at = alone.ends([-np.inf])[1]
                 bound = float(alone.at(at, np.ones(1)).value[0]) - shift
+                found = bound
             here, most, shape = self.p.best_at([-np.inf])
         margin = 1e-9 * (1 + abs(bound) + h.N)
         if shape[0] > 1 and here[0] > bound + margin:
             return Answer(True)
-        if shape[0] <= 1 or most[0] < bound - margin:
+        if shape[0] < 1 - 1e-6 or most[0] < found - margin:
             return Answer(
                 False,
                 "it keeps rising as q runs off (no item failed again after "
@@ -498,7 +499,7 @@ class OtherLife:
     def __init__(self, data: Any, dist: Any, kind: str, m: float) -> None:
         gap = np.asarray(data.get_interarrival_times(), dtype=float)
         failed = np.asarray(data.c) == 0
-        self.kind, self.name = kind, str(canonical_name(dist))
+        self.kind, self.name = kind, life_of(dist)
         self.h = History(
             gap, failed, data.i, kind, m, _exact_gaps(data.x, data.i)
         )
@@ -585,7 +586,7 @@ def repair_problem(
     """The problem of a fit of the life ``dist`` to ``data`` with the ages
     ``(kind, m)`` and the covariates ``Z``, which only name groups; ``None``
     where nothing is known of it."""
-    if canonical_name(dist) not in _SHAPES:
+    if life_of(dist) not in _SHAPES:
         plain = Z is None or Z.shape[1] == 0
         return OtherLife(data, dist, *ages) if plain else None
     if Z is None or Z.shape[1] == 0:
@@ -633,7 +634,7 @@ def _by_boxes(model: Any, data: Any, z: Array, ages: tuple) -> tuple:
     from surpyval.recurrent.renewal import _repair_boxes
 
     unknown = Answer(None), None, None
-    if canonical_name(model.model.dist) != "Weibull":
+    if life_of(model.model.dist) != "Weibull":
         return unknown
     kind, m = ages
     h = History(

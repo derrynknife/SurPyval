@@ -11,9 +11,9 @@ import numpy.typing as npt
 
 from surpyval.recurrent.renewal import _ari_proof, _repair_proof
 from surpyval.recurrent.renewal._g1_proof import G1Problem
+from surpyval.recurrent.renewal._no_maximum import life_of
 from surpyval.recurrent.renewal._repair_proof import Answer, RepairProblem
 from surpyval.recurrent.renewal.renewal_model import event_positions
-from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
@@ -102,7 +102,7 @@ def _exists_by_covariates(model: Any, data: Any, Z: npt.NDArray) -> bool:
         # (some item with a failure before its last age, or a constant rate)
         found = _ari_proof.within_the_watch(data, model.model.dist)
     else:
-        life = canonical_name(model.model.dist)
+        life = life_of(model.model.dist)
         tied = bool(np.any(failed & (gap == 0)))
         bounded = model._family() == "ARA"
         found = life == "Exponential" or (

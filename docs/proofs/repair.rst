@@ -860,8 +860,9 @@ e^{-\Gamma(q)} \bar d(q)`, and at :math:`Q` the slope is below 0. For a larger
 3. *If* :math:`p` *falls in the tail, there is one.*
 
 *Proof.* The two ranges cover :math:`q \ge 0`. In the second case every value is
-below :math:`B`. In the third :math:`B` is the limit of a :math:`p` that falls
-toward it, so some :math:`p(q)` is above it. :math:`\blacksquare`
+below :math:`B`. In the third :math:`p` is continuous on :math:`[0, Q]`, as a
+function that may be :math:`-\infty` at 0, so it has a highest value there, and
+beyond :math:`Q` it is lower than at :math:`Q`. :math:`\blacksquare`
 
 *What is not proven.* That the cells come to an end with a bound this close, for
 every data set: the code gives up after a fixed number, and the fit is then "not
@@ -935,8 +936,8 @@ is of a log absolute, and of other numbers a share.
   adds :math:`10^{-300}` of the largest to every highest weight. What is left is the
   rounding of the sums, whose terms are of one sign in each, :math:`(n + 6) \epsilon` of
   each: at most :math:`6 (n + 6) \epsilon` of the bound and :math:`m`, and :math:`m` is no
-  higher than the upper bound. (A lower bound below 0 is of no use to a proof, and is
-  not used.) The failures' own logs are right to :math:`2.2 E` each. In all :math:`(2.2 +
+  higher than the upper bound. (A lower bound below 0 does no harm, as 0 is a bound as
+  well.) The failures' own logs are right to :math:`2.2 E` each. In all :math:`(2.2 +
   3) E + 6 n \epsilon` of :math:`N (E[\log (T / t)] + 1) + \sum_F \log(T / u_r)`, within
   :math:`\pi`.
 - *The value* has :math:`N` times the log of a sum right to :math:`11 A E + n
@@ -967,7 +968,8 @@ likelihood goes to :math:`-\infty` there, by the proofs of Theorems 3 to 5, or h
 upper limit (one age). :math:`q \to \infty`: the height is :math:`B`, the highest value
 of a concave function of :math:`c`. The code takes the value at the :math:`c` that it
 found and adds the slope there times a distance at both ends of which the slope points
-back. :math:`B'` is the highest value of a concave function of :math:`b`, with the same
+back. ("There is none" is said where every value is below the value found, without
+that addition.) :math:`B'` is the highest value of a concave function of :math:`b`, with the same
 addition, or its value at :math:`b = 1`.
 
 ARI

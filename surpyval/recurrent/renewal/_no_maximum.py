@@ -97,6 +97,17 @@ _GATHERS = (
 )
 
 
+def life_of(dist: Any) -> str:
+    """The canonical name of a life of the package, which the theorems go by;
+    ``""`` for any other, whatever it is called (a ``CustomDistribution`` can
+    be named "Weibull")."""
+    from surpyval.univariate import parametric
+
+    name = str(canonical_name(dist))
+    own = getattr(parametric, name, None)
+    return name if own is not None and type(dist) is type(own) else ""
+
+
 class RunOff(NamedTuple):
     """Why data have no maximum."""
 
@@ -174,7 +185,7 @@ def run_off(
     until = np.where(failed, gap, np.inf)
     age = np.ones(gap.size)
     still = np.where(failed, 1.0, np.inf)
-    life = canonical_name(dist) or ""
+    life = life_of(dist)
 
     if Z.shape[1]:
         # (at one age, whatever it is: no direction here depends on it)

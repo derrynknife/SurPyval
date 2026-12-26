@@ -58,6 +58,7 @@ from surpyval.recurrent.renewal._derivatives import (
 from surpyval.recurrent.renewal._g1_proof import G1Problem
 from surpyval.recurrent.renewal._no_maximum import (
     RunOff,
+    life_of,
     refuse_no_repair,
     run_off,
 )
@@ -107,7 +108,6 @@ from surpyval.univariate.regression._fit_skeleton import Centring, origin_entry
 from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 from surpyval.univariate.regression.regression_data import named_covariates
-from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import RecurrentRegressionDataFrameMixin
@@ -469,7 +469,7 @@ def _problem_of(data: Any, dist: Any, ages: tuple, Z: np.ndarray) -> Any:
     """What is known of a fit with the ages ``(kind, m)`` of its model
     (``_repair_proof``)."""
     found = repair_problem(data, dist, ages, Z)
-    if found is None and canonical_name(dist) == "Weibull":
+    if found is None and life_of(dist) == "Weibull":
         return EndsOfRepair(data, dist, ages, Z)
     return found
 

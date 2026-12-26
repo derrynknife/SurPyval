@@ -42,8 +42,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import expit, log_ndtr
 
+from surpyval.recurrent.renewal._no_maximum import life_of
 from surpyval.recurrent.renewal._repair_proof import Answer
-from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_proof import prove
 from surpyval.utils.no_maximum_proof import Model
 from surpyval.utils.no_maximum_proof import prove as prove_data
@@ -105,7 +105,7 @@ class G1Problem:
         self.j = np.asarray(j, dtype=float)[seen]
         rows = np.zeros((x.size, 0)) if Z is None else np.asarray(Z, float)
         self.Z = rows[seen]
-        self.name = str(canonical_name(dist))
+        self.name = life_of(dist)
         #: The law of ``z``, ``None`` where nothing is known to be concave
         self.link: str | None = None
         #: ``b``, where the life has it known

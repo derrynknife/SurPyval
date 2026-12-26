@@ -732,9 +732,11 @@ class Limit(NamedTuple):
     """The law that a ``q`` running off tends to: gaps of a constant rate,
     ``exp(c d)`` of the first ones'."""
 
-    #: The best ``c``, and the log-likelihood there (``B``).
+    #: The best ``c``, and the log-likelihood there: no less than ``B``, and
+    #: (``found``) no more
     c: float
     value: float
+    found: float
     #: The slope in ``b`` there with ``c`` held (``D``).
     drift: float
     #: ``F(c)``, its slope, minus its second derivative and the weights.
@@ -798,13 +800,13 @@ def limit_law(h: History) -> Limit | None:
     near = 1e-6 * (1.0 + abs(c))
     if not F(c - near)[1] > 0 > F(c + near)[1]:
         return None
-    value += abs(g) * near
+    found, value = value, value + abs(g) * near
     log_x = np.where(some, h.log_x, 0.0)
     inner = np.where(d > 0, log_a, log_x - 1.0)
     drift = float(np.where(d > 0, log_a, log_x)[h.f].sum())
     for rows, _, N in h.groups:
         drift -= N * float(w[rows] @ inner[rows])
-    return Limit(c, value, drift, F, d, log_a)
+    return Limit(c, value, found, drift, F, d, log_a)
 
 
 class _Bends(NamedTuple):
@@ -850,7 +852,13 @@ def tail_ceiling(h: History, lim: Limit, top: float) -> float:
     for sign in (1.0, -1.0):
         lean = K / top
         value, slope, _, _ = lim.F(sign * e * top)
-        if not (sign * slope + lean < 0 and value + K * e < flat):
+        # (with room for rounding in both)
+        size = 1.0 + abs(flat) + abs(value) + K * e + h.N
+        room = 1e-10 * size
+        if not (
+            sign * slope + lean < -1e-10 * h.N * (1.0 + lim.d.max())
+            and value + K * e < flat - room
+        ):
             return np.inf
         c = _highest(lim.F, sign * lean)
         if sign * c > 0:

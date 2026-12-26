@@ -9,10 +9,12 @@ seen.
 
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 
 from surpyval import (
+    CustomDistribution,
     Exponential,
     Gamma,
     LogLogistic,
@@ -851,3 +853,61 @@ def test_other_lives_are_refused_on_a_proof_and_not_by_a_count(fitter):
     for x, c in (([10.0, 20.0], [0, 0]), ([10.0, 12.0], [0, 1])):
         said = refusal(fitter, x, c=c, dist=Gamma)
         assert "the life concentrates on one age" in said
+
+
+# -- what is fitted is the theorem's likelihood ------------------------------
+
+HISTORY = ([3, 5.5, 9, 10, 4, 6, 11, 12], [1] * 4 + [2] * 4, [0, 0, 0, 1] * 2)
+
+
+@pytest.mark.parametrize("fitter", [ARA, GeneralizedRenewal])
+def test_a_life_is_known_by_what_it_is_and_not_by_its_name(fitter):
+    own = CustomDistribution(
+        "Weibull",
+        lambda x, *p: p[1] * anp.log(1 + (x / p[0]) ** 2),
+        ["alpha", "beta"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+    x, item, c = HISTORY
+    model = fitter.fit(x, item, c, dist=own)
+    assert model.maximum != "verified" and model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+
+
+@pytest.mark.parametrize(
+    "fitter", [ARA, ARI, GeneralizedRenewal, GeneralizedOneRenewal]
+)
+def test_other_kinds_of_rows_are_refused_before_anything_is_claimed(fitter):
+    x, item, c = HISTORY
+    with pytest.raises(ValueError, match="only supports exact"):
+        fitter.fit([[0, 5], [5, 10]], [1, 1], c=[2, 2], n=[1, 2])
+    with pytest.raises(ValueError, match="stands for one event"):
+        fitter.fit(x, item, c, n=[2] * 8)
+    with pytest.raises(ValueError, match="single observation window"):
+        fitter.fit(x, item, c, tl=[0, 4, 6, 9, 0, 4, 6, 11])
+
+
+@pytest.mark.parametrize(
+    "fitter", [ARA, ARI, GeneralizedRenewal, GeneralizedOneRenewal]
+)
+def test_items_that_entered_late_are_as_new_when_they_did(fitter):
+    x, item, c = HISTORY
+    late = np.array([1.0] * 4 + [2.0] * 4)
+    model = fitter.fit(x, item, c, tl=late)
+    same = fitter.fit(x - late, item, c)
+    assert model.maximum_exists is same.maximum_exists is True
+    assert model.log_likelihood == pytest.approx(same.log_likelihood)
+
+
+def test_covariates_that_change_are_refused_and_spare_ones_left_out():
+    x, item, c = HISTORY
+    Z = [[0], [1], [1], [1], [0], [0], [1], [1]]
+    with pytest.raises(ValueError, match="change between its rows"):
+        ProportionalIntensityARA.fit(x, Z, item, c)
+    # (a second column that the first makes up: its coefficient is not
+    # estimated, and the proof is of the model without it)
+    one = ProportionalIntensityARA.fit(x, [[0]] * 4 + [[1]] * 4, item, c)
+    two = ProportionalIntensityARA.fit(x, [[0, 0]] * 4 + [[1, 2]] * 4, item, c)
+    assert one.maximum == two.maximum == "verified"
+    assert one.log_likelihood == pytest.approx(two.log_likelihood)
