@@ -42,9 +42,9 @@ from surpyval.bayes.regression import (
 from surpyval.bayes.result import (
     COLLINEAR,
     BayesianResult,
-    _refuse_collinear,
     fit_target,
     interval_levels,
+    refuse_collinear,
 )
 from surpyval.bayes.target import (
     Reparameterisation,
@@ -2095,7 +2095,7 @@ def fit_proportional_intensity(
         # (no form at the means: whatever the engine, the sentence the
         # normal approximation refuses such a covariate with; this
         # target's collinearity reads no bound)
-        _refuse_collinear(target, cast(Any, None))
+        refuse_collinear(target, cast(Any, None))
     failed: ValueError
     try:
         model: BayesianProportionalIntensity = fit_target(
