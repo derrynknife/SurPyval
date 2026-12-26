@@ -35,9 +35,9 @@
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)
    * - BetaGeometric
-     - Condition mostly checked (proven: :doc:`Theorem 27 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>`)
-     - Condition mostly checked (proven: :doc:`Theorem 27 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>`)
-     - Condition mostly checked (proven: :doc:`Theorem 27 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 27 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 27 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 27 </proofs/counts>`); fit shown to be the best (written, not read: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>`)
    * - Every other family
      - Open
      - Open
