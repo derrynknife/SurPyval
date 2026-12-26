@@ -20,7 +20,9 @@ for seed in range(first, last):
         C, m = 400, len(M.n)
         a = rng.normal(size=(C, 1)) * 4 + rng.normal(size=(C, m))
         width = np.exp(rng.normal(size=(C, 1)) * 2 - 2)
-        low, high = a - width * rng.random((C, m)), a + width * rng.random((C, m))
+        low, high = a - width * rng.random((C, m)), a + width * rng.random(
+            (C, m)
+        )
         low[rng.random((C, m)) < 0.1] = -np.inf
         high[rng.random((C, m)) < 0.05] = np.inf
         b = np.sort(np.exp(rng.normal(size=(C, 2)) * 2), 1)
@@ -43,7 +45,14 @@ for seed in range(first, last):
                     i, j = np.argwhere(bad)[0]
                     print("OUTSIDE", law, seed, kind, "in b" if k else "in mu")
                     print(M.l[j], M.s[j], M.e[j], M.r[j], mu[i, j], at[i])
-                    print(low[i, j], high[i, j], b[i], x[i, j], r[k][i, j], r[k + 1][i, j])
+                    print(
+                        low[i, j],
+                        high[i, j],
+                        b[i],
+                        x[i, j],
+                        r[k][i, j],
+                        r[k + 1][i, j],
+                    )
                     sys.exit(1)
         # one direction, far out on it
         if law != "probit":
@@ -66,6 +75,21 @@ for seed in range(first, last):
                     bad = ok & ((y / e < c0 - lost) | (y / e > c1 + lost))
                     if bad.any():
                         i, j = np.argwhere(bad)[0]
-                        print("TAIL", law, seed, kind, y[i, j] / e[i, j], c0[i, j], c1[i, j])
+                        print(
+                            "TAIL",
+                            law,
+                            seed,
+                            kind,
+                            y[i, j] / e[i, j],
+                            c0[i, j],
+                            c1[i, j],
+                        )
                         sys.exit(1)
-print(law, p, "covariates:", points, "slopes, all within; known", round(finite, 2))
+print(
+    law,
+    p,
+    "covariates:",
+    points,
+    "slopes, all within; known",
+    round(finite, 2),
+)

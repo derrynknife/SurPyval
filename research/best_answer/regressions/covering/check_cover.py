@@ -1,6 +1,6 @@
 """The cover on random samples, against a search of its own from many starts.
 
-python check_cover.py LAW KIND ROWS COVARIATES UNITS FIRST LAST MOST
+    python check_cover.py LAW KIND ROWS COVARIATES UNITS FIRST LAST MOST
 """
 
 import sys

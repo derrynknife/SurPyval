@@ -1,7 +1,7 @@
 """Zero-inflated (Z...) and distributional (D...) fits with covariates on the
 life, on random truncated data, and what the cover says of each.
 
-python check_zeros.py FIRST LAST ZWeibull DNormal ...
+    python check_zeros.py FIRST LAST ZWeibull DNormal ...
 """
 
 import sys
@@ -55,7 +55,14 @@ for name in sys.argv[3:]:
             there = -model.model.neg_ll(model.data, *found.params)
             again = f"there {there + model.neg_ll():.4g}"
         print(
-            name, seed, model.maximum, "->", *found[:3], found.higher_by,
-            again, found.why, f"{fitted - start:.2f}s {end - fitted:.2f}s",
+            name,
+            seed,
+            model.maximum,
+            "->",
+            *found[:3],
+            found.higher_by,
+            again,
+            found.why,
+            f"{fitted - start:.2f}s {end - fitted:.2f}s",
             flush=True,
         )

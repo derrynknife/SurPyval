@@ -1,6 +1,6 @@
 """Public fits on random truncated data, and what the cover says of each.
 
-python check_fits.py MODEL ROWS COVARIATES UNITS FIRST LAST
+    python check_fits.py MODEL ROWS COVARIATES UNITS FIRST LAST
 """
 
 import sys
