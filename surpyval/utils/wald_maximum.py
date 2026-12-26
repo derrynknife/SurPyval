@@ -44,6 +44,9 @@ from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
 F = TypeVar("F", bound=Callable[..., Any])
 
+#: The bounds on a unit that has outlived some age
+_GIVEN_SURVIVAL = ("mrl_cb", "cs_cb")
+
 #: Whether the bounds are to be given as computed (:func:`wald_as_computed`)
 _AS_COMPUTED: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "surpyval_wald_as_computed", default=False
@@ -357,6 +360,11 @@ def _warn(
         else "the likelihood of this fit has no finite maximum (as its fit "
         "warned), and a Wald bound comes from the curvature at one."
     )
+    if end and name in _GIVEN_SURVIVAL:
+        advice = (
+            f" By any other method it is nan too: at {end} no unit outlives "
+            "the first possible value, and this is a bound on one that did."
+        )
     warnings.warn(
         f"The Wald bound of {name} is nan{where}: {why}{advice}",
         UserWarning,
