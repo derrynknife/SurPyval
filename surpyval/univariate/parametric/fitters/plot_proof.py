@@ -75,6 +75,9 @@ _Array = npt.NDArray[np.float64]
 #: A fit is proven to be the best where no offset has a correlation higher
 #: by more than this
 PROVEN_WITHIN = 1e-7
+#: "None" is said only where a correlation is below the limit's by this much:
+#: the rounding is of the order of 1e-15
+_FAR_BELOW = 1e-11
 _ON_LOG = frozenset({"Weibull_", "LogNormal_", "LogLogistic_"})
 _MOST = 200_000
 
@@ -193,7 +196,7 @@ class _Paper:
         size, fast = np.linalg.norm(u) + d1, np.linalg.norm(du) + d2
         change = 2.0 * d2 * size**2 + 4.0 * size * fast * d1
         # (and the rounding of the slope)
-        change += 1e-12 * size**2 * fast
+        change += _FAR_BELOW * size**2 * fast
         return bool(slope + change < 0)
 
 
@@ -277,7 +280,7 @@ def _search(paper: _Paper, gamma: float, most: int) -> Straightest:
             first = low == 1.0
             if np.any(first) and paper.falls(float(high[first][0])):
                 low, high, top = low[~first], high[~first], top[~first]
-            left = ~(top < limit)
+            left = ~(top < limit - _FAR_BELOW)
         else:
             left = ~(top <= best + 0.5 * PROVEN_WITHIN)
         low, high = low[left], high[left]

@@ -230,8 +230,10 @@ changes by at most :math:`d_2 U^2 + 2 d_1 U V`, and so does the second. If
 is below :math:`r_0` there. With every other piece's ceiling below :math:`r_0`,
 no offset is best.
 
-**Not proven:** how far rounding can move these ceilings. The code allows
-:math:`10^{-12}` for it.
+**Not proven:** how far rounding can move these ceilings. They
+are worked out from sums of numbers with some 15 correct digits, so that it is
+of the order of :math:`10^{-15}`. The code says that there is none only where
+they are below :math:`r_0` by more than :math:`10^{-11}`.
 
 
 Moments (``MOM``)
@@ -741,8 +743,14 @@ rises with its place depends on whether the place is below its best one, and
 both are found at the corners of :math:`K`, between which they are linear or go
 one way. Where :math:`K` leaves it open, both linear functions are tried, and
 the higher bound is kept: at :math:`\theta^*` one of them is the right one.
-"None" is said only where the bound is below :math:`-10^{-7}`. **Not proven:** a
-bound on the rounding of the slopes.
+
+*Rounding.* :math:`b_0 g` does not depend on the unit of age. It is a sum over
+the rows of terms with some 15 correct digits, so its rounding is of the order
+of :math:`10^{-15}` for each unit in the data. "None" is said only where the
+bound on it is below :math:`-10^{-9}` for each unit, a million times more, and
+where every other piece's ceiling is below :math:`M_0` by as much. Closer than
+that the answer is "not known". **Not proven:** the size of the rounding, which
+is an estimate and no enclosure.
 
 
 Least squares (``MSE``)

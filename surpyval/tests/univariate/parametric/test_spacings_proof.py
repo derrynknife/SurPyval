@@ -571,3 +571,12 @@ def test_one_age_for_other_families():
     assert best_exists(sp.Exponential, rows) == (True, "")
     assert best_exists(sp.Gamma, rows)[0]
     assert best_exists(sp.ExpoWeibull, rows)[0] is None
+
+
+@pytest.mark.parametrize("unit", [1.0, 3e8, 1 / 3e8])
+@pytest.mark.parametrize("name", WITH_OFFSET)
+def test_none_is_said_in_any_unit(name, unit):
+    # The slope that decides it was held to a fixed number of units of age
+    x = unit * np.array([10.0, 14.0, 16.0, 17.0, 17.5, 18.0])
+    rows = spacings_of(x, np.zeros(6), np.ones(6))
+    assert best_offset(getattr(sp, name), rows).exists is False

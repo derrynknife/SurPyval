@@ -198,6 +198,11 @@ def solution_exists(
     if np.all(x == x[0]) or not v > 0:
         return False, "the sample has no spread"
     if not offset:
+        if family == "BirnbaumSaunders_" and abs(v / (m * m) - 5.0) < 1e-9:
+            return (
+                None,
+                "the variance is 5 times the squared mean, to rounding",
+            )
         if family != "BirnbaumSaunders_" or v < 5.0 * m * m:
             return True, only
         return False, (

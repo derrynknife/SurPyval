@@ -103,8 +103,10 @@ points, :math:`(\nabla V(x) - \nabla V(y)) \cdot (x - y) \le 0`.
   near the best for :math:`t = -\tau` the last term is next to nothing. (Where
   the triangle leaves open which of the two holds a row, both are tried.)
 
-What is left to trust is the rounding of the slopes, as in every proof by
-planes.
+What is left to trust is the rounding of the slopes. ``b s`` is a sum over the
+units of terms with some 15 digits, and "none" asks for it to be below -1e-9
+for each unit, and for the other pieces' ceilings to be as far below the limit
+law.
 """
 
 from __future__ import annotations
@@ -134,6 +136,10 @@ _MOST_PIECES = 400
 
 #: The most added to a piece's ceiling to give it one highest point
 _BENT = 1e-7
+
+#: "None" is said only where what decides it is below 0 by this much for each
+#: unit, in the log of the product: the rounding is of the order of 1e-15
+_FAR_BELOW = 1e-9
 
 #: How far inside a piece the highest point of a ceiling that falls into it
 #: is put, in its own standard errors
@@ -452,8 +458,7 @@ class _Offsets:
             top = settled(with_push(push, 0.0), begin)
             if top is None:
                 return None
-            falls = e == 1.0 and slope < -_BENT
-            return top, falls and self.falls(piece, low[2])
+            return top, e == 1.0 and self.falls(piece, low[2])
 
         # On the other end
         def on_end(v: _Array) -> tuple:
@@ -549,9 +554,12 @@ class _Offsets:
 
     def falls(self, piece: _Piece, near: _Array) -> bool:
         """Whether the ceiling falls into the piece from the very best
-        ``(a, b)`` of its start."""
+        ``(a, b)`` of its start, by far more than rounding. (``t`` is in the
+        units of ``b``, so that ``b`` times the slope is the same in any unit
+        of age.)"""
         try:
-            return self.slope_at_the_best(piece, near) < -_BENT
+            slope = self.slope_at_the_best(piece, near)
+            return bool(near[1] * slope < -_FAR_BELOW * self.n)
         except np.linalg.LinAlgError:
             return False
 
@@ -719,7 +727,7 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
         if (
             beside
             and limit[0] >= value
-            and highest < limit[0]
+            and highest < limit[0] - _FAR_BELOW * over.n
             and -top <= limit[1] + PROVEN_WITHIN
         ):
             return Verdict(
@@ -729,6 +737,9 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
             )
         if -top <= floor + 0.5 * PROVEN_WITHIN and value > limit[1]:
             break
+        if beside:
+            # (it is done: the next piece is the one to halve)
+            top, e, f, at_end = heapq.nsmallest(2, heap)[1]
         if f == 0:
             # (the piece at the end is only as good as its start)
             if e < 1e-300:
@@ -744,7 +755,8 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
         if found is None:
             return not_known
         best_at[split] = found
-        heapq.heappop(heap)
+        heap.remove((top, e, f, at_end))
+        heapq.heapify(heap)
         add(e, split)
         add(split, f)
     else:
