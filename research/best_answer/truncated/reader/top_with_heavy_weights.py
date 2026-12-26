@@ -23,6 +23,7 @@ for seed in range(int(sys.argv[2]),int(sys.argv[3])):
     g=np.repeat(np.arange(G),m); N=g.size; n=np.round(10**rng.uniform(0,rng.choice([3,6]),N))
     s=np.round(rng.random(N)**rng.choice([1,3]),3)+.005; s/=s.max(); l=np.round(s*rng.random(N),3)*.95
     failed=rng.random(N)<rng.choice([1.,.6])
+    if np.any(s<=l): continue
     for j in range(G): failed[np.flatnonzero(g==j)[0]]=True
     if kind=="window": failed[:]=True
     r=np.full(N,INF); 
