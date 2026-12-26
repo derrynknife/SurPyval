@@ -42,6 +42,7 @@ failures.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from fractions import Fraction
 from typing import Any, NamedTuple
 
@@ -66,7 +67,7 @@ from surpyval.univariate._profile_proof import (
     climbed,
     concave_verdict,
     cover,
-    fitted,
+    fit_nodes,
     from_z,
     lowest,
     rows_of,
@@ -74,6 +75,7 @@ from surpyval.univariate._profile_proof import (
     slopes,
     to_z,
 )
+from surpyval.utils import maximum_check as known
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.linalg import finite_svd
 from surpyval.utils.maximum_check import MaximumCheck
@@ -149,10 +151,12 @@ class TwoClocks(Path):
         w = as_array(self.w)
         return as_array(np.where(end, w, (1.0 + k * w) / (1.0 + k)))
 
-    def in_share(
+    def least_in_share(
         self, nodes: Nodes, y: _Array, q: _Array, to: _Array
-    ) -> _Array:
-        """The ceilings at ``to``, by the bends in ``k / (1 + k)``."""
+    ) -> tuple[_Array, _Array, _Array, _Array]:
+        """The least that ``S`` can be at ``to``, by the bends in ``k / (1 +
+        k)``, and the largest ``|y|`` in it; what the log ages move by, and
+        the step."""
         y_to, gone, _ = self.ages(to)
         if gone is not None:
             y_to = np.where(gone & self.light, -np.inf, y_to)
@@ -168,12 +172,18 @@ class TwoClocks(Path):
             ),
         )
         tangent = (self.s - self.h) * np.exp(-y) * step[:, None]
-        S, size = lowest(nodes.pull, y, tangent, y_to - y)
+        return *lowest(nodes.pull, y, tangent, y_to - y), y_to - y, step
+
+    def in_share(
+        self, nodes: Nodes, y: _Array, q: _Array, to: _Array
+    ) -> _Array:
+        """The ceilings at ``to``, by the bends in ``k / (1 + k)``."""
+        S, size, moved, step = self.least_in_share(nodes, y, q, to)
         move = np.zeros(q.size)
         if self.w is not None:
             e = self.rows.exact
             rise = (self.w - 1.0) / self._rate(q) * step[:, None]
-            move = (rise - (y_to - y)[:, :e]) @ self.n
+            move = (rise - moved[:, :e]) @ self.n
         return ceilings(self.rows, nodes, S, move, size)
 
     def _late(self, q: _Array) -> _Array:
@@ -213,6 +223,9 @@ class TwoClocks(Path):
     def to_end(self, nodes: Nodes, y: _Array, q: _Array, up: bool) -> _Array:
         if (up and np.isinf(q[0])) or (not up and q[0] == 0):
             return np.array([-np.inf])
+        # (No C is added for a power rate: its two clocks are above 0 at every
+        # reading, so that all slopes rise to 1. The pulls add up to 0, so
+        # what is asked for below, a sum above 0, then never is.)
         # The slope of a log age in log k rises to 1, or stays at 0 (s = 0);
         # it falls to 0, or stays at 1 (h = 0)
         here = self._late(q)
@@ -610,12 +623,18 @@ def rises_to_infinity(path: TwoClocks, least: float) -> bool:
     Near the limit, from a share ``k / (1 + k)`` of ``t`` to 1, the ceiling
     from the limit's own fit is a convex function of the share, equal to the
     limit at 1. Where it is lower at ``t`` it is lower all the way. The rest
-    is covered as for a fit, with a target below the limit."""
+    is covered as for a fit, with a target below the limit.
+
+    With no exact failure the ceiling of the limit's own tangents at a shape
+    ``s`` is the limit less ``s S``, and ``S`` is 0 at 1. Where the line
+    below ``S`` is above 0 at ``t``, every shape is lower from there on. (The
+    two pairs of tangents used elsewhere cross above the limit.)"""
     if not path.at_high:
         return False
     end = np.array([np.inf])
     y, gone, c = path.ages(end)
-    limit = fitted(path.rows, y, -np.inf, None, gone)
+    pair = path.rows.shape == "pair"
+    limit = fit_nodes(path.rows, y, None, gone)
     if not limit.found[0]:
         return False
     value = float(limit.value[0] + c[0])
@@ -625,8 +644,11 @@ def rises_to_infinity(path: TwoClocks, least: float) -> bool:
     for rest in 0.5 ** np.arange(1, 40):
         q = (1.0 - rest) / rest
         to = np.array([q])
-        top = path.in_share(limit, y, end, to)[0] + c[0]
-        if top < value - 2.0 * below:
+        if pair:
+            S, size, *_ = path.least_in_share(limit, y, end, to)
+            if S[0] > _TIMES_ROUNDING * limit.loose[0] * size[0]:
+                break
+        elif path.in_share(limit, y, end, to)[0] + c[0] < value - 2.0 * below:
             break
     else:
         return False
@@ -917,13 +939,54 @@ def _asked(model: Any) -> tuple | None:
     return name + "Equivalence", d, params[:size], float(params[size]), beta
 
 
-def model_exists(model: Any) -> tuple[bool | None, str]:
+_PAGE = "proofs/equivalence_ageing: "
+
+
+def theorem_of_existence(dist: Any, d: Any, exists: bool) -> str:
+    """The theorem that says whether these data have a best answer, once
+    :func:`maximum_exists` has found that ``exists``; ``""`` for data that
+    none is written for."""
+    if d.i_tl.size or not d.i_obs.size:
+        return ""
+    if d.names:
+        return _PAGE + "Theorem 13" if exists else ""
+    family = canonical_name(dist)
+    if family == "Gamma":
+        alone = d.i_obs.size == d.n.size
+        return _PAGE + "Theorem 3" if alone else ""
+    return _PAGE + f"Theorem {2 if family == 'Exponential' else 1}"
+
+
+def _theorem_of_proof(dist: Any, d: Any, own: _Array, k: float) -> str:
+    """The theorem that :func:`judge` shows a fit to be the best by."""
+    family = canonical_name(dist)
+    if family == "Exponential" and not d.names:
+        if _exponential(d, float(own[0]), k).gap is not None:
+            return _PAGE + "Theorem 4"
+    if family == "Weibull" and d.i_tl.size:
+        return _PAGE + "Theorem 14"
+    return _PAGE + "Theorems 11, 12 and 13"
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorem that a ``"verified"`` fit is the best by."""
+    asked = _asked(model)
+    if asked is None:
+        return ""
+    return _theorem_of_proof(model.dist, asked[1], asked[2], asked[3])
+
+
+def model_exists(model: Any) -> known.Existence:
     """``maximum_exists`` of a fitted model."""
     asked = _asked(model)
     if asked is None:
-        return None, "the model does not have its data"
-    found = maximum_exists(asked[0], model.dist, asked[1])
-    return found.exists, found.reason
+        return known.Existence(None, "the model does not have its data")
+    d = asked[1]
+    found = maximum_exists(asked[0], model.dist, d)
+    if found.exists is None:
+        return known.Existence(None, found.reason)
+    by = theorem_of_existence(model.dist, d, found.exists)
+    return known.Existence(found.exists, found.reason, by)
 
 
 def model_check(model: Any) -> MaximumCheck:
@@ -936,9 +999,14 @@ def model_check(model: Any) -> MaximumCheck:
     name, d, own, k, beta = asked
     found = judge(name, model.dist, d, own, k, beta, full=True)
     if found.refusal is not None:
-        return MaximumCheck.none(found.refusal)
+        by = theorem_of_existence(model.dist, d, False)
+        return replace(MaximumCheck.none(found.refusal), theorem=by)
     if found.gap is not None:
-        return MaximumCheck.proven(found.gap, WHY_PROVEN)
+        return replace(
+            MaximumCheck.proven(found.gap, WHY_PROVEN),
+            theorem=_theorem_of_proof(model.dist, d, own, k),
+            exists_theorem=theorem_of_existence(model.dist, d, True),
+        )
     if found.better is not None:
         m, there = own.size, found.better
         value = _log_lik(

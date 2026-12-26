@@ -889,3 +889,68 @@ def test_an_exponential_and_the_second_clock_alone(alone):
     for k in (1e3, 1e6, 1e9):
         rate = 6.0 / np.sum(hours + k * starts)
         assert not alone or two_clocks._exponential(d, rate, k).gap is None
+
+
+def test_inspections_that_the_second_clock_alone_explains():
+    """No failure seen: where ``k`` is said to run to infinity, no ``k`` on a
+    wide grid does as well as the second clock alone."""
+    rng, refused = np.random.default_rng(2043), 0
+    for turn in range(40):
+        size = int(rng.integers(6, 14))
+        starts = rng.uniform(3, 15, size)
+        hours = rng.uniform(1, 30, size)
+        kind = np.where(10 * rng.weibull(3, size) < starts, -1, 1)
+        if np.all(kind == 1):
+            continue
+        dist = (sp.Weibull, sp.LogNormal, sp.LogLogistic)[turn % 3]
+        d = _Data(hours, starts, kind, None)
+        found = two_clocks.maximum_exists("a fit", dist, d)
+        if found.exists is not False or "rises all" not in found.reason:
+            continue
+        refused += 1
+        path, _ = two_clocks.path_of(dist, d, 1.0)
+        with np.errstate(all="ignore"):
+            q = np.append(np.geomspace(1e-4, 1e8, 300), np.inf)
+            y, gone, _ = path.ages(q)
+            nodes = proof.fit_nodes(path.rows, y, None, gone)
+        value = np.where(nodes.found, nodes.value, -np.inf)
+        assert value[-1] >= np.max(value[:-1]) - 1e-12
+    # (4 of the 40 are: the test is of something)
+    assert refused
+
+
+def test_a_theorem_is_named_only_for_the_data_it_covers():
+    """The fit's, and the one that says there is a best answer: none where
+    no failure was seen, a number was held, or (but for an Exponential with
+    the exponential rate) some units entered late."""
+    x, w = [8.0, 10, 7, 12], [[4.0], [2, 4, 6, 8.0], [3.5], []]
+    two, ageing = sp.WeibullEquivalence, sp.WeibullServiceAgeing
+    cover, late = "Theorems 11, 12 and 13", [2.0, 3, 1, 1]
+    power = {"rate": "power", "fixed": {"p": 1}}
+    inspected = (
+        [22.4, 23, 21.5, 20.1, 29.4, 6.6, 15.5, 9.9],
+        [8.8, 12.3, 12.7, 8.5, 4.2, 5.4, 10.7, 11],
+    )
+    seen = [1, -1, -1, -1, 1, 1, -1, 1]
+    for model, fit, there_is in (
+        (two.fit([10, 4], [3, 1]), cover, "Theorem 1"),
+        (sp.LogNormalEquivalence.fit(*inspected, c=seen), cover, ""),
+        (
+            sp.ExponentialEquivalence.fit([10, 4], [1, 3], c=[0, 1]),
+            "Theorem 4",
+            "Theorem 2",
+        ),
+        (sp.GammaEquivalence.fit([10, 4], [3, 1]), cover, "Theorem 3"),
+        (ageing.fit(x, w), cover, "Theorem 13"),
+        (ageing.fit(x, w, **power), cover, "Theorem 9"),
+        (ageing.fit(x, w, tl=late, **power), "Theorem 14", ""),
+        (ageing.fit(x, w, fixed={"b": 0.1}), "Theorem 11", ""),
+        (
+            sp.ExponentialServiceAgeing.fit(x, w, tl=late),
+            "Theorem 6",
+            "Theorem 6",
+        ),
+    ):
+        said, page = model.maximum_check(), "proofs/equivalence_ageing: "
+        assert said.status == "proven" and said.theorem == page + fit
+        assert said.exists_theorem == (page + there_is if there_is else "")

@@ -57,6 +57,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -95,6 +96,7 @@ from surpyval.univariate._profile_proof import (
 )
 from surpyval.univariate._service_data import ServiceData, log_lik
 from surpyval.univariate._service_rate import P_RANGE, to_core, to_natural
+from surpyval.utils import maximum_check as known
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -603,10 +605,11 @@ class Exponentially(Path):
         least ``A + b T``, and the ceiling falls as either rises."""
         low, high = self._what_is_left(b)
         pull = nodes.pull[0]
-        T = pull @ (self.longest - self.longest[0])
+        apart = self.longest - self.longest[0]
+        T = pull @ apart - nodes.loose[0] * np.max(np.abs(apart))
         if not np.all(T >= 0):
             return np.array([np.inf])
-        y = b * (self.longest - self.longest[0])
+        y = b * apart
         S, size = lowest(
             nodes.pull,
             (y + low)[None],
@@ -707,12 +710,9 @@ class ByPower(Exponentially):
         most_of = np.maximum(self.log_s, 0.0)
         # (log(1 + e^x) is at most x above 0 and falls to it from log 2)
         falls = (most_of - slope[0, : self.rows.exact]) @ self.n
-        if pull.ndim == 3:
-            rise = np.fmin(pull[0] * slope[0], pull[0] * self.steepest)
-            steady = bool(np.all(np.sum(rise, axis=-1) >= 0))
-        else:
-            rise = np.fmin(pull[0] * slope[0], pull[0] * self.steepest)
-            steady = bool(np.sum(rise) >= 0)
+        rise = np.fmin(pull[0] * slope[0], pull[0] * self.steepest)
+        size = float(max(np.max(np.abs(slope)), np.max(self.steepest)))
+        steady = bool(np.all(np.sum(rise, axis=-1) >= nodes.loose[0] * size))
         if not (steady and falls <= 0):
             return none
         S, size = as_it_is(pull, y)
@@ -1020,6 +1020,16 @@ def maximum_exists(
     if endless is not None:
         return Existence(False, endless)
     path: Path | None = None
+    ranges = d.i_left.size or d.i_int.size
+    if canonical_name(dist) == "Exponential" and not (ranges or fixed):
+        if shape == "exponential" and d.i_obs.size:
+            # (a proof of the maximum shows that there is a limit, and by
+            # Theorem 6 there is a best answer wherever there is one)
+            watched = float(d.n @ d.x - d.n @ d.tl)
+            rate = float(np.sum(d.n[d.i_obs])) / watched
+            concave = _exponential(d, rate, 0.0)
+            if concave.gap is not None or concave.better is not None:
+                return Existence(True)
     if shape == "exponential" and not fixed:
         path = path_of(dist, d, 0.0)
     elif shape == "power" and list(fixed) == ["p"]:
@@ -1043,16 +1053,84 @@ def maximum_exists(
 
 
 # -- what a fitted model is asked --------------------------------------------
-def model_exists(model: Any) -> tuple[bool | None, str]:
+_PAGE = "proofs/equivalence_ageing: "
+
+
+def theorem_of_existence(
+    dist: Any,
+    d: ServiceData,
+    shape: str,
+    fixed: dict[str, float],
+    exists: bool,
+) -> str:
+    """The theorem that says whether these data have a best answer, once
+    :func:`maximum_exists` has found that ``exists``; ``""`` for data that
+    none is written for."""
+    family, seen = canonical_name(dist), d.i_obs
+    ranges = d.i_left.size or d.i_int.size
+    if not seen.size:
+        return ""
+    if shape == "power" and not fixed:
+        at_longest = bool(np.any(d.since[seen] >= d.longest))
+        return _PAGE + "Theorem 9" if at_longest and not exists else ""
+    if shape == "exponential" and not fixed and family == "Exponential":
+        if not ranges:
+            return _PAGE + "Theorem 6"
+    if d.i_tl.size:
+        return ""
+    if list(fixed) == ["p"] and family != "Gamma":
+        return _PAGE + "Theorem 9"
+    if exists:
+        return _PAGE + "Theorem 13"
+    if shape == "exponential" and not fixed and family != "Exponential":
+        if _drawn_together(d) is not None:
+            return _PAGE + "Theorem 8"
+    return ""
+
+
+def _theorem_of_proof(
+    dist: Any, d: ServiceData, params: _Array, shape: str, held: list[str]
+) -> str:
+    """The theorem that a fit is shown to be the best by."""
+    family = canonical_name(dist)
+    if shape == "exponential" and held:
+        return _PAGE + "Theorem 11"
+    if (
+        shape == "exponential"
+        and family == "Exponential"
+        and not (d.i_left.size or d.i_int.size)
+        and _exponential(d, float(params[0]), float(params[1])).gap is not None
+    ):
+        return _PAGE + "Theorem 6"
+    if family == "Weibull" and d.i_tl.size:
+        return _PAGE + "Theorem 14"
+    return _PAGE + "Theorems 11, 12 and 13"
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorem that a ``"verified"`` fit is the best by."""
+    d = getattr(model, "_data", None)
+    if d is None:
+        return ""
+    params = np.asarray(model.params, dtype=float)
+    held = sorted(model.fixed)
+    return _theorem_of_proof(model.dist, d, params, model.rate_shape, held)
+
+
+def model_exists(model: Any) -> known.Existence:
     """``maximum_exists`` of a fitted model."""
     from surpyval.univariate.service_ageing import ServiceAgeingFitter
 
     d = getattr(model, "_data", None)
     if d is None:
-        return None, "the model does not have its data"
+        return known.Existence(None, "the model does not have its data")
     fitter = ServiceAgeingFitter(model.dist)
-    found = maximum_exists(fitter, d, model.rate_shape, model.fixed)
-    return found.exists, found.reason
+    asked = d, model.rate_shape, model.fixed
+    found = maximum_exists(fitter, *asked)
+    if found.exists is None:
+        return known.Existence(None, found.reason)
+    by = theorem_of_existence(model.dist, *asked, found.exists)
+    return known.Existence(found.exists, found.reason, by)
 
 
 def model_check(model: Any) -> MaximumCheck:
@@ -1075,9 +1153,18 @@ def model_check(model: Any) -> MaximumCheck:
     else:
         return MaximumCheck.not_known(ONE_NUMBER)
     if found.refusal is not None:
-        return MaximumCheck.none(found.refusal)
+        by = theorem_of_existence(
+            model.dist, d, model.rate_shape, model.fixed, False
+        )
+        return replace(MaximumCheck.none(found.refusal), theorem=by)
     if found.gap is not None:
-        return MaximumCheck.proven(found.gap, WHY_PROVEN)
+        return replace(
+            MaximumCheck.proven(found.gap, WHY_PROVEN),
+            theorem=theorem_of_fit(model),
+            exists_theorem=theorem_of_existence(
+                model.dist, d, model.rate_shape, model.fixed, True
+            ),
+        )
     if found.better is not None:
         there = found.better
         core = to_core(

@@ -327,12 +327,12 @@ and* :math:`g_*` *the shortest, gap that is not in every list equally often.*
 
 *As* :math:`b \to \infty` *the highest log-likelihood at* :math:`b`
 
-- *has a limit from above and below (is bounded) if the* :math:`m_i` *differ and* :math:`E = 0`, *and
-  goes to* :math:`-\infty` *if they differ and* :math:`E > 0`;
-- *if the* :math:`m_i` *are one* :math:`m`, *not equally often in each, goes to infinity if* :math:`E =
-  0` *and to* :math:`-\infty` *otherwise;*
-- *if* :math:`m` *is equally often in each, goes to infinity if* :math:`N (m - g^*) \ge E`, *and to*
-  :math:`-\infty` *otherwise.*
+1. *has a limit from above and below (is bounded) if the* :math:`m_i` *differ and* :math:`E = 0`, *and
+   goes to* :math:`-\infty` *if they differ and* :math:`E > 0`;
+2. *if the* :math:`m_i` *are one* :math:`m`, *not equally often in each, goes to infinity if* :math:`E =
+   0` *and to* :math:`-\infty` *otherwise;*
+3. *if* :math:`m` *is equally often in each, goes to infinity if* :math:`N (m - g^*) \ge E`, *and to*
+   :math:`-\infty` *otherwise.*
 
 *As* :math:`b \to -\infty` *it goes to infinity if the* :math:`K_i` *are all one and* :math:`N g_* \ge
 S`, *and to* :math:`-\infty` *otherwise.*
@@ -468,7 +468,14 @@ is a ceiling of it:
   :math:`\beta_1` does best of three shapes :math:`\beta_0 < \beta_1 < \beta_2`, the whole is below the lines through the
   first two and the last two, drawn on past :math:`\beta_1` as far as the third.
 
-This is so in Theorem 1's condition 3 as well: :math:`V` is a ceiling where a best answer is claimed, and a value that is
+*There is none* where the edge :math:`t = 1` is shown to be above every :math:`t < 1`. Take the tangents at the best there,
+of value :math:`V`. Theorem 11's ceiling is then :math:`V` at :math:`t = 1`, and Theorem 12's, from there to :math:`t`, is a convex
+function of :math:`t`. If it is below :math:`V` at some :math:`t_1`, it is below :math:`V` from :math:`t_1` up to the edge. With no exact
+failure :math:`N = 0`: at a shape :math:`\beta` the ceiling is :math:`V - \beta S(t)`, with :math:`S(1) = 0`, and :math:`S` is at least a
+straight line that is 0 at the edge. If that line is above 0 at :math:`t_1`, every shape is below :math:`V` from :math:`t_1` up to the edge.
+The rest, :math:`t \le t_1`, is a cover with a target below :math:`V`.
+
+So in Theorem 1's condition 3 :math:`V` is a ceiling where a best answer is claimed, and a value that is
 reached where it is denied.
 
 **Theorem 13.** (What a cover proves.) *If every range and end is settled, no parameters are more than*

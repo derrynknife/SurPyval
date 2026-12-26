@@ -7,7 +7,7 @@ With ``lfp=True`` only a share :math:`p` of the units can ever fail. This page
 proves which data have a best answer then, for the location and scale families,
 the Exponential and the Rayleigh; that there is one peak for seven families on
 failures and running units; and that the ceiling SurPyval works out for a fit is
-one. It uses the notation, the lemmas and the theorems of
+one. Theorem 8 is about the Gamma and the Beta. It uses the notation, the lemmas and the theorems of
 :doc:`/Proofs That a Fit Has a Solution`, called *the first page* here.
 
 What is not proven stands at the end.
@@ -54,7 +54,7 @@ there is a highest point if and only if no single time explains every failed row
 If no failed row is an exact failure, but some is a range with two finite ends,
 there is one if no single time explains every failed row.*
 
-The running rows have no say: their units may be ones that never fail.
+(The running rows have no say: their units may be ones that never fail.)
 
 *Proof that there is one if no time does.* The first page's Theorem 2 applies to
 the failed rows, and its proof shows that :math:`C \to -\infty` along every sequence
@@ -146,7 +146,7 @@ before, thus before :math:`e_m`, so its chance is :math:`w` now. A running row a
 :math:`e_m` or later had :math:`1 - w`, as it has now, and one before :math:`e_m` now has
 1. So no row lost. :math:`\blacksquare`
 
-By Lemma 1, :math:`S` is the highest value of
+By Lemma 1, where there is a failed row, :math:`S` is the highest value of
 
 .. math::
 
@@ -387,11 +387,14 @@ This is the number that the code works out. :math:`\phi_1` is the best :math:`\p
 on :math:`U` in the natural parameters. (The simplex and the bound of its Theorem 6 are for any
 number of parameters.) The sum of the three is reported as ``model.maximum_gap``.
 
-*What is assumed, and not proven:* that the slopes of :math:`U` are computed to the accuracy that
-Theorem 6 of the first page asks for, and that :math:`W \le n_F` holds of the exact sum where it holds
-of the computed one. If the exact sum is above :math:`n_F` by a rounding error, the bound fails for
-members with :math:`p` next to 0, where the likelihood is far below the fit's: that is believed, and
-not proven here.
+*Rounding.* The code takes :math:`\phi_1` so low that the sum :math:`W` as computed is at most
+:math:`n_F (1 - 10^{-12})`. The relative error of adding up some thousands of positive numbers is
+less than that, so the exact sum of the weights *as computed* is at most :math:`n_F`. And a weight
+as computed is the slope of the tangent of :math:`h` at a point a rounding error away. That tangent
+is above :math:`h` as well, and differs from the one at the point itself by the square of the error.
+It costs :math:`10^{-12} \, n_F |\phi_1|`, which is in the gap reported. *What is left as an
+assumption* is that the slopes of :math:`U` are computed to the accuracy that Theorem 6 of the first
+page asks for.
 
 Where there can be more than one peak
 -------------------------------------
@@ -424,7 +427,8 @@ values at the corners. :math:`h` falls and is below its tangent, so
     h(\phi + \log G_j(t)) \le h(\phi + \Lambda_j(t)) \le h(\phi_1 + u_j)
     - \frac{w_j}{n_j} \left[ \phi - \phi_1 + \Lambda_j(t) - u_j \right] .
 
-(If :math:`\phi + \Lambda_j(t) < 0`, which holds as :math:`\Lambda_j \le \log G_j < 0`.) Add up the rows.
+(Here :math:`\phi + \Lambda_j(t) < 0`, as :math:`\Lambda_j \le \log G_j < 0`, so both
+sides are defined.) Add up the rows.
 The terms in :math:`\phi` are :math:`(n_F - W)(\phi - \phi_1) + n_F \phi_1`, at most
 :math:`(n_F - W) |\phi_1| + n_F \phi_1`. What is left is linear in :math:`t`, and a linear function on a
 triangle is highest at a corner. :math:`\blacksquare`
@@ -440,17 +444,112 @@ Theorems 5 and 6. **That step, and an allowance for the rounding of the triangle
 to be enough, are not written out here.** So a fit that is ``"verified"`` in this way is argued, and not
 proven.
 
+The Gamma and the Beta
+----------------------
+
+Here a failed range may also end where the support does (at 1, for the Beta): the unit failed at some
+time after :math:`l_i`. It is not a running row, as a unit that never fails is no part of it. In
+:math:`C`, where every unit can fail, it is the row of a unit running at :math:`l_i`.
+
+**Theorem 8.** *Let the family be the Gamma or the Beta, and suppose of it that* :math:`C \to -\infty`
+*along every sequence that leaves every closed and bounded set of parameters, if some failed row is an
+exact failure or a range with both ends inside the support, and no single time explains every failed
+row. Let some failed row be an exact failure. Then there is a highest point if and only if no single
+time explains every failed row. If no failed row is an exact failure, but some is a range with both ends
+inside the support, there is one if no single time explains every failed row.*
+
+(What is supposed is a statement about the family without a limited share. It belongs on the family's own
+page, and until it stands there Theorem 8 settles nothing by itself.)
+
+*Proof that there is one if no time does.* The first half of the proof of Theorem 1 uses only that
+:math:`C` is continuous and goes to :math:`-\infty` in that way, that no running row adds more than 0,
+and that :math:`p \le 1`. So it holds here word for word.
+
+*Proof that there is none if a time* :math:`t` *explains every failed row, one of them an exact
+failure.* The exact failure is at :math:`t`, inside the support. Hold :math:`p = 1/2`, and take members
+that gather at :math:`t` with :math:`F(t) = 1/2` in each: for the Gamma a shape that grows without end,
+scaled so; for the Beta :math:`a + b \to \infty`, with their ratio such that it is so. With shapes of
+at least 1 the densities are log-concave, and then so is :math:`F` (Lemma 1 of the first page, whose
+proof uses nothing else of :math:`\varphi`). Let
+:math:`s > 0`. As the mass gathers, :math:`F(t + s)` is above 3/4 from some member on. The slope of
+:math:`\log F` falls, so at :math:`t` it is at least
+:math:`\log(F(t + s) / F(t)) / s \ge \log(3/2) / s`, and the density at :math:`t` is at least
+:math:`\log(3/2) / (2 s)`. As :math:`s` was any number, that density grows without end. Every other
+failed row is an exact failure at :math:`t` too, or a range with :math:`t` in it or at one end, whose
+probability tends to at least :math:`p / 2 = 1/4`. A running row has at least
+:math:`1 - p = 1/2`. So :math:`\ell \to \infty`. :math:`\blacksquare`
+
+Where no law of any kind is above S
+-----------------------------------
+
+Without an exact failure SurPyval refuses data for which no choice of the shares, by a law of any kind,
+is above :math:`S`. No member is above it then. This is why none is level with it either, but on data of
+one or two ages.
+
+The ends :math:`e_1 < \dots < e_K` cut the times into cells: up to :math:`e_1`, from :math:`e_1` to
+:math:`e_2`, and so on, and after :math:`e_K`, with "never" in the last. Let
+:math:`q_0, \dots, q_K \ge 0` be their masses, with the sum 1. The probability :math:`P_i` of a row is
+the sum of the masses of some neighbouring cells: for a running row, of all cells after its age.
+
+**Theorem 9.** *Let no failed row be an exact failure, let there be a failed row, and let*
+:math:`S > -\infty` *be the highest value of* :math:`\ell` *over all masses* :math:`q`. *Let*
+:math:`(v, w)` *be the best step at* :math:`e_m`, *the earliest end of a failed row. With* :math:`K \ge 3`
+*no member has* :math:`\ell \ge S`, *and there is no highest point. With* :math:`K = 2` *some member has
+exactly when* :math:`m = 1` *and* :math:`0 < v < w < 1`, *and with* :math:`K = 1` *exactly when*
+:math:`v < 1`. *Then a whole curve of members has it.*
+
+*Proof.* No member is above :math:`S`, as its shares are one choice of :math:`q`. Suppose that one is
+level with it. :math:`\ell` is a sum of :math:`n_i \log P_i`, strictly concave in each :math:`P_i`, and
+the :math:`P_i` are linear in :math:`q`. Two best choices with a different :math:`P_i` would have a
+better one halfway. So the member has the same :math:`P_i` as the best step. In a member
+:math:`0 < G_1 < \dots < G_K < 1`, so all its masses are above 0. It is a highest point inside the set of
+all :math:`q` with the sum 1, so the slope in :math:`q_k`, the sum of :math:`n_i / P_i` over the rows
+that hold cell :math:`k`, is the same for every cell. From the cell before :math:`e_k` to the one after
+it, that sum gains the rows that start at :math:`e_k` and loses those that end there. So at every
+:math:`e_k` the sum of :math:`n_i / P_i` over the rows that start there is that over the rows that end
+there. Some row starts or ends at each :math:`e_k`, so both sums are above 0: at every :math:`e_k` some
+row starts, and some failed row ends.
+
+As no failed row ends before :math:`e_m`, :math:`m = 1`. As :math:`S > -\infty`, no failed row starts
+after :math:`e_1` (Lemma 1). So the rows that start at an :math:`e_k` with :math:`k \ge 2` are running
+ones, and there is one. Its :math:`P_i` is :math:`1 - G_k` in the member and :math:`1 - w` in the step.
+So :math:`G_k = w` for every :math:`k \ge 2`. As :math:`G_2 < G_3`, there is no third. That is the
+statement for :math:`K \ge 3`.
+
+Let :math:`K = 2`. As shown, a level member has :math:`m = 1` and :math:`G_2 = w`. A failed row that ends
+at :math:`e_1` has :math:`P_i = G_1` in it and :math:`v` in the step, so :math:`G_1 = v`, and
+:math:`0 < v < w < 1`. The other way round, let :math:`m = 1` and :math:`0 < v < w < 1`. For every
+:math:`p` with :math:`w < p < 1` there is one pair :math:`b > 0` and :math:`a` with
+:math:`\Phi(b e_1 - a) = v / p` and :math:`\Phi(b e_2 - a) = w / p`. Those members are level.
+
+Let :math:`K = 1`. Then :math:`m = 1`, and every row is a unit found failed by :math:`e_1` or running at
+it. So :math:`\ell` depends on :math:`G_1` alone and is highest at :math:`G_1 = v`, which is above 0.
+In a member :math:`G_1` is any number between 0 and 1, and each is that of a whole curve of them.
+:math:`\blacksquare`
+
+*How the code knows that no choice is above* :math:`S`. Let :math:`P_i` be those of the best step, and
+:math:`s_k` its slope in :math:`q_k`. For any masses :math:`q'`, with the probabilities :math:`P_i'`, as
+:math:`\log x \le x - 1`,
+
+.. math::
+
+    \sum_i n_i \log \frac{P_i'}{P_i} \le \sum_i n_i \left( \frac{P_i'}{P_i} - 1 \right)
+    = \sum_k q_k' s_k - n \le \max_k s_k - n ,
+
+with :math:`n` the weight of all the rows. So :math:`S` is the highest of all if no :math:`s_k` is above
+:math:`n`. And only then: where one is, a little mass moved to that cell gains. *Rounding:* the code
+allows :math:`\max_k s_k - n \le 10^{-9} \max(1, |S|)`. So a refusal says that no choice is above
+:math:`S` by more than that. That such a small excess is rounding, and not a law that is better by less,
+is an assumption.
+
 What is not proven here
 -----------------------
 
-- *The Gamma, Beta and Gompertz: which data have a best answer.* The proof of Theorem 1 uses two things of
-  the family: that :math:`C \to -\infty` on every way out when no time explains the failed rows, and that a
-  law can gather at a time with the density there growing without end. For these families both are to be
-  proven on their own pages.
+- *The Gamma and Beta: what Theorem 8 supposes of them,* that :math:`C \to -\infty` on every way out when
+  no time explains the failed rows.
+- *The Gompertz: which data have a best answer.* Both that, and that a law can gather at a time with the
+  density there growing without end, are to be proven for it.
 - *The InverseGaussian: which data have a best answer.* Nothing is said.
-- *The refusal where no law of any kind is above* :math:`S`. Without an exact failure SurPyval refuses such
-  data. No member is then above :math:`S`. That none is level with it, which Theorem 2 asks for, is argued in
-  the code (``_edge_laws.one_step``) and not proven here.
 - *How many peaks* there can be where Theorem 5 does not apply.
 - *Convergence.* Theorem 5 has only one peak, but the best share can be 1, at the end of its range, which a
   climb in :math:`p` or its logit does not reach in finitely many steps. Nothing is proven of climbs here.

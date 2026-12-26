@@ -311,7 +311,8 @@ class LateEntry:
                 B -= _ROUNDING * (size + gone + np.abs(s * line))
                 N = R * (np.log(sc) + (s - sc) / sc) + s * ages
                 top = N - R * np.log(np.maximum(B, 0.0) / R) - R
-                top += _ROUNDING * (R * (12.0 + np.abs(np.log(B / R))) - N)
+                sizes = 12.0 + np.abs(np.log(B / R)) + np.abs(np.log(sc))
+                top += _ROUNDING * (R * (sizes + s / sc) + np.abs(s * ages))
                 out = np.maximum(out, np.where(B > 0, top, np.inf))
             return out
 

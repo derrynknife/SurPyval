@@ -85,3 +85,15 @@ One effective age at some rate, in service ageing: `_lines`, `_tie` (the page's 
 
 *An edge not in the model is compared by a ceiling:* `at_most` in `cover` (`far`) and `judge_p`; `_second_alone`;
 `LateEntry.at_the_end`; in `settle` a shape of 0, by its value and `slack`.
+
+## What a second reader of the code found, and what was done
+
+| Found | Now |
+|---|---|
+| `rises_to_infinity` with no exact failure: two tangents cross 1e-7 above the limit, so "rises all the way" was not shown next to it | the limit's own tangents alone: `V - s S`, and a line below `S` that is above 0 (`least_in_share`) |
+| `settle`, a shape of 0: a fit that was not found passes | asks for `found`, and 1e-7 to spare |
+| `_pair_to_infinity`, `ByPower.to_end`: a slope `>= 0` with no allowance on an endless range | `loose` times the size taken off |
+| `last_strip`: the allowance took `N` away where it is above 0 | the sizes of its parts |
+| Gamma: an error in `base` counts as many times as the shape is large | added to `slack` |
+
+No false claim was found by any of these. The names of the theorems: `theorem_of_existence`, `theorem_of_fit`.

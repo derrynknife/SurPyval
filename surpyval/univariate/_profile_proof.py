@@ -560,6 +560,8 @@ def fit_nodes(
     if rows.shape == "gamma":
         base = -np.sum(n * np.exp(z) * z, axis=1)
         top, s = gamma_top((np.sum(-nm * u, axis=1) + base) / R)
+        # (an error in the base counts as many times as the shape is large)
+        slack = slack + s * _ROUNDING * np.sum(np.abs(n * np.exp(z) * z), 1)
         total = R * top
     # The coefficients of y itself
     theta = theta.copy()
@@ -997,7 +999,7 @@ def settle(
             # then has no chance at all.)
             flat = fit_nodes(rows, y, None, gone, np.zeros(1))
             top = float(flat.value[0] + flat.slack[0])
-            if not (rows.interval or (flat.found[0] and top < own)):
+            if not (rows.interval or (flat.found[0] and top < own - 1e-7)):
                 return none
         if held:
             # (the ceiling of the fit's own tangents, at the number itself)
