@@ -326,3 +326,19 @@ def test_a_verified_fit_has_nothing_left_to_gain(seed):
         ),
     )
     assert best.fun >= model.neg_ll() - 1e-9
+
+
+def test_equal_rates_can_be_a_lower_peak():
+    """Theorem 12 of ``docs/proofs/counts.rst``: seven failures at 1 and eleven
+    at 11."""
+    data = sp.SurpyvalData([1, 11], n=[7, 11])
+    mean = 128 / 18
+    equal = 36 * np.log(2 / mean) + 11 * np.log(11) - 36
+    one_stage = -18 * np.log(mean) - 18
+    rows = hym._rows(data)
+    near = rows.profile(np.array([0.0, 0.05, 0.1]))
+    assert near[0] == pytest.approx(equal, abs=1e-9)
+    assert near[0] > near[1] > near[2]
+    model = sp.Hypoexponential.fit(data, stages=2)
+    assert model.maximum == "verified"
+    assert -model.neg_ll() > one_stage > equal + 1.9
