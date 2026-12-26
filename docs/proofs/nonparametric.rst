@@ -1,0 +1,936 @@
+:orphan:
+
+Proofs: Non-Parametric Maximum Likelihood
+=========================================
+
+This page is about the estimates that maximise a likelihood over every
+distribution, or every mean function: ``KaplanMeier``, ``CompetingRisks``,
+``MultiState``, ``Turnbull``, ``BivariateTurnbull`` and the panel-count models.
+It proves on which data there is a best answer, when it is the only one, and how
+far a fit in hand can be from it.
+
+**Nothing here rests on an algorithm converging.** The theorems on the fit in
+hand (3, 11, 13, 19 and 23) hold for *any* masses or mean function, however they
+were found. Theorems 4 and 17 say which of the package's searches are proven to
+converge, and `What is not proven`_ which are not.
+
+There are finitely many rows, each with a count or weight :math:`n_i > 0`, and
+:math:`N = \sum_i n_i`. The logarithm of 0 is :math:`-\infty`.
+
+Masses on sets
+--------------
+
+Each row says that what was observed is in a set :math:`B_i`: a point or an
+interval of time (``Turnbull`` without truncation), a rectangle
+(``BivariateTurnbull``), or a set of pairs of a time and a cause
+(``CompetingRisks`` with interval censored rows). For a probability :math:`P`
+the log-likelihood is :math:`\ell(P) = \sum_i n_i \log P(B_i)`.
+
+**Lemma 1.** *For a point* :math:`x` *let* :math:`I(x)` *be the rows whose set
+holds it. Take one point for each* :math:`I(x)` *that is not part of a larger
+one. Then for every* :math:`P` *there is a* :math:`Q` *on those finitely many
+points with* :math:`\ell(Q) \ge \ell(P)`.
+
+*Proof.* There are finitely many different sets of rows. The mass of the points
+with one of them, :math:`I(x)`, is moved to a chosen point whose set of rows
+includes it. Each row that held the mass still does. :math:`\blacksquare`
+
+So let the chosen points be :math:`1, \dots, K`, with :math:`A_{ik} = 1` where
+row :math:`i` holds point :math:`k` and 0 elsewhere. The likelihood is
+
+.. math::
+
+    \ell(p) = \sum_i n_i \log (A p)_i , \qquad p_k \ge 0 , \quad
+    \sum_k p_k = 1 .
+
+For one lifetime the points stand for Turnbull's innermost intervals, for two
+for the maximal intersections. Every row holds some point.
+
+**Theorem 1.** *There is always a best answer.*
+
+*Proof.* The masses form a closed and bounded set. :math:`\ell` is continuous on
+it, as a function with values in :math:`[-\infty, 0]`, and finite where every
+mass is above 0. :math:`\blacksquare`
+
+**Theorem 2.** :math:`\ell` *is concave, so there is one height and no lower
+peak. The probability* :math:`(A p)_i` *of each row is the same at every best
+answer. The best answers are the* :math:`p \ge 0` *with those probabilities and
+sum 1.*
+
+*Proof.* A sum of logarithms of linear functions is concave, and a concave
+function has no peak below its highest value. Halfway between two best answers
+:math:`\ell` is at least the mean of its two values, so equal to it, and so is
+each term. The logarithm is strictly concave, so :math:`(A p)_i` is the same at
+both. Masses that share all of them share :math:`\ell`. :math:`\blacksquare`
+
+**Theorem 3 (the fit in hand).** *Let* :math:`p` *be any masses with*
+:math:`\ell(p) > -\infty` *and* :math:`G_k = \sum_i n_i A_{ik} / (A p)_i`. *Then
+for every distribution* :math:`P`
+
+.. math::
+
+    \ell(P) - \ell(p) \le \max_k G_k - N ,
+
+*and the right side is 0 exactly at a best answer.*
+
+*Proof.* By Lemma 1 take :math:`P` as masses :math:`q`. As :math:`\log x \le x -
+1`, the left side is at most :math:`\sum_i n_i (A q)_i / (A p)_i - N = \sum_k
+q_k G_k - N`, and the masses :math:`q` add to 1. Also :math:`\sum_k p_k G_k =
+N`, so the right side is at least 0. If it is 0, :math:`p` is a best answer. If
+:math:`G_k > N`, moving a little mass to :math:`k` raises :math:`\ell` at the
+rate :math:`G_k - N`, and :math:`p` is not one. :math:`\blacksquare`
+
+**Theorem 4 (convergence).** *Let* :math:`p^0` *have every mass above 0, and*
+:math:`p^{t+1}_k = p^t_k G_k(p^t) / N` *(the EM, or self-consistency,
+algorithm). Then* :math:`\ell(p^t)` *never falls, and for every best answer*
+:math:`p^*`
+
+.. math::
+
+    \ell(p^*) - \ell(p^t) \le \frac{N}{t + 1} \sum_k p^*_k \log
+    \frac{p^*_k}{p^0_k} .
+
+*From equal masses the right side is at most* :math:`N \log K / (t + 1)`.
+
+*Proof.* The masses always add to 1. *It never falls:* with :math:`p = p^t`,
+:math:`p' = p^{t+1}` and :math:`u = A p`, Jensen's inequality gives
+
+.. math::
+
+    \log \frac{(A p')_i}{u_i} \ge \sum_k \frac{A_{ik} p_k}{u_i} \log
+    \frac{p'_k}{p_k} , \quad \text{so} \quad \ell(p') - \ell(p) \ge N \sum_k
+    p'_k \log \frac{p'_k}{p_k} \ge 0 .
+
+*The rate:* let :math:`u^* = A p^*`. Where :math:`p^*_k > 0`, Theorem 3's
+derivative is :math:`N` at :math:`p^*`, so the weights :math:`n_i A_{ik} / (N
+u^*_i)` add to 1 over :math:`i`. By Jensen again
+
+.. math::
+
+    \log \frac{G_k(p)}{N} = \log \sum_i \frac{n_i A_{ik}}{N u^*_i}
+    \frac{u^*_i}{u_i} \ge \sum_i \frac{n_i A_{ik}}{N u^*_i} \log
+    \frac{u^*_i}{u_i} .
+
+Multiply by :math:`p^*_k` and add over :math:`k`: with :math:`d_t = \sum_k p^*_k
+\log (p^*_k / p^t_k)`, which is never below 0,
+
+.. math::
+
+    d_t - d_{t+1} = \sum_k p^*_k \log \frac{G_k(p^t)}{N} \ge \frac{1}{N}
+    \left[ \ell(p^*) - \ell(p^t) \right] .
+
+Add this over the first :math:`t + 1` steps. The left sides add to at most
+:math:`d_0`, and the last shortfall is the least. :math:`\blacksquare`
+
+**Theorem 5 (one lifetime).** *Without truncation the masses of* ``Turnbull``'s
+*innermost intervals are the same at every best answer.*
+
+*Proof.* Number the intervals in their order and let :math:`F_k` be the mass of
+the first :math:`k`. Each row holds a run of them, from :math:`a_i + 1` to
+:math:`b_i` with :math:`a_i < b_i`, and by Theorem 2 fixes :math:`F_{b_i} -
+F_{a_i}`. An innermost interval ends where some row's set ends, so every
+:math:`k \ge 1` is some :math:`b_i`: :math:`F_k` is fixed once :math:`F_{a_i}`
+is, with :math:`a_i < k`. As :math:`F_0 = 0`, all are, one after another.
+:math:`\blacksquare`
+
+Where *inside* its interval a mass lies is never determined: the likelihood does
+not see it.
+
+With two lifetimes, or causes that were not recorded, the masses themselves can
+be free. Three units, failed from cause a at 1, from cause b at 5, and from an
+unrecorded cause in :math:`(2, 3]`: the best answers give a third to each row,
+and the third in :math:`(2, 3]` may be split between the causes in any way. By
+Theorem 2 the best answers are the solutions of linear equations and
+inequalities, which the package examines as such.
+
+Exact formulas
+--------------
+
+**Theorem 6 (Kaplan-Meier).** *The rows are failures at known times and running
+units, some first watched at an entry time* :math:`e_i`, *whose likelihood is
+that of its record given survival past* :math:`e_i`. *Let the failure times be*
+:math:`x_1 < \dots < x_m`, *with* :math:`d_j` *failures and* :math:`r_j` *units
+at risk. There is a best answer exactly when the Kaplan-Meier estimate is above
+0 at every entry time. Then the estimate is one.*
+
+In plain words: *there is none exactly when, at some time, every unit being
+watched fails, and another unit enters at that time or later.*
+
+*Proof.* Take any distribution that gives every row a chance above 0 and every
+entry a survival above 0, and let :math:`h_j` be its chance of a failure at
+:math:`x_j` for a unit that has survived until then. A unit's chance is a
+product: over the failure times between its entry and its end a factor
+:math:`1 - h_j`, at its own failure :math:`h_j`, and for not failing at any
+other time a factor of at most 1. So
+
+.. math::
+
+    e^{\ell} \le \prod_j h_j^{d_j} (1 - h_j)^{r_j - d_j} \le \prod_j \left(
+    \frac{d_j}{r_j} \right)^{d_j} \left( 1 - \frac{d_j}{r_j} \right)^{r_j -
+    d_j} ,
+
+as each factor is highest at its share :math:`d_j / r_j`, and only there. The
+Kaplan-Meier estimate has those shares and no mass between the failure times (nor
+before the end of any running unit after the last of them). If it is above 0 at
+each entry, it reaches the product.
+
+If it is not, some :math:`d_j = r_j` with an entry at or after :math:`x_j`. To
+reach the product a distribution needs :math:`h_j = 1`, so no survival past
+:math:`x_j`, and gives that entry a chance of 0, which is not allowed. But
+:math:`h_j` close to 1, with the other shares as they are, comes as close to the
+product as one likes. So the product is the least upper bound and nothing reaches
+it. :math:`\blacksquare`
+
+It is the only best answer up to what follows the last time watched, and up to
+the times at which nobody is at risk: the shares are fixed at every failure
+time, and mass may lie only where no factor below 1 results.
+
+The curves :math:`\exp(-\sum_{x_j \le x} d_j / r_j)` (Nelson-Aalen) and
+Fleming-Harrington's have shares below :math:`d_j / r_j` at a failure time, so
+with any failure they are *not* a best answer. (Fleming-Harrington's is above
+Nelson-Aalen's hazard and still below :math:`-\log(1 - d_j / r_j)`: its hazard
+is :math:`\sum_{l < d} 1 / (r - l) \le \sum_{l < d} \log \frac{r - l}{r - l -
+1}`, with :math:`\log \frac{s}{s - 1} > \frac{1}{s}`, and the right side adds to
+:math:`\log \frac{r}{r - d}`.)
+
+**Theorem 7 (Aalen-Johansen).** *With the failures split by cause,*
+:math:`d_{jk}` *of cause* :math:`k`, *the same holds of the pair of the time and
+the cause, with the shares* :math:`h_{jk} = d_{jk} / r_j`: *the cumulative
+incidences are a best answer, under the condition of Theorem 6.*
+
+*Proof.* As before, with the factor :math:`\prod_k h_{jk}^{d_{jk}} (1 - \sum_k
+h_{jk})^{r_j - d_j}`. By :math:`\log x \le x - 1`, applied to each share over its
+best value, a product :math:`\prod_k h_k^{d_k}` with shares that add to 1 is
+highest at :math:`h_k = d_k / \sum_l d_l`. :math:`\blacksquare`
+
+**Theorem 8 (several states).** *For spells in the states of a Markov process,
+each given the state that it was entered in, the Aalen-Johansen transition
+probabilities are always a best answer.*
+
+*Proof.* The parameters are now the chances :math:`h_{gh}(x)` of a move from
+:math:`g` to :math:`h` at each time, for each state. The likelihood is at most
+the product of Theorem 7's factors over the times and the states :math:`g`, each
+with its own free chances, and the estimate reaches it. No row is divided by a
+chance of having survived: a spell is given its state at its start. So no share
+of 1 is excluded. :math:`\blacksquare`
+
+Where nobody is at risk in a state its chances are free.
+
+Turnbull with truncation: the setting
+-------------------------------------
+
+Row :math:`i` was seen only because its failure lay in a *window*
+:math:`W_i`, and says that it lay in its *support* :math:`S_i \subseteq W_i`.
+All times are cut into finitely many pieces, so that supports and windows are
+runs of pieces. Mass in a piece inside no support only makes windows larger, so
+the pieces kept, :math:`1, \dots, K`, are those inside some support. With masses
+:math:`p` (whose common factor does not matter)
+
+.. math::
+
+    \ell(p) = \sum_i n_i \left[ \log p(S_i) - \log p(W_i) \right] ,
+
+for those :math:`p \ge 0` with every :math:`p(W_i) > 0`. Those are the
+distributions allowed: a row's record has a meaning only if it could have been
+seen. The slope in the mass of :math:`k` is
+
+.. math::
+
+    D_k = \sum_{i : k \in S_i} \frac{n_i}{p(S_i)} - \sum_{i : k \in W_i}
+    \frac{n_i}{p(W_i)} , \qquad \sum_k p_k D_k = 0 .
+
+Existence
+---------
+
+A set :math:`A` of pieces is *closed* if every row whose window meets :math:`A`
+has a support that meets :math:`A`.
+
+**Theorem 9 (enough, for any censoring and any windows).** *If every closed set
+that is not empty meets every window, there is a best answer. The masses with*
+:math:`\ell(p) \ge c` *and sum 1 are then, for each* :math:`c`, *a closed set on
+which every window has a mass above some number above 0.*
+
+*Proof.* Take masses with sum 1 and :math:`\ell \ge c` that converge to
+:math:`p^*`, and let :math:`A` be the pieces with :math:`p^*_k > 0`. If a window
+met :math:`A` and its support did not, that row's ratio would go to 0 and, all
+others being at most 1, :math:`\ell` to :math:`-\infty`. So :math:`A` is closed,
+it is not empty, and every window meets it: every :math:`p^*(W_i) > 0`, and
+every :math:`p^*(S_i) > 0` as :math:`A` is closed. There :math:`\ell` is
+continuous, so :math:`\ell(p^*) \ge c`. A window's mass cannot come close to 0
+on the set, or a sequence would show a limit with none. A continuous function has
+a highest value on a closed and bounded set. :math:`\blacksquare`
+
+**Theorem 10 (windows open on one side: exact).** *Let every window run to the
+last piece (late entry), from* :math:`w_i`, *with the support from*
+:math:`a_i` *to* :math:`b_i`. *Let* :math:`w^*` *be the last* :math:`w_i` *and*
+:math:`a^*` *the last* :math:`a_i`. *Call a piece* :math:`k < w^*` *a* gap *if
+every row with* :math:`w_i \le k` *has* :math:`a_i \le k`. *There is no best
+answer exactly when some gap lies in the support of a row with* :math:`b_i <
+a^*`. *If there are gaps, and none is of that kind, there is a best answer and it
+is not the only one.*
+
+In plain words: a gap is a time, before the last entry, that *no unit that had
+entered by then is known to have outlived*. There is no best answer exactly when
+some unit may have failed at such a time and is known to have failed before the
+latest time that some unit is known to have reached. With units watched only up
+to a time (right truncation) read time backwards.
+
+*Proof.* Let :math:`h_k` be the share of the mass from :math:`k` on that is in
+:math:`k`. The likelihood is
+
+.. math::
+
+    L(h) = \prod_i \Big[ \prod_{w_i \le k < a_i} (1 - h_k) \Big]^{n_i} \Big[ 1 -
+    \prod_{a_i \le k \le b_i} (1 - h_k) \Big]^{n_i} ,
+
+continuous on the cube :math:`0 \le h_k \le 1`, so it has a highest point
+:math:`h^\circ` there, with :math:`L > 0`. Masses with every window above 0 are
+the :math:`h` with :math:`h_k < 1` for every :math:`k < w^*`.
+
+At :math:`k < w^*` that is not a gap some row has the factor :math:`1 - h_k`, so
+:math:`h^\circ_k < 1`. *With no gap* :math:`h^\circ` is allowed, and is a best
+answer.
+
+*Let a gap* :math:`k` *lie in the support of a row with* :math:`b_i < a^*`.
+Take any allowed :math:`h` with :math:`L > 0`. No row has the factor :math:`1 -
+h_k`, so no factor falls as :math:`h_k` rises. The row's bracket rises strictly
+if :math:`h_j < 1` for the other :math:`j` in its support. For :math:`j < w^*`
+that is so as :math:`h` is allowed. For :math:`w^* \le j < a^*` the row with the
+support from :math:`a^*` has the factor :math:`1 - h_j`, and :math:`L > 0`. So a
+larger :math:`h_k`, still below 1, is better, and no :math:`h` is the best.
+
+*Let every support that holds a gap reach* :math:`a^*`. The row that enters at
+:math:`w^*` has :math:`a_i \ge w^*`, so :math:`a^* \ge w^*`. In
+:math:`h^\circ` put :math:`h_{a^*} = 1`: no support starts later, so no row has
+the factor :math:`1 - h_{a^*}`, and nothing falls. The supports that hold a gap
+hold :math:`a^*` too, so their brackets are now 1 whatever :math:`h` is at the
+gaps. Put it there at any number from 0 to below 1. All these are allowed and
+best, and they differ in how much mass lies before and after the gap.
+:math:`\blacksquare`
+
+With exact failures and running units alone this is Theorem 6's condition: a
+running unit's support reaches the last piece, so the row in question is a
+failure, at a time at which all being watched failed.
+
+**Theorem 11 (exact failures, any windows; Vardi 1985, Wang 1991).** *Let every
+support be one piece. Join two pieces if some window holds both, and call the
+pieces joined, directly or through others, a* block. *There is a best answer
+exactly when, in every block, every closed set that is not empty meets every
+window of the block. It is the only one exactly when there is also one block.*
+
+In plain words: *however the pieces of a block are split into two groups, some
+unit that failed in the one could have been seen failing in the other, and the
+other way round.* For if a closed :math:`A` in the block, not empty, meets every
+window of it, then every failure is in :math:`A`, and as every piece has one,
+:math:`A` is the whole block. So the condition says that no smaller :math:`A` is
+closed: for each, some unit that failed outside it has a window that meets it.
+
+*Proof.* The rows of different blocks share no piece, so :math:`\ell` is a sum of
+functions of the blocks' masses, each unchanged by a factor of its own. With two
+blocks the share of mass of each is free. So take one block.
+
+*Enough:* Theorem 9. *Necessary:* let :math:`A` be closed, not empty, and miss
+some window. Take any allowed :math:`p` with :math:`\ell > -\infty`: every mass is above 0, as
+every piece is a support. Multiply the masses in :math:`A` by a :math:`\lambda >
+1`. A window that misses :math:`A` changes nothing. A window that meets it has
+its failure in :math:`A`, and the ratio :math:`\lambda p(S_i) / [\lambda p(W_i
+\cap A) + p(W_i \setminus A)]` does not fall, and rises if the window also holds
+a piece outside :math:`A`. Some window does, or no piece of :math:`A` would be
+joined to one outside. So no :math:`p` is the best.
+
+*Only one:* in :math:`\theta_k = \log p_k`, with :math:`d_k` the failures in
+piece :math:`k`,
+
+.. math::
+
+    \ell = \sum_k d_k \theta_k - \sum_i n_i \log \sum_{k \in W_i} e^{\theta_k} .
+
+The log of a sum of exponentials is convex, and along a line it is linear only if
+the direction is the same for every :math:`k` in the window. Between two best
+answers :math:`\ell` is linear, so their :math:`\theta` differ by a constant on
+each window, and so on the block: they are the same distribution.
+:math:`\blacksquare`
+
+**Theorem 12 (leaving out what decides nothing).** *Make new rows and pieces from
+the old by any number of these steps:*
+
+- *(a) leave out a row whose support is its window, and then the pieces inside
+  no support that is left;*
+- *(b) leave out a piece* :math:`a` *for another,* :math:`b`, *such that every
+  support that holds* :math:`a` *holds* :math:`b`, *and every window that holds*
+  :math:`b` *holds* :math:`a`.
+
+*(i) The least upper bound of the likelihood stays the same. (ii) If the new rows
+have no best answer, neither have the old. (iii) If the new rows have one, so have
+the old, provided that each old row's support holds the support of a new row, or a
+piece that lies in no window of an old row whose support is less than its window.
+(iv) The old have none if some row with its support equal to its window has it on
+pieces of which each lies in a window, and none in a support, of the rows whose
+support is less than their window.*
+
+*Proof.* *(b) moves mass safely.* Move the mass of :math:`a` to :math:`b`. No
+support loses mass, and no window gains any: one that holds :math:`b` held
+:math:`a`. No window loses all its mass: if :math:`W_i` holds :math:`a` and not
+:math:`b`, then :math:`S_i` does not hold :math:`a` (or it would hold :math:`b`,
+which is outside :math:`W_i`), so :math:`S_i`, which had mass, keeps it. So
+:math:`\ell` does not fall.
+
+*(i) The new bound is no lower.* Take allowed old masses, and follow the steps. In
+(a) the row adds 0, and mass taken from pieces inside no support that is left
+makes windows smaller, never below the mass of their supports. In (b) see above.
+So they become allowed new masses that are no worse. *It is no higher.* Take
+allowed new masses with :math:`\ell > -\infty`, as old ones. Add a mass
+:math:`\epsilon` to every piece that is left, and to those left out masses that
+are smaller the earlier the piece was left out, each a share :math:`\epsilon` of
+that of the step after it. Let :math:`\epsilon \to 0`. A row that is left tends to
+its new term. A row left out at some step had its support equal to its window on
+the pieces that were there. Each of those has more mass, by a factor of at least
+:math:`1 / \epsilon`, than each piece of its window that had been left out before.
+So its ratio tends to 1.
+
+*(ii)* A best answer of the old becomes, as in the first half of (i), allowed new
+masses that are no worse. By (i) they are a best answer of the new.
+
+*(iii)* Take a best answer of the new, as old masses. Put some mass on the pieces
+that lie in no window of an old row whose support is less than its window: those
+rows do not see it. By the condition every old support now has mass, as a best
+answer has mass on every new support. So the masses are allowed. A row that is
+left has its new ratio. For a row left out, its support was equal to its window on
+the pieces that were there when it was, and those left out before have no mass in
+its window, unless its support was its window from the start: its ratio is 1. So
+:math:`\ell` is the bound.
+
+*(iv)* By (i), with (a) alone, the bound is that of the rows whose support is less
+than their window. Let :math:`p` be a best answer of the old. It has mass on some piece
+:math:`k` of the support in question. Take all the mass of that support away. The
+rows with something to say lose nothing in a support, and one of them has
+:math:`k` in its window, whose mass falls and stays above 0 with its support's.
+So their likelihood is above the bound, a contradiction. :math:`\blacksquare`
+
+The smallest case of (iv): one unit that could only have been seen failing in the
+first period, and one that failed in the second and could have been seen in both.
+The second wants no mass in the first period and the first unit needs some.
+
+**Theorem 13 (closed windows with censoring: the counts can decide).** *Take four
+pieces and four kinds of rows, with the counts* :math:`1, 1, v, 4`: *support 1 in
+the window 1 to 4; support 2 to 3 in the window 1 to 4; support 1 in the window 1
+to 2; support 4 in the window 3 to 4. With* :math:`v = 1` *there is no best
+answer, with* :math:`v = 30` *there is.*
+
+So no condition on which piece lies in which support and window can be both enough
+and necessary for such data.
+
+*Proof.* Let the masses be :math:`a, c, b, d` in order, with sum 1, and allowed:
+:math:`a + c > 0` and :math:`b + d > 0`. Then
+
+.. math::
+
+    e^\ell = a \, (c + b) \left( \frac{a}{a + c} \right)^v \left( \frac{d}{b +
+    d} \right)^4 .
+
+With :math:`b + d \to 0` and :math:`b / d \to 0` it comes as close as one likes
+to :math:`a c (a / (a + c))^v` with :math:`a + c = 1`, whose highest value is
+:math:`E_v = (1 + v)^{1 + v} / (2 + v)^{2 + v}`.
+
+:math:`v = 1`, *where* :math:`E_1 = 4 / 27`. We show :math:`e^\ell < 4 / 27` for
+all allowed masses with :math:`e^\ell > 0`. Let :math:`s = a + c < 1`, :math:`r =
+b / (b + d)`, :math:`b = r (1 - s)`, and :math:`t = s + b`. Then :math:`c + b = t - a` and
+
+.. math::
+
+    e^\ell = \frac{a^2 (t - a)}{s} (1 - r)^4 .
+
+For :math:`s \le 0.34`: as :math:`a \le s` and :math:`t - a \le t \le s + r`, it
+is at most :math:`s (s + r) (1 - r)^4 \le s^2 + s \, r (1 - r)^4`. The last
+product is at most :math:`0.082` (at :math:`r = 1/5`). That gives at most
+:math:`0.1156 + 0.0279 < 4 / 27`.
+
+For :math:`s \ge 0.34`: :math:`a^2 (t - a) \le 4 t^3 / 27`, so it is enough that
+:math:`t^3 (1 - r)^4 < s`. With :math:`t = s + r (1 - s)` the derivative of
+:math:`3 \log t + 4 \log(1 - r)` in :math:`r` has the sign of :math:`3 - 7 s - 7
+r (1 - s)`. If :math:`s \ge 3 / 7` the left side is highest at :math:`r = 0`,
+where it is :math:`s^3 < s`. If :math:`s < 3 / 7` it is highest at :math:`t = 3 /
+7`, :math:`1 - r = 4 / (7 (1 - s))`, and is :math:`(27 / 343)(256 / 2401) / (1 -
+s)^4 < 0.0084 / (4 / 7)^4 < 0.08 < s`.
+
+:math:`v = 30`. Take :math:`a = 1/3, c = 0, b = 1/12, d = 7/12`: :math:`e^\ell =
+\frac{1}{36} (7/8)^4 > 0.016`, and :math:`E_{30} = \frac{1}{32} (31/32)^{31} <
+0.012`. Let masses with a value above 0.016 converge. If in the limit :math:`a +
+c = 0`, then :math:`e^\ell \le a \to 0`. If :math:`b + d = 0`, then the limit of
+:math:`e^\ell` is at most :math:`E_{30}`. Both are excluded, so the masses with a
+value of at least 0.016 are a closed and bounded set of allowed ones, and there
+is a highest. :math:`\blacksquare`
+
+How many peaks, and the fit in hand
+-----------------------------------
+
+**Theorem 14 (windows open on one side, any censoring).** *(i) Allowed masses
+with no* :math:`D_k > 0`, *and* :math:`D_k = 0` *where* :math:`p_k > 0`, *are a
+best answer. So every peak is one. (ii) Let* :math:`c_k` *be the count of the rows with* :math:`w_i \le
+k < a_i`, *which are known to have outlived* :math:`k`. *For any numbers*
+:math:`y_i \ge 0` *with*
+
+.. math::
+
+    \sum_{i : k \in S_i} n_i y_i \le c_k \quad \text{for every } k ,
+
+*every allowed* :math:`p` *has* :math:`\ell(p) \le \sum_i n_i g(y_i)`, *with*
+:math:`g(y) = y \log y - (1 + y) \log(1 + y)` *and* :math:`g(0) = 0`. *(iii)
+At the masses of (i) the* :math:`y_i = p(\text{after } S_i) / p(S_i)` *meet the
+condition and the two sides are equal.*
+
+*Proof.* Let :math:`m` be the last piece with mass, and :math:`\ell(p) > -\infty`.
+Let :math:`u_k = -\log(1 - h_k)`, with :math:`h` as in Theorem 10, be the step of
+the cumulative hazard in :math:`k`: finite for :math:`k < m`, infinite for
+:math:`k = m`, and put 0 after it. No support starts after :math:`m`, so
+:math:`c_k = 0` for :math:`k \ge m`. With :math:`s_i = \sum_{k \in S_i} u_k`
+
+.. math::
+
+    \ell = \sum_i n_i f(s_i) - \sum_k c_k u_k , \qquad f(s) = \log(1 - e^{-s}) ,
+    \quad f(\infty) = 0 ,
+
+where the terms with :math:`c_k = 0` are 0. As :math:`f'' < 0` and :math:`s_i` is
+linear in :math:`u`, this is concave in :math:`u`.
+
+*(ii)* For :math:`y > 0` the function :math:`f(s) - y s` is highest where
+:math:`e^{-s} = y / (1 + y)`, and is :math:`g(y)` there. For :math:`y = 0` it is
+at most 0. The condition at :math:`m` says that :math:`y_i = 0` for the rows whose
+support holds :math:`m`, the only ones with an infinite :math:`s_i`. So
+
+.. math::
+
+    \ell \le \sum_i n_i \left[ g(y_i) + y_i s_i \right] - \sum_k c_k u_k =
+    \sum_i n_i g(y_i) + \sum_{k < m} u_k \Big( \sum_{i : k \in S_i} n_i y_i - c_k
+    \Big) .
+
+*(iii)* For :math:`k < m` a small rise of :math:`u_k` moves mass from the pieces
+after :math:`k` to :math:`k`, in proportion. Those have :math:`p_j D_j = 0`, so the
+slope of :math:`\ell` in :math:`u_k` is :math:`D_k` times :math:`p(\text{after }
+k)`. It is also :math:`\sum_{i : k \in S_i} n_i f'(s_i) - c_k`, and :math:`f'(s_i) =
+1 / (e^{s_i} - 1) = y_i`. So the condition holds at :math:`k < m`, with equality
+where :math:`u_k > 0`. A support that holds a :math:`k \ge m` holds :math:`m`, as
+it has mass, so its :math:`y_i` is 0 and the condition holds there. With this
+:math:`y_i`, :math:`f(s_i) = g(y_i) + y_i s_i` (the last product being 0 if
+:math:`s_i` is infinite), and the last sum above is 0: equality.
+
+*(i)* By (iii) and (ii) no allowed masses are better. At a peak no small move of
+mass to :math:`k` gains, so no :math:`D_k > 0`; as :math:`\sum_k p_k D_k = 0`,
+:math:`D_k = 0` where :math:`p_k > 0`. :math:`\blacksquare`
+
+*What the code does.* From the masses of the fit it takes the :math:`y_i` of
+(iii), and multiplies each by the least of 1 and :math:`c_k / \sum_{i : k \in
+S_i} n_i y_i` over the pieces :math:`k` of its support. The sum over each
+:math:`k` then falls by at least its own factor, so the condition holds. The
+ceiling is true for any masses, and as close as the masses are good. For windows
+that all start at the first piece the pieces are taken in the reverse order, with
+the mass before the support for that after it. Blocks of both kinds are added.
+
+*The masses may still be free.* As :math:`f` is strictly concave the best answers
+are the distributions that share :math:`s_i` for every row and :math:`\sum_k c_k
+u_k`. There is only one exactly when no other distribution does. No simpler
+condition on the data is known, but for Theorem 5 and the gaps of Theorem 10.
+
+**Theorem 15 (exact failures, any windows).** *Every peak is a best answer. In one
+block let* :math:`p` *have every mass above 0,* :math:`q_{ik} = p_k / p(W_i)`
+*for* :math:`k \in W_i`, *and let* :math:`\phi_k = \sum_{j \le k} (d_j - \sum_i
+n_i q_{ij})` *for* :math:`k < K`. *For each such* :math:`k` *choose a row*
+:math:`i(k)` *whose window holds* :math:`k` *and* :math:`k + 1`, *and let*
+:math:`m_k = n_{i(k)} / p(W_{i(k)})`. *If* :math:`|\phi_k| \le \frac{1}{2} m_k
+\min(p_k, p_{k+1})` *for every* :math:`k`, *then for every allowed* :math:`p'`
+
+.. math::
+
+    \ell(p') - \ell(p) \le \sum_{k < K} \frac{2 \phi_k^2}{m_k} \left(
+    \frac{1}{p_k} + \frac{1}{p_{k+1}} \right) .
+
+*Proof.* :math:`\ell` is concave in :math:`\theta` (Theorem 11), which gives the
+first sentence. Such a row exists, as in one block the windows, which are runs,
+overlap from end to end. Let :math:`q'_i` be any distributions on the windows with
+:math:`\sum_i n_i q'_{ik} = d_k` for every :math:`k`. By Jensen :math:`\log
+\sum_{k \in W_i} e^{\theta_k} \ge \sum_k q'_{ik} (\theta_k - \log q'_{ik})`, so
+for every :math:`\theta`
+
+.. math::
+
+    \ell \le \sum_i n_i \sum_k q'_{ik} \log q'_{ik} = \ell(p) + \sum_i n_i \sum_k
+    q'_{ik} \log \frac{q'_{ik}}{q_{ik}} ,
+
+the last by putting :math:`\log q_{ik} = \log p_k - \log p(W_i)`.
+
+Choose :math:`q'` from :math:`q` by moving, for each :math:`k < K`, the amount
+:math:`\phi_k / n_{i(k)}` from :math:`k + 1` to :math:`k` in row :math:`i(k)`.
+Then :math:`\sum_i n_i q'_{ik}` changes by :math:`\phi_k - \phi_{k-1}`, which is
+what was missing (:math:`\phi_0 = 0`, and :math:`\phi_K = 0` as both totals are
+:math:`N`). Each :math:`n_i q_{ik} = n_i p_k / p(W_i)` takes at most two moves,
+each at most half of it, so nothing falls below 0. As :math:`\log x \le x - 1`,
+a term :math:`\sum_k q' \log(q' / q)` is at most :math:`\sum_k (q' - q)^2 / q`.
+For a :math:`k` that takes the moves :math:`x` and :math:`y`, :math:`(x + y)^2
+\le 2 x^2 + 2 y^2`. Adding up gives the bound. :math:`\blacksquare`
+
+**Theorem 16 (closed windows with censoring: two peaks).** *Take four pieces and
+19 units: 6 with support 4 and 7 with support 3 to 4, both in the window 2 to 4;
+4 with support 2 to 3 in the window 1 to 4; 2 with support 1 to 2 in the window 1
+to 3. The masses* :math:`(\frac14, 0, \frac14, \frac12)` *are a peak, and*
+:math:`(0, \frac{8}{36}, \frac{1}{36}, \frac{27}{36})` *are better.*
+
+*Proof.* At the first the slopes :math:`D_1, \dots, D_4` are :math:`0, -\frac43,
+0, 0`. With no mass in 2 every support is one piece, and :math:`\ell` is concave in
+the logs of the other three (Theorem 15): a level slope is the best among those.
+Near the point :math:`D_2 < D_k - 1` for the other :math:`k`, by continuity, so
+masses near it with some in 2 are improved by moving it to 1. So nothing near it
+is better. Its likelihood is :math:`(\frac23)^6 (\frac14)^4 (\frac12)^2 = 8.57
+\ldots \times 10^{-5}`, and that of the other :math:`(\frac34)^6 (\frac79)^7
+(\frac14)^4 (\frac89)^2 = 9.45 \ldots \times 10^{-5}`. :math:`\blacksquare`
+
+``Turnbull`` ends at the first. The most peaks that such data can have is not
+known.
+
+**Theorem 17 (convergence).** *Let the condition of Theorem 9 hold, and let every
+window be open on the same side, or every support be one piece. Let* :math:`p^0`
+*have every mass above 0, and with* :math:`M = \sum_i n_i / p(W_i)` *let*
+:math:`p^{t+1}_k = p^t_k (1 + D_k(p^t) / M(p^t))`, *the EM with truncation. Then*
+:math:`\ell(p^t)` *never falls and tends to its highest value, and every limit of
+the masses is a best answer.*
+
+*Proof.* *It never falls.* The new masses are 0 or more with sum 1. Write
+:math:`p'` for them, and :math:`e_k = \sum_{i : k \in S_i} n_i p_k / p(S_i) +
+\sum_{i : k \notin W_i} n_i p_k / p(W_i)`, which is :math:`M p'_k`. By Jensen
+:math:`\log [p'(S_i) / p(S_i)] \ge \sum_{k \in S_i} \frac{p_k}{p(S_i)} \log
+\frac{p'_k}{p_k}`. For the window let :math:`V` be the mass outside it,
+:math:`W = 1 - V`. The function :math:`-\log(1 - x) - \frac{V}{W} \log x` is
+lowest at :math:`x = V`, so :math:`-\log (W' / W) \ge \frac{V}{W} \log (V' / V)`,
+to which Jensen applies again. Adding,
+
+.. math::
+
+    \ell(p') - \ell(p) \ge \sum_k e_k \log \frac{p'_k}{p_k} = M \sum_k p'_k \log
+    \frac{p'_k}{p_k} \ge 0 .
+
+*Limits.* By Theorem 9 all :math:`p^t` lie in a closed and bounded set on which
+the step is continuous, and :math:`M \ge N`. As :math:`\ell` rises to a finite
+limit :math:`\ell_\infty`, :math:`\sum_k p'_k \log (p'_k / p_k) \to 0`, so
+:math:`p^{t+1} - p^t \to 0`. So the set :math:`\Lambda` of limits is closed and
+connected, :math:`\ell = \ell_\infty` on it, and each of its points is fixed by
+the step: :math:`D_k = 0` where :math:`p_k > 0`.
+
+*Every support one piece.* Then every mass stays above some number above 0, or
+:math:`\ell` would go to :math:`-\infty`. All slopes are 0, in :math:`\theta`
+too, and :math:`\ell` is concave there: every limit is a best answer.
+
+*Windows open on one side.* (If they open to the first piece, read the pieces in
+reverse.) Use :math:`u`, :math:`s_i`, :math:`y_i` and :math:`m` of Theorem 14, and
+let :math:`D^u_k = \sum_{i : k \in S_i} n_i y_i - c_k`. At a point of
+:math:`\Lambda`, as shown there, :math:`D^u_k = D_k \, p(\text{after } k)` for
+:math:`k < m`: the two have the same sign. For :math:`k \ge m` neither is above 0:
+:math:`D^u_k = -c_k = 0`; and a support that holds :math:`k` holds :math:`m`,
+while a window that holds :math:`m` holds :math:`k`, so :math:`D_k \le D_m = 0`.
+
+For a set :math:`J` of pieces let :math:`\Lambda_J` be the points of
+:math:`\Lambda` with mass on no others that are the best of all such. A point of
+:math:`\Lambda` with mass exactly on :math:`J` is in :math:`\Lambda_J`: it is
+level in the :math:`u_k` of :math:`J`, in which :math:`\ell` is concave, so it is
+better than all others with mass exactly on :math:`J`, and by continuity than all
+with mass on :math:`J` alone. So the finitely many :math:`\Lambda_J` cover
+:math:`\Lambda`. Each is closed. On each :math:`D^u` is constant, as all its points have the same
+:math:`s_i`. For take two of them, and the line between them in :math:`u`. It is of
+distributions with mass on :math:`J` alone, allowed, and :math:`\ell` on it is at
+least the mean, so equal to it. As :math:`f` is strictly concave, two finite
+:math:`s_i` are equal. If :math:`s_i` were infinite at one end alone, it would be so
+on the whole line but for the other end, with :math:`f = 0` in place of a mean
+below 0, and :math:`\ell` would be above the mean.
+
+A connected set covered by finitely many closed sets, on each of which a function
+is constant, has that function constant throughout. So :math:`D^u` is the same at
+all of :math:`\Lambda`. Suppose that :math:`D^u_k > 0` for some :math:`k`. Then
+:math:`D_k > 0` on :math:`\Lambda`, so :math:`p_k = 0` there, and :math:`p^t_k
+\to 0`. But :math:`D_k(p^t)` is above some number above 0 from some step on, so
+that :math:`p^{t+1}_k > p^t_k > 0`. The two exclude each other. So no slope is
+above 0 anywhere on :math:`\Lambda`, and by Theorem 14 (i) its points are
+best answers. :math:`\blacksquare`
+
+``Turnbull``'s EM with truncation is this step, from equal masses on the pieces
+inside a support. (With late entry, exact failures and running units alone it
+starts on the innermost pieces only, where Theorem 6's answer lies; the theorem
+then applies to those pieces, where the condition holds for them.) It stops when no mass moves by more than ``tol``,
+which proves nothing about the distance to the highest value.
+
+Panel counts: the mean function
+-------------------------------
+
+Unit :math:`i`, with the weight :math:`w_i > 0`, is inspected at its own times.
+Its mean count by :math:`t` is :math:`w_i \Lambda(t)`, with :math:`\Lambda \ge 0`
+non-decreasing. (Without covariates :math:`w_i = 1`.) The *likelihood*
+(``how="MLE"``) takes the counts between its inspections as independent Poisson
+counts; the *pseudo-likelihood* (``how="pseudo"``) takes its total count at each
+inspection as a Poisson count of its own. Let :math:`\delta_k \ge 0` be the steps
+of :math:`\Lambda` over the cells between the inspection times. Both are, but for
+a constant,
+
+.. math::
+
+    \ell(\delta) = \sum_r n_r \log \sum_{k \in C_r} \delta_k - \sum_k R_k
+    \delta_k ,
+
+with a run of cells :math:`C_r` for each count :math:`n_r > 0`, and :math:`R_k >
+0` the weight of the units (of the inspections, for the second) seen in cell
+:math:`k` or later: some unit is inspected at the end of the last cell.
+
+**Theorem 18.** *There is always a best mean function, and no lower peak. With no
+events it is 0.*
+
+*Proof.* :math:`\ell` is concave. As a logarithm grows slower than a line and
+every :math:`R_k > 0`, :math:`\ell \to -\infty` as any step grows. So the
+:math:`\delta \ge 0` with :math:`\ell \ge c` are bounded, and closed, as
+:math:`\ell` is continuous with values in :math:`[-\infty, \infty)`.
+:math:`\blacksquare`
+
+**Theorem 19 (the fit in hand).** *Let* :math:`\delta` *be any steps with*
+:math:`D_r = \sum_{k \in C_r} \delta_k > 0` *for each* :math:`r`, :math:`G_k =
+\sum_{r : k \in C_r} n_r / D_r`, *and* :math:`a \ge \max_k G_k / R_k`,
+:math:`a > 0`. *With* :math:`E = \sum_r n_r`, *for every* :math:`\delta'`
+
+.. math::
+
+    \ell(\delta') - \ell(\delta) \le E (\log a - 1) + \sum_k R_k \delta_k .
+
+*Proof.* :math:`\log x \le x / a - 1 + \log a` for every :math:`x \ge 0`. With
+:math:`x = D'_r / D_r` the left side is at most :math:`\sum_k \delta'_k (G_k / a -
+R_k) + E (\log a - 1) + \sum_k R_k \delta_k`, and every bracket is at most 0.
+:math:`\blacksquare`
+
+At a best answer :math:`G_k \le R_k`, with equality where :math:`\delta_k > 0`,
+so :math:`\sum_k R_k \delta_k = E` and with :math:`a = 1` the right side is 0.
+
+**Theorem 20.** *The best mean function is the only one at the ends of the runs*
+:math:`C_r`, *at the inspections just before them, and at each unit's last
+inspection (for the pseudo-likelihood, at every inspection).*
+
+*Proof.* Let two be best, and :math:`v` be their difference at those times. Halfway
+between them :math:`\ell` is as high, and it is constant along the line through
+both. So :math:`v` is the same at the two ends of each run, as the logarithm is
+strictly concave. It is the same at two times at which the function halfway is
+equal: neither of the two falls between them, so neither rises. It is 0 at time 0,
+and where the function halfway is 0, as both are then.
+
+Suppose :math:`v \ne 0` at some time. Collect all times joined to it by these two
+relations; :math:`v` is the same at all of them, and not 0. The function halfway
+is above 0 there, and there is room between its values there and at the times
+just outside. So the whole collection can be moved up or down a little by itself.
+That changes no :math:`D_r`, and changes :math:`\sum_k R_k \delta_k` by the
+weight of the units whose last inspection is among those times, times the move. As
+no move is better, there is none. So some time of the collection is the end of a
+run, or the inspection before one, and the run has both its ends in it. Now
+stretch the values over the collection away from the lowest, by a small factor.
+There is room, no last inspection moves, and that run's :math:`D_r` grows: better
+than the best. So :math:`v = 0`. :math:`\blacksquare`
+
+At other inspections of ``how="MLE"``, where a unit is only passing with no event
+since, :math:`\Lambda` may be anything between its neighbours.
+
+**Theorem 21.** *For the pseudo-likelihood the isotonic regression of the mean
+counts, weighted by* :math:`w`, *is the best mean function, in finitely many
+steps.*
+
+*Proof.* At time :math:`l` let :math:`T_l` be the total count and :math:`U_l` the
+weight inspected then. The regression pools neighbouring times into blocks with
+the value :math:`\sum T / \sum U`, rising from block to block, and in each block
+the later part has a mean of at most the block's value (or the block would have
+been cut there). With :math:`\Lambda` that function, :math:`G_k - R_k = \sum_{l
+\ge k} (T_l / \Lambda_l - U_l)`, with 0 for :math:`T_l / \Lambda_l`
+where both are 0. Over a
+whole block the sum is 0, and over the later part of one at most 0. So :math:`G_k
+\le R_k`, with equality at the start of a block, the only cells with a step. Take
+:math:`a = 1` in Theorem 19: :math:`\sum_k R_k \delta_k = \sum_l U_l \Lambda_l =
+E`. :math:`\blacksquare`
+
+Panel counts: the regression
+----------------------------
+
+Now :math:`w_i = e^{\beta' z_i}`. The likelihood gains :math:`\sum_i N_i \beta'
+z_i` (with a term for each inspection, for the pseudo-likelihood). Columns that
+the others and a constant give are left out: no :math:`d \ne 0` has :math:`d'
+z_i` the same for every unit.
+
+**Theorem 22 (existence: exact).** *Some unit counted an event. The best answers
+are a bounded set, not empty, unless there is a* :math:`d \ne 0` *such that for
+every inspection time* :math:`t`, *each unit that had counted an event by*
+:math:`t` *has* :math:`d' z` *at least as high as every unit inspected at*
+:math:`t` *or later. If there is such a* :math:`d`, *there is no best answer, or
+the coefficients of the best answers run to infinity.*
+
+In plain words: *no combination of the covariates puts every unit that has
+counted an event at or above all the units inspected with it or after it.* The
+fit refuses data that are proven to have such a combination.
+
+*Proof.* Let :math:`v_i = d' z_i`. *With such a* :math:`d`. Let
+:math:`g(t)` be minus the least :math:`v_i` among the units with an event by
+:math:`t`; before the first event, minus the largest :math:`v` of all. (:math:`g`
+does not fall: the least runs over more units as time goes on.) Move
+:math:`\beta` to :math:`\beta + s d` and :math:`\Lambda(t)` to :math:`\Lambda(t)
+e^{s g(t)}`, :math:`s > 0`, still non-decreasing. At an
+inspection by which unit :math:`i` had an event, :math:`v_i` is at least the
+least and, as it is inspected then, at most the least: :math:`g(t) + v_i = 0`,
+and its mean stays. At any other inspection of any unit :math:`g(t) + v_i \le 0`:
+its mean does not rise. A mean between two inspections with an event in it does
+not fall: its later end stays and its earlier end does not rise. So neither
+likelihood falls, for any :math:`s`. From a best answer the whole ray is of best
+answers.
+
+*Without such a* :math:`d` *there is a bounded set of best answers.* Take answers
+with :math:`\ell \ge c`. The terms of each unit are bounded above, so each unit's
+are bounded below too. So, at each inspection of the pseudo-likelihood, and at a
+unit's last inspection for the likelihood, its mean :math:`e^{\beta' z_i}
+\Lambda(t)` is bounded above, as :math:`N \log m - m \to -\infty`; and the mean
+between two inspections with an event in it is bounded away from 0, so that at
+the end of it, and at every later inspection of the unit, the mean is too.
+
+If the :math:`\beta` are bounded, :math:`\Lambda` is bounded at each unit's last
+inspection, so everywhere. The set of answers with :math:`\ell \ge c` is closed
+(:math:`\ell` is continuous with values in :math:`[-\infty, \infty)`), and there
+is a best one. If not, take answers with :math:`|\beta| \to \infty`,
+:math:`\beta / |\beta| \to d`, and :math:`\log \Lambda(t) / |\beta| \to g(t)` in
+:math:`[-\infty, \infty]`, which does not fall. At an inspection of a unit with
+an event by then :math:`g(t) + v_i = 0`. At any other inspection of a unit,
+:math:`g(t) + v_i \le 0`: its mean is at most that at its last inspection. So a unit
+with an event by :math:`t`, inspected at :math:`t`, and one inspected at :math:`t'
+\ge t` have :math:`-v_i = g(t) \le g(t') \le -v_j`. (If the first is not inspected at
+:math:`t`, use its last inspection before it, by which it had an event.) As
+:math:`|d| = 1` this is a :math:`d` of the kind excluded. :math:`\blacksquare`
+
+**Theorem 23 (one height).** *In* :math:`\alpha_t = \log \Lambda(t)` *and*
+:math:`\beta` *both likelihoods are concave. So every peak is a best answer, and
+the highest value over all mean functions at a given* :math:`\beta`,
+:math:`P(\beta)`, *is concave.*
+
+*Proof.* The mean between two inspections has the log :math:`\beta' z_i +
+\alpha_t + \log(1 - e^{-(\alpha_t - \alpha_{t'})})`: a linear function and a
+concave one (:math:`f` of Theorem 14) of a linear one. Minus an exponential of a
+linear function is concave. The condition :math:`\alpha_{t'} \le \alpha_t` is
+linear. (Where :math:`\Lambda(t) = 0`, :math:`\alpha_t = -\infty`, and the values
+are limits of those beside it.) For the last: halfway between :math:`(\alpha,
+\beta)` and :math:`(\alpha', \beta')` the value is at least the mean of the two;
+take the best :math:`\alpha` for each. :math:`\blacksquare`
+
+In the steps :math:`\delta` and :math:`\beta` together they are not concave.
+
+**Theorem 24 (the error of a slope).** *At a given* :math:`\beta` *let* :math:`m`
+*be the means (of each unit at its last inspection, or at each inspection for the
+pseudo-likelihood) under a mean function whose* :math:`\ell` *is at most*
+:math:`\epsilon` *below* :math:`P(\beta)`. *Then* :math:`g = \sum_i (N_i - m_i)
+z_i` *differs from a slope of* :math:`P` *at* :math:`\beta`, *along any direction
+with* :math:`v_i` *the covariates along it, by at most* :math:`\sqrt{2 \epsilon
+Q} + \frac23 \epsilon V`, *where* :math:`Q = \sum_i m_i v_i^2` *and* :math:`V =
+\max_i |v_i|`.
+
+*Proof.* Let :math:`m^*` belong to the best mean function (Theorem 18). The
+function of :math:`(\alpha, \beta)` lies below its tangent at the best
+:math:`\alpha`, whose slope in :math:`\alpha` is not above 0 in any direction
+allowed. So :math:`P(\beta') \le P(\beta) + g^{*\prime} (\beta' - \beta)` with
+:math:`g^* = \sum_i (N_i - m^*_i) z_i`: a slope of :math:`P`. Going from the best
+:math:`\alpha` to the one in hand, at the same :math:`\beta`, the terms other
+than the exponentials stay below their tangents, so the shortfall is at least
+that of the exponentials alone:
+
+.. math::
+
+    \sum_i \left[ m^*_i \log \frac{m^*_i}{m_i} - m^*_i + m_i \right] \le \epsilon .
+
+(Where :math:`m_i = 0 < m^*_i` the same holds of :math:`\alpha` cut off at a
+large negative number, and the left side would be infinite: this does not
+happen.) For :math:`x \ge 0`, :math:`3 (x - 1)^2 \le (2 x + 4)(x \log x - x + 1)`:
+at :math:`x = 1` both sides and their first two derivatives agree, and the
+difference has the second derivative :math:`4 (\log x + 1 / x - 1) \ge 0`. So
+each term is at least :math:`\frac{3 (m^*_i - m_i)^2}{2 m^*_i + 4 m_i}`. With
+:math:`X = \sum_i |m^*_i - m_i| |v_i|` Cauchy's inequality gives
+
+.. math::
+
+    X^2 \le \frac{\epsilon}{3} \sum_i (2 m^*_i + 4 m_i) v_i^2 \le
+    \frac{\epsilon}{3} (6 Q + 2 V X) ,
+
+so :math:`X \le \frac23 \epsilon V + \sqrt{2 \epsilon Q}`. :math:`\blacksquare`
+
+**Theorem 25 (the fit in hand).** *Let there be* :math:`D` *covariates, in units
+in which lengths are measured (the code takes standard errors). Let* :math:`c_0,
+\dots, c_D` *be directions of length 1,* :math:`\rho > 0`, *and* :math:`\hat
+\beta` *the fit. Let* :math:`g` *be the slope of Theorem 24 at* :math:`\hat\beta`
+*and* :math:`g_j` *that at* :math:`\hat\beta + \rho c_j`, *each wrong by at most*
+:math:`\eta`, *and let the mean function of the fit be at most* :math:`\epsilon`
+*short. If the simplex with the corners* :math:`g_j` *holds the ball of radius*
+:math:`r > \eta` *about 0, then there is a best answer, and for every*
+:math:`\beta` *and mean function*
+
+.. math::
+
+    \ell \le \ell(\text{fit}) + \epsilon + \rho \max_j (g - g_j)' c_j + 2 \rho
+    \eta .
+
+*Every best* :math:`\beta` *is within* :math:`[\rho \max_j (g - g_j)' c_j + 2 \rho
+\eta] / (r - \eta)` *of the fit's.*
+
+*Proof.* Let :math:`g^*, g^*_j` be the exact slopes. The least plane at the
+points is, at :math:`\hat\beta + x`,
+
+.. math::
+
+    \min_j \left[ P(\hat\beta + \rho c_j) + g_j^{*\prime} (x - \rho c_j) \right] \ge
+    P(\hat\beta + x) .
+
+As :math:`P(\hat\beta + \rho c_j) \le P(\hat\beta) + \rho g^{*\prime} c_j`, the
+bracket is at most :math:`P(\hat\beta) + \rho (g^* - g^*_j)' c_j + g_j^{*\prime}
+x`. The first two terms are at most :math:`P(\hat\beta) + H`, with :math:`H =
+\rho \max_j (g - g_j)' c_j + 2 \rho \eta`. For the last: that the simplex holds
+the ball says :math:`\min_j g_j' x \le -r |x|` for every :math:`x`, so
+:math:`\min_j g_j^{*\prime} x \le -(r - \eta) |x| \le 0`. So :math:`P(\hat\beta +
+x) \le P(\hat\beta) + H - (r - \eta) |x|`. This is the bound, with
+:math:`P(\hat\beta) \le \ell(\text{fit}) + \epsilon`. It also shows that
+:math:`P` is below :math:`P(\hat\beta)` outside a ball, in which a finite concave
+function, which is continuous, has a highest value; with Theorem 18 there is a
+best answer. A best :math:`\beta` has :math:`P \ge P(\hat\beta)`, so :math:`(r -
+\eta) |x| \le H`. :math:`\blacksquare`
+
+With the :math:`c_j` the corners of a regular simplex and :math:`P` close to a
+parabola, :math:`g_j \approx g - \rho c_j` and :math:`r \approx \rho / D`: the
+ceiling is about :math:`\rho^2` above the fit and the best coefficients within
+about :math:`D \rho` standard errors of it. The code takes :math:`\rho = 5 \times
+10^{-4}`, and works out :math:`r` and every slope; where the hypothesis fails it
+proves nothing.
+
+Several causes counted at the same inspections have a likelihood that is the sum
+of the causes', with no parameter in common, so all of this holds for each and
+the bounds add.
+
+The arithmetic
+--------------
+
+*Assumed of the computer:* each addition, multiplication, division and logarithm
+is right to a unit in the last place, and numpy adds :math:`m` numbers that lie
+together in memory in pairs of sums, so that a sum of numbers of one sign is
+right to a share of :math:`25 + \log_2 m` such units.
+
+*Step resting on a computation.* The code adds numbers of one sign only in every
+sum on which a condition rests (Theorem 14's condition, Theorem 19's :math:`a`),
+and makes the :math:`y_i` smaller, or :math:`a` larger, by more than the error, so
+that the condition holds of the numbers used. The ceilings are true for whatever
+numbers those are. What is left is the rounding of the two totals that are
+compared, whose bound is added to ``maximum_gap``. In Theorem 15 the rounding of
+the :math:`\phi_k` is added to their size.
+
+What is not proven
+------------------
+
+- **``Turnbull``, censored rows with windows closed on both sides**, where
+  Theorem 12 leaves such rows. Theorem 9 is enough for a best answer; no condition
+  that is also necessary is known, and by Theorem 13 none on the windows alone can
+  be. There can be more than one peak (Theorem 16); the most is not known. No
+  ceiling is known. The fit is ``"not proven"``.
+- **Convergence of the other searches:** the EM-ICM of ``Turnbull`` without
+  truncation; the accelerated EM of ``CompetingRisks``; the EM, iterative convex
+  minorant and Newton steps of the panel counts; and the searches that finish a
+  fit that stopped short. Theorem 4 does not cover them. Each keeps the likelihood
+  from falling, which alone does not show that it reaches the top.
+- **Theorem 17 where Theorem 9's condition fails** and there is a best answer all
+  the same (gaps, or several blocks).
+- **Panel counts with very many events**, where the error of the slopes is larger
+  than what separates them and the hypothesis of Theorem 25 fails.

@@ -91,9 +91,10 @@ points falls, so no plane need be looked at beyond the fit, and
     + 2 \rho \eta,
 
 with :math:`g_0` the slope at the fit: about :math:`\rho^2`. As :math:`P`
-falls in every direction there is a maximum. Its coefficients are the only
-ones wherever :math:`P` curves at it, and within about :math:`\rho` standard
-errors of the fit's in any case.
+falls in every direction there is a maximum. Every best :math:`\beta` is within
+that rise over the ball's radius less :math:`\eta` of the fit's: about :math:`d
+\rho` standard errors with :math:`d` covariates. (The theorems and their proofs
+are in ``docs/proofs/nonparametric.rst``.)
 
 *Whether there is one* is then known in three ways (:func:`has_maximum`): there
 is none where the coefficients are proven to run off with the mean function

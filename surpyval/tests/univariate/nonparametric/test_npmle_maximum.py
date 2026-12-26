@@ -206,11 +206,8 @@ def test_kaplan_meier_is_the_most_likely_curve(seed):
     x, c, tl = _late_entries(rng, 14)
     if not (c == 0).any():
         return
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        model = sp.KaplanMeier.fit(x, c=c, tl=tl)
-    none = any("No finite maximum" in str(w.message) for w in caught)
-    assert none == (model.maximum == "no finite maximum")
+    model = sp.KaplanMeier.fit(x, c=c, tl=tl)
+    none = model.maximum == "no finite maximum"
 
     def likely(sf):
         # sf at 0, 1, .., 8 of each curve, one a row
@@ -245,11 +242,14 @@ def test_kaplan_meier_is_the_most_likely_curve(seed):
 
 
 def test_kaplan_meier_that_ends_before_an_entry_has_no_maximum():
-    with pytest.warns(UserWarning, match="No finite maximum: every unit at"):
+    # (without a word, as ever: the curve is the usual one)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         model = sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 4, 4])
     assert (model.maximum, model.maximum_gap) == ("no finite maximum", None)
     assert sp.from_dict(model.to_dict()).maximum == "no finite maximum"
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # (few effective units)
         weighted = sp.KaplanMeier.fit(
             [1, 3, 5, 6], tl=[0, 0, 4, 4], w=[0.3, 0.1, 0.7, 0.2]
         )
@@ -361,3 +361,38 @@ def test_a_unit_that_says_nothing_can_leave_no_maximum():
     wl, wh = np.array([0, 0, 0, 1]), np.array([0, 1, 2, 3])
     rows = (lo, hi, wl, wh, np.ones(4), 4)
     assert proof.settle(*rows) == "does not exist"
+
+
+@pytest.mark.parametrize("v, there_is_one", [(1, False), (30, True)])
+def test_the_counts_can_decide_whether_there_is_a_maximum(v, there_is_one):
+    """Theorem 13 of docs/proofs/nonparametric.rst."""
+    lo, hi = np.array([0, 1, 0, 3]), np.array([0, 2, 0, 3])
+    wl, wh = np.array([0, 0, 0, 2]), np.array([3, 3, 1, 3])
+    n = np.array([1.0, 1, v, 4])
+    assert proof.has_maximum(lo, hi, wl, wh, n, 4)[0] is None
+    edge = (1 + v) ** (1 + v) / (2 + v) ** (2 + v)
+    P = np.random.default_rng(1).dirichlet(np.full(4, 0.4), 20000) + 1e-9
+    P = np.vstack([P, [1 / 3, 0, 1 / 12, 7 / 12]])
+    best = np.exp(_direct(lo, hi, wl, wh, n, P).max())
+    assert (best > edge) == there_is_one
+
+
+def test_the_two_peaks_as_fractions():
+    """Theorem 16 of docs/proofs/nonparametric.rst."""
+    lo, hi = np.array([3, 2, 1, 0]), np.array([3, 3, 2, 1])
+    wl, wh, n = np.array([1, 1, 0, 0]), np.array([3, 3, 3, 2]), [6, 7, 4, 2]
+
+    def of(p, slopes=False):
+        value, D = Fraction(1), [Fraction(0)] * 4
+        for a, b, c, d, m in zip(lo, hi, wl, wh, n):
+            inside, seen = sum(p[a : b + 1]), sum(p[c : d + 1])
+            value *= (inside / seen) ** m
+            for k in range(4):
+                D[k] += m / inside if a <= k <= b else 0
+                D[k] -= m / seen if c <= k <= d else 0
+        return D if slopes else value
+
+    peak = [Fraction(1, 4), Fraction(0), Fraction(1, 4), Fraction(1, 2)]
+    other = [Fraction(k, 36) for k in (0, 8, 1, 27)]
+    assert of(peak, slopes=True) == [0, Fraction(-4, 3), 0, 0]
+    assert of(other) > of(peak)

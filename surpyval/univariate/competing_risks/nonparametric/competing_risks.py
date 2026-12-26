@@ -77,7 +77,6 @@ from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_gap,
     restored_maximum,
-    warn_no_maximum,
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data, needs_data
@@ -1932,20 +1931,11 @@ class CompetingRisks(SerialisableMixin):
         """The Aalen-Johansen incidences are the most likely ones, but where
         the survival is 0 before a later unit enters (the argument is in
         ``univariate.nonparametric._npmle_proof``)."""
-        at = ends_before_an_entry(self.r, self.d)
-        if at < 0:
+        if ends_before_an_entry(self.r, self.d) < 0:
             self.maximum, self.maximum_gap = "verified", 0.0
-            return
-        self.maximum = "no finite maximum"
-        when = f"{self.x[at]:.4g}"
-        warn_no_maximum(
-            f"every unit at risk at t = {when} failed then, and others enter "
-            "only later, so the cumulative incidences add to 1 before they "
-            "enter and no distribution is the most likely one",
-            f"The incidences rise no further after t = {when}, and say "
-            "nothing of the units that enter later",
-            "fit the units that entered later on their own",
-        )
+        else:
+            # (the usual estimate all the same: no warning)
+            self.maximum = "no finite maximum"
 
     @classmethod
     def _fit_npmle(

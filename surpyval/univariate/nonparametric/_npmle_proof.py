@@ -1,5 +1,6 @@
 r"""Proof that a Turnbull estimate is the maximum: a ceiling on the
-likelihood of every distribution there is.
+likelihood of every distribution there is. The theorems, with their proofs in
+full, are in ``docs/proofs/nonparametric.rst``; here is what the code uses.
 
 The setting is that of ``_turnbull_npmle``: pieces ``0 .. K-1`` with masses
 ``p``, and rows with a support ``S_i``, a run of pieces, inside a window
@@ -422,9 +423,11 @@ def log_likelihood(rows: Rows, p: npt.NDArray) -> "tuple[float, float]":
     if not np.all(np.isfinite(terms)):
         return -np.inf, 0.0
     size = np.abs(np.log(S)) + np.abs(np.log(W)) + 1.0
-    many = 4.0 + np.log2(max(len(S), 2))
-    slack = float(rows.n @ (2.0 * support.slack + many * _EPS * size))
-    return float(rows.n @ terms), slack
+    windows = Runs(rows.wl, rows.wh, rows.K).slack
+    # (added in pairs of sums, as a product of vectors need not be)
+    many = 32.0 + np.log2(max(len(S), 2))
+    slack = support.slack + windows + many * _EPS * size
+    return float(np.sum(rows.n * terms)), float(np.sum(rows.n * slack))
 
 
 def _as_high(rows: Rows, new: npt.NDArray, old: npt.NDArray) -> bool:
@@ -553,9 +556,9 @@ def _one_sided_ceiling(
     terms = np.where(
         big, -y * np.log1p(1.0 / down) - log1p, ylogy - log1p - y * log1p
     )
-    many = 8.0 + np.log2(max(len(n), 2))
+    many = 40.0 + np.log2(max(len(n), 2))
     slack = float(n @ (np.abs(ylogy) * ~big + (2.0 + y * ~big) * log1p + 1.0))
-    return float(n @ terms), many * _EPS * slack
+    return float(np.sum(n * terms)), many * _EPS * slack
 
 
 def _exact_shortfall(rows: Rows, p: npt.NDArray) -> "float | None":
@@ -1010,7 +1013,7 @@ def _untruncated_gap(rows: Rows, p: npt.NDArray) -> float:
     units = float(np.sum(rows.n))
     most = float(support.cover(rows.n / S).max())
     slack = 4.0 * support.slack + 8.0 * _EPS
-    off = abs(float(np.sum(p)) - 1.0) + rows.K * _EPS
+    off = abs(float(np.sum(p)) - 1.0) + (rows.K + 30.0) * _EPS
     return max(most - units, 0.0) + most * slack + units * off
 
 

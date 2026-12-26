@@ -28,11 +28,8 @@ def test_aalen_johansen_is_the_most_likely_pair_of_incidences(seed):
     e = rng.choice(np.array(["a", "b", None], dtype=object), 16)
     keep = tl < x
     x, tl, e = x[keep], tl[keep], e[keep]
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        model = CompetingRisks.fit(x, e, tl=tl, how="Kaplan-Meier")
-    none = any("No finite maximum" in str(w.message) for w in caught)
-    assert none == (model.maximum == "no finite maximum")
+    model = CompetingRisks.fit(x, e, tl=tl, how="Kaplan-Meier")
+    none = model.maximum == "no finite maximum"
     times = np.arange(1.0, 8.0)
     causes = [k for k in ("a", "b") if k in model.event_idx_map]
 
@@ -65,7 +62,9 @@ def test_aalen_johansen_is_the_most_likely_pair_of_incidences(seed):
 
 
 def test_incidences_that_end_before_an_entry_have_no_maximum():
-    with pytest.warns(UserWarning, match="No finite maximum: every unit at"):
+    # (without a word, as ever: the estimate is the usual one)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         model = CompetingRisks.fit([1, 3, 5], ["a", "b", "a"], tl=[0, 0, 4])
     assert (model.maximum, model.maximum_gap) == ("no finite maximum", None)
 

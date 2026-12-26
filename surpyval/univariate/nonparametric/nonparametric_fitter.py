@@ -65,23 +65,12 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         from surpyval.univariate.nonparametric._npmle_proof import (
             ends_before_an_entry,
         )
-        from surpyval.utils.no_maximum import warn_no_maximum
 
-        at = ends_before_an_entry(out.r, out.d)
-        if at < 0:
+        if ends_before_an_entry(out.r, out.d) < 0:
             out.maximum, out.maximum_gap = "verified", 0.0
-            return
-        out.maximum = "no finite maximum"
-        when = f"{out.x[at]:.4g}"
-        warn_no_maximum(
-            f"every unit at risk at t = {when} failed then, and others enter "
-            "only later, so the Kaplan-Meier estimate is 0 before they enter "
-            "and no distribution is the most likely one",
-            f"The estimate is 0 from t = {when} on, and says nothing of the "
-            "units that enter later",
-            "fit the units that entered later on their own, or use "
-            "NelsonAalen, whose estimate goes on",
-        )
+        else:
+            # (the usual curve all the same, 0 from there on: no warning)
+            out.maximum = "no finite maximum"
 
     def _compute_var(
         self, estimator: str, r: npt.ArrayLike, d: npt.ArrayLike
