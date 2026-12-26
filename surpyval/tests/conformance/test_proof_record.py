@@ -185,9 +185,10 @@ THEOREM = re.compile(
 #: "*Proof that there is one ...*"
 PROOF = re.compile(r"\*Proof(\.| that [^*]+)(\*|\s\*)")
 #: What can stand before it: the rest of the statement (italic, a formula, a
-#: numbered part) or a remark in brackets
+#: numbered or lettered part, a word of the code) or a remark in brackets
 STATEMENT = re.compile(
-    r"\*(?!\*)|\.\. math::|[ ]|:math:|\d+\. |\(.*\)$", re.DOTALL
+    r"\*(?!\*)|\.\. math::|[ ]|:math:|\d+\. |\([a-z]\) \*|``|\(.*\)$",
+    re.DOTALL,
 )
 #: The end of a proof, and of a paragraph of it
 QED = re.compile(r"\\blacksquare`?$")
