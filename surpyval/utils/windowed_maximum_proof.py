@@ -78,6 +78,9 @@ _LEFT = 1e-17
 #: What a slope taken there has to be below 0 by for data to be refused, with
 #: covariates, beside what the point can be off by: a share of its terms.
 _CLEAR = 1e-6
+#: The most that a step from a law with units held at the rate 0 may gain, a
+#: unit (:func:`_held_right`).
+_FLOOR = 1e-10
 #: A rate this small beside the largest is at the corner of ``max(x'k, 0)``.
 _CORNER = 1e-7
 
@@ -386,6 +389,42 @@ def _apart(X: Array, above: Array, below: Array) -> Array | None:
     return k if np.all(S @ k < 0) else None
 
 
+def _held_right(seen: Seen, k: Array, corner: Array) -> bool:
+    """Whether the flat law ``k`` of a LogNormal, with the units at the
+    ``corner`` held at the rate 0, is the best: whether their pulls balance
+    what is left of the slope of the others.
+
+    A late unit still running pulls down with its whole time watched above 0
+    and not at all below, so at 0 with any share of that; one that ran from
+    the start with any weight, as its rate is not to be above 0; and one found
+    failed from the start the other way. What the best shares leave is
+    measured by how the terms bend, as what a step would still gain."""
+    from scipy.optimize import lsq_linear
+
+    X, n, w = seen.X, seen.n, seen.watched
+    P, runs = seen.late & seen.failed, seen.late & ~seen.failed
+    eta = np.where(corner, 0.0, X @ k)
+    x = np.where(P, eta, 1.0)
+    ranges = P & ~seen.exact
+    q = np.where(ranges, _share(np.where(ranges, x * seen.width, 1.0)), 1.0)
+    pull = np.where(P, q / x - w, np.where(runs & (eta > 0), -w, 0.0))
+    # (a unit at the corner by its own time watched: 1 where it has none)
+    own = np.where(w > 0, w, 1.0)
+    size = n * np.where(P, 1.0 / x**2, np.where(corner, own**2, 0.0))
+    try:
+        root = np.linalg.cholesky((X.T * size) @ X)
+        left = np.linalg.solve(root, X.T @ (n * pull))
+        held = np.linalg.solve(root, (X[corner].T * (n * own)[corner]))
+    except np.linalg.LinAlgError:
+        return False
+    sign = np.where(~seen.late & seen.failed, -1.0, 1.0)[corner]
+    most = np.where(runs, 1.0, np.inf)[corner]
+    # (the terms' own size, as steps are measured)
+    found = lsq_linear(held * sign, left, (0.0, most), tol=1e-14)
+    gain = float(found.fun @ found.fun)
+    return gain <= _FLOOR * float(n.sum())
+
+
 def _flat_probit(seen: Seen) -> tuple[float, _Top | None] | None:
     """The highest value of the flat limit of a LogNormal or a Normal, and the
     ``k`` where it is: ``x'k`` above 0 at the units that failed, and below at
@@ -458,22 +497,20 @@ def _flat_probit(seen: Seen) -> tuple[float, _Top | None] | None:
         reached = _climb(priced, k, 60)
         k = k if reached is None else reached
     best: tuple[float, _Top] | None = None
+    at_corner = np.zeros(n.size, dtype=bool)
     unit = float(np.max(np.abs(X @ k)))
     # (a unit with the covariates of one that failed late is not at the
     # corner, however small its rate: at 0 that failure has no chance)
     rates = {tuple(x) for x in X[P].tolist()}
     beside = np.array([tuple(x) in rates for x in X.tolist()])
-    for cut in (1e-3, 1e-4, 1e-5, 1e-6, 1e-2):
+    # (and last with none held there)
+    for cut in (1e-3, 1e-4, 1e-5, 1e-6, 1e-2, 0.0):
         corner = (np.abs(X @ k) < cut * unit) & ~beside
         V = np.eye(size)
         if corner.any():
             _, held, Vt = finite_svd(X[corner])
             V = Vt[int(np.sum(held > 1e-9)) :].T
         if V.shape[1] == 0:
-            continue
-        # (nor can those at the corner hold such a failure there together)
-        left = np.linalg.norm(X[P] @ V, axis=1)
-        if np.any(left <= 1e-9 * np.linalg.norm(X[P], axis=1)):
             continue
         on = runs & ~corner & (X @ k > 0)
 
@@ -509,6 +546,11 @@ def _flat_probit(seen: Seen) -> tuple[float, _Top | None] | None:
             # (nothing is told by a slope at a corner, nor how near it is)
             bend = None if corner.any() else top.bend
             best = value, top._replace(k=V @ top.k, bend=bend)
+            at_corner = corner
+    if best is not None and at_corner.any():
+        # (else the best value may be higher, and is not known)
+        if not _held_right(seen, best[1].k, at_corner):
+            return None
     return best
 
 

@@ -28,6 +28,7 @@ from surpyval.utils.windowed_maximum_proof import (
     _early_in_every_group,
     _flat,
     _flat_probit,
+    _held_right,
     _top,
     _Top,
     windowed_proof,
@@ -884,6 +885,52 @@ def test_whether_the_top_is_near():
     # the third derivative bound that a half of A allows, and one beyond
     assert top.near(np.eye(2), np.array([1.0, 4.9]))
     assert not top.near(np.eye(2), np.array([1.0, 5.1]))
+
+
+def test_whether_units_are_rightly_held_at_the_corner():
+    """Two failures, at z = 0 and 1, and a unit still running at z = -1 that
+    pulls between. By hand: with ``x'k = (a, 2 a, 0)`` the slopes are 0 for
+    a share ``c`` of its 0.6 where ``1/a - 0.5 + 1/(2 a) - 0.9 = 0.6 c``
+    and ``1/(2 a) - 0.9 = -0.6 c``."""
+    X = np.array([[1, 0], [1, 1], [1, -1]], float)
+    s = np.array([0.5, 0.9, 0.6])
+    e, never = np.array([0.5, 0.9, INF]), np.full(3, INF)
+    seen = Seen(s, e, 0 * s, never, X, np.ones(3), 1e-10, 0.0)
+    corner = np.array([False, False, True])
+    a = 2 / 2.3
+    share = (0.9 - 0.5 / a) / 0.6
+    assert 0 < share < 1
+    assert _held_right(seen, np.array([a, a]), corner)
+    # another rate, or a unit that runs for too short a time to balance it
+    assert not _held_right(seen, np.array([a, a]) * 1.001, corner)
+    s[2] = 0.3
+    assert not _held_right(seen, np.array([a, a]), corner)
+
+
+def test_a_best_value_with_units_at_the_corner_is_the_best_or_not_known():
+    """The fourth unit still ran with next to the covariates of the failure
+    before it. Held at 0 it leaves a value 0.54 below another flat law's."""
+    X = np.array(
+        [[1, -0.3, -0.1, -0.4]] * 2
+        + [[1, -1.2, -1.3, 0.2]]
+        + [[1, -1.2000014216419435, -1.3000009046812369, 0.19999870759823324]]
+        + [[1, -0.3, 0.3, 0.7]] * 2
+        + [[1, 1.5, 0.3, 0.4]] * 2
+    )
+    failed = np.array([1, 1, 1, 0, 1, 1, 1, 0], dtype=bool)
+    n = np.array([105630, 297004, 3, 33974, 14628, 175, 836193, 977.0])
+    s = np.array(
+        [0.15166461159062883, 0.2651048088779285, 1.0, 0.5745992601726264]
+        + [0.39950678175092474, 0.23674475955610355]
+        + [0.016029593094944512, 0.7299630086313192]
+    )
+    entry = np.array([0.08645, 0.03135, 0.06175, 0.13015])
+    entry = np.r_[entry, 0.09785, 0.0969, 0.01045, 0.15675]
+    e, never = np.where(failed, s, INF), np.full(8, INF)
+    seen = Seen(s, e, entry, never, X, n, 1e-10, 0.0)
+    with np.errstate(all="ignore"):
+        found = _flat_probit(seen)
+    assert found is None or found[0] > 3677738.06
 
 
 def test_a_group_with_a_failure_is_not_held_at_the_corner():
