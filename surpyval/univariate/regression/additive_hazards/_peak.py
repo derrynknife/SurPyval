@@ -353,11 +353,11 @@ def _strip(
         while True:
             a = about + way * step
             if way < 0:
-                top = data.below(a, low, high)
+                most = data.below(a, low, high)
             else:
                 box = np.array([[a, middle]]), np.array([[0.0, half]])
-                top = float(data.over(*box, onwards=True)[0][0])
-            if top <= floor:
+                most = float(data.over(*box, onwards=True)[0][0])
+            if most <= floor:
                 break
             step *= 1.6
             if step > 400.0 + 10.0 * high:
