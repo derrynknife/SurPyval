@@ -231,3 +231,11 @@ def test_the_higher_of_two_peaks(x, higher, lower, unit):
     assert level == pytest.approx(higher[0], abs=1e-3) and level > lower
     assert model.params[0] * unit == pytest.approx(higher[1], abs=1e-3)
     assert model.maximum == "not proven"
+
+
+def test_intervals_have_their_starts_too():
+    """The third start read an interval's two ends as two units: an error."""
+    x = [[1, 2], [2, 4], [3, 3], [5, 7], [6, 9], [8, 8]]
+    model = Gompertz.fit(x, tr=[12, 14, 13, 15, 11, 20])
+    assert model.maximum in PASSED_CHECKS
+    assert model.neg_ll() == pytest.approx(11.0816689, abs=1e-6)

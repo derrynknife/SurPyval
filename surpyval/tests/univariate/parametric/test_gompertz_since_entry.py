@@ -7,6 +7,7 @@ import pytest
 from autograd import grad
 
 import surpyval as sp
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 mpmath = pytest.importorskip("mpmath")
 exp, expm1, log, inf = mpmath.exp, mpmath.expm1, mpmath.log, mpmath.inf
@@ -114,10 +115,12 @@ def test_the_example_of_the_issue():
     assert -sp.Gompertz._neg_ll_func(data, *params) == pytest.approx(
         -7.3587, abs=1e-4
     )
-    with np.errstate(all="ignore"), pytest.warns(UserWarning):
-        model = sp.Gompertz.fit(x, c, n, tl=entry)
     rows = [(*2 * (a,), k, m, e, np.inf) for a, k, m, e in zip(x, c, n, entry)]
-    assert -model.neg_ll() == pytest.approx(exactly(rows, *model.params))
+    level = -sp.Gompertz._neg_ll_func(data, *params)
+    assert level == pytest.approx(exactly(rows, *params[:2]))
+    # No best answer: ever steeper laws about 4.9 explain every row
+    with pytest.raises(NoFiniteMaximumError, match="4.9"):
+        sp.Gompertz.fit(x, c, n, tl=entry)
 
 
 def test_zeros_are_behind_a_unit_that_entered_late():

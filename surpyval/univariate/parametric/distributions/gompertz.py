@@ -194,8 +194,19 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return []
         from surpyval.univariate.parametric import Exponential
 
-        shape = float(self._parameter_initialiser(data)[0])
-        further = [onp.array([-shape, shape])] if self._looks_for_both else []
+        further = []
+        if self._looks_for_both and self._has_limit_at_0(data):
+            from surpyval.univariate.parametric._fit_inputs import (
+                imputed_data,
+            )
+
+            # (an interval's age is its middle, as in the first start)
+            x = onp.asarray(data.x, dtype=float)
+            middle = x.reshape(len(data.c), -1).mean(axis=1)
+            seen = onp.where(onp.asarray(data.c) == 2, 0, data.c)
+            middles = imputed_data(middle, seen, data.n)
+            shape = float(self._parameter_initialiser(middles)[0])
+            further = [onp.array([-shape, shape])]
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 fit = Exponential._fit_from_surpyval_data(data, how="MLE")
@@ -204,6 +215,27 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         if fit.maximum not in PASSED_CHECKS:
             return further
         return [onp.array([0.0, float(fit.params[0])]), *further]
+
+    @staticmethod
+    def _better_fit(
+        model: Any, results: dict, alt: dict, alt_info: dict
+    ) -> dict:
+        """As every family's, but that an ordinary peak is kept over a search
+        whose rate fell to 0, though that is higher: it ran to the limit, and
+        a fit below that is told so (``_warn_if_below_the_limit_at_0``)."""
+        off = ("_runaway", "_falling_to_0", "_placed")
+        data = getattr(model, "surv_data", None)
+        at_a_peak = results.get("_verified", False) and not any(
+            results.get(name) for name in off
+        )
+        if (
+            at_a_peak
+            and alt.get("_falling_to_0")
+            and data is not None
+            and Gompertz_._has_limit_at_0(data)
+        ):
+            return results
+        return OptimisedFitMixin._better_fit(model, results, alt, alt_info)
 
     def _starts_without_a_share(
         self, surv_data: SurpyvalData

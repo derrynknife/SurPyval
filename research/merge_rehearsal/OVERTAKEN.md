@@ -25,6 +25,8 @@ pass, on this branch: copy them from there.
 | #2360 after joint-existence | `tests/degradation/test_destructive_maximum.py::test_a_response_of_the_users_own_is_not_judged` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
 | #2360 after multistate | `tests/univariate/competing_risks/test_shape_ratio_proof.py::test_the_name_alone_of_a_law_proves_nothing` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
 | #2360 after growth, repair | `tests/recurrent/`: `test_growth_checks.py::test_what_is_fitted_is_the_likelihood_of_the_theorems`, `test_growth_proof.py::test_what_is_not_judged`, `test_change_point_region.py::test_a_base_model_of_the_users_own_says_what_it_is`, `test_repair_proof.py::test_nothing_is_claimed_for_a_law_of_the_users_own` | a process of the user's gets a `cif` of its own: an unchanged class counts as ours | #2360 |
+| truncated and gompertz-hazard-since-entry (whichever is second) | `tests/univariate/parametric/test_gompertz_since_entry.py::test_the_example_of_the_issue` | the likelihood is checked at the issue's parameters; the fit is refused | ever steeper laws about 4.9, the one exact failure, explain every row: proofs/truncated |
+| truncated and gamma-beta (whichever is second) | `tests/univariate/parametric/test_gompertz_proof.py::test_an_ordinary_peak_is_kept_where_no_best_member_is_known` | `maximum_exists` is `False`, `"local maximum"`, one warning, the same parameters; renamed | Theorem 16 of proofs/truncated: these data have no best Gompertz |
 | gompertz-frailty-any-unit and regressions (whichever is second) | `tests/univariate/regression/test_gompertz_any_unit.py::test_a_regression[PH-...]` | `"verified"` in every unit | regressions proves the plain Gompertz PH fit |
 | #2360 after equivalence | `tests/univariate/test_profile_proof.py::test_nothing_is_claimed_of_another_life_by_the_same_name` | refused with `ValueError` ("Weibull (changed)") | #2360: a changed law is no longer the family of its name, and both models need a law whose scale the clock can stretch |
 | #2360 after regressions, multistate | the doctests of `name_of_ours` (`regression/_log_age.py`) and `own_name` (`utils/aliases.py`) | the class `Mine` changes `Hf` | #2360 |
@@ -69,8 +71,14 @@ Not in the list: failures of one branch by itself, which its author has.
 - gompertz-frailty-any-unit with frailty, `frailty_fitter.py`: the search is a
   class now, so `in_age_units` goes into `_Search.__init__`, after `self.floor`.
 - penalised-gompertz-any-unit with gamma-beta, `distributions/gompertz.py`,
-  `_alternative_base_starts`: gamma-beta's wider condition (any window that
-  ends) and the third start of the other.
+  `_alternative_base_starts`: gamma-beta's wider condition for the exponential;
+  the third start of the other only where `_has_limit_at_0`. That start failed
+  on intervals with a `tr` ("could not be broadcast", on the branch alone too):
+  an interval's age is its middle.
+- penalised-gompertz-any-unit with truncated, the same file: the third start can
+  run to the limit as the rate falls to 0, higher than the ordinary peak that the
+  first found, and the data were then refused. `Gompertz_._better_fit` keeps the
+  peak, and `_warn_if_below_the_limit_at_0` tells of the limit.
 - complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
   out of `_fit_from_surpyval_data`, and `_search_units` out of
   `fit_log_linear`, to keep flake8's limit of 25.

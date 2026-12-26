@@ -285,17 +285,19 @@ def test_what_is_not_proven():
     assert gap(data, [np.nan, 1.0]) is None
 
 
-def test_an_ordinary_peak_is_kept_where_no_best_member_is_known():
-    """Units that entered late, found failed or running: nothing says that
-    there is a best member. The proof meets more likely ones at shapes far
-    below 0, whose likelihood rises to that of a limit; a fit that went on
-    to them ended at a shape of -147, with every chance 1."""
+def test_an_ordinary_peak_is_kept_where_there_is_no_best_member():
+    """Units that entered late, found failed or running: there is no best
+    member (proofs/truncated, Theorem 16). The proof meets more likely ones
+    at shapes far below 0, whose likelihood rises to that of a limit; a fit
+    that went on to them ended at a shape of -147, with every chance 1."""
     x = [6.4, 8.3, 4.4, 4.4, 7.1, 1.1, 4.9, 1.9]
     c = [1, -1, -1, 1, -1, 1, 1, 1]
     entry = [4.4, -np.inf, -np.inf, 0.3, -np.inf, 0.8, 0.6, 0.7]
-    model = sp.Gompertz.fit(x, c, tl=entry)
-    assert model.maximum_exists is None
-    assert model.maximum == "not proven"
+    with pytest.warns(UserWarning, match="has no maximum on this d") as said:
+        model = sp.Gompertz.fit(x, c, tl=entry)
+    assert len(said) == 1
+    assert model.maximum_exists is False
+    assert model.maximum == "local maximum"
     assert model.params == pytest.approx([0.4615, 0.0254], abs=1e-3)
     # The peak: lower on every side
     data = model.surv_data
