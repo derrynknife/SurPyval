@@ -12,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.theorems import is_read
 
 from ._variance_proof import (
     LINEAR_BASELINES,
@@ -264,12 +265,18 @@ def exists(model: Any) -> "tuple[bool | None, str, str]":
     return known, why, _theorem_of(model, known)
 
 
+def _read(named: str) -> str:
+    """``named``, theorems of :data:`PAGE`, where somebody has read them all:
+    else an answer names none, and is called argued."""
+    return named if is_read(named) else ""
+
+
 def _theorem_of(model: Any, known: "bool | None") -> str:
     """The theorem by which :func:`has_maximum` says what is ``known``."""
     if known is None:
         return ""
     if not known:
-        return f"{PAGE}: Theorem 4"
+        return _read(f"{PAGE}: Theorem 4")
     kind = type(model).__name__
     family = getattr(model, "family", "gamma")
     if kind == _MIXED or (kind == _COX and family == "lognormal"):
@@ -280,15 +287,15 @@ def _theorem_of(model: Any, known: "bool | None") -> str:
         number = 11
     else:
         number = 3
-    return f"{PAGE}: Theorem {number}"
+    return _read(f"{PAGE}: Theorem {number}")
 
 
 def theorem_of_fit(model: Any) -> str:
     """The theorems by which a fit found ``"verified"``, or by
     :func:`check`, is the best."""
     if type(model).__name__ == _COX:
-        return f"{PAGE}: Theorems 9, 11 and 12"
-    return f"{PAGE}: Theorems 9 and 10"
+        return _read(f"{PAGE}: Theorems 9, 11 and 12")
+    return _read(f"{PAGE}: Theorems 9 and 10")
 
 
 def check(model: Any) -> MaximumCheck:
