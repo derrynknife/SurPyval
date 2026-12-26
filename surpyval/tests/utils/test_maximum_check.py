@@ -43,7 +43,9 @@ def plugged(monkeypatch):
             f"{HERE}:check" if slow is not None else None,
             measures,
         )
-        monkeypatch.setattr(mc, "PROOFS", (entry, *PROOFS))
+        # (in place of the package's own for a Parametric)
+        rest = [e for e in PROOFS if e.model != "Parametric"]
+        monkeypatch.setattr(mc, "PROOFS", (entry, *rest))
 
     return plug
 
@@ -97,12 +99,13 @@ def test_a_proof_is_asked_only_about_its_measure(plugged):
     assert spacings.maximum_check().measure == "MPS"
 
 
-def test_a_proof_against_the_fits_own_word_is_an_error(plugged):
+def test_two_answers_that_disagree_are_not_passed_on(plugged):
     plugged(True)
     model = not_proven()
     model.maximum = "no finite maximum"
-    with pytest.raises(RuntimeError, match="one of them is wrong"):
-        model.maximum_exists
+    assert mc.asked(model).exists is True
+    assert model.maximum_exists is None
+    assert "one of them is wrong" in model.maximum_check().why
     plugged(True, MaximumCheck.none("it rises"))
     with pytest.raises(RuntimeError, match="one of them is wrong"):
         not_proven().maximum_check()
@@ -181,6 +184,7 @@ def test_a_model_fitted_in_parts_has_what_its_parts_have(plugged):
 
     part = model.models["b"]
     part.maximum, part.maximum_gap = "not proven", None
+    plugged(None)
     assert model.maximum_exists is None
     assert model.maximum_check().status == "not known"
     for said, slow, status in (

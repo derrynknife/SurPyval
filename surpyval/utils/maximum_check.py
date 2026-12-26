@@ -74,6 +74,10 @@ _ANY = tuple(MEASURES)
 #: The proofs, by the class of the model. Several entries may name one
 #: class: they are asked in this order, and the first that knows answers.
 PROOFS: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "Parametric",
+        "surpyval.univariate.parametric._existence:one_sample_exists",
+    ),
     # Models fitted a part at a time, each part with parameters of its own
     *(
         ProofEntry(name, f"{_HERE}:parts_exist", f"{_HERE}:check_parts", _ANY)
@@ -284,6 +288,17 @@ def _without_data(model: Any) -> bool:
     )
 
 
+def _no_highest_point(model: Any) -> bool:
+    """Whether the ``"local maximum"`` of ``model`` is one because its
+    likelihood has no highest point (that of an additive hazards fit always
+    is), and not because a better fit is known beside it."""
+    additive = getattr(model, "_is_additive", None)
+    return bool(
+        getattr(model, "_no_highest_point", False)
+        or (additive is not None and additive())
+    )
+
+
 def existence(model: Any) -> Existence:
     """``model.maximum_exists``, with the reason.
 
@@ -302,7 +317,7 @@ def existence(model: Any) -> Existence:
         return Existence(True, "the fit is proven to be the maximum")
     if state == "unknown":
         return Existence(None, "what its fit reached is not known")
-    if state == "local maximum" and getattr(model, "_no_highest_point", False):
+    if state == "local maximum" and _no_highest_point(model):
         return Existence(
             False,
             "the likelihood has no highest point: it rises without limit "
@@ -311,8 +326,23 @@ def existence(model: Any) -> Existence:
     saved = getattr(model, "_saved_existence", None)
     if saved is not None:
         return Existence(*saved)
+    found = asked(model, measure)
+    if found.exists and state == "no finite maximum":
+        # (the conformance suite holds every registered fit to this)
+        return Existence(
+            None,
+            "the fit found no finite maximum and a proof says that there is "
+            "one, so one of them is wrong: please report it, with the data",
+        )
+    return found
+
+
+def asked(model: Any, measure: "str | None" = None) -> Existence:
+    """What the quick proofs of :data:`PROOFS` say of ``model``, whatever
+    its fit says."""
     found = Existence(None, "SurPyval has no proof of it for these data")
-    if _without_data(model):
+    measure = measure_of(model) if measure is None else measure
+    if measure is None or _without_data(model):
         return found
     for entry in _entries(model, measure):
         if entry.exists is None:
@@ -322,15 +352,8 @@ def existence(model: Any) -> Existence:
             *(answer if isinstance(answer, tuple) else (answer,))
         )
         if answer.exists is not None:
-            found = answer
-            break
+            return answer
         found = answer if answer.why else found
-    if found.exists and state == "no finite maximum":
-        raise RuntimeError(
-            f"{entry.exists} says that there is a maximum, and the fit that "
-            "there is none: one of them is wrong. Please report it, with "
-            "the data."
-        )
     return found
 
 
@@ -359,8 +382,7 @@ def maximum_check(model: Any) -> MaximumCheck:
     elif known.exists is False:
         answer = MaximumCheck.none(known.why)
     else:
-        answer = _slow(model, measure)
-        answer = _agreed(answer, known)
+        answer = _agreed(_slow(model, measure), known)
     return replace(answer, measure=measure)
 
 
@@ -388,7 +410,10 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
 def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
     """``answer`` with what ``maximum_exists`` knows already."""
     if known.exists is None:
-        return answer
+        if answer.status != "not known":
+            return answer
+        why = "; ".join(w for w in (known.why, answer.why) if w)
+        return replace(answer, why=why)
     if answer.maximum_exists is False:
         raise RuntimeError(
             "maximum_exists says that there is a maximum, and "

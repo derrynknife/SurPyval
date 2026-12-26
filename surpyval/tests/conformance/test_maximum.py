@@ -86,6 +86,7 @@ from surpyval.univariate.parametric.fitters import (
     search_floor,
 )
 from surpyval.utils.covariates import coefficient_floor
+from surpyval.utils.maximum_check import asked
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
@@ -181,6 +182,7 @@ def _check_existence(model, state):
         assert exists is True, "verified, and no maximum known to exist"
     if state == "no finite maximum":
         assert exists is not True, "no finite maximum, and proven to exist"
+        assert asked(model).exists is not True, "a proof says that there is"
     if hasattr(model, "to_dict"):
         saved = sp.from_dict(model.to_dict())
         assert saved.maximum_exists is exists
