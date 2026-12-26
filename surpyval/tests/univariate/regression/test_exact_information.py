@@ -32,6 +32,7 @@ from surpyval.univariate.regression._fit_skeleton import (
     centred_copy,
     natural_information,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 FAMILIES = [
     name
@@ -323,7 +324,8 @@ def test_a_runaway_keeps_no_hessian():
     # Its covariance is as before (the estimate is infinite anyway).
     d = reg_data()
     d["Z"][:, 0] = d["c"] == 1
-    model = _fit(lambda: sp.WeibullPH.fit(**d))
+    with fit_anyway():
+        model = _fit(lambda: sp.WeibullPH.fit(**d))
     assert model._information is None
 
 
@@ -457,21 +459,22 @@ def test_frailty_uses_the_exact_hessian(monkeypatch, name):
         "LogNormalFrailty",
     ],
 )
-def test_frailty_variance_at_its_limit_falls_back(monkeypatch, name):
-    # The variance of the registry's data runs to its limit of 0, where the
-    # likelihood no longer depends on it: the exact Hessian is singular and
-    # the covariance is what it was, from the numerical one. (The search
-    # stops once theta no longer changes the likelihood, 1e-16 to 1e-18
-    # here; Nelder-Mead, the first rung before #515, went on to 1e-102 to
-    # 1e-23.)
-    calls = _count_numerical(monkeypatch, frailty)
+def test_frailty_variance_at_its_limit_is_held(name):
+    # The variance of the registry's data runs to its limit of 0, the end of
+    # its range, where the model is the one without frailty: theta has no
+    # variance, and the others' covariance is that model's.
     model = _registry(name)
-    # Where the search stops, the exact Hessian can still, just, be
-    # positive definite and then is used: whether it is depends on the last
-    # bits of theta (the Weibull's at 2.8e-17 here; the Gamma's and the
-    # Exponential's on some CPUs), so either covariance is accepted.
-    assert model.theta < 1e-15 and len(calls) in (0, 1)
-    assert np.all(np.isfinite(model.covariance()))
+    assert model.theta == 0.0
+    cov = model.covariance()
+    assert np.isnan(cov[-1]).all() and np.isnan(cov[:, -1]).all()
+    d = CASE_BY_NAME[name].data()
+    plain = getattr(sp, name.replace("Frailty", "PH")).fit(
+        **{k: v for k, v in d.items() if k != "groups"}
+    )
+    np.testing.assert_allclose(model.neg_ll(), plain.neg_ll(), rtol=1e-8)
+    np.testing.assert_allclose(
+        np.sqrt(np.diag(cov)[:-1]), plain.standard_errors(), rtol=1e-4
+    )
 
 
 def test_fine_gray_standard_errors_come_from_the_check(monkeypatch):

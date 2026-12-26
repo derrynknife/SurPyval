@@ -24,14 +24,22 @@ per dimension.
 
 from __future__ import annotations
 
+import functools
+import inspect
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.data_formats import refuse_time_values
+from surpyval.utils.dataframe import frame_columns
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.ways_out import MEANING, who_takes
+from surpyval.utils.weights import TAKES_WEIGHTS, WeightedRefusal
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 
 def check_axes(model: str, data: Any, n_axes: int, meaning: str) -> None:
@@ -52,6 +60,85 @@ def check_axes(model: str, data: Any, n_axes: int, meaning: str) -> None:
         )
 
 
+#: The refusal of a pair of times where one is read.
+_ONE_TIME = (
+    "{} holds one time for each row and series, an array of shape (rows, "
+    "series); got shape {}. Give an interval by its ends, xl and xr, with "
+    "c = 2 for that row and series."
+)
+
+
+#: The refusal of data with no times.
+_NO_TIMES = (
+    "Give the times as x, of shape (rows, series), or the two ends of each "
+    "one's range as xl and xr: xl == xr for an exact time, xr = inf for one "
+    "still running at xl and xl = -inf for one failed by xr."
+)
+
+
+def axes_of(x: Any, xl: Any = None) -> int:
+    """How many series the data given to a copula's ``fit`` have: a
+    :class:`MultivariateSurpyvalData`'s, or the columns of ``x`` or,
+    without it, of ``xl``."""
+    if isinstance(x, MultivariateSurpyvalData):
+        return x.D
+    times = xl if x is None else x
+    if times is None:
+        raise ValueError(_NO_TIMES)
+    return MultivariateSurpyvalData._as_2d(times).shape[1]
+
+
+def series_columns(
+    df: Any, x_cols: Any, c_cols: Any, xl_cols: Any, xr_cols: Any
+) -> tuple[dict[str, Any], tuple[int, ...]]:
+    """The times ``x``, flags ``c`` and ranges ``xl`` and ``xr`` of a
+    DataFrame, a column per series, as the arguments of
+    :class:`MultivariateSurpyvalData`, those with no columns left out
+    (``x_cols=None`` for data that is all ranges), and their shape."""
+    if x_cols is None and (xl_cols is None or xr_cols is None):
+        raise ValueError(
+            "Name the columns of the times as x_cols, one per series, or "
+            "those of the two ends of their ranges as xl_cols and xr_cols."
+        )
+    named = {"x": x_cols, "c": c_cols, "xl": xl_cols, "xr": xr_cols}
+    arrays: dict[str, Any] = {
+        key: frame_columns(df, cols, f"{key}_cols", time=key != "c")
+        for key, cols in named.items()
+        if cols is not None
+    }
+    if "x" in arrays:
+        arrays["x"] = arrays["x"].astype(float)
+    return arrays, next(iter(arrays.values())).shape
+
+
+def _refusing_other_letters(init: F) -> F:
+    """``init``, with the letters of the data model that rows of several
+    values do not have (``e``, ``i``, ``w``, ...) refused with what takes
+    them, not with Python's ``TypeError`` (principle 1)."""
+    held = inspect.signature(init).parameters
+
+    @functools.wraps(init)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> None:
+        given = [k for k in MEANING if k in kwargs and k not in held]
+        if given:
+            said = ", ".join(f"{k} ({MEANING[k]})" for k in given)
+            ways = dict.fromkeys(who_takes(k, "copula") for k in given)
+            raise ValueError(
+                f"MultivariateSurpyvalData does not hold {said}. "
+                + " ".join(ways)
+            )
+        if "w" in kwargs:
+            raise WeightedRefusal(
+                "MultivariateSurpyvalData does not hold weights (w): no "
+                "multivariate fit takes them. Give identical rows as counts "
+                "n, or fit each series on its own, with its weights, by one "
+                f"of the models that take w: {TAKES_WEIGHTS}."
+            )
+        init(self, *args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
+
+
 class MultivariateSurpyvalData:
     """Normalise and hold row-aligned multivariate survival data.
 
@@ -65,6 +152,8 @@ class MultivariateSurpyvalData:
     x : array-like, shape (N, D) or sequence of D length-N arrays
         Point values per dimension. For an interval-censored entry
         (``c == 2``) the point value is ignored and ``xl``/``xr`` are used.
+        ``None`` (or a blank entry, without ``c``) where ``xl`` and ``xr``
+        give the range each value is in.
     c : array-like, shape (N, D) or (D,), optional
         Per-dimension censoring codes in ``{0, 1, -1, 2}``. A single row of
         ``D`` codes applies to every row. Defaults to all observed.
@@ -74,7 +163,11 @@ class MultivariateSurpyvalData:
         Per-dimension truncation window ``[tl, tr]``. Defaults to
         ``(-inf, inf)`` (no truncation).
     xl, xr : array-like, shape (N, D), optional
-        Interval-censoring bounds, required where ``c == 2``.
+        Interval-censoring bounds, required where ``c == 2``. Without
+        ``c`` they are every entry's that ``x`` does not give, read as a
+        univariate fit reads them: ``xl == xr`` an exact value, ``xr = inf``
+        one right censored at ``xl`` and ``xl = -inf`` one left censored at
+        ``xr``.
     names : sequence of D str, optional
         A name for each axis, such as ``("hours", "landings")``. Used
         only in messages and in the results of a model fitted to the
@@ -123,9 +216,10 @@ class MultivariateSurpyvalData:
     array([3., 9.])
     """
 
+    @_refusing_other_letters
     def __init__(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
@@ -133,6 +227,8 @@ class MultivariateSurpyvalData:
         xr: npt.ArrayLike | None = None,
         names: Any = None,
     ) -> None:
+        if x is None or (c is None and (xl is not None or xr is not None)):
+            x, c, xl, xr = self._read_ranges(x, c, xl, xr)
         x = self._as_2d(x, "x")
         N, D = x.shape
         if D < 2:
@@ -147,14 +243,7 @@ class MultivariateSurpyvalData:
         if c is None:
             c = np.zeros((N, D), dtype=int)
         else:
-            raw = np.asarray(c)
-            if D > 1 and raw.shape in ((D,), (1, D)):
-                # one code per dimension, shared by every row
-                c = np.broadcast_to(raw.reshape(1, D), (N, D)).astype(int)
-            else:
-                c = self._as_2d(c).astype(int)
-            if c.shape != (N, D):
-                raise ValueError(f"c must have shape {(N, D)}, got {c.shape}")
+            c = self._flags(c, N, D)
             bad = ~np.isin(c, (0, 1, -1, 2))
             if bad.any():
                 d = int(np.flatnonzero(bad.any(axis=0))[0])
@@ -207,6 +296,71 @@ class MultivariateSurpyvalData:
         self.D = D
         for d in range(D):
             self._check_series(d)
+
+    @classmethod
+    def _flags(cls, c: npt.ArrayLike, N: int, D: int) -> npt.NDArray:
+        raw = np.asarray(c)
+        if D > 1 and raw.shape in ((D,), (1, D)):
+            # one code per dimension, shared by every row
+            return np.broadcast_to(raw.reshape(1, D), (N, D)).astype(int)
+        c = cls._as_2d(c).astype(int)
+        if c.shape != (N, D):
+            raise ValueError(f"c must have shape {(N, D)}, got {c.shape}")
+        return c
+
+    @classmethod
+    def _read_ranges(cls, x: Any, c: Any, xl: Any, xr: Any) -> tuple:
+        """``(x, c, xl, xr)`` with every value and flag filled in, from
+        data given by its ranges: a value of a series is the time in ``x``,
+        or, where that is blank or there is no ``x``, the range from ``xl``
+        to ``xr``, read as a univariate fit reads one (``xl == xr`` an exact
+        time, an infinite end a time censored on that side)."""
+        from surpyval.utils import xcnt_handler
+        from surpyval.utils.data_formats import ranges_as_pairs
+
+        if xl is None or xr is None:
+            if x is not None:
+                raise ValueError(
+                    "xl and xr are the two ends of a range: give both, with "
+                    "x blank where they are read, or leave both out."
+                )
+            raise ValueError(_NO_TIMES)
+        xl, xr = cls._as_2d(xl, "xl"), cls._as_2d(xr, "xr")
+        x = None if x is None else cls._as_2d(x, "x").astype(float)
+        for name, value in (("xr", xr), ("x", x)):
+            if value is not None and value.shape != xl.shape:
+                raise ValueError(
+                    f"{name} must have shape {xl.shape}, as xl has; got "
+                    f"{value.shape}"
+                )
+        N, D = xl.shape
+        c = None if c is None else cls._flags(c, N, D)
+        if x is not None:
+            # (a range that is the time in x says nothing more)
+            x = np.where((xl == x) & (xr == x), np.nan, x)
+        out = [np.empty((N, D)) for _ in range(4)]
+        for d in range(D):
+            try:
+                pairs, flags = ranges_as_pairs(
+                    None if x is None else x[:, d],
+                    xl[:, d],
+                    xr[:, d],
+                    None if c is None else c[:, d],
+                )
+                _, code, _, _ = xcnt_handler(
+                    x=pairs, c=flags, group_and_sort=False
+                )
+            except ValueError as error:
+                raise ValueError(f"Series {d}: {error}") from error
+            left, right = np.asarray(pairs, dtype=float).T
+            point = np.where(code == -1, right, left)
+            between = code == 2
+            out[0][:, d] = point
+            out[1][:, d] = code
+            out[2][:, d] = np.where(between, left, point)
+            out[3][:, d] = np.where(between, right, point)
+        out[1] = out[1].astype(int)
+        return tuple(out)
 
     def _check_series(self, d: int) -> None:
         """Hold series ``d`` to the rules of univariate data.
@@ -311,6 +465,8 @@ class MultivariateSurpyvalData:
                 for xi in x:
                     refuse_time_values(xi, name)
             series = [np.asarray(xi, dtype=float) for xi in x]
+            if name is not None and any(xi.ndim > 1 for xi in series):
+                raise ValueError(_ONE_TIME.format(name, np.shape(x)))
             lengths = [len(np.atleast_1d(xi)) for xi in series]
             if len(set(lengths)) > 1:
                 # numpy's "all the input array dimensions ... must match"
@@ -324,6 +480,8 @@ class MultivariateSurpyvalData:
             x = numeric_array(x, "x")
             if x.ndim == 1:
                 x = x.reshape(-1, 1)
+            if x.ndim > 2 and name is not None:
+                raise ValueError(_ONE_TIME.format(name, x.shape))
         return x
 
     def dimension(self, d: int | str) -> tuple:

@@ -13,6 +13,8 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
+
 
 def _hazard(x: npt.NDArray, a: float, b: float) -> npt.NDArray:
     """The hazard, ``1 / (b - x)`` on ``[a, b]``, without the rounding of
@@ -502,10 +504,15 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         if m == 0:
             return 1
         else:
-            out = np.zeros(m + 1)
-            for i in range(m + 1):
-                out[i] = a**i * b ** (m - i)
-            return np.sum(out) / (m + 1)
+            # over the larger end, whose power is put back last: a sum of
+            # powers that overflow with opposite signs is no number
+            scale = np.maximum(np.abs(a), np.abs(b))
+            c, d = a / scale, b / scale
+            out = sum(c**i * d ** (m - i) for i in range(m + 1))
+            return power_product(out / (m + 1), (scale, m))
+
+    def _var(self, a: Any, b: Any) -> Any:
+        return power_product(1.0 / 12.0, (b - a, 2))
 
     def entropy(self, a: Boxable, b: Boxable) -> Boxable:
         r"""
@@ -546,14 +553,15 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         # where the Hessian says nothing about its uncertainty: a censored
         # fit carried a covariance that was not positive definite, and its
         # Wald bounds were NaN or silently several times too wide (#460).
-        # So censored data are refused; MPS, MPP and MSE take them.
+        # So censored data are refused; MPS takes them, and MSE intervals
+        # too.
         if np.asarray(data.x).ndim == 2 or (data.c != 0).any():
             raise ValueError(
                 "Uniform distribution MLE does not support censored "
                 "observations: its estimates sit on the edge of the data, "
                 "where the likelihood gives no usable measure of their "
-                "uncertainty. Fit with how='MPS' (or 'MPP' or 'MSE') "
-                "instead."
+                "uncertainty. Fit with how='MPS' instead, or with "
+                "how='MSE' where a row is an interval (c = 2)."
             )
         return np.array([np.min(data.x), np.max(data.x)])
 
@@ -730,9 +738,9 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
 
     def _mom(self, x: npt.NDArray) -> tuple[float, float]:
         mu_1 = np.mean(x)
-        mu_2 = np.mean(x**2)
-
-        d = np.sqrt(3 * (mu_2 - mu_1**2))
+        # (from the distances to the mean, whose digits a sample far from 0
+        # would lose in its second moment)
+        d = np.sqrt(3 * np.var(x))
         a = mu_1 - d
         b = mu_1 + d
         return a, b

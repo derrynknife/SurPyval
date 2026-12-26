@@ -189,7 +189,7 @@ def fitted(sample):
 def test_recovers_the_truth_of_simulated_data(fitted):
     """600 units (seed 20261207, fixed before the first run): every true
     value inside its 99.9% Wald bound."""
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     truth = [0.3, 0.05, 0.2, 0.25, 0.1, 0.15, 0.3]
     assert fitted.parameter_names == [
         "healthy -> ill: intensity",
@@ -478,7 +478,7 @@ def test_regression_with_misclassification(sample):
         shared=0,
     )
     model = PanelMultiStateRegression.fit(x, z[i], s, i, **kw)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names[4:] == [
         "z0",
         "healthy recorded as ill: probability",
@@ -644,11 +644,11 @@ def test_first_rows_the_default_start_cannot_explain_are_refused():
     assert model.viterbi().state[4] == "healthy"
 
 
-def test_a_probability_that_runs_to_zero_warns_no_finite_maximum(sample):
+def test_a_probability_whose_best_value_is_0_is_there(sample):
     """The true states as the data: the misclassification probabilities
-    have their maximum at 0, the edge of their range."""
+    have their maximum at 0, the end of their range."""
     keep = sample["i"] < 150
-    with pytest.warns(UserWarning, match="No finite maximum") as record:
+    with pytest.warns(UserWarning, match="ends of their ranges") as record:
         model = PanelMultiState.fit(
             sample["x"][keep],
             sample["true"][keep],
@@ -658,10 +658,11 @@ def test_a_probability_that_runs_to_zero_warns_no_finite_maximum(sample):
             misclassification=MIS,
             initial_probabilities="estimate",
         )
-    assert model.maximum == "no finite maximum"
+    assert model.maximum == "not proven"
+    assert len(record) == 1
     text = str(record[0].message)
-    assert "recorded as" in text and "'misclassification'" in text
-    assert model.params[4] < 1e-5 and model.params[5] < 1e-5
+    assert "recorded as" in text and "method='lr'" in text
+    assert model.params[4] == model.params[5] == 0.0
 
 
 @pytest.mark.parametrize(

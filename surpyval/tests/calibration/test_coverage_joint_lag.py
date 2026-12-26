@@ -32,6 +32,7 @@ import warnings
 import numpy as np
 
 from surpyval import JointPH, Weibull
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -40,6 +41,7 @@ from surpyval.tests.calibration._montecarlo import (
     smoke_run,
 )
 from surpyval.tests.univariate.joint._fleet import CENTRE, simulate_links
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -48,6 +50,16 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/weibull.py",
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_joint_model_with_a_lag_recovers_and_covers",
+        "WeibullJointPH[lag]",
+        "param_cb",
+        "wald",
+        "the intervals of summary(), which are param_cb's",
+    ),
 )
 
 UNITS = 200
@@ -89,7 +101,7 @@ def replicate(seed):
 def test_joint_model_with_a_lag_recovers_and_covers():
     runs = [replicate(8800 + r) for r in range(REPS)]
     names = runs[0]["names"]
-    verified = np.mean([r["maximum"] == "verified" for r in runs])
+    verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     wins = np.mean([r["lag_wins"] for r in runs])
     print(f"joint (lag) verified maxima: {verified:.3f}")
     print(f"joint (lag) the true lag's AIC lower: {wins:.3f}")

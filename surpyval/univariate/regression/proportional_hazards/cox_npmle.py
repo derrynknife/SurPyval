@@ -74,19 +74,18 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.univariate.nonparametric._turnbull_npmle import (
     DOES_NOT_EXIST,
+    EXISTS,
     NOT_UNIQUE,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.linalg import wald_bound_on_support
-from surpyval.utils.no_maximum import (
-    warn_no_maximum,
-    warn_unverified,
-)
+from surpyval.utils.linalg import finite_pinv, wald_bound_on_support
+from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -101,7 +100,12 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    wald_by_name_needs_a_maximum,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -109,17 +113,27 @@ from .._aliasing import (
     constant_columns,
     warn_aliased,
 )
+from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
+from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
-from .._prediction import paired_probabilities, step_quantiles, unique_rows
+from .._global_test import lr_test_result
+from .._prediction import (
+    ConditionalSurvivalMixin,
+    paired_probabilities,
+    step_quantiles,
+    unique_rows,
+)
+from .._step_mean import StepRestrictedMeanMixin
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
-from ..life_at import draws_by_quantile
+from ..life_at import AtCovariatesMixin, draws_by_quantile
 from ..regression_data import (
     LinearPredictorMixin,
     check_covariate_width,
 )
 from ..semi_parametric_regression_model import hazard_steps
 from . import _cs_npmle as engine
+from .cox_separation import LEAVE_OUT, refuse_if_separated
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -378,7 +392,7 @@ def _aliased(rows: _Rows) -> tuple[npt.NDArray, npt.NDArray]:
     Z, n = rows.Z, rows.n
     Zc = Z - covariate_center(Z, n)
     gram = (Zc * n[:, None]).T @ Zc
-    aliased = aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    aliased = aliased_columns(gram, Z, constant_columns(Z))
     K = max(int(rows.cause.max()) + 1, 1)
     with np.errstate(invalid="ignore", divide="ignore"):
         var = np.diag(gram) / float(np.sum(n))
@@ -445,7 +459,7 @@ class _Fit:
         # directions the likelihood sees.
         try:
             inner = (
-                np.linalg.pinv(Hdd, rcond=1e-10, hermitian=True) @ Hbd.T
+                finite_pinv(Hdd, rcond=1e-10, hermitian=True) @ Hbd.T
                 if free.any()
                 else 0.0
             )
@@ -498,7 +512,7 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
     try:
         cov = np.linalg.inv(info)
     except np.linalg.LinAlgError:
-        cov = np.linalg.pinv(info)
+        cov = finite_pinv(info)
     bad = ~(np.diag(cov) > 0)
     cov[bad, :] = np.nan
     cov[:, bad] = np.nan
@@ -531,7 +545,7 @@ def _check_maximum(
     fit: _Fit, scale: npt.NDArray, names: list, warn: bool = True
 ) -> str:
     """The model's ``maximum`` and, with ``warn``, one warning when it is
-    not ``"verified"`` (``IntervalCoxPH``'s rule: a coefficient whose
+    not ``"not proven"`` (``IntervalCoxPH``'s rule: a coefficient whose
     information has fallen below ``1e-4`` of its scale has run away)."""
     sol = fit.solution
     kept = fit.kept
@@ -559,7 +573,7 @@ def _check_maximum(
                 "check the covariates for extreme values, or rescale them",
             )
         return "unverified"
-    return "verified"
+    return reached(True)
 
 
 def _names(causes: list, single: bool, cols: list) -> list:
@@ -579,6 +593,82 @@ def _warn_tau(tau: float) -> None:
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+#: The ways out of data on which a covariate separates the units known to
+#: have failed from those known to be running.
+WAYS = (
+    f"{LEAVE_OUT}; or keep it in a parametric fit with a penalty, which takes "
+    "the same rows: WeibullPH.fit(..., penalizer=0.1)."
+)
+
+
+def _refuse_runoff(
+    rows: _Rows, causes: list, single: bool, kept: npt.NDArray
+) -> None:
+    """Refuse ``rows`` where the coefficients (of one of the ``causes``) of
+    the columns ``kept`` are proven to run off with the baseline
+    (:mod:`.._baseline_runoff`, with its proof); right-truncated rows are
+    left to the search."""
+    if not kept.size or np.any(np.isfinite(rows.tr)):
+        return
+    K = len(causes)
+    s = engine.build(rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, K)
+    if s.verdict != EXISTS:
+        return
+    N, last = rows.cause.size, s.left.size - 1
+    # The rows' own terms come first, then those of the windows
+    a, b, cause = s.a[:N], s.b[:N], rows.cause
+    enters = np.zeros(N, dtype=np.int64)
+    enters[s.row[N:]] = s.a[N:]
+    every = np.arange(N)
+    for k in range(K):
+        # Of a row that reaches the last atom, only what is recorded there
+        # says anything: that its cause was k, where another could have been
+        shared = int(s.allowed[:, last].sum()) > 1
+        if K == 1 and not np.any(enters > 0):
+            failed = b < last
+            found_rows, rises = curve_rows(
+                np.where(failed, b + 1, 0), a, rows.Z
+            )
+        else:
+            mine = (cause == k) | ((cause < 0) & (b < last))
+            stop = b if shared else np.where(b == last, last - 1, b)
+            at = np.flatnonzero(mine & (stop >= a))
+            other = np.flatnonzero((cause >= 0) & (cause != k))
+            # (the last atom at which that cause can strike)
+            until = np.array(
+                [
+                    np.flatnonzero(s.allowed[cause[i], : b[i] + 1])[-1]
+                    for i in other
+                ],
+                dtype=np.int64,
+            )
+            found = atom_rows(
+                (at, a[at], stop[at]),
+                (every, enters, a - 1),
+                rows.Z,
+                s.allowed[k],
+                # (one whose interval holds the last atom may lie in that)
+                (cause[at] == k) & (stop[at] == b[at]) & (b[at] < last),
+                (other, a[other], until),
+                b[at],
+            )
+            if found is None:
+                continue
+            found_rows, rises = found
+        refuse_if_separated(
+            found_rows,
+            WAYS if K == 1 else f"{LEAVE_OUT}.",
+            "kp",
+            kept,
+            rises=rises,
+            what="the likelihood",
+            event="every unit known to have failed "
+            + ("" if single else f"from cause {to_native(causes[k])!r} ")
+            + "by some time",
+            among="the units known to be running then",
+        )
 
 
 def fit_npmle(
@@ -603,6 +693,7 @@ def fit_npmle(
             "of the other columns (a constant column, which the baselines "
             "absorb, or a linear combination of the others)",
         )
+    _refuse_runoff(rows, causes, single, kept)
     fit = _Fit(rows, K, kept, tol)
     if fit.s.verdict == DOES_NOT_EXIST:
         raise ValueError(
@@ -659,6 +750,8 @@ def fit_npmle(
     model.allowed = np.asarray(fit.s.allowed, dtype=bool)
     model.report_lower = np.asarray(fit.s.report_lower, dtype=float)
     model.tau = float(fit.s.tau)
+    ends = np.concatenate([rows.xl, rows.xr])
+    model._last_age = float(np.max(ends[np.isfinite(ends)]))
     model.center = fit.mean if center else np.zeros(p)
     model.log_likelihood = float(fit.solution.value)
     model.n_iter = int(fit.solution.n_iter)
@@ -861,8 +954,15 @@ def _restore_neg_ll(model: Any, model_dict: dict) -> None:
     model._neg_ll = float(model_dict["_neg_ll"])
 
 
+@names_its_missing_bounds
 class CoxNPMLEModel(
-    InformationCriteriaMixin, LinearPredictorMixin, SerialisableMixin
+    AtCovariatesMixin,
+    StepRestrictedMeanMixin,
+    ConditionalSurvivalMixin,
+    InformationCriteriaMixin,
+    LinearPredictorMixin,
+    ConcordanceMixin,
+    SerialisableMixin,
 ):
     r"""
     A proportional hazards model fitted by ``CoxPH.fit`` through its full
@@ -935,6 +1035,9 @@ class CoxNPMLEModel(
     allowed: npt.NDArray
     report_lower: npt.NDArray
     tau: float = np.inf
+    #: The last age at which a unit was seen, running or failed (``nan``
+    #: for a model saved without it).
+    _last_age: float = np.nan
     center: npt.NDArray | None = None
     n_iter: int = 0
     tol: float = 1e-10
@@ -1005,6 +1108,14 @@ class CoxNPMLEModel(
         right ends."""
         r = np.asarray(self.right, dtype=float)
         return np.unique(r[np.isfinite(r)])
+
+    def _covariate_width(self) -> int:
+        return int(np.shape(self.betas)[1])
+
+    def _curve_ages(self, **given: Any) -> tuple[npt.NDArray, float]:
+        # (every row right truncated: the curve is known to tau)
+        last = float(np.fmax(self._last_age, self.x[-1]))
+        return self.x, float(self.tau) if np.isfinite(self.tau) else last
 
     def _cause_index(self, event: Any) -> int:
         if self.single and event is None:
@@ -1376,6 +1487,67 @@ class CoxNPMLEModel(
 
     # -- model comparison -----------------------------------------------
 
+    def _concordance_inputs(self, x: Any, c: Any, Z: Any) -> tuple:
+        if not self.single:
+            raise ValueError(
+                "concordance ranks units by one risk, and with several "
+                "causes a unit has one for each, which can rank the units "
+                "differently. Score one cause at a time: "
+                "surpyval.metrics.concordance_index(x, c, model.phi(Z, "
+                "event=cause)), with c = 0 for a failure from that cause "
+                "and 1 for every other row."
+            )
+        return super()._concordance_inputs(x, c, Z)
+
+    def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
+        return self._Zc(Z) @ self._beta0()[0]
+
+    def _concordance_data(self) -> tuple | None:
+        # (left- and interval-censored rows are refused by their flags)
+        rows = self._fit_data
+        return None if rows is None else (rows.xl, rows.c, rows.n, rows.Z)
+
+    def likelihood_ratio_test(self) -> dict:
+        """
+        The global likelihood-ratio test of the model: do the covariates,
+        taken together, explain anything? It compares the fit with the one
+        in which every coefficient is 0, the baselines alone,
+        fitted afresh to the same rows: twice the gain in the
+        log-likelihood is chi-squared on as many degrees of freedom as
+        there are estimated coefficients when none has an effect, as for
+        ``CoxPH``'s partial likelihood (the baselines profiled out;
+        Murphy and van der Vaart 2000).
+
+        Returns
+        -------
+        dict
+            ``{"statistic", "df", "p_value", "log_likelihood",
+            "log_likelihood_null"}``.
+
+        Raises
+        ------
+        ValueError
+            For a model restored with ``from_dict``, which does not carry
+            the data, or one with no estimated coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import CoxPH
+        >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7],
+        ...      [1, 4], [2, 6], [5, 9]]
+        >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
+        >>> model = CoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
+        >>> res = model.likelihood_ratio_test()
+        >>> round(res["statistic"], 3), res["df"], round(res["p_value"], 3)
+        (2.148, 1, 0.143)
+        """
+        rows = self._need_data("likelihood_ratio_test")
+        none = np.zeros(0, dtype=int)
+        null = _Fit(rows, len(self.causes), none, self.tol)
+        return lr_test_result(
+            self.log_likelihood, null.solution.value, self._ic_k()
+        )
+
     def _ic_k(self) -> int:
         return int(np.isfinite(self.params).sum())
 
@@ -1393,10 +1565,11 @@ class CoxNPMLEModel(
             )
         return self._covariance
 
+    @says_its_state
     def covariance(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1428,10 +1601,11 @@ class CoxNPMLEModel(
             return cov
         return self._require_covariance()
 
+    @says_its_state
     def standard_errors(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance` (same
@@ -1511,13 +1685,14 @@ class CoxNPMLEModel(
             self._boot[key] = (res, fits)
         return res
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1907,6 +2082,7 @@ class CoxNPMLEModel(
         return bool(allowed.any() if cause is None else allowed[cause].any())
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1916,7 +2092,7 @@ class CoxNPMLEModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1962,6 +2138,7 @@ class CoxNPMLEModel(
         - with right-censored rows under right truncation the censoring is
           left censoring in reversed time and the NPMLE has no closed form;
         - with left and right truncation together, or several causes.
+
         ``method="lr"``: the profile likelihood-ratio interval on the
         cumulative hazard at each time and covariate row,
         :math:`\{a : 2[\hat l - \sup\{l : \Lambda(t \mid z) = a\}]
@@ -2183,6 +2360,7 @@ class CoxNPMLEModel(
         Field("report_lower", ARRAY),
         # (inf is written as null in strict JSON; its record restores it)
         Field("tau", Codec(float, float, null=np.inf), default=np.inf),
+        Field("last_age", FLOAT, attr="_last_age", default=np.nan),
         Field("center", ARRAY, get=lambda model: model._center()),
         Field(
             "_neg_ll",

@@ -38,7 +38,10 @@ Fitting
 
 Give the failures and trials of each stage. The fit is by maximum
 likelihood: each stage's successes are binomial with that stage's
-reliability.
+reliability. ``model.maximum`` says whether the fit is a maximum: ``"verified"``
+where that is proven (``LloydLipow``), ``"not proven"`` where it passes the
+checks, and ``"unverified"``, with a warning, where it does not, as for a
+Gompertz curve on data that a single step describes better.
 
 .. code:: python
 

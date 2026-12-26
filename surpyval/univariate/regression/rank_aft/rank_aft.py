@@ -99,6 +99,39 @@ the martingale residual of the score,
 :math:`\\eta_i = \\delta_i \\{Z_i - \\bar Z(e_i)\\} - \\sum_k w_k
 \\delta_k 1(e_i \\ge e_k) \\{Z_i - \\bar Z(e_k)\\} / R_k`.
 
+**When there is no best coefficient.**
+The fit minimises the smoothed loss, so that is the loss meant here. Along
+a direction :math:`d` each pair of a failure :math:`i` and a unit
+:math:`j` adds a convex term, which ends up rising where :math:`d'Z_i >
+d'Z_j`, falls for ever where :math:`d'Z_i < d'Z_j`, and is level where they
+are equal. So the loss falls for ever along :math:`d` exactly when every
+failure has the lowest value of :math:`d'Z` among all the units, and some
+unit a higher one: there is then no best coefficient. A group of units in
+which nothing failed is the usual case. If there is no such :math:`d` the
+loss has a lowest point (Rockafellar 1970, *Convex Analysis*, section 27),
+and only one: its Hessian is a sum of :math:`(Z_i - Z_j)(Z_i - Z_j)'` with
+weights above 0, over every unit :math:`j` for each failure, and these span
+every direction once aliased columns are left out.
+
+The unsmoothed Gehan loss runs off along the same directions, but where it
+does not, several coefficients can be equally good: with log times 1, 1 and
+2, all failures, and a covariate of 0, 1 and 0, every slope from -1 to 0
+has the same loss. The smoothed loss picks one of them, -0.5.
+
+The log-rank fit has no answer along such a :math:`d` either: in the
+direction :math:`d` its smoothed function is a sum of :math:`d'(Z_i - Z_j)
+\\le 0` with weights above 0, so it is never 0. That is all that is claimed
+for it: its function is not monotone, and need not have one root only.
+
+The fit refuses such data, for both weightings, and names the covariates.
+
+**When there is no standard error.**
+With very few events the variance :math:`B` can be 0 at the estimate. The
+smoothing covariance then shrinks to 0 with it, and :math:`A` becomes
+singular. The estimate is still there: the fit follows it as the
+smoothing vanishes, to a root of the unsmoothed function, and reports its
+standard error as ``nan`` with a warning.
+
 References: Tsiatis, A. A. (1990) Estimating regression parameters using
 linear rank tests for censored data. *Annals of Statistics* 18,
 354-372. Jin, Z., Lin, D. Y., Wei, L. J. and Ying, Z. (2003) Rank-based
@@ -121,6 +154,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import ndtr
 from scipy.stats import norm
+
+from surpyval.utils.linalg import finite_lstsq
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -148,6 +183,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -156,11 +192,23 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
-from .._aliasing import aliased_bound, aliased_rows, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_rows,
+    describe_columns,
+    expand,
+    warn_aliased,
+)
 from .._residual_aft import ResidualAFTModel, residual_km
 from .._summary import coefficient_table
 from ..buckley_james.buckley_james import aliased_design_columns
+from ..proportional_hazards.cox_separation import (
+    describe_runoff,
+    proven_runoff,
+)
 from ..regression_data import (
     canonical_rows,
     semi_parametric_inputs,
@@ -439,7 +487,7 @@ def _newton(
         try:
             step = np.linalg.solve(hess, grad)
         except np.linalg.LinAlgError:
-            step = np.linalg.lstsq(hess, grad, rcond=None)[0]
+            step = finite_lstsq(hess, grad, rcond=None)[0]
         t = 1.0
         while True:
             trial = gamma - t * step
@@ -500,6 +548,53 @@ def _weighted_sandwich(
     return 0.5 * (V + V.T), A, B
 
 
+def _refuse_no_best(
+    delta: npt.NDArray, Z: npt.NDArray, w: npt.NDArray, columns: npt.NDArray
+) -> None:
+    """Refuse data with no single best coefficient, naming the
+    covariates (see the module docstring for the proof): every failure
+    has the lowest value of some ``d'Z`` among all the units. That is the
+    separation of a Cox fit (:func:`proven_runoff`) with every failure at
+    one time and every other unit outliving it, so that all of them are
+    at risk; its direction is in the sign of the coefficients reported,
+    ``beta = -gamma``. ``columns`` are the columns of the covariates that
+    ``Z`` holds."""
+    failed = (delta == 1) & (w > 0)
+    # Such a d is level over the failures: where their covariates vary in
+    # every direction there is none, and no need to look further.
+    spread = Z.std(axis=0)
+    among = (Z[failed] - Z[failed][0]) / np.where(spread > 0, spread, 1.0)
+    if np.linalg.matrix_rank(among) == Z.shape[1]:
+        return
+    found = proven_runoff(
+        np.where(failed, 1.0, 2.0),
+        Z,
+        np.where(failed, 0, 1),
+        w,
+        np.zeros(failed.size),
+    )
+    if found is None:
+        return
+    direction, alone = found
+    off = np.asarray(columns)[np.flatnonzero(direction)]
+    raise NoFiniteMaximumError(
+        "RankAFT has no best coefficient for covariate column(s) "
+        f"{describe_columns(off)} of Z: "
+        f"{describe_runoff(direction, alone, columns, 'all the units')}, so "
+        "the loss the fit minimises keeps falling as "
+        + (
+            "that coefficient runs"
+            if off.size == 1
+            else ("those coefficients run" + ("" if alone else " together"))
+        )
+        + " off without end, and no finite value is best. This happens when "
+        "nothing failed in one group: merge the group with another, or "
+        "remove the column(s). To keep them, fit "
+        "WeibullAFT.fit(..., penalizer=...), whose penalty keeps the "
+        "coefficients finite."
+    )
+
+
 def _start_gamma(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     """The first smoothing covariance: the inverse of the covariates'
     covariance over the number of observations (a least-squares
@@ -509,6 +604,43 @@ def _start_gamma(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     Zc = Z - (w[:, None] * Z).sum(axis=0) / N
     cov = (w[:, None] * Zc).T @ Zc / N
     return np.linalg.inv(cov) / N
+
+
+def _without_smoothing(
+    gamma: npt.NDArray,
+    Y: npt.NDArray,
+    delta: npt.NDArray,
+    Z: npt.NDArray,
+    w: npt.NDArray,
+    Gamma: npt.NDArray,
+    rank_weights: str,
+) -> npt.NDArray:
+    """The estimate as the smoothing vanishes, followed from ``gamma``,
+    the estimate at the smoothing covariance ``Gamma``: the standard
+    deviations of the smoothing are cut by 4 at a time, to 4e-9 of what
+    they were. The smoothed root is within a few of them of the
+    unsmoothed function's, so what is left is rounding."""
+    scale = np.sqrt(np.clip(np.diag(Gamma), 1e-300, None))
+    still = 0
+    for _ in range(14):
+        Gamma = Gamma / 16.0
+        before = gamma
+        # For log-rank, the weights at the estimate, updated until it stops
+        # moving (one pass for Gehan, whose weights are fixed).
+        for _ in range(1 if rank_weights == "gehan" else 30):
+            last = gamma
+            a = w.copy()
+            if rank_weights == "logrank":
+                a[delta == 1] /= _smoothed_sums(
+                    gamma, Y, delta, Z, w, _chol(Gamma), parts="risk"
+                )["R"]
+            gamma = _newton(gamma, Y, delta, Z, w, a, Gamma, 1e-8, 100)
+            if np.max(np.abs(gamma - last) / scale) < 1e-12:
+                break
+        still = still + 1 if np.allclose(gamma, before, 1e-14, 0.0) else 0
+        if still == 2:
+            break
+    return gamma
 
 
 def _fit_gamma(
@@ -533,10 +665,37 @@ def _fit_gamma(
     updating it made the last digits cycle). The fit stops when a round,
     with the smoothing held, moves the estimate by less than ``tol`` of
     its standard deviation and leaves the weights within ``tol``
-    (relative). Returns ``(gamma, covariance, smoothing covariance,
-    rounds, converged)``."""
+    (relative). Where the derivative of the estimating function is
+    singular the data give no covariance (see the module docstring): the
+    estimate is then followed as the smoothing vanishes
+    (:func:`_without_smoothing`), and its covariance is ``nan``. Returns
+    ``(gamma, covariance, smoothing covariance, rounds, converged)``."""
     Gamma = _start_gamma(Z, w) if Gamma is None else Gamma
     gamma = np.zeros(Z.shape[1])
+    # The last estimate at which the sandwich existed, and its smoothing
+    sound: tuple[npt.NDArray, npt.NDArray] | None = None
+
+    def sandwich(gamma: npt.NDArray, Gamma: npt.NDArray) -> npt.NDArray | None:
+        nonlocal sound
+        try:
+            V, _, _ = _weighted_sandwich(
+                gamma, Y, delta, Z, w, Gamma, rank_weights
+            )
+        except np.linalg.LinAlgError:
+            return None
+        sound = gamma, Gamma
+        return V
+
+    def without_covariance() -> tuple:
+        at, smoothing = sound or (gamma, _start_gamma(Z, w))
+        return (
+            _without_smoothing(at, Y, delta, Z, w, smoothing, rank_weights),
+            np.full_like(Gamma, np.nan),
+            smoothing,
+            rounds,
+            True,
+        )
+
     a = w.copy()
     converged = False
     rounds = 0
@@ -562,9 +721,9 @@ def _fit_gamma(
             a = a_new
         held = not update
         if update:
-            V, _, _ = _weighted_sandwich(
-                gamma, Y, delta, Z, w, Gamma, rank_weights
-            )
+            V = sandwich(gamma, Gamma)
+            if V is None:
+                return without_covariance()
             update = not np.allclose(
                 np.sqrt(np.diag(V)), scale, rtol=1e-2, atol=0.0
             )
@@ -572,13 +731,38 @@ def _fit_gamma(
         if held and moved < tol and settled:
             converged = True
             break
-    V, _, _ = _weighted_sandwich(gamma, Y, delta, Z, w, Gamma, rank_weights)
+    V = sandwich(gamma, Gamma)
+    if V is None:
+        return without_covariance()
+    # A variance of 0 is not an exact estimate: no variation to measure
+    exact = np.diag(V) <= 0
+    V[exact, :] = V[:, exact] = np.nan
     return gamma, V, Gamma, rounds, converged
+
+
+def _warn_no_covariance(V: npt.NDArray, columns: npt.NDArray) -> None:
+    """Say which coefficients have no standard error, if any."""
+    missing = np.asarray(columns)[np.isnan(np.diag(V))]
+    if not missing.size:
+        return
+    warnings.warn(
+        "RankAFT cannot estimate the standard error of the coefficient(s) "
+        f"of covariate column(s) {describe_columns(missing)} of Z: the "
+        "variance of its estimating function is 0 or its derivative is "
+        "singular at the estimate, as happens with very few failures. The "
+        "coefficients are the estimate; their standard errors and Wald "
+        "bounds are nan. "
+        "Fit WeibullAFT or LogNormalAFT for standard errors, or use more "
+        "data.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 # -- the model --------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class RankAFTModel(ResidualAFTModel):
     """
     A fitted rank-based (Gehan or log-rank) accelerated-failure-time model.
@@ -796,7 +980,7 @@ class RankAFTModel(ResidualAFTModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -824,7 +1008,7 @@ class RankAFTModel(ResidualAFTModel):
         method : ('wald', 'bootstrap'), optional
             As above. Default ``'wald'``.
         n_boot : int, optional
-            The bootstrap's resamples. Default 200.
+            The bootstrap's resamples. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The bootstrap's seed.
 
@@ -926,6 +1110,7 @@ class RankAFTModel(ResidualAFTModel):
             idx = resample.drawn
             if not np.any(delta[idx] == 1):
                 raise ValueError("no event in the resample")
+            _refuse_no_best(delta[idx], Z[idx], np.ones(idx.size), kept)
             g, _, _, _, settled = _fit_gamma(
                 Y[idx],
                 delta[idx],
@@ -939,7 +1124,7 @@ class RankAFTModel(ResidualAFTModel):
             # estimate
             return SimpleNamespace(
                 beta=expand(-g, kept, p),
-                maximum="verified" if settled else "unverified",
+                maximum=reached(settled),
             )
 
         return Resampling(w, refit)
@@ -1029,6 +1214,13 @@ class RankAFT_(FitterRepr):
         fitted sorted by every column, so the fit is the same whatever
         order they are given in.
 
+        Data with no single best coefficient are refused, with the
+        covariates named: every failure has the highest (or the lowest)
+        value of a covariate, or of a combination of them, among all the
+        units, as when nothing failed in one of two groups. The loss that
+        the fit minimises would then keep falling as the coefficient runs
+        off to infinity.
+
         Parameters
         ----------
         x : array_like
@@ -1056,7 +1248,8 @@ class RankAFT_(FitterRepr):
         -------
         RankAFTModel
             The fitted model. A warning is raised if the estimate did not
-            settle within ``max_iter`` rounds.
+            settle within ``max_iter`` rounds, and if the data give no
+            standard error (then ``nan``), as with very few failures.
 
         Examples
         --------
@@ -1083,7 +1276,7 @@ class RankAFT_(FitterRepr):
             n,
             censoring=(
                 "RankAFT supports only observed (c=0) and right-censored "
-                "(c=1) data."
+                "(c=1) data. " + who_takes("inspected", "regression")
             ),
         )
         order = canonical_rows(x_a, c_a, n_a, tl_a, Z_a)
@@ -1113,9 +1306,11 @@ class RankAFT_(FitterRepr):
         cov = np.full((p, p), np.nan)
         smoothing = np.full((kept.size, kept.size), np.nan)
         if kept.size:
+            _refuse_no_best(delta, Z_k, n_a, kept)
             gamma, V, smoothing, n_iter, converged = _fit_gamma(
                 Y, delta, Z_k, n_a, rank_weights, tol, max_iter
             )
+            _warn_no_covariance(V, kept)
             cov[np.ix_(kept, kept)] = V
         else:
             gamma, n_iter, converged = np.zeros(0), 0, True

@@ -8,11 +8,15 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
-from autograd.scipy.special import gamma as agamma
 from autograd.scipy.special import gammaln as agammaln
 from autograd.tracer import getval, isbox
 from scipy.special import digamma, gammainccinv, gammaincinv
 
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_beyond,
+    mp_exp,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -30,6 +34,7 @@ from surpyval.utils.saddle_point import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from ._stable import on_support, positive_or_one, power_at_zero
 
 #: The standard-Gamma time past which (and past ``a + 2 sqrt(a) + 1``)
@@ -339,6 +344,84 @@ def _polish_large_shape(y: Any, alpha: Any, p: Any, lower: Any) -> Any:
         yt = onp.where(onp.isfinite(step), yt - step, yt)
     y_arr[todo] = yt
     return y_arr if y_arr.ndim else float(y_arr)
+
+
+#: The bits by which ``y`` or ``alpha`` outgrows the other for the first
+#: term of a tail to hold to 50 digits (``_mp_log_tail``).
+_MP_APART = 200
+
+
+#: The shape from which ``_mp_log_tail`` takes the tails from their expansion
+#: (``_mp_large_shape``), good to 20 digits there.
+_MP_LARGE_SHAPE = 1e7
+
+
+def _mp_large_shape(alpha: Any, y: Any, upper: bool) -> Any:
+    """``_mp_log_tail`` at a shape of ``_MP_LARGE_SHAPE`` or more: two terms
+    of Temme's uniform expansion (DLMF 8.12.3 to 8.12.10), whose error is of
+    the order of ``alpha ** -2.5``. mpmath sums as many terms as the shape
+    where that is a whole number, as every double past 2 ** 53 is, so at 5e29
+    it never ended; at others it mostly does not converge."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    with mpmath.workdps(150):
+        mu = (y - alpha) / alpha
+        if abs(mu) < mpmath.mpf(10) ** -20:
+            eta = mu
+            c0, c1 = mu / 12 - mpmath.mpf(1) / 3, -mpmath.mpf(1) / 540
+        else:
+            eta = mpmath.sign(mu) * mpmath.sqrt(2 * (mu - mpmath.log1p(mu)))
+            c0 = 1 / mu - 1 / eta
+            c1 = eta**-3 - mu**-3 - mu**-2 - 1 / (12 * mu)
+        z = eta * mpmath.sqrt(alpha / 2)
+        rest = mpmath.exp(-(z**2)) / mpmath.sqrt(2 * mpmath.pi * alpha)
+        rest *= c0 + c1 / alpha
+        above = mpmath.erfc(z) / 2 + rest
+        below = mpmath.erfc(-z) / 2 - rest
+        tail, other = (above, below) if upper else (below, above)
+        out = mpmath.log(tail) if 2 * tail < 1 else mpmath.log1p(-other)
+    return +out
+
+
+def _mp_log_tail(alpha: Any, y: Any, upper: bool) -> Any:
+    """The log of the regularised incomplete gamma ``Q(alpha, y)``
+    (``upper``) or ``P(alpha, y)`` at 50 digits, or 20 at a large shape
+    (``_mp_large_shape``). Where ``y`` or ``alpha`` is too large or small for
+    mpmath (``mp_beyond``), from the first term of the small tail; ``nan``,
+    which the check reads as not proven, where neither term holds or mpmath's
+    sum does not converge."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    alpha, y = mpmath.mpf(alpha), mpmath.mpf(y)
+    tiny_alpha = mp_beyond(1 / alpha)
+    if not (mp_beyond(alpha) or mp_beyond(y) or tiny_alpha):
+        if alpha >= _MP_LARGE_SHAPE and y > 0:
+            return _mp_large_shape(alpha, y, upper)
+        span = (0, y) if not upper else (y, mpmath.inf)
+        try:
+            return mpmath.log(mpmath.gammainc(alpha, *span, regularized=True))
+        except mpmath.libmp.NoConvergence:
+            return mpmath.nan
+    a_bits = mpmath.mag(alpha)
+    y_bits = mpmath.mag(y)
+    if y_bits - max(a_bits, 0) > _MP_APART:
+        # Q = y^(alpha - 1) e^-y / Gamma(alpha), and P is 1
+        small = (alpha - 1) * mpmath.log(y) - y - mpmath.loggamma(alpha)
+        small_is_upper = True
+    elif a_bits - max(y_bits, 0) > _MP_APART:
+        # P = y^alpha e^-y / Gamma(alpha + 1), and Q is 1
+        small = alpha * mpmath.log(y) - y - mpmath.loggamma(alpha + 1)
+        small_is_upper = False
+    elif tiny_alpha:
+        # Q = alpha E1(y), and P is what is left
+        small = mpmath.log(alpha) + mpmath.log(mpmath.gammainc(0, y))
+        small_is_upper = True
+    else:
+        return mpmath.nan
+    small = mp_log_value(small)
+    if upper == small_is_upper:
+        return small
+    return mpmath.log1p(-mp_exp(small))
 
 
 class Gamma_(OptimisedFitMixin, ParametricFitter):
@@ -823,7 +906,23 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         >>> Gamma.moment(3, 3, 4)
         np.float64(0.9375)
         """
-        return agamma(m + alpha) / (beta**m * agamma(alpha))
+        if m == int(m):
+            # a rising factorial, a factor at a time: gamma(alpha) is
+            # infinite from alpha = 172
+            total: Any = onp.float64(1.0) + 0.0 * alpha
+            for j in range(int(m)):
+                total = total * ((alpha + j) / beta)
+            return total
+        return np.exp(agammaln(m + alpha) - agammaln(alpha) - m * np.log(beta))
+
+    def _mom(self, x: npt.NDArray) -> tuple[float, float]:
+        r"""The Gamma whose mean :math:`\alpha / \beta` and variance
+        :math:`\alpha / \beta^2` are the sample's."""
+        mean, var = x.mean(), x.var()
+        return mean**2 / var, mean / var
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return power_product(1.0, (alpha, 1), (beta, -2))
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -914,6 +1013,25 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
             x, inside, lambda: power_at_zero(alpha - 1, log_scale)[1]
         )
 
+    #: A Wald standard error of log alpha or log beta above this is no
+    #: scale for a search (``_lr_search_sd``).
+    _WALD_NO_SCALE = 100.0
+
+    def _lr_search_sd(self, theta: Any, free: list, sd: Any) -> Any:
+        """The likelihood-ratio searches' scale (``_wald_sd``), held to at
+        most 1 where a standard error is past ``_WALD_NO_SCALE``. A fit
+        with no finite maximum lies on a flat ridge, alpha and beta
+        running off together, and its standard errors along it are in the
+        thousands: a search's first step left the coordinates, and the
+        bounds came out ``nan``."""
+        sd = onp.array(sd, dtype=float)
+        # alpha and beta only: a regression's coefficients follow them, and
+        # theirs is large where the covariate's units are small
+        own = [k for k, j in enumerate(free) if j < 2]
+        if onp.any(sd[own] > self._WALD_NO_SCALE):
+            sd[own] = onp.minimum(sd[own], 1.0)
+        return sd
+
     # The functions at 50 digits for the check of a far likelihood-ratio
     # root (``_likelihood_ratio.precision``; an offset model's: its
     # profile runs out to the first failure, #1690).
@@ -921,7 +1039,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
     def _mp_log_df(x: Any, alpha: Any, beta: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        return (
+        return mp_log_value(
             alpha * mpmath.log(beta)
             - mpmath.loggamma(alpha)
             + (alpha - 1) * mpmath.log(x)
@@ -930,19 +1048,11 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
 
     @staticmethod
     def _mp_log_ff(x: Any, alpha: Any, beta: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        return mpmath.log(
-            mpmath.gammainc(alpha, 0, beta * x, regularized=True)
-        )
+        return _mp_log_tail(alpha, beta * x, upper=False)
 
     @staticmethod
     def _mp_log_sf(x: Any, alpha: Any, beta: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        return mpmath.log(
-            mpmath.gammainc(alpha, beta * x, mpmath.inf, regularized=True)
-        )
+        return _mp_log_tail(alpha, beta * x, upper=True)
 
     def log_ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         return agammaincln(alpha, beta * x)

@@ -476,10 +476,11 @@ def test_predictive_checks_see_a_trend_the_model_lacks():
         "observation",
         "predictive check, most events on one system",
     ]
-    # a constant rate cannot put this many of the events late
+    # a constant rate cannot put this many of the events late (its p-value
+    # is 0.0198, by 20,000 replicates)
     flat = HPP.fit_bayes(x, i, c)
     check = flat.ppc(
-        "share of events in the later half of observation", random_state=1
+        "share of events in the later half of observation", 200, random_state=1
     )
     assert not check.ok and check.p_value < 0.025
     assert flat.ppc("number of events", random_state=1).ok

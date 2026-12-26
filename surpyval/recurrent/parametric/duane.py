@@ -3,6 +3,7 @@ import numpy as np
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
+from ._no_best_fit import power_law_edge
 from .nhpp_fitter import NHPPFitter
 
 
@@ -57,6 +58,14 @@ class Duane(NHPPFitter):
         self.has_scale = True
         self.bounds = ((0, None), (0, None))
         self.support = (0.0, np.inf)
+
+    _shape_parameter = "alpha"
+    _sooner = "alpha falls to 0"
+    _curve_edges = ("one time", "level", "last")
+    _log_intensity_line = "log time"
+
+    def _likelihood_edge(self, s: dict) -> str | None:
+        return power_law_edge(s)
 
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         return params[1] * x ** params[0]

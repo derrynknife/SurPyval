@@ -191,7 +191,12 @@ def test_615_nhpp_forecast_is_poisson_from_each_age():
     n = np.array([2, 1, 3, 5])
     h = np.array([50.0, 100.0])
     result = sp.forecast(
-        model, age, horizon=h, n=n, limit=[1e9, 1e9, 1e9, 90.0]
+        model,
+        age,
+        horizon=h,
+        n=n,
+        limit=[1e9, 1e9, 1e9, 90.0],
+        uncertainty=None,
     )
     end = np.minimum(age[:, None] + h, [[1e9], [1e9], [1e9], [90.0]])
     mu = model.cif(end) - model.cif(age)[:, None]
@@ -270,17 +275,37 @@ def test_659_negative_age_and_wrong_length_n_are_refused():
     ]
     for model in models:
         with pytest.raises(ValueError, match="age must be finite times of"):
-            sp.forecast(model, age=[5.0, -10.0], horizon=10.0)
+            sp.forecast(
+                model, age=[5.0, -10.0], horizon=10.0, uncertainty=None
+            )
     nhpp = models[1]
     with pytest.raises(ValueError, match=r"one per age \(2 ages\); got 3"):
-        sp.forecast(nhpp, age=[30.0, 40.0], n=[1, 2, 3], horizon=10.0)
+        sp.forecast(
+            nhpp, age=[30.0, 40.0], n=[1, 2, 3], horizon=10.0, uncertainty=None
+        )
     with pytest.raises(ValueError, match=r"^n must be one value"):
-        sp.forecast(models[0], age=[30.0, 40.0], n=[1, 2, 3], horizon=10.0)
+        sp.forecast(
+            models[0],
+            age=[30.0, 40.0],
+            n=[1, 2, 3],
+            horizon=10.0,
+            uncertainty=None,
+        )
     with pytest.raises(ValueError, match=r"^limit must be one value"):
-        sp.forecast(nhpp, age=[30.0, 40.0], limit=[50, 60, 70], horizon=10.0)
+        sp.forecast(
+            nhpp,
+            age=[30.0, 40.0],
+            limit=[50, 60, 70],
+            horizon=10.0,
+            uncertainty=None,
+        )
     # an age of 0, and one n for every age, are fine
-    one = sp.forecast(nhpp, age=[0.0, 40.0], n=2, horizon=10.0)
-    each = sp.forecast(nhpp, age=[0.0, 40.0], n=[2, 2], horizon=10.0)
+    one = sp.forecast(
+        nhpp, age=[0.0, 40.0], n=2, horizon=10.0, uncertainty=None
+    )
+    each = sp.forecast(
+        nhpp, age=[0.0, 40.0], n=[2, 2], horizon=10.0, uncertainty=None
+    )
     assert np.allclose(one.expected, each.expected)
 
 
@@ -288,11 +313,13 @@ def test_666_random_state_is_ignored_where_the_forecast_is_exact():
     from surpyval.recurrent import CrowAMSAA
 
     nhpp = CrowAMSAA.from_params([50.0, 1.3])
-    exact = sp.forecast(nhpp, [200.0], horizon=100.0)
-    seeded = sp.forecast(nhpp, [200.0], horizon=100.0, random_state=1)
+    exact = sp.forecast(nhpp, [200.0], horizon=100.0, uncertainty=None)
+    seeded = sp.forecast(
+        nhpp, [200.0], horizon=100.0, random_state=1, uncertainty=None
+    )
     np.testing.assert_array_equal(exact.expected, seeded.expected)
     weibull = sp.Weibull.from_params([10.0, 2.0])
-    sp.forecast(weibull, [1.0], horizon=1.0, random_state=1)
+    sp.forecast(weibull, [1.0], horizon=1.0, random_state=1, uncertainty=None)
 
 
 def test_666_forecast_to_dict_and_to_frame():

@@ -95,7 +95,7 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import minimize
-from scipy.special import log_ndtr, ndtr, ndtri
+from scipy.special import ndtr, ndtri
 
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_no_maximum
@@ -105,7 +105,7 @@ from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 from . import _scores
-from .archimedean import _log_one_minus_exp
+from ._scores import _log_diff_ndtr
 from .copula import (
     _U_CLIP,
     Copula,
@@ -442,25 +442,6 @@ def _margin_scores(margin: Any, x: Any) -> Any:
             S = 1.0 - F if sf is None else onp.asarray(sf(x), dtype=float)
         z = onp.where(F <= 0.5, ndtri(F), -ndtri(S))
     return onp.clip(z, -_scores.Z_CAP, _scores.Z_CAP)
-
-
-def _log_diff_ndtr(a: Any, b: Any) -> Any:
-    """``log(Phi(b) - Phi(a))`` for ``a <= b`` (either may be infinite),
-    from the side of 0 where the two are smaller, so that it keeps its
-    relative accuracy however far in a tail the range is; ``-inf`` where
-    ``b <= a``."""
-    a, b = onp.broadcast_arrays(
-        onp.asarray(a, dtype=float), onp.asarray(b, dtype=float)
-    )
-    upper = a > 0
-    # (in the upper half, Phi(b) - Phi(a) = Phi(-a) - Phi(-b))
-    near, far = onp.where(upper, -a, b), onp.where(upper, -b, a)
-    with onp.errstate(divide="ignore", invalid="ignore"):
-        log_near = log_ndtr(near)
-        out = log_near + _log_one_minus_exp(
-            onp.minimum(log_ndtr(far) - log_near, 0.0)
-        )
-    return onp.where(b > a, out, -onp.inf)
 
 
 def _quad_log(
@@ -1579,7 +1560,7 @@ class VineCopula(Copula):
         out["zhi"] = _margin_scores(margin, xr)
         return out
 
-    def _rows_loglik(self, params: Any, dims: list) -> Any:
+    def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
         codes = onp.column_stack([d["c"] for d in dims])
         logf = onp.column_stack([d["logf"] for d in dims])
         observed = codes == 0
@@ -2059,6 +2040,42 @@ class VineCopula(Copula):
                 break
         return theta, verified
 
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """For rows observed in every series and a vine whose trees after
+        the first are all independence copulas. Its log-likelihood is then
+        the sum of its first tree's pairs', each with a parameter of its
+        own, so the vine is at its maximum where each pair is.
+
+        In any other vine a later pair's arguments depend on the earlier
+        pairs' parameters, and the maximum of each pair in turn (where the
+        search starts) is not that of the vine's likelihood (which it ends
+        at): that is not proven."""
+        from . import _proof
+
+        pairs = [edge for edge in self.edges if not edge.independent]
+        if (data.c != 0).any() or not pairs:
+            return theta, None
+        if any(e.tree != 1 or not _proof.covers(e.family) for e in pairs):
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        out, total = onp.array(theta, dtype=float), 0.0
+        for edge in pairs:
+            two = [dims[d] for d in edge.pair]
+            found = _proof.prove(
+                edge.family,
+                two,
+                data.n,
+                float(theta[edge.slice][0]),
+                _proof.PROVEN_WITHIN / len(pairs),
+            )
+            if found is None or found.short_by is None:
+                return theta, None
+            out[edge.slice] = found.theta
+            total += found.short_by
+        return out, total
+
     def _off_its_ends(
         self, theta: npt.NDArray, dims: list, weights: npt.NDArray
     ) -> npt.NDArray | None:
@@ -2092,29 +2109,52 @@ class VineCopula(Copula):
         )[1]
 
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
+        """As the bivariate families, for each pair of series that the
+        vine's first tree joins, towards the ends its family has. (A pair
+        joined given others is left to the likelihood.)"""
+        from ._perfect import runs_off
         from .elliptical_nd import _pair_view
 
-        for i, j in itertools.combinations(range(self.n_axes), 2):
-            sign, rows = _perfect_dependence(_pair_view(data, i, j))
-            if not sign:
+        for edge in self.edges:
+            if edge.given:
                 continue
+            i, j = sorted(edge.pair)
+            for sign in edge.family.dependence_limits:
+                if runs_off(
+                    sign,
+                    self,
+                    dims,
+                    margin_models,
+                    fitted,
+                    joint,
+                    data,
+                    (i, j),
+                ):
+                    break
+            else:
+                continue
+            rows = _perfect_dependence(_pair_view(data, i, j))[1]
             word, relation = (
                 ("concordant", "increasing")
                 if sign > 0
                 else ("discordant", "decreasing")
             )
             warn_no_maximum(
-                f"the {rows} rows of series {i} and {j} are perfectly "
+                f"the {rows} row(s) of series {i} and {j} are perfectly "
                 f"{word} (Kendall's tau = {sign}), a dependence no "
-                "pair-copula with a finite parameter has; the likelihood "
-                "keeps increasing towards it, or peaks only where the "
-                "fitted margins stop mapping one series exactly onto the "
-                "other",
+                "pair-copula with a finite parameter has, and the likelihood "
+                "keeps increasing towards it",
                 "The reported parameters and the dependence measures "
                 "derived from them are meaningless",
-                f"series {j} is an {relation} function of series {i}: "
+                f"if series {j} is an {relation} function of series {i}, "
                 "model that relationship directly, and fit the vine to "
                 "the other series",
             )
@@ -2313,8 +2353,8 @@ def _check_data(
         raise ValueError(
             "A vine copula does not take truncated data (t): its "
             "likelihood divides by the vine's mass over the window, which "
-            "is not computed. A copula of two series takes truncation: "
-            "fit the series in pairs."
+            "is not computed. A copula of two series, such as Clayton or "
+            "Frank, takes truncation: fit the series in pairs."
         )
     if order is None:
         return
@@ -2722,7 +2762,7 @@ class VineFitter:
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,

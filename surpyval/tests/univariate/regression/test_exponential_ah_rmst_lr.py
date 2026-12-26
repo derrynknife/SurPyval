@@ -11,7 +11,11 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.tests._helpers import no_warnings, quietly
+from surpyval.tests._helpers import (
+    no_warnings,
+    quietly,
+    search_from_the_estimate,
+)
 from surpyval.tests.conformance.registry import CASE_BY_NAME
 from surpyval.univariate.regression._likelihood_ratio import (
     lr_search,
@@ -35,8 +39,8 @@ def test_an_upper_bound_open_at_tau_is_tau():
     row = [0.0, -0.5]
     got = no_warnings(model.rmst_cb, 5.0, row, method="lr")
     hazard = model.cb(1.0, row, on="hf", method="lr")
-    # (the region holds a negative hazard at the row)
-    assert np.ravel(hazard)[0] < 0
+    # (the region holds a hazard of 0 at the row, and below)
+    assert np.ravel(hazard)[0] == 0
     np.testing.assert_array_equal(np.ravel(got)[1], 5.0)
     h = np.ravel(hazard)[1]
     np.testing.assert_allclose(
@@ -105,8 +109,8 @@ def test_the_restricted_mean_of_a_constant_hazard():
 
 @pytest.fixture(scope="module")
 def stopping_short():
-    """A verified fit on which the search for the upper end of the hazard's
-    interval stops short, and says so."""
+    """A verified fit on which the search from the estimate for the upper end
+    of the hazard's interval stops short, and says so."""
     r = np.random.default_rng([2008, 4])
     Z = np.column_stack([r.normal(size=60), r.random(60) > 0.5]).astype(float)
     r.uniform(size=60)
@@ -120,15 +124,25 @@ def stopping_short():
     "row, alpha_ci, want", [("max", 0.01, 3.64515), ("mean", 0.05, 8.03875)]
 )
 def test_an_end_of_the_hazard_not_confirmed_is_not_used(
-    stopping_short, row, alpha_ci, want
+    stopping_short, row, alpha_ci, want, monkeypatch
 ):
     model, Z = stopping_short
     assert model.maximum == "verified"
     row = getattr(Z, row)(axis=0)
-    with pytest.warns(RuntimeWarning, match="not confirmed"):
-        hazard = model.cb(1.0, row, on="hf", method="lr", alpha_ci=alpha_ci)
-    got = no_warnings(model.rmst_cb, 20.0, row, method="lr", alpha_ci=alpha_ci)
+    asked = {"method": "lr", "alpha_ci": alpha_ci}
+    # Over the convex region nothing is left in doubt (#1884)
+    hazard = no_warnings(model.cb, 1.0, row, on="hf", **asked)
+    got = no_warnings(model.rmst_cb, 20.0, row, **asked)
     # (by a convex search over the region, written apart)
+    np.testing.assert_allclose(np.ravel(got)[0], want, rtol=1e-5)
+    read = restricted_mean(np.ravel(hazard)[1:], np.array([20.0]))
+    np.testing.assert_allclose(read[0], want, rtol=1e-5)
+    # By the search from the estimate, as where the likelihood is not concave
+    search_from_the_estimate(monkeypatch)
+    monkeypatch.setattr(model, "_lr_searches", None)  # (what it has kept)
+    with pytest.warns(RuntimeWarning, match="not confirmed"):
+        hazard = model.cb(1.0, row, on="hf", **asked)
+    got = no_warnings(model.rmst_cb, 20.0, row, **asked)
     np.testing.assert_allclose(np.ravel(got)[0], want, rtol=1e-5)
     read = restricted_mean(np.ravel(hazard)[1:], np.array([20.0]))
     assert read[0] > 1.003 * want
@@ -142,7 +156,7 @@ def test_a_hazard_of_0_in_the_region_is_seen():
     crit = chi2.ppf(0.95, 1)
     for row, low in (([0.0, -0.5], True), ([1.0, 1.0], False)):
         hazard = np.ravel(model.cb(1.0, row, on="hf", method="lr"))
-        assert (hazard[0] < 0) == low
+        assert (hazard[0] == 0) == low
         assert _reaches_0(search, np.array(row), crit) == low
 
 

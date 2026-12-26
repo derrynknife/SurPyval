@@ -29,6 +29,7 @@ import numpy as np
 from scipy.special import expit
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -41,6 +42,22 @@ MODULES = (
     "surpyval/univariate/regression/_fit_skeleton.py",
     "surpyval/univariate/regression/distributional/",
     "surpyval/univariate/regression/regression_data.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_wald_coverage_two_stage",
+        "WeibullZeroInflated",
+        ("cb:sf", "param_cb"),
+        "wald",
+    ),
+    covers(
+        "test_wald_coverage_joint",
+        "WeibullZeroInflated",
+        ("cb:sf", "param_cb"),
+        "wald",
+        "both parts fitted together",
+    ),
 )
 
 N = 400

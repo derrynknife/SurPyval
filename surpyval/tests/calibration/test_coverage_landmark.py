@@ -25,6 +25,7 @@ import warnings
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -34,6 +35,12 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/landmark/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage_of_the_robust_intervals", "LandmarkCox", "cb:ff", "wald"
+    ),
+)
 
 N = 300
 REPS = smoke_reps(400)

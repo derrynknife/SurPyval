@@ -64,6 +64,7 @@ NOT_REACHED = {
             "QuantileRegressionModel",
             "RankAFTModel",
             "RelativeSurvival",
+            "TerminalMCF",
         ),
         _NO_LIKELIHOOD,
     ),
@@ -85,16 +86,29 @@ NOT_REACHED = {
     ),
     "CompetingRisks": _MASSES.format("interval-censored times"),
     "NonParametric": _MASSES.format("Turnbull"),
+    "BivariateTurnbullModel": (
+        "a non-parametric maximum-likelihood estimate over masses on "
+        "rectangles, a concave function with no far parameter: "
+        "test_maximum checks its Karush-Kuhn-Tucker conditions"
+    ),
     "DegradationModel": (
         "each unit's path is fitted by least squares, and the life "
         "distribution to the crossing times (a univariate fit)"
     ),
     **dict.fromkeys(
-        ("PanelCountMCF", "PanelCountRegression"),
+        (
+            "PanelCountMCF",
+            "PanelCountRegression",
+            "CauseSpecificPanelCountMCF",
+            "CauseSpecificPanelCountRegression",
+        ),
         "a likelihood, or pseudo-likelihood, over a step mean function, "
         "climbed by self-consistency: test_maximum.SEARCHES has none",
     ),
     "InducedFailureDistribution": "computed from a DegradationModel",
+    "CaseCohortModel": (
+        "a pseudo-likelihood's estimating equation: no likelihood to call"
+    ),
     "LandmarkCox": "Cox fits of landmark data (a CoxPH case is here)",
     "JelinskiMorandaModel": (
         "a whole number of faults, found exactly: no search vector"
@@ -104,6 +118,10 @@ NOT_REACHED = {
         "a proportion in closed form, with no density for a likelihood"
     ),
     "ParametricCompetingRisks[interval]": (
+        "its causes are fitted together on the intervals, and SEARCHES "
+        "has the causes' separate fits"
+    ),
+    "ParametricCompetingRisksRegression[interval]": (
         "its causes are fitted together on the intervals, and SEARCHES "
         "has the causes' separate fits"
     ),
@@ -132,6 +150,7 @@ SCORES = frozenset(
         "CauseSpecificAndersenGill",
         "CompetingRisksProportionalHazards",
         "MultiStateProportionalHazards",
+        "NestedCaseControlModel",
         "RecurrentCoxModel",
         "SemiParametricRegressionModel",
     }

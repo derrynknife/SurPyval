@@ -59,8 +59,11 @@ def _load_families() -> None:
     import surpyval.bayes.regression  # noqa: F401
     import surpyval.bayes.spline  # noqa: F401
     import surpyval.degradation.bayes  # noqa: F401
+    import surpyval.degradation.path_bayes  # noqa: F401
+    import surpyval.multistate.panel_bayes  # noqa: F401
     import surpyval.recurrent.bayes  # noqa: F401
     import surpyval.recurrent.renewal.bayes  # noqa: F401
+    import surpyval.recurrent.software.bayes  # noqa: F401
 
 
 def target_for_model(model: Any) -> Any | None:
@@ -201,6 +204,9 @@ class Target:
     unit_name = "unit"
     default_method = "auto"
     laplace_draws = 4096
+    #: Whether the target's own grid (:meth:`own_grid`) takes any number of
+    #: free parameters; the shared lattice takes three.
+    grid_any = False
     #: Whether a failed Laplace check points to PyMC even for three or
     #: fewer free parameters (a likelihood too slow for the grid).
     laplace_only = False
@@ -209,6 +215,12 @@ class Target:
     #: hazard falls somewhere) are left out of a reweighted result, with
     #: their number in ``diagnostics["outside_model"]``.
     drop_weightless = False
+    #: Whether the Laplace engine's draws are always reweighted by the
+    #: exact posterior and checked against a second set with heavier
+    #: tails, and the fit refused (:meth:`poor_message`) where a check
+    #: fails (a Pareto k above ``K_BAD``, the two sets further apart than
+    #: ``SHIFT``), in place of a warning.
+    strict = False
 
     # -- the likelihood (family) -------------------------------------------
     def neg_ll(self, theta: npt.NDArray) -> float:
@@ -230,6 +242,12 @@ class Target:
                 except (ValueError, FloatingPointError, ZeroDivisionError):
                     out[i] = -np.inf
         return np.where(np.isnan(out), -np.inf, out)
+
+    def log_lik_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """The gradient of the log-likelihood at one full parameter
+        vector, for the search for the posterior's peak, or ``None`` (the
+        default): the search then takes differences."""
+        return None
 
     def start(self) -> npt.NDArray | None:
         """Where the search for the posterior's peak starts: the
@@ -312,6 +330,35 @@ class Target:
     def check(self, bound: Any) -> None:
         """Refuse what the family does not cover, before the fit."""
 
+    def auto_method(self, bound: Any) -> str:
+        """The engine ``method="auto"`` means for this fit:
+        ``default_method``, unless the family chooses by the number of
+        free parameters."""
+        return self.default_method
+
+    def own_grid(self, bound: Any) -> tuple | None:
+        """The exact posterior on a grid of the family's own, as
+        ``(Posterior, diagnostics)``, where the shared lattice does not
+        fit it (a parameter that is a whole number), else ``None``."""
+        return None
+
+    def poor_message(self, why: str) -> str:
+        """What a ``strict`` target's fit is refused with where a check of
+        its Laplace approximation failed: ``why``, as a clause."""
+        return (
+            f"The Laplace approximation cannot be trusted for this "
+            f"{self.family} fit: {why}. Give the parameters informative "
+            "priors, or fix some."
+        )
+
+    def data_allow(self, name: str, value: float) -> bool | None:
+        """Whether the data allow ``value`` of the parameter ``name``, the
+        end of its prior's central 99% interval nearest to its
+        maximum-likelihood estimate, where that lies outside: prior and
+        data then do not disagree. ``None`` (the default) for a family
+        that does not ask its likelihood: the estimate alone decides."""
+        return None
+
     def conjugate(self, bound: Any) -> Any | None:
         """The closed-form posterior where the priors and the data allow
         one (a :class:`~surpyval.bayes.engines.conjugate.ConjugateResult`),
@@ -352,7 +399,7 @@ class Target:
 
     def collinearity(self, bound: Any) -> float | None:
         """For the Laplace engine's refusal of a fit too collinear for it
-        (``result._refuse_collinear``): ``None`` (no check), except where a
+        (``result.refuse_collinear``): ``None`` (no check), except where a
         target says the check applies to it (the regressions with no
         centring, :meth:`mle_collinearity`)."""
         return None

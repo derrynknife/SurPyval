@@ -23,6 +23,7 @@ from surpyval.tests.conformance.registry import (
     refit,
 )
 from surpyval.utils.dataframe import fitter_method
+from surpyval.utils.no_bayes import _Refuse
 
 
 def _path_params():
@@ -78,12 +79,19 @@ def test_every_fitter_reads_a_data_frame(fitter):
 # of these bare, but names the column that fills it ``<name>_col``.
 _DATA_NAMES = {"x", "c", "n", "t", "xl", "xr", "tl", "tr", "i", "e", "y", "Z"}
 
+# The penalty's arguments (``penalty_from_df``). They are options, not columns,
+# and one ``fit_from_df`` serves models with a penalty and without, which
+# refuse them by name, so its signature can show some that ``fit``'s does not.
+_PENALTY_OPTIONS = {"penalizer", "l1_ratio", "standardise", "penalty_groups"}
+
 
 def _from_df_methods():
     out = []
     for param in _fitters():
         fitter = param.values[0]
         for attr in sorted(dir(fitter)):
+            if isinstance(getattr(fitter, attr, None), _Refuse):
+                continue  # it reads no data frame, and says what does
             if attr.endswith("_from_df") and callable(getattr(fitter, attr)):
                 out.append(pytest.param(fitter, attr, id=f"{param.id}.{attr}"))
     return out
@@ -105,7 +113,8 @@ def test_data_frame_columns_are_named_with_col(fitter, method):
         if p.kind not in (p.VAR_KEYWORD, p.VAR_POSITIONAL)
         and not name.endswith(("_col", "_cols"))
         # the two-clock fits' x2_name names the SecondaryClock they build
-        and name not in {"df", "formula", "formulas", "x2_name"} | fit_options
+        and name not in {"df", "formula", "formulas", "x2_name"}
+        and name not in fit_options | _PENALTY_OPTIONS
     ]
     assert not bad, f"{method} names columns without _col: {bad}"
 

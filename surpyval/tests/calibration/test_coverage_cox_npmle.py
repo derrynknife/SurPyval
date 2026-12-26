@@ -31,6 +31,7 @@ import warnings
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -40,6 +41,16 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/regression/proportional_hazards/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_wald_coverage_with_interval_censoring_and_delayed_entry",
+        "CoxPH[interval, causes]",
+        "param_cb",
+        "wald",
+        "with delayed entry",
+    ),
+)
 
 N = 200
 # A replicate takes about 40 CPU seconds locally (two minutes on a

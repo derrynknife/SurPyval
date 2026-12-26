@@ -5,6 +5,7 @@ The comparison with R's ``flexsurvcure`` is in
 ``tests/reference/test_mixture_cure.py``.
 """
 
+import copy
 import warnings
 from fractions import Fraction
 
@@ -19,6 +20,7 @@ from scipy.special import expit
 
 import surpyval as sp
 from surpyval.univariate.regression import MixtureCureFitter
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _simulate(seed, n, plateau=(300.0, 500.0)):
@@ -146,7 +148,7 @@ def test_likelihood_of_every_censoring_type_by_hand():
     xx[cc == -1, 0] = xx[cc == -1, 1]
     model = sp.WeibullMixtureCure.fit(xx, Z, c=cc)
     assert set(np.unique(cc)) == {-1, 0, 1, 2}
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.neg_ll(), _hand_neg_ll(model, xx, cc, Z), rtol=1e-10)
 
     # late entry: only units still running at their entry age are seen
@@ -154,7 +156,7 @@ def test_likelihood_of_every_censoring_type_by_hand():
     tl = rng.uniform(0, 60, len(x))
     keep = x > tl
     late = sp.WeibullMixtureCure.fit(x[keep], Z[keep], c=c[keep], tl=tl[keep])
-    assert late.maximum == "verified"
+    assert late.maximum == "not proven"
     assert_allclose(
         late.neg_ll(),
         _hand_neg_ll(late, x[keep], c[keep], Z[keep], tl=tl[keep]),
@@ -209,7 +211,7 @@ _TRUTH = {
 
 def test_recovers_both_parts(fitted):
     model, x, c, Z = fitted
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == list(_TRUTH)
     for name, value in _TRUTH.items():
         if name == "lfp_p_coef_0":
@@ -424,7 +426,7 @@ def test_links_formulas_and_named_columns():
     for link in ("probit", "cloglog"):
         model = sp.MixtureCure(sp.Weibull, incidence=link).fit(x, Z, c=c)
         assert model.incidence_link == link
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
         # another link, nearly the same fitted probabilities
         assert_allclose(
             model.susceptible_probability([[0, 0], [1, 0]]),
@@ -474,7 +476,12 @@ def test_no_cured_fraction_in_the_data_says_so():
     rng = np.random.default_rng(28)
     z = rng.binomial(1, 0.5, 200)
     x = 50.0 * np.exp(-0.5 * z) * rng.weibull(1.5, 200)
-    with pytest.warns(UserWarning, match="no sign of units that never fail"):
+    with pytest.raises(NoFiniteMaximumError, match="every unit failed"):
+        sp.WeibullMixtureCure.fit(x, z, covariates={"alpha": [0]})
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="no sign of units that never fail"),
+    ):
         model = sp.WeibullMixtureCure.fit(x, z, covariates={"alpha": [0]})
     assert model.maximum == "no finite maximum"
     assert model.params[2] > 0.999
@@ -553,8 +560,8 @@ def test_rossi_cure_at_its_limit_warns_and_refuses_wald_bounds(family):
     # Rossi's follow-up stops at 52 weeks with the survival still falling,
     # so no share that never fails can be told: every family's lfp_p at
     # Z = 0 runs to 1. The fit warns so; its covariance is not positive
-    # definite (smallest eigenvalue -0.23 for the Weibull, -216 for the
-    # Exponential) and says so; the Wald bounds, which came out nan (the
+    # definite (smallest eigenvalue 0 to rounding for the Weibull, -216 for
+    # the Exponential) and says so; the Wald bounds, which came out nan (the
     # Weibull and log-logistic) or out of order (a log-normal B10 lower
     # bound of 21 above a B50 one of 0.3), are refused, naming the
     # likelihood-ratio and bootstrap bounds, which still answer.
@@ -579,7 +586,9 @@ def test_rossi_cure_at_its_limit_warns_and_refuses_wald_bounds(family):
     if family in ("Weibull", "Exponential"):
         with pytest.warns(UserWarning, match="not positive definite"):
             cov = model.covariance()
-        assert np.linalg.eigvalsh(cov).min() < 0
+        # (to rounding: the Weibull's smallest is 6e-19 beside 4e3)
+        values = np.linalg.eigvalsh(cov)
+        assert values.min() <= 1e-12 * values.max()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lr = model.cb([20.0, 52.0], row, method="lr")
@@ -590,6 +599,55 @@ def test_rossi_cure_at_its_limit_warns_and_refuses_wald_bounds(family):
     assert lr.shape == (2, 2)
     both = np.all(np.isfinite(lr), axis=-1)
     assert np.all(np.diff(lr[both], axis=-1) > 0)
+
+
+def _stopped_at(monkeypatch, x=None):
+    """Have the search of a fit stop, unproven, at ``x`` (or where it does)."""
+    from surpyval.univariate.regression.distributional import fitter
+
+    def stops(fun, verdict, starts, judge):
+        res = copy.copy(verdict.res)
+        res.x = res.x if x is None else np.array(x)
+        res.fun = float(fun(res.x))
+        return (
+            verdict._replace(
+                res=res, maximum="unverified", runaway=[], baseline=()
+            ),
+            None,
+        )
+
+    monkeypatch.setattr(fitter, "_prove", lambda b, f, verdict, *_: verdict)
+    monkeypatch.setattr(fitter, "_other_peaks", stops)
+
+
+def test_a_search_that_stops_below_a_split_has_no_maximum(monkeypatch):
+    # Where the log-logistic's search stops on some processors, on a slope,
+    # 0.31 above where it does on others: "unverified" said only that. The
+    # units split by that share, into those that can fail and those that
+    # never do, are 1.4 likelier, and no finite coefficients reach that.
+    at = [4.64786, 0.42323, 19.52905, -0.22539, -0.03428, 0.0908]
+    _stopped_at(monkeypatch, [*at, -16.41947, -0.8073, -1.21026])
+    with pytest.warns(UserWarning, match="No finite maximum.*lfp_p_prio"):
+        model = sp.LogLogisticMixtureCure.fit_from_df(
+            _rossi(), x_col="week", c_col="c", Z_cols=["fin", "age", "prio"]
+        )
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(679.828, abs=1e-3)
+
+
+def test_a_search_that_stops_above_every_split_is_unverified(monkeypatch):
+    rng = np.random.default_rng(20261226)
+    z = rng.normal(size=300)
+    fails = rng.random(300) < 1 / (1 + np.exp(-0.5 - z))
+    life = np.where(fails, 10 * rng.weibull(2.0, 300), np.inf)
+    x, c = np.minimum(life, 40.0), (life > 40.0).astype(int)
+    peak = sp.WeibullMixtureCure.fit(x=x, c=c, Z=z)
+    assert peak.maximum in ("verified", "not proven")
+    _stopped_at(monkeypatch)
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = sp.WeibullMixtureCure.fit(x=x, c=c, Z=z)
+    assert model.maximum == "unverified"
+    assert model.neg_ll() == pytest.approx(peak.neg_ll(), abs=1e-6)
 
 
 def test_a_well_posed_cure_fit_keeps_its_wald_bounds():

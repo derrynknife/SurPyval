@@ -64,6 +64,7 @@ from surpyval.utils.recurrent_utils import (
     number_text,
 )
 from surpyval.utils.validation import alpha_ci_error, check_option
+from surpyval.utils.ways_out import refuses_arguments
 
 _ALTERNATIVES = ("two-sided", "increasing", "decreasing")
 
@@ -385,6 +386,10 @@ def _prepare(
     return systems, n_used, int(unique_i.shape[0])
 
 
+@refuses_arguments(
+    tr="The end of each item's observation is T, one for all or a dict of "
+    "{item: time}, or a row with c = 1."
+)
 def laplace(
     x: npt.ArrayLike,
     i: npt.ArrayLike | None = None,

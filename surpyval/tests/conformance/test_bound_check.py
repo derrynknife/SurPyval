@@ -46,7 +46,6 @@ REFUSED = {
     "FixedEventProbability": "takes no fixed=",
     "ExactEventTime": "takes no fixed=",
     "Beta4": "has no bound on this fit",
-    "WeibullAH": "no likelihood-ratio bound",
     "NormalAH": "no likelihood-ratio bound",
     "GumbelAH": "no likelihood-ratio bound",
     "LogNormalAH": "no likelihood-ratio bound",
@@ -143,7 +142,8 @@ def test_lr_function_bounds_agree_with_a_refit(case):
     else:
         rows = np.asarray(model.data.Z, dtype=float)
         at = {"Z": rows.reshape(rows.shape[0], -1)[0]}
-        discrete, x = False, model.data.x
+        baseline = getattr(model, "distribution", None)
+        discrete, x = getattr(baseline, "discrete", False), model.data.x
     x = np.asarray(x, dtype=float)
     time = float(np.median(x[np.isfinite(x)]))
     time = np.floor(time) if discrete else time

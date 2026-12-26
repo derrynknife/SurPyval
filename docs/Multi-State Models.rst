@@ -458,6 +458,22 @@ often than above it; ``bound_type="plain"`` was further short (85.0%).
 With few moves between two states, read the bounds as somewhat
 optimistic.
 
+The bounds on one transition's parameter are ``param_cb``, by its name in
+``parameter_names``: a Wald bound, the profile likelihood ratio, or a
+bootstrap of the subjects. Whether the hazard of leaving a state rises or
+falls with time, for instance, is whether a Weibull's ``beta`` is above or
+below 1:
+
+.. jupyter-execute::
+
+    for move in ("mgus -> pcm", "mgus -> death", "pcm -> death"):
+        print(move, weibull.param_cb(f"{move}: beta", method="lr").round(2))
+
+Where every move's time is known these are the bounds of the transition's
+own times. In a fit to moves in windows or to states seen at visits, where
+the transitions are fitted together, they are over the likelihood of all of
+them. A regression's coefficients have the same bounds.
+
 ``ParametricMultiStateRegression`` puts a parametric regression on each
 transition (``WeibullPH`` by default; any of the proportional-hazards,
 accelerated-failure-time and other parametric regressions, one for every
@@ -495,6 +511,13 @@ fraction of the time spent in the state, so the bounds stay between 0 and
 
 Over the first 20 years an average patient spends about 9 of them with
 MGUS and only a few months with myeloma.
+
+With an additive hazards transition (``WeibullAH``) the model can fail to be
+a distribution for some covariates and times: where a hazard is negative, or
+a probability would be below 0 or above 1. Predictions there are ``nan``, with
+one warning, as a single additive hazards model's are, and so is a length of
+stay over such a time. Along a covariate path (below) such a prediction is
+refused.
 
 Semi-Markov models: the clock restarts in each state
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -798,12 +821,58 @@ share the integral, and so do the old and new states' hazards), so they
 are no longer fitted one at a time but all at once, from their one-at-a-
 time fits to the middles of the intervals, and the covariance is the
 inverse of the whole likelihood's curvature, with terms between
-transitions. On the clock reset the next spell's hazard runs from the
+transitions. A move that is the only way out of its state, into a state
+that is never left, ties nothing: the average is the chance of still being
+in the old state at ``xl`` less that at ``xr``, and the transition is
+fitted on its own, as a distribution to interval-censored data.
+
+On the clock reset the next spell's hazard runs from the
 unknown entry, so its density is averaged over the interval too (and
 over the next interval, where that move was found at an inspection as
 well). The integrals use tanh-sinh quadrature, which stays accurate
 where a hazard is infinite at the start of an interval (a Weibull with a
-shape below 1).
+shape below 1). Where a hazard is steep, the interval is cut into smaller
+ones until the quadrature gives the chance of leaving the state in each
+that the cumulative hazard does.
+
+A joint likelihood can lack a maximum as any other can, and ``maximum``
+says so of the joint likelihood itself, not of the fits that start its
+search:
+
+- Where no unit with one value of a covariate made a move, that move's
+  coefficient runs off to minus infinity. A transition fitted on its own is
+  refused then, as its regression refuses such data, with its name. One
+  tied to others is fitted, warns "No finite maximum" and names the
+  transition and the coefficient.
+- Where a single time is consistent with everything seen of a transition,
+  or its intervals only meet at one, a distribution gathered ever more
+  tightly around that time explains it ever better. A transition fitted on
+  its own then gets what its distribution's own fit says: a refusal, or
+  "no finite maximum". One tied to others is refused if the move was made
+  at that time by a unit whose move was timed exactly, which proves that
+  there is no maximum. Otherwise what the units did before and after the
+  move may yet decide between the times, and the fit is ``"unverified"``,
+  with a warning that names the transition. Its estimates may be right,
+  but nothing proves it; a distribution with one parameter
+  (``Exponential``) does not gather anywhere.
+- Where a transition's moves were all made by the first look and those
+  still in the state were looked at later, the likelihood can rise as its
+  hazard flattens, to a chance of moving at once and never after. Such a
+  fit is ``"unverified"`` or has "no finite maximum" too.
+
+An additive hazards transition (``WeibullAH``) can have a negative hazard
+for some covariates. As in a single additive hazards model, the fit keeps it
+from that where a unit was seen: at each inspection every hazard out of the
+state the unit was in, and at the end of an interval that of the move made.
+Where a unit's window opens (its ``tl``, or 0) nothing was seen, and only the
+cumulative hazard, of all the moves out of the state together, is kept from
+below 0. A Weibull hazard of shape above 1 starts from 0, so with a protective
+covariate the hazard is negative at first, and the chance of having stayed is
+above 1 inside an interval from 0. The chance of what was seen is still
+between 0 and 1. The fit then says, in one warning, for which transitions and
+until when; a proportional hazards model has no such limit. A fit that ends
+where a hazard is 0 at an inspection says that it is on the boundary, and its
+``maximum`` is ``"unverified"``.
 
 The model takes each move to be direct: in the interval the unit went
 from one state to the next with nothing in between. Where it might have
@@ -1074,7 +1143,7 @@ between "healthy" and "ill" at 0.49 and 0.57, where the truth is 0.3 and
     :hide-code:
     :hide-output:
 
-    assert hidden.maximum == "verified", hidden.maximum
+    assert hidden.maximum == "not proven", hidden.maximum
     assert round(naive.params[0], 2) == 0.49, naive.params
     assert round(naive.params[2], 2) == 0.57, naive.params
     assert round(hidden.params[0], 2) == 0.30, hidden.params
@@ -1162,9 +1231,14 @@ None}``. A held probability is not a parameter; it shows in
 Some cautions. The data must be able to tell a misreading from a move:
 that needs several visits a unit, close enough together that a
 there-and-back between two of them is unlikely, and enough units (a few
-hundred here). On small data, or with no misreadings to find, an
-estimated probability runs to 0; the fit then warns "No finite
-maximum" and names it: leave that pair out, or hold it at a value. The
+hundred here). On small data, or with no misreadings to find, the best
+value of a probability can be 0. The fit gives it as 0, the end of its
+range, and says so in a warning and in the printed model. It has no Wald
+bound (``nan``), and the other parameters' standard errors take it as
+known; its likelihood-ratio bound (``method="lr"``) runs from 0. An
+intensity estimated at 0 is reported in the same way. (One that covariates
+or ``pci`` periods act on is not: only an effect that grows without end
+takes it to 0, and the fit warns "No finite maximum".) The
 likelihood of a hidden Markov model can have more than one maximum;
 ``maximum`` verifies that the fit is one, and the search starts each
 probability at 0.1. A probability's bounds differ from ``msm``'s for a
@@ -1175,13 +1249,92 @@ differ from ``msm``'s for a unit that died at a known time: ``msm``
 1.7.1 scores the death there as a snapshot, SurPyval as the likelihood
 does, by the density of the move.
 
-``PanelMultiStateRegression`` takes the same two arguments. Its
-covariates act on the intensities; the misclassification and initial
-probabilities are the same for every unit. Not built: covariates on
-those probabilities (``msm``'s ``misccovariates`` and
-``initcovariates``), and hidden Markov models whose outcome is a
-measurement rather than a state (``msm``'s ``hmodel``: a marker with
-noise in each state).
+``PanelMultiStateRegression`` takes the same two arguments, and
+covariates can act on the misclassification probabilities as well as on
+the intensities (``msm``'s ``misccovariates``): a second kind of test, or
+another reader, that misreads more often. Each pair's probability then
+follows a multinomial logit against a correct reading,
+
+.. math::
+
+    \log\frac{e_{ro}(z)}{e_{rr}(z)} =
+    \log\frac{e_{ro}(0)}{e_{rr}(0)} + \gamma_{ro}^T z,
+
+:math:`z` being the covariates at the visit the reading was taken at
+(those of an intensity hold over the gap that starts at a visit).
+Two arguments say what acts on what, by column name or number:
+
+- ``misclassification_covariates`` is a dict ``{(true, recorded):
+  covariates}`` over the pairs of ``misclassification``, each pair with
+  coefficients of its own; or covariates alone, which act on every
+  estimated pair;
+- ``intensity_covariates`` names the covariates that act on the
+  intensities. By default every column of ``Z`` does, one named in
+  ``misclassification_covariates`` or ``initial_covariates`` included;
+  ``[]`` is none.
+
+Here the ill of the data above are read again, at each visit by one of
+two tests: the first misses the illness one time in five, as before, and
+the second one time in two. The test says nothing of how units move, so
+it is kept off the intensities:
+
+.. jupyter-execute::
+
+    from surpyval.multistate import PanelMultiStateRegression
+
+    reader = np.random.default_rng(12)
+    second = reader.integers(0, 2, len(xm))
+    miss = reader.uniform(size=len(xm)) < np.where(second, 0.5, 0.2)
+    ill = np.array(truth) == "ill"
+    reread = np.where(ill, np.where(miss, "healthy", "ill"), sm)
+
+    by_test = PanelMultiStateRegression.fit(
+        xm, pd.DataFrame({"second test": second}), reread, im,
+        transitions=transitions,
+        misclassification=[("healthy", "ill"), ("ill", "healthy")],
+        initial_probabilities="estimate",
+        misclassification_covariates={("ill", "healthy"): "second test"},
+        intensity_covariates=[],
+    )
+    print(by_test.summary()[["estimate", "lower", "upper", "ratio"]].round(3))
+    print(by_test.misclassification_matrix([1]).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert by_test.maximum == "not proven", by_test.maximum
+    _s = by_test.summary().loc["ill recorded as healthy: second test"]
+    assert _s["lower"] < np.log(4) < _s["upper"], _s
+
+The coefficient is a log odds ratio, here of a missed illness against a
+found one, second test against first (the truth is
+:math:`\log 4 = 1.39`); ``ratio`` is the odds ratio. The probabilities in
+the summary are those at :math:`z = 0`, and ``misclassification_matrix``
+takes the covariates it is wanted at. For a bound on a probability at
+another :math:`z`, fit with that row subtracted from ``Z``. Give a
+covariate only to pairs with readings enough to tell its values apart:
+where no reading was wrong at one of them, the coefficient runs off, and the
+fit warns "No finite maximum". Data that prove it beforehand are refused
+with a ``NoFiniteMaximumError``, as where one test never recorded the wrong
+state at all. (``maximum`` is ``"not proven"`` for a fit that passes every
+check: nothing shows that no other values fit better.) Where two states can each be read as
+the other, the model has a mirror image in which most readings are wrong
+and the states change places; with a covariate on one of the two pairs
+only, the mirror image is not the same model and can fit better. The
+search starts from few misreadings and reports the maximum near there.
+
+Covariates can act on the initial probabilities too (``msm``'s
+``initcovariates``), where those are estimated:
+``initial_covariates={"ill": "age"}``, or covariates alone for every
+state. It is a multinomial logit again, against the first state a unit in
+the data could start in, at the covariates of each unit's first visit. A
+prediction without ``from_state`` then starts from the probabilities at
+the covariates it is asked for, which ``initial_state_probabilities``
+gives.
+
+Not built: hidden Markov models whose outcome is a measurement rather
+than a state (``msm``'s ``hmodel``: a marker with noise in each state).
 
 Intensities that change with time
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1242,7 +1395,16 @@ from the constant-intensity fit; the covariance is the inverse of the
 whole likelihood's numerical Hessian. On the forward clock the grid of
 the product integral is fixed for the search (every visit time, and the
 points between that the accuracy needs, chosen again at the estimate)
-so that the likelihood is smooth in the parameters. With exponential
+so that the likelihood is smooth in the parameters. Where units go back
+and forth between two states faster than they are visited, the visits do
+not tell how fast: the hazards then grow without end, and the likelihood
+rises less and less. The search is stopped there, and so is the grid,
+after far more steps and points than data that settle the hazards need.
+The fit's ``maximum`` is then ``"unverified"`` or ``"no finite maximum"``,
+with a warning that says what was left. (``"not proven"`` says that the fit
+passed every check, not that no other is likelier: of 92 such fits to simulated
+visits, 3 had a likelier one that a search from other shapes found, by 0.1, 2.1
+and 4.1 in log-likelihood.) With exponential
 distributions it matches ``PanelMultiState`` and R ``msm`` to
 :math:`10^{-7}`; with Weibull hazards on the forward clock it matches R
 ``nhm`` (Titman 2011); on the reset clock it is checked against
@@ -1250,6 +1412,30 @@ adaptive quadrature and, where no state can be passed unseen, against
 ``ParametricMultiState`` with the moves interval censored. Simulated
 visits recover the Weibull shapes, with bounds at their nominal
 coverage (``surpyval/tests/calibration/test_coverage_multistate_panel_parametric.py``).
+
+Few units, or a belief: a Bayesian fit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With few units, or a move seen only once or twice, the confidence bounds
+above are rough (a fit warns below 15 observed moves). Where something is
+known beforehand, ``ParametricPanelMultiState.fit_bayes`` (and the
+regression's) combines it with the visits and gives credible intervals:
+``occupancy_cri``, ``length_of_stay_cri`` and ``param_cri``. Each
+transition's distribution needs a prior on each of its parameters, one
+set for every transition or a set each:
+
+.. code-block:: python
+
+    import surpyval as sp
+
+    model = ParametricPanelMultiState.fit_bayes(
+        x, s, i, transitions=tm,
+        priors={"alpha": sp.prior.between(1, 50),
+                "beta": sp.prior.between(0.5, 4)})
+    model.occupancy_cri(2.0, "ill")
+
+See "States seen only at visits" in :doc:`Bayesian Fitting with SurPyval`,
+which says why the priors are needed and when a fit is refused.
 
 A way back on the reset clock
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1417,6 +1603,153 @@ ones). A covariate that cannot be told from the others over the gaps (or
 from a constant) is reported, with ``nan`` for its coefficient, as in the
 other regressions.
 
+.. _multistate-counts:
+
+States recorded on every count (discrete time)
+----------------------------------------------
+
+Sometimes the clock is a whole count: cycles, starts, months at which a
+loan is in one status or another, inspections that every unit attends. If
+the state is known on *every* count, ``DiscreteTimeMultiState`` fits the
+chance that a unit in one state moves into another on the next count,
+against covariates and the count:
+
+.. jupyter-execute::
+
+    import numpy as np
+    from surpyval.multistate import DiscreteTimeMultiState
+
+    # Pumps inspected every month. Each row is a stay: the months it began
+    # and ended at, the state moved into (None: still there at the last
+    # inspection), and whether the pump runs hot.
+    rng = np.random.default_rng(4)
+    rows = []
+    for i in range(120):
+        hot, state, since = i % 2, "working", 0
+        move = {
+            "working": {"degraded": 0.08 * 1.8**hot, "failed": 0.02},
+            "degraded": {"working": 0.20, "failed": 0.10 * 1.5**hot},
+        }
+        for month in range(1, 25):
+            u = rng.random()
+            for to, p in move[state].items():
+                if u < p:
+                    rows.append((i, since, month, state, to, hot))
+                    state, since = to, month
+                    break
+                u -= p
+            if state == "failed":
+                break
+        else:
+            if since < 24:
+                rows.append((i, since, 24, state, None, hot))
+    i, tl, x, state, e, hot = zip(*rows)
+    months = DiscreteTimeMultiState.fit(
+        x, np.array(hot)[:, None], e, state, tl, i, baseline="constant"
+    )
+    print(months)
+
+The rows are those of the other models on this page, except that ``x`` and
+``tl`` are whole numbers: a row is at risk on the counts ``tl + 1`` to
+``x``. The likelihood is a product of one trial per unit and count, and
+splits by the state the unit is in into one regression for each state left:
+the model of ``DiscreteTimeCompetingRisks``, with the states entered as the
+causes (:doc:`Discrete-Time Hazard Regression` says what its links and
+baselines mean). ``months.models["degraded"]`` is one of them. With
+``link="cloglog"`` a coefficient is a log hazard ratio; with ``"logit"``, a
+log odds ratio against staying.
+
+The rest follows from the moves:
+
+.. jupyter-execute::
+
+    # where a pump is after 12 and 24 months, cool and hot
+    for z in (0, 1):
+        print(months.transition_probabilities([12, 24], [z])[:, -1].round(3))
+    print(months.states)
+    # months spent degraded in the first 24, with a bound
+    print(months.length_of_stay(24, [1], "degraded").round(2),
+          months.length_of_stay_cb(24, [1], "degraded").round(2))
+    # the chance of ever having been degraded, by month 12 and in the end
+    print(months.probability_of_reaching(12, [1], "degraded").round(3),
+          months.probability_of_reaching(np.inf, [1], "degraded").round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    P = months.transition_probabilities([12, 24], [1])
+    assert np.allclose(P.sum(axis=-1), 1)
+    assert months.states[-1] == "working"
+
+``occupancy`` is the chance of being in a state on a count,
+``length_of_stay`` the expected number of counts spent in it (the sum of
+its occupation probabilities, so a unit that moves on count 5 spent counts
+0 to 4 in the state it left), and ``probability_of_reaching`` the chance of
+having been in a state at all by a count, which for a state with a way out
+is more than the chance of being in it then. With a constant baseline it
+takes ``x=np.inf``, the chance of ever reaching the state. As in the other
+models, ``from_state`` starts every unit in one state; without it the units
+start as those at risk at the start did, and the bounds take those shares
+as known. ``random`` draws paths, in the form ``fit`` takes.
+
+**The baselines.** ``"free"``, the default, has a parameter for each move
+and count: without covariates it *is* the Aalen-Johansen estimate of
+``MultiState``. It says nothing past the last count seen, and nothing of a
+count on which no unit was at risk of leaving a state. Such a count is
+read as one of no moves, as the Aalen-Johansen estimate reads it; a
+prediction that a unit could be in that state on that count warns, and has
+``nan`` for its bounds. ``"constant"`` and ``"log"`` (a line in the log of
+the count) have no such holes.
+
+**The clock, and what is Markov.** With ``clock="forward"`` (the default)
+the chance of a move depends on the state, the covariates and the count
+since the start: a Markov chain, whatever the baseline. With
+``clock="reset"`` it depends on the counts since the unit *entered the
+state*: a semi-Markov chain, which is not Markov in the state alone, since
+the next move also depends on how long the unit has been there. Its
+predictions are exact (they follow the state and the counts spent in it
+together), but they start from the entry into a state: they refuse a later
+``s``, and ``P(0, 9)`` is not ``P(0, 4) P(4, 9)``. A constant baseline has
+no memory, so the two clocks then give the same model. On the reset clock
+each row is read as a new stay; mark one that goes on from the row before
+with ``carry_on``.
+
+**Bounds.** ``cb`` (on occupancy), ``length_of_stay_cb``,
+``probability_of_reaching_cb`` and ``param_cb`` each take
+``method="wald"`` (the delta method through the product of the matrices),
+``"lr"`` (the lowest and highest value over the parameters, of every
+transition together, that the likelihood ratio does not reject), and
+``"bootstrap"`` or ``"bca"`` (units drawn with all their stays):
+
+.. jupyter-execute::
+
+    for method in ("wald", "lr"):
+        print(months.cb([12, 24], [1], "failed", method=method).round(3))
+
+**What it refuses.**
+
+- *States seen only at some counts* (panel data): a unit seen working in
+  March and failed in June, with nothing between. Where the rows of a unit
+  show a move that no row records, or ``x`` has two columns, the fit
+  refuses, naming ``PanelMultiState``, the model for such data in
+  continuous time. A panel written as if each move fell on the visit that
+  found it cannot be told from a full record, and gives wrong chances.
+- *A transition given and never seen.* Its chance is estimated as 0, on the
+  edge of the model, where there is no standard error: leave it out of
+  ``transitions``. A state that units were seen in and never seen to leave
+  then has no way out, which is what the predictions assume.
+- *Separation.* If a move never happens at some level of a covariate its
+  coefficient runs to infinity; the fit refuses, naming the state and the
+  move, though the other transitions are well estimated.
+
+A covariate that does not vary among the units in one state has no estimate
+there (``nan``, with a warning) and keeps those of the other states.
+
+It has no effects shared between transitions, no predictions along a
+covariate path (a stay can be cut into rows with their own covariates in
+the *fit*), no misclassified states, no weights and no Bayesian fit.
+
 How it was checked
 ------------------
 
@@ -1442,6 +1775,19 @@ incidence, and with one transition its Kaplan-Meier estimate with
 Greenwood's variance. Simulated Markov models are recovered within their
 bounds. The script that produced R's numbers is
 ``scripts/reference/reference_r_multistate.R``.
+
+Each state's part of the likelihood of ``DiscreteTimeMultiState`` has one peak
+at most, so ``maximum`` is ``"verified"`` where every part is proven to be at
+its own, and a move whose coefficients would run off is refused by name.
+
+``DiscreteTimeMultiState`` was checked without R: against ``MultiState``
+(free baseline, no covariates: the probabilities, and the standard errors
+with Greenwood's variance, to rounding) and ``DiscreteTimeCompetingRisks``
+(one state left), against a likelihood written out count by count, sums
+over every path of a short history, a constrained maximisation by another
+optimiser for the likelihood-ratio bounds, the bootstrap for the standard
+errors, and paths simulated from known chances
+(``surpyval/tests/multistate/test_discrete_time_multistate.py``).
 
 The parametric models were checked against R's ``flexsurv`` (fitting
 each transition with ``flexsurvreg`` and solving the forward equations
@@ -1531,23 +1877,23 @@ left-censored changes of state and right truncation (the parametric ones
 take them; right truncation on the forward clock only); for states seen only
 at visits use ``PanelMultiState``. Its hidden Markov model is for
 misclassified states: an outcome that is a measurement in each state
-(``msm``'s ``hmodel``), covariates on the misclassification or initial
-probabilities, a move seen when it happened (``obstype="exact"``) and
+(``msm``'s ``hmodel``), a move seen when it happened (``obstype="exact"``) and
 the probabilities of each state at each visit beside the most likely
-path are not built, and its bounds are Wald only.
+path are not built.
 On the clock reset with a way back, ``ParametricPanelMultiState`` and
 ``ParametricPanelMultiStateRegression`` count at most ``max_moves`` moves
 between two visits, and the nested integrals make large bounds slow; no
-phase-type approximation is offered. The parametric models have no
-likelihood-ratio or bootstrap bounds. The clock reset is offered for the
+phase-type approximation is offered. The clock reset is offered for the
 parametric spell models and the Cox model per transition, not for the
 Aalen-Johansen estimate, which is Markov by construction (for a
 non-Markov process its occupation probabilities are still consistent,
 Datta and Satten, 2001, but its transition probabilities from a later
-time are not). On the reset clock the Cox model takes each row as a stay
-from its start (no ``carry_on``) and has no expected length of stay. Covariates that change over a stay are taken by
-``ParametricMultiStateRegression`` only (not by the Cox or panel models),
-and predictions along a covariate path on the forward clock only.
+time are not). The Cox model has no expected length of stay, and on the reset clock it takes
+each row as a stay from its start (no ``carry_on``). On the forward clock
+the Cox model takes a covariate that changes over a stay as the stay cut
+into rows at the changes, and has no argument for it nor predictions along a
+covariate path; ``ParametricMultiStateRegression`` has both (the path on the
+forward clock only), and the panel models neither.
 
 References
 ----------
@@ -1598,8 +1944,9 @@ API
 ---
 
 Import these from ``surpyval.multistate`` (``MultiState``,
-``MultiStateProportionalHazards``, ``ParametricMultiState``,
-``ParametricMultiStateRegression``, ``PanelMultiState``,
+``MultiStateProportionalHazards``, ``DiscreteTimeMultiState``,
+``ParametricMultiState``, ``ParametricMultiStateRegression``,
+``PanelMultiState``,
 ``PanelMultiStateRegression``, ``ParametricPanelMultiState``,
 ``ParametricPanelMultiStateRegression`` and ``TransitionMatrix`` are also
 at
@@ -1612,6 +1959,9 @@ the top level, ``surpyval.MultiState`` and so on).
    :members:
 
 .. autoclass:: surpyval.multistate.MultiStateProportionalHazards
+   :members:
+
+.. autoclass:: surpyval.multistate.DiscreteTimeMultiState
    :members:
 
 .. autoclass:: surpyval.multistate.ParametricMultiState

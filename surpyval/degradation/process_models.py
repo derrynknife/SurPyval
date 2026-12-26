@@ -51,6 +51,7 @@ import pandas as pd
 from scipy.integrate import quad
 from scipy.optimize import OptimizeResult, minimize, minimize_scalar
 from scipy.special import (
+    erfcx,
     gammainc,
     gammaincc,
     gammaincinv,
@@ -69,6 +70,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.linalg import (
     delta_method_se,
@@ -78,8 +80,11 @@ from surpyval.utils.linalg import (
     standard_errors_of,
     wald_bound_on_support,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
 )
@@ -96,6 +101,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._clock import StressClock, covariates_by_name, stress_row
@@ -1342,6 +1348,9 @@ class FirstPassageProcessModel(
     #: fit; "not applicable" for a model built from its parameters,
     #: "unknown" for one restored from a dict saved without it (#564).
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (0 for a closed form)
+    maximum_gap: "float | None" = None
 
     def __init__(
         self,
@@ -1639,6 +1648,7 @@ class FirstPassageProcessModel(
             model.gamma = np.asarray(values[k:], dtype=float)
         return model
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the fitted parameters, in the order of
@@ -1669,7 +1679,7 @@ class FirstPassageProcessModel(
         if self._covariance is None:
             if self.maximum == "no finite maximum":
                 why = "its likelihood has no finite maximum"
-            elif self.maximum in ("verified", "unverified"):
+            elif self.maximum in (*PASSED_CHECKS, "unverified"):
                 why = (
                     "the observed information at the fit could not be "
                     "evaluated or inverted"
@@ -1685,6 +1695,7 @@ class FirstPassageProcessModel(
             )
         return np.array(self._covariance, dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of the fitted parameters, the square roots of
@@ -1711,13 +1722,14 @@ class FirstPassageProcessModel(
         )
         return check_bound_method(self, name, method, offered, **reasons)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1741,7 +1753,8 @@ class FirstPassageProcessModel(
         replacement, each with all its readings (a path drawn twice is two
         units), and the model refitted to each as it was fitted (``n_boot``
         refits, seeded by ``random_state``; Davison & Hinkley 1997,
-        sections 3.8 and 5.3).
+        sections 3.8 and 5.3). With fewer than 10 units they are too
+        narrow, and a warning says by how much.
 
         A model built from its parameters, or restored from a dict, keeps
         no data, and offers the Wald bound alone (from a stored
@@ -1759,7 +1772,7 @@ class FirstPassageProcessModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed or generator of the resampling.
 
@@ -1816,6 +1829,7 @@ class FirstPassageProcessModel(
             name=name,
         )
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1826,7 +1840,7 @@ class FirstPassageProcessModel(
         *,
         y0: float | None = None,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1864,7 +1878,7 @@ class FirstPassageProcessModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed or generator of the resampling.
 
@@ -1934,6 +1948,138 @@ class FirstPassageProcessModel(
             sf_hat, se, alpha_ci, bound, "logit", ff_hat=ff_hat, on=on
         )
         return out.reshape(shape)[()]
+
+    @keeps_query_shape
+    @wald_needs_a_maximum
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        *,
+        y0: float | None = None,
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the quantiles :meth:`qf` of the first-passage
+        time (the B10 life at ``p=0.1``). The starting level ``y0`` is held
+        fixed.
+
+        ``method="wald"`` (the default) is the delta method from
+        :meth:`covariance`, on the log of the time; ``"lr"`` the extremes
+        of the quantile over the likelihood-ratio region (Meeker and
+        Escobar 1998, section 8.3), and ``"bootstrap"`` and ``"bca"`` the
+        intervals of the path bootstrap, as for :meth:`param_cb`. An upper
+        likelihood-ratio bound is ``inf`` where the data do not rule out a
+        unit in ``p`` never crossing the threshold.
+
+        Parameters
+        ----------
+        p : array_like
+            The probabilities, in (0, 1); ``nan`` elsewhere.
+        Z, y0 : optional
+            The stress and the starting level, as for :meth:`qf`.
+        alpha_ci, bound, method, n_boot, random_state : optional
+            As for :meth:`cb`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import WienerProcess
+        >>> rng = np.random.default_rng(1)
+        >>> t = np.tile(np.arange(0, 110, 10.0), 5)
+        >>> i = np.repeat(np.arange(5), 11)
+        >>> steps = rng.normal(0.5 * 10, 1.0 * np.sqrt(10), size=(5, 10))
+        >>> y = np.hstack([np.r_[0.0, np.cumsum(s)] for s in steps])
+        >>> model = WienerProcess.fit(t, y, i, threshold=100)
+        >>> model.qf(0.1).round(1)
+        np.float64(172.9)
+        >>> model.quantile_cb(0.1).round(1)
+        array([149. , 200.5])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_life_bound("quantile_cb", method, alpha_ci, bound)
+        from ._process_bounds import life_bounds
+
+        u = np.asarray(p, dtype=float).reshape(-1)
+        warn_outside_unit_interval(u, "quantile_cb", closed=False)
+        # (0 and 1 are the ends of the support, which are not bounded)
+        u = np.where((u > 0) & (u < 1), u, np.nan)
+        y0 = self.y0 if y0 is None else y0
+        return life_bounds(
+            self,
+            lambda model: model.qf(u, Z, y0=y0),
+            u.size,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            [f"p = {v:g}" for v in u],
+        )
+
+    @wald_needs_a_maximum
+    def mean_cb(
+        self,
+        Z: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        *,
+        y0: float | None = None,
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on :meth:`mean`, the mean time to failure; the
+        rest is as for :meth:`quantile_cb`. The mean of a Wiener process is
+        infinite at a drift of 0, so its upper likelihood-ratio bound is
+        ``inf`` where the data do not rule that out.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import GammaProcess
+        >>> rng = np.random.default_rng(1)
+        >>> t = np.tile(np.arange(0, 60, 10.0), 5)
+        >>> i = np.repeat(np.arange(5), 6)
+        >>> steps = rng.gamma(4.0, 1.0, size=(5, 5))
+        >>> y = np.hstack([np.r_[0.0, np.cumsum(s)] for s in steps])
+        >>> model = GammaProcess.fit(t, y, i, threshold=40)
+        >>> round(model.mean(), 1)
+        111.0
+        >>> model.mean_cb().round(1)
+        array([ 91.8, 134.2])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_life_bound("mean_cb", method, alpha_ci, bound)
+        from ._process_bounds import life_bounds
+
+        y0 = self.y0 if y0 is None else y0
+        return life_bounds(
+            self,
+            lambda model: model.mean(Z, y0=y0),
+            1,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            ["the mean life"],
+        )[0]
+
+    def _check_life_bound(
+        self, name: str, method: Any, alpha_ci: float, bound: str
+    ) -> str:
+        """The kind of bound asked of ``quantile_cb`` or ``mean_cb``."""
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        method = self._check_method(name, method)
+        warn_past_tested(alpha_ci, method, depth=1)
+        return method
 
     # -- information criteria (#711) ----------------------------------------
 
@@ -2057,7 +2203,7 @@ class FirstPassageProcessModel(
             # restored model keeps neg_ll, aic and bic.
             out["_neg_ll"] = float(self._neg_ll)
             out["ic_n"] = self._ic_n
-        out.update(maximum_entry(self.maximum))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         return stamp_schema(out)
 
     @classmethod
@@ -2078,6 +2224,7 @@ class FirstPassageProcessModel(
         )
         model.Z_cols = model_dict.get("Z_cols")
         model.maximum = restored_maximum(model_dict)
+        model.maximum_gap = restored_gap(model_dict)
         if model_dict.get("covariance") is not None:
             model._covariance = np.asarray(
                 model_dict["covariance"], dtype=float
@@ -2894,13 +3041,32 @@ class WienerProcessModel(FirstPassageProcessModel):
         ``exp(2 mu D / sigma**2)``. The second term is formed in log space
         because ``exp(2 mu D / sigma**2)`` overflows once it passes ~709 (a
         low-noise or high-threshold process), which made ``sf``/``ff``
-        nan. The log is always at most about ``-log(b)``.
+        nan. The log is always at most about ``-log(b)``: ``2 mu D /
+        sigma**2 = (b**2 - a**2) / 2``, so for ``b > 0`` it is ``-a**2 / 2``
+        and the log of ``Phi(-b) exp(b**2 / 2)``, with no difference of
+        two large numbers and no ``sigma**2`` (a likelihood-ratio search
+        tries spreads whose square is not a float).
         """
-        root = self.sigma * np.sqrt(t)
-        a = (self.mu * t - distance) / root
-        b = (self.mu * t + distance) / root
-        log_second = 2.0 * self.mu * distance / self.sigma**2 + log_ndtr(-b)
+        with np.errstate(all="ignore"):
+            root = np.float64(self.sigma) * np.sqrt(t)
+            a = (self.mu * t - distance) / root
+            b = (self.mu * t + distance) / root
+            log_second = np.where(
+                b > 0,
+                np.log(erfcx(np.maximum(b, 0.0) / np.sqrt(2.0)) / 2.0)
+                - 0.5 * a**2,
+                self._log_never(distance) + log_ndtr(-b),
+            )
         return a, log_second
+
+    def _log_never(self, distance: float) -> float:
+        """``2 mu D / sigma**2``, the log of the chance that a process
+        drifting away ever crosses ``distance``."""
+        if self.mu == 0:
+            return 0.0
+        with np.errstate(all="ignore"):
+            each = np.float64(distance) / self.sigma
+            return 2.0 * (self.mu / np.float64(self.sigma)) * each
 
     def _ff_distance(self, t: npt.ArrayLike, distance: float) -> npt.NDArray:
         # Inverse-Gaussian first-passage CDF over ``distance``.
@@ -2919,7 +3085,7 @@ class WienerProcessModel(FirstPassageProcessModel):
         # (#665: sf, ff and Hf at inf were nan with a RuntimeWarning).
         if self.mu > 0:
             return 1.0
-        return float(np.exp(2.0 * self.mu * distance / self.sigma**2))
+        return float(np.exp(self._log_never(distance)))
 
     def _log_sf_distance(
         self, t: npt.ArrayLike, distance: float
@@ -2951,11 +3117,14 @@ class WienerProcessModel(FirstPassageProcessModel):
         out = np.full_like(t, -np.inf, dtype=float)
         pos = (t > 0) & np.isfinite(t)
         tp = t[pos]
-        out[pos] = (
-            np.log(distance / self.sigma)
-            - 0.5 * np.log(2.0 * np.pi * tp**3)
-            - (distance - self.mu * tp) ** 2 / (2.0 * self.sigma**2 * tp)
-        )
+        with np.errstate(all="ignore"):
+            sigma = np.float64(self.sigma)
+            apart = (distance - self.mu * tp) / (sigma * np.sqrt(tp))
+            out[pos] = (
+                np.log(distance / sigma)
+                - 0.5 * np.log(2.0 * np.pi * tp**3)
+                - 0.5 * apart**2
+            )
         return out
 
     def _df0(self, t: npt.NDArray, distance: float) -> npt.NDArray:
@@ -2976,12 +3145,14 @@ class WienerProcessModel(FirstPassageProcessModel):
         # ``D**2 / sigma**2`` of the diffusion when there is no mean
         if self.mu > 0:
             return distance / self.mu
-        return distance**2 / self.sigma**2
+        with np.errstate(all="ignore"):
+            each = np.float64(distance) / self.sigma
+            return float(np.clip(each * each, 1e-300, 1e300))
 
     def _random0(
         self, size: int, rng: np.random.Generator, distance: float
     ) -> npt.NDArray:
-        lam = distance**2 / self.sigma**2
+        lam = (distance / self.sigma) ** 2
         if self.mu > 0:
             return rng.wald(distance / self.mu, lam, size=size)
         if self.mu == 0:
@@ -3039,6 +3210,12 @@ class WienerProcessModel(FirstPassageProcessModel):
         )
 
 
+@refuses_fit_bayes(
+    "WienerProcess",
+    "its Bayesian fit takes arrays",
+    "Use WienerProcess.fit_bayes with the DataFrame's columns.",
+    methods=("fit_bayes_from_df",),
+)
 class WienerProcess:
     """Fitter for the Wiener-process degradation model (see
     :class:`WienerProcessModel`)."""
@@ -3117,8 +3294,9 @@ class WienerProcess:
             The fitted model, whose life-distribution methods (``sf``,
             ``ff``, ``mean``, ...) give the first-passage time from ``y0``
             to ``threshold``. Its ``maximum`` says what the fit reached:
-            ``"verified"`` for the closed form, and with ``Z`` whether the
-            search for the stress coefficients ended at a verified maximum.
+            ``"verified"`` for the closed form, and with ``Z``, where the
+            stress coefficients are searched for, ``"not proven"`` or
+            ``"unverified"``.
 
         Warns
         -----
@@ -3173,8 +3351,10 @@ class WienerProcess:
             model = WienerProcessModel(
                 mu, sigma, threshold, y0=_fitted_y0(y0, x, y, i, mu)
             )
-            # the closed form is the maximum
-            model.maximum = "verified"
+            # the closed form is the maximum: the drift is the best one
+            # whatever the noise, and with it the log-likelihood rises up
+            # to this noise and falls after it
+            model.maximum, model.maximum_gap = "verified", 0.0
             neg_ll = _wiener_neg_ll(dt, dy, None)
             model._covariance = _covariance_of(
                 neg_ll,
@@ -3619,6 +3799,12 @@ class GammaProcessModel(FirstPassageProcessModel):
         )
 
 
+@refuses_fit_bayes(
+    "GammaProcess",
+    "its Bayesian fit takes arrays",
+    "Use GammaProcess.fit_bayes with the DataFrame's columns.",
+    methods=("fit_bayes_from_df",),
+)
 class GammaProcess:
     """Fitter for the Gamma-process degradation model (see
     :class:`GammaProcessModel`)."""
@@ -3781,7 +3967,7 @@ class GammaProcess:
             positive-definite Hessian of the likelihood in the space the
             fit searched); one that is not warns that the fit "did not
             reach a verified maximum", and ``maximum`` is ``"unverified"``
-            (``"verified"`` when it is).
+            (``"not proven"`` when it is).
 
         Examples
         --------

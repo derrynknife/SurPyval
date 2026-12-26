@@ -136,7 +136,7 @@ def test_cox_matches_glmnet(setting):
     model = CoxPH.fit(
         x, Z, c=c, penalizer=lam, l1_ratio=alpha, tie_method=ties
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ref = np.asarray(GLMNET[setting])
     # The same coefficients are exactly 0.
     np.testing.assert_array_equal(model.params == 0, ref == 0)
@@ -234,7 +234,7 @@ def test_parametric_optimality_conditions(l1_ratio):
     model = WeibullAFT.fit(
         x, Z, c=c, penalizer=lam, l1_ratio=l1_ratio, standardise=False
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     theta = np.asarray(model.params, dtype=float)
     N = x.size
     h = 1e-6 * np.maximum(np.abs(theta), 1.0)
@@ -444,7 +444,7 @@ def test_stratified_cox_matches_glmnet(setting):
         l1_ratio=alpha,
         tie_method=ties,
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.is_stratified and model.strata_labels == [0, 1]
     ref = np.asarray(GLMNET_STRATA[setting])
     np.testing.assert_array_equal(model.params == 0, ref == 0)
@@ -506,7 +506,7 @@ def test_start_stop_cox_matches_glmnet(setting):
         l1_ratio=alpha,
         tie_method=ties,
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ref = np.asarray(GLMNET_START_STOP[setting])
     np.testing.assert_array_equal(model.params == 0, ref == 0)
     np.testing.assert_allclose(model.params, ref, rtol=1e-6, atol=1e-10)
@@ -602,7 +602,7 @@ def test_parametric_truncated_optimality_conditions(which, l1_ratio):
         standardise=False,
         **kwargs,
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     theta = np.asarray(model.params, dtype=float)
     N = x.size
 
@@ -639,7 +639,7 @@ def test_tiny_penalty_is_the_truncated_fit(fitter, which):
     kwargs = _truncation_kwargs(which, tl, tr)
     fit = fitter.fit(x, Z, c=c, **kwargs)
     pen = fitter.fit(x, Z, c=c, penalizer=1e-8, **kwargs)
-    assert pen.maximum == "verified"
+    assert pen.maximum == "not proven"
     assert pen.neg_ll() == pytest.approx(fit.neg_ll(), rel=1e-10)
     assert pen.neg_ll() <= fit.neg_ll() + 1e-9
     se = fit.standard_errors()
@@ -809,7 +809,7 @@ def test_parametric_optimality_conditions_every_censoring_and_counts(
     model = WeibullAFT.fit(
         X, Z, c=c, n=n, penalizer=lam, l1_ratio=l1_ratio, standardise=False
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     theta = np.asarray(model.params, dtype=float)
 
     def f(th):
@@ -867,7 +867,7 @@ def test_interval_from_zero_is_taken_by_the_penalised_fit():
         model = WeibullAFT.fit(
             X, Z, c=c, penalizer=0.04, l1_ratio=l1_ratio, standardise=False
         )
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
         same = WeibullAFT.fit(
             left,
             Z,
@@ -993,7 +993,7 @@ def test_stratified_counts_equal_repetition_and_with_entry():
     )
     tl = np.where(np.arange(x.size) % 4 == 0, 0.3 * x, 0.0)
     model = CoxPH.fit(x, Z, c=c, strata=strata, tl=tl, penalizer=0.05)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.isfinite(model.penalty.effective_df)
     assert 0 < model.penalty.effective_df < 2
 

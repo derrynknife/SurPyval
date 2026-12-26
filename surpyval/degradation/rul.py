@@ -24,6 +24,9 @@ from surpyval.serialisation import (
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.ways_out import names_its_missing_bounds
+
+from ._linear_passage import LinearPassage
 
 
 @dataclass
@@ -32,14 +35,15 @@ class RULPrediction:
     Posterior failure-time / remaining-useful-life prediction for a
     new unit, returned by :meth:`DegradationModel.predict_rul`.
 
-    All summaries come from Monte Carlo samples of the new unit's
-    path parameters drawn from their Gaussian posterior and pushed
-    through the path model's threshold crossing. Samples whose path
-    never reaches the threshold contribute ``inf`` failure times, so
+    The new unit's path parameters have a Gaussian posterior, which is
+    pushed through the path model's threshold crossing: exactly for the
+    ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths, and otherwise by
+    Monte Carlo samples (``samples``, which every prediction has). A path
+    that never reaches the threshold has an ``inf`` failure time, so
     the median and interval endpoints are ``inf`` when that much of the
-    posterior mass never fails. Samples whose path is already past the
+    posterior mass never fails. One that is already past the
     threshold at the unit's first measurement (it crossed at or before
-    time zero) have failed: they contribute a failure time of ``0``, so a
+    time zero) has failed: its failure time is ``0``, so a
     trajectory that starts past the threshold has ``prob_failed = 1``,
     ``failure_time = 0`` and a remaining life of minus its age.
 
@@ -97,8 +101,8 @@ class RULPrediction:
     ...     [100.0, 200.0, 300.0], [42.0, 71.0, 99.0], random_state=0
     ... )
     >>> round(pred.rul), [round(v) for v in pred.rul_interval]
-    (1173, [1095, 1262])
-    >>> pred.prob_failed
+    (1173, [1094, 1263])
+    >>> round(pred.prob_failed, 6)
     0.0
     """
 
@@ -153,6 +157,7 @@ def _infinite_if_none(samples: list) -> npt.NDArray:
     return np.array([np.inf if s is None else s for s in samples], float)
 
 
+@names_its_missing_bounds
 class InducedFailureDistribution(SerialisableMixin):
     """
     The population failure-time distribution *induced by the degradation path
@@ -163,8 +168,11 @@ class InducedFailureDistribution(SerialisableMixin):
     population life directly from the fitted path-parameter distribution: path
     parameters are drawn ``theta ~ N(path_param_mean, path_param_cov)`` and
     each draw is pushed through the path model's ``inv_path(threshold)`` to a
-    failure time by Monte Carlo. It is produced by
-    :meth:`DegradationModel.induced_life`.
+    failure time by Monte Carlo. For the ``Linear``, ``Logarithmic`` and
+    ``LloydLipow`` paths the failure time's distribution is known, and
+    ``ff``, ``sf``, ``qf``, ``median`` and ``prob_never_fails`` are
+    calculated from it; ``mean`` and ``random`` use the draws. It is produced
+    by :meth:`DegradationModel.induced_life`.
 
     Draws whose path never reaches the threshold are recorded as ``inf`` --
     a defective ("never fails") mass exposed as ``prob_never_fails`` -- so
@@ -191,6 +199,11 @@ class InducedFailureDistribution(SerialisableMixin):
         The stress row the distribution was induced at, for a model whose
         path parameters depend on stress; ``None`` for the plain
         population.
+    law : LinearPassage, optional
+        The failure time's exact distribution, where it is known.
+    rate : float, optional
+        How fast ``law``'s clock runs (a step-stress model's, at its
+        stress).
 
     Examples
     --------
@@ -208,10 +221,10 @@ class InducedFailureDistribution(SerialisableMixin):
     >>> model = DegradationAnalysis.fit(x, y, i, threshold=450)
     >>> induced = model.induced_life(random_state=0)
     >>> induced
-    InducedFailureDistribution(Linear path, threshold=450, median=1451.95,
+    InducedFailureDistribution(Linear path, threshold=450, median=1451.88,
     prob_never_fails=0)
     >>> induced.sf([1200, 1500]).round(4)
-    array([0.9949, 0.3489])
+    array([0.9962, 0.3411])
     >>> model.sf([1200, 1500]).round(4)
     array([0.9505, 0.4147])
     """
@@ -222,12 +235,20 @@ class InducedFailureDistribution(SerialisableMixin):
         threshold: float,
         path_name: str,
         stress: list[float] | None = None,
+        law: LinearPassage | None = None,
+        rate: float = 1.0,
     ) -> None:
         self.samples = np.asarray(samples, dtype=float)
+        self._law = law
+        self._rate = float(rate)
         self.threshold = float(threshold)
         self.path_name = path_name
         self.stress = None if stress is None else [float(z) for z in stress]
-        self.prob_never_fails = float(np.mean(~np.isfinite(self.samples)))
+        self.prob_never_fails = (
+            float(np.mean(~np.isfinite(self.samples)))
+            if law is None
+            else law.never
+        )
 
     _model_tag = "InducedFailureDistribution"
     _model_kind = "an induced failure-time distribution"
@@ -242,6 +263,19 @@ class InducedFailureDistribution(SerialisableMixin):
         Field("threshold"),
         Field("path_name"),
         Field("stress", LIST, optional=True),
+        Field(
+            "law",
+            Codec(LinearPassage.to_dict, LinearPassage.from_dict),
+            attr="_law",
+            optional=True,
+        ),
+        Field(
+            "rate",
+            attr="_rate",
+            get=lambda life: None if life._rate == 1.0 else life._rate,
+            optional=True,
+            default=1.0,
+        ),
     )
 
     @classmethod
@@ -253,13 +287,18 @@ class InducedFailureDistribution(SerialisableMixin):
             values.pop("threshold"),
             values.pop("path_name"),
             stress=values.pop("stress", None),
+            law=values.pop("_law", None),
+            rate=values.pop("_rate", 1.0),
         )
 
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
-        """Failure probability ``P(T <= x)`` from the Monte-Carlo draws
-        (``nan`` at a missing time)."""
+        """Failure probability ``P(T <= x)``: exact where the distribution
+        is known, else from the Monte-Carlo draws (``nan`` at a missing
+        time)."""
         x = np.asarray(x, dtype=float)
+        if self._law is not None:
+            return self._law.ff(self._rate * x)
         out = (self.samples[None, :] <= x[:, None]).mean(axis=1)
         # no draw is <= nan, so a missing time read as ff = 0 (sf = 1)
         return np.where(np.isnan(x), np.nan, out)
@@ -277,11 +316,14 @@ class InducedFailureDistribution(SerialisableMixin):
         p = np.asarray(p, dtype=float)
         missing = np.isnan(p) | warn_outside_unit_interval(p)
         out = np.full(p.shape, np.nan)
+        if self._law is not None:
+            out[~missing] = self._law.qf(p[~missing]) / self._rate
+            return out
         out[~missing] = np.quantile(self.samples, p[~missing], method="lower")
         return out
 
     def mean(self) -> float:
-        """Mean failure time (``inf`` if any draw never fails)."""
+        """Mean of the drawn failure times (``inf`` if any never fails)."""
         return float(self.samples.mean())
 
     def median(self) -> float:

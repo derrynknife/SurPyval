@@ -109,17 +109,19 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         neg_ll = results.get("_neg_ll")
         params = np.asarray(results.get("params", []), dtype=float)
         if neg_ll is None or not np.all(np.isfinite(params)):
-            return False
+            return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         try:
             with ignoring_warnings():
                 limit = Geometric._fit_from_surpyval_data(
                     surv_data, zi=zi, lfp=lfp
                 )
         except ValueError:
-            return False
+            return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         margin = 1e-9 * max(1.0, abs(limit._neg_ll))
         if neg_ll < limit._neg_ll - margin:
-            return False
+            # (the family has a second limit, whose units fail at 1 or
+            # never, which the Geometric's says nothing of)
+            return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         a, b = params
         warn_no_maximum(
             "the BetaGeometric likelihood keeps increasing towards its "
@@ -272,9 +274,8 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
             # (5.2413 against 5.25 at a = 5, b = 3), and the variance and
             # the method of moments both read this moment.
             c = a + b - 1.0
-            return 2.0 * c * (c - 1.0) / ((a - 1.0) * (a - 2.0)) - c / (
-                a - 1.0
-            )
+            mean = c / (a - 1.0)
+            return 2.0 * mean * ((c - 1.0) / (a - 2.0)) - mean
         # The general case of the two above. A sum over the mass function
         # to the 1 - 1e-6 quantile used to stand in for it, and lost the
         # heavy tail: 32.28 against 33.25 for m = 3 at a = 5, b = 3.
@@ -285,6 +286,14 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
                 for i, A in enumerate(eulerian_numbers(m))
             )
         )
+
+    def _var(self, a: Any, b: Any) -> Any:
+        # infinite where the second moment is
+        with np.errstate(all="ignore"):
+            each = a / (a - 1.0) * (b / (a - 1.0))
+            out = each * ((a + b - 1.0) / (a - 2.0))
+        out = np.where(a > 2.0, out, np.inf)
+        return out[()] if isinstance(out, np.ndarray) else out
 
     def _mom(self, x: npt.NDArray) -> tuple[float, float]:
         r"""Method-of-moments estimate, solved in closed form.

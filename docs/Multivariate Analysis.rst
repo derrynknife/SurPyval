@@ -21,8 +21,9 @@ entirely in the dependence between them.
 The difficulty is that a joint distribution mixes two very different things:
 what each series looks like *on its own*, and how the series *move together*.
 The **copula** is the device that separates them. SurPyval's
-``surpyval.multivariate`` module implements bivariate copula models whose
-margins are ordinary SurPyval distributions; worked examples are on the
+``surpyval.multivariate`` module implements copula models whose
+margins are ordinary SurPyval distributions. This page is written for two
+series; most of the families take more. Worked examples are on the
 :doc:`Multivariate Modelling with SurPyval` page and the API on
 :doc:`surpyval.multivariate`.
 
@@ -551,8 +552,8 @@ How SurPyval fits
 ~~~~~~~~~~~~~~~~~
 
 Every family has the same ``fit(x, c=None, n=None, t=None, margins=None,
-how="IFM", xl=None, xr=None, init=None)``; ``margins`` (one per series) is
-required and exactly two series are supported. With ``how="IFM"`` [JoeXu1996mv]_:
+how="IFM", xl=None, xr=None, init=None, rotation=0)``; ``margins`` (one per
+series) is required. With ``how="IFM"`` [JoeXu1996mv]_:
 
 1. each margin is fitted by the usual univariate maximum likelihood to its own
    series, honouring that series' censoring codes (interval-censored entries
@@ -707,8 +708,15 @@ Some further points worth knowing:
   ``multivariate_t.cdf`` is a randomised quasi-Monte Carlo integration
   (about :math:`10^{-4}` off, different on every call), which an optimiser
   cannot use.
-- Only bivariate models are supported; more than two series raise a
-  ``NotImplementedError``.
+- The Gaussian, Student-t, Clayton, Gumbel, Frank and Joe copulas, and the
+  vines, take more than two series; see "More than two lifetimes" in
+  :doc:`Multivariate Modelling with SurPyval`. With :math:`t_j =
+  \psi^{-1}(u_j)`, a row of an Archimedean copula of :math:`D` series with
+  the set :math:`A` observed, :math:`L` left censored and :math:`R` right
+  censored has the likelihood :math:`\prod_{j \in A} f_j(x_j)
+  |(\psi^{-1})'(u_j)| \sum_{S \subseteq R} (-1)^{|S|} \,
+  |\psi^{(|A|)}|\big(\sum_{j \in A \cup L \cup S} t_j\big)`; an
+  interval-censored series is the difference of two left-censored ones.
 
 For worked examples — fitting a copula, checking each censoring pattern's
 likelihood contribution, IFM against MLE under truncation and dependent

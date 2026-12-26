@@ -334,7 +334,7 @@ def _weibull_nll(x, s, c, n=None, tl=None, sl=None):
 def test_interval_fit_is_the_brute_force_maximum():
     x, s, c = _interval_data()
     model = WeibullEquivalence.fit(x, SecondaryClock(s, name="starts"), c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     nll = _weibull_nll(x, s, c)
     assert model.neg_ll() == pytest.approx(nll(*model.params), rel=1e-12)
     found = minimize(
@@ -370,7 +370,7 @@ def test_every_kind_of_row_together_is_the_written_out_likelihood():
             nll(*theta, k), rel=1e-12
         )
     model = WeibullEquivalence.fit(x, SecondaryClock(s, tl=sl), c, n, hl)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(nll(*model.params), rel=1e-12)
     # equal columns where a row is not an interval: 1-D readings of the
     # same rows are the same data

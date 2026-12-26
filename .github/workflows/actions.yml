@@ -275,7 +275,19 @@ jobs:
     # to two parts each of the tests a difference between interpreters is
     # likeliest to break (``QUICK`` in the plan); the four-part sample runs
     # nightly and on the release.
-    timeout-minutes: 120
+    #
+    # On 26 December 2026 (run 51902501307) ten of the twelve parts took 46
+    # to 77 minutes and two took 107 and 108, on runners about half as fast
+    # by the tests' recorded times: with the per-test limit and a margin
+    # that is 160 (it was 120).
+    #
+    # Later that day (run 51949549609) two of the four parts of the 3.11
+    # sample were still running after 145 minutes. Part 2 took 109 on 3.13
+    # and part 4 114 on 3.11 (88 on 3.13): 0.36 adds thousands of tests,
+    # the times and the list of long tests are from before them, and the
+    # same test takes up to 2.5 times as long from one runner to the next.
+    # So 240, until both are refreshed from a green release run.
+    timeout-minutes: 240
     needs: plan
     strategy:
       fail-fast: false
@@ -438,7 +450,7 @@ jobs:
   #
   # Not on a push (the maintainer's decision of 19 December 2026): on the
   # release and nightly. It starts once every test part has finished,
-  # passed or failed (``needs`` with ``!cancelled()``), so its nineteen
+  # passed or failed (``needs`` with ``!cancelled()``), so its twenty
   # jobs never compete with the test parts for the twenty jobs the
   # account runs at once; on the release it adds its longest job, about
   # 40 minutes (39 in run 50515459090, 42 in run 50860711974), to the
@@ -467,6 +479,8 @@ jobs:
   # Since the GeneralizedGamma joined the likelihood tests (v0.30) the job
   # takes over 30 minutes on a runner: its graph takes about a minute to
   # compile, once for each of its 30-odd row and truncation cases.
+  # test_mixture_cure_bayes.py holds six tests of the mixture-cure
+  # likelihood in PyMC, which every other job skips.
   pymc:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -490,7 +504,9 @@ jobs:
           python -c "import pymc, pytensor, arviz; print('pymc', pymc.__version__)"
 
       - name: pytest (PyMC helpers)
-        run: python -m pytest -rs surpyval/tests/pymc
+        run: >-
+          python -m pytest -rs surpyval/tests/pymc
+          surpyval/tests/bayes/test_mixture_cure_bayes.py
 
       - name: doctests (PyMC helpers)
         run: python -m pytest -rs --doctest-modules surpyval/pymc

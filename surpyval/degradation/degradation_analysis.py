@@ -37,13 +37,22 @@ from surpyval.univariate.regression.parametric_regression_model import (
     ParametricRegressionModel,
 )
 from surpyval.utils.dataframe import refuse_column_names
+from surpyval.utils.distribution_argument import (
+    require_distribution,
+    which_was_meant,
+)
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import psd_project, safe_inv
-from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.linalg import finite_lstsq, psd_project, safe_inv
+from surpyval.utils.no_maximum import (
+    combined_maximum,
+    reached,
+    warn_unverified,
+)
 from surpyval.utils.readings_entry import readings_column, takes_readings
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
 from surpyval.utils.warnings import caller_stacklevel, named
+from surpyval.utils.ways_out import public_name
 
 from ._clock import stress_row
 from ._measurements import validate_xy
@@ -80,6 +89,12 @@ from .stress import (
 #: What a between-unit covariance on the boundary of the positive
 #: semi-definite cone means, and what to do: the end of the warning both
 #: population methods give when their estimate is singular.
+#: What to do about a population fit that is not at a maximum.
+_POPULATION_ADVICE = (
+    "measure more units, or more often; choose a path with fewer parameters; "
+    "or use population_method='moments', which has no search"
+)
+
 _BOUNDARY_CONSEQUENCE = (
     "a direction of between-unit variation is estimated as zero (a "
     "variance of zero, or a correlation of +-1 between path parameters). "
@@ -184,19 +199,6 @@ class _Population(NamedTuple):
     was_clipped: bool
 
 
-@refuses_fit_bayes(
-    "DegradationAnalysis",
-    (
-        "it fits a path to each unit and then a life distribution to the "
-        "times the paths cross the threshold (two stages, the second on "
-        "extrapolated times), which is not one likelihood for a prior to "
-        "multiply"
-    ),
-    "Use WienerProcess.fit_bayes or GammaProcess.fit_bayes, the "
-    "degradation processes with a Bayesian fit; or, for the life "
-    "distribution of failure times that were observed, the "
-    "distribution's own fit_bayes (Weibull.fit_bayes).",
-)
 class DegradationAnalysis_(FitterRepr):
     """
     Pseudo-failure-time degradation analysis.
@@ -448,6 +450,19 @@ class DegradationAnalysis_(FitterRepr):
                 )
             )
         is_best = isinstance(path, str) and path.lower() == "best"
+        if (
+            isinstance(distribution, type)
+            or not hasattr(distribution, "fit")
+            or not _is_regression_fitter(distribution)
+        ):
+            require_distribution(distribution, "DegradationAnalysis.fit")
+        elif Z is None:
+            raise ValueError(
+                f"{public_name(distribution, '')} is a regression, for units "
+                "at different stresses, and no stress was given: give each "
+                "unit's as Z, or a distribution."
+                + which_was_meant(distribution, "distribution={}")
+            )
         if acceleration == "clock":
             self._check_clock_arguments(Z, links, is_best, distribution, x_arr)
 
@@ -535,8 +550,10 @@ class DegradationAnalysis_(FitterRepr):
         measurement_var = population.measurement_var
 
         reml_diagnostics: dict = {}
+        # whether each likelihood fit of a population is at a maximum
+        at_peak: list[bool] = []
         if population_method == "reml":
-            path_param_mean, path_param_cov, measurement_var = (
+            path_param_mean, path_param_cov, measurement_var, found = (
                 self._reml_population(
                     fits,
                     population,
@@ -546,6 +563,9 @@ class DegradationAnalysis_(FitterRepr):
                     reml_diagnostics,
                 )
             )
+            at_peak.append(found)
+            if clock_population is not None:
+                at_peak.append(clock_population[4])
 
         path_param_fixed = None
         path_param_fixed_names = None
@@ -553,7 +573,7 @@ class DegradationAnalysis_(FitterRepr):
         link_diagnostics: dict = {}
         if linked is not None:
             assert Z_units is not None and links is not None
-            path_param_fixed, path_param_link_cov, link_var = (
+            path_param_fixed, path_param_link_cov, link_var, found = (
                 self._fit_stress_population(
                     linked,
                     links,
@@ -579,6 +599,7 @@ class DegradationAnalysis_(FitterRepr):
                 # of a linked fit; its noise estimate supersedes the
                 # pooled one
                 measurement_var = link_var
+                at_peak.append(found)
         self._warn_reml_boundary(reml_diagnostics, link_diagnostics)
 
         pseudo_failure_times, c, extrapolated = self._censor_units(
@@ -633,12 +654,166 @@ class DegradationAnalysis_(FitterRepr):
                 or None
             ),
             extrapolated=extrapolated,
+            maximum=combined_maximum(map(reached, at_peak)),
         )
         # Recorded so the bootstrap confidence bounds can rerun the pipeline
         # (with the selected path model held fixed) on resampled units.
         model._distribution = distribution
         model._how = how
         return model
+
+    @takes_unit
+    @takes_readings
+    def fit_bayes(
+        self,
+        x: Any,
+        y: npt.ArrayLike = None,  # type: ignore[assignment]
+        i: npt.ArrayLike = None,  # type: ignore[assignment]
+        threshold: float = None,  # type: ignore[assignment]
+        path: str | PathModel = "linear",
+        *,
+        priors: Any = None,
+        Z: npt.ArrayLike | None = None,
+        links: dict[str, str] | None = None,
+        acceleration: str | None = None,
+    ) -> Any:
+        """
+        Fit the fleet by Bayes' rule: a posterior over how the units'
+        paths vary and how the readings scatter, and predictions of life
+        that carry all that a small fleet leaves unknown.
+
+        In words: each unit's readings follow a line of its own, the lines
+        vary from unit to unit, and a few units say only roughly by how
+        much. :meth:`fit`'s ``predict_rul`` takes its estimates of that as
+        known, so with few units its interval is too short; this one's is
+        averaged over every fleet the readings and the priors allow. There
+        is no life distribution here: a unit's life is when its path
+        reaches ``threshold``.
+
+        The posterior is computed exactly (the fleet's mean path in closed
+        form, the other four parameters on a lattice that holds a spread of
+        0 as any other value), in a few seconds.
+
+        Parameters
+        ----------
+        x, y, i, threshold
+            The readings and the failure level, as for :meth:`fit`. A unit
+            may have a single reading.
+        path : {'linear', 'logarithmic', 'lloyd-lipow'}, optional
+            The path. The others are refused: they are not linear in their
+            parameters, or have more than two.
+        priors : dict, joint prior or list, optional
+            A prior by parameter: ``a`` and ``b``, the mean path; ``sd_a``,
+            ``sd_b`` and ``corr_a_b``, how the units vary; ``sd_noise``,
+            the readings about a unit's path. For example ``{"sd_noise":
+            prior.between(0.5, 2)}`` for a known gauge, or
+            ``prior.from_model(earlier)``, an earlier fleet's
+            ``fit_bayes``, whose readings then count with these (at
+            ``weight=``). Those on ``a`` and ``b`` are normal. A parameter
+            left out has a flat prior: on ``a``, ``b``, the standard
+            deviations ``sd_a`` and ``sd_b`` themselves, the correlation
+            and ``log sd_noise``. With those it takes three units, and a
+            fit that the readings do not determine is refused.
+        Z, links, acceleration
+            Refused: there is no Bayesian fit of paths that depend on
+            stress.
+
+        Returns
+        -------
+        surpyval.degradation.path_bayes.BayesianDegradation
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import surpyval as sp
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> x = np.tile([100.0, 200.0, 300.0, 400.0], 3)
+        >>> i = np.repeat(["A", "B", "C"], 4)
+        >>> y = [41, 69, 101, 128, 35, 66, 92, 124, 40, 76, 109, 144]
+        >>> model = DegradationAnalysis.fit_bayes(
+        ...     x, y, i, threshold=450,
+        ...     priors={"sd_b": sp.prior.between(0.005, 0.1)})
+        >>> lo, hi = model.param_cri("b")
+        >>> bool(0.2 < lo < hi < 0.4)
+        True
+        """
+        if Z is not None or links is not None or acceleration is not None:
+            raise ValueError(
+                "DegradationAnalysis.fit_bayes has no fit of paths that "
+                "depend on stress (Z, links, acceleration). Use "
+                "WienerProcess.fit_bayes(..., Z=...) or "
+                "GammaProcess.fit_bayes(..., Z=...), whose Bayesian fits "
+                "do, or fit the units of one stress at a time."
+            )
+        from surpyval.degradation import path_bayes
+
+        x_arr, y_arr, i_arr = self._handle_xyi(x, y, i)
+        threshold = self._finite_threshold(threshold)
+        return path_bayes.fit(
+            x_arr, y_arr, i_arr, threshold, path, priors=priors
+        )
+
+    @takes_unit
+    def fit_bayes_from_df(
+        self,
+        df: pd.DataFrame,
+        x_col: str = "x",
+        y_col: str | None = None,
+        i_col: str = "i",
+        Z_cols: str | list[str] | None = None,
+        m_col: str | None = None,
+        **fit_kwargs: Any,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on a DataFrame of readings, one row each, the
+        columns named as :meth:`fit_from_df` names them. The other
+        arguments (``threshold``, ``path``, ``priors``) are
+        :meth:`fit_bayes`'s, which refuses ``Z_cols``: it has no fit of
+        paths that depend on stress.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> df = pd.DataFrame({
+        ...     "hours": [100, 200, 300, 400] * 3,
+        ...     "wear": [41, 69, 101, 128, 35, 66, 92, 124,
+        ...              40, 76, 109, 144],
+        ...     "unit": ["A"] * 4 + ["B"] * 4 + ["C"] * 4})
+        >>> model = DegradationAnalysis.fit_bayes_from_df(
+        ...     df, "hours", "wear", "unit", threshold=450)
+        >>> model.parameter_names
+        ['a', 'b', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise']
+        """
+        from surpyval.utils.dataframe import as_pandas as _as_pandas
+
+        df = _as_pandas(df)
+        refuse_column_names(fit_kwargs, "x", "y", "i")
+        y_col = readings_column(m_col, y_col)
+        if Z_cols is not None:
+            cols = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
+            fit_kwargs["Z"] = df[cols].to_numpy()
+        return self.fit_bayes(
+            df[x_col].to_numpy(),
+            df[y_col].to_numpy(),
+            df[i_col].to_numpy(),
+            **fit_kwargs,
+        )
+
+    @staticmethod
+    def _finite_threshold(threshold: Any) -> float:
+        """The threshold as a float, refused where it is not a finite
+        number."""
+        # a 0-d array (e.g. ``np.array(15.0)`` or a reduction's result) is a
+        # number too; anything with a shape is not
+        if isinstance(threshold, np.ndarray) and threshold.ndim == 0:
+            threshold = threshold.item()
+        if isinstance(threshold, Number):
+            value = float(threshold)  # type: ignore[arg-type]
+            if np.isfinite(value):
+                return value
+        raise ValueError("threshold must be a finite number")
 
     @staticmethod
     def _check_fit_arguments(
@@ -649,14 +824,7 @@ class DegradationAnalysis_(FitterRepr):
         stress_ref: Any,
     ) -> float:
         """Check ``fit``'s scalar options; the threshold as a float."""
-        # a 0-d array (e.g. ``np.array(15.0)`` or a reduction's result) is a
-        # number too; anything with a shape is not
-        if isinstance(threshold, np.ndarray) and threshold.ndim == 0:
-            threshold = threshold.item()
-        if not isinstance(threshold, Number) or not np.isfinite(threshold):
-            raise ValueError("threshold must be a finite number")
-        threshold = float(threshold)
-
+        threshold = DegradationAnalysis_._finite_threshold(threshold)
         check_option(
             "population_method", population_method, ("moments", "reml")
         )
@@ -796,8 +964,9 @@ class DegradationAnalysis_(FitterRepr):
         y_arr: npt.NDArray,
         clock_population: tuple | None,
         diagnostics: dict,
-    ) -> tuple[npt.NDArray, npt.NDArray, float]:
-        """``(mean, cov, measurement_var)`` of the population by REML.
+    ) -> tuple[npt.NDArray, npt.NDArray, float, bool]:
+        """``(mean, cov, measurement_var, at_peak)`` of the population by
+        REML, and whether it is at a maximum of the likelihood.
 
         The moment estimates are the starting values; a
         linear-in-parameters path is an exact linear mixed model, a
@@ -814,7 +983,7 @@ class DegradationAnalysis_(FitterRepr):
                 "more measurements than path parameters)"
             )
         if clock_population is not None:
-            reml_mean, reml_cov, reml_var, converged = clock_population
+            reml_mean, reml_cov, reml_var, converged, _ = clock_population
         elif path_model.linear_in_parameters:
             reml_mean, reml_cov, reml_var, converged = reml_estimate(
                 fits.y_by_unit,
@@ -835,12 +1004,11 @@ class DegradationAnalysis_(FitterRepr):
                 diagnostics=diagnostics,
             )
         if not converged:
-            warnings.warn(
-                "The REML optimisation did not report convergence; the "
-                "population path-parameter estimates may be inaccurate",
-                stacklevel=caller_stacklevel(),
+            warn_unverified(
+                "The REML fit of the population of path parameters",
+                advice=_POPULATION_ADVICE,
             )
-        return reml_mean, reml_cov, reml_var
+        return reml_mean, reml_cov, reml_var, converged
 
     @staticmethod
     def _warn_reml_boundary(
@@ -1382,11 +1550,11 @@ class DegradationAnalysis_(FitterRepr):
                 sigma2_init,
             )
             if not converged:
-                warnings.warn(
-                    "The mixed-model estimate of the stress coefficients did "
-                    "not report convergence; gamma may be inaccurate",
-                    stacklevel=caller_stacklevel(),
+                warn_unverified(
+                    "The mixed-model fit of the stress coefficients gamma",
+                    advice=_POPULATION_ADVICE,
                 )
+            population = (*population, converged)
 
         tau = np.empty_like(x_arr)
         for unit, unit_data in zip(units, data):
@@ -1408,7 +1576,7 @@ class DegradationAnalysis_(FitterRepr):
         measurement_var: float,
         population_method: str,
         diagnostics: dict | None = None,
-    ) -> tuple[npt.NDArray, npt.NDArray, float]:
+    ) -> tuple[npt.NDArray, npt.NDArray, float, bool]:
         """
         Estimate the stress-conditional population of link-scale path
         parameters, ``eta_i = D(z_i) gamma + u_i``.
@@ -1421,7 +1589,8 @@ class DegradationAnalysis_(FitterRepr):
         the mixed-model REML fit, exact for a linear-in-parameters
         linked path and by FOCE linearisation otherwise.
 
-        Returns ``(gamma, Sigma, sigma2)``.
+        Returns ``(gamma, Sigma, sigma2, at_peak)``: ``at_peak`` whether a
+        REML fit is at a maximum of its likelihood.
         """
         n_units, n_params = link_params.shape
         designs = [
@@ -1429,7 +1598,7 @@ class DegradationAnalysis_(FitterRepr):
             for z in Z_units
         ]
         stacked = np.vstack(designs)
-        gamma, *_ = np.linalg.lstsq(stacked, link_params.ravel(), rcond=None)
+        gamma, *_ = finite_lstsq(stacked, link_params.ravel(), rcond=None)
         residuals = link_params - np.array([d @ gamma for d in designs])
         ddof = 1 if n_units > 1 else 0
         residual_cov = np.atleast_2d(
@@ -1440,6 +1609,7 @@ class DegradationAnalysis_(FitterRepr):
         )
         link_cov, _ = psd_project(residual_cov - mean_estimation_cov)
         sigma2 = measurement_var
+        converged = False
 
         if population_method == "reml":
             if linked.linear_in_parameters:
@@ -1467,14 +1637,13 @@ class DegradationAnalysis_(FitterRepr):
                     diagnostics=diagnostics,
                 )
             if not converged:
-                warnings.warn(
-                    "The REML optimisation of the stress-conditional path "
-                    "population did not report convergence; "
-                    "path_param_fixed and path_param_link_cov may be "
-                    "inaccurate",
-                    stacklevel=caller_stacklevel(),
+                warn_unverified(
+                    "The REML fit of the stress-conditional population of "
+                    "path parameters (path_param_fixed and "
+                    "path_param_link_cov)",
+                    advice=_POPULATION_ADVICE,
                 )
-        return gamma, link_cov, sigma2
+        return gamma, link_cov, sigma2, converged
 
     @staticmethod
     def _select_path_model(

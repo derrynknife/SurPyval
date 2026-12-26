@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from typing import Any
+
 import autograd.numpy as np
 import numpy.typing as npt
 from numpy import euler_gamma
 
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -12,6 +15,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import gumbel_moment, power_product
 from ._stable import log1mexp
 
 
@@ -75,12 +79,11 @@ class Gumbel_(OptimisedFitMixin, ParametricFitter):
             heuristic = "Turnbull"
         else:
             heuristic = "Nelson-Aalen"
-        return np.asarray(
-            self._fit_from_surpyval_data(
+        with starting_point():
+            start = self._fit_from_surpyval_data(
                 data, how="MPP", heuristic=heuristic
-            ).params,
-            dtype=float,
-        )
+            ).params
+        return np.asarray(start, dtype=float)
 
     def sf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""
@@ -392,9 +395,10 @@ class Gumbel_(OptimisedFitMixin, ParametricFitter):
         >>> Gumbel.moment(2, 5, 2)
         np.float64(21.368134664593125)
         """
-        from scipy.stats import gumbel_l
+        return gumbel_moment(m, mu, -sigma)
 
-        return gumbel_l.moment(m, loc=mu, scale=sigma)
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return power_product(np.pi**2 / 6.0, (sigma, 2)) + 0.0 * mu
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

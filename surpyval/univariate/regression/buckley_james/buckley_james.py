@@ -66,6 +66,7 @@ from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import (
     aliased_bound,
@@ -141,7 +142,7 @@ def aliased_design_columns(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     """
     Zc = Z - (w[:, None] * Z).sum(axis=0) / w.sum()
     gram = (w[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 def bj_covariance(
@@ -182,7 +183,7 @@ def bj_covariance(
     A = (wu[:, None] * Zc).T @ Zc
     # Full rank judged as the fit judges aliasing: each column scaled by
     # its spread, so that its units do not matter
-    if aliased_columns(A, int(u.sum()), constant_columns(Z[u])).size:
+    if aliased_columns(A, Z[u], constant_columns(Z[u])).size:
         return None
     return sigma2 * np.linalg.inv(A)
 
@@ -218,6 +219,7 @@ def _fit_beta(
     return beta, it, converged
 
 
+@names_its_missing_bounds
 class BuckleyJamesModel(ResidualAFTModel):
     """
     A fitted Buckley-James accelerated-failure-time model.
@@ -413,7 +415,7 @@ class BuckleyJamesModel(ResidualAFTModel):
         name: str | None = None,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:
@@ -450,7 +452,7 @@ class BuckleyJamesModel(ResidualAFTModel):
             A one-sided bound puts all of ``alpha_ci`` on one side, so it
             is that end of the two-sided interval at ``2 * alpha_ci``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling. ``None`` (the default) draws from
             numpy's global generator, so ``np.random.seed`` reproduces it.
@@ -715,7 +717,7 @@ class BuckleyJames_(FitterRepr):
         >>> model.beta.round(3)
         array([0.435])
         >>> model.param_cb(random_state=1).round(3)
-        array([[0.342, 0.532]])
+        array([[0.341, 0.533]])
         >>> model.sf([5, 10], [0.0]).round(4)
         array([0.7366, 0.2693])
         """
@@ -726,7 +728,8 @@ class BuckleyJames_(FitterRepr):
             n,
             censoring=(
                 "Buckley-James supports only observed (c=0) and "
-                "right-censored (c=1) data."
+                "right-censored (c=1) data. "
+                + who_takes("inspected", "regression")
             ),
         )
         # The rows in one order, every column sorted, so the fit (and its

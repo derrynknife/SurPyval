@@ -19,6 +19,8 @@ import pytest
 
 import surpyval as sp
 from surpyval.recurrent import CauseSpecificMCF, NonParametricCounting
+from surpyval.recurrent.nonparametric.mcf import _item_resampling
+from surpyval.utils.model_data import event_data
 
 # Three items: their events (with a type each) and the end of observation.
 ITEMS = {
@@ -213,10 +215,25 @@ def test_a_gapped_item_is_resampled_with_all_its_windows():
     model = NonParametricCounting.fit(
         [3, 20, 11, 5], i=["u1", "u1", "u2", "u3"], windows=windows
     )
-    got = model.mcf_cb(
-        25, alpha_ci=0.4, method="bootstrap", n_boot=B, random_state=33
+    # u2 is alone at risk at its event at 11 (u1 between its windows, u3
+    # gone): that step is the same in every refit that has u2, so from
+    # there the bounds are NaN, the bootstrap's too ...
+    assert model.lone_from == 11
+    with pytest.warns(UserWarning, match="one item alone"):
+        got = model.mcf_cb(
+            25, alpha_ci=0.4, method="bootstrap", n_boot=B, random_state=33
+        )
+    assert np.isnan(got).all()
+    # ... and the refits themselves draw each item with all its windows.
+    resampling = _item_resampling(
+        event_data(model), NonParametricCounting._point_estimate
     )
-    np.testing.assert_allclose(got, [5 / 3, 13 / 6], rtol=1e-14, atol=0)
+    got = model._bootstrap_mcf_cb(
+        np.array([25.0]), resampling, "two-sided", "step", 0.4, B, 33
+    )
+    np.testing.assert_allclose(
+        np.ravel(got), [5 / 3, 13 / 6], rtol=1e-14, atol=0
+    )
 
 
 def test_an_empty_query_is_empty():

@@ -26,6 +26,7 @@ from surpyval.utils.item_history import (
     late_covariates,
     missing_type,
 )
+from surpyval.utils.measurements import LEFT_OUT
 from surpyval.utils.record_keywords import (
     LIFETIME_ALIASES,
     accepted_names,
@@ -92,12 +93,13 @@ class ItemLifetime(_ItemRecord):
     markers : dict, optional
         Repeated measurements of one marker (a vibration level, a wear or
         oil-debris reading, a biomarker), ``{age: value}``: one reading
-        per age, each a finite number taken while the item was observed,
-        at or after the start of observation (``left_truncation``, else
-        0) and at or before its outcome's age (the upper end of an
-        interval). The joint models (``WeibullJointPH``) fit them with
-        the lifetime; every other fit refuses data that has them
-        (``data.without("markers")`` leaves them out).
+        per age, each a finite number taken at age 0 or later, and at or
+        before its outcome's age (the upper end of an interval). Readings
+        from before the start of observation (``left_truncation``), at the
+        factory say, count too: see "Late entry" in the chapter on joint
+        models for when they may. The joint models (``WeibullJointPH``)
+        fit them with the lifetime; every other fit refuses data that has
+        them (``data.without("markers")`` leaves them out).
     attributes : dict, optional
         ``{name: value}``, what describes the item without being fitted
         (a site, a batch, a product line: any values), for
@@ -272,8 +274,8 @@ class ItemLifetime(_ItemRecord):
 
     def _checked_markers(self, value: Any) -> tuple[np.ndarray, np.ndarray]:
         """The readings ``{age: value}`` as arrays of ages and values in
-        order of age (empty where none), each a finite number read inside
-        the item's observation."""
+        order of age (empty where none), each a finite number read in the
+        item's life, up to the end of its observation."""
         item = self.id
         if value is None:
             return np.empty(0), np.empty(0)
@@ -293,8 +295,7 @@ class ItemLifetime(_ItemRecord):
             if number is None or not np.isfinite(number):
                 raise ValueError(
                     f"Item {item!r}: the marker reading at age {age:g} must "
-                    f"be one finite number; got {reading!r} (leave a "
-                    "reading not taken out of markers)."
+                    f"be one finite number; got {reading!r}; {LEFT_OUT}."
                 )
             ages.append(age)
             values.append(number)
@@ -305,17 +306,13 @@ class ItemLifetime(_ItemRecord):
                 "give one reading per age."
             )
         start, end = self._window()
-        early = ages_arr[ages_arr < start]
+        # (on a clock that starts below 0, an entry there)
+        early = ages_arr[ages_arr < min(start, 0.0)]
         if early.size:
-            since = (
-                f"left_truncation, {start:g}"
-                if self.left_truncation is not None
-                else "age 0"
-            )
+            since = "age 0" if start >= 0 else f"left_truncation, {start:g}"
             raise ValueError(
                 f"Item {item!r}: a marker reading at age {early.min():g} is "
-                f"before the start of its observation ({since}): markers "
-                "are the readings taken while it was observed."
+                f"before its life starts ({since})."
             )
         late = ages_arr[ages_arr > end]
         if late.size:

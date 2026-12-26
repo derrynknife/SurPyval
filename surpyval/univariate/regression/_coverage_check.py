@@ -46,6 +46,7 @@ from surpyval.univariate.parametric._coverage_check import (
     censoring_times,
     check_points,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 from . import kinds
 
@@ -295,7 +296,9 @@ def refit(model: Any, sample: tuple[npt.NDArray, ...]) -> Any:
     """The model's own fitter on a simulated data set, with its fixed
     parameters (by their positional names, as the refit names them), its
     centring, and, for a Royston-Parmar fit whose knots its fitter placed,
-    the knots placed again on the simulated data by the same rule."""
+    the knots placed again on the simulated data by the same rule. Data
+    with no finite maximum are fitted all the same, and counted by the
+    model's ``maximum``: the bound a user would read is what is checked."""
     x, c, n, Z = sample
     fixed = {
         positional_name(model, k): v
@@ -313,8 +316,10 @@ def refit(model: Any, sample: tuple[npt.NDArray, ...]) -> Any:
         from .royston_parmar_regression import RoystonParmarRegression
 
         df, scale = rule
-        return RoystonParmarRegression(df, scale).fit(x, Z, **kwargs)
-    return model.model.fit(x, Z, **kwargs)
+        with fit_anyway():
+            return RoystonParmarRegression(df, scale).fit(x, Z, **kwargs)
+    with fit_anyway():
+        return model.model.fit(x, Z, **kwargs)
 
 
 def fixed_names(model: Any) -> set:

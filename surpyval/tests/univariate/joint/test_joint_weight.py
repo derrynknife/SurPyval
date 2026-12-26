@@ -240,7 +240,7 @@ def test_no_weight_is_the_model_without_one():
 def test_recovers_a_fleet_simulated_with_each_weight(name):
     weight = SIMULATED[name]["weight"]
     model = _fit(name, weight)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.weight == weight
     truth = dict(
         a=3.0,

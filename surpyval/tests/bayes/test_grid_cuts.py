@@ -6,7 +6,11 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.bayes.engines.grid import run_grid
+from surpyval.bayes.engines.grid import (
+    GridError,
+    lattice_quantile,
+    run_grid,
+)
 from surpyval.bayes.fitting import build_bound, check_summary
 
 X = [360, 372, 378, 502, 505] + [528] * 12
@@ -213,3 +217,18 @@ def test_a_point_on_the_cut_is_the_only_last_one(points):
         )
         # the cells on one side of the middle, and the first one's half
         assert weight.sum() == pytest.approx(0.5 * (points - 1) + 0.5)
+
+
+def test_a_grid_that_its_check_does_not_see_is_not_passed():
+    # A ridge narrower than a cell: the first grid has a line of points on it,
+    # and the second, half a cell away, none. Their summaries, a number and
+    # none, were taken for equal
+    def log_post(phi):
+        on_it = np.abs(phi[:, 1]) < 1e-3
+        return np.where(on_it, -0.5 * phi[:, 0] ** 2, -np.inf)
+
+    def summary(phi, w, shape):
+        return lattice_quantile(phi, w, [0.025, 0.5, 0.975], shape).T
+
+    with pytest.raises(GridError, match="one has no point in the posterior"):
+        run_grid(log_post, np.zeros(2), np.eye(2), summary)

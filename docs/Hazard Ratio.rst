@@ -100,7 +100,7 @@ scale multiplied by :math:`2^{1/\beta}`). Maximum likelihood only.
 The bounds hold ``hr`` fixed, as a known constant:
 
 - ``cb`` and ``quantile_cb`` with ``method="wald"`` (every ``on=``
-  target), ``method="lr"`` and ``method="bootstrap"`` (each refit has the
+  target), ``method="lr"`` and ``method="bootstrap"`` or ``"bca"`` (each refit has the
   same ``hr``). The likelihood-ratio bound is the extreme of the
   hazard-scaled model's own function over the parameters' likelihood
   region, so a Weibull's is the plain Weibull fit's (the two models are

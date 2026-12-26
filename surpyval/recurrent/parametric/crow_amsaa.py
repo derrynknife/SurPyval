@@ -9,6 +9,7 @@ from scipy.optimize import brentq
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
+from ._no_best_fit import power_law_edge
 from .nhpp_fitter import NHPPFitter
 
 if TYPE_CHECKING:
@@ -92,6 +93,14 @@ class CrowAMSAA(NHPPFitter):
         alpha = params[0]
         beta = params[1]
         return alpha * (N ** (1.0 / beta))
+
+    _shape_parameter = "beta"
+    _sooner = "beta falls to 0"
+    _curve_edges = ("one time", "level", "last")
+    _log_intensity_line = "log time"
+
+    def _likelihood_edge(self, s: dict) -> "str | None":
+        return power_law_edge(s)
 
     def _default_start(
         self,

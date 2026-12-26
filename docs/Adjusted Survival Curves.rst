@@ -441,8 +441,10 @@ What is not built
 - **Fitting the propensity model.** Bring the weights; any logistic
   regression will produce them.
 - **Bounds for other model families.** ``direct_adjustment`` averages the
-  predictions of any regression model with ``sf(x, Z)``, but the variance
-  is built for the parametric regression families and ``CoxPH``. For
+  predictions of any regression model with ``sf(x, Z)`` (``IntervalCoxPH``,
+  ``AdditiveHazards``, ``CoxAalen``, ``AalenAdditive``, ``BuckleyJames``,
+  ``RankAFT``, ``QuantileRegression``, ``ProportionalOdds``, ...), but the
+  variance is built for the parametric regression families and ``CoxPH``. For
   another family, ``cb``, ``sf_diff``, ``rmst`` and ``rmst_diff`` refuse
   and say so; refit the model to resampled rows for a bootstrap.
 - **Stratified Cox models** are refused: put the stratifying variable in

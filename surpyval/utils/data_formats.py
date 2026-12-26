@@ -19,7 +19,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.warnings import caller_stacklevel, named
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    ignoring_warnings,
+    named,
+)
 
 
 def validate_float_array(arr: npt.ArrayLike | None, name: str) -> npt.NDArray:
@@ -728,7 +732,7 @@ def refuse_wrong_container(x: Any, recurrent: bool = False) -> None:
         raise TypeError(
             "x is a DataFrame: name its columns, fit_from_df(df, x_col=..., "
             "c_col=...), or build the data with "
-            "SurpyvalData.from_dataframe(df, time=..., event=..., ...) and "
+            "SurpyvalData.from_dataframe(df, x_col=..., c_col=..., ...) and "
             "fit that."
         )
     if isinstance(x, dict):
@@ -1290,6 +1294,35 @@ _RANGE_READINGS = {
     -1: "left censored",
     2: "interval censored",
 }
+
+
+def ranges_as_pairs(x: Any, xl: Any, xr: Any, c: Any = None) -> tuple:
+    """``(x, c)`` for a fit whose ranges are the pairs of a two-column
+    ``x``, from the ends ``xl`` and ``xr`` given apart, and, with ``x``
+    too, each row an exact time there or a range (the other blank). ``c``
+    is None where it was not given: the fit reads the flags from the
+    pairs."""
+    held = type(x).__name__
+    if (
+        x is not None
+        and not isinstance(x, (list, tuple, np.ndarray))
+        and not hasattr(x, "to_numpy")
+    ):
+        raise TypeError(
+            f"x is a {held}, which holds the data: leave out 'xl' and 'xr' "
+            f"(or pass arrays rather than a {held})."
+        )
+    if x is None:
+        return _xcnt_x(None, xl, xr), c
+    with ignoring_warnings():
+        pairs, flags, keep = exact_or_range(x, xl, xr, c)
+    if keep is not None:
+        raise ValueError(
+            f"{_rows_say(np.flatnonzero(~keep).tolist())} both an exact "
+            "time in 'x' and a range in 'xl' / 'xr'. Give each row one of "
+            "the two, the other blank."
+        )
+    return pairs, flags
 
 
 def exact_or_range(

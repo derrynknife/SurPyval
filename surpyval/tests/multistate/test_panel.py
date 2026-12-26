@@ -219,6 +219,33 @@ def test_two_states_is_the_interval_censored_exponential():
     assert_allclose(model.log_likelihood, -expo.neg_ll(), rtol=1e-9)
 
 
+def test_at_other_parameters_the_likelihood_is_theirs(illness_data):
+    """``with_params``: the log-likelihood at the parameters given, from
+    the matrix exponential, and not the fit's; and no word of a fit."""
+    x, s, i, _ = illness_data
+    model = PanelMultiState.fit(x, s, i, transitions=ILLNESS)
+    other = model.with_params(1.4 * model.params)
+    index = {state: k for k, state in enumerate(model.states)}
+    Q = np.zeros((len(index),) * 2)
+    for (a, b), rate in zip(model.transitions.transitions, other.params):
+        Q[index[a], index[b]] = rate
+        Q[index[a], index[a]] -= rate
+    total = 0.0
+    for unit in np.unique(i):
+        at = np.flatnonzero(i == unit)
+        at = at[np.argsort(x[at])]
+        for before, after in zip(at[:-1], at[1:]):
+            P = expm(Q * (x[after] - x[before]))
+            total += np.log(P[index[s[before]], index[s[after]]])
+    assert_allclose(other.log_likelihood, total, rtol=1e-10)
+    assert other.neg_ll() > model.neg_ll() + 1
+    assert other.maximum == "not applicable"
+    same = model.with_params(model.params)
+    assert_allclose(same.neg_ll(), model.neg_ll(), rtol=1e-12)
+    # (the fit's covariance is kept, of the logs of the rates)
+    assert_allclose(other.covariance(), 1.4**2 * model.covariance())
+
+
 def test_transition_probabilities_are_the_matrix_exponential(illness_data):
     x, s, i, _ = illness_data
     model = PanelMultiState.fit(x, s, i, transitions=ILLNESS)
@@ -375,16 +402,23 @@ def test_issue_1946_a_shared_aliased_coefficient_is_refused_by_name(
         model.param_cb("healthy -> ill: z1")
 
 
-def test_a_move_the_data_do_not_support_has_no_finite_maximum():
+def test_a_move_the_data_do_not_support_has_an_intensity_of_0():
     """Every death is seen after an 'ill' visit, so the direct move from
-    'healthy' to 'dead' has its maximum at an intensity of 0."""
+    'healthy' to 'dead' has its maximum at an intensity of 0: the end of its
+    range, where the likelihood is that of the model without the move."""
     x = [0, 1, 2, 0, 1, 2, 3, 0, 2, 3, 0, 1]
     s = ["healthy", "ill", "dead", "healthy", "healthy", "ill", "dead"]
     s += ["healthy", "ill", "dead", "healthy", "healthy"]
     i = [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4]
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.warns(UserWarning, match="is 0, the end of its range"):
         model = PanelMultiState.fit(x, s, i, transitions=ILLNESS)
-    assert model.maximum == "no finite maximum"
+    assert model.maximum == "not proven"
+    left = [m for m in ILLNESS if m != ("healthy", "dead")]
+    without = PanelMultiState.fit(x, s, i, transitions=left)
+    at = model.parameter_names.index("healthy -> dead: intensity")
+    assert model.params[at] == 0.0
+    assert np.delete(model.params, at) == pytest.approx(without.params)
+    assert model.neg_ll() == pytest.approx(without.neg_ll(), abs=1e-9)
 
 
 # -- refusals -----------------------------------------------------------------

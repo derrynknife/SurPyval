@@ -42,7 +42,7 @@ def test_a_bound_that_ran_off_with_the_offset_says_so():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.Rayleigh.fit(X, offset=True, tl=TL)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     for ask in (
         lambda **k: model.quantile_cb(0.5, method="lr", **k),
         lambda **k: model.mean_cb(method="lr", **k),

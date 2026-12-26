@@ -55,6 +55,7 @@ from surpyval.test_planning.sample_size import _rmst_power as rmst_power
 from surpyval.test_planning.sample_size import (
     _rmst_sample_size as rmst_sample_size,
 )
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     check_variance_ratio,
@@ -73,6 +74,8 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/weibull.py",
     "surpyval/univariate/regression/proportional_hazards/",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the size or the power of a test")
 
 ALPHA = 0.05
 POWER_SLACK = 0.03

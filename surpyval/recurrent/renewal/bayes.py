@@ -1,7 +1,7 @@
 """Bayesian fits of the renewal and imperfect-repair processes
-(``GeneralizedRenewal``, ``ARA`` and ``ARI``): priors on the repair
-parameter and the life (or baseline intensity) times the fitter's own
-likelihood.
+(``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA`` and ``ARI``):
+priors on the repair parameter and the life (or baseline intensity) times
+the fitter's own likelihood.
 
 In words: each repair leaves a system somewhere between as good as new
 and as bad as old, and the repair parameter (Kijima's ``q``, ARA's and
@@ -11,16 +11,18 @@ leave it poorly determined; often the data are consistent with one end
 of its range (perfect or minimal repair), and the maximum-likelihood
 estimate sits on that end, with no standard error. A posterior says how
 much of the belief lies near each end, which is the question a
-maintainer asks ("is a repair as good as a replacement?").
+maintainer asks ("is a repair as good as a replacement?"). Under G1 the
+parameter says instead whether the times between failures grow or shrink
+from one to the next, and the question is on which side of 0 it is.
 
 The posterior of the repair parameter and a two-parameter life (three
 free parameters) is computed on the grid, not by the Laplace
 approximation: a posterior piled against an end of a range is far from
 a normal. The grid is laid on the parameters' unconstrained scales (the
-log of a Kijima ``q``, the logit of a ``rho``), where an end of the
-range is at infinity: mass near the end is a long tail, which the grid's
-stretched lattice reaches (its cells grow exponentially away from the
-peak, and it is widened until the density on every face is below
+log of a Kijima ``q``, of ``1 + q`` for G1, the logit of a ``rho``), where
+an end of the range is at infinity: mass near the end is a long tail,
+which the grid's stretched lattice reaches (its cells grow exponentially away
+from the peak, and it is widened until the density on every face is below
 ``1e-8`` of the peak). The mass within a distance of an end is then the
 posterior probability of a tail the grid holds.
 
@@ -30,6 +32,7 @@ A unit, for WAIC and leave-one-out cross-validation, is one system.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -43,14 +46,20 @@ from surpyval.bayes.target import (
     register_adapter,
     register_target,
 )
+from surpyval.recurrent._counts import CountDistribution, read_duration
+from surpyval.recurrent.renewal import _posterior_counts
+from surpyval.recurrent.renewal._posterior_counts import RescaledFutures
+from surpyval.recurrent.renewal._settling import NotResolved
+from surpyval.recurrent.simulation import SIMULATED_HISTORIES
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import check_alpha_ci
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The families with ``fit_bayes``, by ``RenewalModel._family()``.
-FAMILIES = ("GeneralizedRenewal", "ARA", "ARI")
+FAMILIES = ("GeneralizedRenewal", "GeneralizedOneRenewal", "ARA", "ARI")
 #: What the ends (and, for a Kijima ``q``, the point 1) of each family's
 #: repair parameter mean: ``(name, value, side)``, ``side`` -1 for a lower
 #: end (mass below ``value + within``), +1 for an upper end, 0 for an
@@ -60,6 +69,8 @@ _LANDMARKS = {
         ("perfect repair (as good as new)", 0.0, -1),
         ("minimal repair (as bad as old)", 1.0, 0),
     ),
+    # (neither end is a repair with a name: gaps of nothing, and endless)
+    "GeneralizedOneRenewal": (("perfect repair (a renewal process)", 0.0, 0),),
     "ARA": (
         ("minimal repair (as bad as old)", 0.0, -1),
         ("perfect repair (as good as new)", 1.0, 1),
@@ -70,9 +81,13 @@ _LANDMARKS = {
     ),
 }
 #: The prior SurPyval gives a repair parameter given none: uniform on its
-#: range, and for a Kijima ``q``, whose range has no upper end, from as
-#: good as new (0) to twice as bad as old (2).
-GRP_Q_UPPER = 2.0
+#: range, and where that has no upper end, on this one. A Kijima ``q`` is
+#: from as good as new (0) to twice as bad as old (2). A G1 ``q`` is from each
+#: gap half the one before (-0.5) to each twice it (1).
+DEFAULT_RANGE = {
+    "GeneralizedRenewal": (0.0, 2.0),
+    "GeneralizedOneRenewal": (-0.5, 1.0),
+}
 #: The trial points of the all-rows likelihood's check against the
 #: fitter's own: the restoration moved by these factors.
 _TRIALS = (1.0, 0.8, 1.1)
@@ -117,20 +132,24 @@ class RowsLogLik:
             prev, observed, failure_pos, in_force = _event_layout(data)
             self.x, self.prev, self.observed = x, prev, observed
             self.failure_pos, self.in_force = failure_pos, in_force
+            self.spells = np.flatnonzero(~observed & (in_force >= 0))
             longest = int(failure_pos.max()) + 1 if failure_pos.size else 0
             m = option
             self.span = longest if np.isinf(m) else min(int(m), longest)
             return
         gap = np.asarray(data.get_interarrival_times(), dtype=float)
         self.gap = gap
-        self.fresh = event_positions(item) == 0
+        self.position = event_positions(item)
+        if family == "GeneralizedOneRenewal":
+            return
+        self.fresh = self.position == 0
         # ARA's likelihood never integrates an aged gap (its ratio is 0)
         self.aged = _AGED if family == "GeneralizedRenewal" else 0.0
         if family == "GeneralizedRenewal" and option == "i":
             self.cumulative = _previous_in_item(x, item)
         elif family == "GeneralizedRenewal":
             self.previous_gap = _previous_in_item(gap, item)
-            self.by_position = rows_by_position(event_positions(item))
+            self.by_position = rows_by_position(self.position)
         else:
             from surpyval.recurrent.renewal.ara import ARAVirtualAges
 
@@ -164,9 +183,28 @@ class RowsLogLik:
         with np.errstate(all="ignore"):
             if self.family == "ARI":
                 out = self._ari(theta)
+            elif self.family == "GeneralizedOneRenewal":
+                out = self._rescaled(theta)
             else:
                 out = self._virtual_age(theta)
         return np.where(np.isnan(out), -np.inf, out)
+
+    def log_stretch(self, q: npt.NDArray) -> npt.NDArray:
+        """G1: the logarithm of what each gap is stretched by, ``(1 +
+        q)**j`` for the ``j``-th of its system, ``(N, rows)``."""
+        q = np.asarray(q, dtype=float)[:, None]
+        out: npt.NDArray = self.position[None, :] * np.log1p(q)
+        return out
+
+    def _rescaled(self, theta: npt.NDArray) -> npt.NDArray:
+        """G1: every gap is a new life, stretched."""
+        log_c = self.log_stretch(theta[:, 0])
+        at = self.gap[None, :] * np.exp(-log_c)
+        cols = _columns(theta[:, 1:])
+        seen = np.asarray(self.life.log_df(at, *cols), dtype=float) - log_c
+        cut = np.asarray(self.life.log_sf(at, *cols), dtype=float)
+        out: npt.NDArray = np.where(self.c == 0, seen, cut).sum(axis=1)
+        return out
 
     def _virtual_age(self, theta: npt.NDArray) -> npt.NDArray:
         life, gap, c = self.life, self.gap, self.c
@@ -216,15 +254,43 @@ class RowsLogLik:
                     reductions[:, idx] if reductions.shape[1] else 0.0,
                     0.0,
                 )
-                cif_x = np.asarray(base.cif(x[None, :], one, beta))
+                ends = self.ends(lambda t: base.iif(t, one, beta), active)
+                cif_x = np.asarray(base.cif(ends, one, beta))
                 cif_prev = np.asarray(base.cif(prev[None, :], one, beta))
                 cif_prev = np.where(prev[None, :] == 0, 0.0, cif_prev)
-                total = np.sum(cif_x - cif_prev - active * (x - prev), axis=1)
+                total = np.sum(
+                    cif_x - cif_prev - active * (ends - prev), axis=1
+                )
+            elif self.family == "GeneralizedOneRenewal":
+                log_c = self.log_stretch(r)
+                total = np.sum(
+                    self.gap[None, :] ** beta * np.exp(-beta * log_c), axis=1
+                )
             else:
                 age = self.ages(r)
                 end = age + self.gap[None, :]
                 total = np.sum(end**beta - age**beta, axis=1)
         out: npt.NDArray = np.asarray(total, dtype=float)
+        return out
+
+    def ends(self, rate: Callable, active: npt.NDArray) -> npt.NDArray:
+        """The end of the exposure over each row, ``(N, rows)`` or, where
+        no intensity reaches 0, ``(1, rows)``: the row's time, or the time
+        at which ARI's intensity reaches 0 in a spell after the last
+        failure (``ari._active_until``)."""
+        x, prev, spells = self.x, self.prev, self.spells
+        level = active[:, spells]
+        past = np.asarray(rate(x[None, spells]), dtype=float) < level
+        if not np.any(past):
+            return x[None, :]
+        from surpyval.recurrent.renewal._repair_counts import last_active
+
+        start = np.broadcast_to(prev[None, spells], level.shape)
+        end = np.broadcast_to(x[None, spells], level.shape)
+        out = np.repeat(x[None, :], len(active), axis=0)
+        out[:, spells] = np.where(
+            past, last_active(rate, start, end, level, halvings=30), end
+        )
         return out
 
     def reductions(self, lam: npt.NDArray, rho: npt.NDArray) -> npt.NDArray:
@@ -259,11 +325,12 @@ class RowsLogLik:
             0.0,
         )
         intensity = lam - active[:, observed]
-        cif_x = np.asarray(base.cif(x[None, :], *cols), dtype=float)
+        ends = self.ends(lambda t: base.iif(t, *cols), active)
+        cif_x = np.asarray(base.cif(ends, *cols), dtype=float)
         cif_prev = np.asarray(base.cif(prev[None, :], *cols), dtype=float)
         cif_prev = np.where(prev[None, :] == 0, 0.0, cif_prev)
         delta = cif_x - cif_prev
-        ll = -np.sum(delta - active * (x - prev)[None, :], axis=1) + np.sum(
+        ll = -np.sum(delta - active * (ends - prev), axis=1) + np.sum(
             np.log(intensity), axis=1
         )
         out: npt.NDArray = np.where(np.all(intensity > 0, axis=1), ll, -np.inf)
@@ -271,9 +338,11 @@ class RowsLogLik:
 
 
 def _option(mle: Any) -> Any:
-    """The family's option: a Kijima type or a memory."""
+    """The family's option: a Kijima type or a memory (G1 has none)."""
     if mle._family() == "GeneralizedRenewal":
         return mle.kijima_type
+    if mle._family() == "GeneralizedOneRenewal":
+        return None
     return mle.m
 
 
@@ -282,6 +351,9 @@ def _create_negll(
 ) -> Any:
     if family == "GeneralizedRenewal":
         return fitter.create_negll_func(data, life, kijima=opt)
+    if family == "GeneralizedOneRenewal":
+        gaps = np.asarray(data.get_interarrival_times(), dtype=float)
+        return fitter.create_negll_func(gaps, data.i, data.c, data.n, life)
     return fitter.create_negll_func(data, life, opt)
 
 
@@ -320,11 +392,12 @@ class RenewalTarget(Target):
         # prior.from_data, is refused in check)
         self.dist = self.life
         self.k_life = len(self.names) - 1
+        what = [self.life.name]
         if family == "GeneralizedRenewal":
-            what = f"Kijima {str(self.option).upper()}"
-        else:
-            what = f"memory {float(self.option):g}"
-        self.family = f"{mle.kind} process ({self.life.name}, {what})"
+            what.append(f"Kijima {str(self.option).upper()}")
+        elif self.option is not None:
+            what.append(f"memory {float(self.option):g}")
+        self.family = f"{mle.kind} process ({', '.join(what)})"
         self.finish_result()
 
     def finish_result(self) -> None:
@@ -421,7 +494,7 @@ class RenewalTarget(Target):
             pts = np.repeat(start[None, :], len(_TRIALS), axis=0)
             pts[:, 0] = np.clip(
                 pts[:, 0] * np.asarray(_TRIALS),
-                1e-3,
+                float(self.bounds[0][0]) + 1e-3,
                 None if self.bounds[0][1] is None else 0.999,
             )
             pts[1:, 1:] = pts[1:, 1:] * 1.05
@@ -546,7 +619,7 @@ class RenewalTarget(Target):
     # -- priors --------------------
     def default_priors(self, spec: Any, fixed: dict) -> dict:
         """The repair parameter, given no prior, is uniform over its
-        range (a Kijima ``q`` from 0 to :data:`GRP_Q_UPPER`): a flat
+        range (or :data:`DEFAULT_RANGE`, for one with no end): a flat
         prior on its unconstrained scale would have no finite mass where
         the data are consistent with an end of the range."""
         from surpyval.bayes.prior import uniform
@@ -559,9 +632,8 @@ class RenewalTarget(Target):
             covered |= set(self.names if j.names is None else j.names)
         if name in covered:
             return {}
-        low, high = self.bounds[0]
-        upper = GRP_Q_UPPER if high is None else float(high)
-        return {name: uniform(float(low), upper)}
+        low, high = DEFAULT_RANGE.get(self.family_name, self.bounds[0])
+        return {name: uniform(float(low), float(high))}
 
     def check(self, bound: Any) -> None:
         from surpyval.bayes.prior import PowerPrior
@@ -586,12 +658,13 @@ class RenewalTarget(Target):
         if self.restoration_name in improper and not any(
             j.is_likelihood for j in bound.spec.joint
         ):
+            low, high = DEFAULT_RANGE.get(self.family_name, self.bounds[0])
             raise ValueError(
                 f"{self.restoration_name} has a flat prior on its "
                 "unconstrained scale, which has no finite mass where the "
-                "data are consistent with an end of its range (perfect or "
-                "minimal repair). Give it a proper prior: leave it out for "
-                "the default (uniform over its range), or "
+                "data are consistent with an end of its range. Give it a "
+                "proper prior: leave it out for "
+                f"the default (uniform from {low:g} to {high:g}), or "
                 f"prior.uniform(low, high), or a Beta for a judgement."
             )
 
@@ -654,29 +727,47 @@ register_adapter(_is_renewal_fit, RenewalTarget)
 # ---------------------------------------------------------------------------
 # Predictions
 # ---------------------------------------------------------------------------
-class SimulatedCount:
+class SimulatedCount(CountDistribution):
     """
     The posterior predictive distribution of the number of failures in a
     period, by simulation: parameters drawn from the posterior, and each
     unit's future simulated from its state now under each draw, so the
     uncertainty in the parameters is included.
 
+    For an array of durations, each is its own period from now, not a
+    running total, and all are read off the same simulated futures:
+    ``duration``, ``mean``, ``sd``, ``mean_se``, ``infinite`` and
+    ``finite_mean`` have the shape of the durations, ``unit_means``,
+    ``pmf(k)``, ``cdf(k)`` and ``quantile(p)`` that shape followed by their
+    own, and ``interval`` a last ``[lower, upper]`` axis.
+
+    The probabilities are the shares of the simulated futures, so a count
+    larger than any simulated has probability 0. A future whose failures
+    pile up within the period has infinitely many.
+
     Attributes
     ----------
-    duration : float
+    duration : float or numpy.ndarray
         The period's length, from now.
     units : int
         How many units the count is over.
     mean : float
-        The expected number of failures.
+        The expected number of failures: ``inf`` where part of the
+        posterior allows infinitely many (however small their chance).
     unit_means : numpy.ndarray
         The expected number for each unit.
+    infinite : float
+        The probability of infinitely many failures.
+    finite_mean : float
+        The expected number of failures where it is finite: the mean of
+        the futures without infinitely many. It is :attr:`mean` where that
+        is finite, and ``nan`` where every future has infinitely many.
     replicates : int
         The simulated futures the distribution is made of.
     draws : int
         The posterior draws they were simulated under.
     mean_se : float
-        The Monte Carlo standard error of :attr:`mean`: the standard
+        The Monte Carlo standard error of :attr:`finite_mean`: the standard
         deviation of the draws' own mean counts over the square root of
         the number of draws. The futures simulated under one draw share
         its parameters, so they are not independent of each other, and
@@ -685,75 +776,114 @@ class SimulatedCount:
     """
 
     def __init__(
-        self, totals: npt.NDArray, unit_means: npt.NDArray, duration: float
+        self, totals: npt.NDArray, unit_means: npt.NDArray, duration: Any
     ) -> None:
-        # (one row per posterior draw, one column per future under it)
-        by_draw = np.atleast_2d(np.asarray(totals, dtype=int))
-        self.draws = int(by_draw.shape[0])
-        draw_means = by_draw.mean(axis=1)
-        self.mean_se = (
-            float(np.std(draw_means, ddof=1) / np.sqrt(self.draws))
-            if self.draws > 1
-            else float("nan")
-        )
-        totals = by_draw.reshape(-1)
-        self.duration = float(duration)
+        self._periods = np.shape(duration)
+        one = self._periods == ()
+        # (for each period one row per posterior draw, one column per
+        # future under it)
+        by_period = np.asarray(totals, dtype=float)
+        if one:
+            by_period = np.atleast_2d(by_period)[None]
+        self.draws = int(by_period.shape[1])
+        self.replicates = int(by_period[0].size) if len(by_period) else 0
+        self.duration = float(duration) if one else np.array(duration)
         self.unit_means = np.asarray(unit_means, dtype=float)
-        self.units = int(self.unit_means.size)
-        self.replicates = int(totals.size)
-        self.mean = float(np.mean(totals))
-        self.sd = float(np.std(totals, ddof=1)) if totals.size > 1 else 0.0
-        pmf = np.bincount(totals) / totals.size
-        self._pmf = pmf
-        self._cdf = np.minimum(np.cumsum(pmf), 1.0)
+        if not one:
+            self.unit_means = self.unit_means.reshape(
+                self._periods + self.unit_means.shape[1:]
+            )
+        self.units = int(self.unit_means.shape[-1])
+        found = [self._period(rows) for rows in by_period]
+        self.finite_mean = self._shaped([f[0] for f in found])
+        endless = np.isinf(self.unit_means).any(axis=-1)
+        inf = np.where(endless, np.inf, self.finite_mean)
+        self.mean = float(inf) if one else inf
+        self.sd = self._shaped([f[1] for f in found])
+        self.mean_se = self._shaped([f[2] for f in found])
+        self.infinite = self._shaped([f[4] for f in found])
+        self._tables = [f[3] for f in found]
 
-    def pmf(self, k: npt.ArrayLike) -> npt.NDArray:
-        """The probability of exactly ``k`` failures."""
-        k = np.asarray(k)
-        inside = (k >= 0) & (k < len(self._pmf)) & (k == np.floor(k))
-        idx = np.clip(k, 0, len(self._pmf) - 1).astype(int)
-        return np.asarray(np.where(inside, self._pmf[idx], 0.0), dtype=float)
-
-    def cdf(self, k: npt.ArrayLike) -> npt.NDArray:
-        """The probability of ``k`` failures or fewer."""
-        at: npt.NDArray = np.floor(np.asarray(k, dtype=float))
-        idx = np.clip(at, 0, len(self._cdf) - 1).astype(int)
-        return np.where(
-            at < 0, 0.0, np.where(at >= len(self._cdf), 1.0, self._cdf[idx])
+    @staticmethod
+    def _period(by_draw: npt.NDArray) -> tuple:
+        """One period's mean without the infinite counts, standard
+        deviation, Monte Carlo error, table of probabilities and share of
+        infinite counts."""
+        finite = np.isfinite(by_draw)
+        some = finite.any(axis=1)
+        draws = int(some.sum())
+        nan = float("nan")
+        if not draws:
+            none = np.zeros(1)
+            return nan, np.inf, nan, (none, none), 1.0
+        whole = np.where(finite, by_draw, 0.0)[some].sum(axis=1)
+        each = finite[some].sum(axis=1)
+        mean = float(whole.sum() / each.sum())
+        # (of a ratio, as the draws can keep different numbers of futures)
+        off = (whole - mean * each) / each.mean()
+        mean_se = (
+            float(np.sqrt(np.sum(off**2) / (draws - 1) / draws))
+            if draws > 1
+            else nan
         )
+        totals = by_draw[finite].astype(int)
+        sd = float(np.std(totals, ddof=1)) if totals.size > 1 else 0.0
+        infinite = 1.0 - totals.size / by_draw.size
+        if infinite > 0:
+            sd = np.inf
+        pmf = np.bincount(totals) / by_draw.size
+        table = pmf, np.minimum(np.cumsum(pmf), 1.0)
+        return mean, sd, mean_se, table, infinite
 
-    def quantile(self, p: npt.ArrayLike) -> npt.NDArray:
-        """The smallest count with at least probability ``p`` at or
-        below it."""
-        p = np.asarray(p, dtype=float)
-        return np.searchsorted(self._cdf, p - 1e-12, side="left").astype(float)
-
-    def interval(self, alpha_ci: float = 0.05) -> tuple[float, float]:
-        """A predictive interval for the count: its ``alpha_ci / 2`` and
-        ``1 - alpha_ci / 2`` points."""
-        check_alpha_ci(alpha_ci)
-        lo, hi = self.quantile(interval_levels(alpha_ci, "two-sided"))
-        return float(lo), float(hi)
+    def _past(self, cdf: npt.NDArray) -> float:
+        # (1 but for rounding where no future ran away)
+        last = float(cdf[-1])
+        return 1.0 if last > 1.0 - 0.5 / self.replicates else last
 
     def __repr__(self) -> str:
-        lo, hi = self.interval(0.1)
         over = f" over {self.units} units" if self.units != 1 else ""
-        return (
-            f"Predicted failures in the next {self.duration:g}{over}: mean "
-            f"{self.mean:.4g} (Monte Carlo error {self.mean_se:.2g}), 90% "
-            f"predictive interval {lo:g} to {hi:g}, P(none) "
-            f"{float(self.pmf(0)):.3g} ({self.replicates} simulated "
-            f"futures under {self.draws} posterior draws)"
+        made = (
+            f"({self.replicates} simulated futures under {self.draws} "
+            "posterior draws)"
         )
+        interval = np.asarray(self.interval(0.1))
+        none, infinite = self.pmf(0), np.asarray(self.infinite)
+        mean, rest = np.asarray(self.mean), np.asarray(self.finite_mean)
+
+        def line(at: tuple) -> str:
+            lo, hi = interval[at]
+            some = np.isinf(mean[at]) and infinite[at] < 1
+            return (
+                f"next {np.asarray(self.duration)[at]:g}{over}: mean "
+                f"{mean[at]:.4g}"
+                + (f", or {rest[at]:.4g} if finite" if some else "")
+                + (
+                    f" (Monte Carlo error {np.asarray(self.mean_se)[at]:.2g})"
+                    if infinite[at] < 1
+                    else ""
+                )
+                + f", 90% predictive interval {lo:g} to {hi:g}, P(none) "
+                f"{float(none[at]):.3g}"
+                + (
+                    f", P(infinitely many) {float(infinite[at]):.3g}"
+                    if np.isinf(mean[at])
+                    else ""
+                )
+            )
+
+        if self._periods == ():
+            return f"Predicted failures in the {line(())} {made}"
+        return self._lines("Predicted failures in", line) + f"\n{made}"
 
 
+@names_its_missing_bounds
 class BayesianRenewal(BayesianResult):
     """
     A Bayesian fit of a renewal or imperfect-repair process
-    (``GeneralizedRenewal.fit_bayes``, ``ARA.fit_bayes``,
-    ``ARI.fit_bayes``): the posterior of the repair parameter and the
-    life's (or baseline intensity's) parameters, and what follows from it
-    for a repairable system.
+    (``GeneralizedRenewal.fit_bayes``, ``GeneralizedOneRenewal.fit_bayes``,
+    ``ARA.fit_bayes``, ``ARI.fit_bayes``): the posterior of the repair
+    parameter and the life's (or baseline intensity's) parameters, and what
+    follows from it for a repairable system.
 
     :meth:`repair_mass` gives the posterior probability that the repair
     parameter lies near each end of its range (perfect and minimal
@@ -813,14 +943,23 @@ class BayesianRenewal(BayesianResult):
         return float(self.params[0])
 
     # -- the repair parameter --------------------
-    def _cdf(self, value: float) -> float:
+    def _cdf(self, value: float, strict: bool = False) -> float:
         """The posterior probability that the repair parameter is at or
         below ``value``: the inverse of its quantile function, on a fine
-        set of levels."""
+        set of levels. ``strict``: below it, which is another thing only for
+        a parameter held at a value."""
+        name = self.restoration_name
+        # (none beyond a prior's end, where the cell of the grid's slice on
+        # it reaches past it)
+        at = self.posterior.points[:, self.parameter_names.index(name)]
+        at = at[self.posterior.weights > 0]
+        if at.size and not np.any(at > value):
+            return float(not strict or np.any(at < value))
+        if at.size and not np.any(at < value):
+            return 0.0
         levels = np.linspace(0.0, 1.0, 4001)
         quantiles = np.asarray(
-            self.posterior.quantile(self.restoration_name, levels),
-            dtype=float,
+            self.posterior.quantile(name, levels), dtype=float
         )
         quantiles = np.maximum.accumulate(
             np.where(np.isfinite(quantiles), quantiles, np.inf)
@@ -843,7 +982,8 @@ class BayesianRenewal(BayesianResult):
         ARA, ``rho = 1`` is perfect repair and ``rho = 0`` minimal; for
         ARI, ``rho = 0`` is minimal repair and ``rho = 1`` the largest
         reduction), and for a Kijima ``q`` the end ``q = 0`` (perfect
-        repair) and the point ``q = 1`` (minimal repair).
+        repair) and the point ``q = 1`` (minimal repair). For G1 it is the
+        point ``q = 0``, where every gap is as good as the first.
 
         Parameters
         ----------
@@ -890,9 +1030,15 @@ class BayesianRenewal(BayesianResult):
         for what, p in self.repair_mass(within).items():
             lines.append(f"  of {what}: {p:.3g}")
         if self.target.family_name == "GeneralizedRenewal":
-            below = self._cdf(1.0)
+            below = self._cdf(1.0, strict=True)
             lines.append(
                 f"  that q < 1 (better than as bad as old): {below:.3g}"
+            )
+        if self.target.family_name == "GeneralizedOneRenewal":
+            below = self._cdf(0.0, strict=True)
+            lines.append(
+                "  that q < 0 (each gap shorter than the one before): "
+                f"{below:.3g}"
             )
         return lines
 
@@ -923,8 +1069,9 @@ class BayesianRenewal(BayesianResult):
         self, points: npt.NDArray, failures: list, now: npt.NDArray
     ) -> npt.NDArray:
         """Each unit's state now at every posterior point, ``(P, U)``:
-        its virtual age (Kijima, ARA) or the intensity reduction in
-        force (ARI), as ``RenewalModel.states`` gives it at one."""
+        its virtual age (Kijima, ARA), the intensity reduction in force
+        (ARI) or the time since its last failure over what its gap is
+        stretched by (G1), as ``RenewalModel.states`` gives it at one."""
         family, option = self.target.family_name, self.target.option
         r = points[:, :1]
         cols = _columns(points[:, 1:])
@@ -936,6 +1083,9 @@ class BayesianRenewal(BayesianResult):
                     out[:, u] = 0.0 if family == "ARI" else t
                     continue
                 since = t - f[-1]
+                if family == "GeneralizedOneRenewal":
+                    out[:, u] = since * (1.0 + r[:, 0]) ** -float(f.size)
+                    continue
                 if family == "GeneralizedRenewal" and option == "i":
                     after = r[:, 0] * f[-1]
                 elif family == "GeneralizedRenewal":
@@ -966,34 +1116,81 @@ class BayesianRenewal(BayesianResult):
         failures, now = self._units(age)
         state = self._state_rows(self.posterior.points, failures, now)
         x = np.asarray(x, dtype=float).reshape(-1)
-        return self._sf_given(state, now, x[None, None, :])
+        beside = self._beside(state, failures, now)
+        return self._sf_given(state, now, x[None, None, :], beside)
 
     def _sf_given(
-        self, state: npt.NDArray, now: npt.NDArray, x: npt.NDArray
+        self,
+        state: npt.NDArray,
+        now: npt.NDArray,
+        x: npt.NDArray,
+        beside: npt.NDArray | None,
     ) -> npt.NDArray:
         """The survival function of each unit's next failure at ``x``
         ahead (broadcast against ``(P, U, m)``), from its state at every
-        posterior point."""
+        posterior point, and :meth:`_beside`."""
         life = self.target.life
         points = self.posterior.points
         cols = [c[:, :, None] for c in _columns(points[:, 1:])]
         with np.errstate(all="ignore"):
             if self.target.family_name == "ARI":
                 t = now[None, :, None]
+                reduction = state[:, :, None]
+                assert beside is not None
+                ahead = np.minimum(x, beside[:, :, None] - t)
+                # (no reduction takes nothing off, even over all time)
+                taken = np.where(reduction > 0.0, reduction * ahead, 0.0)
                 drop = (
-                    np.asarray(life.cif(t + x, *cols), dtype=float)
-                    - np.asarray(life.cif(t + 0.0 * x, *cols), dtype=float)
-                    - state[:, :, None] * x
+                    np.asarray(life.cif(t + ahead, *cols), dtype=float)
+                    - np.asarray(life.cif(t, *cols), dtype=float)
+                    - taken
                 )
                 out = np.exp(-drop)
             else:
                 v = state[:, :, None]
+                ahead = x if beside is None else x / beside[:, :, None]
                 out = np.exp(
-                    np.asarray(life.log_sf(v + x, *cols), dtype=float)
-                    - np.asarray(life.log_sf(v + 0.0 * x, *cols), dtype=float)
+                    np.asarray(life.log_sf(v + ahead, *cols), dtype=float)
+                    - np.asarray(life.log_sf(v, *cols), dtype=float)
                 )
         out = np.where(x == 0, 1.0, out)
         return np.asarray(np.where(np.isnan(out), 0.0, out), dtype=float)
+
+    def _beside(
+        self, state: npt.NDArray, failures: list, now: npt.NDArray
+    ) -> npt.NDArray | None:
+        """What a unit's next failure depends on beside its state, ``(P,
+        U)``; ``None`` for Kijima and ARA.
+
+        G1: what its gap is stretched by.
+
+        ARI: the time from which its intensity is 0 if it does not fail,
+        where a falling baseline reaches the reduction in force, past which
+        the unit fails no more (as in ``RenewalModel.next_failure_sf``);
+        ``inf`` where it never does."""
+        if self.target.family_name == "GeneralizedOneRenewal":
+            number = np.array([len(f) for f in failures], dtype=float)
+            stretch: npt.NDArray = (
+                1.0 + self.posterior.points[:, :1]
+            ) ** number[None, :]
+            return stretch
+        if self.target.family_name != "ARI":
+            return None
+        from ._repair_counts import last_active
+
+        life = self.target.life
+        cols = _columns(self.posterior.points[:, 1:])
+
+        def rate(at: npt.NDArray) -> npt.NDArray:
+            return np.asarray(life.iif(at, *cols), dtype=float)
+
+        with np.errstate(all="ignore"):
+            ever = np.full(state.shape, np.inf)
+            past = rate(ever) < state
+            if not past.any():
+                return ever
+            start = np.broadcast_to(now[None, :], state.shape)
+            return np.where(past, last_active(rate, start, ever, state), ever)
 
     @staticmethod
     def _ahead(x: npt.ArrayLike) -> npt.NDArray:
@@ -1097,7 +1294,8 @@ class BayesianRenewal(BayesianResult):
         The time ahead of now by which each unit fails with predictive
         probability ``p``: the inverse of :meth:`next_failure_sf`
         (``next_failure_sf(next_failure_qf(p)) == 1 - p``), found by
-        bisection to a relative 1e-10.
+        bisection to a relative 1e-10. ``inf`` where the chance that the
+        unit ever fails again is below ``p`` (ARI with a falling baseline).
 
         Returns ``(units, len(p))``; ``(units,)`` for a scalar ``p``.
 
@@ -1121,10 +1319,12 @@ class BayesianRenewal(BayesianResult):
         U = len(failures)
         state = self._state_rows(self.posterior.points, failures, now)
         weights = self.posterior.weights
+        beside = self._beside(state, failures, now)
 
         def sf(t: npt.NDArray) -> npt.NDArray:
             # each unit's predictive survival at its own time t[u]
-            rows = self._sf_given(state, now, t[None, :, None])[:, :, 0]
+            ahead = t[None, :, None]
+            rows = self._sf_given(state, now, ahead, beside)[:, :, 0]
             out: npt.NDArray = weights @ rows
             return out
 
@@ -1137,10 +1337,12 @@ class BayesianRenewal(BayesianResult):
                 out[:, k] = np.inf
                 continue
             target = 1.0 - level
+            # (a unit that may never fail again: ARI, a falling baseline)
+            never = sf(np.full(U, np.inf)) > target
             lo = np.zeros(U)
             hi = np.full(U, scale)
             for _ in range(200):
-                short = sf(hi) > target
+                short = (sf(hi) > target) & ~never
                 if not short.any():
                     break
                 hi = np.where(short, 2.0 * hi, hi)
@@ -1151,26 +1353,86 @@ class BayesianRenewal(BayesianResult):
                 hi = np.where(above, hi, mid)
                 if np.all(hi - lo <= 1e-10 * hi):
                     break
-            out[:, k] = 0.5 * (lo + hi)
+            out[:, k] = np.where(never, np.inf, 0.5 * (lo + hi))
         return out[:, 0] if p_arr.ndim == 0 else out
 
     # -- a new system --------------------
+    @staticmethod
+    def _simulated_sizes(draws: Any, items: Any) -> tuple[int, int]:
+        """The posterior draws and the futures under each: enough for
+        ``SIMULATED_HISTORIES`` in all where one or both are not given, and
+        a draw for each future if neither is."""
+        for label, v in (("draws", draws), ("items", items)):
+            if v is not None and (int(v) != v or int(v) < 1):
+                raise ValueError(
+                    f"{label} must be a whole number of at least 1; got {v!r}."
+                )
+        most = SIMULATED_HISTORIES
+        if draws is None:
+            draws = most if items is None else -(-most // int(items))
+        if items is None:
+            items = -(-most // int(draws))
+        return int(draws), int(items)
+
     @keeps_query_shape
     def mcf(
         self,
         x: npt.ArrayLike,
         *,
-        draws: int = 200,
-        items: int = 20,
-        random_state: Any = 0,
+        draws: int | None = None,
+        items: int | None = None,
+        random_state: Any = None,
+        method: str | None = None,
     ) -> npt.NDArray:
         """
         The predictive mean cumulative function of a new system: the
         expected number of failures by ``x`` from new, the uncertainty in
-        the parameters included, by simulation (``draws`` parameter sets
-        from the posterior, ``items`` systems simulated under each, every
-        failure repaired by the process's own rule), as
-        ``RenewalModel.mcf`` is at one set.
+        the parameters included (every failure repaired by the process's
+        own rule), as ``RenewalModel.mcf`` is at one set of parameters.
+
+        It is calculated: the expected number at a few hundred sets of
+        parameters, a smooth surface through those, and the average of the
+        surface over the posterior. The surface is checked at sets it has
+        not seen until the average is within about 0.1% (one standard
+        error). That takes some 10 seconds to a minute.
+
+        It can be infinite, and then ``inf`` is what is given, with a
+        warning that says how likely infinitely many failures are.
+        :meth:`count` has the probability of each number, the median and
+        limits there (``count(x, age=[0.0])`` for a new system).
+
+        Parameters
+        ----------
+        x : array like
+            The times from new.
+        draws, items : int, optional
+            Simulate instead: ``draws`` parameter sets from the posterior,
+            and ``items`` systems under each. Where one is not given it
+            makes up 10,000 systems in all.
+        random_state : int or numpy.random.Generator, optional
+            The seed of a simulation (0 if not given). Giving it asks for
+            one.
+        method : {"exact", "simulation"}, optional
+            ``"exact"`` calculates it and ``"simulation"`` simulates. If
+            not given, it is calculated unless ``draws``, ``items`` or
+            ``random_state`` is.
+
+        Returns
+        -------
+        numpy.ndarray
+            The expected number of failures by each ``x``.
+
+        Notes
+        -----
+        The expected number at one set of parameters is infinite where
+        infinitely many failures fit in a finite time (see
+        ``RenewalModel.mcf``): under Kijima II with ``q > 1`` and a hazard
+        that keeps rising, and where the repairs let the age reach a
+        lifetime's longest value. The average over the posterior is then
+        infinite however little of it that is (more than ``1e-9``), as it is
+        for most Kijima II fits whose prior allows ``q > 1``. A simulation
+        there cuts each history short once its gaps are tiny, and its
+        average depends on where.
 
         Examples
         --------
@@ -1179,51 +1441,171 @@ class BayesianRenewal(BayesianResult):
         >>> x = np.array([3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60])
         >>> i = np.array([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2])
         >>> c = np.array([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-        >>> model = ARA.fit_bayes(x, i, c=c, m=2)
-        >>> curve = model.mcf([20.0, 60.0], draws=50, items=10)
+        >>> model = ARA.fit_bayes(x, i, c=c)
+        >>> model.mcf([20.0, 60.0]).round(2)
+        array([1.93, 4.45])
+        >>> curve = model.mcf([20.0, 60.0], draws=500, items=2)
         >>> bool(0 < curve[0] < curve[1])
         True
         """
-        from surpyval.utils.rng import as_generator
-
         x = np.asarray(x, dtype=float)
-        for label, v in (("draws", draws), ("items", items)):
-            if int(v) != v or int(v) < 1:
+        given = not (draws is None and items is None and random_state is None)
+        if method is not None:
+            check_option("method", method, ("exact", "simulation"))
+            if method == "exact" and given:
                 raise ValueError(
-                    f"{label} must be a whole number of at least 1; got {v!r}."
+                    "method='exact' simulates nothing, so it takes no draws, "
+                    "items or random_state: leave them out, or use "
+                    "method='simulation'."
                 )
-        finite = x[np.isfinite(x)]
+        draws, items = self._simulated_sizes(draws, items)
         out = np.full(x.shape, np.nan)
         out[np.isposinf(x)] = np.inf
-        if finite.size == 0:
+        out[x <= 0] = 0.0
+        ahead = np.isfinite(x) & (x > 0)
+        if not ahead.any():
             return out
-        until = float(max(finite.max(), 0.0))
-        rng = as_generator(random_state)
-        times = []
-        if until > 0:
-            thetas = self.posterior.draws(int(draws), random_state=rng)
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                for theta in thetas:
-                    model = self.target.with_params(theta)
-                    _, _, ahead = model._simulate_from_states(
-                        model.states(age=[0.0]), until, int(items), rng
-                    )
-                    times.append(np.asarray(ahead, dtype=float))
-        events = np.sort(np.concatenate(times)) if times else np.zeros(0)
-        n = int(draws) * int(items)
-        at = np.isfinite(x)
-        out[at] = np.searchsorted(events, x[at], side="right") / n
-        out[at & (x < 0)] = 0.0
+        times, back = np.unique(x[ahead], return_inverse=True)
+        if method == "simulation" or (method is None and given):
+            seed = 0 if random_state is None else random_state
+            found = self._simulated_mcf(times, draws, items, seed)
+        else:
+            try:
+                found = self._calculated_mcf(times)
+            except NotResolved:
+                what = (
+                    "The expected count could not be calculated for this "
+                    "posterior: the times are too long, or the life or "
+                    "baseline of part of it changes too fast, or is discrete."
+                )
+                if method == "exact":
+                    raise ValueError(
+                        f"{what} Use method='simulation'."
+                    ) from None
+                warnings.warn(
+                    f"{what} It is simulated instead, with {draws} draws of "
+                    f"the parameters and {items} systems under each.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                found = self._simulated_mcf(times, draws, items, 0)
+        out[ahead] = found[back]
         return out
+
+    def _calculated_mcf(self, times: npt.NDArray) -> npt.NDArray:
+        """The expected count of a new system by each of the ``times``
+        (rising), averaged over the posterior."""
+        target = self.target
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            endless, at = _posterior_counts.at_infinite(
+                target,
+                self.posterior,
+                lambda model: model.states(age=[0.0]),
+                times,
+            )
+        out = np.full(times.shape, np.inf)
+        few = times[~endless[0]]
+        if few.size:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                points = _posterior_counts.Points(
+                    target, self.posterior, float(few[-1])
+                )
+                found, error = _posterior_counts.average(
+                    points,
+                    lambda theta: _posterior_counts.count_at(
+                        target.with_params(theta), few
+                    ),
+                    few.size,
+                )
+            if error > 2.0 * _posterior_counts.TOL:
+                warnings.warn(
+                    "The calculation of the expected count stopped before "
+                    f"it settled: its standard error is about {error:.2g} of "
+                    "it. method='simulation' is a check.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+            out[~endless[0]] = np.maximum.accumulate(found)
+        if at is not None:
+            self._warn_infinite(times[endless[0]], at)
+        return out
+
+    def _warn_infinite(self, x: npt.NDArray, model: Any) -> None:
+        """Say that the expected count is infinite at the times ``x``,
+        because it is at the parameters of ``model``."""
+        with ignoring_warnings():
+            by = self.count(float(x[-1]), age=[0.0])
+        chance = (
+            f"By {x[-1]:.4g} infinitely many came in "
+            + (f"{by.infinite:.3g}" if by.infinite > 0 else "none")
+            + f" of {by.replicates} simulated futures"
+        )
+        if by.infinite < 1:
+            chance += (
+                f", and the expected number in the others is "
+                f"{by.finite_mean:.4g}"
+            )
+        q = float(model.restoration)
+        runaway = (model._is_g1() and q < 0) or (
+            getattr(model, "kijima_type", None) == "ii" and q > 1
+        )
+        without = (
+            "With a prior that has no such q, as priors={'q': "
+            "surpyval.prior.uniform(0, 1)} has none, it is finite."
+            if runaway
+            else "With priors that have no such parameters it is finite."
+        )
+        warnings.warn(
+            f"The expected number of failures is infinite at {x.size} of the "
+            "times asked for, as it is at some of the posterior's "
+            f"parameters: there, {model._why_infinite()}. {chance}. The "
+            "number of failures itself is what to read: "
+            "count(x, age=[0.0]) gives the probability of each number "
+            "(pmf), its median (quantile(0.5)) and limits (interval()), "
+            "the probability of infinitely many (infinite) and the "
+            f"expected number without them (finite_mean). {without}",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _simulated_mcf(
+        self, times: npt.NDArray, draws: int, items: int, random_state: Any
+    ) -> npt.NDArray:
+        """The same, averaged over simulated systems."""
+        from surpyval.utils.rng import as_generator
+
+        rng = as_generator(random_state)
+        found = []
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            thetas = self.posterior.draws(draws, random_state=rng)
+            if RescaledFutures.possible(self.target, thetas):
+                together = RescaledFutures(self.target, thetas, items)
+                _, _, ahead = together._simulate_from_states(
+                    self.mle.states(age=[0.0]),
+                    float(times[-1]),
+                    draws * items,
+                    rng,
+                )
+                found.append(np.asarray(ahead, dtype=float))
+                thetas = thetas[:0]
+            for theta in thetas:
+                model = self.target.with_params(theta)
+                _, _, ahead = model._simulate_from_states(
+                    model.states(age=[0.0]), float(times[-1]), items, rng
+                )
+                found.append(np.asarray(ahead, dtype=float))
+        events = np.sort(np.concatenate(found))
+        by = np.searchsorted(events, times, side="right")
+        return np.asarray(by / (draws * items), dtype=float)
 
     # -- failures in the next period --------------------
     def count(
         self,
-        duration: float,
+        duration: npt.ArrayLike,
         age: npt.ArrayLike | None = None,
         *,
-        draws: int = 400,
-        items: int = 25,
+        draws: int | None = None,
+        items: int | None = None,
         random_state: Any = 0,
     ) -> SimulatedCount:
         """
@@ -1234,16 +1616,31 @@ class BayesianRenewal(BayesianResult):
         unit simulated under each, each failure repaired at once by the
         process's own rule.
 
+        (``count`` on a renewal model fitted by maximum likelihood is over
+        the first ``duration`` of one *new* unit, at the fitted
+        parameters: :meth:`RenewalModel.count`. A forecast of a fleet over
+        calendar periods is :func:`surpyval.forecast`.)
+
         Parameters
         ----------
-        duration : float
-            The period's length, from each unit's time now.
+        duration : float or array like
+            The period's length, from each unit's time now. An array asks
+            for several periods at once, each from now and not a running
+            total. They are read off the same futures, simulated to the
+            longest, so a longer period never has fewer failures; and a
+            shorter one is not, to the digit, what it would be asked for
+            alone at the same seed (it is within ``mean_se``).
         age : array like, optional
             New units that have run this long without a failure, in
             place of the fitted items.
         draws, items : int, optional
-            The posterior draws and the futures simulated under each
-            (``draws * items`` replicates). Defaults 400 and 25.
+            The posterior draws and the futures simulated under each. If
+            neither is given there are 10,000 futures, each under a draw of
+            its own: for so many futures that is the least Monte Carlo
+            error, as those under one draw share its parameters. It takes
+            some 5 to 20 seconds, and minutes where hundreds of failures
+            are to come. Where one is given, the other makes up
+            10,000 futures in all (``draws=400`` is quicker).
         random_state : int or numpy.random.Generator, optional
             The seed (0 by default, so the answer is the same on every
             run).
@@ -1252,7 +1649,10 @@ class BayesianRenewal(BayesianResult):
         -------
         SimulatedCount
             ``mean``, ``unit_means``, ``pmf(k)``, ``cdf(k)``,
-            ``quantile(p)`` and ``interval(alpha_ci)``.
+            ``quantile(p)`` and ``interval(alpha_ci)``; and ``infinite``,
+            the probability of infinitely many failures, with
+            ``finite_mean``, the expected number without them, where the
+            posterior allows that (see :meth:`mcf`).
 
         Examples
         --------
@@ -1262,39 +1662,66 @@ class BayesianRenewal(BayesianResult):
         >>> i = np.array([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2])
         >>> c = np.array([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
         >>> model = ARA.fit_bayes(x, i, c=c, m=2)
-        >>> nxt = model.count(20.0, draws=50, items=10)
+        >>> nxt = model.count(20.0, draws=500, items=1)
         >>> nxt.units, bool(nxt.mean > 0)
         (2, True)
+
+        The next 5, 10 and 20, each its own period:
+
+        >>> several = model.count([5.0, 10.0, 20.0], draws=500, items=1)
+        >>> several.mean.shape, several.unit_means.shape
+        ((3,), (3, 2))
         """
+        from surpyval.forecasting import followed_futures, warn_cut_short
         from surpyval.utils.rng import as_generator
 
-        duration = float(duration)
-        if not (np.isfinite(duration) and duration > 0):
-            raise ValueError(
-                f"duration must be a positive, finite time; got {duration!r}."
-            )
-        for label, v in (("draws", draws), ("items", items)):
-            if int(v) != v or int(v) < 1:
-                raise ValueError(
-                    f"{label} must be a whole number of at least 1; got {v!r}."
-                )
+        periods = read_duration(duration)
+        draws, items = self._simulated_sizes(draws, items)
         rng = as_generator(random_state)
         failures, now = self._units(age)
         U = len(failures)
-        thetas = self.posterior.draws(int(draws), random_state=rng)
-        totals = np.zeros((int(draws), int(items)), dtype=int)
-        per_unit = np.zeros(U)
+        thetas = self.posterior.draws(draws, random_state=rng)
+        each = np.ravel(periods)
+        totals = np.zeros((each.size, draws, items))
+        per_unit = np.zeros((each.size, U))
+        short = np.zeros(2, dtype=bool)
         with ignoring_warnings(), np.errstate(all="ignore"):
-            for d, theta in enumerate(thetas):
-                model = self.target.with_params(theta)
-                states = model._state_of(None, failures, now)
-                unit, rep, _ = model._simulate_from_states(
-                    states, duration, int(items), rng
+            if each.size and RescaledFutures.possible(self.target, thetas):
+                found, _, means, short = followed_futures(
+                    RescaledFutures(self.target, thetas, items),
+                    self.mle._state_of(None, failures, now),
+                    np.broadcast_to(each, (U, each.size)),
+                    draws * items,
+                    rng,
                 )
-                totals[d] = np.bincount(rep, minlength=int(items))
-                per_unit += np.bincount(unit, minlength=U)
-        n = int(draws) * int(items)
-        return SimulatedCount(totals, per_unit / n, duration)
+                totals = found.T.reshape(totals.shape)
+                per_unit = means.T * (draws * items)
+                thetas = thetas[:0]
+            for d, theta in enumerate(thetas if each.size else ()):
+                model = self.target.with_params(theta)
+                found, _, means, cut = followed_futures(
+                    model,
+                    model._state_of(None, failures, now),
+                    np.broadcast_to(each, (U, each.size)),
+                    items,
+                    rng,
+                )
+                totals[:, d] = found.T
+                per_unit += means.T * items
+                short |= cut
+            if each.size:
+                endless, _ = _posterior_counts.at_infinite(
+                    self.target,
+                    self.posterior,
+                    lambda model: model._state_of(None, failures, now),
+                    each,
+                )
+                per_unit[endless.T] = np.inf
+        warn_cut_short(short)
+        n = draws * items
+        if np.ndim(periods) == 0:
+            return SimulatedCount(totals[0], per_unit[0] / n, periods)
+        return SimulatedCount(totals, per_unit / n, periods)
 
     # -- what it does not have --------------------
     def param_cb(self, *args: Any, **kwargs: Any) -> Any:
@@ -1319,6 +1746,9 @@ SLICES_MIN, ACROSS_MIN = 21, 7
 ACROSS = {1: 41, 2: 15}
 ACROSS_MAX = {1: 241, 2: 61}
 POINTS_MAX = 300_000
+#: A posterior that is gone in fewer steps of that walk than the first is
+#: walked again in steps short enough for about the second.
+FELL_MIN, FELL_AIM = 3, 8
 #: The step (in standard deviations of the repair parameter at the peak)
 #: of the walk that finds how far the posterior reaches along it.
 WALK_STEP = 0.5
@@ -1445,7 +1875,17 @@ def sliced_grid(
     d = mode.size
     k = d - 1
     tol = TOLERANCE[d] if tol is None else tol
-    walk = _walk(work, mode, float(np.sqrt(cov[0, 0])), flat_names, prior_ok)
+    sd = float(np.sqrt(cov[0, 0]))
+    walk = _walk(work, mode, sd, flat_names, prior_ok)
+    for _ in range(60):
+        if walk["fell"] >= FELL_MIN:
+            break
+        # The curvature at the peak is not the posterior's width there: the
+        # peak is on the end of a prior, and the density only falls from it.
+        sd *= _stretched(walk["fell"] * WALK_STEP) / _stretched(
+            FELL_AIM * WALK_STEP
+        )
+        walk = _walk(work, mode, sd, flat_names, prior_ok)
     lattice = _Lattices(work, mode, walk, points)
     widened = lattice.widen(flat_names)
     u, _, lw, log_cell = lattice.evaluate(False)
@@ -1453,14 +1893,18 @@ def sliced_grid(
     def summarised(
         u: npt.NDArray, lw: npt.NDArray, shift: bool, across_only: Any
     ) -> tuple:
-        w = np.exp(lw - logsumexp(lw))
+        with np.errstate(invalid="ignore"):
+            w = np.exp(lw - logsumexp(lw))
         out = np.asarray(summary(u, w, lattice.shape(1)), dtype=float)
         mass = lattice.masses(w, tails or [], shift, across_only)
-        return out, mass
+        return out, mass, np.sum(w)
 
     def difference(a: tuple, b: tuple) -> float:
         # the quantiles as a share of the 95% width; the probabilities as
-        # they are
+        # they are (a lattice with no point in the posterior has neither: that
+        # is no comparison, not one that found no difference)
+        if np.isnan(a[2]) or np.isnan(b[2]):
+            return np.inf
         found = _difference(a[0], b[0])
         if a[1].size:
             found = max(found, float(np.max(np.abs(a[1] - b[1]))))
@@ -1487,6 +1931,15 @@ def sliced_grid(
             tol,
         )
         if refinements >= 3 or sizes is None:
+            if np.isinf(err):
+                raise GridError(
+                    "The grid could not be checked: of two grids of "
+                    f"{lattice.ns} slices of "
+                    f"{' x '.join([str(lattice.mz)] * k)} points, offset by "
+                    "half a cell, one has no point in the posterior. Give "
+                    "the parameters with long tails a prior, or use "
+                    "method='laplace' for an approximation."
+                )
             raise GridError(
                 "The grid did not reach its accuracy: the summaries of two "
                 f"grids of {lattice.ns} slices of "
@@ -1596,6 +2049,7 @@ def _walk(
     y0, L0, psi0 = _slice_at(work, centre, mode[1:])
     knots = {0: (y0, L0)}
     reach, walls = {}, {}
+    fell = np.inf
     limit = int(np.ceil(grid_u_of(REPAIR_REACH) / WALK_STEP))
     for side in (-1, 1):
         y, L = y0, L0
@@ -1621,6 +2075,7 @@ def _walk(
             knots[side * j] = (y, L)
             if psi - psi0 < np.log(EDGE):
                 reach[side] = j
+                fell = min(fell, j)
                 break
     keys = sorted(knots)
     v_lo, v_hi = -reach[-1] * WALK_STEP, reach[1] * WALK_STEP
@@ -1638,6 +2093,8 @@ def _walk(
         "y": np.array([knots[j][0] for j in keys]),
         "L": [knots[j][1] for j in keys],
         "walls": walls,
+        # the fewest steps in which the density fell to EDGE of the peak's
+        "fell": fell,
         "v": (v_lo, v_hi),
     }
 
@@ -1715,6 +2172,11 @@ class _Lattices:
         vs, ds, v_across, dz = self._axes(shift, across_only)
         sd = self.walk["sd"]
         s = self.centre + sd * grid_z_of(vs)
+        if not (shift and across_only is not True):
+            # at a prior's end the slice is on it: a rounding error
+            # further, and it would hold no density
+            for side, at in self.walk["walls"].items():
+                s[0 if side < 0 else -1] = at
         centre, L, log_det = self.factors(s)
         z = grid_z_of(v_across)
         # (slice, across) -> point
@@ -2112,26 +2574,35 @@ def _warn_prior_only(model: BayesianRenewal) -> None:
 
 
 def _warn_default_edge(model: BayesianRenewal) -> None:
-    """Warn where a Kijima ``q`` given the default prior (uniform to
-    :data:`GRP_Q_UPPER`) has its posterior against that prior's upper
-    end, which the data did not put there."""
+    """Warn where a ``q`` given the default prior (uniform over
+    :data:`DEFAULT_RANGE`) has its posterior against an end of that range
+    that is not one of its own, which the data did not put there."""
     from surpyval.utils.warnings import caller_stacklevel
 
     name = model.restoration_name
-    if model.target.family_name != "GeneralizedRenewal":
-        return
     if name not in model.default_priors:
         return
-    above = 1.0 - model._cdf(0.95 * GRP_Q_UPPER)
-    if above > 0.01:
-        warnings.warn(
-            f"The posterior of q has {above:.2g} of its mass above "
-            f"{0.95 * GRP_Q_UPPER:g}, against the end of its default prior "
-            f"(uniform from 0 to {GRP_Q_UPPER:g}): the data allow repairs "
-            "worse than that. Give q a prior over the range you believe "
-            "(priors={'q': surpyval.prior.uniform(0, 5)}).",
-            stacklevel=caller_stacklevel(),
-        )
+    family = model.target.family_name
+    if family not in DEFAULT_RANGE:
+        return
+    low, high = DEFAULT_RANGE[family]
+    near = high - 0.05 * (high - low)
+    worse = "worse" if family == "GeneralizedRenewal" else "better"
+    ends = [("above", near, high, worse, 1.0 - model._cdf(near))]
+    if low > (model.target.bounds[0][0] or 0.0):
+        near = low + 0.05 * (high - low)
+        ends.append(("below", near, low, "worse", model._cdf(near)))
+    for side, near, end, what, mass in ends:
+        if mass > 0.01:
+            wide = "0, 5" if family == "GeneralizedRenewal" else "-0.9, 5"
+            warnings.warn(
+                f"The posterior of q has {mass:.2g} of its mass {side} "
+                f"{near:g}, against the end of its default prior "
+                f"(uniform from {low:g} to {high:g}): the data allow repairs "
+                f"{what} than that. Give q a prior over the range you believe "
+                f"(priors={{'q': surpyval.prior.uniform({wide})}}).",
+                stacklevel=caller_stacklevel(),
+            )
 
 
 __all__ = [

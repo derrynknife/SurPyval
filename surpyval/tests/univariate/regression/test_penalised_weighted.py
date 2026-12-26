@@ -132,7 +132,7 @@ def test_weighted_cox_matches_glmnet(setting):
     model = CoxPH.fit(
         x, Z, c=c, w=w, penalizer=lam, l1_ratio=alpha, tie_method=ties
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.weighted
     ref = np.asarray(GLMNET_ROSSI[setting])
     np.testing.assert_array_equal(model.params == 0, ref == 0)
@@ -152,7 +152,7 @@ def test_weighted_cox_with_delayed_entry_matches_glmnet(setting, data):
         l1_ratio=alpha,
         tie_method=ties,
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_allclose(
         model.params, GLMNET_ENTRY[setting], rtol=0, atol=1e-6
     )
@@ -328,7 +328,7 @@ def test_weighted_tvc_subject_weight_is_time_averaged(data):
     model = CoxPH.fit_tvc(
         s["i"], s["xl"], s["xr"], s["c"], s["Z"], w=w, penalizer=0.05
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 def test_weighted_timeline_is_refused():
@@ -410,7 +410,7 @@ def test_weighted_parametric_optimality_conditions(l1_ratio, standardise):
         l1_ratio=l1_ratio,
         standardise=standardise,
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     theta = np.asarray(model.params, dtype=float)
     N_w = w.sum()
     mean = w @ Z / N_w
@@ -447,7 +447,7 @@ def test_weighted_parametric_scale_counts_and_unit_weights(fitter, data):
     x, Z, c, tl, w = data["x"], data["Z"], data["c"], data["tl"], data["w"]
     kw = dict(c=c, tl=tl, penalizer=0.05, l1_ratio=0.5)
     base = fitter._fit_penalised(x, Z, w=w, **kw)
-    assert base.maximum == "verified" and base.weighted
+    assert base.maximum == "not proven" and base.weighted
     for scale in (0.01, 7.3):
         other = fitter._fit_penalised(x, Z, w=scale * w, **kw)
         np.testing.assert_allclose(other.params, base.params, atol=1e-9)
@@ -490,4 +490,4 @@ def test_entry_at_zero_is_verified(data):
     model = WeibullPH.fit(
         data["x"], data["Z"], c=data["c"], tl=data["tl"], penalizer=0.05
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"

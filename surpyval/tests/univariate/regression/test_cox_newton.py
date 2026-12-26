@@ -24,6 +24,7 @@ from surpyval.univariate.regression.proportional_hazards import (
     cox_separation,
 )
 from surpyval.utils import validate_coxph
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 MONOTONE = "No finite maximum: the partial likelihood"
 
@@ -215,7 +216,7 @@ def test_the_root_finder_takes_over_when_newton_gives_up():
     )
 
 
-def test_a_monotone_likelihood_still_warns():
+def test_a_monotone_likelihood_is_refused_and_warns_if_fitted():
     # Newton-Raphson does not converge (the step stays near 1 as the
     # coefficient runs off), so the root-finder takes over, as before,
     # and the fit warns once (#392).
@@ -225,7 +226,9 @@ def test_a_monotone_likelihood_still_warns():
     Z = np.column_stack(
         [(x < np.median(x)).astype(float), rng.normal(size=60)]
     )
-    with pytest.warns(UserWarning, match=MONOTONE) as w:
+    with pytest.raises(NoFiniteMaximumError, match=MONOTONE):
+        CoxPH.fit(x, Z, c, center=True)
+    with pytest.warns(UserWarning, match=MONOTONE) as w, fit_anyway():
         model = CoxPH.fit(x, Z, c, center=True)
     assert len(w) == 1
     assert w[0].filename == __file__
@@ -247,7 +250,10 @@ def test_a_run_off_along_a_combination_has_no_finite_maximum(method, order):
     # It ran to (61.9, -247.6), the partial likelihood at its supremum,
     # with standard errors 0.6 and 0.5, and said "verified" (#728).
     x, Z = (a[ORDERS[order]] for a in COMBINATION)
-    with pytest.warns(UserWarning, match=MONOTONE) as w:
+    message = "column 0 of Z and column 1 of Z .* proportion 0.25 : -1 "
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        CoxPH.fit(x, Z, tie_method=method)
+    with pytest.warns(UserWarning, match=MONOTONE) as w, fit_anyway():
         model = CoxPH.fit(x, Z, tie_method=method)
     assert len(w) == 1
     assert (
@@ -260,11 +266,8 @@ def test_a_run_off_along_a_combination_has_no_finite_maximum(method, order):
 
 def test_a_stratified_run_off_along_a_combination_is_found():
     x, Z = COMBINATION
-    with pytest.warns(UserWarning, match="proportion 0.25 : -1"):
-        model = CoxPH.fit(
-            np.r_[x, x + 0.25], np.r_[Z, Z], strata=np.repeat([0, 1], 6)
-        )
-    assert model.maximum == "no finite maximum"
+    with pytest.raises(NoFiniteMaximumError, match="proportion 0.25 : -1"):
+        CoxPH.fit(np.r_[x, x + 0.25], np.r_[Z, Z], strata=np.repeat([0, 1], 6))
 
 
 @pytest.mark.parametrize(
@@ -274,13 +277,15 @@ def test_a_stratified_run_off_along_a_combination_is_found():
 def test_the_exact_methods_ask_less_of_tied_deaths(method, runs_off):
     # Two deaths at 1 (z 1 and 2) above the survivor (z 0): Efron and
     # Breslow need the deaths level as well, the exact methods do not.
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        model = CoxPH.fit([1, 1, 2], [[1.0], [2.0], [0.0]], tie_method=method)
-    assert model.maximum == (
-        "no finite maximum" if runs_off else "verified"
-    ), model.beta
-    assert len(w) == runs_off
+    args = [1, 1, 2], [[1.0], [2.0], [0.0]]
+    if runs_off:
+        with pytest.raises(NoFiniteMaximumError, match=MONOTONE):
+            CoxPH.fit(*args, tie_method=method)
+        return
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = CoxPH.fit(*args, tie_method=method)
+    assert model.maximum == "verified", model.beta
 
 
 @pytest.mark.parametrize("order", [[0, 1, 2, 3, 4, 5], [5, 3, 1, 0, 4, 2]])
@@ -294,11 +299,9 @@ def test_a_level_whose_one_row_is_an_event_has_no_finite_maximum(order):
             "z0": [0.5, -1, -1, -1, 0.5, 0.5],
         }
     ).iloc[order]
-    with pytest.warns(UserWarning, match="together, in the proportion"):
-        model = CoxPH.fit_from_df(
-            df, x_col="x", c_col="c", formula="z0 + C(g)"
-        )
-    assert model.maximum == "no finite maximum"
+    message = r"coefficients of 'z0' and 'C\(g\)\[T.b\]' run off together"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        CoxPH.fit_from_df(df, x_col="x", c_col="c", formula="z0 + C(g)")
 
 
 def test_an_ordinary_fit_does_not_look_for_a_run_off():
@@ -332,9 +335,8 @@ def test_a_run_off_where_newton_raphson_gave_up_is_found():
             [-0.679, -1.036, 1.581],
         ]
     ) * np.array([0.52, 179.0, 2.5e-8])
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = CoxPH.fit(x, Z, c, tie_method="kp", center=True)
-    assert model.maximum == "no finite maximum"
+    with pytest.raises(NoFiniteMaximumError, match=MONOTONE):
+        CoxPH.fit(x, Z, c, tie_method="kp", center=True)
 
 
 def test_runoff_direction_matches_every_pair_of_unit_and_time():
@@ -911,12 +913,22 @@ def test_verified_in_the_covariates_units():
     def failed(fun, x0, **kwargs):
         return OptimizeResult(x=np.asarray(x0), success=False, message="")
 
+    def no_proof(jac, at, *args):
+        return *at, None
+
     with mock.patch.object(cox_ph, "newton_raphson", return_value=None):
         with mock.patch.object(cox_ph, "root", side_effect=failed):
-            with pytest.warns(UserWarning, match="did not reach a verified"):
-                stopped = CoxPH.fit(x, z[:, None], c=c)
+            with mock.patch.object(cox_ph, "prove_partial_maximum", no_proof):
+                with pytest.warns(UserWarning, match="did not reach a verif"):
+                    stopped = CoxPH.fit(x, z[:, None], c=c)
+            # The proof of the maximum takes the fit there first
+            taken = CoxPH.fit(x, z[:, None], c=c)
     assert stopped.beta[0] == 0.0
     assert stopped.maximum == "unverified"
+    assert taken.maximum == "verified"
+    # (to within 1e-6 in log-likelihood, 0.0014 standard errors)
+    se = float(model.standard_errors()[0])
+    assert abs(taken.beta[0] - model.beta[0]) < 0.0015 * se
 
 
 def _baseline_definition(x, Z, c, n, tl, beta, efron):
@@ -969,7 +981,7 @@ def test_baseline_of_a_run_off_fit_is_quiet():
     Z = rng.normal(size=(40, 2))
     Z = Z[np.argsort(-(Z @ np.array([1.0, -0.6])))]
     c = (np.arange(40) >= 20).astype(int)
-    with pytest.warns(UserWarning) as record:
+    with pytest.warns(UserWarning) as record, fit_anyway():
         model = CoxPH.fit(np.arange(1.0, 41), Z, c=c, center=True)
     assert [w.category for w in record] == [UserWarning]
     assert model.maximum == "no finite maximum"
@@ -994,7 +1006,7 @@ def test_risk_weight_of_a_run_off_fit_overflows_to_inf():
     Z = Z[np.argsort(-(Z @ np.array([1.0, -0.6])))]
     c = (np.arange(40) >= 20).astype(int)
     x = np.arange(1.0, 41)
-    with pytest.warns(UserWarning) as record:
+    with pytest.warns(UserWarning) as record, fit_anyway():
         model = CoxPH.fit(x, Z, c=c, center=True)
     assert [w.category for w in record] == [UserWarning]
     eta = (Z - model.center) @ model.beta

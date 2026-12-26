@@ -30,6 +30,7 @@ from surpyval import (
     WeibullPH,
 )
 from surpyval._bootstrap import percentile_interval
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.rng import as_generator
 
 CRIT = float(chi2.ppf(0.95, 1))
@@ -53,7 +54,8 @@ X, Z, E = _data()
 
 
 def _fit(x=X, Z=Z, e=E, **kw):
-    with warnings.catch_warnings():
+    # (a resample with no maximum is fitted, as the bootstrap's refits are)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return ParametricCompetingRisksRegression.fit(
             x, Z, e, model=ExponentialPH, **kw

@@ -33,7 +33,11 @@ regressions; and Aalen's additive hazards model. The Cox and
 parametric proportional hazards and accelerated failure time reports also
 check the calibration of the predicted survival (#881). A few models have
 no checks yet, and their ``diagnose()`` refuses, saying what to check the
-model with meanwhile: Buckley-James (diagnose an AFT fit of the same data).
+model with meanwhile: ``BuckleyJames`` and ``RankAFT``, ``CoxAalen``,
+``CoxMixedEffects``, ``IntervalCoxPH``, ``ParametricCompetingRisksRegression``
+and ``CompetingRisksFrailty``. The non-parametric estimates, mixtures,
+``RoystonParmar`` without covariates, ``QuantileRegression``, and the
+discrete-time, multi-state and joint models have no ``diagnose()``.
 Bayesian fits have theirs: see `Bayesian fits`_.
 
 Verdicts
@@ -41,10 +45,10 @@ Verdicts
 
 Each row of ``d.table`` is a test or a screen, with a verdict:
 
-- **fail**: a test whose p-value is below ``alpha``: evidence, at that
+- **fail**: a test whose p-value is below ``alpha_ci``: evidence, at that
   level, against the assumption;
-- **warn**: a test whose p-value is borderline, at least ``alpha`` but
-  below ``2 * alpha``, or that could not be computed on these data (its
+- **warn**: a test whose p-value is borderline, at least ``alpha_ci`` but
+  below twice it, or that could not be computed on these data (its
   ``p`` is ``nan`` and its ``detail`` says why); or a screen (influence,
   outliers) that found something worth a look;
 - **ok**: otherwise.
@@ -59,9 +63,9 @@ when its test rejects the simpler model and **warns** when it does not
 the AIC comparisons and the extrapolation screen are screens too.
 ``d.ok`` is True when no row failed, so warnings do not stop a
 pipeline. Every row is judged at
-``alpha`` on its own: with a dozen rows some fail by chance about
-``alpha`` of the time each, even when every assumption holds, so read a
-lone failure with a p-value near ``alpha`` with that in mind.
+``alpha_ci`` on its own: with a dozen rows some fail by chance about
+that share of the time each, even when every assumption holds, so read a
+lone failure with a p-value near ``alpha_ci`` with that in mind.
 
 Cox proportional hazards
 ------------------------
@@ -300,7 +304,7 @@ Choosing what to check
 ----------------------
 
 ``columns`` checks some covariates only, named as ``summary()`` names
-them; the joint tests still cover all of them. ``alpha`` sets the level:
+them; the joint tests still cover all of them. ``alpha_ci`` sets the level:
 
 .. jupyter-execute::
 
@@ -335,7 +339,7 @@ Adding a family
 
 Each family is one module in ``surpyval/diagnostics`` that lists its
 checks and the advice rules for their failures; the report, the verdicts,
-the advice engine, ``columns``, ``alpha`` and the plot layout are shared,
+the advice engine, ``columns``, ``alpha_ci`` and the plot layout are shared,
 and the models already have the method. The step-by-step guide is the
 docstring of :mod:`surpyval.diagnostics`, and
 ``surpyval/diagnostics/cox.py`` is the family to copy.
@@ -519,6 +523,13 @@ The checks of an accelerated failure time model
 ``functional_form``
     As for the proportional hazards model, of log time.
 
+A penalised fit (``penalizer=``) of either family leaves out the
+likelihood-ratio tests (proportional hazards, common shape, functional form),
+which would test the unpenalised model, and ``influence``, which is measured
+in standard errors it does not have; a note in the report says so. To test
+the model, diagnose the same fit without the penalty, on covariates chosen
+before seeing the data.
+
 The advice: a time-varying effect (``fit_tvc``), an AFT model or, for a
 binary or categorical covariate, a stratified Cox model for a covariate
 that breaks proportional hazards; each level fitted on its own, or a Cox
@@ -537,8 +548,8 @@ then sets the fitted baseline against the built-in ones). The martingale
 and deviance residuals are of the exact and right-censored rows that are
 not right truncated (the report says how many it left out); the tests use
 every row. A fit to time-varying covariates (``fit_tvc``) is checked too
-(below). ``diagnose()`` refuses, saying what to do: a ``fit_tvc`` model
-fitted with weights (``w=``), a model restored with ``from_dict``, one
+(below). ``diagnose()`` refuses, saying what to do: a model
+fitted with weights (``w=``), one restored with ``from_dict``, one
 with an aliased coefficient, and one whose fit is not a verified maximum
 (the tests compare it with larger models). A custom covariate link (any
 other than ``exp(beta'Z)``, such as a ``phi`` of your own given to
@@ -856,7 +867,8 @@ Counts (``n``), delayed entry (``tl``), ``fit_from_df`` and formulas,
 ``center=True``, fixed parameters and, for the parametric models,
 time-varying covariates (``fit_tvc``). ``diagnose()`` refuses, saying
 what to do: a model restored with ``from_dict`` (it has no data), one
-with an aliased coefficient, one whose fit has no finite maximum and a
+with an aliased coefficient, a penalised fit (``penalizer=``: every check here
+is a test, and it has none), one whose fit has no finite maximum and a
 parametric model fitted to left- or interval-censored or right-truncated
 data, whose rows cannot be split at the cut times. That last refusal is
 permanent: fit the PH and AFT models with the same baseline to the same
@@ -865,8 +877,8 @@ every kind of censoring and truncation, compare them with the model by
 ``aic()``, and test whether the covariates have any effect with
 ``likelihood_ratio_test()``. The functional form, influence and outliers are not checked for
 these models yet. A parametric additive hazards fit often ends on the
-boundary of its support (as its fit warns); a refit that does not reach a
-verified maximum is noted, and its test is then approximate. The tests
+boundary of its support (as its fit warns); a refit that ends there, or does
+not reach a maximum, is noted, and its test is then approximate. The tests
 refit the model once per covariate and once for the ``GLOBAL`` row, which
 for a parametric additive hazards model can take some seconds.
 
@@ -1311,7 +1323,7 @@ The recurrent checks
     (``HPP.fit``, ``ProportionalIntensityHPP.fit``).
 ``fit``
     The model's ``cramer_von_mises`` test, with ``diagnose(n_boot=...)``
-    bootstrap refits (99 by default) drawn with its ``random_state``, the
+    bootstrap refits (999 by default) drawn with its ``random_state``, the
     package's one seed rule: give a seed for a report that is the same
     each time it runs. A failure is advised another intensity, another repair model
     or another baseline, as the model calls for.
@@ -1335,7 +1347,7 @@ The recurrent checks
     :hide-output:
 
     from surpyval.diagnostics import recurrent as _rec
-    assert _rec.N_BOOT == 99
+    assert _rec.N_BOOT == 999
 
 ``diagnose()`` refuses, saying what to do, a model built from its
 parameters or restored with ``from_dict`` (it has no data), a least-squares
@@ -1400,7 +1412,7 @@ just before ``t``) and the ``rank`` scale, with GLOBAL rows; and the
 functional form, by the score test of a covariate's square. It is R's
 ``cox.zph`` on the weighted counting-process data whose weighted ``coxph``
 fit is the Fine-Gray fit, and agrees with it to 1e-6 (the score tests use
-the model-based information, as ``FineGray``'s standard errors do).
+the model-based information).
 Influence, outliers and overall fit are not checked for it.
 
 .. jupyter-execute::
@@ -1627,7 +1639,7 @@ The checks
 
     The parameters are estimated, and the data may be censored, so the
     textbook tables do not apply: the p-values come from a parametric
-    bootstrap. Each of ``n_boot`` resamples (200 by default) draws a time
+    bootstrap. Each of ``n_boot`` resamples (1000 by default) draws a time
     for every unit from the fitted model within its truncation window,
     censors it as the data were censored -- a censored unit at its own
     censoring time, a failed one at a time drawn from the Kaplan-Meier
@@ -1670,7 +1682,7 @@ Seeds and run time
 seed (``None`` draws from numpy's global generator, as everywhere in
 SurPyval); the same seed gives the same report. A refit of a
 2-parameter distribution to 100 units takes a few hundredths of a second,
-so the default 200 refits take a few seconds; an offset, ``lfp`` or
+so the default 1000 refits take ten seconds or more; an offset, ``lfp`` or
 ``zi`` model's refits are slower, and fewer refits (``n_boot=100``) are
 still a valid test, with p-values in steps of 1/101.
 
@@ -2070,9 +2082,11 @@ frailty, the AIC of each baseline and the marginal Cox-Snell residuals:
     fig = d.plot()
 
 With the disease type as well the frailty vanishes: the Cox frailty
-model's variance is 0, and the report advises the model without it.
+model's variance is 0, which the fit says in a warning, and the report
+advises the model without it.
 
 .. jupyter-execute::
+    :stderr:
 
     kidney['pkd'] = (kidney['disease'] == 'PKD').astype(float)
     cox = surv.CoxFrailty.fit_from_df(
@@ -2113,8 +2127,8 @@ The checks of a frailty model
 ``frailty_family`` (parametric)
     A screen: the AIC against the other frailty family (``family="gamma"``
     or ``"lognormal"``) refitted to the same rows; it warns when the
-    other's is more than 2 lower. ``CoxFrailty`` has the gamma frailty
-    only.
+    other's is more than 2 lower. A ``CoxFrailty`` report has no such row:
+    compare its families by ``aic()``.
 ``proportional_hazards`` (parametric)
     For each covariate, the likelihood-ratio test of a step in its
     coefficient, given the frailty, at the median failure time (1 df),
@@ -2147,8 +2161,8 @@ changes with time.
 What these checks support
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Both frailty families (gamma and log-normal), any baseline, counts
-(``n``), formulas and fits without covariates; for ``CoxFrailty`` both tie
+The gamma and the log-normal frailties (the inverse Gaussian and the
+positive stable are refused), any baseline, counts (``n``), formulas and fits without covariates; for ``CoxFrailty`` both tie
 methods. A ``CoxFrailty`` fit with ``theta=`` given has no variance to
 test, and the report says so. A ``CoxFrailtyModel`` does not keep which
 group each row is in, so its conditional model is not checked (only the
@@ -2156,5 +2170,6 @@ frailty variance and the Cox-Snell plot), and the report says why.
 Influence and outliers are not screened: a frailty model's residuals
 depend on each group's shrunken frailty estimate, and the rows of a group
 are not independent. ``diagnose()`` refuses, saying what to do: a model
-restored with ``from_dict``, one with an aliased coefficient, and one
-whose fit is not a verified maximum.
+restored with ``from_dict``, one with an aliased coefficient, one whose
+fit is not a verified maximum, and one fitted to rows with delayed entry
+or left- or interval censoring (``zero_variance_test`` takes those).

@@ -264,7 +264,7 @@ def test_independent_optimiser_finds_the_same_maximum():
     x, c, e, Z, tl, tr = _small_mixed()
     assert set(c) == {-1, 0, 1, 2}
     model = CoxPH.fit(x, Z, c=c, e=e, tl=tl, tr=tr)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ll_model = _independent_loglik(model, x, c, e, Z, tl, tr)
     assert ll_model == pytest.approx(model.log_likelihood, abs=1e-9)
 
@@ -1069,3 +1069,89 @@ def test_issue_1989_rows_that_do_not_pair_are_refused(which, times, k):
     for on in ("sf", "ff", "Hf", "cif"):
         got = refusal(model.cb, event, on=on, n_boot=6, random_state=1)
         assert got == of_cb
+
+
+# -- what the partial-likelihood fit's model has too ------------------------
+
+
+def _one_covariate():
+    rng = np.random.default_rng(8)
+    Z = rng.normal(size=(50, 1)).round(2)
+    t = 6 * rng.weibull(1.4, 50) * np.exp(-0.4 * Z[:, 0])
+    left = np.floor(t)
+    return np.column_stack([left, left + 1]), Z, np.full(50, 2)
+
+
+@pytest.mark.parametrize("fitter", [CoxPH, IntervalCoxPH])
+def test_the_global_test_is_the_profile_likelihoods(fitter):
+    x, Z, c = _one_covariate()
+    model = fitter.fit(x, Z, c=c)
+    test = model.likelihood_ratio_test()
+    assert test["df"] == 1
+    # The bound at the level of the test's p value is at no effect
+    at = model.param_cb("coef_0", alpha_ci=test["p_value"], method="lr")
+    assert np.min(np.abs(at)) == pytest.approx(0, abs=1e-4)
+    # ... and with no effect the chance of each unit's interval, one of
+    # those between looks 1 apart, is the share of the units in it
+    shares = np.unique(x[:, 0], return_counts=True)[1] / 50
+    null = 50 * np.sum(shares * np.log(shares))
+    assert test["log_likelihood_null"] == pytest.approx(null, abs=1e-6)
+    again = type(model).from_dict(model.to_dict())
+    with pytest.raises(ValueError, match="does not (keep|carry)"):
+        again.likelihood_ratio_test()
+
+
+def test_the_global_test_with_causes_counts_every_coefficient():
+    x, Z, c = _one_covariate()
+    e = np.where(np.arange(50) % 3 == 0, "crack", "wear")
+    model = CoxPH.fit(x, np.column_stack([Z, Z[::-1]]), c=c, e=e)
+    test = model.likelihood_ratio_test()
+    assert test["df"] == 4
+    assert test["log_likelihood"] == model.log_likelihood
+    assert 0 < test["p_value"] < 1
+
+
+def test_the_life_of_one_unit_and_what_is_left_of_it():
+    x, Z, c = _one_covariate()
+    model = CoxPH.fit(x, Z, c=c)
+    life = model.at(Z[3])
+    t = [1.0, 3.5, 6.0]
+    np.testing.assert_array_equal(life.sf(t), model.sf(t, Z[3]))
+    how = dict(method="bootstrap", n_boot=20, random_state=1)
+    np.testing.assert_array_equal(life.cb(t, **how), model.cb(t, Z[3], **how))
+    left = model.cs(2.0, 3.0, Z[3])
+    assert left == pytest.approx(model.sf(5.0, Z[3]) / model.sf(3.0, Z[3]))
+    # With causes, two columns and one row: the event-free life, and one
+    # cause's own hazard
+    e = np.where(np.arange(50) % 3 == 0, "crack", "wear")
+    causes = CoxPH.fit(x, np.column_stack([Z, Z[::-1]]), c=c, e=e)
+    row = [0.2, -0.1]
+    assert causes.at(row).sf(4.0) == causes.sf(4.0, row)
+    own = np.diff(causes.Hf([3.0, 5.0], row, event="wear"))[0]
+    got = causes.cs(2.0, 3.0, row, event="wear")
+    assert got == pytest.approx(np.exp(-own))
+
+
+def test_concordance_where_the_order_of_failure_is_known():
+    x, Z, c = _one_covariate()
+    model = CoxPH.fit(x, Z, c=c)
+    with pytest.raises(ValueError, match="left- or interval-censored"):
+        model.concordance()
+    times, flags = x[:, 1] + np.arange(50) / 100, np.arange(50) % 5 == 0
+    got = model.concordance(times, flags, Z)
+    want = sp.metrics.concordance_index(times, flags, Z[:, 0] * model.beta[0])
+    assert float(got) == float(want)
+    # Exact lives, in the data because they ended by 12
+    exact = x[:, 1] + np.arange(50) / 100
+    seen = exact < 12
+    with pytest.warns(UserWarning):
+        kept = CoxPH.fit(exact[seen], Z[seen], tr=np.full(seen.sum(), 12.0))
+    assert kept.estimator == NPMLE
+    assert 0.5 < kept.concordance() < 1
+    # One risk per cause ranks no unit
+    e = np.where(np.arange(50) % 3 == 0, "crack", "wear")
+    causes = CoxPH.fit(x, Z, c=c, e=e)
+    with pytest.raises(ValueError, match="one cause at a time"):
+        causes.concordance(times, flags, Z)
+    risk = causes.phi(Z, event="wear")
+    assert 0 < sp.metrics.concordance_index(times, e != "wear", risk) < 1

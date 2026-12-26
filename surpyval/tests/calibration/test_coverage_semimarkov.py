@@ -23,6 +23,7 @@ import numpy as np
 from scipy.integrate import quad
 
 from surpyval.multistate import ParametricMultiState, TransitionMatrix
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -32,6 +33,15 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/multistate/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage_of_occupancy_and_length_of_stay_bounds",
+        "ParametricMultiState[reset]",
+        ("cb:occupancy", "length_of_stay_cb:length_of_stay"),
+        "wald",
+    ),
+)
 
 N = 300
 REPS = smoke_reps(400)

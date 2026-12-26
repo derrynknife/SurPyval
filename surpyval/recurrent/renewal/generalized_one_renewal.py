@@ -11,6 +11,7 @@ from scipy.optimize import minimize
 
 from surpyval import Weibull
 from surpyval.recurrent.inference import bic_sample_size
+from surpyval.recurrent.renewal._bayes_fit import RenewalBayesMixin
 from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
@@ -45,7 +46,7 @@ from surpyval.utils.units import takes_unit
 
 
 @singleton_fitter
-class GeneralizedOneRenewal(RenewalFitMixin):
+class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
     """
     A class to handle the G1 renewal process of Kaminskiy and Krivtsov, in
     which the jth interarrival time is the underlying lifetime distribution
@@ -70,12 +71,18 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     a positive ``q`` to reliability growth; fit this model when you want the
     geometric process with a parametric lifetime distribution.
 
-    Since the Generalised One Renewal Process does not have closed form
-    solutions for the instantaneous intensity function and the cumulative
-    intensity function these values cannot be calculated directly with this
-    class. Instead, the model can be used to simulate recurrence data which is
-    fitted to a ``NonParametricCounting`` model. This model can then be used
-    to calculate the cumulative intensity function.
+    The process has no closed-form intensity, but after its first event it is
+    a copy of itself stretched by ``1 + q``, which gives an integral equation
+    for the expected number of events. The fitted model's ``mcf`` solves it
+    numerically, for any lifetime distribution, where ``q >= 0``; and
+    ``count`` gives the distribution of the number of events by a time, at
+    any ``q``. With ``q < 0`` the gaps shrink so fast that infinitely many fit
+    in a finite time, so the expected count itself is infinite (at every time
+    after 0, for a lifetime that can be arbitrarily short): ``mcf`` then
+    gives ``inf`` with a warning, ``asymptote`` the time by which a unit's
+    gaps have shrunk to nothing, and ``infinite_count_test`` says how sure the
+    data are that ``q < 0``. The model can also simulate recurrence data,
+    fitted to a ``NonParametricCounting`` model.
 
     Examples
     --------
@@ -106,6 +113,14 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     >>> np_model.mcf(np.array([1, 2, 3, 4, 5, 6]))
     array([0.1756    , 1.1906    , 2.293     , 3.6696    , 5.56849246,
            8.55720633])
+
+    ``q`` is below 0, so the expected count is infinite, but the probability
+    of 7, 8, ... events by time 6 is not:
+
+    >>> model.count(6).pmf([7, 8, 9, 10, 11]).round(3)
+    array([0.204, 0.215, 0.165, 0.108, 0.066])
+    >>> model.infinite_count_test(random_state=1).verdict
+    'shrinking'
     """
 
     @staticmethod
@@ -113,6 +128,9 @@ class GeneralizedOneRenewal(RenewalFitMixin):
         if state is not None:
             return GeneralizedOneRenewal._state_sampler(model, state)
         base_params = model.model.params
+        # (A life with a hazard ratio, an item's covariates', has a
+        # quantile function of its own.)
+        scaled_hazard = getattr(model.model, "hr", 1.0) != 1.0
         q = model.q
         j = np.zeros(n)
 
@@ -122,7 +140,11 @@ class GeneralizedOneRenewal(RenewalFitMixin):
             # factor.
             scale = (1.0 + q) ** j[idx]
             j[idx] += 1
-            base = model.model.dist.qf(u, *base_params)
+            base = (
+                model.model.qf(u)
+                if scaled_hazard
+                else model.model.dist.qf(u, *base_params)
+            )
             return scale * np.asarray(base, dtype=float)
 
         return step
@@ -368,6 +390,7 @@ class GeneralizedOneRenewal(RenewalFitMixin):
         validate_renewal_times(
             data, dist, type(self).__name__, every_gap_from_new=True
         )
+        self._refuse_unseen_repair(data, type(self).__name__, "q")
 
         neg_ll = self.create_negll_func(
             data.interarrival_times, data.i, data.c, data.n, dist

@@ -140,7 +140,7 @@ def _cifs(model, pbc):
 
 
 def test_the_incidence_is_its_definition(model, pbc):
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.params == pytest.approx(SURPYVAL_PARAMS, rel=1e-6)
     for pid, by_mode in _cifs(model, pbc).items():
         for mode, values in by_mode.items():

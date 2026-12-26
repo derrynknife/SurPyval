@@ -34,7 +34,10 @@ import numpy as onp
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
-from surpyval.utils.no_maximum import warn_bootstrap_refits
+from surpyval.utils.no_maximum import (
+    fit_anyway,
+    warn_bootstrap_refits,
+)
 
 _ADVICE = (
     "treat the bounds as rough, or fit a family the resamples have a "
@@ -155,9 +158,12 @@ def resampling(model: Any) -> Resampling:
             xl=data.xl[keep],
             xr=data.xr[keep],
         )
-        fit = model.copula.fit(
-            sample, margins=specs, how=model.method, init=init
-        )
+        # A resample whose likelihood runs off is counted from the refit's
+        # ``maximum`` (``refits``)
+        with fit_anyway():
+            fit = model.copula.fit(
+                sample, margins=specs, how=model.method, init=init
+            )
         if not onp.all(onp.isfinite(fit.params)):
             raise ValueError("the refit's parameters are not finite")
         return fit

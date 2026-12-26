@@ -233,7 +233,11 @@ def test_a_residual_life_that_is_infinite_at_the_estimate(loglogistic):
     np.testing.assert_allclose(lower, least, rtol=1e-4)
     assert upper == np.inf
     boot = no_warnings(
-        model.mrl_cb, [t, np.nan], method="bootstrap", random_state=1
+        model.mrl_cb,
+        [t, np.nan],
+        method="bootstrap",
+        n_boot=200,
+        random_state=1,
     )
     assert 0.5 * least < boot[0, 0] < 2 * least
     assert boot[0, 1] == np.inf
@@ -728,8 +732,18 @@ def test_issue_2043_a_share_the_data_say_nothing_of(dist):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         got = np.ravel(model.quantile_cb(0.7, method="lr"))
-        known = np.ravel(plain.quantile_cb(0.7, method="lr"))
-    assert got[0] == pytest.approx(known[0], rel=1e-5)
+        low = np.ravel(plain.quantile_cb(0.7, method="lr"))[0]
+    if dist is sp.Exponential:
+        # The likelihood rises until the rate is 0, where the lives are
+        # uniform on the window. The plain bound is measured from where the
+        # fit stopped, at 8e-7, and is 0.002% short of the one from there
+        def deviance(rate):
+            seen = -np.expm1(-12.0 * rate) / (12.0 * rate)
+            return 2 * (rate * x.sum() + x.size * np.log(seen))
+
+        crit = chi2.ppf(0.95, 1)
+        low = -np.log(0.3) / brentq(lambda r: deviance(r) - crit, 1e-4, 1)
+    assert got[0] == pytest.approx(low, rel=1e-5)
     assert got[1] == np.inf
 
 

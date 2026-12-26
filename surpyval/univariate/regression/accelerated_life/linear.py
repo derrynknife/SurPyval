@@ -1,7 +1,10 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class Linear_(LifeModel):
@@ -61,6 +64,9 @@ class Linear_(LifeModel):
                 b = b * min(1.0, 0.5 * l_bar / worst)
             a = l_bar - b * z_bar
         return [a, b]
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("a", (("b", "as it is"),), of_log=False)
 
 
 Linear = Linear_()

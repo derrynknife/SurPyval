@@ -11,17 +11,59 @@ So the log-likelihood rises as the log of the baseline's hazard at ``x*``,
 without limit, wherever the limit is a model the other units can come
 from:
 
-- no unit is known to be alive past ``x*``, and
+- no unit is known to be alive past ``x*``, or the coefficients can cancel
+  the baseline there for those that are (below), and
 - some coefficients give a positive ``beta'Z`` at every failure before
   ``x*``, and one that is not negative at every other observed time.
 
 Both are facts of the data, not of where the fit stopped, and
-:func:`find_ridge` decides them exactly (the second is whether a set of
-linear inequalities has a solution, :func:`_feasible`). The fit is then a
-local maximum, as an offset model's is at its first failure (Smith 1985),
-and its model's ``maximum`` says so. The Exponential's hazard is
-constant and the Rayleigh's a line, and cannot concentrate. A joint fit of
-several transitions is judged in ``surpyval.multistate._ridge``.
+:func:`find_ridge` decides them by linear algebra (the second is whether a
+set of linear inequalities has a solution, :func:`_feasible`).
+
+**Units alive past the last failure.** Take the units last known alive at one
+age ``r > x*``, say a group that ends the study together, with a covariate of
+its own. Their cumulative hazard ``H_0(r) + r beta'Z`` stays finite only if
+``beta'Z`` falls as ``-g(r)``, with ``g(x) = H_0(x) / x``. Move the
+coefficients by ``g(r) u``, for a direction ``u`` with (:func:`_lifts`)
+
+1. ``u'Z = -1`` for each unit known alive at ``r``, and ``u'Z = 0`` at every
+   other time that a unit is known alive;
+2. ``u'Z >= 0`` where a unit is known to be dead by a time before ``r``, and
+   ``u'Z >= -1`` where by ``r`` or later;
+
+and do so for each such age, ``r_1 < r_2 < ...``, the negative parts of the
+``u_k'Z`` of (2) adding to no less than -1. In the limit:
+
+- At a time that a unit is known alive, the moves add 0, or, at ``r``, take
+  away exactly the baseline's ``H_0(r)``. So ``H`` is what the coefficients
+  gave before the moves, ``x beta'Z``, finite, as at a time before ``x*``.
+- The hazard at ``r`` is ``h_0(r) - g(r) + beta'Z``, or
+  ``g(r) (r h_0(r) / H_0(r) - 1) + beta'Z``. ``g(r)`` grows without limit,
+  and ``x h_0(x) / H_0(x)`` ends above 1 for ``x`` between ``x*`` and
+  ``reach`` times it (:class:`RidgePath`), so the hazard is positive.
+- For a unit dead by a time ``b`` before ``r``, the moves leave ``H(b)`` as
+  it was (``u'Z = 0``), or add to it without limit.
+- For one dead by ``b``, ``r`` or later: between ``x*`` and ``reach`` times
+  it ``g`` rises, as ``g'(x) = (x h_0(x) / H_0(x) - 1) g(x) / x``, and so
+  ``g(b) - g(r)`` grows without limit for ``b > r``. ``H(b)`` is at least
+  ``b`` times ``g(b)`` less the greatest ``g(r_k)`` taken from it, so it
+  grows without limit, but where ``b = r`` and all of ``g(r)`` is taken: it
+  is then what the coefficients gave before the moves. The same difference
+  bounds the unit's hazard at ``b``.
+
+A unit dead by a time at which ``H`` grows without limit has a likelihood
+that goes to 1. So every unit's goes to a positive number but for the failures
+at ``x*``, whose hazard grows without bound, and the log-likelihood rises
+without limit as before. The conditions are sufficient, not necessary: a ridge
+with a unit dead by an age that they do not allow, or with an observed time
+below 0, is not claimed.
+
+The fit is then a local maximum, as an offset model's is at its first failure
+(Smith 1985), and its model's ``maximum`` says so (a fit on the boundary of
+the support is no stationary point: its warning says so instead). The
+Exponential's hazard is constant and the Rayleigh's a line, and cannot
+concentrate. A joint fit of several transitions is judged in
+``surpyval.multistate._ridge``.
 """
 
 from __future__ import annotations
@@ -33,7 +75,10 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_lstsq, finite_svd
+
 from .._prediction import baseline_kind
+from ._window_ends import interval_ends
 
 _LOG2 = float(np.log(2.0))
 #: The hazard of a standard Normal at 0, in units of 1 / sigma
@@ -46,8 +91,9 @@ class RidgePath:
     ``params(x_star, eps)``, the baseline's parameters; ``H``, its
     cumulative hazard at ``x_star`` there; ``hazard(x_star)``, its hazard
     at ``x_star`` times ``eps`` (each to the first order in ``eps``);
-    ``shape``, the parameter that runs off, which is ``eps ** power``; and
-    the path in words."""
+    ``shape``, the parameter that runs off, which is ``eps ** power``;
+    the path in words; and ``reach``: ``x h_0(x) / H_0(x)`` ends above 1
+    for ``x`` from ``x_star`` to ``reach`` times it (both positive)."""
 
     params: Callable[[float, float], tuple[float, ...]]
     H: float
@@ -56,6 +102,7 @@ class RidgePath:
     power: int
     words: str
     positive: bool = True
+    reach: float = np.inf
 
 
 def _on_the_line(H: float, hazard: float) -> RidgePath:
@@ -88,6 +135,8 @@ RIDGE_PATHS = {
         "sigma",
         1,
         "mu at log(x*) and sigma falling to 0",
+        # (H = log(x / x*)^2 / (2 sigma^2), to the first order)
+        reach=float(np.exp(2.0)),
     ),
     "Normal": _on_the_line(_LOG2, _NORMAL_HAZARD),
     "Gumbel": _on_the_line(1.0, 1.0),
@@ -116,6 +165,8 @@ RIDGE_PATHS = {
         "beta",
         -1,
         "alpha at x* and beta growing",
+        # (H = beta log(x / x*), to the first order)
+        reach=float(np.e),
     ),
     # (a smallest extreme value's F at mu is 1 / e: H = -log(1 - 1 / e))
     "GumbelLEV": _on_the_line(
@@ -172,6 +223,7 @@ RIDGE_PATHS = {
         "sigma",
         1,
         "Q at 0, P at 1, mu at log(x*) and sigma falling to 0",
+        reach=float(np.e),
     ),
 }
 
@@ -182,18 +234,23 @@ class Ridge:
     ``x_star``, the family's ``path``, parameters ``coef`` (every
     coefficient) that raise the likelihood in the limit (to its maximum,
     unless a unit's cumulative hazard of 0 at ``x*`` stops the search
-    first), and the log-likelihood there, which is
+    first, or it goes on rising on the ``lifts``' own units alone), and the
+    log-likelihood there, which is
     ``level - failures * log(eps)`` at the spread ``eps`` (``failures`` the
     weight of the failures at ``x*``): one the likelihood reaches.
     ``level`` is ``nan`` where a coefficient held fixed takes the
     cumulative hazard at ``x*`` below 0 on this path: the likelihood is
-    unbounded all the same (with a larger ``H``), and its size not known."""
+    unbounded all the same (with a larger ``H``), and its size not known.
+    ``lifts`` are the ages ``r`` past ``x_star`` at which units are alive,
+    each with its direction ``u``: the coefficients are ``coef`` and, for
+    each, ``u H_0(r) / r`` (the module's proof)."""
 
     x_star: float
     path: RidgePath
     coef: npt.NDArray
     level: float
     failures: float
+    lifts: tuple[tuple[float, npt.NDArray], ...] = ()
 
     def log_likelihood(self, eps: float) -> float:
         """The log-likelihood at the spread ``eps``, to first order."""
@@ -244,15 +301,28 @@ class _Rows:
         return self.w * f, self.w * g, self.w * h
 
 
-def _limit_rows(data: Any, x_star: float, H_star: float) -> _Rows | None:
+def _limit_H(
+    x: npt.NDArray, Z: Any, x_star: float, H_star: float, lifts: Any = ()
+) -> npt.NDArray:
+    """The cumulative hazard in the limit at the times ``x``, less
+    ``x beta'Z``: the baseline's, and what the ``lifts`` add to it at the
+    rows ``Z``."""
+    H = np.where(x < x_star, 0.0, np.where(x > x_star, np.inf, H_star))
+    for r, u in lifts:
+        H = np.where((x == r) & (np.asarray(Z) @ u <= -1 + _ROUNDING), 0.0, H)
+    for r, u in lifts:
+        H = np.where((x > 0) & (np.asarray(Z) @ u > _ROUNDING), np.inf, H)
+    return H
+
+
+def _limit_rows(
+    data: Any, x_star: float, H_star: float, lifts: Any = ()
+) -> _Rows | None:
     """The rows of ``data`` in the limit, or ``None`` where one has no
-    likelihood there: a unit alive, or in an interval, past ``x*``."""
+    likelihood there: a unit alive, or in an interval, past ``x*`` (and at
+    none of the ``lifts``)."""
     before = np.asarray(data.x_o, dtype=float) < x_star
     parts: list[tuple] = []
-
-    def H0(x: npt.NDArray) -> npt.NDArray:
-        # The baseline's cumulative hazard in the limit
-        return np.where(x < x_star, 0.0, np.where(x > x_star, np.inf, H_star))
 
     def add(
         Z: Any, w: Any, lo: Any, hi: Any = None, event: Any = False
@@ -260,11 +330,12 @@ def _limit_rows(data: Any, x_star: float, H_star: float) -> _Rows | None:
         # P(lo < X < hi), a one-sided end infinite (or below every time)
         lo = np.atleast_1d(np.asarray(lo, dtype=float))
         start = np.isfinite(lo)
-        A, a = np.where(start, H0(lo), 0.0), np.where(start, lo, 0.0)
+        H = _limit_H(lo, Z, x_star, H_star, lifts)
+        A, a = np.where(start, H, 0.0), np.where(start, lo, 0.0)
         B, b = np.full(lo.shape, np.inf), np.zeros(lo.shape)
         if hi is not None:
             hi = np.asarray(hi, dtype=float)
-            end = H0(hi)
+            end = _limit_H(hi, Z, x_star, H_star, lifts)
             ends = np.isfinite(hi) & np.isfinite(end)
             B[ends] = end[ends] - A[ends]
             b[ends] = hi[ends] - a[ends]
@@ -286,20 +357,30 @@ def _limit_rows(data: Any, x_star: float, H_star: float) -> _Rows | None:
     return rows if np.all(np.isfinite(rows.A)) else None
 
 
-def _signs(data: Any, x_star: float) -> tuple[npt.NDArray, npt.NDArray]:
+def _signs(
+    data: Any, x_star: float, start: float = 0.0, lifts: Any = ()
+) -> tuple[npt.NDArray, npt.NDArray]:
     """``(positive, signed)``: the covariate rows at which ``beta'Z`` must
     be positive in the limit (each failure, left-censored unit and interval
     or window that ends before ``x*``), and those at which it must not be
     negative (every other observed time up to ``x*``, the time's sign times
-    ``Z``: the cumulative hazard ``x beta'Z`` is not negative either)."""
+    ``Z``: the cumulative hazard ``x beta'Z`` is not negative either). A
+    time past ``x*`` at which the ``lifts`` cancel the baseline counts as
+    one before it, and one at which they add to it asks nothing. The
+    baseline's support starts at ``start``."""
     positive, signed = [], []
 
+    def alone(x: npt.NDArray, Z: npt.NDArray) -> npt.NDArray:
+        # Where the coefficients are all there is
+        return _limit_H(x, Z, x_star, 1.0, lifts) == 0
+
     def ends(x: Any, Z: Any) -> None:
-        positive.append(np.asarray(Z)[np.asarray(x) < x_star])
+        x, Z = np.asarray(x, dtype=float), np.asarray(Z)
+        positive.append(Z[alone(x, Z)])
 
     def observed(x: Any, Z: Any, hazard: bool = True) -> None:
         x, Z = np.asarray(x, dtype=float), np.asarray(Z)
-        at = np.isfinite(x) & (x < x_star)
+        at = np.isfinite(x) & alone(x, Z)
         if hazard:
             signed.append(Z[at])
         signed.append(np.sign(x[at])[:, None] * Z[at])
@@ -312,8 +393,8 @@ def _signs(data: Any, x_star: float) -> tuple[npt.NDArray, npt.NDArray]:
         observed(data.x_r, data.Z_r)
     if data.x_il.size:
         ends(data.x_ir, data.Z_i)
-        observed(data.x_il, data.Z_i)
-        observed(data.x_ir, data.Z_i)
+        for x, Z, seen in interval_ends(data, start):
+            observed(x, Z, hazard=seen)
     if data.x_tl.size:
         ends(data.x_tr, data.Z_t)
         observed(data.x_tl, data.Z_t, hazard=False)
@@ -414,6 +495,77 @@ def _feasible(
 allowed_coefficients = _feasible
 
 
+def _lifts(
+    data: Any, x_star: float, reach: float, free: list[int]
+) -> tuple[tuple[float, npt.NDArray], ...] | None:
+    """The ages past ``x*`` at which units are known alive, each with the
+    direction ``u`` that cancels the baseline there (the module's proof);
+    ``None`` where one has none of those looked for. The coefficients at
+    ``free`` move, and no other."""
+    everyone = np.zeros((0, np.shape(data.Z)[1]))
+
+    def rows(*parts: tuple) -> tuple[npt.NDArray, npt.NDArray]:
+        parts = tuple(part for part in parts if np.size(part[0]))
+        x = np.concatenate([np.zeros(0), *(np.ravel(x) for x, _ in parts)])
+        Z = np.concatenate([everyone, *(np.asarray(Z) for _, Z in parts)])
+        at = np.isfinite(x) & (x != 0)
+        return x[at], Z[at]
+
+    alive, Z = rows(
+        (data.x_o, data.Z_o),
+        (data.x_r, data.Z_r),
+        (data.x_il, data.Z_i),
+        (data.x_tl, data.Z_t),
+    )
+    ages = np.unique(alive[alive > x_star])
+    if not ages.size:
+        return ()
+    dead, Z_dead = rows(
+        (data.x_l, data.Z_l), (data.x_ir, data.Z_i), (data.x_tr, data.Z_t)
+    )
+    if (
+        not x_star > 0
+        # (each age needs a direction that no other's makes up)
+        or ages.size > len(free)
+        or not ages[-1] < reach * x_star
+        or np.any(alive < 0)
+        or np.any(dead < 0)
+    ):
+        return None
+    Z, Z_dead = Z[:, free], Z_dead[:, free]
+    unit = np.max(np.abs(Z), axis=0, initial=0.0)
+    unit[unit == 0] = 1.0
+    Z, Z_dead = Z / unit, Z_dead / unit
+    # (rows of 0 below: every direction is in ``V``, with few units too)
+    U, size, V = finite_svd(
+        np.vstack([Z, np.zeros((len(free), len(free)))]), full_matrices=False
+    )
+    rank = int(np.sum(size > _ROUNDING * size[0]))
+    U, size, V, still = U[: len(Z), :rank], size[:rank], V[:rank], V[rank:].T
+    out, taken = [], np.zeros(len(dead))
+    for r in ages:
+        want = np.where(alive == r, -1.0, 0.0)
+        u = V.T @ ((U.T @ want) / size)
+        if np.any(np.abs(Z @ u - want) > _ROUNDING):
+            return None
+        # What it must leave where a unit is dead by a time, which the
+        # directions that move no unit alive (``still``) can help with
+        left = Z_dead @ u + ((dead >= r) & (dead < reach * x_star))
+        if np.any(left < -_ROUNDING):
+            asked = np.column_stack([Z_dead @ still, left])
+            asked[np.abs(asked) <= _ROUNDING] = 0.0
+            k = still.shape[1]
+            move = _feasible(asked[:0], asked, np.eye(k + 1)[k], [*range(k)])
+            if move is None:
+                return None
+            u = u + still @ move[:k]
+        taken += np.maximum(-(Z_dead @ u), 0.0)
+        every = np.zeros(np.shape(data.Z)[1])
+        every[free] = u / unit
+        out.append((float(r), every))
+    return tuple(out) if np.all(taken <= 1 + _ROUNDING) else None
+
+
 def _maximise(
     rows: _Rows,
     signed: npt.NDArray,
@@ -467,7 +619,7 @@ def _maximise(
         best, g, h = terms(coef)
         for _ in range(max_iter if free else 0):
             slope = Z.T @ g
-            step = np.linalg.lstsq(-(Z.T * h) @ Z, slope, rcond=None)[0]
+            step = finite_lstsq(-(Z.T * h) @ Z, slope, rcond=None)[0]
             if not slope @ step > 0:
                 step = slope
             t, moved = 1.0, False
@@ -489,7 +641,7 @@ def find_ridge(
     fitter: Any, data: Any, params: npt.ArrayLike, held: set[int]
 ) -> Ridge | None:
     """The ridge of ``fitter``'s additive hazards likelihood on ``data``
-    (see the module), or ``None`` where there is none. ``held`` are the
+    (see the module), or ``None`` where none is found. ``held`` are the
     positions in ``params`` of the parameters held fixed or aliased, which
     stay at their values; a baseline parameter held leaves no ridge, and a
     baseline without a path here (the Exponential, any other family, a
@@ -503,16 +655,19 @@ def find_ridge(
     x_star = float(np.max(x_o))
     if path.positive and not x_star > 0:
         return None
-    rows = _limit_rows(data, x_star, path.H)
-    if rows is None:
-        return None
     coef = np.array(params, dtype=float)[k:]
     free = [j for j in range(coef.size) if j + k not in held]
-    positive, signed = _signs(data, x_star)
+    lifts = _lifts(data, x_star, path.reach, free)
+    if lifts is None:
+        return None
+    rows = _limit_rows(data, x_star, path.H, lifts)
+    if rows is None:
+        return None
+    positive, signed = _signs(data, x_star, float(dist.support[0]), lifts)
     start = _feasible(positive, signed, coef, free)
     if start is None:
         return None
     coef, level = _maximise(rows, signed, start, free)
     failures = float(np.sum(np.asarray(data.n_o)[x_o == x_star]))
     level += failures * float(np.log(path.hazard(x_star)))
-    return Ridge(x_star, path, coef, level, failures)
+    return Ridge(x_star, path, coef, level, failures, lifts)

@@ -169,6 +169,9 @@ class Poisson_(OptimisedFitMixin, DiscreteParametricFitter):
             sum(s * mu**j for j, s in enumerate(stirling2_numbers(m)))
         )
 
+    def _var(self, mu: Any) -> Any:
+        return 1.0 * mu
+
     def random(  # type: ignore[override]
         self,
         size: int | tuple[int, ...],

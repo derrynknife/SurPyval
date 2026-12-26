@@ -29,8 +29,10 @@ from surpyval.serialisation import (
     stamp_schema,
     write_json,
 )
+from surpyval.univariate.parametric._residual_means import horizons
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 def _constant(x: npt.ArrayLike, value: float) -> npt.NDArray:
@@ -48,6 +50,7 @@ def _quantile(p: npt.ArrayLike, value: float) -> npt.NDArray:
     return np.where(warn_outside_unit_interval(p), np.nan, q)
 
 
+@names_its_missing_bounds
 class _PointMass(Distribution):
     """The serialisation the two classes share. They are the model
     themselves (every method is a classmethod), so the instance-method
@@ -136,51 +139,51 @@ class NeverOccurs(_PointMass):
 
     @classmethod
     @keeps_query_shape
-    def sf(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def sf(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, 1.0)
 
     @classmethod
     @keeps_query_shape
-    def ff(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def ff(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, 0.0)
 
     @classmethod
     @keeps_query_shape
-    def df(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def df(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, 0.0)
 
     @classmethod
     @keeps_query_shape
-    def hf(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def hf(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, 0.0)
 
     @classmethod
     @keeps_query_shape
-    def Hf(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def Hf(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, 0.0)
 
     @classmethod
     @keeps_query_shape
-    def qf(cls, p: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def qf(cls, p: npt.ArrayLike) -> npt.NDArray:
         return _quantile(p, np.inf)
 
     @classmethod
     @keeps_query_shape
-    def isf(cls, s: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def isf(cls, s: npt.ArrayLike) -> npt.NDArray:
         """The time at which the survival is ``s``: never, ``inf``."""
         return _quantile(s, np.inf)
 
     @classmethod
-    def mean(cls, *args: Any, **kwargs: Any) -> float:
-        return np.inf
+    def mean(cls, tau: float | None = None) -> float:
+        """The mean life, infinite; up to the horizon ``tau``, all of it."""
+        return np.inf if tau is None else float(horizons(tau, "mean")[0])
 
     @classmethod
     def random(
         cls,
         size: int,
-        *args: Any,
+        *,
         random_state: Any = None,
-        **kwargs: Any,
     ) -> npt.NDArray:
         # A point mass: random_state is taken for the common signature.
         return np.ones(size) * np.inf
@@ -206,53 +209,53 @@ class InstantlyOccurs(_PointMass):
 
     @classmethod
     @keeps_query_shape
-    def sf(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def sf(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, 0.0)
 
     @classmethod
     @keeps_query_shape
-    def ff(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def ff(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, 1.0)
 
     @classmethod
     @keeps_query_shape
-    def df(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def df(cls, x: npt.ArrayLike) -> npt.NDArray:
         # Point mass at zero: the "density" is the degenerate spike there.
         x = np.asarray(x, dtype=float)
         return np.where(np.isnan(x), np.nan, np.where(x == 0, np.inf, 0.0))
 
     @classmethod
     @keeps_query_shape
-    def hf(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def hf(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, np.inf)
 
     @classmethod
     @keeps_query_shape
-    def Hf(cls, x: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def Hf(cls, x: npt.ArrayLike) -> npt.NDArray:
         return _constant(x, np.inf)
 
     @classmethod
     @keeps_query_shape
-    def qf(cls, p: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def qf(cls, p: npt.ArrayLike) -> npt.NDArray:
         return _quantile(p, 0.0)
 
     @classmethod
     @keeps_query_shape
-    def isf(cls, s: npt.ArrayLike, *args: Any, **kwargs: Any) -> npt.NDArray:
+    def isf(cls, s: npt.ArrayLike) -> npt.NDArray:
         """The time at which the survival is ``s``: at once, 0."""
         return _quantile(s, 0.0)
 
     @classmethod
-    def mean(cls, *args: Any, **kwargs: Any) -> float:
-        return 0.0
+    def mean(cls, tau: float | None = None) -> float:
+        """The mean life, 0, up to any horizon ``tau``."""
+        return 0.0 if tau is None else 0.0 * float(horizons(tau, "mean")[0])
 
     @classmethod
     def random(
         cls,
         size: int,
-        *args: Any,
+        *,
         random_state: Any = None,
-        **kwargs: Any,
     ) -> npt.NDArray:
         # A point mass: random_state is taken for the common signature.
         return np.zeros(size)

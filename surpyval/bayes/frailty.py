@@ -41,6 +41,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.bayes._quantile import predictive_quantile
 from surpyval.bayes.engines.grid import weighted_quantile
 from surpyval.bayes.posterior import Posterior
 from surpyval.bayes.prior import (
@@ -52,9 +53,9 @@ from surpyval.bayes.prior import (
 from surpyval.bayes.regression import (
     _AFFINE,
     COEFFICIENT_SCALE,
-    _centring_map,
-    _design_collinearity,
+    centring_map,
     centring_reparam,
+    design_collinearity,
     interval_levels,
 )
 from surpyval.bayes.result import BayesianResult, fit_target
@@ -67,6 +68,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The Laplace engine's draws for a frailty regression.
 DRAWS = 1024
@@ -287,7 +289,7 @@ class FrailtyTarget(Target):
         proportional hazards regressions' centring), so that a covariate
         far from 0 does not tie the baseline to its coefficient."""
         names = self._coefficients()
-        mapping = _centring_map("Proportional Hazard", self.baseline)
+        mapping = centring_map("Proportional Hazard", self.baseline)
         if not names or mapping is None:
             return None
         return centring_reparam(
@@ -304,9 +306,9 @@ class FrailtyTarget(Target):
     def collinearity(self, bound: Any) -> float | None:
         if not self._coefficients():
             return None
-        if _centring_map("Proportional Hazard", self.baseline):
+        if centring_map("Proportional Hazard", self.baseline):
             return None
-        return _design_collinearity(self.data)
+        return design_collinearity(self.data)
 
     # -- units: one group ----------------------------------------------------
     def unit_log_lik(self, theta: npt.NDArray) -> npt.NDArray:
@@ -478,6 +480,7 @@ def _covariate_means(data: _Rows) -> npt.NDArray:
     return out
 
 
+@names_its_missing_bounds
 class BayesianFrailty(BayesianResult):
     """
     A Bayesian fit of a parametric shared-frailty regression: the
@@ -683,8 +686,7 @@ class BayesianFrailty(BayesianResult):
         """
         The quantile function of the posterior predictive distribution
         at covariates ``Z``: the time by which a unit of a new group has
-        failed with probability ``p`` (:meth:`ff` inverted between the
-        smallest and the largest of the draws' own quantiles).
+        failed with probability ``p`` (:meth:`ff` inverted).
 
         Examples
         --------
@@ -699,8 +701,6 @@ class BayesianFrailty(BayesianResult):
         >>> bool(abs(model.ff(b10) - 0.1) < 1e-8)
         True
         """
-        from scipy.optimize import brentq
-
         from surpyval.utils.validation import warn_outside_unit_interval
 
         flat = np.atleast_1d(np.asarray(p, dtype=float))
@@ -710,22 +710,14 @@ class BayesianFrailty(BayesianResult):
         flat = np.broadcast_to(flat, (per_draw.shape[1],))
         out = np.full(len(flat), np.nan)
         for i, pi in enumerate(flat):
-            q = per_draw[:, i]
             if not np.isfinite(pi) or not 0 <= pi <= 1:
-                continue
-            if pi in (0.0, 1.0) or not np.all(np.isfinite(q)):
-                out[i] = np.nanmin(q) if pi == 0 else np.nanmax(q)
-                continue
-            lo, hi = float(q.min()), float(q.max())
-            if lo == hi:
-                out[i] = lo
                 continue
             row = self._row(Z, i, len(flat))
 
-            def gap(t: float, pi: float = pi, row: Any = row) -> float:
-                return float(self.ff(t, row, frailty=frailty)) - pi
+            def curve(name: str, t: float, row: Any = row) -> float:
+                return float(getattr(self, name)(t, row, frailty=frailty))
 
-            out[i] = brentq(gap, lo, hi, xtol=1e-300, rtol=1e-13)
+            out[i] = predictive_quantile(curve, float(pi), per_draw[:, i])
         return out
 
     # -- credible intervals --------------------------------------------------

@@ -14,6 +14,7 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     search_floor,
 )
+from surpyval.utils.warnings import caller_stacklevel
 
 
 def raw_to_central(moments: npt.NDArray) -> npt.NDArray:
@@ -39,16 +40,41 @@ def raw_to_central(moments: npt.NDArray) -> npt.NDArray:
     return np.array(central)
 
 
+def sample_central(x: npt.NDArray, k: int) -> npt.NDArray:
+    """``(mean, var, mu3, ...)``, ``k`` of them, of the sample ``x``, from
+    its distances to its mean: from its raw moments the spread of a sample
+    far from 0 loses its digits."""
+    mean = x.mean()
+    away = x - mean
+    return np.array([mean, *((away**j).mean() for j in range(2, k + 1))])
+
+
+def model_central(dist: Any, params: Any, offset: bool, k: int) -> npt.NDArray:
+    """The same of the model at ``params`` (the offset first with
+    ``offset``, which moves only the mean), its variance by its own
+    formula, and all of them so where it has one (``_central_moments``)."""
+    gamma, own = (params[0], params[1:]) if offset else (0.0, params)
+    if hasattr(dist, "_central_moments"):
+        central = np.array(dist._central_moments(k, *own))
+    else:
+        central = raw_to_central(dist.mom_moment_gen(*own, k=k))
+        if k > 1:
+            central[1] = dist._var(*own)
+    central[0] = central[0] + gamma
+    return central
+
+
 def mom_fun(
     params: npt.NDArray,
     dist: Any,
     inv_trans: Callable[..., Any],
     const: Callable[..., Any],
     offset: bool,
-    moments: npt.NDArray,
+    sample: npt.NDArray,
     sd: float | None = None,
 ) -> Any:
-    """Squared mismatch between the sample and model moments.
+    """Squared mismatch between the moments of the ``sample``
+    (:func:`sample_central`) and of the model.
 
     Compared as *central* moments scaled by the sample's own standard
     deviation, so every term is dimensionless and of comparable size:
@@ -79,11 +105,7 @@ def mom_fun(
     2e-9 already, stopped where it began and came back 1.2% off. Without
     ``sd`` the old behaviour is kept.
     """
-    dist_moments = dist.mom_moment_gen(
-        *inv_trans(const(params)), offset=offset, k=len(moments)
-    )
-    sample = raw_to_central(moments)
-    model = raw_to_central(dist_moments)
+    model = model_central(dist, inv_trans(const(params)), offset, len(sample))
 
     # sigma^k puts every term on a common footing. Taken from the sample
     # alone so the scale is a constant of the problem, not something the
@@ -109,6 +131,85 @@ def mom_fun(
 
 # The objective's value where the model's moments do not exist.
 _NO_MOMENTS = 1e300
+# The objective below which the moments are matched: each is then within
+# 0.001 of the sample's, in standard deviations (to its power), which is
+# past the digits anyone reads.
+_MATCHED = 1e-6
+
+
+def _start_with_moments(
+    model: "Parametric", init: npt.NDArray, x: npt.NDArray, moments: int
+) -> npt.NDArray:
+    """``init``, the search's starting point, with the distribution's own
+    parameters moved to where its first ``moments`` moments exist
+    (``_mom_start``, given the data less the offset); the offset and any
+    fixed parameter stay."""
+    info = model.fitting_info
+    params = np.array(info["inv_trans"](info["const"](init)), dtype=float)
+    fixed = list(info["fixed_idx"])
+    held = params[fixed]
+    first = int(bool(model.offset))
+    gamma = params[0] if first else 0.0
+    params[first:] = model.dist._mom_start(x - gamma, moments)
+    params[fixed] = held
+    free = [i for i in range(params.size) if i not in fixed]
+    return np.asarray(info["transform"](params))[free]
+
+
+def _described_moments(central: npt.NDArray) -> list[float]:
+    """The mean, standard deviation, skewness and kurtosis (as many as
+    there are ``central`` moments, the mean first) of a distribution."""
+    out = [float(central[0])]
+    if len(central) > 1:
+        sd = float(np.sqrt(max(central[1], 0.0)))
+        out.append(sd)
+        out += [
+            float(m) / sd**k if sd > 0 else float("nan")
+            for k, m in enumerate(central[2:], start=3)
+        ]
+    return out
+
+
+def _told_apart(a: float, b: float) -> tuple[str, str]:
+    """``a`` and ``b`` in four digits, or in as many more as it takes to
+    tell them apart: two means of 1e8 a unit apart need nine."""
+    for digits in range(4, 18):
+        shown = f"{a:.{digits}g}", f"{b:.{digits}g}"
+        if shown[0] != shown[1]:
+            break
+    return shown
+
+
+def _warn_unmatched(
+    dist: Any,
+    params: npt.NDArray,
+    offset: bool,
+    sample: npt.NDArray,
+    sd: float,
+) -> None:
+    """Say which moments of the fit are not those of the ``sample``
+    (:func:`sample_central`), and by how much: ``params`` lead with the
+    offset where there is one."""
+    with np.errstate(all="ignore"):
+        # (parameters that ran off can have moments past the doubles)
+        fitted = model_central(dist, params, offset, len(sample))
+    names = ("mean", "standard deviation", "skewness", "kurtosis")
+    parts = []
+    for k, (name, got, want) in enumerate(
+        zip(names, _described_moments(fitted), _described_moments(sample))
+    ):
+        # (the first two in standard deviations, as the search takes them)
+        if not abs(got - want) <= 1e-4 * (sd if k < 2 else 1.0):
+            a, b = _told_apart(got, want)
+            parts.append(f"{name} {a} (the sample's is {b})")
+    warnings.warn(
+        "MOM optimisation did not match the sample moments: the closest "
+        f"{dist.name} found has {', '.join(parts)}. The family does not "
+        "reach the sample's moments, or the search stopped short of them, "
+        "so the parameters are not a method of moments estimate: use "
+        "how='MLE', or try another `init`.",
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def mom(model: "Parametric") -> Any:
@@ -158,14 +259,11 @@ def mom(model: "Parametric") -> Any:
         params = inv_trans(const(np.array(init)))
         return _mom_results(params, offset, None)
 
-    moments = np.zeros(n_free)
-
-    for i in range(0, n_free):
-        moments[i] = (x_ ** (i + 1)).mean()
+    sample = sample_central(x_, n_free)
     # The spread ``mom_fun`` would take from the second central moment,
     # but available however few moments are matched
     sd = float(np.std(x_))
-    args = (dist, inv_trans, const, offset, moments, sd)
+    args = (dist, inv_trans, const, offset, sample, sd)
 
     # A start at which the model's moments do not exist (a heavy tail, as
     # for the Beta-Geometric at a <= 2) makes the objective nan, and every
@@ -174,6 +272,12 @@ def mom(model: "Parametric") -> Any:
     # even the mismatch warning below fired.
     with np.errstate(all="ignore"):
         start_value = mom_fun(np.array(init), *args)
+    if not start_value < _NO_MOMENTS and hasattr(dist, "_mom_start"):
+        # The family knows where its moments exist: start there, at the
+        # same offset and fixed parameters.
+        init = _start_with_moments(model, np.array(init), x_, n_free)
+        with np.errstate(all="ignore"):
+            start_value = mom_fun(init, *args)
     if not start_value < _NO_MOMENTS:
         raise ValueError(
             f"Method of moments cannot start: the {dist.name} moments are "
@@ -199,27 +303,17 @@ def mom(model: "Parametric") -> Any:
     # Reported as ``model.optimizer``
     res.optimizer = "BFGS"
     if not res.success or res.fun > 1e-8:
-        res_nm = minimize(
-            mom_fun,
-            res.x if np.all(np.isfinite(res.x)) else np.array(init),
-            method="Nelder-Mead",
-            options={"maxiter": 10000, "xatol": 1e-12, "fatol": 1e-12},
-            args=args,
-        )
+        with np.errstate(all="ignore"):
+            res_nm = minimize(
+                mom_fun,
+                res.x if np.all(np.isfinite(res.x)) else np.array(init),
+                method="Nelder-Mead",
+                options={"maxiter": 10000, "xatol": 1e-12, "fatol": 1e-12},
+                args=args,
+            )
         if np.isfinite(res_nm.fun) and res_nm.fun < res.fun:
             res = res_nm
             res.optimizer = "Nelder-Mead"
-    # The objective is a sum of squared standardised-moment differences
-    # (see ``mom_fun``), so this threshold is in those units. Healthy
-    # fits land in one of two places: ~1e-12 when the moment equations
-    # have an exact solution, or ~1e-3 when sampling noise means no
-    # parameter vector reproduces the sample moments exactly and the
-    # optimiser returns the closest one -- a third central moment is
-    # noisy enough at n=5000 for that to be routine. A fit that has
-    # actually failed sits near 0.5. 1e-2 separates them with roughly an
-    # order of magnitude of clearance on either side; the previous 1e-4
-    # was calibrated against the old raw-moment objective and fires on
-    # ordinary sampling noise under this one.
     if not np.isfinite(res.fun):
         # Never report a nan objective as a fit (see the start check).
         raise ValueError(
@@ -227,14 +321,15 @@ def mom(model: "Parametric") -> Any:
             "became non-finite during the search. Try a different `init`, "
             "or how='MLE'."
         )
-    if res.fun > 1e-2:
-        warnings.warn(
-            "MOM optimisation did not match the sample moments (squared "
-            f"standardised-moment mismatch {res.fun:.3g}); the returned "
-            "parameters may be unreliable. Consider how='MLE'."
-        )
-
     params = inv_trans(const(res.x))
+    # Fits land in one of two places: at about 1e-12 where the moment
+    # equations have a solution, or, almost always above 1e-5, where no
+    # member of the family has the sample's moments (a third moment is
+    # noisy, and an offset is held below the first failure). The second
+    # kind does not do what the method says, so it is said (principle 12).
+    if res.fun > _MATCHED:
+        _warn_unmatched(dist, params, offset, sample, sd)
+
     return _mom_results(params, offset, res)
 
 

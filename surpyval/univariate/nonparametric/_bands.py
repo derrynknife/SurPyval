@@ -258,9 +258,11 @@ def _hall_wellner_stays_below(c: float, t_l: float, t_u: float) -> float:
 
 
 # The number of basis functions of the equal precision band's expansion
-# (``_equal_precision_stays_below``): 260 move P by under 2e-13, over
-# ranges t_U / t_L from 1 + 1e-10 to e^56.
-_EP_BASIS = 160
+# (``_equal_precision_stays_below``): 260 move P by under 3e-13, over
+# ranges t_U / t_L from 1 + 1e-10 to e^56, as they do from 160; 48 are up to
+# 2e-12 out. At this size OpenBLAS does the work in one thread
+# (``_ep_eigenvectors``).
+_EP_BASIS = 64
 
 # How far from the boundary a path can start and still reach it, in units
 # of sqrt(log(t_U / t_L)), its spread over the range: the chance of moving
@@ -295,6 +297,24 @@ def _ep_basis(n: int) -> tuple[npt.NDArray, ...]:
     )
 
 
+def _ep_eigenvectors(
+    mass: npt.NDArray, energy: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``(nu, v)`` with mass v = nu energy v and v' energy v = 1, as
+    ``scipy.linalg.eigh(mass, energy)`` gives them. That one shares its
+    triangular solves (at any size) and its divide and conquer (from about
+    50) between OpenBLAS's threads, which on a busy machine wait for each
+    other, a fifth of a second and more a call (#2281). A Cholesky factor,
+    a general solve and the QR iteration (``driver="ev"``) are not shared
+    up to 64."""
+    from scipy.linalg import eigh
+
+    root = np.linalg.cholesky(energy)
+    inverse = np.linalg.solve(root, np.eye(len(root)))
+    nu, w = eigh(inverse @ mass @ inverse.T, driver="ev")
+    return nu, inverse.T @ w
+
+
 def _equal_precision_stays_below(
     c: float, t_l: float, t_u: float, two_sided: bool = False
 ) -> float:
@@ -323,7 +343,6 @@ def _equal_precision_stays_below(
     upper half. Two-sided, where no path can reach both boundaries
     (c > d), it is 1 - 2 (1 - the one-sided value).
     """
-    from scipy.linalg import eigh
     from scipy.special import ndtr
 
     S = np.log(t_u / t_l)
@@ -352,7 +371,7 @@ def _equal_precision_stays_below(
         mid**2 * one + 2 * mid * half_width * first + half_width**2 * second
     )
     energy[np.diag_indices_from(energy)] += 0.5 / half_width
-    nu, v = eigh(half_width * one, energy)
+    nu, v = _ep_eigenvectors(half_width * one, energy)
     # The terms that are not 0 in double precision
     kept = nu > S / 700
     nu, v = nu[kept], v[:, kept]
@@ -445,7 +464,7 @@ class BandsMixin:
             bound_type: str = "log-log",
             dist: str = "z",
             method: str = "wald",
-            n_boot: int = 200,
+            n_boot: int = 1000,
             random_state: Any = None,
         ) -> npt.NDArray: ...
 
@@ -840,9 +859,8 @@ class BandsMixin:
             The scale the band is applied on: 'arcsine' the
             arcsine-square-root of the survival function, 'log-log' its
             log(-log), as the pointwise ``cb()`` default, and 'plain' the
-            survival function itself ('exp' and 'normal' until v0.30,
-            still accepted with a warning). 'arcsine' and 'log-log' keep
-            the band
+            survival function itself (the names 'exp' and 'normal' were
+            removed in v0.31). 'arcsine' and 'log-log' keep the band
             within [0, 1]. Defaults to 'arcsine', the one that holds its
             level from the first event on (see above).
         alpha_ci : scalar, optional

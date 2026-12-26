@@ -34,6 +34,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import curve_fit
 
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.splines import natural_cubic_bends
 from surpyval.utils.units import takes_unit
@@ -48,7 +49,7 @@ class _StopSearch(Exception):
 def _ols(z: npt.NDArray, y: npt.NDArray) -> tuple[float, float]:
     """Closed-form least squares fit of ``y = intercept + slope * z``."""
     A = np.column_stack([np.ones_like(z), z])
-    (intercept, slope), *_ = np.linalg.lstsq(A, y, rcond=None)
+    (intercept, slope), *_ = finite_lstsq(A, y, rcond=None)
     return intercept, slope
 
 
@@ -661,7 +662,7 @@ class QuadraticPath_(PathModel):
         y = np.asarray(y, dtype=float)
         self.check_data(x, y)
         design = np.column_stack([np.ones_like(x), x, x**2])
-        params, *_ = np.linalg.lstsq(design, y, rcond=None)
+        params, *_ = finite_lstsq(design, y, rcond=None)
         return params
 
 
@@ -883,7 +884,7 @@ class _TowardLine:
         if np.unique(x).size >= 3:
             z = x - x.mean()
             A = np.column_stack([np.ones_like(z), z, z**2])
-            self.curvature = float(np.linalg.lstsq(A, y, rcond=None)[0][2])
+            self.curvature = float(finite_lstsq(A, y, rcond=None)[0][2])
 
     def __call__(self, x: npt.NDArray, *params: float) -> npt.NDArray:
         level = self.model.path(x, *params)
@@ -1507,7 +1508,7 @@ class SplinePath(PathModel):
         self.check_data(x, y)
         if not self.parameter_names[2:]:
             return np.array(_ols(x, y))
-        params, *_ = np.linalg.lstsq(self.basis(x), y, rcond=None)
+        params, *_ = finite_lstsq(self.basis(x), y, rcond=None)
         return params
 
     @property

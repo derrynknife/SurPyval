@@ -148,19 +148,21 @@ def validate_coxph(
         n,
         tl,
         censoring=(
-            "CoxPH supports only observed (c=0) and right-censored (c=1) "
-            "observations (with optional left-truncation `tl`); the Cox "
-            "partial likelihood has no term for left-censored (c=-1) or "
-            "interval-censored (c=2) data. Use IntervalCoxPH.fit(x, Z, "
-            "c=c), the Cox model with a non-parametric baseline for such "
-            "data, or a parametric regression model, e.g. WeibullPH.fit(x, "
-            "Z, c=c) or WeibullAFT.fit(x, Z, c=c), which handle every "
-            "censoring type."
+            "This Cox fit supports only observed (c=0) and right-censored "
+            "(c=1) observations (with optional left-truncation `tl`): it is "
+            "by the partial likelihood, which has no term for left-censored "
+            "(c=-1) or interval-censored (c=2) data. The plain "
+            "CoxPH.fit(x, Z, c=c) takes them, by the full likelihood (with "
+            "no weights, strata, penalty, frailty or time-varying "
+            "covariates), and so does IntervalCoxPH.fit(x, Z, c=c). Or use a "
+            "parametric regression model, e.g. WeibullPH.fit(x, Z, c=c) or "
+            "WeibullAFT.fit(x, Z, c=c), which handle every censoring type."
         ),
         truncation=(
-            "CoxPH supports left-truncation (delayed entry) only, supplied "
-            "as a one-dimensional `tl`. Right or interval truncation is not "
-            "available for the Cox partial likelihood; use a parametric "
+            "This Cox fit supports left-truncation (delayed entry) only, "
+            "supplied as a one-dimensional `tl`: right or interval "
+            "truncation has no term in the Cox partial likelihood. The "
+            "plain CoxPH.fit takes it as `tr`; or use a parametric "
             "proportional-hazards fitter (e.g. WeibullPH) with t=[tl, tr] "
             "for right/interval-truncated data."
         ),

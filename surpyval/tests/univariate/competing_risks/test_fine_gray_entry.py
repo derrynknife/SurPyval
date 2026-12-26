@@ -28,6 +28,7 @@ from surpyval.univariate.competing_risks.regression.fine_gray import (
     FineGrayModel,
 )
 from surpyval.utils.ipcw import censoring_survival, entry_distribution
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 CRPH = CompetingRisksProportionalHazards
 
@@ -688,7 +689,9 @@ def test_a_restored_model_predicts_the_same():
 def test_a_separating_covariate_is_found_with_entry():
     x, Z, e, tl, status = _data()
     Z = np.column_stack([Z[:, 0], (status == 1).astype(float)])
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="column 1 of Z runs off"):
+        FineGray.fit(x, Z, e, event="a", tl=tl)
+    with pytest.warns(UserWarning, match="No finite maximum"), fit_anyway():
         model = FineGray.fit(x, Z, e, event="a", tl=tl)
     assert model.maximum == "no finite maximum"
     assert np.isnan(model.standard_errors()[1])
@@ -727,9 +730,10 @@ def test_a_gap_in_the_observation_is_refused_saying_what_to_do():
     message = str(info.value)
     assert "`tl`" in message and "across time 3" in message
     assert "CompetingRisksProportionalHazards.fit" in message
-    # With no event of interest after the gap, no weight crosses it.
+    # With no event of interest after the gap, no weight crosses it. (Its one
+    # event has the highest covariate, which is refused for that.)
     e = np.array(["b", "a", None, None, "b", None], dtype=object)
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         FineGray.fit(x, Z, e, event="a", tl=tl)
 

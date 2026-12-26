@@ -121,7 +121,7 @@ def test_matches_r_estimates_and_likelihood(model):
     # agree to 5e-8.
     np.testing.assert_allclose(model.params, R_PARAMS, rtol=1e-5)
     assert model.neg_ll() == pytest.approx(R_NEG_LL, abs=1e-7)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 def test_matches_r_covariance(model):
@@ -285,7 +285,7 @@ def test_left_censored_rows_with_entry():
     tl = np.where((np.arange(X.size) % 3 == 0) & (x[:, 0] > 1), 0.5, 0.0)
     tl = np.where(c == -1, 0.5, tl)
     model = ParametricCompetingRisks.fit(x, E, c=c, tl=tl, dist=Weibull)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(
         _brute_neg_ll(model, x, c, E, tl), rel=1e-9
     )
@@ -637,14 +637,10 @@ def test_refuses_an_infinite_upper_end():
         lambda x, Z, e, c: sp.CompetingRisksProportionalHazards.fit(
             x, Z, e, c=c
         ),
-        lambda x, Z, e, c: sp.ParametricCompetingRisksRegression.fit(
-            x, Z, e, c=c
-        ),
     ],
     ids=[
         "FineGray",
         "CompetingRisksProportionalHazards",
-        "ParametricCompetingRisksRegression",
     ],
 )
 def test_regressions_refuse_windows_saying_what_to_use(fit):

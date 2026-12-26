@@ -375,7 +375,7 @@ def test_the_running_at_times_are_saved_and_restored():
     )
 
 
-def test_bootstrap_refits_keep_the_running_at_times():
+def test_bootstrap_refits_keep_the_running_at_times(monkeypatch):
     rng = np.random.default_rng(20261125)
     x, y, i = [], [], []
     for unit in range(10):
@@ -399,7 +399,7 @@ def test_bootstrap_refits_keep_the_running_at_times():
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        with pytest.MonkeyPatch.context() as mp:
+        with monkeypatch.context() as mp:
             mp.setattr(DegradationAnalysis, "fit", spy)
             bounds = model.cb(
                 [40.0], method="bootstrap", n_boot=20, random_state=1

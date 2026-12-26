@@ -30,6 +30,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -40,6 +41,15 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/regression/additive_hazards/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_aalen_bias_and_coverage",
+        "AalenAdditive",
+        "cumulative_coefficients_cb",
+        "wald",
+    ),
+)
 
 N = 300
 REPS = smoke_reps(500)

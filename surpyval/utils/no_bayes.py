@@ -6,11 +6,13 @@ finite set of parameters, turned into a posterior in closed form, on a
 grid or by the Laplace approximation (:mod:`surpyval.bayes`). A family
 with no such likelihood (a baseline hazard that is a step at every
 failure, an estimating equation that is not a likelihood) has no
-``fit_bayes``, nor yet do the joint and degradation path models, whose
+``fit_bayes``, nor yet do the joint models, whose
 likelihoods integrate random effects for every unit. Random effects
 integrated out are not in themselves a reason: the parametric frailty
 regressions, whose frailties are integrated out as ``fit`` integrates
-them, have a ``fit_bayes`` (:mod:`surpyval.bayes.frailty`).
+them, have a ``fit_bayes`` (:mod:`surpyval.bayes.frailty`). A model that
+holds its likelihood region can be given one from that
+(:class:`surpyval.bayes.region.RegionTarget`).
 
 Asking a family that has none for its ``fit_bayes`` is refused with a
 ``ValueError`` that names the family, says why, and says what to use
@@ -32,6 +34,15 @@ NO_FINITE_BASELINE = (
     "fixed, finite set of parameters for the Bayesian engines (closed "
     "form, grid, Laplace) to put priors on"
 )
+
+#: Why a non-parametric estimate has none.
+STEP_FUNCTION = (
+    "it estimates a step function, which has no fixed, finite set of "
+    "parameters for the Bayesian engines (closed form, grid, Laplace) to put "
+    "priors on"
+)
+#: Why a parametric model has none yet.
+NO_TARGET = "no Bayesian target is written for its likelihood"
 
 
 class _Refuse:
@@ -72,7 +83,10 @@ class _Refusal:
 
 
 def refuses_fit_bayes(
-    name: str, why: str, instead: str
+    name: str,
+    why: str,
+    instead: str,
+    methods: tuple[str, ...] = ("fit_bayes", "fit_bayes_from_df"),
 ) -> Callable[[type[T]], type[T]]:
     """A class decorator giving the class (and its instances) a
     ``fit_bayes`` and a ``fit_bayes_from_df`` that raise a
@@ -87,6 +101,9 @@ def refuses_fit_bayes(
     instead : str
         What to use, as a sentence: something that works for the data
         the family takes.
+    methods : tuple of str, optional
+        Which it refuses: both, or ``("fit_bayes_from_df",)`` for a family
+        whose ``fit_bayes`` takes arrays alone.
 
     Examples
     --------
@@ -105,7 +122,7 @@ WeibullPH.fit_bayes.
     """
 
     def decorate(cls: type[T]) -> type[T]:
-        for method in ("fit_bayes", "fit_bayes_from_df"):
+        for method in methods:
             refusal = _Refusal(name, why, instead)
             refusal.method = method
             setattr(cls, method, refusal)

@@ -261,9 +261,9 @@ def test_564_destructive_fit_records_and_saves_its_maximum(monkeypatch):
         best = DestructiveDegradation.fit(
             t, y, threshold=10.0, transform="best"
         )
-    assert model.maximum == "verified" and best.maximum == "verified"
+    assert model.maximum == best.maximum == "not proven"
     assert DestructiveDegradationModel.from_dict(model.to_dict()).maximum == (
-        "verified"
+        "not proven"
     )
     old = model.to_dict()
     del old["maximum"]

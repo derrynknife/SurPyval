@@ -21,7 +21,8 @@ import datetime as dt
 import numpy as np
 import pytest
 
-from surpyval import Weibull
+from surpyval import ExpoWeibull
+from surpyval.univariate.parametric._fit_inputs import too_few_distinct
 from surpyval.utils.data_formats import _numeric_list_as_array
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -190,8 +191,9 @@ def test_list_inputs_are_refused_as_before(kwargs, message):
     ],
 )
 def test_the_identifiability_check_counts_distinct_values(x, c, refused):
+    assert (too_few_distinct(SurpyvalData(x, c), 2) is None) is not refused
     if refused:
+        # (the ExpoWeibull's data are counted, not read for a maximum;
+        # with one of its three parameters fixed it has two to find)
         with pytest.raises(ValueError, match="distinct non-right-censored"):
-            Weibull.fit(x, c)
-    else:
-        Weibull.fit(x, c)
+            ExpoWeibull.fit(x, c, fixed={"mu": 1.0})

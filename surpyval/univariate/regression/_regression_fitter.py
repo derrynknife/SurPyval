@@ -22,8 +22,10 @@ from typing import Any
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable
-from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
+from surpyval.utils.ways_out import refuses_other_letters
 
+from ._count_life import check_life_on_counts, refuse_on_counts
 from ._discrete_baseline import refuse_discrete_baseline
 from ._fit_skeleton import (
     BaselineInversionMixin,
@@ -34,9 +36,17 @@ from ._fit_skeleton import (
     optimise_nm_tnc,
 )
 from ._likelihood import regression_neg_ll
+from ._log_age import in_range
 from ._penalised_fit import PenalisedFitMixin
 from .parametric_regression_model import ParametricRegressionModel
 from .regression_data import DataFrameRegressionMixin, truncation_window
+
+#: What to use in place of a Bayesian fit on a discrete baseline.
+_BAYES_ON_COUNTS = (
+    "its predictions are a continuous life's. For PH(DiscreteWeibull) use "
+    "WeibullPH.fit_bayes with each failure at count k given as the interval "
+    "(k - 1, k], which is the same model; otherwise use fit."
+)
 
 
 class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
@@ -70,8 +80,11 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
 
     def _take_distribution(self, distribution: Any) -> None:
         """Mirror ``distribution``'s metadata onto this fitter and keep
-        its ``_baseline_functions``; a discrete one is refused."""
-        if not self._takes_discrete_baseline:
+        its ``_baseline_functions``; a discrete one is refused by a
+        family that does not take one."""
+        if self._takes_discrete_baseline:
+            check_life_on_counts(distribution)
+        else:
             refuse_discrete_baseline(
                 distribution,
                 self.fitter_kind.removesuffix(" fitter"),
@@ -87,6 +100,17 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         for every kind of censoring and truncation."""
         return regression_neg_ll(self, data, *params)
 
+    def _ages_in_range(
+        self, x: npt.NDArray, Z: npt.NDArray, *params: float
+    ) -> npt.NDArray:
+        """Whether the baseline is worked out at each of the ages ``x``,
+        for the covariates ``Z``, with no number on the way to its scaled
+        age outside the range of a double (``_log_age.in_range``)."""
+        k = self.k_dist
+        return in_range(str(self.dist.name), x, [], params[:k])
+
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -183,6 +207,7 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         """
         from surpyval.bayes.regression import fit as _fit
 
+        refuse_on_counts(self.dist, "fit_bayes", _BAYES_ON_COUNTS)
         return _fit(
             self,
             x,
@@ -199,6 +224,7 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
             **options,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,
@@ -239,6 +265,7 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
+        refuse_on_counts(self.dist, "fit_bayes_from_df", _BAYES_ON_COUNTS)
         df = _as_pandas(df)
         from surpyval.bayes.regression import fit_from_df as _fit_from_df
 

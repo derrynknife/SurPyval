@@ -54,16 +54,21 @@ def test_leaves_are_not_refitted():
 
     with mock.patch.object(Weibull, "_fit_from_surpyval_data", spy):
         forest.sf(np.array([1.0]), Z)
-    # Only the leaves Weibull.fit refuses at once (one failure time, #462)
-    # reach it, on their way to the exponential.
-    assert set(refitted) <= {1}
+    # A leaf with one failure time is exponential, without trying it (#462)
+    assert refitted == []
 
 
 def test_one_failure_time_is_exponential():
-    # Weibull.fit refuses one distinct failure time (#462), and the leaf
-    # falls back to the exponential, as before.
+    # A Weibull has a maximum here, but its shape rests on the two units
+    # still running: the leaf counts its failure times, and is exponential.
     data = SurpyvalData(
         np.array([2.0, 2.0, 2.0, 3.0, 4.0]), np.array([0, 0, 0, 1, 1])
+    )
+    full = Weibull._fit_from_surpyval_data(data)
+    assert full.maximum == "verified"
+    # The root of the shape's own equation, solved in 30 digits
+    np.testing.assert_allclose(
+        full.params, [3.43673924858, 2.33748914503], rtol=1e-6
     )
     leaf = TerminalNode(data, "weibull")
     assert leaf.model.dist is Exponential

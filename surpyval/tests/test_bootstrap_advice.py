@@ -20,6 +20,7 @@ import surpyval as sp
 from surpyval import _bootstrap
 from surpyval._bootstrap import NO_REFITS, Refits, percentile_interval
 from surpyval.univariate._refit_bounds import bca_bounds, warn_absent
+from surpyval.utils.no_maximum import fit_anyway
 
 
 def _said(call):
@@ -242,7 +243,7 @@ def test_an_offset_fit_is_told_the_likelihood_ratio_can_be_nan():
     # is unbounded: its likelihood-ratio bound is nan, with a warning.
     x = 5.0 + 10.0 * np.random.default_rng(2).weibull(1.3, 30)
     model = _quiet(sp.Weibull.fit, x, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "local maximum"
     said = _said(
         lambda: model.cb([12.0], method="bootstrap", n_boot=8, random_state=1)
     )
@@ -340,7 +341,9 @@ def test_the_refits_warnings_name_what_a_recurrent_cox_fit_takes(
     row = np.zeros((1, Z.shape[1]))
     row[0, -1] = 1.0
     if fitter == "CSAG":
-        model = _quiet(CauseSpecificAndersenGill.fit, x, Z, i=i, c=c, e=e)
+        # (that item has no event of one type: refused otherwise)
+        with fit_anyway():
+            model = _quiet(CauseSpecificAndersenGill.fit, x, Z, i=i, c=c, e=e)
 
         def call(**k):
             return model.total_cif_cb([1.0], row, **k)
@@ -356,7 +359,10 @@ def test_the_refits_warnings_name_what_a_recurrent_cox_fit_takes(
     said = _said(lambda: call(method="bootstrap", n_boot=40, random_state=1))
     (text,) = [t for t in said if "could not estimate a coefficient" in t]
     followed = _follow(call, text)
-    assert set(followed) == (set() if aliased else {"wald"})
+    # (a type with no event of that item's has no finite maximum, and so no
+    # Wald bound there: ``utils.wald_maximum``)
+    lost = aliased or fitter == "CSAG"
+    assert set(followed) == (set() if lost else {"wald"})
     assert all(np.isfinite(bound).all() for bound in followed.values())
     assert ("Use a fit without the aliased" in text.replace("use", "Use")) is (
         aliased

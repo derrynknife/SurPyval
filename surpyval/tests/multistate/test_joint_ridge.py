@@ -87,7 +87,7 @@ def test_an_interval_past_the_last_known_move(name, clock, none_added):
     exact = spells[0][:, 0] == spells[0][:, 1]
     assert spells[0][:, 1].max() > spells[0][exact, 1].max()
     model = _fit(spells, sp.AH(getattr(sp, name)), clock=clock)
-    assert model.maximum == ("verified" if none_added else "local maximum")
+    assert model.maximum == ("not proven" if none_added else "local maximum")
 
 
 def test_a_move_cut_back_takes_the_spell_it_began_with_it():
@@ -146,12 +146,12 @@ def test_the_likelihood_does_climb():
 def test_no_ridge_where_the_data_rule_it_out(why):
     # a unit still in "a" past the last move, or moves with no covariate
     # effect, which need the baseline
-    assert _fit(_spells(**{why: True}), sp.WeibullAH).maximum == "verified"
+    assert _fit(_spells(**{why: True}), sp.WeibullAH).maximum == "not proven"
 
 
 def test_other_transitions_are_not_judged():
     for fitter in (sp.ExponentialAH, sp.WeibullPH):
-        assert _fit(_spells(), fitter).maximum == "verified"
+        assert _fit(_spells(), fitter).maximum == "not proven"
 
 
 @pytest.mark.parametrize("alive", [False, True])
@@ -177,7 +177,7 @@ def test_visits_with_moves_timed_exactly(alive):
         transitions=[("a", "b")],
         model=sp.WeibullAH,
     )
-    assert model.maximum == ("verified" if alive else "local maximum")
+    assert model.maximum == ("not proven" if alive else "local maximum")
 
 
 def _right_truncated(none_added):
@@ -208,4 +208,4 @@ def test_right_truncated_units(none_added):
     joint, alone = _right_truncated(none_added)
     assert joint.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
     assert joint.maximum == alone.maximum
-    assert alone.maximum == ("verified" if none_added else "local maximum")
+    assert joint.maximum == ("not proven" if none_added else "local maximum")

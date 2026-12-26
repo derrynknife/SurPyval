@@ -40,7 +40,11 @@ def test_random_follows_sf(case):
     assert not np.isnan(draws).any(), "nan draws at an ordinary row"
 
     def ff(x):
-        return call(case, model, "ff", np.asarray(x, dtype=float), row)
+        x = np.asarray(x, dtype=float)
+        # (A life on the counts has a step for its CDF, whatever a
+        # discrete baseline's formula gives between two of them.)
+        x = x if case.continuous else np.floor(x)
+        return call(case, model, "ff", x, row)
 
     d = ks_distance(draws, ff)
     assert d <= BAND, (

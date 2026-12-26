@@ -160,11 +160,18 @@ def lognormal_log_integral(
     gamma family's term and not needed.
 
     ``D`` and ``H`` broadcast together (any shape); ``theta`` is a scalar.
+    An infinite ``H`` gives ``-inf``.
     As ``theta -> 0`` the value tends to ``-H``, the no-frailty term; a
     ``theta`` too small to change it by more than rounding gives ``-H``.
     """
     D = np.asarray(D, dtype=float)
     Hv = np.asarray(getval(H), dtype=float)
+    endless = np.isposinf(Hv)
+    if endless.any():
+        # exp(-H u) is 0 for every u: the others are worked out apart
+        rest = anp.where(endless, 0.0, H)
+        value = lognormal_log_integral(D, rest, theta, ops, n_nodes)
+        return anp.where(endless, -np.inf, value)
     tv = float(getval(theta))
     D, Hv = np.broadcast_arrays(D, Hv)
     big = max(float(np.max(Hv, initial=0.0)), float(np.max(D, initial=0.0)))

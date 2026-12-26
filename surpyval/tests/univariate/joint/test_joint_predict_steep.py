@@ -11,6 +11,7 @@ varying parameter."""
 from __future__ import annotations
 
 import functools
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -24,7 +25,11 @@ from surpyval.tests.univariate.joint.test_joint_laplace import knots_at
 from surpyval.tests.univariate.joint.test_joint_random_effects import (
     _model_at,
 )
-from surpyval.univariate.joint import _predict_nodes
+from surpyval.univariate.joint import (
+    _laplace,
+    _likelihood,
+    _predict_nodes,
+)
 
 T = np.array([50.0, 200.0, 500.0, 1000.0])
 Z, STEP = np.linspace(-12.0, 12.0, 80001, retstep=True)
@@ -235,6 +240,72 @@ def test_a_curved_edge_with_three_varying_parameters(effect):
     )
 
 
+def _curving(b, sd_b, c, sd_c, beta=1.5):
+    """A model whose items' markers curve: ``b`` and its spread a scale of
+    1,000, ``c`` and its a scale squared."""
+    model = _model_at("diagonal", {})
+    values = dict(zip(model.parameter_names, model.params))
+    values.update(a=model.marker_reference, sd_a=0.5, marker_effect=1.0)
+    values.update(b=b * 1e-3, sd_b=sd_b * 1e-3, c=c * 1e-6, sd_c=sd_c * 1e-6)
+    values.update(alpha=1000.0, beta=beta)
+    return model.with_params([values[n] for n in model.parameter_names])
+
+
+def _curved_survival(until, b, sd_b, c, sd_c, beta=1.5, points=6):
+    """The survival of an item of :func:`_curving` to ``until`` scales: by
+    Gauss and Legendre's points in ``z_b`` and ``z_c``, closer towards ``b =
+    0`` and ``c = 0``, and the trapezoid in the level and the ages' logs."""
+    x, w = np.polynomial.legendre.leggauss(points)
+
+    def nodes(centre, least):
+        near = 2.0 ** np.arange(least, 4)
+        ends = centre + np.concatenate([-near[::-1], [0.0], near])
+        half = np.diff(ends)[:, None] / 2
+        z = ends[:-1, None] + half * (x + 1)
+        weight = half * w * np.exp(-(z**2) / 2) / np.sqrt(2 * np.pi)
+        return z.ravel(), weight.ravel()
+
+    z_b, w_b = nodes(-b / sd_b, -12)
+    z_c, w_c = nodes(-c / sd_c, -20)
+    y, step = np.linspace(-8.0, 8.0, 61, retstep=True)
+    level = np.exp(-(y**2) / 2) * step / np.sqrt(2 * np.pi)
+    log_t, gap = np.linspace(np.log(1e-5), np.log(until), 500, retstep=True)
+    t, gap = np.exp(log_t), np.full(500, gap)
+    gap[-1] /= 2
+    rise = (b + sd_b * z_b)[None, :, None] * t
+    rise = rise + (c + sd_c * z_c)[:, None, None] * t**2
+    log_h = np.log(beta * gap) + beta * log_t + rise
+    H = np.exp(np.minimum(log_h, 500.0)).sum(axis=2)
+    survives = np.exp(-H[..., None] * np.exp(0.5 * y)) @ level
+    return w_c @ survives @ w_b
+
+
+@pytest.mark.parametrize(
+    "path", [(0.5, 0.5, 10.0, 10.0), (0.0, 0.5, 3.0, 3.0), (0.5, 0.5, 0.0, 10)]
+)
+def test_the_cut_is_found_below_any_hazard(path):
+    # At a thousand scales the log hazard of a path that curves up is in the
+    # millions. It was cut short at 1e6, where Newton's search for the cut
+    # found no slope and stepped past it: the survival was 0.2%, 0.1% and
+    # 0.03% out, with no warning
+    expected = _curved_survival(1e3, *path)
+    survives = no_warnings(_curving(*path).sf, 1e6)
+    np.testing.assert_allclose(survives, expected, rtol=1e-4)
+
+
+def test_an_average_that_still_moves_says_so(monkeypatch):
+    # With 15 points across the slope each way it is 1.1% out, and with 13
+    # it is as far out, which was taken for having settled
+    path = (1.0, 2.0, 0.25, 0.5, 1.0)
+    model = _curving(*path)
+    with pytest.warns(UserWarning, match="more than 0.1% out") as caught:
+        survives = float(model.sf(1e6))
+    assert len(caught) == 1
+    assert 0.005 < abs(survives / _curved_survival(1e3, *path) - 1) < 0.02
+    monkeypatch.setattr(_predict_nodes, "STILL_MOVES", {})
+    assert no_warnings(model.sf, 1e6) == survives
+
+
 def test_an_integral_that_does_not_settle_says_so(monkeypatch):
     # (no case is known that does not: so a tolerance none can meet)
     monkeypatch.setattr(_predict_nodes, "SETTLED", 1e-30)
@@ -310,9 +381,9 @@ def test_a_quantile_does_not_ask_for_ages_far_past_it(monkeypatch):
     asked = []
     known = type(prediction)._log_sf_hf
 
-    def watched(self, x):
+    def watched(self, x, *args, **options):
         asked.append(np.array(x))
-        return known(self, x)
+        return known(self, x, *args, **options)
 
     monkeypatch.setattr(type(prediction), "_log_sf_hf", watched)
     median = no_warnings(prediction.qf, 0.5)
@@ -385,40 +456,163 @@ def test_ordinary_predictions_are_on_the_grid_as_they_were(name, monkeypatch):
     def refuse(*args):
         raise AssertionError("an ordinary prediction left the grid")
 
+    # (the fit first: it may copy)
+    fit = _fit(name)
     monkeypatch.setattr(_predict_nodes, "_steep", refuse)
     monkeypatch.setattr(_predict_nodes.copy, "copy", refuse)
-    chance = no_warnings(_fit(name).ff, [15.0, 365.0, 730.0, 1500.0], Z=[1.0])
+    chance = no_warnings(fit.ff, [15.0, 365.0, 730.0, 1500.0], Z=[1.0])
     assert np.all(np.diff(chance) > 0)
 
 
-def test_the_ages_are_worked_through_in_parts(monkeypatch):
-    # (so that the memory they take is bounded) ... to the same numbers
+def _by_part_of(monkeypatch, part):
+    """Watch the rows of each part of the predictions' integrals, with as
+    many nodes at once as ``part``."""
     from surpyval.univariate.joint import joint_model
 
-    prediction = _level("WeibullJointPH", 3.0).predict(Z=[0.0])
-    causes = _fit("WeibullJointPH[causes]").predict(Z=[1.0])
+    rows = []
+    known = _predict_nodes.placed
+
+    def watched(*args, **options):
+        model, parts = known(*args, **options)
+
+        def each():
+            for some, nodes in parts:
+                rows.append(len(some))
+                yield some, nodes
+
+        return model, each()
+
+    monkeypatch.setattr(joint_model, "placed", watched)
+    monkeypatch.setattr(_predict_nodes, "PART", part)
+    monkeypatch.setattr(_likelihood, "_AT_ONCE", 5)
+    return rows
+
+
+def _asked(kind):
+    """A prediction of each kind, as a function without arguments."""
     ages = np.linspace(50.0, 1200.0, 12)
-    asked = [
-        lambda: prediction.sf(ages),
-        lambda: prediction.hf(ages),
-        lambda: causes.cif(ages, mode=causes.modes[0]),
-    ]
-    at_once = [each() for each in asked]
-    sizes = []
-    known = _predict_nodes.in_parts
+    if kind == "two markers":
+        prediction = _two_markers().predict(
+            markers={"vibration": {0.0: 1.0}}, given=0.0
+        )
+        life = prediction.qf(0.5)
+        return lambda: prediction.df(life * np.linspace(0.1, 2.0, 12))
+    if kind.startswith("causes"):
+        causes = _fit("WeibullJointPH[causes]").predict(Z=[1.0])
+        mode = causes.modes[0]
+        if kind == "causes, cif":
+            return lambda: causes.cif(ages, mode=mode)
+        return lambda: causes.cb(ages[::2], on="cif", mode=mode)
+    fit = _fit("WeibullJointPH")
+    if kind == "a bend":
+        # (steep rows and ordinary ones, some followed across the slope)
+        params = fit.params.copy()
+        params[list(fit.parameter_names).index("marker_effect")] *= 2.0
+        prediction = fit.with_params(params).predict(Z=[1.0])
+        return lambda: prediction.hf(ages)
+    if kind == "bound":
+        return lambda: fit.predict(Z=[1.0]).cb(ages)
+    prediction = _level("WeibullJointPH", 3.0).predict(Z=[0.0])
+    return lambda: getattr(prediction, kind)(ages)
 
-    def watched(nodes, model, n):
-        parts = known(nodes, model, n)
-        sizes.append(len(parts))
-        return parts
 
-    monkeypatch.setattr(_predict_nodes, "in_parts", watched)
-    monkeypatch.setattr(joint_model, "in_parts", watched)
-    monkeypatch.setattr(_predict_nodes, "PART", 1000)
-    for each, before in zip(asked, at_once):
-        sizes.clear()
-        np.testing.assert_allclose(each(), before, rtol=1e-12)
-        assert max(sizes) > 1
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "sf",
+        "hf",
+        "a bend",
+        "bound",
+        "causes, cif",
+        "causes, bound",
+        "two markers",
+    ],
+)
+def test_the_ages_are_worked_through_in_parts(kind, monkeypatch):
+    # (so that the memory they take is bounded, #2266) ... to the same
+    # numbers
+    asked = _asked(kind)
+    at_once = quietly(asked)
+    rows = _by_part_of(monkeypatch, 500)
+    np.testing.assert_allclose(quietly(asked), at_once, rtol=1e-12)
+    assert len(rows) > 2 and max(rows) < 12
+
+
+def _six_varying():
+    return knots_at().predict(
+        markers={0.0: 3.6, 0.5: 4.2, 1.0: 4.6}, given=1.0
+    )
+
+
+@pytest.mark.parametrize("asked", ["sf", "hf"])
+def test_2266_laplaces_integrand_is_evaluated_in_parts(asked, monkeypatch):
+    # ... and only that. Its curvature is taken from differences that make
+    # rounding ten thousand times larger, so the products of the ages asked
+    # for together stay together: apart, the hazard moved by 2e-11.
+    asked = getattr(_six_varying(), asked)
+    ages = np.linspace(1.1, 2.0, 12)
+    at_once = quietly(asked, ages)
+    rows = []
+    known = _likelihood.log_integrand
+
+    def watched(theta, model, arrays, nodes, *args):
+        rows.append(len(nodes[0]))
+        return known(theta, model, arrays, nodes, *args)
+
+    monkeypatch.setattr(_likelihood, "log_integrand", watched)
+    monkeypatch.setattr(_laplace, "AT_ONCE", 500, raising=False)
+    monkeypatch.setattr(_likelihood, "_AT_ONCE", 5, raising=False)
+    np.testing.assert_allclose(quietly(asked, ages), at_once, rtol=1e-12)
+    assert len(rows) > 2 and max(rows) < 12
+
+
+@pytest.mark.parametrize("kind", ["ordinary", "steep", "hazard", "laplace"])
+def test_2266_memory_does_not_grow_with_the_ages(kind, monkeypatch):
+    # 6 to 50 KB an age before: 1.1 GB for 47,000 ordinary ones
+    last, most = 1000.0, 2000
+    if kind == "steep":
+        prediction = _level("WeibullJointPH", 3.0).predict(Z=[0.0])
+    elif kind == "laplace":
+        # (184 KB an age before. The values at its stencil's 146 points at a
+        # time, 1.2 KB, are kept for every age.)
+        prediction, last, most = _six_varying(), 2.0, 6000
+    else:
+        prediction = _fit("WeibullJointPH[diagonal]").predict(Z=[1.0])
+    asked = prediction.hf if kind == "hazard" else prediction.sf
+    monkeypatch.setattr(_predict_nodes, "PART", 5000)
+    monkeypatch.setattr(_likelihood, "_AT_ONCE", 100, raising=False)
+    monkeypatch.setattr(_laplace, "AT_ONCE", 5000, raising=False)
+    few, many = 150, 900
+    asked(np.linspace(last / 100, last, 5))
+    peaks = []
+    for n in (few, many):
+        ages = np.linspace(last / 100, last, n)
+        tracemalloc.start()
+        asked(ages)
+        peaks.append(tracemalloc.get_traced_memory()[1])
+        tracemalloc.stop()
+    assert (peaks[1] - peaks[0]) / (many - few) < most, peaks
+
+
+@pytest.mark.parametrize("asked", ["sf", "ff", "Hf", "mean", "hf"])
+def test_2266_the_survival_alone_does_not_work_out_the_hazard(
+    asked, monkeypatch
+):
+    # (it takes about as long again)
+    from surpyval.univariate.joint import joint_model
+
+    prediction = _fit("WeibullJointPH").predict(Z=[1.0])
+    powers = set()
+    known = _predict_nodes.log_integrals
+
+    def watched(theta, model, arrays, nodes, t, d, *args):
+        powers.update(np.unique(d))
+        return known(theta, model, arrays, nodes, t, d, *args)
+
+    monkeypatch.setattr(_predict_nodes, "log_integrals", watched)
+    monkeypatch.setattr(joint_model, "log_integrals", watched, raising=False)
+    getattr(prediction, asked)(500.0)
+    assert powers == ({0.0, 1.0} if asked == "hf" else {0.0})
 
 
 def test_a_rough_laplace_prediction_says_so():

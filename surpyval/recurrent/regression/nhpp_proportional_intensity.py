@@ -5,21 +5,39 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric import Duane
 from surpyval.recurrent.parametric.counting_process import CountingProcess
-from surpyval.recurrent.parametric.nhpp_fitter import nhpp_log_likelihood
+from surpyval.recurrent.parametric.nhpp_fitter import (
+    nhpp_log_likelihood,
+    start_from_baseline,
+)
+from surpyval.recurrent.parametric.spline_nhpp import (
+    event_times,
+    event_times_of_rows,
+)
+from surpyval.recurrent.regression._separation import (
+    Watched,
+    coefficient_names,
+    no_maximum,
+    refuse_or_flag,
+    watched_of,
+    watched_of_rows,
+)
 from surpyval.univariate.parametric.fitters import verify_or_polish
 from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     fit_columns,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.dataframe import RecurrentRegressionDataFrameMixin
+from surpyval.utils.dataframe import (
+    RecurrentRegressionBayesDataFrameMixin,
+    RecurrentRegressionDataFrameMixin,
+)
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
     accepts_event_history_data,
@@ -27,7 +45,17 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.intensity_proof import (
+    beyond_a_float,
+    held_by_the_model,
+    prove_intensity,
+    prove_intensity_rows,
+)
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    reached,
+    warn_unverified,
+)
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
@@ -52,6 +80,7 @@ from .tvc import (
 @singleton_fitter
 class ProportionalIntensityNHPP(
     FitterRepr,
+    RecurrentRegressionBayesDataFrameMixin,
     RecurrentRegressionDataFrameMixin,
     ProportionalIntensityTVCFitMixin,
 ):
@@ -178,7 +207,12 @@ class ProportionalIntensityNHPP(
         """
         from surpyval.utils.history_reshape import covariates_dropped
 
-        fallback = np.ones(len(dist.parameter_names))
+        begin = getattr(dist, "_power_law", None)
+        fallback = (
+            np.ones(len(dist.parameter_names))
+            if begin is None
+            else begin(data)
+        )
         try:
             with np.errstate(all="ignore"):
                 # Without the covariates, which the baseline's own fit
@@ -187,8 +221,7 @@ class ProportionalIntensityNHPP(
                     free = data.without("covariates")
                 except Exception:
                     free = covariates_dropped(data)
-                base = dist._fit_from_recurrent_data(free)
-            start = np.asarray(base.params, dtype=float)
+                start = start_from_baseline(free, dist)
         except Exception:
             return fallback
         if start.shape != fallback.shape or not np.all(np.isfinite(start)):
@@ -212,6 +245,7 @@ class ProportionalIntensityNHPP(
         init: ArrayLike | None = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         """
         Fit from a prepared
@@ -229,10 +263,12 @@ class ProportionalIntensityNHPP(
             The baseline intensity model, as for :meth:`fit`.
         init : array_like, optional
             Initial parameter estimates, as for :meth:`fit`.
-        frailty : {'gamma', 'lognormal'}, optional
+        frailty : str, optional
             A shared frailty, as for :meth:`fit`.
         cluster : mapping or array_like, optional
             Each item's cluster, as for :meth:`fit`.
+        nested : bool, optional
+            A frailty of each item within its cluster's, as for :meth:`fit`.
 
         Returns
         -------
@@ -246,19 +282,34 @@ class ProportionalIntensityNHPP(
                 "`baseline` must be a CountingProcess instance "
                 "(e.g. Duane, CrowAMSAA, CoxLewis); got {!r}".format(dist)
             )
-        if frailty is not None or cluster is not None:
+        if frailty is not None or cluster is not None or nested:
             from surpyval.recurrent.shared_frailty import fit_shared_frailty
 
+            if frailty is None and nested:
+                raise ValueError(
+                    "nested=True gives each item a frailty within its "
+                    "cluster's, so it needs frailty='gamma' and 'cluster': "
+                    "give both, or leave out 'nested'."
+                )
             if frailty is None:
                 raise ValueError(
                     "'cluster' names the clusters that share a frailty, so "
                     "it needs 'frailty': give frailty='gamma' (or "
                     "'lognormal'), or leave out 'cluster'."
                 )
+            if nested:
+                from surpyval.recurrent.nested_frailty import (
+                    fit_nested_frailty,
+                )
+
+                return fit_nested_frailty(
+                    dist, data, frailty, cluster, init, regression=True
+                )
             return fit_shared_frailty(
                 dist, data, frailty, cluster, init, regression=True
             )
         validate_nhpp_data(data, dist)
+        dist = dist._for_events(event_times(data))
         out = ProportionalIntensityModel()
         out.dist = dist
         out.data = data
@@ -273,6 +324,10 @@ class ProportionalIntensityNHPP(
             bic_sample_size(data),
             lambda: self._baseline_start(data, dist),
             init,
+            watched_of(data),
+            lambda params, held: prove_intensity(
+                dist, data, params, data.Z, held
+            ),
         )
 
     def _maximise(
@@ -285,12 +340,18 @@ class ProportionalIntensityNHPP(
         n_obs: float,
         baseline_start: Callable,
         init: ArrayLike | None,
+        watched: Watched | None,
+        prove: Callable,
+        varying: bool = False,
     ) -> Any:
         """Maximise the likelihood ``build(*args)`` (a function of
         ``[*baseline parameters, *coefficients]``) of a fit to covariate
         rows ``Z`` holding ``n_obs`` events, from ``init`` or the baseline
         at ``baseline_start()`` with no effects, and finish the model
-        ``out``: the search of :meth:`fit` and of :meth:`fit_tvc`."""
+        ``out``: the search of :meth:`fit` and of :meth:`fit_tvc`. Data
+        with no maximum (``watched``) are refused first. ``prove``, of the
+        parameters and the positions of those not estimated, is the proof
+        that they are the maximum (``utils.intensity_proof``)."""
         num_covariates = Z.shape[1]
         expected = len(dist.parameter_names) + num_covariates
 
@@ -322,6 +383,15 @@ class ProportionalIntensityNHPP(
         )
         free = np.ones(expected, dtype=bool)
         free[n_dist + aliased] = False
+        ran_off = refuse_or_flag(
+            no_maximum(
+                dist,
+                watched,
+                np.setdiff1d(np.arange(num_covariates), aliased),
+                coefficient_names(out, num_covariates),
+                varying,
+            )
+        )
 
         # Search on an unconstrained scale: a baseline parameter bounded
         # below (Duane's b, Crow-AMSAA's alpha and beta) is optimised as the
@@ -363,6 +433,10 @@ class ProportionalIntensityNHPP(
         # in silence (#429).
         if user_init:
             res = better_result(res, search(default_init()))
+        if not varying and dist._is_flat(full(to_natural(res.x))[:n_dist]):
+            for other in dist._other_peaks(args[0]):
+                start = np.r_[other, np.zeros(num_covariates)]
+                res = better_result(res, search(start))
         # Accepted only as a verified maximum: polished where it is not one
         # (by central differences: the likelihood is in plain numpy), and
         # said otherwise (principle 13).
@@ -385,9 +459,34 @@ class ProportionalIntensityNHPP(
                 numerical=True,
                 floor=floor,
             )
-        out.maximum = "verified" if verified else "unverified"
-        if not verified:
-            warn_unverified("The proportional intensity fit")
+        if not ran_off:
+            ran_off = dist._ran_to_its_limit(
+                full(to_natural(res.x))[:n_dist], verified
+            )
+        out.maximum, beyond = reached(verified), False
+        if not ran_off and not (verified and estimates_only_active()):
+            with np.errstate(all="ignore"):
+                given = full(to_natural(res.x))
+                found = prove(given, np.flatnonzero(~free).tolist())
+            if found is not None and found[1] is not None:
+                params, gap = found
+                best = OptimizeResult(res)
+                if not np.array_equal(params, given):
+                    best.x = to_search(params[free])
+                    best.fun = objective(best.x)
+                beyond = not held_by_the_model(
+                    params, full(to_natural(best.x)), best.fun, res.fun
+                )
+                if not beyond:
+                    res, out.maximum_gap = best, gap
+                    out.maximum, verified = "verified", True
+        if ran_off:
+            out.maximum = "no finite maximum"
+        elif not verified:
+            warn_unverified(
+                "The proportional intensity fit",
+                **beyond_a_float(dist, beyond),
+            )
         res.x = to_natural(res.x)
         out.res = res
         fitted = np.where(free, full(res.x), np.nan)
@@ -431,6 +530,7 @@ class ProportionalIntensityNHPP(
         init: ArrayLike | None = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         """
         Fit the model using the provided data and initial parameters.
@@ -491,11 +591,13 @@ class ProportionalIntensityNHPP(
             Initial parameter estimates: the baseline parameters followed by
             the covariate coefficients (with ``frailty``: the baseline
             parameters, ``theta``, then the coefficients).
-        frailty : {'gamma', 'lognormal'}, optional
+        frailty : str, optional
             Give each cluster of items an unobserved frailty that
             multiplies its intensity, for items that differ by more than
-            their covariates explain: gamma with mean 1 and variance
-            ``theta``, or log-normal with ``log u ~ N(0, theta)``.
+            their covariates explain: ``'gamma'`` with mean 1 and variance
+            ``theta``, ``'lognormal'`` with ``log u ~ N(0, theta)``,
+            ``'inverse_gaussian'`` with mean 1 and variance ``theta``, or
+            ``'positive_stable'`` with index ``1 - theta``.
             ``theta`` is estimated with the other parameters, and the fit
             is a :class:`~surpyval.recurrent.SharedFrailtyModel`. It
             needs at least two clusters and each event's time (no
@@ -505,6 +607,13 @@ class ProportionalIntensityNHPP(
             With ``frailty``, the items that share one: ``{item:
             cluster}``, or one label per row of ``x`` (the same on every
             row of an item). By default each item has its own.
+        nested : bool, optional
+            With ``frailty="gamma"`` and ``cluster``, give each item a frailty
+            of its own within its cluster's: two variances,
+            ``theta_cluster`` between the clusters and ``theta_item``
+            between the items of one. The fit is a
+            :class:`~surpyval.recurrent.NestedFrailtyModel`. It needs a
+            cluster with at least two items. Default ``False``.
 
         Returns
         -------
@@ -527,10 +636,12 @@ class ProportionalIntensityNHPP(
             )
         data = handle_xicn(x, i, c, n, t=t, tl=tl, tr=tr, Z=Z)
         return self._fit_from_recurrent_data(
-            data, baseline, init, frailty, cluster
+            data, baseline, init, frailty, cluster, nested
         )
 
     @takes_unit
+    @accepts_recurrent_surpyval_data
+    @accepts_event_history_data
     def fit_bayes(
         self,
         x: ArrayLike,
@@ -558,6 +669,24 @@ class ProportionalIntensityNHPP(
         at the posterior's peak checked against the exact posterior
         (``diagnostics``; a poor one warns, and ``importance=True``
         corrects it where the check allows). There is no sampler.
+
+        A covariate far from 0 (about 3 or more of its spreads over the
+        systems) ties the baseline at covariates of 0 to its
+        coefficient; the engines then work, and the likelihood and the
+        predictions are computed, with the baseline at the covariates'
+        means, the same posterior (the parameters are still reported at
+        covariates of 0). Where the baseline at covariates of 0 has no
+        number (a covariate about 1000 of its spreads from 0: past double
+        precision, or too spread out for the grid's accuracy), the fit is
+        held at the means, as the regressions' are, with a warning: its
+        parameter keeps its name with ``nan`` in ``params``, the posterior
+        names it ``<name>_at_means`` (``param_cri("lambda_at_means")``),
+        ``center`` holds the means and every prediction is unchanged; a
+        prior or a fixed value on that parameter, or an earlier fit as
+        the prior, is refused there instead. The Musa-Okumoto baseline has
+        no form at the means: the Laplace approximation refuses such a
+        covariate, and the grid says where it does not reach its
+        accuracy.
 
         Parameters
         ----------
@@ -746,6 +875,7 @@ class ProportionalIntensityNHPP(
             )
         rows = handle_recurrent_tvc(i, xl, xr, c, Z, n)
         check_tvc_rows(rows, dist)
+        dist = dist._for_events(event_times_of_rows(rows))
         out = ProportionalIntensityModel()
         out.dist = dist
         out.feature_names = fit_columns()
@@ -770,5 +900,10 @@ class ProportionalIntensityNHPP(
             count_events(rows),
             baseline_start,
             init,
+            watched_of_rows(rows),
+            lambda params, held: prove_intensity_rows(
+                dist, rows, params, held
+            ),
+            varying=True,
         )
         return mark_tvc(out, rows)

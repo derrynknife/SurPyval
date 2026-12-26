@@ -34,6 +34,7 @@ from scipy.stats import norm
 
 import surpyval as sp
 from surpyval.tests._helpers import random_right_censoring
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -56,6 +57,58 @@ MODULES = (
     "surpyval/univariate/regression/proportional_odds/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers("test_fine_gray_cif_wald_coverage", "FineGray", "cb:cif", "wald"),
+    covers(
+        "test_fine_gray_cif_bootstrap_coverage",
+        "FineGray",
+        "cb:cif",
+        "bootstrap",
+    ),
+    covers(
+        "test_proportional_odds_coefficient_coverage",
+        "ProportionalOdds",
+        "param_cb",
+        "wald",
+    ),
+    *(
+        covers(
+            f"test_parametric_regression_param_cb[{name}]",
+            name,
+            "param_cb",
+            "wald",
+        )
+        for name in (
+            "WeibullPH",
+            "WeibullAFT",
+            "LogNormalAFT",
+            "WeibullPO",
+            "WeibullAH",
+        )
+    ),
+    covers(
+        "test_583_cb_coverage_at_an_extrapolated_use_condition",
+        "WeibullAFT",
+        "cb:sf",
+        "wald",
+        "at an extrapolated use condition",
+    ),
+    covers(
+        "test_583_cb_coverage_at_an_extrapolated_use_condition",
+        "WeibullAFT",
+        "cb:sf",
+        "lr",
+        "at an extrapolated use condition",
+    ),
+    covers(
+        "test_617_cb_bootstrap_coverage_at_an_extrapolated_use_condition",
+        "WeibullAFT",
+        "cb:sf",
+        "bootstrap",
+        "at an extrapolated use condition",
+    ),
 )
 
 N = 200

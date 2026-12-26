@@ -3,8 +3,8 @@ Weighted Data
 
 Some data come with a number on each row that says how much that row
 *counts*: a **weight**. SurPyval takes it as ``w``, beside the counts ``n``,
-in the Kaplan-Meier, Nelson-Aalen and Fleming-Harrington estimators, the
-parametric distributions, the parametric regressions, Cox regression,
+in the Kaplan-Meier, Nelson-Aalen, Fleming-Harrington and Turnbull
+estimators, the parametric distributions, the parametric regressions, Cox regression,
 Aalen's additive hazards model, the non-parametric competing-risks
 estimate (``CompetingRisks``) and the competing-risks regressions
 (cause-specific Cox and Fine-Gray).
@@ -423,8 +423,8 @@ cause :math:`k`'s cumulative incidence is
         \frac{dN_{ik}(t_j) - Y_i(t_j)\, h_{jk}}{r_j}
         + h_{jk}\, V_i(t_{j-1}) \right],
 
-and the variance is :math:`\sum_i n_i w_i^2 U_{ik}(t)^2`. The estimate
-takes no delayed entry, weighted or not; Gray's test refuses weights (see
+and the variance is :math:`\sum_i n_i w_i^2 U_{ik}(t)^2`. Delayed
+entry (``tl``) is taken, as without weights; Gray's test refuses weights (see
 below).
 
 Penalised fits with weights

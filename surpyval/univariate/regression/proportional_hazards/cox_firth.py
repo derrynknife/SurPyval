@@ -48,7 +48,7 @@ from scipy.stats import chi2, norm
 
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.utils import validate_coxph
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.validation import check_alpha_ci
 
@@ -404,6 +404,54 @@ class _Firth:
         return (H + H.T) / 2
 
 
+class _Profile:
+    """The penalised likelihood ratio of coefficient ``j`` of a Firth
+    fit (in the standardised coefficients): the deviance of a value of
+    it, the others at their best, each search starting where the last
+    ended. ``failed`` is set where one did not converge."""
+
+    def __init__(
+        self, firth: _Firth, beta_hat: npt.NDArray, best: float, j: int
+    ) -> None:
+        self.firth, self.best, self.j = firth, best, j
+        self.beta_hat = beta_hat
+        self.free = np.setdiff1d(np.arange(beta_hat.size), [j])
+        self.warm = beta_hat.copy()
+        self.failed = False
+
+    def deviance(self, b: float) -> float:
+        start = self.warm.copy()
+        start[self.j] = b
+        value, beta, ok = self.firth.maximise(start, self.free)
+        if not ok:
+            self.failed = True
+        if np.isfinite(value):
+            self.warm = beta
+        return 2.0 * (self.best - value)
+
+    def end(self, side: float, q: float, se: float) -> float:
+        """The value on ``side`` of the estimate whose deviance is
+        ``q``, by steps out from it of its standard error ``se``."""
+        self.warm = self.beta_hat.copy()
+        inner = float(self.beta_hat[self.j])
+        step = max(se if np.isfinite(se) else 1.0, 1e-3) * np.sqrt(q)
+        outer = inner + side * step
+        for _ in range(60):
+            if self.deviance(outer) - q > 0:
+                break
+            inner, step = outer, step * 2
+            outer = inner + side * step
+        else:
+            return side * np.inf
+        return brentq(
+            lambda b: self.deviance(b) - q,
+            min(inner, outer),
+            max(inner, outer),
+            xtol=1e-12,
+            rtol=4 * np.finfo(float).eps,
+        )
+
+
 def _profile_bounds(
     firth: _Firth,
     beta_hat: npt.NDArray,
@@ -420,44 +468,45 @@ def _profile_bounds(
     lower, upper, stat = np.empty(p), np.empty(p), np.empty(p)
     failed: list = []
     for j in range(p):
-        free = np.setdiff1d(np.arange(p), [j])
-        warm = {"beta": beta_hat.copy()}
+        profile = _Profile(firth, beta_hat, best, j)
+        stat[j] = max(profile.deviance(0.0), 0.0)
+        upper[j] = profile.end(1.0, q, float(se[j]))
+        lower[j] = profile.end(-1.0, q, float(se[j]))
+        if profile.failed:
+            failed.append(j)
+    return lower, upper, stat, failed
 
-        def deviance(b: float) -> float:
-            start = warm["beta"].copy()
-            start[j] = b
-            value, beta, ok = firth.maximise(start, free)
-            if not ok:
-                failed.append(j)
-            if np.isfinite(value):
-                warm["beta"] = beta
-            return 2.0 * (best - value)
 
-        stat[j] = max(deviance(0.0), 0.0)
-        warm["beta"] = beta_hat.copy()
-        step0 = max(float(se[j]) if np.isfinite(se[j]) else 1.0, 1e-3)
-        for side, out in ((1.0, upper), (-1.0, lower)):
-            warm["beta"] = beta_hat.copy()
-            inner, step = float(beta_hat[j]), step0 * np.sqrt(q)
-            outer = inner + side * step
-            found = False
-            for _ in range(60):
-                if deviance(outer) - q > 0:
-                    found = True
-                    break
-                inner, step = outer, step * 2
-                outer = inner + side * step
-            if not found:
-                out[j] = side * np.inf
-                continue
-            out[j] = brentq(
-                lambda b: deviance(b) - q,
-                min(inner, outer),
-                max(inner, outer),
-                xtol=1e-12,
-                rtol=4 * np.finfo(float).eps,
-            )
-    return lower, upper, stat, sorted(set(failed))
+def firth_profile_ends(
+    model: SemiParametricRegressionModel,
+    column: int,
+    crit: float,
+    sides: tuple,
+) -> list:
+    """The ends of the profile penalised-likelihood interval of
+    coefficient ``column`` of a fitted Firth ``model`` (its own units) on
+    each of ``sides`` (-1 for the lower) at the chi-squared critical
+    value ``crit``; ``nan`` where the search did not converge."""
+    data = model._fit_data
+    Z = np.asarray(data["Z"], dtype=float)
+    n = np.asarray(data["n"], dtype=float)
+    Zc = Z - model._fit_center
+    sd = np.sqrt((n @ Zc**2) / n.sum())
+    codes = data.get("strata")
+    sums = _BreslowSums(
+        np.asarray(data["x"], dtype=float),
+        np.asarray(data["c"], dtype=int),
+        n,
+        np.asarray(data["tl"], dtype=float),
+        Zc / sd,
+        np.zeros(n.size) if codes is None else np.asarray(codes, float),
+    )
+    firth = _Firth(sums, model._fit_tol)
+    beta = np.asarray(model.beta, dtype=float) * sd
+    se = float(np.asarray(model._se, dtype=float)[column] * sd[column])
+    profile = _Profile(firth, beta, firth.value(beta), column)
+    ends = [profile.end(side, crit, se) / sd[column] for side in sides]
+    return [np.nan] * len(ends) if profile.failed else ends
 
 
 def _validated(
@@ -500,7 +549,8 @@ def _refuse_unidentified(
         aliased = _cox_aliased(info0, Z, n, n_events, strata)
     if aliased.size:
         raise ValueError(
-            "CoxPH.fit_firth: the partial likelihood does not depend on "
+            "CoxPH.fit(..., firth=True): the partial likelihood does not "
+            "depend on "
             "column(s) {} of Z (a constant column -- a Cox model has no "
             "intercept --, one constant within each stratum, or a linear "
             "combination of the others), so their information is 0 and "
@@ -537,7 +587,8 @@ def fit_cox_firth(
     p = Zs.shape[1]
     if p == 0:
         raise ValueError(
-            "CoxPH.fit_firth needs at least one covariate column in Z."
+            "CoxPH.fit(..., firth=True) needs at least one covariate column "
+            "in Z."
         )
     mean = covariate_center(Zs, ns)
     Zc = Zs - mean
@@ -624,7 +675,7 @@ def fit_cox_firth(
         se,
         covariance,
         result,
-        "verified" if verified else "unverified",
+        reached(bool(verified)),
         center,
     )
     # The fit's own tol, for the bootstrap's refits, and a stratified

@@ -21,6 +21,7 @@ from surpyval.utils.linalg import (
     log_transformed_cb,
 )
 from surpyval.utils.validation import BOUNDS, check_option, warn_past_tested
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 # The bound on a falling function of f that a bound on f gives.
 _OPPOSITE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
@@ -175,6 +176,7 @@ class GrowthAnswersMixin:
         x = np.asarray(x, dtype=float)
         return self._total() - np.asarray(self.cif(x), dtype=float)
 
+    @wald_needs_a_maximum
     def remaining_faults_cb(
         self,
         x: ArrayLike,
@@ -287,6 +289,7 @@ class GrowthAnswersMixin:
         array([63.21, 23.25])
         """
         lo, hi = self._stretch(start, end)
+        self.dist._warn_beyond(hi)
         return np.asarray(self.cif(hi), dtype=float) - np.asarray(
             self.cif(lo), dtype=float
         )
@@ -303,6 +306,7 @@ class GrowthAnswersMixin:
             )
         return lo, hi
 
+    @wald_needs_a_maximum
     def expected_events_cb(
         self,
         start: ArrayLike,
@@ -367,6 +371,7 @@ class GrowthAnswersMixin:
         method = self._bound_kind("expected_events_cb", method, ("wald",))
         warn_past_tested(alpha_ci, method)
         lo, hi = self._stretch(start, end)
+        self.dist._warn_beyond(hi)
         cb = self._gained_cb(
             lo.reshape(-1),
             (hi - lo).reshape(-1),
@@ -521,6 +526,7 @@ class GrowthAnswersMixin:
             )
         return cb if bound == "two-sided" else cb[:, 0]
 
+    @wald_needs_a_maximum
     def next_failure_sf_cb(
         self,
         x: ArrayLike,
@@ -619,6 +625,13 @@ class GrowthAnswersMixin:
         """A time of the model's own size, whatever its unit: when it
         expects its first failure (or half of all it expects, if that is
         fewer than two)."""
+        if self.dist.name == "Spline NHPP":
+            raise ValueError(
+                "The time to a target is not worked out for SplineNHPP: its "
+                "intensity can fall and rise again, so it can pass a target "
+                "more than once. Read the times off iif(x), or off iif_cb(x) "
+                "for its bounds."
+            )
         total = self._total()
         count = 1.0 if not total < 2.0 else 0.5 * total
         with np.errstate(all="ignore"):
@@ -714,6 +727,7 @@ class GrowthAnswersMixin:
         level = self._positive(target, "target")
         return self._reach(self.iif, level, "an intensity", level)
 
+    @wald_needs_a_maximum
     def time_to_intensity_cb(
         self,
         target: float,
@@ -1002,6 +1016,7 @@ class GrowthAnswersMixin:
         mission = self._positive(x, "x (the mission's length)")
         return -float(np.log(reliability)), mission
 
+    @wald_needs_a_maximum
     def time_to_reliability_cb(
         self,
         target: float,

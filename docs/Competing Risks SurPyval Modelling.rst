@@ -36,12 +36,18 @@ SurPyval's competing-risks tools, and the question each one answers:
    * - ``ParametricCompetingRisksRegression``
      - A parametric regression per cause; smooth CIFs at any covariates,
        beyond the last observation.
+   * - ``CompetingRisksFrailty``
+     - The same for units in groups (the pumps of a site), whose unseen
+       conditions raise or lower every cause's hazard together.
+   * - ``DiscreteTimeCompetingRisks``
+     - Lives counted in whole units (landings, cycles), with covariates on
+       each cause's hazard per count: see
+       :doc:`Discrete-Time Hazard Regression`.
 
 The classes live in ``surpyval.univariate.competing_risks``; ``gray_test`` is
 also available at the top level as ``surpyval.gray_test``. All of them accept
-right-censored data; ``CompetingRisks``, ``ParametricCompetingRisks`` and
-``gray_test`` also take failures found at inspections (left- and
-interval-censored rows). For repeated events with several failure modes see
+right-censored data; some also take failures found at inspections (left- and
+interval-censored rows, below). For repeated events with several failure modes see
 the cause-specific MCF and NHPP models in
 :doc:`Recurrent Event Modelling with SurPyval`.
 
@@ -71,7 +77,7 @@ Every competing-risks fit takes the same core arrays:
   strings, ...). A censored row has no cause: use ``None`` (or ``NaN``, or a
   blank cell in a DataFrame);
 - ``c`` -- optional censoring flags, ``0`` observed and ``1`` right-censored
-  (and, for ``ParametricCompetingRisks``, ``-1`` left- and ``2``
+  (and, for the models named below, ``-1`` left- and ``2``
   interval-censored).
   When ``c`` is omitted it is derived from ``e``: a missing cause means
   censored. If you do pass ``c``, every row with ``c == 1`` must have a missing
@@ -87,10 +93,12 @@ Every competing-risks fit takes the same core arrays:
 
 Left- and interval-censored rows (``c`` of ``-1`` or ``2``) are taken by
 ``ParametricCompetingRisks`` (see `Failures found at inspections`_),
+``ParametricCompetingRisksRegression`` (`Covariates and failures found at
+inspections`_),
 ``CompetingRisks`` (`The non-parametric estimate for inspection data`_),
 ``gray_test`` and the cause-specific ``CoxPH``; the other regressions
 (``FineGray``, ``CompetingRisksProportionalHazards``,
-``ParametricCompetingRisksRegression``) and ``pseudo_cif`` refuse them,
+``CompetingRisksFrailty``) and ``pseudo_cif`` refuse them,
 saying which of those to use.
 
 lifelines, scikit-survival and R's ``cmprsk`` code the causes as one
@@ -345,7 +353,7 @@ one, for ``sf``) before the first observed time.
    * - ``Hf(x, event=None)``
      - Cumulative (cause-specific) hazard :math:`\hat{H}_k(x)`.
    * - ``sf(x, event=None)`` / ``ff(x, event=None)``
-     - The survival and ``1 - sf``, by the ``method`` the model was fitted
+     - The survival and ``1 - sf``, by the ``how`` the model was fitted
        with: :math:`e^{-\hat{H}_k(x)}` (Nelson-Aalen, the default) or the
        product limit :math:`\prod (1 - d_{k,j}/r_j)` (Kaplan-Meier). With an
        ``event`` these are the *net* quantities (the cause acting alone);
@@ -364,12 +372,12 @@ one, for ``sf``) before the first observed time.
 
     ``ff(x, event=k)`` is the net failure probability: "one minus
     Kaplan-Meier with the other causes censored" (exactly that with
-    ``method="Kaplan-Meier"``, its Nelson-Aalen version by default). It
+    ``how="Kaplan-Meier"``, its Nelson-Aalen version by default). It
     answers "what if cause ``k`` were the only cause?", which is only
     meaningful if the causes act independently. For "how likely is a
     failure from cause ``k``?" always use ``cif``.
 
-The ``method`` argument (``"Nelson-Aalen"``, the default, or
+The ``how`` argument (``"Nelson-Aalen"``, the default, or
 ``"Kaplan-Meier"``) selects the survival estimator that ``sf``, ``ff`` and
 ``Hf`` report (``Hf`` is ``-log sf``, so the three stay consistent); the
 all-cause estimate is also stored as ``model.S`` at the distinct observed
@@ -556,6 +564,18 @@ scalar time:
     print("all-cause ff at 100:", pmodel.ff(100.0))
     print("hazard of shock    :", pmodel.hf(100.0, event="shock"))
 
+Causes that can fail at the same instant (two distributions on counts, two
+with a mass at 0) have their hazards added there: each cause's fit counts a
+unit that another cause failed at that instant as at risk and not failed.
+The estimates, ``cif``, ``sf`` and the Wald and bootstrap bounds follow that
+rule, and ``covariance`` has the terms between such causes.
+``method="lr"`` is refused for them, and ``neg_ll``, ``aic`` and ``bic`` are
+still the sums that the fits maximise, which are not the likelihood of the
+data there: for 200 units drawn from two Geometric causes with hazards 0.5
+and 0.4, ``neg_ll`` is 355.9 where the model's own is 293.8. Compare such
+models by those only against others fitted to the same causes in the same
+way.
+
 Because the joint likelihood is the product of the per-cause likelihoods,
 ``neg_ll`` and ``aic`` are sums over causes. ``bic`` is the joint criterion
 ``2 neg_ll + K ln(n)``, with ``K`` the parameters of every cause and ``n`` the
@@ -707,8 +727,33 @@ survival, whose band is its own model's (likelihood-ratio bands too, with
 ``scripts/studies/parametric_competing_risks_cb_coverage.py``, checks that
 the 95% bands cover about 95% of the time.
 
-For a number with no ``cb`` of its own, such as the MTTF or the B10 life,
-draw parameter vectors from the covariance and rebuild the model at each
+The time to the first failure of any cause has bounds of its own:
+``quantile_cb(p)`` for its quantiles (the B10 life at ``p=0.1``) and
+``mean_cb()`` for its mean, the MTTF. ``quantile_cb(p, event=k)`` is for
+cause ``k``'s net life, and ``iif_cb(x, k)`` for the rate at which its
+failures come. Each takes the same methods as ``cb``: the delta method (the
+default), the likelihood ratio and the bootstraps.
+
+.. jupyter-execute::
+
+    print("MTTF %.1f, 95%% bounds %s"
+          % (pmodel.mean(), pmodel.mean_cb().round(1)))
+    print("B10  %.1f, 95%% bounds %s"
+          % (pmodel.qf(0.1), pmodel.quantile_cb(0.1).round(1)))
+    print("     by the likelihood ratio  %s"
+          % pmodel.quantile_cb(0.1, method="lr").round(1))
+
+The share of units that wear ends in the long run, ``probability_of_cause``,
+is its incidence at infinity, and that is where its bounds are:
+
+.. jupyter-execute::
+
+    print("share by wear %.2f, 95%% bounds %s"
+          % (pmodel.probability_of_cause("wear"),
+             pmodel.cb(np.inf, "wear").round(2)))
+
+For a number with no bounds of its own, such as wear's share of the failures by
+100, draw parameter vectors from the covariance and rebuild the model at each
 with ``with_params``; the spread of the number over the draws shows its
 uncertainty. This rests on the same normal approximation as the bands:
 
@@ -717,15 +762,12 @@ uncertainty. This rests on the same normal approximation as the bands:
     rng = np.random.default_rng(1)
     draws = rng.multivariate_normal(pmodel._estimates(), pmodel.covariance(),
                                     size=300)
-    mttf, b10 = [], []
-    for d in draws:
-        other = pmodel.with_params(d)
-        mttf.append(other.mean())
-        b10.append(other.qf(0.1))
-    print("MTTF %.1f, 95%% range of the draws %s"
-          % (pmodel.mean(), np.percentile(mttf, [2.5, 97.5]).round(1)))
-    print("B10  %.1f, 95%% range of the draws %s"
-          % (pmodel.qf(0.1), np.percentile(b10, [2.5, 97.5]).round(1)))
+    def early(model):
+        return float(model.cif(100, "wear") / model.ff(100))
+
+    share = [early(pmodel.with_params(d)) for d in draws]
+    print("wear's share by 100 %.2f, 95%% range of the draws %s"
+          % (early(pmodel), np.percentile(share, [2.5, 97.5]).round(2)))
 
 .. jupyter-execute::
     :hide-code:
@@ -733,8 +775,13 @@ uncertainty. This rests on the same normal approximation as the bands:
 
     _band = pmodel.cb(100.0, "wear")
     assert _band[0] < pmodel.cif(100.0, "wear") < _band[1]
-    assert np.percentile(mttf, 2.5) < pmodel.mean() < np.percentile(mttf, 97.5)
-    assert np.percentile(b10, 2.5) < pmodel.qf(0.1) < np.percentile(b10, 97.5)
+    _band = pmodel.mean_cb()
+    assert _band[0] < pmodel.mean() < _band[1]
+    _band = pmodel.quantile_cb(0.1)
+    assert _band[0] < pmodel.qf(0.1) < _band[1]
+    _band = pmodel.cb(np.inf, "wear")
+    assert _band[0] < pmodel.probability_of_cause("wear") < _band[1]
+    assert np.percentile(share, 2.5) < early(pmodel) < np.percentile(share, 97.5)
     assert pmodel.covariance_names[0] == "shock: failure_rate"
 
 Assembling a model from separately fitted causes
@@ -873,7 +920,8 @@ In a simulation of failures found at inspections every 2 time units (n =
 ``surpyval/tests/calibration/test_coverage_competing_risks_interval.py``)
 the 95% likelihood-ratio bounds on each cause's net survival covered 92.5%
 to 96% at three times. Only ``how="MLE"`` and continuous distributions
-are supported, and a row in a window needs its cause. ``diagnose()`` does
+are supported. A failure in a window whose cause was not recorded (``e`` of
+``None``) counts as one of any cause. ``diagnose()`` does
 not yet check such a fit (its checks need each failure's exact time) and
 says so; compare distributions by their ``aic()``, and the all-cause
 survival ``sf`` with ``surpyval.Turnbull.fit`` of the same windows. Saved
@@ -896,7 +944,7 @@ probability scale, refined until it holds to about :math:`10^{-12}`.
     :hide-code:
     :hide-output:
 
-    assert inspected.maximum == "verified"
+    assert inspected.maximum == "not proven"
     assert abs(inspected.probability_of_cause("wear")
                - truth.probability_of_cause("wear")) < 0.05
     assert abs(inspected.covariance()[0, 2]) > 0
@@ -1024,7 +1072,7 @@ truncation time: the fit warns, and its curves are ``nan`` after it. See
     :hide-output:
 
     assert cox_inspected.estimator == "NPMLE"
-    assert cox_inspected.maximum == "verified"
+    assert cox_inspected.maximum == "not proven"
     _b = dict(zip(cox_inspected.parameter_names, cox_inspected.params))
     assert _b["wear: coef_0"] > 0 > _b["crack: coef_0"], _b
     assert abs(cox_inspected.cif(100.0, [1.0], "wear")
@@ -1561,9 +1609,10 @@ the stratum's incidence (``stratum=``): the stratum's own baseline, risk
 sets and censoring weights, the coefficients' influence from every
 stratum (Zhou, Latouche, Rocha and Fine 2011); so has a clustered fit,
 whose units' influence is summed within each cluster (Zhou, Fine, Latouche
-and Labopin 2012). A penalised fit refuses it and names the bootstrap.
+and Labopin 2012). A penalised fit has no bounds of any kind.
 There is no likelihood-ratio bound: ``method="lr"`` refuses and says to
-use the bootstrap.
+use the bootstrap. ``param_cb`` bounds a coefficient, by its robust standard
+error (the default) or the same bootstrap.
 
 The Wald bounds at the same times:
 
@@ -1592,7 +1641,7 @@ Things to watch:
   ridge, lasso or elastic-net penalty (the objective of R's
   ``fastcmprsk::fastCrrp``; see the penalised regression section of
   :doc:`Regression Modelling with SurPyval`). The penalised model predicts
-  the incidence, but has no standard errors.
+  the incidence, but has no standard errors and no bounds.
 - Censoring times tied with event times (common when times are recorded in
   whole days or months) follow R's ``cmprsk::crr``: the event is taken to
   come first. A unit that failed from a competing cause at :math:`x_i` keeps
@@ -1849,10 +1898,8 @@ The causes are sorted, so the row order of ``betas`` is reproducible.
 (relative to a unit at the covariate means, ``center``, for a fit with
 ``center=True``, which keeps the baselines there), the cause given by its
 label as for ``cif``; and ``results`` holds each cause's optimiser result.
-The model also has ``phi``, kept for backward compatibility, and ``beta``,
-deprecated: ``beta`` is the *sum* of the rows of ``betas``, which is not a
-quantity of the model, and no prediction uses it. Read the coefficients from
-``betas``, or from ``params`` (flattened cause by cause).
+The model also has ``phi``, kept for backward compatibility. Read the
+coefficients from ``betas``, or from ``params`` (flattened cause by cause).
 
 .. jupyter-execute::
 
@@ -2109,7 +2156,7 @@ smooth curve, at any covariate values, that carries on past the data:
 Each cause gets its own regression of its hazard on the covariates: a
 Weibull proportional hazards model by default (``model=WeibullPH``), or any
 of the parametric regressions (``ExponentialPH``, ``WeibullAFT``,
-``LogNormalAFT``, ``LogLogisticPO`` and the rest), the same for every cause
+``LogNormalAFT``, ``LogNormalPO`` and the rest), the same for every cause
 or one per cause in a dict. Each cause is fitted with the failures of the
 other causes treated as censored; that is the maximum-likelihood fit of the
 whole model, and it does not assume the causes are independent (the theory
@@ -2237,13 +2284,16 @@ The other functions follow ``ParametricCompetingRisks``, with ``Z`` after
 the times. Without ``event``, ``sf``, ``ff``, ``hf``, ``Hf`` and ``df`` are
 of the first failure of any cause; with ``event=k`` they are cause ``k``'s
 net ones, its own model's. ``qf(p, Z)`` and ``mean(Z)`` are the B-lives
-and the mean life of the whole unit, and ``random(size, Z)`` simulates
+and the mean life of the whole unit, with their bounds in
+``quantile_cb(p, Z)`` and ``mean_cb(Z)``, and ``random(size, Z)`` simulates
 units at each covariate row:
 
 .. jupyter-execute::
 
     print("survival to 8 at 75 degrees:", round(float(pcr.sf(8, [1.5])), 3))
     print("B10 life at 50 and 75      :", pcr.qf(0.1, pump_rows).round(2))
+    print("  its 95% bounds           :",
+          pcr.quantile_cb(0.1, pump_rows).round(2).tolist())
     print("mean life at 50 and 75     :", pcr.mean(pump_rows).round(2))
     pump_draws, pump_drawn_at = pcr.random(4, [[1.5]], random_state=0)
     print(pump_draws["x"].round(2), list(pump_draws["e"]))
@@ -2274,8 +2324,7 @@ names, and the covariates as ``Z_cols`` or as a ``formula``; the fitted
 model then predicts from a DataFrame of the raw covariates. Entry times
 (``tl``, ``tl_col``) are taken as in the single-cause regressions. The
 model saves and loads with ``to_dict`` / ``from_dict`` like every other.
-Left- and interval-censored rows are refused (without covariates,
-``ParametricCompetingRisks`` takes them), and so are weights:
+Weights are refused:
 
 .. jupyter-execute::
 
@@ -2289,6 +2338,183 @@ Left- and interval-censored rows are refused (without covariates,
     print(by_site.feature_names)
     new_pumps = pd.DataFrame({"temp": [75, 75], "site": ["coast", "inland"]})
     print(by_site.cif([15, 15], new_pumps, "seal").round(3))
+
+Covariates and failures found at inspections
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Pumps opened at inspections are found failed, with the cause, some time
+since the last one. ``ParametricCompetingRisksRegression.fit`` takes such
+rows as ``ParametricCompetingRisks`` does (`Failures found at
+inspections`_): ``x`` is the row ``[xl, xr]``, ``c = 2`` (or ``c = -1`` for
+one found failed at its first inspection), and ``e`` the cause, or ``None``
+for a failure whose cause was not recorded. The chance of being found with a
+cause depends on every cause's hazard at the pump's covariates, so with any
+such row the causes are fitted together, over all of their parameters at
+once. Without one, nothing changes. The same pumps, inspected every 2 hours:
+
+.. jupyter-execute::
+
+    pump_failed = np.array([k is not None for k in pump_e])
+    pump_hi = 2 * np.ceil(pump_x / 2)
+    pump_windows = np.column_stack([
+        np.where(pump_failed, pump_hi - 2, pump_x),
+        np.where(pump_failed, pump_hi, pump_x),
+    ])
+    opened = ParametricCompetingRisksRegression.fit(
+        pump_windows, pump_Z, pump_e, c=np.where(pump_failed, 2, 1)
+    )
+    for _name in ("exact", "found at inspections"):
+        _model = pcr if _name == "exact" else opened
+        print("%-21s" % _name, _model.params.round(3))
+    print(opened.cb([15, 15], pump_rows, "seal", method="lr").round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert opened.maximum == "not proven"
+    assert np.all(
+        np.abs(opened.params - pcr.params) < 2 * pcr.standard_errors()
+    )
+    assert np.abs(opened.covariance()[:3, 3:]).max() > 0
+
+The estimates of different causes are then correlated: ``covariance()`` is
+the inverse of the joint Hessian, and every bound uses it. The
+likelihood-ratio and bootstrap bounds, ``neg_ll`` and ``aic`` are the
+model's, over the joint likelihood; a cause's net survival takes them as
+``opened.cb(x, Z, event="seal", on="sf", method="lr")``, since the cause's
+own model in ``models`` carries its parameters and its block of the
+covariance but no data. Entry times ``tl`` are taken with such rows.
+
+A window with no cause recorded contributes :math:`\{S(x_l \mid Z) - S(x_r
+\mid Z)\} / S(t_l \mid Z)`, the chance of a failure of any cause in it. That
+assumes that whether a cause goes unrecorded does not depend on which
+cause it was. A failure at an exact time needs its cause.
+
+The proportional hazards, accelerated failure time, proportional odds and
+accelerated life regressions on a continuous distribution are supported,
+in any mixture between the causes; an additive hazard or a spline baseline is
+refused with such rows. ``fit_bayes`` refuses them, because its posterior is
+one cause at a time.
+
+Units in groups: a frailty shared by the causes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Pumps of one site share more than the covariates written down: the water, the
+crew, the way they are run. ``CompetingRisksFrailty`` gives each group ``g`` an
+unseen multiplier :math:`u_g` (a *frailty*) of the hazard of **every** cause,
+
+.. math::
+
+    \lambda_k(t \mid Z, u_g) = u_g\, h_{0k}(t)\, e^{\beta_k'Z},
+
+drawn from a gamma distribution of mean 1 and variance ``theta``, which is
+estimated with each cause's baseline and coefficients. Twelve sites would tell
+little of a variance; here are sixty, of six pumps each:
+
+.. jupyter-execute::
+
+    from surpyval import CompetingRisksFrailty
+
+    rng = np.random.default_rng(5)
+    f_site = np.repeat(np.arange(60), 6)
+    f_u = rng.gamma(2.0, 0.5, 60)[f_site]            # variance 0.5
+    f_Z = rng.binomial(1, 0.5, (360, 1)).astype(float)
+    f_wear = 10 * (
+        rng.exponential(size=360) / (f_u * np.exp(0.7 * f_Z[:, 0]))
+    ) ** 0.5
+    f_damage = 20 * rng.exponential(size=360) / f_u
+    f_x = np.minimum(f_wear, f_damage)
+    f_e = np.where(f_wear < f_damage, "wear", "damage")
+
+    shared = CompetingRisksFrailty.fit(f_x, f_Z, f_e, groups=f_site)
+    print(shared)
+    print(shared.summary().iloc[:, :5].round(3).to_string())
+
+The coefficients are log hazard ratios between two pumps *of the same frailty*.
+``distribution=`` sets the baselines: one for every cause, or a ``{cause:
+distribution}`` dict, of Weibull, Exponential, Gamma, LogNormal and
+LogLogistic. With one cause the model is ``WeibullFrailty``.
+
+**Whose incidence?** By default every function is the population's: for a pump
+at a site not in the data, with the frailty integrated out. ``group=`` gives
+that of a pump at a fitted site, at the site's posterior mean frailty, and
+``frailty=`` that at a given value. ``frailty=1`` is a site of average hazard,
+and is not the population:
+
+.. jupyter-execute::
+
+    worst = max(shared.frailties, key=shared.frailties.get)
+    for _name, _of in [
+        ("population", {}),
+        ("frailty=1", {"frailty": 1}),
+        ("site %d" % worst, {"group": worst}),
+    ]:
+        _cifs = [shared.cif(8, [1], k, **_of) for k in shared.causes]
+        print("%-10s" % _name, np.round(_cifs, 3),
+              "sum", np.round(sum(_cifs), 3),
+              "ff", np.round(shared.ff(8, [1], **_of), 3))
+    print(shared.cb([4, 8], [1], "wear").round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert shared.maximum == "not proven"
+    assert 0 < shared.param_cb("theta")[0] < 0.5 < shared.param_cb("theta")[1]
+    assert np.isclose(
+        sum(shared.cif(8, [1], k) for k in shared.causes), shared.ff(8, [1])
+    )
+
+In each row the causes' incidences sum to the probability of having failed. The
+population's incidence of a cause is
+
+.. math::
+
+    \mathrm{CIF}_k(t \mid Z) = \int_0^t \lambda_k(v \mid Z)\,
+    \{1 + \theta s(v \mid Z)\}^{-1/\theta - 1}\, dv,
+
+with :math:`s` the cumulative hazard of all the causes together at :math:`u =
+1`. It is not what two separate frailty models, one per cause, would combine
+to: the pumps that have escaped damage tend to be at the good sites, and so are
+less prone to wear too. ``sf``, ``ff``, ``Hf`` and ``df`` are of a failure of any
+cause; what one cause would do alone is not offered.
+
+``cb`` bounds the population's functions, or those at a value of ``frailty=``,
+``quantile_cb(p, Z)`` the quantiles of the time to the first failure (the B10
+life at ``p=0.1``), ``iif_cb(x, Z, k)`` the rate at which pumps fail from cause
+``k``, and ``param_cb`` each parameter, by ``method="wald"``, ``"lr"`` (the profile
+likelihood), ``"bootstrap"`` or ``"bca"`` (which draw whole groups). A fitted
+group's own curve has no bound, as its frailty is itself an estimate from a few
+units.
+
+**Is there a frailty at all?** ``theta = 0`` is the regression per cause. It is
+the edge of the parameter's space, so the p-value of the likelihood ratio is
+*half* the :math:`\chi^2_1` one:
+
+.. jupyter-execute::
+
+    from scipy.stats import chi2
+
+    apart = ParametricCompetingRisksRegression.fit(f_x, f_Z, f_e)
+    f_lr = 2 * (apart.neg_ll() - shared.neg_ll())
+    print("LR %.1f, p = %.1e" % (f_lr, chi2.sf(f_lr, 1) / 2))
+
+A fit whose variance goes to 0 says so and reports ``theta`` as 0. What shows
+the variance is units of a group failing alike: with one unit in each group
+there is nothing to see, ``theta`` rests on the shape of the hazards alone, and
+the fit warns.
+
+Rows are exact or right-censored; delayed entry ``tl`` is taken, with
+``entry_selects="groups"`` or ``"units"`` saying how the units entered, as for
+``WeibullFrailty`` (see :ref:`how the units entered <frailty-entry>`). Failures found at
+inspections, or without a recorded cause, are refused. So is a covariate that
+separates the failures from one cause from all the other pumps (no pump with a
+coated impeller failed by wear, say): the likelihood keeps increasing as that
+cause's coefficient grows, and the error names the cause. The regression above
+refuses it too. A frailty that acts more
+strongly on one cause than another, one per cause, and frailties for
+multi-state models are not available.
 
 Scoring predictions of one cause: Brier score and AUC
 -----------------------------------------------------

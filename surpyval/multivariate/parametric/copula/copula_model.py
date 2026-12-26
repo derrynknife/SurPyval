@@ -25,6 +25,7 @@ from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     param_name,
     percentile_bounds,
@@ -32,10 +33,14 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
     warn_wald_undefined,
 )
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
-    BCA_OFFERED,
+    BCA_NOT_BUILT,
     BOUNDS,
     PARAMETRIC_NOT_BUILT,
     check_alpha_ci,
@@ -44,7 +49,9 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from . import _bootstrap
 from ._inference import (
@@ -85,6 +92,7 @@ _BOOT = "method='bootstrap'"
 _MEASURES = {"kendall_tau": "Kendall's tau", "spearman_rho": "Spearman's rho"}
 
 
+@names_its_missing_bounds
 class CopulaModel(
     ParameterBoundsMixin, SerialisableMixin, MultivariateDistribution
 ):
@@ -153,6 +161,9 @@ class CopulaModel(
         # fit; "not applicable" for a model built from its parameters,
         # "unknown" for one restored from a dict saved without it.
         self.maximum = "not applicable"
+        # The most the log-likelihood of the fit's stages can be below
+        # their maxima, added up, where each is proven (``"verified"``)
+        self.maximum_gap: float | None = None
         # Which margins the fit estimated (all of them for ``how="MLE"``;
         # under IFM those passed as distributions, not already fitted):
         # the others are known, with no variance. Set by the fit.
@@ -423,7 +434,7 @@ class CopulaModel(
                     "`cb`)."
                 )
             cov, _ = pseudo_likelihood_covariance(
-                self._parameter_layout(), *ranks
+                self._parameter_layout(), ranks
             )
             self._covariance_method = "rank"
         else:
@@ -595,9 +606,7 @@ class CopulaModel(
             use = "method={!r}".format(
                 next(m for m in offered if m not in refused)
             )
-            refusals.setdefault(
-                "bca", (f"method='bca' is offered by {BCA_OFFERED}", use)
-            )
+            refusals.setdefault("bca", (BCA_NOT_BUILT, use))
             refusals.setdefault(
                 "exact",
                 ("no closed-form (exact) interval is built for it", use),
@@ -690,11 +699,12 @@ class CopulaModel(
             return onp.full(2 if bound == "two-sided" else 1, at_estimate)
         return profile_bounds(region, psi, alpha_ci, bound, ends=ends)
 
+    @says_its_state
     def covariance(
         self,
         margins: bool = False,
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -768,7 +778,7 @@ class CopulaModel(
             ``"wald"`` (the default, ``None``), the covariance of the fit
             as above, or ``"bootstrap"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -831,11 +841,12 @@ class CopulaModel(
             stacklevel=caller_stacklevel(),
         )
 
+    @says_its_state
     def standard_errors(
         self,
         margins: bool = False,
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -870,13 +881,24 @@ class CopulaModel(
                 )
             )
 
+    def _wald_that_stays(self, name: str, given: dict) -> bool:
+        """Which Wald bounds of a fit with no finite maximum are right all
+        the same (``utils.wald_maximum``): those of a copula that ended at a
+        law of its own, the Gaussian copula (a t copula's ``nu`` run off) or
+        independence, whose covariance is taken with that parameter held and
+        which gives no bound of it, in its own words."""
+        apart = self.copula._at_independence(self.params)
+        gone = self.copula._run_off(self.params)
+        return bool(apart.all() or (gone.any() and not gone.all()))
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -936,7 +958,7 @@ class CopulaModel(
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -998,7 +1020,6 @@ class CopulaModel(
             warn_wald_undefined(
                 param_name(name),
                 f"it ran off to its limit, {_RAN_OFF}",
-                stacklevel=2,
                 advice=(
                     "a fit with parametric margins and `how='MLE'` has a "
                     "likelihood-ratio bound, `method='lr'`"
@@ -1036,6 +1057,7 @@ class CopulaModel(
         )
 
     @keeps_query_shape(point_ndim=1)
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1043,7 +1065,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1096,7 +1118,7 @@ class CopulaModel(
             The delta method (the default), the profile likelihood, or the
             case bootstrap's percentile or BCa interval.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1211,8 +1233,7 @@ class CopulaModel(
                 "the dependence is negative, fit a copula that has it (Frank "
                 "or Gaussian).",
                 UserWarning,
-                # cb -> the query-shape wrapper -> the caller
-                stacklevel=3,
+                stacklevel=caller_stacklevel(),
             )
         entries = onp.flatnonzero(varies)
         var = onp.zeros(x.shape[0])
@@ -1234,8 +1255,6 @@ class CopulaModel(
                 "the parameter covariance is not positive definite (a "
                 "parameter is at or near a boundary of its space, or the "
                 "likelihood is not regular there)",
-                # cb -> the query-shape wrapper -> the caller
-                stacklevel=3,
                 advice=self._no_wald_advice(),
             )
         with onp.errstate(invalid="ignore"):
@@ -1328,12 +1347,13 @@ class CopulaModel(
             return value, s1 + s2 - survival
 
     # -- bounds on the dependence measures ---------------------------------
+    @wald_needs_a_maximum
     def kendall_tau_cb(
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1355,7 +1375,9 @@ class CopulaModel(
         itself over the same refits, for any family (its acceleration
         the jackknife's of the measure, as :meth:`param_cb` describes). A
         model with no dependence parameter (the independence copula) has
-        the measure itself as its bound.
+        the measure itself as its bound. For a Clayton, Gumbel, Frank or
+        Joe copula of three or more series it is the bound on the one
+        measure every pair of series shares.
 
         Parameters
         ----------
@@ -1367,7 +1389,7 @@ class CopulaModel(
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1395,12 +1417,13 @@ class CopulaModel(
             "kendall_tau", alpha_ci, bound, method, n_boot, random_state
         )
 
+    @wald_needs_a_maximum
     def spearman_rho_cb(
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1456,6 +1479,9 @@ class CopulaModel(
         check_option("bound", bound, BOUNDS)
         method = self._check_method(measure + "_cb", method)
         at = getattr(self.copula, measure)
+        if hasattr(self.copula, "_shared_measure"):
+            # (one measure for every pair of the series: a bound on it)
+            at = self.copula._shared_measure(measure)
         value = onp.asarray(at(*self.params), dtype=float)
         if value.ndim:
             raise ValueError(
@@ -1577,7 +1603,7 @@ class CopulaModel(
             "params": self.params.tolist(),
             "how": self.method,
             "margins": margins,
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self.copula.rotation:
             out["rotation"] = int(self.copula.rotation)
@@ -1664,6 +1690,7 @@ class CopulaModel(
             k=model_dict.get("k"),
         )
         model.maximum = restored_maximum(model_dict)
+        model.maximum_gap = restored_gap(model_dict)
         if "covariance" in model_dict:
             size = len(model_dict["covariance"])
             model._covariance = onp.array(

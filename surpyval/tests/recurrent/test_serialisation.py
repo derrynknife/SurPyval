@@ -318,8 +318,10 @@ def test_cause_specific_nhpp_dict_without_covariances_refuses_bounds():
     restored = CauseSpecificNHPP.from_dict(saved)
     with pytest.raises(ValueError, match="refit with how='MLE'"):
         restored.total_cif_cb(100.0)
-    assert restored.forecast(age=0.0, horizon=10.0).expected == pytest.approx(
-        mse.forecast(age=0.0, horizon=10.0).expected
+    assert restored.forecast(
+        age=0.0, horizon=10.0, uncertainty=None
+    ).expected == pytest.approx(
+        mse.forecast(age=0.0, horizon=10.0, uncertainty=None).expected
     )
 
 

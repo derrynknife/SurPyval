@@ -44,6 +44,7 @@ import pytest
 import surpyval as sp
 from surpyval import LogNormalAFT, Weibull, WeibullAFT, WeibullPH
 from surpyval.tests._helpers import rossi_with_censoring
+from surpyval.univariate.regression import _robust as _robust_module
 
 # lifelines 0.30.3, robust=True, the parameters in lifelines' order:
 # lambda_ (age, fin, prio, Intercept), then rho_ / sigma_ (Intercept).
@@ -517,7 +518,7 @@ def test_row_likelihood_with_right_truncation(fitter, window):
     x, Z, c, n = _left_censored_data()
     assert np.sum(c == -1) > 0
     model = fitter.fit(x, Z, c=c, n=n, **window)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     data = model.data
     assert data.truncated_mask.any()
     assert np.all(np.isfinite(data.x_tr))
@@ -570,3 +571,98 @@ def test_truncated_lognormal_sandwich_by_hand():
     bread = np.linalg.inv(-H)
     by_hand = bread @ (S.T @ (n[:, None] * S)) @ bread
     np.testing.assert_allclose(model.robust_covariance(), by_hand, rtol=1e-3)
+
+
+def _free_scores(model):
+    """``(row_scores(...), params, free)`` as the sandwich takes them."""
+    p_hat, _, cov = model._inference_state()
+    names, held = model.parameter_names, model._held()
+    free = [i for i, name in enumerate(names) if name not in held]
+    step = model._gradient_step(p_hat, cov)[free]
+    data = model.data
+    return _robust_module.row_scores(model, data, p_hat, free, step), p_hat
+
+
+@pytest.mark.parametrize("width", [1e-7, 1e-11])
+def test_scores_of_narrow_intervals_by_mpmath(width):
+    """A WeibullPH's row scores against the derivative of the model's
+    definition in 50 digits, with exact, right-censored and interval rows,
+    the first three intervals ``width`` of their time wide. A central
+    difference has few digits left in those: it was off by up to 7e-4 of
+    a parameter's largest score at 1e-7."""
+    mpmath = pytest.importorskip("mpmath")
+    rng = np.random.default_rng(1)
+    n = 40
+    Z = np.c_[np.arange(n) % 2, rng.normal(size=n)]
+    t = 10 * (rng.exponential(size=n) / np.exp(Z @ [0.7, -0.5])) ** (1 / 1.5)
+    x, c = np.c_[0.9 * t, 1.1 * t], np.full(n, 2)
+    x[:3, 1] = x[:3, 0] * (1 + width)
+    x[15:28], c[15:28] = t[15:28, None], 0
+    x[28:35], c[28:35] = t[28:35, None], 1
+    model = WeibullPH.fit(x, Z, c=c)
+    scores, theta = _free_scores(model)
+    X, C, W = (np.asarray(getattr(model.data, k)) for k in "xcZ")
+
+    with mpmath.workdps(50):
+        mpf, exp, log = mpmath.mpf, mpmath.exp, mpmath.log
+
+        def row(i, th):
+            a, b, *coefs = th
+            phi = exp(sum(k * mpf(z) for k, z in zip(coefs, W[i])))
+            low, high = (phi * (mpf(v) / a) ** b for v in X[i])
+            if C[i] == 0:
+                return log(low * b / mpf(X[i][0])) - low
+            return -low if C[i] == 1 else log(exp(-low) - exp(-high))
+
+        def slope(i, j):
+            def along(v):
+                return row(i, [v if k == j else mpf(p) for k, p in at])
+
+            at = list(enumerate(theta))
+            return float(mpmath.diff(along, mpf(theta[j])))
+
+        want = np.array([[slope(i, j) for j in range(4)] for i in range(n)])
+    # (the narrow window's own width is known to 2e-16 / width)
+    within = max(1e-8, 1e-15 / width)
+    assert np.all(np.abs(scores - want) <= within * np.abs(want).max(axis=0))
+
+
+def test_scores_fall_back_to_differences(monkeypatch):
+    """A likelihood autograd refuses, or whose rows' scores do not add up
+    to its gradient, is differenced instead, to the same sandwich."""
+    from surpyval.utils import weights
+
+    rng = np.random.default_rng(7)
+    Z = rng.normal(size=(60, 1))
+    model = WeibullPH.fit(Weibull.random(60, 10, 2, random_state=7), Z)
+    want = model.robust_covariance()
+    traced = weights.row_scores
+
+    def refuses(*args):
+        raise NotImplementedError("VJP of asarray wrt argnums (0,)")
+
+    def drops_a_row(*args):
+        out = traced(*args)
+        out[0] = 0.0
+        return out
+
+    def not_finite(*args):
+        out = traced(*args)
+        out[0, 0] = np.nan
+        return out
+
+    called = []
+    by_steps = _robust_module._scores_by_difference
+
+    def noted(*args):
+        called.append(True)
+        return by_steps(*args)
+
+    monkeypatch.setattr(_robust_module, "_scores_by_difference", noted)
+    model.robust_covariance()
+    assert not called
+    for broken in (refuses, drops_a_row, not_finite):
+        monkeypatch.setattr(weights, "row_scores", broken)
+        got = model.robust_covariance()
+        assert called.pop() and not called
+        np.testing.assert_allclose(got, want, rtol=1e-6)

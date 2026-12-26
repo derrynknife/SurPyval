@@ -32,6 +32,7 @@ from surpyval.tests.conformance.registry import (
     cases_for,
     query,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +228,8 @@ def test_cox_constant_column_on_separated_data():
     # exp(beta'Z) overflowed (about ten raw numpy warnings) and every
     # prediction was NaN. The column has no coefficient in a Cox model:
     # it is aliased (#476), with one warning naming it.
-    with warnings.catch_warnings(record=True) as caught:
+    # (Separated data are refused; a bootstrap's refit comes here.)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         with leaks.watch() as found:
             model = sp.CoxPH.fit(**_COX_CONSTANT, center=True)
@@ -245,7 +247,7 @@ def test_cox_constant_column_on_separated_data():
     # underflows, which the default refuses, #463; at the covariate means
     # it is representable.)
     data = dict(_COX_CONSTANT, Z=_COX_CONSTANT["Z"][:, :2])
-    with warnings.catch_warnings(record=True) as caught:
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         with leaks.watch() as found:
             model = sp.CoxPH.fit(**data, center=True)

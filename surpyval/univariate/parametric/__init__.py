@@ -51,6 +51,8 @@ from .distributions import (
     NeverOccurs,
     Normal,
     Poisson,
+    PromotionTime,
+    PromotionTimeFitter,
     Rayleigh,
     Uniform,
     Weibull,

@@ -72,7 +72,7 @@ def _kw(d):
 
 
 def _check_intensities(model, ref):
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, ref["loglik"], rtol=1e-9)
     assert_allclose(model.params[:H], ref["q"], rtol=RTOL)
     assert_allclose(model.standard_errors()[:H], ref["q_se"], rtol=RTOL)

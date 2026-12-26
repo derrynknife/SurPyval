@@ -1,3 +1,5 @@
+from typing import Any
+
 import autograd.numpy as np
 import numpy.typing as npt
 
@@ -90,6 +92,10 @@ class Bernoulli_(  # type: ignore[misc]
         p : float
             The probability of the ``1`` outcome
         """
+
+    #: An outcome, not a time: there is nothing between its 0 and its 1
+    #: (:meth:`_check_x` refuses it).
+    _on_counts = False
 
     @staticmethod
     def _check_x(x: Numeric) -> npt.NDArray:
@@ -402,6 +408,9 @@ class Bernoulli_(  # type: ignore[misc]
         0.5
         """
         return p
+
+    def _var(self, p: Any) -> Any:
+        return p * (1.0 - p)
 
 
 Bernoulli: Bernoulli_ = Bernoulli_("Bernoulli")

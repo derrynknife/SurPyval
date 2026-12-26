@@ -20,6 +20,7 @@ import importlib
 import inspect
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import surpyval as sp
@@ -96,6 +97,16 @@ DIFFERENT_ON_PURPOSE = {
     ("surpyval.CoxPH", "fit_bayes_from_df", "method"): (
         "the Bayesian engine, as every fit_bayes names it"
     ),
+    # Efron's ties too, unless breakpoints= is given: that model has no
+    # ties to handle, and an explicit tie_method is refused with it, so
+    # the default has to tell "not given" apart
+    # (test_cox_tie_method_default_is_the_same_everywhere).
+    ("surpyval.CoxPH", "fit_bayes", "tie_method"): (
+        "None: Efron's, or with breakpoints neither"
+    ),
+    ("surpyval.CoxPH", "fit_bayes_from_df", "tie_method"): (
+        "None: Efron's, or with breakpoints neither"
+    ),
 }
 
 
@@ -131,3 +142,15 @@ def test_cox_tie_method_default_is_the_same_everywhere():
         ),
     }
     assert set(found.values()) == {"efron"}, found
+    # the Bayesian fits' None is Efron's
+    x, z = np.array([1.0, 2.0, 2.0, 3.0]), np.array([[0.0], [1.0], [0.0], [1]])
+    df = pd.DataFrame({"x": x, "z": z[:, 0]})
+    for method, model in (
+        ("fit_bayes", sp.CoxPH.fit_bayes(x, z)),
+        (
+            "fit_bayes_from_df",
+            sp.CoxPH.fit_bayes_from_df(df, x_col="x", Z_cols="z"),
+        ),
+    ):
+        assert _default(getattr(sp.CoxPH, method), "tie_method") is None
+        assert model.tie_method == "efron"

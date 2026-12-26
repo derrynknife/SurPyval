@@ -24,6 +24,7 @@ from autograd import grad, hessian, value_and_grad
 from autograd.differential_operators import make_hvp
 from scipy.optimize import minimize
 
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The largest linear predictor exp can take, log(largest float).
@@ -334,6 +335,143 @@ def runaways_in_units(
     return out
 
 
+# -- whether the search had ended (#1602) -------------------------------------
+#
+# Newton's test reads the likelihood around the point a search returned, and
+# takes that point for the end of its way: a likelihood whose rise a search
+# could no longer follow. A search can also stop on its way up a likelihood
+# that has a maximum (its steps ran out, its line search failed), and there
+# the test says nothing of what is ahead: far below a maximum a profile is
+# as likely to bend the way a run-off's does as not. Every search of the
+# registry's regressions was stopped after one step and after three: a
+# RoystonParmarPH, 160 below its maximum, had "no finite maximum", and so
+# had a RoystonParmarPO, a GumbelDistributional and a WeibullFrailty, with
+# the advice to drop the covariate.
+#
+# The two are far apart. On a run-off the search ends where the rise is too
+# small to follow: a scaled gradient of 5e-5 an observation at most, over
+# the 38 fits of the conformance suite that run off. In the searches that
+# were stopped it was 0.17 or more. (An offset's run to its family's limit
+# ends further from level, at 7e-4 in #599.) A likelihood without an upper
+# limit is never level, and is followed out instead (:func:`rises_on`).
+
+#: The largest scaled gradient, an observation, at a point where a search
+#: can be taken to have come to rest (:func:`at_rest`): 20 times that of a
+#: maximum (``OPTIMUM_GTOL``).
+AT_REST = 2e-3
+
+
+def at_rest(
+    x: npt.ArrayLike,
+    gradient: npt.ArrayLike,
+    floor: "float | npt.ArrayLike" = 1.0,
+    n_obs: float = 1.0,
+) -> bool:
+    """Whether a search that returned ``x``, where the negative
+    log-likelihood of ``n_obs`` observations has ``gradient``, had come to
+    rest: the likelihood is nearly level there, in units of ``max(|x|,
+    floor)``. Not a maximum yet (``is_local_minimum``)."""
+    size = np.maximum(np.abs(np.asarray(x, dtype=float)), floor)
+    scaled = np.abs(size * np.asarray(gradient, dtype=float)) / n_obs
+    return bool(np.all(np.isfinite(scaled)) and np.max(scaled) <= AT_REST)
+
+
+def rises_on(
+    neg_ll: Callable,
+    x: npt.ArrayLike,
+    j: int,
+    derivatives: "tuple[npt.NDArray, npt.NDArray]",
+    floor: "float | npt.ArrayLike" = 1.0,
+) -> bool:
+    """Whether the likelihood is seen to go on rising from ``x`` as
+    parameter ``j`` runs off: along its profile's line at ``x``, or its own
+    axis, it is higher at each doubling of the distance, out to 1000 times
+    the parameter's size. With a finite maximum it falls long before that,
+    whatever the other parameters; an additive hazards likelihood that rises
+    in a straight line does not."""
+    at = np.asarray(x, dtype=float)
+    H, g = (np.asarray(d, dtype=float) for d in derivatives)
+    size = np.maximum(np.abs(at), np.broadcast_to(floor, at.shape))
+    axis = np.zeros(at.size)
+    axis[j] = 1.0
+    lines = [axis]
+    others = [i for i in range(at.size) if i != j]
+    if others and np.all(np.isfinite(H)):
+        profile = axis.copy()
+        profile[others] = -finite_pinv(H[np.ix_(others, others)]) @ (
+            H[others, j]
+        )
+        lines.insert(0, profile)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        begin = float(neg_ll(at))
+        for line in lines:
+            way = -np.sign(float(g @ line)) * size[j] * line
+            last = begin
+            for k in range(11):
+                try:
+                    value = float(neg_ll(at + 2.0**k * way))
+                except (TypeError, ValueError, ArithmeticError):
+                    break
+                if not value < last:
+                    break
+                last = value
+            else:
+                return True
+    return False
+
+
+def rises_straight(
+    neg_ll: Callable,
+    x: npt.ArrayLike,
+    j: int,
+    derivatives: "tuple[npt.NDArray, npt.NDArray]",
+    floor: "float | npt.ArrayLike" = 1.0,
+    one_sided: "tuple[int, ...]" = (),
+) -> bool:
+    """Whether the profile of parameter ``j`` rises at ``x`` in a line so
+    straight that it would bend only past where the exponential of the linear
+    predictor can be represented (a Newton step of ``LOG_MAX`` units or
+    more, or a curvature that is rounding), and by more than a nat on the
+    way: a likelihood without an upper limit, whose search ends on a slope.
+    The shape of a group whose units all fail at one time gains a nat an
+    e-fold for each of them. A search stopped on its way to a maximum is a
+    few units from it: 7 at most, over the registry's coefficients. A
+    parameter with one bound (``one_sided``) is read on the log scale, in
+    e-folds, as :func:`runaways_in_units` reads it."""
+    at = np.asarray(x, dtype=float)
+    H, g = (np.asarray(d, dtype=float) for d in derivatives)
+    if not (np.all(np.isfinite(H)) and np.all(np.isfinite(g))):
+        return False
+    fun, unit = neg_ll, float(np.broadcast_to(floor, at.shape)[j])
+    if j in one_sided:
+        unit = 1.0
+        if at[j] >= 0.0:
+            on = np.arange(at.size) == j
+            scale = np.where(on, at + 1.0, 1.0)
+            with np.errstate(all="ignore"):
+                H = np.outer(scale, scale) * H + np.diag(on * scale * g)
+            at = np.where(on, np.log1p(np.abs(at)), at)
+
+            def on_log(v: Any) -> Any:
+                back = np.expm1(np.minimum(v, LOG_MAX))
+                return neg_ll(np.where(on, back, v))
+
+            fun = on_log
+
+    if not np.all(np.isfinite(H)):
+        # (a parameter near 1e200, squared: nothing can be read from it)
+        return False
+    with np.errstate(all="ignore"):
+        d = _line_derivatives(fun, *_profile(fun, at, H, j))
+    if d is None:
+        return False
+    far = LOG_MAX * unit
+    rounding = at.size * float(np.finfo(float).eps) * np.linalg.norm(H, 2)
+    return abs(d[0]) * far > 1.0 and abs(d[1]) <= max(
+        abs(d[0]) / far, rounding
+    )
+
+
 def far_profiles(
     neg_ll: Callable,
     x: npt.ArrayLike,
@@ -518,7 +656,7 @@ def flat_profiles(
         v = np.zeros(at.size)
         v[j] = 1.0
         if others:
-            pinv = np.linalg.pinv(H[np.ix_(others, others)])
+            pinv = finite_pinv(H[np.ix_(others, others)])
             v[others] = -pinv @ H[others, j]
         curvature = float(v @ H @ v)
         flat = abs(curvature) <= tol
@@ -710,7 +848,7 @@ def _profile_curvature(
         return float(H[j, j])
     H_oo = H[np.ix_(others, others)]
     H_oj = H[others, j]
-    return float(H[j, j] - H_oj @ np.linalg.pinv(H_oo) @ H_oj)
+    return float(H[j, j] - H_oj @ finite_pinv(H_oo) @ H_oj)
 
 
 #: The relative accuracy to which :func:`_schur_by_products` finds a
@@ -739,8 +877,11 @@ def _schur_by_products(
     answer to rounding and one product is taken; on a runaway's plateau,
     a few. The error in the minimum is ``r' H_oo^{-1} r`` for the residual
     ``r``, which is run down to :data:`_SCHUR_RTOL` of it. ``None`` where
-    a product is not finite or it has not converged in as many steps as
-    there are parameters, plus one."""
+    ``H`` or a product is not finite, or it has not converged in as many
+    steps as there are parameters, plus one."""
+    if not np.all(np.isfinite(H)):
+        # (LAPACK can fail to return from a matrix with an infinity in it)
+        return None
     others = [i for i in range(H.shape[0]) if i != j and np.any(H[i] != 0.0)]
     try:
         with ignoring_warnings(message="Output seems independent"):
@@ -751,7 +892,7 @@ def _schur_by_products(
             Hw = np.asarray(hvp(w), dtype=float)
             if not others:
                 return float(Hw[j]) if np.isfinite(Hw[j]) else None
-            M = np.linalg.pinv(H[np.ix_(others, others)])
+            M = finite_pinv(H[np.ix_(others, others)])
             r = -Hw[others]
             z = M @ r
             rz = float(r @ z)
@@ -847,7 +988,7 @@ def _profile(
     try:
         # The pseudo-inverse: a parameter with no curvature to rounding (a
         # frailty variance at its boundary of 0) is not moved.
-        inv_rr = np.linalg.pinv(H[np.ix_(rest, rest)])
+        inv_rr = finite_pinv(H[np.ix_(rest, rest)])
         v[rest] = -inv_rr @ H[rest, j]
         # Newton steps on the other parameters, with the coefficient held
         # and their Hessian held at its value at x; a step that does not

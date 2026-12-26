@@ -453,6 +453,8 @@ def test_a_bound_of_a_local_maximum_is_warned_of_once():
     # here).
     model = offset_and_share(SHARE_INSIDE, 68.28, 42)
     model.maximum = "local maximum"
+    # (and not for want of a highest point, as this fit with an offset is)
+    model._no_highest_point = False
     with pytest.warns(RuntimeWarning) as caught:
         model.param_cb("mu", alpha_ci=0.01, bound="lower", method="lr")
     (warning,) = caught

@@ -23,6 +23,7 @@ import numpy as np
 
 import surpyval as sp
 from surpyval.test_planning import logrank_group_sequential
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_rate,
@@ -36,6 +37,8 @@ MODULES = (
     "surpyval/test_planning/",
     "surpyval/univariate/nonparametric/logrank.py",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the size or the power of a test")
 
 
 def _run(design, hazard_ratio, n, rng):

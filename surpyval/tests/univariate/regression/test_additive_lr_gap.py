@@ -10,9 +10,12 @@ piece of it, with no warning.
 - LogisticAH: the 95% upper bound on ``Hf(8)`` at ``Z = [0, 1]`` was
   0.898781 where a point of the region gives 0.969931 (7.3% short).
 - GammaAH: a second piece of the region, at a large Gamma shape, joins
-  the estimate's between the 95% and 99% levels; at 99% the upper bounds
-  on ``Hf``, ``hf`` and ``df`` at ``t = 2``, ``Z = [0, 1.8]`` were 11 to
-  19% short. At 95% that fixture shows no shortfall.
+  the estimate's between the 95% and 99% levels. At ``t = 2``, ``Z = [0,
+  1.8]`` the 95% upper bounds on ``Hf`` and ``df`` were 23% and 15% short
+  with no warning (0.270403 and 0.104961, where points of the region give
+  0.350958 and 0.123556), and that on ``hf`` 22% short with one (0.137311
+  for 0.175594). At 99% the three were 11 to 19% short, each with a
+  warning that it is not confirmed.
 - LogNormalAH, and ``AH`` of a BirnbaumSaunders, InverseGaussian,
   GumbelLEV or LogLogistic: the region has a second piece, apart from the
   estimate's, whose values of the bounded function overlap the estimate's
@@ -23,8 +26,9 @@ piece of it, with no warning.
 - GumbelAH: the 99% lower bound on ``hf(14)`` at ``Z = [1, 0.7]`` was
   0.183511 where a point of the region gives 0.175535.
 - ``AH(Rayleigh)`` fitted with ``center=True``: the 95% upper bound on
-  ``hf(3)`` at ``Z = [0, 1.8]`` was the estimate, 0.061590, where a point
-  of the region gives 0.148670 (59% short).
+  ``hf(3)`` at ``Z = [0, 1.8]`` was the estimate, 0.070009, where a point
+  of the region gives 0.148670 (53% short; 59% before #2190 moved the
+  fit).
 - ``AH(Gompertz)``: the 95% lower bound on ``hf(11)`` at ``Z = [0, 1.8]``
   was 0.109282 where a point of the region gives 0.0904 (22 Dec 2026).
 
@@ -36,7 +40,10 @@ refusal names the argument, its baseline's reason and the bounds to use
 instead, which are checked to run on the same fit. The models built on
 such fits (a competing-risks regression's causes, a multi-state model's
 transitions, panel included) refuse it with the same reason.
-ExponentialAH alone keeps its bounds.
+ExponentialAH keeps its bounds, and ``AH(Rayleigh)``, ``AH(Gompertz)`` and
+WeibullAH have their own back, each found in the region itself
+(``test_rayleigh_ah_linear_region.py``, ``test_shape_ah_region.py``); a model
+built on one refuses as before.
 """
 
 import re
@@ -91,13 +98,19 @@ REFUSED = {
     ),
     "RayleighAH": (
         "Rayleigh",
-        "a 95% upper bound on the hazard was found 59% short",
+        "a 95% upper bound on the hazard was found 53% short",
     ),
     "GompertzAH": (
         "Gompertz",
         "a 95% lower bound on the hazard was found 21% above its value",
     ),
 }
+#: Those that refuse their own bounds. (A Rayleigh's are found in its convex
+#: region, and a Gompertz's in the slices of its; the search they had, which
+#: a model built on one still has, could stop short.)
+OWN = sorted(set(REFUSED) - {"RayleighAH", "GompertzAH"})
+#: What such a refusal ends with.
+HAVING = "region: on the Exponential, Rayleigh, Weibull and Gompertz baselines"
 #: A whole-line baseline's mean has no likelihood-ratio bound at all: its
 #: own refusal, which names the Wald bound, comes first.
 WHOLE_LINE = {"NormalAH", "LogisticAH", "GumbelLEVAH", "GumbelAH"}
@@ -123,7 +136,7 @@ def _quiet(f):
         return f()
 
 
-@pytest.fixture(scope="module", params=sorted(REFUSED))
+@pytest.fixture(scope="module", params=OWN)
 def fitted(request):
     return request.param, _fresh(request.param)
 
@@ -161,7 +174,7 @@ def _check_refusal(message, owner, name, given="lr"):
     assert REFUSED[owner][1] in message, message
     assert "with no warning" in message
     assert "only where they were checked against an independent" in message
-    assert "on the Exponential baseline" in message
+    assert HAVING in message
     assert "inside the region" in message
     # what to use instead: the bootstrap, not Wald
     use = message.split("Use ", 1)[1]
@@ -208,7 +221,7 @@ def test_a_whole_line_mean_keeps_its_own_refusal():
         assert "inside the region" not in message
 
 
-@pytest.mark.parametrize("owner", sorted(REFUSED))
+@pytest.mark.parametrize("owner", OWN)
 def test_the_baseline_given_to_AH_is_refused_too(owner):
     data = _fresh(owner).data
     dist = getattr(sp, REFUSED[owner][0])
@@ -218,7 +231,7 @@ def test_the_baseline_given_to_AH_is_refused_too(owner):
     assert REFUSED[owner][1] in str(refusal.value)
 
 
-@pytest.mark.parametrize("owner", sorted(REFUSED))
+@pytest.mark.parametrize("owner", OWN)
 def test_a_fit_to_time_varying_covariates_names_only_what_runs(owner):
     # Such a fit has no bootstrap either: the likelihood-ratio refusal,
     # and the bootstrap's, name the Wald bound alone, with its caveat.
@@ -266,7 +279,7 @@ def test_a_restored_model_refuses_for_its_data(fitted):
         assert "bootstrap" not in message, message
 
 
-@pytest.mark.parametrize("owner", sorted(REFUSED))
+@pytest.mark.parametrize("owner", OWN)
 def test_a_weighted_fit_keeps_the_weights_refusal(owner):
     # The weights refusal is the more fundamental one, and names the
     # Wald bound on the robust covariance, which runs: given as before.
@@ -352,7 +365,11 @@ def test_a_competing_risks_regression_refuses(owner):
     # The net function of cause 'a' is its own WeibullPH model's: offered.
     lo, hi = np.ravel(model.cb(4.0, [[0.5]], "a", on="sf", method="lr"))
     assert 0 < lo < hi < 1
-    # That of cause 'b' is its own model's, which refuses for itself.
+    # That of cause 'b' is its own model's, which refuses for itself, or not.
+    if owner not in OWN:
+        lo, hi = np.ravel(model.cb(4.0, [[0.5]], "b", on="sf", method="lr"))
+        assert 0 < lo < hi <= 1
+        return
     with pytest.raises(ValueError, match=f"cause 'b': .*{owner}.cb has no"):
         model.cb(4.0, [[0.5]], "b", on="sf", method="lr")
 
@@ -539,6 +556,16 @@ def test_composites_refuse_on_a_baseline_under_another_name():
 #: (LogLogistic's ``sf`` bound warned.)
 _AT_3 = (False, 0.95, 3.0, [0.0, 1.8])
 SHORT = {
+    # (the upper bound on Hf, 0.27040264)
+    "GammaAH at 95%": (
+        False,
+        0.95,
+        2.0,
+        [0.0, 1.8],
+        {"sf": (-1, 0.76307219)},
+        [[86.2, 5.942, 0.116, 0.034], [64.44, 4.422, 0.0646, 0.094]],
+        lambda p: stats.gamma(p[0], scale=1 / p[1]),
+    ),
     "LogNormalAH": (
         *_AT_3,
         {"sf": (-1, 0.66724882), "hf": (1, 0.14235874)},
@@ -595,7 +622,7 @@ SHORT = {
         0.95,
         3.0,
         [0.0, 1.8],
-        {"hf": (1, 0.06159037)},
+        {"hf": (1, 0.07000895)},
         # (from the estimate itself)
         [None, [6.5075, 0.0524, 0.0205], [5.2816, 0.0538, 0.0908]],
         lambda p: stats.rayleigh(scale=p[0]),
@@ -627,6 +654,7 @@ def test_the_bound_was_short_of_the_region(owner):
     # value from inside that bound to past it: so the first crossing is
     # not at the bound.
     center, level, t, row, bounds, path, base = SHORT[owner]
+    owner = owner.split()[0]
     data = _fresh("ExponentialAH").data
     x, c, n = (np.ravel(v).astype(float) for v in (data.x, data.c, data.n))
     Z = np.asarray(data.Z, float)
@@ -678,9 +706,11 @@ def test_the_bound_was_short_of_the_region(owner):
 # -- every other baseline ----------------------------------------------------
 
 CHECKED = {"Exponential"}
+#: Those whose own bounds are found in the region itself.
+LINEAR = {"Rayleigh", "Weibull", "Gompertz"}
 
 
-def _refuses_unless_checked(dist):
+def _refuses_unless_checked(dist, name):
     """Whether an additive hazards model on ``dist`` refuses the
     likelihood-ratio bounds, read without fitting it."""
     from types import SimpleNamespace
@@ -690,9 +720,9 @@ def _refuses_unless_checked(dist):
     )
 
     model = SimpleNamespace(
-        distribution=dist, is_tvc=False, _is_additive=lambda: True
+        distribution=dist, is_tvc=False, _is_additive=lambda: True, data=None
     )
-    return ParametricRegressionModel._lr_gap(model)
+    return ParametricRegressionModel._lr_gap(model, name)
 
 
 def test_every_baseline_is_on_the_list_or_refuses():
@@ -705,12 +735,19 @@ def test_every_baseline_is_on_the_list_or_refuses():
         dist = getattr(sp, name)
         if not isinstance(dist, ParametricFitter):
             continue
-        gap = _refuses_unless_checked(dist)
         family = type(dist).__name__.rstrip("_")
-        assert (gap is None) == (family in CHECKED), name
         seen.add(family)
+        # A model built on such a fit, and the fit's own bounds
+        gap = _refuses_unless_checked(dist, None)
+        assert (gap is None) == (family in CHECKED), name
         if gap is not None:
+            assert " A model built on an additive hazards model " in gap[0]
             assert gap[0].endswith("region: on the Exponential baseline")
+        gap = _refuses_unless_checked(dist, "cb")
+        assert (gap is None) == (family in CHECKED | LINEAR), name
+        if gap is not None:
+            assert " An additive hazards model " in gap[0]
+            assert gap[0].endswith(HAVING)
     assert CHECKED < seen and len(seen) > 25
 
 
@@ -730,7 +767,7 @@ def test_a_users_own_baseline_refuses_and_its_alternatives_run():
         model.cb(3.0, ROW, method="lr")
     message = str(refusal.value)
     assert "they have not been checked on this baseline" in message
-    assert "on the Exponential baseline" in message
+    assert HAVING in message
     assert "inside the region" not in message
     for method in ("bootstrap", "bca"):
         assert f"method='{method}'" in message.split("Use ", 1)[1]

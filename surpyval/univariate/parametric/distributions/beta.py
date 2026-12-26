@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import autograd.numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import betaln as abetaln
@@ -420,6 +422,10 @@ class Beta_(OptimisedFitMixin, ParametricFitter):
         np.float64(0.2142857142857143)
         """
         return np.exp(abetaln(m + alpha, beta) - abetaln(alpha, beta))
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        total = alpha + beta
+        return (alpha / total) * (beta / total) / (total + 1.0)
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

@@ -24,6 +24,7 @@ from surpyval.diagnostics import Diagnosis
 from surpyval.diagnostics import odds_additive as oa
 from surpyval.diagnostics import registry
 from surpyval.tests.reference._data import fixture
+from surpyval.utils.no_maximum import fit_anyway
 
 EXACT = dict(rtol=1e-8, atol=1e-12)
 DATA = Path(__file__).parent / "data" / "r_odds_additive.json"
@@ -623,7 +624,8 @@ def test_an_aliased_fit_refuses(fitter):
 def test_a_fit_with_no_finite_maximum_refuses():
     x = np.arange(1.0, 11.0)
     z = (x <= 5).astype(float)  # every early failure has z = 1
-    model = _quiet(sp.ProportionalOdds.fit, x, z[:, None])
+    with fit_anyway():
+        model = _quiet(sp.ProportionalOdds.fit, x, z[:, None])
     assert model.maximum == "no finite maximum"
     with pytest.raises(ValueError, match="finite maximum"):
         model.diagnose()

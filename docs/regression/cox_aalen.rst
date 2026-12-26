@@ -35,9 +35,11 @@ columns, is Cox's model.
 the multiplicative covariates; ``cumulative_coefficients(t)`` and its
 bounds ``cumulative_coefficients_cb`` for the additive part, for a
 unit with every multiplicative covariate at 0; and the predictions
-``sf``, ``ff``, ``Hf``, ``qf``, ``random`` with Wald bounds ``cb`` on the
-scales ``CoxPH.cb`` uses. ``param_cb``, ``cumulative_coefficients_cb``
-and ``cb`` also take ``method="bootstrap"``, the case bootstrap's
+``sf``, ``ff``, ``Hf``, ``qf``, ``random`` with Wald bounds ``cb`` (and
+``quantile_cb``, of the quantiles, read from them) on the scales
+``CoxPH.cb`` uses, or by default on one of their own
+(:doc:`additive_band_scale`). ``param_cb``, ``cumulative_coefficients_cb``,
+``cb`` and ``quantile_cb`` also take ``method="bootstrap"``, the case bootstrap's
 percentile interval (the units drawn with replacement and the model
 refitted to each resample). There is no hazard rate ``hf`` (the additive
 part is a step function; ``AalenAdditive.smoothed_coefficients`` smooths
@@ -65,10 +67,37 @@ rather than a curve held flat, which would understate the risk. A fit
 that does not stop has ``stopped_at`` ``nan`` and holds its curves after
 the last event time, as the other semi-parametric models do.
 
+**When a coefficient has no finite value.** If nothing failed in one group
+of units, the group's hazard ratio is 0 and its coefficient minus
+infinity. The same happens with any multiplicative covariate, or
+combination of them, whose highest (or lowest) value among the units at
+risk is taken at every failure. What the fit does depends on the additive
+covariates:
+
+- With none, or ones that only divide the units into groups (a 0/1
+  column, a factor's indicators), the equations are those of a Cox model
+  stratified by group, and such data (compared within each group) have no
+  finite solution. The fit refuses them and names the covariates.
+- With any other additive covariate there can still be a finite solution,
+  so the fit searches. If a coefficient runs off it says so, names the
+  covariate, and gives the coefficient a standard error of ``nan``; the
+  curves are those at the limit.
+
+Give the covariate in ``additive=`` instead, where the effect of a group
+with no failures is finite, or merge the group with another.
+
+A coefficient that nothing in the data determines is refused by name too:
+that is a multiplicative covariate that the additive part already accounts
+for among the units at risk at every failure, as happens when only a few
+units are left by the first failure.
+
 **How far to trust the bounds.** The bounds are large-sample. Late in
 follow-up, with only a handful of units at risk, the pointwise bounds on
 the curves and the cumulative coefficients cover less often than stated
-(about 92% for a nominal 95% with 4 units at risk, in one simulation).
+(about 92% for a nominal 95% with 4 units at risk, in one simulation, those
+of the curves with ``bound_type="log-log"``). The default scale of ``cb`` and
+``quantile_cb``, ``"mixed"``, is the additive models' own, and wider: see
+:doc:`additive_band_scale`.
 Where the additive estimate falls and the prediction is held at its
 running maximum, ``cb`` places the raw estimate's standard error about
 the held value; it does not allow for the holding.
@@ -87,7 +116,8 @@ are in the module docstring below.
 **How it was checked.** No other package was used as a reference. With
 the baseline alone additive the fit equals ``CoxPH`` with Breslow ties
 (coefficients, model-based and robust standard errors, predicted
-cumulative hazards and their bounds) to rounding, with tied times and
+cumulative hazards and their bounds on the same ``bound_type``) to
+rounding, with tied times and
 with delayed entry; with every covariate additive it equals
 ``AalenAdditive`` (cumulative coefficients and their variances); the
 score written out again from the paper with explicit matrices is zero at

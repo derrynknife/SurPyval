@@ -13,10 +13,11 @@ import numpy.typing as npt
 
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.utils import validate_coxph
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 
 from .._fit_skeleton import covariate_center
+from .._no_maximum import PENALISE_IT
 from .._penalised import (
     PenalisedObjective,
     Penalty,
@@ -25,6 +26,7 @@ from .._penalised import (
 )
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
 from .cox_likelihood import baseline_at_origin, combined_generators
+from .cox_separation import refuse_if_separated, unpenalised
 
 if TYPE_CHECKING:
     from .cox_ph import CoxPH_
@@ -68,8 +70,9 @@ def _left_truncation(
     if np.any(np.isfinite(window[:, 1])):
         raise ValueError(
             "A penalised CoxPH.fit takes left truncation (delayed entry, tl) "
-            "only: the Cox partial likelihood has no term for right "
-            "truncation, as for CoxPH.fit. For right-truncated data use a "
+            "only: the Cox partial likelihood, which it penalises, has no "
+            "term for right truncation. Without a penalty CoxPH.fit takes "
+            "right truncation, by the full likelihood. With one, use a "
             "parametric penalised fit, such as WeibullPH.fit(x, Z, c=c, "
             "t=t, penalizer=...) (or the AFT and PO families), "
             "which takes every kind of truncation."
@@ -95,6 +98,7 @@ def fit_cox_penalised(
     tr: npt.ArrayLike | None = None,
     t: npt.ArrayLike | None = None,
     units: tuple[npt.NDArray, npt.NDArray] | None = None,
+    penalty_groups: Any = None,
 ) -> SemiParametricRegressionModel:
     """:meth:`CoxPH_.fit_penalised`. ``units``, ``(Z, n)`` with one row
     per unit (subject), gives the penalty's ``N`` and the covariates'
@@ -120,6 +124,7 @@ def fit_cox_penalised(
             tol,
             strata,
             units,
+            penalty_groups,
         )
     func_generator = fitter._resolve_func_generator(tie_method)
     if strata is not None:
@@ -139,11 +144,13 @@ def fit_cox_penalised(
             center,
             tol,
             units,
+            penalty_groups,
         )
     x, c, n, tl, Z = validate_coxph(x, c, n, Z, tl, tie_method)
     from .cox_ph import _require_an_event
 
     _require_an_event(c, n)
+    _refuse_unpenalised((x, Z, c, n, tl, None), penalizer, tie_method)
     mean = covariate_center(Z, n)
     Zc = Z - mean
     Z_units, n_units = (Z, n) if units is None else units
@@ -155,6 +162,7 @@ def fit_cox_penalised(
         l1_ratio,
         standardise,
         tol,
+        penalty_groups,
     )
 
     likelihood_args = (x, Zc, c, n, tl)
@@ -190,6 +198,16 @@ def fit_cox_penalised(
     return model
 
 
+def _refuse_unpenalised(rows: tuple, penalizer: Any, tie_method: str) -> None:
+    """Refuse the ``rows`` ``(x, Z, c, n, tl, strata)`` where the
+    coefficients that ``penalizer`` leaves unpenalised run off, the others
+    held: the penalty does not feel it, and the search reported a verified
+    minimum with a coefficient of -36."""
+    free = unpenalised(penalizer, rows[1].shape[1])
+    if free.size:
+        refuse_if_separated(rows, PENALISE_IT, tie_method, free)
+
+
 def _solve(
     generators: Callable[[npt.NDArray], tuple[Callable, Callable]],
     Z: npt.NDArray,
@@ -198,6 +216,7 @@ def _solve(
     l1_ratio: Any,
     standardise: Any,
     tol: float,
+    penalty_groups: Any = None,
 ) -> tuple[Any, npt.NDArray, Penalty]:
     """Minimise the penalised objective of the partial likelihood
     ``generators(scale)`` (the negative log-likelihood and its ``jac``)
@@ -217,7 +236,15 @@ def _solve(
 
     p = Z.shape[1]
     fit = penalised_fit(
-        build, Z, n, np.arange(p), penalizer, l1_ratio, standardise, tol
+        build,
+        Z,
+        n,
+        np.arange(p),
+        penalizer,
+        l1_ratio,
+        standardise,
+        tol,
+        penalty_groups,
     )
     if not fit.result.verified:
         warn_unverified("The penalised Cox fit")
@@ -240,6 +267,7 @@ def _fit_weighted_penalised(
     tol: float,
     strata: npt.ArrayLike | None,
     units: tuple[npt.NDArray, npt.NDArray] | None,
+    penalty_groups: Any = None,
 ) -> SemiParametricRegressionModel:
     """The penalised Cox fit with weights ``w``: the weighted partial
     likelihood of :meth:`CoxPH_.fit` with ``w`` (R's tie rules with
@@ -277,6 +305,7 @@ def _fit_weighted_penalised(
     _require_an_event(c, n)
     n = np.asarray(n, dtype=float)
     warn_if_few_effective(n, w_arr)
+    _refuse_unpenalised((x, Z, c, n, tl, None), penalizer, tie_method)
     w_s = scaled_weights(n, w_arr)
     omega = n * w_s
     mean = (omega[:, None] * Z).sum(axis=0) / omega.sum()
@@ -311,6 +340,7 @@ def _fit_weighted_penalised(
         l1_ratio,
         standardise,
         tol,
+        penalty_groups,
     )
     # The value with the weights as given, as CoxPH.fit with w reports it
     full = WeightedCox(x, c, n, w_arr, tl, Zc, tie_method)
@@ -366,7 +396,7 @@ def _penalised_model(
     model.tie_method = tie_method
     model.baseline_method = _baseline_method(tie_method)
     model.res = res
-    model.maximum = "verified" if res.verified else "unverified"
+    model.maximum = reached(res.verified)
     model.beta = copy(beta)
     model.params = beta.copy()
     return model
@@ -388,6 +418,7 @@ def _fit_stratified_penalised(
     center: bool,
     tol: float,
     units: tuple[npt.NDArray, npt.NDArray] | None = None,
+    penalty_groups: Any = None,
 ) -> SemiParametricRegressionModel:
     """The penalised stratified Cox fit: the partial likelihood summed
     over the strata, one set of coefficients, a baseline per stratum
@@ -405,6 +436,20 @@ def _fit_stratified_penalised(
     )
     Z_all = np.vstack([v[5] for v in validated])
     n_all = np.concatenate([v[3] for v in validated])
+    _refuse_unpenalised(
+        (
+            np.concatenate([v[1] for v in validated]),
+            Z_all,
+            np.concatenate([v[2] for v in validated]),
+            n_all,
+            np.concatenate([v[4] for v in validated]),
+            np.repeat(
+                np.arange(len(validated)), [len(v[1]) for v in validated]
+            ),
+        ),
+        penalizer,
+        tie_method,
+    )
     mean = covariate_center(Z_all, n_all)
 
     def generators(scale: npt.NDArray) -> tuple[Callable, Callable]:
@@ -416,7 +461,14 @@ def _fit_stratified_penalised(
 
     Z_units, n_units = (Z_all, n_all) if units is None else units
     res, beta, penalty = _solve(
-        generators, Z_units, n_units, penalizer, l1_ratio, standardise, tol
+        generators,
+        Z_units,
+        n_units,
+        penalizer,
+        l1_ratio,
+        standardise,
+        tol,
+        penalty_groups,
     )
 
     per_stratum = []

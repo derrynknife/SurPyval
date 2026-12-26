@@ -16,6 +16,7 @@ import pytest
 import surpyval as sp
 import surpyval.degradation.degradation_analysis as da_module
 from surpyval.univariate.parametric import parametric_fitter
+from surpyval.univariate.parametric.fitters import mle as mle_module
 from surpyval.utils import refits
 from surpyval.utils.refits import warm_starts
 
@@ -92,13 +93,19 @@ def test_a_warm_start_is_searched_once(monkeypatch):
         return mle(model)
 
     monkeypatch.setitem(parametric_fitter.METHOD_FUNC_DICT, "MLE", counted)
+    # An answer proven to be the maximum needs no second search, cold or
+    # not. The rest is of a fit without a proof.
+    proven = sp.Weibull.fit(x[1:], init=full.params)
+    assert len(searches) == 1 and proven.maximum_gap is not None
+    searches.clear()
+    monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
     cold = sp.Weibull.fit(x[1:], init=full.params)
     assert len(searches) == 2
     searches.clear()
     with warm_starts():
         warm = sp.Weibull.fit(x[1:], init=full.params)
     assert len(searches) == 1
-    assert warm.maximum == "verified"
+    assert warm.maximum == "not proven"
     np.testing.assert_allclose(warm.params, cold.params, rtol=1e-6)
 
 

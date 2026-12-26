@@ -94,7 +94,7 @@ production phase of one module's development [JM1972]_ (as tabulated in
     assert days[-1] == 250 and len(days) == 26
     assert round(model.params[0], 2) == 33.99, model.params
     assert round(model.params[1], 5) == 0.00579, model.params
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 The fit says that about 34 faults were there to be found, each found at a
 rate of 0.0058 a day. The last failure was on day 250, and with no other
@@ -179,7 +179,9 @@ better; a difference under 2 is no real preference):
     assert _aic["Yamada delayed S-shaped"] == 165.84, _aic
     assert min(_aic, key=_aic.get) == "Yamada delayed S-shaped"
     assert max(_aic, key=_aic.get) == "Crow-AMSAA"
-    assert all(f.maximum == "verified" for f in fits.values())
+    _proven = {k for k, f in fits.items() if f.maximum == "verified"}
+    assert _proven == {"Crow-AMSAA", "Homogeneous Poisson Process"}
+    assert all(f.maximum in ("verified", "not proven") for f in fits.values())
 
 The delayed S-shaped curve fits these failures best: they were slow to
 start (2 in the first 25 days, 7 in the fourth). The constant rate
@@ -508,6 +510,9 @@ ratio's bounds:
           jm.remaining_faults_cb(alpha_ci=0.2))
     print("failures a day now:", round(jm.current_rate(), 4),
           jm.current_rate_cb(alpha_ci=0.2).round(4))
+    print("chance of 10 more days without a failure:",
+          jm.next_failure_sf(10.0).round(3),
+          jm.next_failure_sf_cb(10.0, alpha_ci=0.2).round(3))
     print("95% bounds on the number of faults:", jm.param_cb("N"))
 
 .. jupyter-execute::
@@ -525,6 +530,11 @@ Goel-Okumoto, data that show no growth have no estimate at all, and the
 fit is refused, saying why. Its ``aic()`` compares with that of the
 other models fitted to the same failure times, and it can be one of the
 models given to ``compare_predictions``.
+
+If something is known of the number of faults beforehand,
+``JelinskiMoranda.fit_bayes`` takes it as a prior on ``N`` and gives a
+finite credible interval for the faults left, on any data; see "Two
+software reliability models" in :doc:`Bayesian Fitting with SurPyval`.
 
 Before testing starts: defects by phase
 ---------------------------------------
@@ -598,7 +608,7 @@ next failure that allows for not knowing the rate:
     :hide-code:
     :hide-output:
 
-    assert lv.maximum == "verified"
+    assert lv.maximum == "not proven"
     _lv_sf = float(lv.next_failure_sf(30.0))
     assert 0 < _lv_sf < 1
 
@@ -609,12 +619,37 @@ is hard to pin down: ``param_cb("alpha")`` gives its likelihood-ratio
 bounds, whose upper end is often ``inf``. ``beta0`` and ``beta1`` have
 likelihood-ratio bounds too (``method="lr"``; their default is the
 delta method), which run to an infinite end on the side ``psi`` grows
-towards where ``alpha``'s upper end is ``inf``. If the times between failures
-are no more scattered than a model with exact rates would make them,
+towards where ``alpha``'s upper end is ``inf``.
+
+The interval above is the model's own: how much the rate varies, with the
+parameters taken as known. That they are estimated is what the confidence
+bounds add: ``next_failure_sf_cb``, ``next_failure_qf_cb`` (a median, or
+any other quantile, of the time to the next failure), ``current_rate_cb`` and
+``mtbf_cb``, by the likelihood ratio (the default), the delta method or
+campaigns simulated from the fit. The upper bound on the mean is ``inf`` where
+the data allow an ``alpha`` of 1 or less:
+
+.. jupyter-execute::
+
+    print("chance of 30 more days without a failure:",
+          lv.next_failure_sf_cb(30.0, alpha_ci=0.1).round(3))
+    print("median days to the next failure:",
+          round(lv.next_failure_qf(0.5), 1),
+          lv.next_failure_qf_cb(0.5, alpha_ci=0.1).round(1))
+    print("failures a day now:", round(lv.current_rate(), 4),
+          lv.current_rate_cb(alpha_ci=0.1).round(4))
+
+If the times between failures are no more scattered than a model with exact rates would make them,
 ``alpha`` has no estimate at all and the fit is refused, naming the
 simpler models to use. ``LittlewoodVerrall`` can be given to
 ``compare_predictions`` with the others, which is the fair way to judge
 whether its extra caution earns its keep on your data.
+
+``LittlewoodVerrall.fit_bayes`` takes a prior on ``alpha`` (how much the
+rate varies from fix to fix) and carries the uncertainty of the
+parameters into its predictions of the next failure, which ``fit`` does
+not; it answers where ``alpha`` has no estimate too. See "Two software
+reliability models" in :doc:`Bayesian Fitting with SurPyval`.
 
 **Likelihood-ratio bounds at extreme levels.** Every likelihood-ratio bound
 is checked after its search, and warns where it is not confirmed as the
@@ -707,24 +742,48 @@ extra parameter. For ``GoelOkumoto`` the detection rate ``b`` becomes
 ``ratio * b``, the change-point model of Zhao [Zhao1993]_; the curve is
 continuous at ``tau`` and the number of faults is unchanged. Where the
 time is not known, leave ``tau`` out and it is estimated, from failure
-*times* of one system.
+*times* of one system. The best time is often just before a failure, the
+first of the quicker ones; ``tau`` is then the last number below that
+failure's time (104.99999999999999 for a failure at 105).
 
 The NTDS failures above are a case. ``GoelOkumoto`` fitted them with
-growth all the way; but look for a change, and the growth model with a
-change point is refused:
+growth all the way; look for a change, and the best one is at the very end:
 
 .. jupyter-execute::
 
     from surpyval.recurrent import HPP, ChangePoint
 
+    late = ChangePoint(GoelOkumoto).fit(days)
+    print("change at day", round(late.change_point["tau"], 1),
+          " ratio", late.params[-1].round(1))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert late.change_point["tau"] == np.nextafter(247.0, 0.0)
+    assert round(late.params[-1], 1) == 40.7, late.params
+
+The last three failures came on days 247, 249 and 250, after 91 quiet days,
+and nothing makes the data likelier than a detection rate forty times higher
+from just before the first of them. That is no change in the testing: when
+the test went on, the next failure took 87 days. Three failures are the fewest
+that the search leaves on a side of the change, and an estimate that rests on
+so few is one to distrust.
+
+The failures thin out from day 105, and that change does not rest on three of
+them. Give the growth model that time, and it is refused:
+
+.. jupyter-execute::
+
     try:
-        ChangePoint(GoelOkumoto).fit(days)
+        ChangePoint(GoelOkumoto, tau=105).fit(days)
     except ValueError as err:
         print(err)
 
-Either side of the best change point the failures are steady: there is
-no growth left for the curve to measure, and the fit says which model to
-use instead, a constant rate that changes.
+Either side of day 105 the failures are steady: there is no growth left for
+the curve to measure, and the fit says which model to use instead, a constant
+rate that changes. For that model day 105 is the best time of all.
 
 .. jupyter-execute::
 
@@ -733,7 +792,7 @@ use instead, a constant rate that changes.
     steps = ChangePoint(HPP).fit(days)
     growth = GoelOkumoto.fit(days)
     print("change at day", steps.change_point["tau"],
-          " 90% bounds", change_point_cb(steps, alpha_ci=0.1))
+          " 90% bounds", change_point_cb(steps, alpha_ci=0.1).round(1))
     print("rate before:", steps.params[0].round(3), "a day;  after:",
           (steps.params[0] * steps.params[1]).round(3))
     print("aic", round(steps.aic() + 2, 1), "against", round(growth.aic(), 1),
@@ -746,7 +805,9 @@ use instead, a constant rate that changes.
     :hide-output:
 
     assert steps.change_point["tau"] == 105.0
-    assert change_point_cb(steps, alpha_ci=0.1).tolist() == [104.0, 116.0]
+    assert change_point_cb(steps, alpha_ci=0.1).round(1).tolist() == [
+        95.0, 247.0]
+    assert steps.maximum == "verified"
     assert round(steps.params[0], 3) == 0.190, steps.params
     assert round(steps.params[0] * steps.params[1], 3) == 0.041
     assert round(steps.aic() + 2, 1) == 162.5, steps.aic()
@@ -757,13 +818,21 @@ after: these data read as well as one step as they do as steady growth
 (better, by ``aic``), and the two readings predict differently: the
 growth curve expects the rate to keep falling, the step expects it to
 stay where it is. Nothing in the failure times says which; the test
-log might.
+log might. Nor do they say well when: the bounds go from day 95 to just before
+day 247, the last time that leaves three failures after it, because a quicker
+rate from there on explains the data nearly as well.
 
 Three cautions. An estimated ``tau`` is searched for, so its fit looks
 better than a change at a time chosen in advance would: the fitted
 model's ``aic()`` and bounds take ``tau`` as given (2 is added above for
 it), and ``change_point_cb`` gives likelihood-ratio bounds for ``tau``
-itself, whose level is approximate. For the same reason the usual
+itself, by a cut-off for a likelihood that jumps. For a constant rate that
+changes, the 95% bounds held the true time in 96% to 98% of simulated
+histories; with fewer than about 60 failures of a growth model in 84% to 92%;
+and in 78% where one side of the change often had fewer than 3 failures, which
+the search does not look for. Where three or four failures are all there is on
+one side, watch for longer, or give ``tau`` from the test log. For the same
+reason the usual
 chi-squared test of "no change" is wrong, and ``change_point_test`` uses
 a parametric bootstrap instead: it simulates data with no change from
 the fitted model, searches each for its best change point, and reports

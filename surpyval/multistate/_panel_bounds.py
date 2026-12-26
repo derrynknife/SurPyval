@@ -22,7 +22,9 @@ the subject: each drawn subject comes with every visit it has (Davison &
 Hinkley 1997 §3.8), through ``surpyval._bootstrap``. Each resample is
 refitted as the model was (the same transitions, covariates, shared
 effects, periods and misclassification), and the fit decides: a refit
-short of a verified maximum is kept and counted. A state no drawn unit
+short of a verified maximum is kept and counted. A covariate on a
+misclassification or initial probability that is 0 at every reading that
+informs it is absent from the refit in the same way. A state no drawn unit
 can have started in has its estimated initial probability at its limit,
 0 (the fit leaves it out of its parameters), and the refit is read so.
 A covariate column that is all 0 over the resample's gaps (no unit at
@@ -59,6 +61,7 @@ from surpyval.multistate._bounds import (
     warn_may_stop_short,
 )
 from surpyval.univariate.competing_risks.parametric._bounds import profile
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.warnings import ignoring_warnings
 
 
@@ -77,13 +80,23 @@ _ZERO = 1e-260
 
 class _Closed:
     """The search vector of ``model`` over the closed space of its
-    intensities, where the fit found some running to 0 (``zeros``): each of
-    those is searched as the rate itself, from its maximum at 0, the edge
-    of ``[0, inf)``, and every other parameter as in the search vector.
-    From the fit's own log rate near -20 the likelihood is flat in it, so
-    a search would not move it back up, though the region holds such rates.
-    ``zeros`` is empty (and the vector the model's own) on any other fit,
-    and with covariates, periods or misclassification.
+    intensities and probabilities, where the fit found some at an end of
+    their range (``zeros``, their places in it): each intensity at 0 is
+    searched as the rate itself, from its maximum at 0, the edge of ``[0,
+    inf)``, each probability at 0 as its odds against the one of its set
+    without a logit, and every other parameter as in the search vector.
+    At the end itself the likelihood is flat in the logarithm, so a search
+    would not move it back, though the region holds such values. Where it is
+    the probability without a logit that is 0, the largest of the others
+    takes its place (``anchors``): its coordinate is the odds of the one at 0
+    against it, and those of the others are their logits against it.
+    ``zeros`` is empty (and the vector the model's own) on any other fit.
+
+    Two true states whose moves and readings are allowed alike have a twin of
+    every fit, just as likely, with the two exchanged: each read as the other
+    more often than as itself. A search that crosses to it takes one state's
+    rate for the other's, so the likelihood is that of the readings that are
+    right at least as often as they are of the other state (``twins``).
     """
 
     def __init__(self, model: Any) -> None:
@@ -94,12 +107,30 @@ class _Closed:
         owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
         D = lik.engine.layout.design(lik.U[owner], period)
         self.rows = np.unique(D.reshape(-1, D.shape[2]), axis=0)
-        H = model._layout.H
+        P = model._layout.P
         theta = model._theta
+        self.hidden = model._hidden
+        self.first = P
+        self.twins = _twins(model)
+        if self.crossed(theta):
+            # (the search came to the twin itself)
+            self.twins = []
         self.zeros = np.zeros(0, dtype=int)
-        if model.maximum == "no finite maximum" and theta.size == H:
-            self.zeros = np.flatnonzero(theta < _RUNAWAY_LOG_Q)
+        self.anchors: dict = {}
         self.start = theta.copy()
+        if model._at_edge is not None:
+            self.zeros = model._held_places()
+            if model._hidden is not None:
+                found = model._hidden.anchors(theta[P:])
+                self.anchors = {P + a: P + of for a, of in found.items()}
+        elif (
+            model.maximum == "no finite maximum"
+            and theta.size == model._layout.H
+        ):
+            # (beside a rate that runs to infinity)
+            self.zeros = np.flatnonzero(theta < _RUNAWAY_LOG_Q)
+        for a, of in self.anchors.items():
+            self.start[of] -= theta[a]
         self.start[self.zeros] = 0.0
 
     def theta(self, phi: npt.NDArray) -> npt.NDArray:
@@ -109,6 +140,10 @@ class _Closed:
             return phi
         out = phi.copy()
         out[self.zeros] = np.log(np.maximum(phi[self.zeros], _ZERO))
+        for a, of in self.anchors.items():
+            shift = out[a]
+            out[a] = 0.0
+            out[of] -= shift
         return out
 
     def fun(self, phi: npt.NDArray) -> float:
@@ -121,17 +156,33 @@ class _Closed:
         theta = self.theta(phi)
         if np.max(self.rows @ theta[: self.rows.shape[1]]) > _WALL:
             return np.inf
-        return self.lik.fun(theta)
+        return np.inf if self.crossed(theta) else self.lik.fun(theta)
+
+    def crossed(self, theta: npt.NDArray) -> bool:
+        """Whether ``theta`` is on the side of the twin with two states
+        exchanged."""
+        if not self.twins:
+            return False
+        eta, _ = self.hidden.split(theta[self.first :])
+        E, _ = self.hidden.emission(eta)
+        return any(
+            E[r, o] + E[o, r] > E[r, r] + E[o, o] for r, o in self.twins
+        )
 
     def both(self, phi: npt.NDArray) -> tuple:
         """The negative log-likelihood at ``phi`` and its gradient."""
-        f, g = self.lik(self.theta(phi))
+        theta = self.theta(phi)
+        f, g = self.lik(theta)
+        if self.crossed(theta):
+            f = np.inf
         return f, self.by_phi(phi, g)
 
     def by_phi(self, phi: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
         """A gradient ``g`` by the search vector, as one by ``phi``."""
         if self.zeros.size:
             g = np.array(g, dtype=float)
+            for a, of in self.anchors.items():
+                g[a] = -np.sum(g[of])
             g[self.zeros] /= np.maximum(phi[self.zeros], _ZERO)
         return g
 
@@ -143,6 +194,65 @@ class _Closed:
         for h in self.zeros:
             out[h] = (0.0, None)
         return out
+
+
+def _twins(model: Any) -> list[tuple[int, int]]:
+    """The pairs of true states that can be exchanged: every move, every
+    estimated reading and every start allowed to one is allowed to the other,
+    and no row says which of them it is."""
+    hd, tm = model._hidden, model.transitions
+    if hd is None or hd.effects.n or hd.initial_effects.n:
+        return []
+    d = model._data
+    known = d.obs[d.readings() < 0]
+    moves = set(zip(tm.from_index().tolist(), tm.to_index().tolist()))
+    held = dict(zip(hd.pairs, hd.held.tolist()))
+    started = set(hd.initial_free.tolist())
+    out = []
+    for r, o in hd.free_pairs:
+        if not (r < o and (o, r) in hd.free_pairs):
+            continue
+        swap = {r: o, o: r}
+        turned = {(swap.get(a, a), swap.get(b, b)) for a, b in moves}
+        # (the readings stay as they were made: a third one is as likely of
+        # either only where it is estimated for both)
+        others = {b for a, b in held if a == r} - {o}
+        if (
+            turned == moves
+            and {b for a, b in held if a == o} - {r} == others
+            and all(
+                np.isnan(held[r, b]) and np.isnan(held[o, b]) for b in others
+            )
+            and {r, o} <= started
+            and np.array_equal(known[:, r], known[:, o])
+        ):
+            out.append((r, o))
+    return out
+
+
+def off_the_ends(model: Any, value_of: Any, theta: Any = None) -> tuple:
+    """Which of the probabilities ``value_of(model)`` are 0 or 1 only because
+    a parameter is at an end of its range, and the probabilities with those
+    as they are just off it (at ``theta``)."""
+    est = np.array(value_of(model), dtype=float)
+    ends = (est <= 0.0) | (est >= 1.0)
+    if model._at_edge is None or not np.any(ends):
+        return np.zeros(est.shape, dtype=bool), est
+    if theta is None:
+        closed = _Closed(model)
+        closed.start[closed.zeros] = _JUST_OFF
+        theta = closed.theta(closed.start)
+    off = np.asarray(value_of(at_theta(model, theta)), dtype=float)
+    ends &= (off > 0.0) & (off < 1.0)
+    return ends, np.where(ends, off, est)
+
+
+def slopes_off_the_ends(model: Any) -> npt.NDArray:
+    """How fast the negative log-likelihood of ``model`` rises as each
+    parameter at an end of its range (``model._at_edge``) comes off it: by the
+    rate, or by the odds of the probability."""
+    closed = _Closed(model)
+    return closed.jac(closed.start)[closed.zeros]
 
 
 def region(model: Any, closed: _Closed) -> Any:
@@ -169,10 +279,16 @@ def _scale(model: Any, k: int) -> tuple:
     from scipy.special import expit, logit
 
     if k < model._layout.H:
-        return np.log, np.exp
-    if k >= model._layout.P:
+        return _log, np.exp
+    if model._is_probability()[k]:
         return logit, expit
     return (lambda v: v), (lambda v: v)
+
+
+def _log(v: Any) -> Any:
+    """The logarithm, that of 0 in silence."""
+    with np.errstate(divide="ignore"):
+        return np.log(v)
 
 
 def _side(values: npt.NDArray, bound: str) -> Any:
@@ -187,6 +303,10 @@ _FAR = 60.0
 _FARTHEST = 200.0
 #: How far a log rate is followed down for a start with the rate near 0.
 _NEAR = 20.0
+#: The log rate from which one estimated at 0 is followed up, and the rate
+#: or the odds itself.
+_FROM_0 = -30.0
+_JUST_OFF = float(np.exp(_FROM_0))
 #: How little the deviance changes over the last step where the profile has
 #: reached its limit.
 _LEVEL = 1e-7
@@ -264,14 +384,16 @@ class _Side:
         self.closed = closed = _Closed(model)
         on = np.flatnonzero(c)
         # (the one held is followed on its log)
+        at_0 = np.intersect1d(closed.zeros, on)
         closed.zeros = np.setdiff1d(closed.zeros, on)
-        self.hat = model._theta.copy()
+        self.hat = closed.start.copy()
+        self.hat[at_0] = _FROM_0
         self.hat[closed.zeros] = 0.0
         # the directions that leave c @ theta as it is
         if on.size == 1:
             self.N = np.delete(np.eye(c.size), on[0], axis=1)
         else:
-            self.N = np.linalg.svd(c[None])[2][1:].T
+            self.N = finite_svd(c[None])[2][1:].T
         self.ahead = direction * c / float(np.linalg.norm(c))
         # From the estimate, and with another intensity, or every one,
         # taken out as far: the way back of a fast exchange, or a state
@@ -451,8 +573,138 @@ def _searched(
     return out
 
 
+class _OffItsEnd:
+    """The profile of the probability that is parameter ``k`` of ``model``,
+    estimated at an end of its range, followed from there: at each distance
+    ``v`` from the end the other parameters at their best, searched from
+    their best at the distance before. (From the end's own logit, which is
+    infinite, the shared search stopped short in 13 of 60 random fits.)
+
+    ``w``, its odds against the probability of its set without a logit, is
+    ``v S / (r - v)`` at a distance ``v`` from 0, with ``r`` what the held
+    ones leave and ``S`` one and the odds of the others of the set. At a
+    distance from 1, where it is the only one estimated of its set, it is the
+    other's share that is at 0."""
+
+    def __init__(self, model: Any, k: int) -> None:
+        self.closed = closed = _Closed(model)
+        self.k, self.rest = k, model._hidden.room(k - model._layout.P)
+        self.set = np.setdiff1d(
+            model._layout.P + model._hidden.beside(k - model._layout.P), [k]
+        )
+        self.from_1 = k in closed.anchors
+        self.others = np.delete(np.arange(closed.start.size), k)
+        self.y = closed.start[self.others]
+        self.least = closed.fun(closed.start)
+        self.bounds = [closed.bounds()[j] for j in self.others]
+
+    def _elsewhere(self) -> list:
+        """Other places to search from where a distance is rejected: each of
+        the others up or down from the estimate. A value can be explained in
+        a way that the path from the end does not come to."""
+        out = [self.y]
+        for j, (low, _) in enumerate(self.bounds):
+            for move in (0.3,) if low == 0.0 else (-4.0, 1.5):
+                out.append(self.y.copy())
+                out[-1][j] += move
+        return out
+
+    def _at(self, v: float, y: npt.NDArray) -> tuple:
+        """The point at ``v`` with the others at ``y``, and the derivatives
+        of its own coordinate by the others."""
+        phi = np.empty(self.others.size + 1)
+        phi[self.others] = y
+        slope = np.zeros(phi.size)
+        if self.from_1:
+            phi[self.k] = v / (self.rest - v)
+            return phi, slope
+        at_0 = np.isin(self.set, self.closed.zeros)
+        odds = np.where(at_0, phi[self.set], np.exp(phi[self.set]))
+        share = v / (self.rest - v)
+        phi[self.k] = share * (1.0 + float(np.sum(odds)))
+        slope[self.set] = share * np.where(at_0, 1.0, odds)
+        return phi, slope
+
+    def deviance(self, v: float, starts: list) -> tuple:
+        """The profile deviance at ``v``, the best that searches from
+        ``starts`` find, and where the others are there."""
+        from scipy.optimize import minimize
+
+        def nll(y: npt.NDArray) -> tuple:
+            phi, slope = self._at(v, y)
+            f, g = self.closed.both(phi)
+            if not (np.isfinite(f) and np.all(np.isfinite(g))):
+                return 1e300, np.zeros(y.size)
+            return f, (g + g[self.k] * slope)[self.others]
+
+        best = (np.inf, starts[0])
+        for y in starts:
+            if y.size:
+                res = minimize(
+                    nll,
+                    y,
+                    jac=True,
+                    method="L-BFGS-B",
+                    bounds=self.bounds,
+                    options={"gtol": 1e-7, "ftol": 1e-14, "maxiter": 500},
+                )
+                y = np.asarray(res.x, dtype=float)
+            best = min((best, (nll(y)[0], y)), key=lambda f: f[0])
+        return 2.0 * (best[0] - self.least), best[1]
+
+    def crossing(self, crit: float) -> float:
+        """The distance at which the deviance passes ``crit``, ``rest`` where
+        it does not."""
+        from scipy.optimize import brentq
+
+        last = self.rest * (1.0 - 1e-6)
+        inside, step, y = 0.0, 0.01 * self.rest, self.y
+        with np.errstate(all="ignore"), ignoring_warnings():
+            while True:
+                v = min(inside + step, last)
+                dev, at = self.deviance(v, [y])
+                if dev > crit:
+                    dev, at = self.deviance(v, self._elsewhere())
+                if dev > crit:
+                    break
+                if v == last:
+                    return self.rest
+                inside, step, y = v, 1.4 * step, at
+            starts = [y, at]
+            return float(
+                brentq(
+                    lambda u: self.deviance(u, starts)[0] - crit,
+                    inside,
+                    v,
+                    xtol=1e-9 * self.rest,
+                )
+            )
+
+
+def _off_its_end(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
+    """The likelihood-ratio bound on the probability that is parameter ``k``,
+    estimated at an end of its range: from there (:class:`_OffItsEnd`)."""
+    from surpyval._likelihood_ratio.search import (
+        critical_value,
+        signed_side,
+    )
+
+    est = float(model.params[k])
+    signed = signed_side(alpha_ci, bound)
+    crit, side = critical_value(*signed), signed[1]
+    away = "upper" if est == 0.0 else "lower"
+    found = {"lower": est, "upper": est}
+    if side in ("two-sided", away):
+        off = _OffItsEnd(model, k).crossing(crit)
+        found[away] = off if est == 0.0 else est - off
+    sides = ("lower", "upper") if bound == "two-sided" else (bound,)
+    return _side(np.array([found[s] for s in sides]), bound)
+
+
 def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
     """The likelihood-ratio bound on parameter ``k`` (``params[k]``)."""
+    if model._is_probability()[k] and float(model.params[k]) in (0.0, 1.0):
+        return _off_its_end(model, k, alpha_ci, bound)
     to, back = _scale(model, k)
 
     def psi(m: Any) -> float:
@@ -460,13 +712,21 @@ def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
 
     rows: tuple = ((), ())
     far = (-np.inf, np.inf)
-    if k < model._layout.P:
+    if not model._is_probability()[k]:
         c = np.zeros(model._theta.size)
-        c[: model._layout.P] = model._reported_map()[0][k]
+        if k < model._layout.P:
+            c[: model._layout.P] = model._reported_map()[0][k]
+        else:
+            # (a coefficient on a probability's logit)
+            c[k] = model._jacobian()[k, k]
         rows = (((c, -1.0),), ((c, 1.0),))
         size, at = float(np.linalg.norm(c)), psi(model)
+        if not np.isfinite(at):
+            theta = model._theta.copy()
+            theta[k] = _FROM_0
+            at = psi(at_theta(model, theta))
         far = (at - _FAR * size, at + _FAR * size)
-    if k in _Closed(model).zeros:
+    if rows[0] and k in _Closed(model).zeros:
         # (on the rate itself, from its maximum at 0)
         found = _searched(
             model,
@@ -563,7 +823,14 @@ def occupancy_lr(
     """The likelihood-ratio bound on the occupation probability at each
     time ``flat[j]`` (covariate row ``rows[j]``), searched on its logit;
     where it is not strictly inside (0, 1) both bounds are it."""
-    est = model._occ(flat, rows, state, s, from_state, se=False)
+    closed = _Closed(model)
+    if closed.zeros.size:
+        closed.start[closed.zeros] = _JUST_OFF
+    at_end, est = off_the_ends(
+        model,
+        lambda m: m._occ(flat, rows, state, s, from_state, se=False),
+        closed.theta(closed.start),
+    )
 
     def value_at(m: Any, j: int) -> float:
         return float(
@@ -572,13 +839,13 @@ def occupancy_lr(
             )[0]
         )
 
-    closed = _Closed(model)
     inside = np.any((est > 0) & (est < 1))
     reg = region(model, closed) if inside else None
     out = logit_bounds(
         lambda phi: at_theta(model, closed.theta(phi)),
         reg,
-        est,
+        # (one at an end is searched below, from off it)
+        np.where(at_end, np.round(est), est),
         np.ones(flat.size),
         value_at,
         alpha_ci,
@@ -603,7 +870,7 @@ def occupancy_lr(
     ) -> tuple:
         at = flat[j : j + 1] if t is None else np.array([t])
         p, G = at_theta(model, theta)._occ_gradient(
-            model._u(rows[j : j + 1]), s, at, b, from_state
+            model._u(rows[j : j + 1]), s, at, b, from_state, rows[j : j + 1]
         )
         return float(p[0]), G[0]
 
@@ -617,8 +884,9 @@ def occupancy_lr(
         step = round(np.log2((float(flat[j]) - s) / gap) / _APART)
         return s + gap * 2.0 ** (_APART * step)
 
-    return _further(
+    out = _further(
         model,
+        closed,
         est,
         out,
         value_of,
@@ -628,6 +896,14 @@ def occupancy_lr(
         anchor,
         lambda j, t: (crit, s, from_state, t, rows[j].tobytes()),
     )
+    # (the end itself, where the estimate is)
+    for k, side in enumerate(
+        ("lower", "upper") if bound == "two-sided" else (bound,)
+    ):
+        sides = out if out.ndim == 1 else out[:, k]
+        end = 0.0 if side == "lower" else 1.0
+        sides[at_end & (np.round(est) == end)] = end
+    return out
 
 
 def _further_stay(
@@ -704,6 +980,7 @@ def _furthest(
 
 def _further(
     model: Any,
+    fitted: _Closed,
     est: npt.NDArray,
     out: npt.NDArray,
     value_of: Any,
@@ -714,7 +991,8 @@ def _further(
     asked: Any,
 ) -> npt.NDArray:
     """The bounds ``out`` on the probabilities ``est`` of ``state``
-    (``value_of(theta, j, state)``, each with its gradient), taken further
+    (``value_of(theta, j, state)``, each with its gradient) of the fit
+    ``fitted``, taken further
     where a constrained search from one of a few more starts reaches
     further in the region.
 
@@ -724,6 +1002,8 @@ def _further(
 
     - the estimate, whose own search can pass a nearer extreme that the
       parameters' profiles lead to;
+    - with a parameter at an end of its range, one that it has come off
+      (``_off_each_end``): just off it, a probability of 1 is 1;
     - each intensity near 0, where the region holds it (``_near_zero``):
       the region runs on there, long and flat, and nothing leads a search
       to it. The start is joined to the estimate by the points followed;
@@ -740,8 +1020,8 @@ def _further(
     The region can reach out in more directions than these starts cover,
     so the caller warns (``warn_may_stop_short``)."""
     signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
-    fitted = _Closed(model)
     starts = [(fitted, fitted.start), *_near_zero(model, crit)]
+    starts += [(fitted, point) for point in _off_each_end(fitted, crit)]
     varied = model._layout.P > model._layout.H
     corners = [
         (fitted, point)
@@ -778,6 +1058,20 @@ def _further(
                     if sign * (end - found[j, k]) > 0:
                         found[j, k] = end
     return found.reshape(np.shape(out))
+
+
+def _off_each_end(closed: _Closed, crit: float) -> list:
+    """The estimate with each parameter that is at an end of its range
+    (``closed.zeros``) well off it, and still in the region at ``crit``."""
+    out = []
+    level = 0.5 * crit + 2.0 * closed.fun(closed.start)
+    for j in closed.zeros:
+        point = closed.start.copy()
+        point[j] = 1.0
+        while 2.0 * closed.fun(point) > level and point[j] > _JUST_OFF:
+            point[j] *= 0.5
+        out.append(point)
+    return out
 
 
 def _near_zero(model: Any, crit: float) -> list:
@@ -860,7 +1154,7 @@ def _corners(model: Any) -> list:
                 c = np.zeros(hat.size)
                 c[: row.size] = row
                 size = float(np.linalg.norm(c))
-                N = np.linalg.svd(c[None])[2][1:].T
+                N = finite_svd(c[None])[2][1:].T
                 v_hat = N.T @ hat
                 base = c * (_ABSENT / size**2)
                 H0 = None
@@ -1005,15 +1299,18 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
     ``drawn``; each refit is read from the model's shares of the first
     states seen."""
     from surpyval.multistate._bounds import panel_resample
+    from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
     shared = [j for j, b in enumerate(model.shared) if b]
-    out = type(model)._fit(
-        panel_resample(model._data, drawn),
-        list(model.covariate_names),
-        shared,
-        model._hidden,
-    )
-    from surpyval.utils.no_maximum import NoFiniteMaximumError
+    # (a resample on which a coefficient runs off is kept at its limit)
+    with fit_anyway():
+        out = type(model)._fit(
+            panel_resample(model._data, drawn),
+            list(model.covariate_names),
+            shared,
+            model._hidden,
+            model._on_intensities,
+        )
 
     # (the covariates the model estimates and the refit does not: absent
     # where the column is all 0 over the resample's gaps)
@@ -1025,24 +1322,91 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
                 "a covariate is constant but not 0 over the resample's "
                 "gaps, aliased with the baseline intensities"
             )
-    out._absent = absent
+    out._absent_effects = _absent_effects(model, out)
+    # (a prediction from the initial probabilities depends on a covariate
+    # that acts on them, as it does on one that acts on the intensities)
+    names = list(model.covariate_names)
+    initial = set() if model._hidden is None else {
+        names.index(c)
+        for name, c in out._absent_effects.items()
+        if name in model._hidden.initial_effect_names()
+    }  # fmt: skip
+    out._absent = np.array(sorted({*absent.tolist(), *initial}), dtype=int)
     out._p0 = model._p0
     return out
 
 
+def _absent_effects(model: Any, refit: Any) -> dict:
+    """The coefficients on the misclassification and initial
+    probabilities that ``model`` estimates and ``refit`` does not,
+    ``{name: covariate}``: absent from its likelihood where the covariate
+    is 0 at every reading that informs the pair, or first visit. One
+    constant but not 0 there (or a combination of the others) is aliased
+    with the probability, so the refit is not the model's and is left
+    out; as is one whose units could not have started in every state the
+    model's coefficients are of."""
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    hd = model._hidden
+    if hd is None or not (hd.effects.n or hd.initial_effects.n):
+        return {}
+    d = refit._data
+    read, firsts = d.readings(), d.first_rows()
+    if hd.initial_effects.n and not np.array_equal(
+        hd.initial_free, refit._hidden.initial_free
+    ):
+        raise NoFiniteMaximumError(
+            "no unit of the resample can have started in one of the "
+            "states, whose initial probability a covariate acts on"
+        )
+    asked = [
+        (name, hd.informs(read, hd.free_pairs[k][0]), j)
+        for name, k, j in zip(hd.effect_names(), hd.effects.on, hd.effects.col)
+    ]
+    asked += [
+        (name, firsts, j)
+        for name, j in zip(hd.initial_effect_names(), hd.initial_effects.col)
+    ]
+    have = {
+        *refit._hidden.effect_names(),
+        *refit._hidden.initial_effect_names(),
+    }
+    out = {}
+    for name, rows, j in asked:
+        if name in have:
+            continue
+        if np.any(d.Z[rows, j] != 0):
+            raise NoFiniteMaximumError(
+                "a covariate is constant but not 0 over the rows of the "
+                "resample that inform a misclassification or initial "
+                "probability, aliased with it"
+            )
+        out[name] = model.covariate_names[j]
+    return out
+
+
 def _absent_names(model: Any, refit: Any) -> list:
-    return [model.covariate_names[j] for j in getattr(refit, "_absent", [])]
+    own = [model.covariate_names[j] for j in getattr(refit, "_absent", [])]
+    effects = getattr(refit, "_absent_effects", {}).values()
+    return own + sorted(set(effects) - set(own))
 
 
 def param_of(model: Any, refit: Any, name: str) -> float:
-    """The refit's parameter ``name``: an initial probability it left out
-    (no drawn unit can have started in that state) is at its limit, 0; a
+    """The refit's parameter ``name``: an initial probability that is not
+    one of its parameters is still its value for that state (0, its limit,
+    where no drawn unit can have started there); a
     coefficient of a covariate absent from its resample is undefined."""
     names = refit.parameter_names
     if name in names:
         return float(refit.params[names.index(name)])
-    if name.endswith(": initial probability"):
-        return 0.0
+    hd = model._hidden
+    if hd is not None and name in hd.initial_probability_names():
+        # (0 where no drawn unit can have started in the state, and what
+        # the others leave where it is the refit's own reference)
+        k = hd.initial_probability_names().index(name)
+        return float(refit.initial_probabilities[hd.initial_states[k]])
+    if name in getattr(refit, "_absent_effects", {}):
+        return np.nan
     for c in _absent_names(model, refit):
         if name == c or name.endswith(f": {c}"):
             return np.nan

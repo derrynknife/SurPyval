@@ -1,7 +1,8 @@
 """
 A second look at a likelihood-ratio bound on a regression's quantile whose
 search came to rest far out (``FarEnd``): whether the region is seen to end
-there.
+there. For the models that ``_linear_region.py`` does not serve (a ``Gamma``
+baseline's, an accelerated life or a distributional one).
 
 On truncated data the region can go on without end, and the search then
 stops at any number on its way. The quantile is held at values out from the
@@ -82,8 +83,9 @@ class FarEnd:
         return self.psi_of(self.theta_of(u))
 
     def _lost(self, theta: npt.NDArray) -> bool:
-        """Whether the windows' probabilities have lost their digits: a
-        regression's likelihood takes each from ``ff`` alone."""
+        """Whether the windows' probabilities have lost their digits as
+        differences of ``ff`` (stricter than the likelihood needs: see
+        ``_lr_windows_lost``)."""
         if not self.n.size:
             return False
         ff = self.s.fitted.model.ff

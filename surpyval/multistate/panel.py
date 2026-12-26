@@ -26,7 +26,9 @@ intensities may change at given times (piecewise constant, ``pci``).
 A visit may also record the wrong state (``misclassification``): the
 model is then a hidden Markov model, the true state moving as above and
 each visit a reading of it, and the likelihood sums over the true
-states too (:mod:`surpyval.multistate._hidden`).
+states too (:mod:`surpyval.multistate._hidden`). Covariates can act on
+the misclassification and initial probabilities as well
+(:mod:`surpyval.multistate._hidden_covariates`).
 """
 
 from __future__ import annotations
@@ -43,6 +45,13 @@ from surpyval.multistate import _hidden as hmm
 from surpyval.multistate._base import check_bound_args, probability_bounds
 from surpyval.multistate._entry import refuses_surpyval_data
 from surpyval.multistate._generator import transition_matrix, within_reach
+from surpyval.multistate._hidden_covariates import (
+    check_initial_covariates,
+    check_initial_states,
+    check_misclassification_covariates,
+    effect_label,
+    named_columns_of,
+)
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -50,10 +59,18 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    edge_entry,
+    edge_line,
     maximum_entry,
+    reached,
+    restored_edge,
     restored_maximum,
+    warn_at_an_end,
     warn_no_maximum,
     warn_unverified,
 )
@@ -67,7 +84,9 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The ways a row can be observed: a snapshot of the state (``"panel"``),
 #: a move timed exactly with the earlier state held until it
@@ -122,6 +141,20 @@ class _PanelData:
 
     def first_rows(self) -> npt.NDArray:
         return np.flatnonzero(np.r_[True, self.unit[1:] != self.unit[:-1]])
+
+    def readings(self) -> npt.NDArray:
+        """With misclassified states, the state each row that is a reading
+        records (its column of the misclassification matrix), or -1 for a
+        row that states the true state: a censoring code, or an exactly
+        timed entry."""
+        coded = (
+            np.zeros(self.size, dtype=bool)
+            if self.coded is None
+            else self.coded
+        )
+        return np.where(
+            coded | (self.kind == _ENTRY), -1, np.argmax(self.obs, axis=1)
+        )
 
 
 def _labels(values: Any, name: str, size: int | None = None) -> npt.NDArray:
@@ -731,18 +764,13 @@ class _Likelihood:
         self._hess: dict = {}
         self._scores: tuple = (None, None)
         if hidden is not None:
-            # a row that is a reading (its recorded state's column of the
-            # misclassification matrix), or -1 where it states the true
-            # state: a censoring code, or an exactly timed entry
-            coded = (
-                np.zeros(data.size, dtype=bool)
-                if data.coded is None
-                else data.coded
-            )
-            read = np.where(
-                coded | (data.kind == _ENTRY), -1, np.argmax(data.obs, axis=1)
-            )
+            read = data.readings()
             self.read, self.read0 = read[rows], read[firsts]
+            # the covariates that act on each row's reading: its own (a
+            # gap's are those of the row that starts it)
+            V = hidden.effects.standardise(data.Z)
+            self.V, self.V0 = V[rows], V[firsts]
+            self.V_initial = hidden.initial_effects.standardise(data.Z[firsts])
 
     @property
     def n_params(self) -> int:
@@ -757,8 +785,20 @@ class _Likelihood:
         hd = self.hidden
         assert hd is not None
         eta_e, eta_pi = hd.split(theta[self.engine.layout.P :])
+        if hd.initial_effects.n:
+            # (one row per unit)
+            pi, dpi = hd.initial_of(eta_pi, self.V_initial)
+        else:
+            pi, dpi = hd.initial(eta_pi)
+        if hd.effects.n:
+            by_row = hmm.emissions_by_row
+            return (
+                *by_row(hd, eta_e, self.V, self.read, self.emit),
+                *by_row(hd, eta_e, self.V0, self.read0, self.alpha0),
+                pi,
+                dpi,
+            )
         E, dE = hd.emission(eta_e)
-        pi, dpi = hd.initial(eta_pi)
         dE_ = dE if deriv else None
         emit, demit = hmm.emissions(E, dE_, self.read, self.emit)
         e0, de0 = hmm.emissions(E, dE_, self.read0, self.alpha0)
@@ -789,13 +829,14 @@ class _Likelihood:
     def _call_hidden(self, theta: npt.NDArray, deriv: bool) -> tuple:
         """The forward algorithm over the hidden states: the
         log-likelihood and each unit's score by every parameter (the
-        intensities' part, the misclassification probabilities' logits,
-        the initial probabilities' logits)."""
+        intensities' part, the misclassification probabilities' logits
+        and the coefficients on them, the initial probabilities' logits
+        and the coefficients on those)."""
         hd = self.hidden
         assert hd is not None
         Pq = self.engine.layout.P
         P = Pq + hd.n
-        e_end = Pq + hd.n_e
+        e_end = Pq + hd.n_emit
         M, dM = self.engine.gaps(
             theta[:Pq], self.U, self.t0, self.t1, self.kind, deriv=deriv
         )
@@ -807,8 +848,10 @@ class _Likelihood:
         scores: Any = None
         if deriv:
             dv = np.zeros((self.n_units, P, alpha.shape[1]))
-            dv[:, Pq:e_end] = pi * de0
-            dv[:, e_end:] = dpi[None] * e0[:, None, :]
+            dv[:, Pq:e_end] = pi[..., None, :] * de0
+            dv[:, e_end:] = (dpi if dpi.ndim == 3 else dpi[None]) * e0[
+                :, None, :
+            ]
             dc = dv.sum(axis=2)
             scores = dc / c[:, None]
             dalpha = (
@@ -952,6 +995,7 @@ def _crude_start(data: _PanelData, scale: float) -> npt.NDArray:
 # ---------------------------------------------------------------------------
 # The models
 # ---------------------------------------------------------------------------
+@names_its_missing_bounds
 class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     """What the panel-data multi-state models share."""
 
@@ -964,6 +1008,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     #: For each covariate, whether one coefficient serves every
     #: transition.
     shared: tuple
+    #: The columns of ``Z`` that act on the intensities (None for all).
+    _on_intensities: npt.NDArray | None = None
     #: The times at which the intensities change (``pci``), if any.
     pci: tuple
     #: The absorbing states whose entry times are exact.
@@ -976,6 +1022,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     last: float
     #: What the fit reached (see ``surpyval.utils.no_maximum``).
     maximum: str
+    # The intensities and probabilities whose best value is an end of their
+    # range, by name, and that end; None where there is none.
+    _at_edge: "dict | None" = None
     #: The number of gaps between visits (the likelihood's factors).
     n_obs: int
 
@@ -1004,6 +1053,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         covariate_names: list,
         shared: Any,
         hidden: hmm.Hidden | None = None,
+        on_intensities: npt.NDArray | None = None,
     ) -> Any:
         from surpyval.univariate.parametric.fitters import (
             is_local_minimum,
@@ -1023,23 +1073,30 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "(or not) of state between a unit's visits, so each unit "
                 "needs at least two rows."
             )
-        p = data.Z.shape[1]
         shared_cols = _shared_columns(shared, covariate_names)
         Zi = data.Z[rows - 1]
+        if on_intensities is not None:
+            Zi = Zi[:, on_intensities]
+        p = Zi.shape[1]
         mean = Zi.mean(axis=0) if p else np.zeros(0)
         centred = Zi - mean
         constant = np.ptp(Zi, axis=0) == 0 if p else np.zeros(0, bool)
         aliased = (
-            aliased_columns(centred.T @ centred, rows.size, constant)
+            aliased_columns(centred.T @ centred, Zi, constant)
             if p
             else np.zeros(0, dtype=int)
         )
         kept = np.setdiff1d(np.arange(p), aliased)
+        named = covariate_names != [f"z{j}" for j in range(data.Z.shape[1])]
+        titles = covariate_names if named else None
         if aliased.size:
-            named = covariate_names != [f"z{j}" for j in range(p)]
-            with covariate_columns(covariate_names if named else None):
+            with covariate_columns(titles):
                 warn_aliased(
-                    aliased,
+                    (
+                        aliased
+                        if on_intensities is None
+                        else on_intensities[aliased]
+                    ),
                     "constant, or a combination of the other columns, over "
                     "the gaps between visits",
                 )
@@ -1050,7 +1107,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out = cls()
         out.transitions = data.tm
         out.covariate_names = list(covariate_names)
-        out.shared = tuple(j in shared_cols for j in range(p))
+        out.shared = tuple(
+            j in shared_cols for j in range(len(covariate_names))
+        )
+        out._on_intensities = on_intensities
         out.pci = data.cuts
         out.exact_entry = data.exact_entry
         out.censored = dict(data.censored)
@@ -1058,9 +1118,30 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._scale = scale
         out._mean = mean[kept]
         out._sd = sd
-        out._kept = kept
+        out._kept = kept if on_intensities is None else on_intensities[kept]
         if hidden is not None:
             hidden = _initial_support(hidden, data)
+            hidden, *without = hidden.with_effects_fitted(
+                data.Z, data.readings(), data.first_rows()
+            )
+            for lost, where in zip(
+                without,
+                (
+                    "over the readings that inform the misclassification "
+                    "probabilities {} it is to act on",
+                    "over the units' first visits, for the initial "
+                    "probabilities {} it is to act on",
+                ),
+            ):
+                if not lost:
+                    continue
+                keys = ", ".join(repr(effect_label(data.tm, k)) for k in lost)
+                with covariate_columns(titles):
+                    warn_aliased(
+                        np.unique(np.concatenate(list(lost.values()))),
+                        "constant, or a combination of the other columns, "
+                        + where.format(keys),
+                    )
         out._hidden = hidden
         out._setup()
         lik = out._likelihood()
@@ -1095,6 +1176,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "exactly timed move is not an allowed transition. Correct "
                 "the data, or allow the moves in 'transitions'."
             )
+        if hidden is not None:
+            _refuse_separated(lik, theta0, Pq, hidden, data, covariate_names)
         n_obs = lik.n_obs
         with np.errstate(all="ignore"), ignoring_warnings():
             theta, converged = _scoring(lik, theta0)
@@ -1109,12 +1192,25 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             ):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
-        maximum = "verified"
+        maximum = reached(True)
         names = data.tm.transition_names()
         to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
         runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
-        edge = [] if hidden is None else hidden.runaway(theta[Pq:])
-        if runaway or effect or edge:
+        edge = [] if hidden is None else out._hidden_edge(theta)
+        # A rate or a probability can be 0. Only an effect of a covariate or
+        # a period that grows without end to take it there, or a rate that
+        # does, leaves the likelihood with no maximum.
+        by_effect = [] if hidden is None else hidden.by_an_effect(edge)
+        without_end = (
+            effect
+            or bool(np.any(to_inf))
+            or (Pq > H and bool(np.any(to_0)))
+            or bool(by_effect)
+        )
+        if (runaway or edge) and not without_end:
+            theta, maximum = out._at_the_ends(lik, theta, to_0)
+        elif without_end:
+            edge = by_effect
             maximum = "no finite maximum"
         else:
             with np.errstate(all="ignore"), ignoring_warnings():
@@ -1125,21 +1221,34 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 maximum = "unverified"
         if maximum == "no finite maximum" and edge and not runaway:
             edges = ", ".join(repr(n) for n in edge)
+            some = ""
             fixes = []
             if any("recorded as" in n for n in edge):
                 fixes.append(
                     "leave the pair out of 'misclassification', or hold "
                     "its probability at a value (a dict)"
                 )
+                if hidden is not None and hidden.effects.n:
+                    some = " for some covariate values"
+                    fixes[-1] += (
+                        ", or leave the covariate that takes it there out "
+                        "of 'misclassification_covariates'"
+                    )
             if any("initial" in n for n in edge):
                 fixes.append("give 'initial_probabilities' as values")
+                if hidden is not None and hidden.initial_effects.n:
+                    some = " for some covariate values"
+                    fixes[-1] += (
+                        ", or leave the covariate that takes it there out "
+                        "of 'initial_covariates'"
+                    )
             warn_no_maximum(
                 (
                     f"the probabilities {edges} run"
                     if len(edge) > 1
                     else f"the probability {edges} runs"
                 )
-                + " to 0: the likelihood keeps rising as it does",
+                + f" to 0{some}: the likelihood keeps rising as it does",
                 "The estimates of those parameters, their standard errors "
                 "and bounds are meaningless",
                 "; ".join(fixes),
@@ -1161,14 +1270,79 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         elif maximum == "unverified":
             warn_unverified("The panel multi-state fit")
+        elif out._at_edge is not None:
+            warn_at_an_end(
+                out._at_edge,
+                "the likelihood of the visits is highest there",
+            )
         out.maximum = maximum
         out.n_obs = n_obs
         out._theta = theta
         out._neg_ll = float(lik.fun(theta))
         information = lik.hess(theta)
         out._information_finite = bool(np.all(np.isfinite(information)))
-        out._cov_theta = _inverse_information(information)
+        out._cov_theta = out._inverse(information)
         return out
+
+    def _inverse(self, information: npt.NDArray) -> npt.NDArray | None:
+        """The inverse of the ``information``, or ``None``. The places held
+        on an end have rows of 0 in it: the others are as they are with those
+        known."""
+        if self._at_edge is None:
+            return _inverse_information(information)
+        out = np.zeros_like(information)
+        free = np.setdiff1d(np.arange(out.shape[0]), self._held_places())
+        if free.size:
+            part = _inverse_information(information[np.ix_(free, free)])
+            if part is None:
+                return None
+            out[np.ix_(free, free)] = part
+        return out
+
+    def _held_places(self) -> npt.NDArray:
+        """The places in the search vector held on an end of the range."""
+        return np.flatnonzero(np.abs(self._theta) >= hmm.END_LOGIT)
+
+    def _at_the_ends(
+        self, lik: _Likelihood, theta: npt.NDArray, to_0: npt.NDArray
+    ) -> tuple[npt.NDArray, str]:
+        """The search vector ``theta`` with the intensities ``to_0``, and the
+        hidden model's probabilities that have run off, held at the ends they
+        ran to (``_at_edge``), the rest taken to their best values there, and
+        what that is: a maximum where the rest pass the checks of any fit and
+        the likelihood does not rise as one held comes off its end. Where it
+        does, ``theta`` as the search left it, not verified."""
+        from surpyval.multistate._panel_bounds import slopes_off_the_ends
+        from surpyval.univariate.parametric.fitters import (
+            OPTIMUM_GTOL,
+            is_local_minimum,
+        )
+        from surpyval.utils.warnings import ignoring_warnings
+
+        P = self._layout.P
+        names = self.transitions.transition_names()
+        searched, theta = theta, np.array(theta, dtype=float)
+        zeros = np.flatnonzero(to_0)
+        ends = {f"{names[h]}: intensity": 0.0 for h in zeros}
+        theta[zeros] = -hmm.END_LOGIT
+        if self._hidden is not None:
+            theta[P:], more = self._hidden.at_the_ends(theta[P:])
+            ends.update(more)
+        self._theta, self._at_edge = theta, ends
+        rest = _Rest(lik, theta, self._held_places())
+        with np.errstate(all="ignore"), ignoring_warnings():
+            v = _newton_polish(rest, rest.start)
+            passed = v.size == 0 or is_local_minimum(
+                rest.fun, rest.jac, rest.hess, v, obj_scale=lik.n_obs
+            )
+            self._theta = rest.whole(v)
+            if self._hidden is not None:
+                self._theta[P:], _ = self._hidden.at_the_ends(self._theta[P:])
+            slopes = slopes_off_the_ends(self)
+        if not np.all(slopes > -OPTIMUM_GTOL * lik.n_obs):
+            self._at_edge = None
+            return searched, "unverified"
+        return self._theta, reached(passed)
 
     def _setup(self) -> None:
         d = self._data
@@ -1201,6 +1375,17 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             self._standardise(self._data.Z),
             self._scale,
             self._hidden,
+        )
+
+    def _hidden_edge(self, theta: npt.NDArray) -> list[str]:
+        """What of the hidden model's probabilities has run off at the
+        search vector ``theta`` (``Hidden.runaway``)."""
+        assert self._hidden is not None
+        return self._hidden.runaway(
+            theta[self._layout.P :],
+            self._data.Z,
+            self._data.readings(),
+            self._data.first_rows(),
         )
 
     @property
@@ -1246,11 +1431,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         With ``misclassification`` they are the model's (given, or
         estimated); without, the model is conditional on each unit's
         first state and these are the shares of the first states
-        seen."""
+        seen. Where covariates act on them (``initial_covariates``) they
+        are those at ``Z = 0``."""
         hd = self._hidden
         if hd is None:
             return self._p0
-        return hd.initial(self._theta[self._n_params - hd.n_pi :])[0]
+        return hd._initial_at_0(hd.split(self._theta[self._layout.P :])[1])[0]
 
     def _needs_hidden(self, method: str) -> hmm.Hidden:
         if self._hidden is None:
@@ -1286,9 +1472,20 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                [0.1, 0.9, 0. ],
                [0. , 0. , 1. ]])
         """
-        hd = self._needs_hidden("misclassification_matrix")
-        eta = self._theta[self._layout.P :]
-        return hd.emission(hd.split(eta)[0])[0]
+        return self._emission("misclassification_matrix", None)[0]
+
+    def _emission(self, method: str, Z: Any) -> tuple:
+        """The misclassification matrix at the covariate row ``Z`` (None:
+        0 in every covariate), and its derivatives by the emissions' part
+        of the search vector, for ``method``."""
+        hd = self._needs_hidden(method)
+        eta_e = hd.split(self._theta[self._layout.P :])[0]
+        if not hd.effects.n:
+            return hd.emission(eta_e)
+        if Z is None:
+            return hd._emission_at_0(eta_e)
+        E, dE = hd.emission_at(eta_e, Z)
+        return E[0], dE[0]
 
     def misclassification_matrix_se(self) -> npt.NDArray:
         """
@@ -1313,9 +1510,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                [0., 0., 0.],
                [0., 0., 0.]])
         """
+        return self._misclassification_se(None)
+
+    def _misclassification_se(self, Z: Any) -> npt.NDArray:
+        """:meth:`misclassification_matrix_se` at the covariate row
+        ``Z``."""
+        _, dE = self._emission("misclassification_matrix_se", Z)
         hd = self._needs_hidden("misclassification_matrix_se")
         Pq = self._layout.P
-        _, dE = hd.emission(hd.split(self._theta[Pq:])[0])
         K = self.transitions.n_states
         if hd.n_e == 0:
             return np.zeros((K, K))
@@ -1327,7 +1529,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 " for each estimated probability",
             )
             return out
-        cov = self._cov_theta[Pq : Pq + hd.n_e, Pq : Pq + hd.n_e]
+        cov = self._cov_theta[Pq : Pq + hd.n_emit, Pq : Pq + hd.n_emit]
         var = np.einsum("akl,ab,bkl->kl", dE, cov, dE)
         return np.sqrt(np.maximum(var, 0.0))
 
@@ -1412,7 +1614,13 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         transition's intensity (at ``Z = 0`` and in the first period,
         moves per unit of time), then the covariates' coefficients (log
         intensity ratios per unit of each covariate), then each later
-        period's log intensity ratios."""
+        period's log intensity ratios. With ``misclassification``, then
+        the estimated misclassification probabilities (at ``Z = 0``), the
+        covariates' coefficients on them (log odds ratios, against a
+        correct reading, per unit of each covariate), the estimated
+        initial probabilities (at ``Z = 0``) and the coefficients on them
+        (log odds ratios, against the first state a unit could start
+        in)."""
         phi = self._phi()
         H = self._layout.H
         out = np.r_[np.exp(phi[:H]), phi[H:]]
@@ -1425,7 +1633,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     def parameter_names(self) -> list[str]:
         """The names of :attr:`params`: ``"<from> -> <to>: intensity"``,
         ``"<from> -> <to>: <covariate>"`` (or ``"<covariate>"`` where it
-        is shared) and ``"<from> -> <to>: period [<start>, <end>)"``."""
+        is shared) and ``"<from> -> <to>: period [<start>, <end>)"``; with
+        ``misclassification``, ``"<true> recorded as <recorded>:
+        probability"``, ``"<true> recorded as <recorded>: <covariate>"``
+        ``"<state>: initial probability"`` and ``"<state>: initial:
+        <covariate>"``."""
         L = self._layout
         names = self.transitions.transition_names()
         out = [f"{t}: intensity" for t in names]
@@ -1465,6 +1677,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             J = block_diag(J, self._hidden.jacobian(self._theta[Pq:]))
         return J
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of :attr:`params`: the inverse of the observed
@@ -1483,8 +1696,16 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if self._cov_theta is None:
             return np.full((P, P), np.nan)
         J = self._jacobian()
-        return J @ self._cov_theta @ J.T
+        out = J @ self._cov_theta @ J.T
+        ends = [self.parameter_names.index(n) for n in self._names_at_ends()]
+        out[ends], out[:, ends] = np.nan, np.nan
+        return out
 
+    def _names_at_ends(self) -> list[str]:
+        """The parameters in ``_at_edge``."""
+        return [n for n in self.parameter_names if n in (self._at_edge or {})]
+
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of :attr:`params` (NaN, with a warning
         saying why, where the information is singular)."""
@@ -1498,13 +1719,20 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
 
         return standard_errors_of(self._covariance())
 
+    def _is_probability(self) -> npt.NDArray:
+        """Which of :attr:`params` are probabilities (a misclassification
+        or an initial one), bounded on the logit scale."""
+        out = np.zeros(self._n_params, dtype=bool)
+        if self._hidden is not None:
+            out[self._layout.P :] = self._hidden.is_probability()
+        return out
+
     def _parameter_bounds(self) -> list[tuple]:
         H = self._layout.H
-        return (
-            [(0, None)] * H
-            + [(None, None)] * (self._layout.P - H)
-            + [(0, 1)] * (self._n_params - self._layout.P)
-        )
+        return [(0, None)] * H + [
+            (0, 1) if inside else (None, None)
+            for inside in self._is_probability()[H:]
+        ]
 
     def _refuse_aliased(self, name: str) -> None:
         """Refuse a bound on ``name`` where it is a coefficient of a
@@ -1515,6 +1743,20 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         aliased = getattr(self, "aliased", None)
         if aliased is None:
             return
+        if name in self._aliased_effects():
+            raise ValueError(
+                f"The coefficient {name!r} was not estimated: its column of "
+                "Z is aliased over the rows that inform that probability, "
+                "the readings that could be of its true state or the units' "
+                "first visits (constant, or a combination of the other "
+                "columns that act on it), so the data say nothing about it "
+                "and it has no confidence bound by any method. The fit "
+                "leaves such a coefficient out of parameter_names and "
+                "params (it is nan in misclassification_betas or "
+                "initial_betas). Leave the column out of "
+                "'misclassification_covariates' or 'initial_covariates' "
+                "there and refit to bound the other parameters."
+            )
         transitions = self.transitions.transition_names()
         for j in np.asarray(aliased, dtype=int).tolist():
             column = self.covariate_names[j]
@@ -1537,6 +1779,17 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                     "parameters."
                 )
 
+    def _aliased_effects(self) -> list[str]:
+        """The names of the coefficients on the misclassification and
+        initial probabilities that were asked for and could not be
+        estimated."""
+        if self._hidden is None:
+            return []
+        return [
+            f"{effect_label(self.transitions, key)}: {self.covariate_names[j]}"
+            for key, j in self._hidden.aliased_effects()
+        ]
+
     def _index(self, name: str) -> int:
         names = self.parameter_names
         if name not in names:
@@ -1552,17 +1805,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         likelihood-ratio region is measured from the maximum, and there
         is none to measure from (#1980).
 
-        One such fit keeps its bounds: without covariates, periods or
-        misclassification, where all that ran off is an intensity at 0.
-        Its maximum is on that edge of the closed parameter space, and the
-        region is taken over that space from it, as
+        An intensity or a probability at 0 that no covariate or period
+        acts on has not run off: the maximum is on that edge (``_at_edge``)
+        and the region is taken from there, as
         ``ParametricPanelMultiState``'s is (#1749). With covariates or
         periods, what ran off can be an effect, which has no value on the
-        edge to measure a region from; such a fit is refused whichever it
-        is. With misclassification, two states whose readings
-        are all exchanged fit as well as the fit itself, and from
-        probabilities at 0 some searches cross to that fit and some do
-        not.
+        edge to measure a region from.
 
         The alternative named is the fit's own remedy for what ran off.
         No other method is: ``'wald'`` is ``nan`` where the information
@@ -1576,8 +1824,15 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             self._likelihood(), self._theta[:P], H
         )
         if hd is None and P == H and not np.any(to_inf):
+            # (a fit saved before one at 0 was told apart)
             return
-        edge = [] if hd is None else hd.runaway(self._theta[P:])
+        edge = [] if hd is None else self._hidden_edge(self._theta)
+        if hd is not None and (effect or np.any(to_0 | to_inf)):
+            # (a probability at 0 that no covariate acts on has not run off)
+            edge = hd.by_an_effect(edge)
+        elif hd is not None:
+            # (of a fit saved before those were told apart, all that did)
+            edge = hd.by_an_effect(edge) or edge
         fixes = []
         if not edge or effect or np.any(to_0 | to_inf):
             fixes.append(
@@ -1589,9 +1844,23 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "leave the misclassification pair whose probability runs "
                 "off out of 'misclassification', or hold its probability "
                 "at a value (a dict)"
+                + (
+                    ", or leave the covariate that takes it there out of "
+                    "'misclassification_covariates'"
+                    if hd is not None and hd.effects.n
+                    else ""
+                )
             )
         if any("initial" in n for n in edge):
-            fixes.append("give 'initial_probabilities' as values")
+            fixes.append(
+                "give 'initial_probabilities' as values"
+                + (
+                    ", or leave the covariate that takes it there out of "
+                    "'initial_covariates'"
+                    if hd is not None and hd.initial_effects.n
+                    else ""
+                )
+            )
         raise ValueError(
             f"method='lr' is refused by {bound_owner(self)}.{name} on this "
             "fit: a likelihood-ratio region is measured from the maximum "
@@ -1617,7 +1886,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         warn_wald_undefined(
             what,
             reason,
-            stacklevel=caller_stacklevel(),
             advice=advice,
         )
 
@@ -1665,13 +1933,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         return reason, advice
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1695,10 +1964,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         subjects (each left out once). On a fit with no finite maximum
         (``maximum`` is ``"no finite maximum"``), ``'lr'`` is refused here
         and by :meth:`cb` and :meth:`sojourn_cb`: the region is measured
-        from the maximum, and the fit has none. A model without covariates,
-        periods or misclassification keeps it where all that ran off is an
-        intensity at 0: the maximum is on that edge, and the intensity's
-        bound is from 0 to its upper end.
+        from the maximum, and the fit has none. An intensity or a
+        probability estimated at 0 that no covariate or period acts on is a
+        maximum at the end of its range (the fit warns, and the printed
+        model names it): ``'wald'`` is ``nan`` for it, with a warning, and
+        the ``'lr'`` bound runs from 0 to its upper end.
 
         Examples
         --------
@@ -1737,7 +2007,58 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         check_option("bound", bound, BOUNDS)
         k = self._index(name)
         self._warn_no_wald(f"the parameter {name!r}")
+        self._warn_at_an_end([name])
         return self._wald_param(k, alpha_ci, bound)
+
+    def _warn_at_an_end(self, names: list[str]) -> None:
+        """The warning of a Wald bound on those of the parameters ``names``
+        that are at an end of their range, where there is none."""
+        from surpyval.utils.linalg import warn_wald_undefined
+
+        at = [n for n in names if n in self._names_at_ends()]
+        if at and self._cov_theta is not None:
+            ends = self._at_edge or {}
+            warn_wald_undefined(
+                "the parameter " + ", ".join(repr(n) for n in at),
+                "its estimate, "
+                + ", ".join(f"{ends[n]:g}" for n in at)
+                + ", is the end of its range",
+                advice="use method='lr', whose interval starts there",
+            )
+
+    def _off_the_ends(
+        self,
+        p: npt.NDArray,
+        se: npt.NDArray,
+        flat: npt.NDArray,
+        rows: npt.NDArray,
+        state: Any,
+        start: float,
+        from_state: Any,
+    ) -> npt.NDArray:
+        """The standard errors ``se`` of the occupancies ``p``, ``nan``, with
+        one warning, where the occupancy is 0 or 1 only because a parameter
+        is at an end of its range: there is no Wald bound on it either."""
+        from surpyval.multistate._panel_bounds import off_the_ends
+        from surpyval.utils.linalg import warn_wald_undefined
+
+        if self._at_edge is None or self._cov_theta is None:
+            return se
+        gone, _ = off_the_ends(
+            self,
+            lambda m: m._occ(flat, rows, state, start, from_state, se=False),
+        )
+        if not np.any(gone):
+            return se
+        ends = ", ".join(f"{n!r} is {v:g}" for n, v in self._at_edge.items())
+        at = " or ".join(sorted({f"{v:g}" for v in np.ravel(p)[gone]}))
+        some = f" at {np.sum(gone)} of the {gone.size} times"
+        warn_wald_undefined(
+            f"the occupancy of {state!r}" + ("" if np.all(gone) else some),
+            f"it is {at} because {ends}, the end of its range",
+            advice="use method='lr', whose interval starts there",
+        )
+        return np.where(gone, np.nan, np.ravel(se))
 
     def _wald_param(self, k: int, alpha_ci: float, bound: str) -> Any:
         """The Wald bound on parameter ``k`` (:meth:`param_cb`), with no
@@ -1752,10 +2073,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             J = self._jacobian()[k]
             se = float(np.sqrt(max(J @ cov @ J, 0.0)))
         z = norm.ppf(1 - alpha_ci / (2.0 if bound == "two-sided" else 1.0))
-        if k < self._layout.H:
+        if self.parameter_names[k] in self._names_at_ends():
+            lower = upper = np.nan
+        elif k < self._layout.H:
             rel = se / est
             lower, upper = est * np.exp(-z * rel), est * np.exp(z * rel)
-        elif k >= self._layout.P:
+        elif self._is_probability()[k]:
             # a probability: on the logit scale, inside (0, 1)
             from scipy.special import expit, logit
 
@@ -1777,7 +2100,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         Every parameter with its standard error and two-sided Wald
         bounds (as :meth:`param_cb`), and for the covariate and period
         effects the intensity ratio, ``exp`` of the coefficient, with its
-        bounds (R ``msm``'s ``hazard.msm``).
+        bounds (R ``msm``'s ``hazard.msm``). For a covariate's effect on a
+        misclassification probability it is an odds ratio: of that reading
+        against a correct one (``odds.msm``); and on an initial
+        probability, of that state against the first a unit could start
+        in.
 
         Examples
         --------
@@ -1799,10 +2126,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         H = self._layout.H
         rows = []
         self._warn_no_wald("every parameter in the summary")
+        self._warn_at_an_end(names)
         for k, name in enumerate(names):
             lo, hi = self._wald_param(k, alpha_ci, "two-sided")
             est = float(self.params[k])
-            effect = H <= k < self._layout.P
+            effect = k >= H and not self._is_probability()[k]
             ratio = tuple(np.exp([est, lo, hi])) if effect else (np.nan,) * 3
             rows.append(
                 (est, float(self._standard_errors()[k]), lo, hi) + ratio
@@ -1824,8 +2152,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     def with_params(self, params: npt.ArrayLike) -> Any:
         """
         A copy of the model with the parameters ``params`` (in the order
-        of :attr:`parameter_names`), for predictions at other values; the
-        covariance is kept.
+        of :attr:`parameter_names`), for predictions at other values. The
+        covariance is kept. The log-likelihood, and with it ``aic``, is
+        that of ``params``, and ``maximum`` is ``"not applicable"``: they
+        are not the answer of a fit.
         """
         import copy
 
@@ -1846,6 +2176,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._theta = np.linalg.solve(A, phi - b)
         if self._hidden is not None:
             out._theta = np.r_[out._theta, self._hidden.eta_of(values[Pq:])]
+        out._neg_ll = float(out._likelihood().fun(out._theta))
+        out.maximum = "not applicable"
         return out
 
     def neg_ll(self) -> float:
@@ -1894,6 +2226,24 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         p0[self.transitions.index(from_state)] = 1.0
         return p0
 
+    def _starts_by_covariates(self, from_state: Any) -> bool:
+        """Whether a prediction starts from initial probabilities that
+        depend on the covariates (``initial_covariates``)."""
+        return (
+            from_state is None
+            and self._hidden is not None
+            and self._hidden.initial_effects.n > 0
+        )
+
+    def _starts(self, rows: npt.NDArray) -> tuple:
+        """The initial probabilities at each covariate row, and their
+        derivatives (``Hidden.initial_of``)."""
+        hd = self._needs_hidden("initial_state_probabilities")
+        eta_pi = hd.split(self._theta[self._layout.P :])[1]
+        return hd.initial_of(
+            eta_pi, hd.initial_effects.standardise(np.atleast_2d(rows))
+        )
+
     def _u(self, rows: npt.NDArray) -> npt.NDArray:
         return self._standardise(np.atleast_2d(rows))
 
@@ -1937,7 +2287,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         """The occupation probability (or its delta-method standard
         error) at each time, for its covariate row."""
         b = self.transitions.index(state)
-        p0 = self._start_distribution(from_state)
         out = np.full(flat.size, np.nan)
         ok = np.isfinite(flat) & (flat >= s) & np.all(np.isfinite(rows), 1)
         if not np.any(ok):
@@ -1945,11 +2294,16 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         U = self._u(rows[ok])
         if not se:
             P, _ = self._P(U, s, flat[ok], deriv=False)
+            if self._starts_by_covariates(from_state):
+                p0, _ = self._starts(rows[ok])
+                out[ok] = np.clip(np.sum(p0 * P[:, :, b], axis=1), 0.0, 1.0)
+                return out
+            p0 = self._start_distribution(from_state)
             out[ok] = np.clip((p0 @ P)[:, b], 0.0, 1.0)
             return out
         if self._cov_theta is None:
             return out
-        _, G = self._occ_gradient(U, s, flat[ok], b, from_state)
+        _, G = self._occ_gradient(U, s, flat[ok], b, from_state, rows[ok])
         var = np.einsum("np,pq,nq->n", G, self._cov_theta, G)
         out[ok] = np.sqrt(np.maximum(var, 0.0))
         return out
@@ -1961,18 +2315,29 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         times: npt.NDArray,
         b: int,
         from_state: Any,
+        rows: npt.NDArray,
     ) -> tuple:
         """The occupation probability of state ``b`` at each time (finite,
-        at or after ``s``), for the standardised covariates ``U`` (one row
-        each), and its derivatives by every parameter, ``(n, P)``."""
-        p0 = self._start_distribution(from_state)
+        at or after ``s``), for the covariates ``rows`` (one row each,
+        ``U`` those standardised for the intensities), and its
+        derivatives by every parameter, ``(n, P)``."""
         P, dP = self._P(U, s, times, deriv=True)
+        if self._starts_by_covariates(from_state):
+            # each row starts from its own initial probabilities
+            pi, dpi = self._starts(rows)
+            G = self._pad(np.einsum("nk,npk->np", pi, dP[:, :, :, b]))
+            G[:, self._n_params - dpi.shape[1] :] = np.einsum(
+                "nqk,nk->nq", dpi, P[:, :, b]
+            )
+            return np.sum(pi * P[:, :, b], axis=1), G
+        p0 = self._start_distribution(from_state)
         G = self._pad(np.einsum("k,npk->np", p0, dP[:, :, :, b]))
         hd = self._hidden
         if from_state is None and hd is not None and hd.n_pi:
             # the estimated initial probabilities' part
-            _, dpi = hd.initial(self._theta[self._n_params - hd.n_pi :])
-            G[:, self._n_params - hd.n_pi :] = P[:, :, b] @ dpi.T
+            first = self._layout.P + hd.n_emit
+            _, dpi = hd.initial(self._theta[first:])
+            G[:, first:] = P[:, :, b] @ dpi.T
         return (p0 @ P)[:, b], G
 
     def _cb(
@@ -2007,6 +2372,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         u = self._u(rows)[0]
         q, D = self._intensities(u, self.start)
         total = float(np.sum(q[leaving]))
+        if total == 0.0:
+            # (no unit ever leaves)
+            return np.inf, np.full(self._theta.size, np.nan)
         grad = -(q[leaving] @ D[leaving]) / total
         return -np.log(total), self._pad(grad)
 
@@ -2022,6 +2390,15 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             return out if bound == "two-sided" else np.nan
         log_m, g = self._sojourn(state, rows)
         self._warn_no_wald(f"the mean sojourn in {state!r}")
+        if np.isinf(log_m) and self._cov_theta is not None:
+            from surpyval.utils.linalg import warn_wald_undefined
+
+            warn_wald_undefined(
+                f"the mean sojourn in {state!r}",
+                "every rate out of it is 0, the end of its range, so the "
+                "stay has no end",
+                advice="use method='lr', whose interval starts there",
+            )
         cov = self._cov_theta
         se = np.nan if cov is None else float(np.sqrt(max(g @ cov @ g, 0)))
         z = norm.ppf(1 - alpha_ci / (2.0 if bound == "two-sided" else 1.0))
@@ -2149,6 +2526,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             "pci": list(self.pci),
             "covariate_names": list(self.covariate_names),
             "shared": list(self.shared),
+            **(
+                {}
+                if self._on_intensities is None
+                else {"intensity_covariates": self._on_intensities.tolist()}
+            ),
             "theta": self._theta.tolist(),
             "cov_theta": (
                 None if self._cov_theta is None else self._cov_theta.tolist()
@@ -2168,6 +2550,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             "kept": self._kept.tolist(),
             **({} if self._hidden is None else self._hidden.to_dict()),
             **maximum_entry(self.maximum),
+            **edge_entry(self._at_edge),
         }
 
     @classmethod
@@ -2209,6 +2592,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out.transitions = tm
         out.covariate_names = list(model_dict["covariate_names"])
         out.shared = tuple(bool(v) for v in model_dict["shared"])
+        on = model_dict.get("intensity_covariates")
+        out._on_intensities = None if on is None else np.asarray(on, np.intp)
         out.pci = data.cuts
         out.exact_entry = data.exact_entry
         out.censored = dict(data.censored)
@@ -2233,6 +2618,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._neg_ll = float(model_dict["_neg_ll"])
         out.n_obs = int(model_dict["n_obs"])
         out.maximum = restored_maximum(model_dict)
+        out._at_edge = restored_edge(model_dict)
         return out
 
     def _repr_lines(self, title: str) -> list[str]:
@@ -2253,9 +2639,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             for name, v in zip(self.parameter_names[H:Pq], self.params[H:Pq]):
                 lines.append(f"    {name}: {v:.6g}")
         if self._hidden is not None:
-            E = self.misclassification_matrix()
+            E = self._emission("misclassification_matrix", None)[0]
+            effects = self._hidden.effect_names()
             lines.append(
-                "Misclassification probabilities (true state recorded as):"
+                "Misclassification probabilities (true state recorded as"
+                + (", at Z = 0" if effects else "")
+                + "):"
             )
             for (r, o), held in zip(self._hidden.pairs, self._hidden.held):
                 note = "" if np.isnan(held) else " (held)"
@@ -2263,11 +2652,29 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                     f"    {tm.states[r]} recorded as {tm.states[o]}: "
                     f"{E[r, o]:.6g}{note}"
                 )
+            if effects:
+                lines.append(
+                    "Effects on them (log odds ratios, against a correct "
+                    "reading):"
+                )
+                values = dict(zip(self.parameter_names, self.params))
+                lines += [f"    {n}: {values[n]:.6g}" for n in effects]
             how = "estimated" if self._hidden.estimates_initial else "given"
+            started = self._hidden.initial_effect_names()
+            how += ", at Z = 0" if started else ""
             lines.append(f"Initial state probabilities ({how}):")
             for st, v in zip(tm.states, self.initial_probabilities):
                 lines.append(f"    {st}: {v:.6g}")
+            if started:
+                against = tm.states[self._hidden.initial_free[0]]
+                lines.append(
+                    f"Effects on them (log odds ratios, against {against}):"
+                )
+                values = dict(zip(self.parameter_names, self.params))
+                lines += [f"    {n}: {values[n]:.6g}" for n in started]
         lines.append(f"Log-likelihood: {self.log_likelihood:.6g}")
+        if self._at_edge:
+            lines.append(edge_line(self._at_edge))
         return lines
 
 
@@ -2283,25 +2690,101 @@ def _shared_columns(shared: Any, names: list) -> tuple:
             "shared=['age']; sharing a coefficient among some transitions "
             "(a dict) is not built for the panel-data models."
         )
-    if isinstance(shared, (str, int, np.integer)):
-        shared = [shared]
-    out = []
-    for item in shared:
-        if isinstance(item, (int, np.integer)) and not isinstance(item, bool):
-            if not 0 <= int(item) < len(names):
-                raise ValueError(
-                    f"shared names column {item}, but Z has {len(names)} "
-                    "column(s)."
-                )
-            out.append(int(item))
-        elif item in names:
-            out.append(names.index(item))
-        else:
-            raise ValueError(
-                f"shared names {item!r}, which is not a covariate; the "
-                f"covariates are {names!r}."
-            )
-    return tuple(sorted(set(out)))
+    return named_columns_of(shared, names, "shared")
+
+
+def _intensity_columns(
+    given: Any, names: list, shared: Any, hidden: hmm.Hidden | None
+) -> npt.NDArray | None:
+    """The columns of ``Z`` that act on the intensities, None where all
+    do (``intensity_covariates``). Each column must act on something."""
+    if given is None:
+        return None
+    if not (
+        isinstance(given, (str, int, np.integer)) or hasattr(given, "__iter__")
+    ):
+        raise ValueError(
+            "'intensity_covariates' takes the covariates (names or column "
+            "numbers of Z) that act on the intensities, one or a list ([] "
+            f"for none), or None for all; got {given!r}."
+        )
+    cols = named_columns_of(given, names, "'intensity_covariates'")
+    off = [j for j in _shared_columns(shared, names) if j not in cols]
+    if off:
+        raise ValueError(
+            f"'shared' names {names[off[0]]!r}, which "
+            "'intensity_covariates' keeps off the intensities: 'shared' is "
+            "for a covariate with one coefficient on every intensity. "
+            "Leave it out of 'shared', or name it in "
+            "'intensity_covariates'."
+        )
+    asked = (
+        ()
+        if hidden is None
+        else hidden.effects.asked + hidden.initial_effects.asked
+    )
+    used = set(cols).union(*(columns for _, columns in asked))
+    idle = [names[j] for j in range(len(names)) if j not in used]
+    if idle:
+        raise ValueError(
+            f"The covariate(s) {idle!r} act on nothing: "
+            "'intensity_covariates' leaves them out and neither "
+            "'misclassification_covariates' nor 'initial_covariates' names "
+            "them. Name each in one of these, or leave it out of Z."
+        )
+    if len(cols) == len(names):
+        return None
+    return np.asarray(cols, dtype=np.intp)
+
+
+def _possible_starts(hidden: hmm.Hidden, data: _PanelData) -> npt.NDArray:
+    """The states each unit's first row could have been in, a mask a row."""
+    firsts = data.first_rows()
+    read = data.readings()[firsts]
+    return np.where(
+        (read < 0)[:, None],
+        data.obs[firsts].astype(bool),
+        hidden.possible[:, np.maximum(read, 0)].T,
+    )
+
+
+def _refuse_separated(
+    lik: _Likelihood,
+    theta: npt.NDArray,
+    start: int,
+    hidden: hmm.Hidden,
+    data: _PanelData,
+    names: list,
+) -> None:
+    """Refuse data in which covariates on the misclassification or the
+    initial probabilities separate the readings: along a direction of
+    ``Hidden.run_offs`` no unit's likelihood falls, whatever the parameters,
+    and it is refused where one rises. Which paths a unit can have taken
+    does not depend on the (finite) parameters, so a likelihood that rises
+    along it at ``theta`` does everywhere, and there is no maximum."""
+    from surpyval.univariate.regression._no_maximum import refusal_wanted
+
+    if not refusal_wanted():
+        return
+    starts = (data.first_rows(), _possible_starts(hidden, data))
+    slope = -np.asarray(lik.jac(theta), dtype=float)[start:]
+    for key, columns, d in hidden.run_offs(data.Z, data.readings(), starts):
+        if not float(slope @ d) > 1e-8 * float(np.abs(slope) @ np.abs(d)):
+            continue
+        listed = ", ".join(repr(names[j]) for j in columns)
+        argument = (
+            "misclassification_covariates"
+            if isinstance(key, tuple)
+            else "initial_covariates"
+        )
+        raise NoFiniteMaximumError(
+            f"No finite maximum: the likelihood keeps rising as the "
+            f"coefficient(s) of {listed} on "
+            f"{effect_label(data.tm, key)!r} run to infinity (the "
+            "covariate separates the visits: there is a group in which this "
+            "never happened, or always did). Merge the group with another, "
+            f"or leave the covariate out of '{argument}'."
+        )
 
 
 def _initial_support(hidden: hmm.Hidden, data: _PanelData) -> Any:
@@ -2310,16 +2793,13 @@ def _initial_support(hidden: hmm.Hidden, data: _PanelData) -> Any:
     state's is 0, as no first row gives it any likelihood."""
     if not hidden.estimates_initial:
         return hidden
-    firsts = data.first_rows()
-    coded = (
-        np.zeros(data.size, dtype=bool) if data.coded is None else data.coded
-    )
+    read = data.readings()
     support = np.zeros(hidden.K, dtype=bool)
-    for k in firsts:
-        if coded[k] or data.kind[k] == _ENTRY:
+    for k in data.first_rows():
+        if read[k] < 0:
             support |= data.obs[k]
         else:
-            support |= hidden.possible[:, int(np.argmax(data.obs[k]))]
+            support |= hidden.possible[:, read[k]]
     return hidden.with_initial_support(support)
 
 
@@ -2328,9 +2808,31 @@ def _hidden_model(
     initial_probabilities: Any,
     tm: TransitionMatrix,
     exact_entry: tuple,
+    covariates: Any = None,
+    initial_covariates: Any = None,
+    names: Any = (),
 ) -> hmm.Hidden | None:
-    """The hidden Markov structure a fit was asked for, or None."""
+    """The hidden Markov structure a fit was asked for, or None:
+    ``covariates`` is its ``misclassification_covariates`` and
+    ``initial_covariates`` as given, columns of a ``Z`` whose columns are
+    ``names``."""
     if misclassification is None:
+        if covariates is not None:
+            raise ValueError(
+                "'misclassification_covariates' is for a model with "
+                "'misclassification': without it a visit's state is the "
+                "true state, and there is no misclassification probability "
+                "for a covariate to act on. Leave it out, or give "
+                "'misclassification'."
+            )
+        if initial_covariates is not None:
+            raise ValueError(
+                "'initial_covariates' is for a model with "
+                "'misclassification': without it the model is conditional "
+                "on each unit's first state, which is seen, so there is no "
+                "initial probability for a covariate to act on. Leave it "
+                "out, or give 'misclassification'."
+            )
         if initial_probabilities is not None:
             raise ValueError(
                 "'initial_probabilities' is for a model with "
@@ -2344,10 +2846,28 @@ def _hidden_model(
         misclassification, tm, exact_entry
     )
     initial = hmm.check_initial(initial_probabilities, tm)
+    effects = check_misclassification_covariates(
+        covariates, pairs, held, list(names), tm
+    )
+    if initial_covariates is not None and not isinstance(initial, str):
+        raise ValueError(
+            "'initial_covariates' is for initial probabilities that are "
+            "estimated: give initial_probabilities='estimate' with it (by "
+            "default every unit starts in the first state), or leave it "
+            "out."
+        )
     if isinstance(initial, str):
         K = tm.n_states
-        return hmm.Hidden(tm, pairs, held, np.zeros(K), np.arange(K))
-    return hmm.Hidden(tm, pairs, held, initial, ())
+        return hmm.Hidden(
+            tm,
+            pairs,
+            held,
+            np.zeros(K),
+            np.arange(K),
+            effects,
+            check_initial_covariates(initial_covariates, list(names), tm),
+        )
+    return hmm.Hidden(tm, pairs, held, initial, (), effects)
 
 
 def _viterbi(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
@@ -2442,11 +2962,40 @@ def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
     return theta, False
 
 
-def _newton_polish(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
+class _Rest:
+    """The likelihood ``lik`` as a function of the search vector's places
+    other than those ``held`` at their values in ``theta``."""
+
+    def __init__(
+        self, lik: _Likelihood, theta: npt.NDArray, held: npt.NDArray
+    ) -> None:
+        self.lik = lik
+        self.theta = theta
+        self.free = np.setdiff1d(np.arange(theta.size), held)
+        self.start = theta[self.free]
+
+    def whole(self, v: npt.NDArray) -> npt.NDArray:
+        out = self.theta.copy()
+        out[self.free] = v
+        return out
+
+    def fun(self, v: npt.NDArray) -> float:
+        return self.lik.fun(self.whole(v))
+
+    def jac(self, v: npt.NDArray) -> npt.NDArray:
+        return self.lik.jac(self.whole(v))[self.free]
+
+    def hess(self, v: npt.NDArray) -> npt.NDArray:
+        return self.lik.hess(self.whole(v))[np.ix_(self.free, self.free)]
+
+
+def _newton_polish(lik: Any, theta: npt.NDArray) -> npt.NDArray:
     """A few Newton steps from the search's answer (on the Hessian at
     its answer), each kept only if it lowers the negative
     log-likelihood: BFGS's own stopping rule leaves the gradient a
     little short of 0."""
+    if not theta.size:
+        return theta
     f = lik.fun(theta)
     H = lik.hess(theta)
     try:
@@ -2484,6 +3033,13 @@ def _inverse_information(H: npt.NDArray) -> npt.NDArray | None:
     return 0.5 * (cov + cov.T)
 
 
+@refuses_fit_bayes(
+    "PanelMultiState",
+    NO_TARGET,
+    "For the same model (constant intensities) use "
+    "ParametricPanelMultiState.fit_bayes(..., dist=surpyval.Exponential, "
+    "priors=...); or fit and its bounds.",
+)
 class PanelMultiState(_PanelMultiStateBase):
     r"""
     A multi-state Markov model for panel data: units whose state is seen
@@ -2820,6 +3376,7 @@ class PanelMultiState(_PanelMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2830,7 +3387,7 @@ class PanelMultiState(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2850,8 +3407,8 @@ class PanelMultiState(_PanelMultiStateBase):
         bound_type : ('log-log', 'plain'), str, optional
             ``'log-log'`` (the default) works on the log(-log) scale and
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
-            and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
-            until v0.30, still accepted with a warning.)
+            and minus ``z`` standard errors. (The names ``'exp'`` and
+            ``'normal'`` were removed in v0.31.)
         method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
@@ -2907,6 +3464,7 @@ class PanelMultiState(_PanelMultiStateBase):
         rows = np.zeros((flat.size, len(self.covariate_names)))
         se = self._occ(flat, rows, state, start, from_state, se=True)
         self._warn_no_wald(f"the occupancy of {state!r}")
+        se = self._off_the_ends(p, se, flat, rows, state, start, from_state)
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
     def mean_sojourn(self, state: Any) -> float:
@@ -2931,13 +3489,14 @@ class PanelMultiState(_PanelMultiStateBase):
         rows = np.zeros((1, len(self.covariate_names)))
         return float(np.exp(self._sojourn(state, rows)[0]))
 
+    @wald_needs_a_maximum
     def sojourn_cb(
         self,
         state: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -3008,6 +3567,14 @@ class PanelMultiState(_PanelMultiStateBase):
         )
 
 
+@refuses_fit_bayes(
+    "PanelMultiStateRegression",
+    NO_TARGET,
+    "For the same model (constant intensities) use "
+    "ParametricPanelMultiStateRegression.fit_bayes(..., "
+    "model=surpyval.ExponentialPH, priors=...); or fit and its bounds.",
+)
+@names_its_missing_bounds
 class PanelMultiStateRegression(_PanelMultiStateBase):
     r"""
     A multi-state Markov model for panel data with covariates on the
@@ -3018,6 +3585,17 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
     Covariates may change from visit to visit: those of a row hold over
     the gap that starts at it (as in R ``msm``). Otherwise the model is
     :class:`PanelMultiState`; its predictions are for given covariates.
+
+    With ``misclassification``, covariates can act on the
+    misclassification probabilities too
+    (``misclassification_covariates``, as R ``msm``'s ``misccovariates``):
+    a visit's reading is wrong with the probabilities of a multinomial
+    logit against a correct reading, :math:`\log(e_{ro}(z) / e_{rr}(z)) =
+    \log(e_{ro}(0) / e_{rr}(0)) + \gamma_{ro}^T z`, ``z`` being the
+    covariates at that visit. And on the initial probabilities
+    (``initial_covariates``, ``initcovariates``), by a multinomial logit
+    against the first state a unit could start in, at the covariates of
+    its first visit.
 
     Call the class method ``PanelMultiStateRegression.fit`` (or
     ``fit_from_df``); it returns a fitted instance.
@@ -3050,6 +3628,9 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         shared: Any = None,
         misclassification: Any = None,
         initial_probabilities: Any = None,
+        misclassification_covariates: Any = None,
+        initial_covariates: Any = None,
+        intensity_covariates: Any = None,
     ) -> PanelMultiStateRegression:
         """
         Fit the transition intensities and the covariates' effects on
@@ -3069,11 +3650,34 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             applies to every transition.
         misclassification, initial_probabilities
             As for :meth:`PanelMultiState.fit`: the states a visit can
-            confuse, and the first states' probabilities. The covariates
-            act on the intensities only: the misclassification and
-            initial probabilities are the same for every unit
-            (covariates on them, msm's ``misccovariates`` and
-            ``initcovariates``, are not built).
+            confuse, and the first states' probabilities.
+        misclassification_covariates : dict, or str, int or list, optional
+            Which covariates act on which misclassification
+            probabilities (msm's ``misccovariates``): a dict ``{(true
+            state, recorded state): covariates}`` over pairs of
+            ``misclassification``, each covariate a name or a column
+            number of ``Z``; or covariates alone, which act on every pair
+            whose probability is estimated. Each pair has its own
+            coefficient: the log odds ratio of that reading against a
+            correct one per unit of the covariate, whose value is that of
+            the visit the reading was taken at. By default the
+            probabilities are the same for every visit.
+        initial_covariates : dict, or str, int or list, optional
+            Which covariates act on which initial probabilities (msm's
+            ``initcovariates``), with ``initial_probabilities="estimate"``:
+            a dict ``{state: covariates}``, or covariates alone, which act
+            on every one. A coefficient is the log odds ratio of that
+            state against the first that a unit in the data could start
+            in, per unit of the covariate, whose value is that of the
+            unit's first visit. By default they are the same for every
+            unit.
+        intensity_covariates : str, int or list, optional
+            The covariates that act on the intensities, by default every
+            column of ``Z``, one named in
+            ``misclassification_covariates`` or ``initial_covariates``
+            included. Name them to keep
+            a covariate of the readings alone (the kind of test, who read
+            it) off the intensities; ``[]`` for none.
 
         Returns
         -------
@@ -3094,6 +3698,26 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         ... )
         >>> model.parameter_names
         ['ok -> worn: intensity', 'worn -> failed: intensity', 'z0']
+
+        A covariate that acts on the readings alone, the test used at
+        each visit:
+
+        >>> model = PanelMultiStateRegression.fit(
+        ...     x=[0, 1, 2, 3, 4, 5] * 4,
+        ...     Z=[0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0,
+        ...        0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0],
+        ...     s=["ok", "ok", "ok", "worn", "ok", "worn",
+        ...        "ok", "ok", "worn", "worn", "ok", "worn",
+        ...        "ok", "worn", "ok", "worn", "worn", "ok",
+        ...        "ok", "ok", "ok", "ok", "ok", "worn"],
+        ...     i=[1] * 6 + [2] * 6 + [3] * 6 + [4] * 6,
+        ...     transitions=[("ok", "worn")],
+        ...     misclassification=[("worn", "ok")],
+        ...     misclassification_covariates={("worn", "ok"): 0},
+        ...     intensity_covariates=[],
+        ... )
+        >>> model.parameter_names[1:]
+        ['worn recorded as ok: probability', 'worn recorded as ok: z0']
         """
         from surpyval.multistate.regression import _covariates
 
@@ -3109,6 +3733,12 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             initial_probabilities,
             tm,
             _check_exact_entry(exact_entry, tm),
+            misclassification_covariates,
+            initial_covariates,
+            names,
+        )
+        on_intensities = _intensity_columns(
+            intensity_covariates, names, shared, hidden
         )
         data = _check_panel(
             x,
@@ -3122,7 +3752,10 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             pci,
             hidden=hidden is not None,
         )
-        return cls._fit(data, names, shared, hidden)
+        if hidden is not None and initial_covariates is not None:
+            free = _initial_support(hidden, data).initial_free
+            check_initial_states(initial_covariates, free, tm)
+        return cls._fit(data, names, shared, hidden, on_intensities)
 
     @classmethod
     @takes_unit
@@ -3141,6 +3774,9 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         shared: Any = None,
         misclassification: Any = None,
         initial_probabilities: Any = None,
+        misclassification_covariates: Any = None,
+        initial_covariates: Any = None,
+        intensity_covariates: Any = None,
     ) -> PanelMultiStateRegression:
         """
         Fit the model to a DataFrame of visits; the columns are the
@@ -3172,10 +3808,13 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
     def betas(self) -> npt.NDArray:
         """``(transitions, covariates)``: each transition's coefficient
         of each covariate (a log intensity ratio per unit of it), the
-        same down a shared covariate's column; NaN for an aliased one."""
+        same down a shared covariate's column; NaN for an aliased one,
+        and 0 for one that ``intensity_covariates`` keeps off the
+        intensities."""
         tm = self.transitions
         p = len(self.covariate_names)
-        out = np.full((tm.n_transitions, p), np.nan)
+        out = np.zeros((tm.n_transitions, p))
+        out[:, self.aliased] = np.nan
         phi = self._phi()
         L = self._layout
         for c, j in enumerate(self._kept):
@@ -3185,9 +3824,154 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
     @property
     def aliased(self) -> npt.NDArray:
         """The columns of ``Z`` that could not be estimated (constant, or
-        a combination of others, over the gaps between visits)."""
+        a combination of others, over the gaps between visits), of those
+        that act on the intensities. (A coefficient on a
+        misclassification probability that could not be is ``nan`` in
+        :attr:`misclassification_betas`.)"""
+        on = self._on_intensities
+        if on is None:
+            on = np.arange(len(self.covariate_names))
+        return np.setdiff1d(on, self._kept)
+
+    @property
+    def misclassification_betas(self) -> npt.NDArray:
+        """``(pairs, covariates)``: each covariate's coefficient on each
+        misclassification probability, the pairs in the order of
+        :attr:`misclassification` (the log odds ratio of that reading
+        against a correct one, per unit of the covariate): 0 where it
+        does not act, NaN where its coefficient could not be estimated
+        (the column constant, or a combination of others, over the
+        readings that inform the pair)."""
+        hd = self._needs_hidden("misclassification_betas")
+        g = self._theta[self._layout.P + hd.n_e : self._layout.P + hd.n_emit]
+        out = np.zeros((len(hd.pairs), len(self.covariate_names)))
+        out[hd.free] = hd.effects.betas(
+            g, (hd.free_pairs, len(self.covariate_names))
+        )
+        return out
+
+    @property
+    def initial_betas(self) -> npt.NDArray:
+        """``(states, covariates)``: each covariate's coefficient on each
+        state's initial probability (the log odds ratio of that state
+        against the first a unit could start in, per unit of the
+        covariate): 0 where it does not act (as for that first state),
+        NaN where its coefficient could not be estimated (the column
+        constant, or a combination of others, over the units' first
+        visits)."""
+        hd = self._needs_hidden("initial_betas")
         p = len(self.covariate_names)
-        return np.setdiff1d(np.arange(p), self._kept)
+        out = np.zeros((self.transitions.n_states, p))
+        g = self._theta[self._n_params - hd.initial_effects.n :]
+        out[hd.initial_states] = hd.initial_effects.betas(
+            g, (hd.initial_states, p)
+        )
+        return out
+
+    def initial_state_probabilities(self, Z: npt.ArrayLike) -> npt.NDArray:
+        """
+        The probability of each state at the first visit of a unit with
+        the covariates ``Z`` there (one row), in the order of
+        :attr:`states`: where a prediction for ``Z`` starts by default.
+        They depend on ``Z`` only where ``initial_covariates`` acts on
+        them; :attr:`initial_probabilities` are those at ``Z = 0``.
+
+        Examples
+        --------
+        >>> from surpyval.multistate import PanelMultiStateRegression
+        >>> model = PanelMultiStateRegression.fit(
+        ...     x=[0, 1, 2, 3] * 8,
+        ...     Z=[0] * 16 + [1] * 16,
+        ...     s=["ok", "ok", "worn", "worn", "ok", "ok", "ok", "worn",
+        ...        "worn", "worn", "worn", "worn", "ok", "worn", "ok", "worn",
+        ...        "worn", "worn", "ok", "worn", "worn", "worn", "worn",
+        ...        "worn", "ok", "ok", "ok", "worn", "worn", "ok", "worn",
+        ...        "worn"],
+        ...     i=[1] * 4 + [2] * 4 + [3] * 4 + [4] * 4
+        ...     + [5] * 4 + [6] * 4 + [7] * 4 + [8] * 4,
+        ...     transitions=[("ok", "worn")],
+        ...     misclassification={("worn", "ok"): 0.2},
+        ...     initial_probabilities="estimate",
+        ...     initial_covariates=0,
+        ...     intensity_covariates=[],
+        ... )
+        >>> model.initial_state_probabilities([0]).round(2)
+        array([0.7, 0.3])
+        >>> model.initial_state_probabilities([1]).round(2)
+        array([0.22, 0.78])
+        """
+        z = self._z(Z)
+        if self._starts_by_covariates(None):
+            return self._starts(z)[0][0]
+        return self.initial_probabilities
+
+    def _emission_row(self, method: str, Z: Any) -> Any:
+        """The covariate row ``method`` was given for the
+        misclassification probabilities: needed where covariates act on
+        them."""
+        hd = self._needs_hidden(method)
+        if Z is not None:
+            return self._z(Z)
+        if hd.effects.n:
+            raise ValueError(
+                f"{method} needs Z, one row of covariates: "
+                "'misclassification_covariates' makes the "
+                "misclassification probabilities of this model depend on "
+                "them."
+            )
+        return None
+
+    def misclassification_matrix(
+        self, Z: npt.ArrayLike | None = None
+    ) -> npt.NDArray:
+        """
+        The fitted misclassification matrix (as
+        :meth:`PanelMultiState.misclassification_matrix`) of a visit with
+        the covariates ``Z``, one row of every covariate of the model.
+        ``Z`` is needed where ``misclassification_covariates`` acts on
+        the probabilities, and changes nothing where it was not given.
+
+        :meth:`param_cb` bounds a probability at ``Z = 0``: for its bound
+        at another row, fit with that row subtracted from ``Z``.
+
+        Examples
+        --------
+        >>> from surpyval.multistate import PanelMultiStateRegression
+        >>> model = PanelMultiStateRegression.fit(
+        ...     x=[0, 1, 2, 3, 4, 5] * 4,
+        ...     Z=[0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0,
+        ...        0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0],
+        ...     s=["ok", "ok", "ok", "worn", "ok", "worn",
+        ...        "ok", "ok", "worn", "worn", "ok", "worn",
+        ...        "ok", "worn", "ok", "worn", "worn", "ok",
+        ...        "ok", "ok", "ok", "ok", "ok", "worn"],
+        ...     i=[1] * 6 + [2] * 6 + [3] * 6 + [4] * 6,
+        ...     transitions=[("ok", "worn")],
+        ...     misclassification=[("worn", "ok")],
+        ...     misclassification_covariates=0,
+        ...     intensity_covariates=[],
+        ... )
+        >>> model.misclassification_matrix([0]).round(2)
+        array([[1.  , 0.  ],
+               [0.29, 0.71]])
+        >>> model.misclassification_matrix([1]).round(2)
+        array([[1.  , 0.  ],
+               [0.59, 0.41]])
+        """
+        Z = self._emission_row("misclassification_matrix", Z)
+        return self._emission("misclassification_matrix", Z)[0]
+
+    def misclassification_matrix_se(
+        self, Z: npt.ArrayLike | None = None
+    ) -> npt.NDArray:
+        """
+        The standard errors of :meth:`misclassification_matrix` at ``Z``,
+        by the delta method (as
+        :meth:`PanelMultiState.misclassification_matrix_se`).
+        """
+        return self._misclassification_se(
+            self._emission_row("misclassification_matrix_se", Z)
+        )
 
     def _z(self, Z: Any) -> npt.NDArray:
         z = np.asarray(Z, dtype=float).ravel()
@@ -3335,6 +4119,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3346,7 +4131,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3377,6 +4162,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         rows = self._rows(Z, flat.size)
         se = self._occ(flat, rows, state, start, from_state, se=True)
         self._warn_no_wald(f"the occupancy of {state!r}")
+        se = self._off_the_ends(p, se, flat, rows, state, start, from_state)
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
     def mean_sojourn(self, state: Any, Z: npt.ArrayLike) -> float:
@@ -3387,6 +4173,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             return np.nan
         return float(np.exp(self._sojourn(state, z)[0]))
 
+    @wald_needs_a_maximum
     def sojourn_cb(
         self,
         state: Any,
@@ -3394,7 +4181,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """The confidence bound on :meth:`mean_sojourn` (as

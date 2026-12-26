@@ -86,6 +86,7 @@ class _Fit:
     center: Any
     maximum: Any
     limits: npt.NDArray | None = None
+    held_at: float | None = None
 
 
 @dataclass
@@ -235,6 +236,7 @@ def resampling(model: Any) -> Resampling:
             fit.center,
             fit.maximum,
             _at_limits(fit),
+            fit.held_at,
         )
 
     return Resampling(n, refit)

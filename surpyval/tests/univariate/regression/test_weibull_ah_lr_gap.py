@@ -1,15 +1,17 @@
-"""WeibullAH refuses its likelihood-ratio bounds, a documented gap.
+"""Where WeibullAH still refuses its likelihood-ratio bounds.
 
 An additive hazards model on a Weibull baseline has a likelihood-ratio
-region that can hold a second optimum at a large shape; the search can
-stop at the first, short of the region's extreme with no warning (on the
-conformance fixture a 95% upper bound on the hazard at x = 2, Z = [0, 1.8]
-was 0.144041 where a point inside the region gives 0.156251, 7.8% short).
-Until the search reaches it, ``method='lr'`` on every bound of such a fit
-is refused (maintainer, 19 Dec 2026), naming the argument, the reason and
-the bounds to use instead, which are checked to run on the same fit. The
-models built on such fits (a competing-risks regression's causes, a
-multi-state model's transitions) refuse it with the same reason.
+region that can hold a second optimum at a large shape; the search it had
+could stop at the first, short of the region's extreme with no warning (on
+the conformance fixture a 95% upper bound on the hazard at x = 2, Z = [0,
+1.8] was 0.144041 where a point inside the region gives 0.156251, 7.8%
+short). A fit's own bounds are now found in the region itself
+(``test_shape_ah_region.py``), but not where some lives could only be seen
+if they ended before some time (``tr``): there ``method='lr'`` is refused,
+naming the argument, the reason and the bounds to use instead, which are
+checked to run on the same fit. The models built on WeibullAH fits (a
+competing-risks regression's causes, a multi-state model's transitions)
+have the old search and refuse it with its reason.
 """
 
 import re
@@ -19,14 +21,26 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import fresh_conformance_fit, quietly
 
 ROW = np.array([[0.0, 1.8]])
 
 
+def _truncated(fitter):
+    # the fixture's units, each only seen because it ended by 60
+    data = fresh_conformance_fit("WeibullAH").data
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return fitter.fit(
+            np.ravel(data.x)[np.ravel(data.c) == 0],
+            np.asarray(data.Z, float)[np.ravel(data.c) == 0],
+            tr=60.0,
+        )
+
+
 @pytest.fixture(scope="module")
 def model():
-    return fresh_conformance_fit("WeibullAH")
+    return _truncated(sp.WeibullAH)
 
 
 def _cb(on):
@@ -66,9 +80,8 @@ def _check_refusal(message, name, given="lr"):
     assert f"got {given!r}" in message
     # why
     assert f"WeibullAH.{name} has no likelihood-ratio bound" in message
-    assert "a second optimum, at a large Weibull shape" in message
-    assert "the search can stop at the first" in message
-    assert "7.8% short" in message
+    assert "only be seen if they ended before some time (tr)" in message
+    assert "with no warning" in message
     # what to use instead: the bootstrap (Wald is approximate in small
     # samples on an additive hazards model, and not named)
     use = message.split("Use ", 1)[1]
@@ -96,13 +109,8 @@ def test_the_aliases_of_lr_are_refused_the_same_way(model, alias):
 
 
 def test_a_weibull_baseline_given_to_AH_is_refused_too():
-    case_data = fresh_conformance_fit("WeibullAH").data
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = sp.AH(sp.Weibull).fit(
-            case_data.x, case_data.Z, c=case_data.c, n=case_data.n
-        )
-    with pytest.raises(ValueError, match="second optimum"):
+    model = _truncated(sp.AH(sp.Weibull))
+    with pytest.raises(ValueError, match="if they ended before"):
         model.param_cb("coef_0", method="lr")
 
 
@@ -121,22 +129,23 @@ def _tvc_fit():
         )
 
 
-def test_a_fit_to_time_varying_covariates_names_only_what_runs():
-    # Such a fit has no bootstrap either: the likelihood-ratio refusal,
-    # and the bootstrap's, name the Wald bound alone, with its caveat.
+def test_a_fit_to_time_varying_covariates_has_them():
+    # Such a fit has no bootstrap, which its refusal says: the other bounds
+    # run. A unit of one row from 0 is a unit of fit(): so are its bounds.
     model = _tvc_fit()
-    for method in ("lr", "bootstrap", "bca"):
+    for method in ("bootstrap", "bca"):
         with pytest.raises(ValueError) as refusal:
             model.cb(2.0, ROW, method=method)
-        message = str(refusal.value)
-        assert message.startswith("'method' must be 'wald'"), message
-        use = message.split("Use ", 1)[1]
-        assert "method='wald'" in use and "small samples" in use, message
-        assert "method='lr'" not in use and "bootstrap'" not in use
-    with pytest.raises(ValueError, match="second optimum"):
-        model.cb(2.0, ROW, method="lr")
-    lo, hi = np.ravel(model.cb(2.0, ROW))
-    assert lo <= np.ravel(model.sf(2.0, ROW))[0] <= hi
+        assert "Use method='wald' or method='lr'." in str(refusal.value)
+    data = model.data
+    plain = quietly(
+        sp.WeibullAH.fit, np.ravel(data.x), data.Z, c=np.ravel(data.c)
+    )
+    for on in ("sf", "hf"):
+        got, want = (
+            quietly(m.cb, 2.0, ROW, on=on, method="lr") for m in (model, plain)
+        )
+        np.testing.assert_allclose(got, want, rtol=1e-4)
 
 
 def test_the_bootstraps_warning_does_not_send_the_user_to_lr(model):
@@ -182,9 +191,11 @@ def test_a_competing_risks_regression_on_weibull_ah_refuses():
     # The net function of cause 'a' is its own WeibullPH model's: offered.
     lo, hi = np.ravel(model.cb(4.0, [[0.5]], "a", on="sf", method="lr"))
     assert 0 < lo < hi < 1
-    # That of cause 'b' is its WeibullAH's own, which refuses for itself.
-    with pytest.raises(ValueError, match="cause 'b': .*WeibullAH.cb has no"):
-        model.cb(4.0, [[0.5]], "b", on="sf", method="lr")
+    # And that of cause 'b' is its WeibullAH's own.
+    lo, hi = np.ravel(
+        quietly(model.cb, 4.0, [[0.5]], "b", on="sf", method="lr")
+    )
+    assert 0 < lo < hi <= 1
     # (without a WeibullAH cause the likelihood-ratio bound is offered)
     plain = _competing_risks(sp.WeibullPH)
     assert plain._bound_method("cb", "lr") == "lr"

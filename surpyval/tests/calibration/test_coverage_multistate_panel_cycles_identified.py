@@ -55,6 +55,7 @@ from scipy.stats import norm
 from surpyval.multistate import ParametricPanelMultiState, TransitionMatrix
 from surpyval.multistate.panel import _check_panel
 from surpyval.multistate.parametric_panel import observed_moves
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -62,10 +63,16 @@ from surpyval.tests.calibration._montecarlo import (
     smoke_reps,
 )
 from surpyval.tests.multistate._inspected import NAMES, visits_recovery
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/multistate/",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the hazards' parameters, by the reported standard errors: the model has"
+    " no param_cb"
+)
 
 N = 600
 # A fit takes about ten CPU minutes locally: the smoke run is one round
@@ -129,7 +136,9 @@ def test_recovery_and_coverage():
             f"{name}: observed moves a replicate mean {m.mean():.1f}, "
             f"min {m.min()}, 10th percentile {np.percentile(m, 10):.1f}"
         )
-    unverified = [(r, o[3]) for r, o in enumerate(out) if o[3] != "verified"]
+    unverified = [
+        (r, o[3]) for r, o in enumerate(out) if o[3] not in PASSED_CHECKS
+    ]
     runaway = np.flatnonzero(np.any(~(est[:, ::2] < 100 * TRUTH[::2]), 1))
     print(
         f"largest truncation error {np.nanmax([o[2] for o in out]):.3g}; "

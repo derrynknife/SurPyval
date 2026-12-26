@@ -7,6 +7,8 @@ dictionaries and fitted parameters. The fitted parameters were recorded
 on one machine; another platform's floating point can differ in the
 last bits, so they are compared to 1e-12 (``_same_fit``). Whether the
 flag changes a fit is checked exactly, against the same fit without it.
+(``tvc_fit`` was recorded again when start-stop rows came to be joined for
+the search's start: it moved by 2e-10, and is as close to the maximum.)
 """
 
 import json

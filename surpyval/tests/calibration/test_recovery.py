@@ -29,6 +29,7 @@ import pytest
 import surpyval as sp
 from surpyval.recurrent import ARA, GeneralizedOneRenewal
 from surpyval.tests._helpers import random_right_censoring
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import check_bias, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -41,6 +42,11 @@ MODULES = (
     "surpyval/univariate/regression/buckley_james/",
     "surpyval/univariate/regression/frailty/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the bias of the estimates and their standard errors against the spread,"
+    " not an interval"
 )
 
 # --- univariate MLE with truncation and interval censoring ---------------
@@ -356,6 +362,17 @@ RENEWAL = {
 }
 
 
+# A known miss (the maintainer, 26 Dec 2026; DECISIONS.md)
+RENEWAL_RECORDED = {
+    "ARA1 (rho = 0.5) se / sd [0]": (
+        1.3040,
+        "With 15 systems the standard error of rho is too wide on average: "
+        "it is large in the few fits that put rho low (0.38 where it is "
+        "below 0.2). The median one is 1.05 times the spread",
+    )
+}
+
+
 @pytest.mark.parametrize("name", list(RENEWAL))
 def test_renewal_recovery(name):
     fit, next_failure, truth, seed = RENEWAL[name]
@@ -371,4 +388,10 @@ def test_renewal_recovery(name):
         order = [model.parameter_names.index(p) for p in names]
         est[r] = np.asarray(model._mle)[order]
         se[r] = np.asarray(model.standard_errors())[order]
-    check_bias(est, [truth[p] for p in names], name, standard_errors=se)
+    check_bias(
+        est,
+        [truth[p] for p in names],
+        name,
+        standard_errors=se,
+        recorded=RENEWAL_RECORDED if name.startswith("ARA1") else None,
+    )

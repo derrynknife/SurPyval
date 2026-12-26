@@ -66,6 +66,16 @@ clocks: if every unit has the same ratio :math:`\rho`, then
 :math:`T = h(1 + k\rho)` for every unit, and :math:`1 + k\rho` is
 absorbed by the distribution's scale. The fit refuses such data.
 
+Units can differ in more than how they use their clocks: another make,
+another site, a hotter duty. ``fit(..., Z=)`` takes such covariates, which
+multiply the combined age as those of an accelerated failure time model
+do, :math:`T = (h + k s)\,e^{\beta'z}`, and the density of a failure by the
+same factor: a unit with :math:`\beta'z = \log 2` ages twice as fast on
+both clocks. :math:`k` is then learned from units of the same covariates
+that use the clocks at different rates, so the fit refuses covariates that
+tell every rate from the others (a column for each duty, where a duty is a
+rate).
+
 The minimum-CV shortcut of Kordonsky and Gertsbakh (choose :math:`k` to
 make the coefficient of variation of the failures' :math:`T` smallest)
 is not used: it ignores censoring and truncation and has no likelihood,
@@ -108,14 +118,21 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     cb_link,
+    finite_lstsq,
     sf_link_bound,
     standard_errors_of,
     wald_bound_on_support,
 )
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    fit_anyway,
+    fitted_anyway,
     maximum_entry,
+    quiet_maximum_warnings,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -132,7 +149,9 @@ from surpyval.utils.validation import (
     option_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 #: The lifetime distributions an equivalent-scale model takes: those on
 #: the positive half-line that are closed under a change of scale, so that
@@ -442,6 +461,8 @@ class _Data:
         n: Any = None,
         tl: Any = None,
         clocks: tuple[str, str] = ("x1", "x2"),
+        Z: Any = None,
+        names: list[str] | None = None,
     ) -> None:
         a, b = clocks
         clock = SecondaryClock._of(x2)
@@ -585,6 +606,8 @@ class _Data:
         self.h_lo, self.s_lo = h_lo[keep], s_lo[keep]
         self.hl, self.sl = hl[keep], sl[keep]
         self.clocks = (a, b)
+        self.Z, self.names = _covariates(Z, names, size)
+        self.Z = self.Z[keep]
         if not (self.c != 1).any():
             raise ValueError(
                 "There are no failures (every c is 1): with no failure "
@@ -613,14 +636,24 @@ class _Data:
         identify ``k`` (every unit at one rate, say)."""
         keep = np.asarray(counts) > 0
         out = object.__new__(_Data)
-        for name in ("h", "s", "c", "h_lo", "s_lo", "hl", "sl"):
+        for name in ("h", "s", "c", "h_lo", "s_lo", "hl", "sl", "Z"):
             setattr(out, name, getattr(self, name)[keep])
         out.n = np.asarray(counts, dtype=float)[keep]
-        out.clocks = self.clocks
+        out.clocks, out.names = self.clocks, self.names
         if not (out.c != 1).any():
             raise ValueError("The resample has no failures.")
         out._check_identifiable()
         out._index_terms()
+        return out
+
+    def with_covariates(self, kept: np.ndarray) -> _Data:
+        """These rows with the columns ``kept`` of their covariates."""
+        if len(kept) == len(self.names):
+            return self
+        out = object.__new__(_Data)
+        out.__dict__.update(self.__dict__)
+        out.Z = self.Z[:, kept]
+        out.names = [self.names[j] for j in kept]
         return out
 
     def _check_identifiable(self) -> None:
@@ -656,6 +689,38 @@ class _Data:
                 "from units that use the clocks at different rates; with "
                 f"one rate, fit the distribution to {a} alone."
             )
+        if self.Z.shape[1]:
+            self._check_rates_within_covariates(rho)
+
+    def _check_rates_within_covariates(self, rho: np.ndarray) -> None:
+        """Refuse covariates that tell every rate of use from the others:
+        ``log(1 + k rho)`` is then a combination of them and a constant
+        whatever ``k`` is, so ``k`` moves the likelihood no more than their
+        coefficients and the scale already do."""
+        a, b = self.clocks
+        # Rates alike to rounding (starts over hours) are one
+        order = np.argsort(rho, kind="stable")
+        low, high = rho[order][:-1], rho[order][1:]
+        new = (low < high) & ~(high <= low * (1.0 + 1e-9))
+        which = np.empty(rho.size, dtype=int)
+        which[order] = np.concatenate([[0], np.cumsum(new)])
+        count = int(which.max()) + 1
+        X = np.column_stack([np.ones(rho.size), self.Z])
+        if count > X.shape[1]:
+            return
+        each = np.eye(count)[which]
+        size = np.maximum(np.max(np.abs(X), axis=0), 1e-300)
+        left = each - (X / size) @ finite_lstsq(X / size, each, None)[0]
+        if np.max(np.abs(left)) > 1e-8:
+            return
+        raise ValueError(
+            f"The covariates tell each of the {count} rates at which "
+            f"units used {b} per {a} from the others, so k cannot be told "
+            "from their own coefficients: whatever k is, they and the scale "
+            "of the life make up for it. k is learned from units with the "
+            "same covariates that use the clocks at different rates. Leave "
+            "out the covariates that stand for the rate of use."
+        )
 
     @property
     def size(self) -> float:
@@ -674,6 +739,8 @@ class _Data:
         )
         if self.i_int.size:
             out.update(h_lo=self.h_lo, s_lo=self.s_lo)
+        if self.names:
+            out["Z"] = self.Z
         return out
 
     def combined(self, k: float) -> tuple[np.ndarray, Any]:
@@ -699,11 +766,83 @@ class _Data:
         )
 
 
-def _log_lik(dist: Any, d: _Data, theta: Any, k: Any) -> Any:
+def _covariates(
+    Z: Any, names: list[str] | None, size: int
+) -> tuple[np.ndarray, list[str]]:
+    """``Z`` as an ``N x p`` array (a 1-D one is one covariate) with none
+    missing, and its columns' names; no columns where it is ``None``."""
+    if Z is None:
+        return np.empty((size, 0)), []
+    try:
+        out = np.asarray(Z, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(
+            "Z must be numbers, a row of covariates per unit (code a "
+            "category with fit_from_df's formula)."
+        ) from None
+    if out.ndim == 1:
+        out = out[:, None]
+    if out.ndim != 2 or out.shape[0] != size or out.shape[1] == 0:
+        raise ValueError(
+            f"Z has a row of covariates per row of x, {size} of them; got "
+            f"an array of shape {np.shape(Z)}."
+        )
+    bad = ~np.isfinite(out).all(axis=1)
+    if bad.any():
+        rows = np.flatnonzero(bad)[:5].tolist()
+        raise ValueError(
+            f"Z has missing or infinite values in {int(bad.sum())} row(s), "
+            f"at rows {rows}: drop those rows or fill them."
+        )
+    if names is None:
+        names = [f"coef_{j}" for j in range(out.shape[1])]
+    return out, list(names)
+
+
+def _aliased(d: _Data) -> np.ndarray:
+    """The columns of ``Z`` that the data cannot tell from a constant or
+    from the others before them."""
+    from surpyval.univariate.regression._aliasing import (
+        aliased_columns,
+        constant_columns,
+    )
+
+    if not d.names:
+        return np.empty(0, dtype=int)
+    centred = d.Z - np.average(d.Z, axis=0, weights=d.n)
+    gram = (centred * d.n[:, None]).T @ centred
+    return aliased_columns(gram, d.Z, constant_columns(d.Z))
+
+
+def _log_lik(dist: Any, d: _Data, theta: Any, k: Any, beta: Any = None) -> Any:
     """The log-likelihood in the first clock's scale (see the module
     docstring), as an autograd-differentiable function of the
-    distribution's parameters ``theta`` and ``k``."""
-    T = d.h + k * d.s
+    distribution's parameters ``theta``, ``k`` and the coefficients
+    ``beta`` of the covariates (``None`` where there are none)."""
+    if beta is None or not d.names:
+        return _log_lik_of(dist, d, theta, k, d.h, d.s, 1.0, 1.0)
+    log_pace = anp.dot(d.Z, beta)
+    pace = anp.exp(log_pace)
+    ll = _log_lik_of(
+        dist, d, theta, k, d.h * pace, d.s * pace, pace[d.i_int], pace[d.i_tl]
+    )
+    # ... and each failure's density, on the first clock, by its pace
+    return ll + anp.sum(d.n[d.i_obs] * log_pace[d.i_obs])
+
+
+def _log_lik_of(
+    dist: Any,
+    d: _Data,
+    theta: Any,
+    k: Any,
+    h: Any,
+    s: Any,
+    pace_int: Any,
+    pace_tl: Any,
+) -> Any:
+    """``_log_lik`` with the clocks ``h`` and ``s`` as they are read (or
+    each times its unit's pace), less the factor of the pace."""
+    T = h + k * s
     ll = 0.0
     if d.i_obs.size:
         ll = ll + anp.sum(d.n[d.i_obs] * dist.log_df(T[d.i_obs], *theta))
@@ -719,7 +858,7 @@ def _log_lik(dist: Any, d: _Data, theta: Any, k: Any) -> Any:
         # S(T_lo) - S(T_hi), on the log scale: log S(T_lo) +
         # log(1 - S(T_hi) / S(T_lo)); S(0) = 1 where the window opens at 0
         i = d.i_int
-        lo = d.h_lo[i] + k * d.s_lo[i]
+        lo = (d.h_lo[i] + k * d.s_lo[i]) * pace_int
         pos = lo > 0
         safe = anp.where(pos, lo, 1.0)
         lsf_lo = anp.where(pos, dist.log_sf(safe, *theta), 0.0)
@@ -728,7 +867,7 @@ def _log_lik(dist: Any, d: _Data, theta: Any, k: Any) -> Any:
             d.n[i] * (lsf_lo + anp.log(-anp.expm1(lsf_hi - lsf_lo)))
         )
     if d.i_tl.size:
-        Tl = d.hl[d.i_tl] + k * d.sl[d.i_tl]
+        Tl = (d.hl[d.i_tl] + k * d.sl[d.i_tl]) * pace_tl
         pos = Tl > 0
         safe = anp.where(pos, Tl, 1.0)
         ll = ll - anp.sum(
@@ -738,50 +877,64 @@ def _log_lik(dist: Any, d: _Data, theta: Any, k: Any) -> Any:
 
 
 def _profile(dist: Any, d: _Data, k: float) -> tuple[float, np.ndarray]:
-    """The log-likelihood maximised over the distribution's parameters at
-    a fixed ``k``, and where: at fixed ``k`` the fit is the
-    distribution's own fit to the combined ages (the Jacobian does not
-    involve the distribution's parameters)."""
+    """The log-likelihood maximised over the distribution's parameters
+    and the covariates' coefficients at a fixed ``k``, and where (the
+    coefficients last): at fixed ``k`` the fit is the distribution's own
+    fit to the combined ages, or its accelerated failure time regression
+    (the Jacobian involves neither)."""
     T, tl = d.combined(k)
-    with ignoring_warnings():
-        fitted = dist.fit(T, d.c, d.n, tl=tl)
+    p = len(d.names)
+    with ignoring_warnings(), fit_anyway():
+        if p:
+            from surpyval.univariate.regression import AFT
+
+            fitted = AFT(dist).fit(T, d.Z, c=d.c, n=d.n, tl=tl)
+        else:
+            fitted = dist.fit(T, d.c, d.n, tl=tl)
     theta = np.asarray(fitted.params, dtype=float)
-    return float(_log_lik(dist, d, list(theta), k)), theta
+    own, beta = theta[: theta.size - p], theta[theta.size - p :]
+    return float(_log_lik(dist, d, list(own), k, beta)), theta
 
 
 class _Transform:
     """The fit's search vector: ``log(k / k_ref)``, then each parameter
     relative to its start (as a log for a positive parameter), so that
-    it starts at 0 whatever units the clocks are in."""
+    it starts at 0 whatever units the clocks are in; the coefficients of
+    the covariates last, each in units of one over its covariate's
+    ``spread``."""
 
-    def __init__(self, dist: Any, theta0: Any, k_ref: float) -> None:
+    def __init__(
+        self, dist: Any, theta0: Any, k_ref: float, spread: Any = ()
+    ) -> None:
         self.positive = [b[0] == 0 for b in dist.bounds]
         self.theta0 = np.asarray(theta0, dtype=float)
         self.k_ref = float(k_ref)
+        self.spread = np.asarray(spread, dtype=float)
 
-    def to_natural(self, v: Any) -> tuple[list, Any]:
+    def to_natural(self, v: Any) -> tuple[list, Any, Any]:
         theta = []
         for j, pos in enumerate(self.positive):
             if pos:
                 theta.append(self.theta0[j] * anp.exp(v[j + 1]))
             else:
                 theta.append(self.theta0[j] + v[j + 1])
-        return theta, self.k_ref * anp.exp(v[0])
+        return theta, self.k_ref * anp.exp(v[0]), self.beta(v[1:])
 
-    def to_search(self, theta: Any, k: float) -> np.ndarray:
-        v = [np.log(k / self.k_ref)]
-        for j, pos in enumerate(self.positive):
-            if pos:
-                v.append(np.log(theta[j] / self.theta0[j]))
-            else:
-                v.append(theta[j] - self.theta0[j])
-        return np.array(v, dtype=float)
+    def beta(self, u: Any) -> Any:
+        """The coefficients at the coordinates ``u`` (without ``k``'s)."""
+        k = len(self.positive)
+        return self.theta0[k:] + u[k:] / self.spread
+
+    @property
+    def size(self) -> int:
+        """The number of coordinates besides ``k``'s."""
+        return len(self.positive) + self.spread.size
 
 
 def _search_objective(dist: Any, d: _Data, tr: _Transform) -> Any:
     def fun(v: Any) -> Any:
-        theta, k = tr.to_natural(v)
-        return -_log_lik(dist, d, theta, k)
+        theta, k, beta = tr.to_natural(v)
+        return -_log_lik(dist, d, theta, k, beta)
 
     return fun
 
@@ -834,6 +987,11 @@ _PAIR_ENTRY_ADVICE = (
 )
 
 
+@refuses_fit_bayes(
+    "A life in two scales",
+    NO_TARGET,
+    "Use fit and its bounds.",
+)
 class EquivalenceFitter:
     """A fitter of an equivalent time scale; build one with
     :func:`Equivalence`, or use a prebuilt one
@@ -880,6 +1038,7 @@ class EquivalenceFitter:
         *,
         t: npt.ArrayLike | None = None,
         tr: npt.ArrayLike | None = None,
+        Z: npt.ArrayLike | None = None,
     ) -> EquivalenceModel:
         r"""
         Fit the combined clock ``x + k x2`` and the distribution on it by
@@ -914,7 +1073,7 @@ class EquivalenceFitter:
             Late entry: each unit's reading on the main clock when
             observation began. The second clock's goes in
             ``SecondaryClock(..., tl=...)``. (The 0.28 form, a pair per
-            unit of shape ``(N, 2)``, is deprecated.)
+            unit of shape ``(N, 2)``, is refused since v0.30.)
         clocks : tuple of two str, optional
             Names of the two clocks, used when the model describes ``k``
             (default ``("x1", "x2")``, the second the
@@ -931,6 +1090,12 @@ class EquivalenceFitter:
         tr : array_like, optional
             Right truncation: refused where finite (it is not
             supported).
+        Z : array_like, optional
+            Covariates, a row per unit (a 1-D array is one covariate).
+            They multiply the combined age, as an accelerated failure time
+            model's do: with coefficients ``beta`` a unit ages
+            ``exp(beta'z)`` times as fast on both clocks. The model's
+            predictions then take ``Z`` too.
 
         Returns
         -------
@@ -956,6 +1121,14 @@ class EquivalenceFitter:
         ...     clocks=("hours", "starts"))
         >>> same.clocks, bool(np.allclose(same.params, model.params))
         (('hours', 'starts'), True)
+
+        Half of the units run hot, and age 1.5 times as fast for it:
+
+        >>> hot = np.tile([0, 1], 150)
+        >>> pace = np.where(hot, 1.5, 1)
+        >>> model = WeibullEquivalence.fit(hours / pace, starts / pace, Z=hot)
+        >>> model.parameter_names, float(np.exp(model.params[-1]).round(1))
+        (['alpha', 'beta', 'k', 'coef_0'], 1.5)
         """
         _refuse_other_data(x, x2)
         if x is None:
@@ -993,7 +1166,7 @@ class EquivalenceFitter:
                 raise ValueError(
                     f"Rows {rows} are right truncated (a finite tr, or a "
                     "finite upper bound in t): the two-clock fit takes late "
-                    "entry only. Leave the upper bounds at inf."
+                    "entry only. On one clock, " + who_takes("tr")
                 )
         try:
             size = len(np.atleast_1d(np.asarray(x, dtype=float)))
@@ -1024,7 +1197,18 @@ class EquivalenceFitter:
                     f"SecondaryClock is named {clock.name!r}: give the name "
                     "once, in the SecondaryClock or in clocks."
                 )
-        d = _Data(x, clock, c, n, tl, clocks=(names[0], names[1]))
+        from surpyval.univariate.regression._aliasing import fit_columns
+
+        d = _Data(
+            x,
+            clock,
+            c,
+            n,
+            tl,
+            clocks=(names[0], names[1]),
+            Z=Z,
+            names=None if Z is None else fit_columns(),
+        )
         return _fit(self, d, init)
 
     @removed_arguments(
@@ -1049,6 +1233,8 @@ class EquivalenceFitter:
         tr_col: Any = None,
         x2_name: str | None = None,
         clocks: tuple[str, str] | None = None,
+        Z_cols: str | list[str] | None = None,
+        formula: str | None = None,
     ) -> EquivalenceModel:
         """
         Fit from a DataFrame: the main clock's columns as for any
@@ -1059,7 +1245,9 @@ class EquivalenceFitter:
         ``x2_name`` names the second clock (by default its column's name);
         the main clock is named after ``x_col``. ``tl_col`` and
         ``tl2_col`` also take one number for every row. The
-        :class:`SecondaryClock` is built from the columns.
+        :class:`SecondaryClock` is built from the columns. Covariates are
+        the columns ``Z_cols``, or a ``formula`` (which codes categories),
+        and the model then predicts from a DataFrame too.
 
         ``x_cols=[main, second]`` and ``tl_cols``, the 0.28 form, were
         removed in v0.30.
@@ -1166,7 +1354,11 @@ class EquivalenceFitter:
             main = x_col or "x1"
             second = x2_name or x2_col or "x2"
         clock = SecondaryClock(x2, tl=entry(tl2_col), name=second)
-        return self.fit(
+        from surpyval.univariate.regression.regression_data import FrameDesign
+
+        design = FrameDesign(df, Z_cols, formula, optional=True)
+        return design.fit(
+            self.fit,
             x,
             clock,
             c=None if c_col is None else df[c_col].to_numpy(),
@@ -1175,6 +1367,7 @@ class EquivalenceFitter:
             clocks=(str(main), str(second)),
             init=init,
             tr=entry(tr_col),
+            Z=design.Z,
         )
 
     @takes_unit
@@ -1182,9 +1375,11 @@ class EquivalenceFitter:
         self,
         params: npt.ArrayLike,
         clocks: tuple[str, str] | None = None,
+        feature_names: list[str] | None = None,
     ) -> EquivalenceModel:
         """
-        A model with given parameters: the distribution's, then ``k``.
+        A model with given parameters: the distribution's, then ``k``,
+        then a coefficient for each covariate of ``feature_names``.
         It predicts but has no bounds (no covariance).
 
         Examples
@@ -1195,16 +1390,27 @@ class EquivalenceFitter:
         150.0
         """
         params = np.asarray(params, dtype=float).ravel()
-        if params.size != len(self.parameter_names):
+        covariates = [] if feature_names is None else list(feature_names)
+        names = [*self.parameter_names, *covariates]
+        if params.size != len(names):
             raise ValueError(
-                f"params holds {len(self.parameter_names)} values, "
-                f"{self.parameter_names}; got {params.size}."
+                f"params holds {len(names)} values, {names}; got "
+                f"{params.size}."
+                + (
+                    ""
+                    if covariates
+                    else " (Name covariates with feature_names=.)"
+                )
             )
-        if params[-1] < 0 or not np.isfinite(params[-1]):
-            raise ValueError(f"k must be 0 or more; got {params[-1]}.")
+        k = params[len(self.parameter_names) - 1]
+        if k < 0 or not np.isfinite(k):
+            raise ValueError(f"k must be 0 or more; got {k}.")
+        if not np.isfinite(params[len(self.parameter_names) :]).all():
+            raise ValueError("The covariates' coefficients must be finite.")
         model = EquivalenceModel()
         model.dist = self.dist
         model.params = params
+        model.feature_names = covariates or None
         model.clocks = ("x1", "x2") if clocks is None else tuple(clocks)
         model.maximum = "not applicable"
         model._covariance = None
@@ -1215,23 +1421,28 @@ class EquivalenceFitter:
         return model
 
 
-def _fit(
-    fitter: EquivalenceFitter, d: _Data, init: Any = None
-) -> EquivalenceModel:
-    from surpyval.univariate.parametric.fitters import (
-        is_local_minimum,
-        preconditioned_bfgs,
-    )
+def _estimable(d: _Data) -> np.ndarray:
+    """The columns of the covariates whose coefficients the data can tell,
+    with one warning that names the others."""
+    aliased = _aliased(d)
+    if aliased.size:
+        from surpyval.univariate.regression._aliasing import warn_aliased
 
-    dist = fitter.dist
-    k_ref = d.k_ref()
-    can_be_zero = (
-        d.i_obs_0.size == 0
-        and not (d.i_left.size and (d.h[d.i_left] == 0).any())
-        and not d.zero_width_at_k0
-    )
+        warn_aliased(
+            aliased,
+            "they are constant, or a combination of the other covariates "
+            "and a constant, so their effect cannot be told from the "
+            "others' and the scale of the life",
+        )
+    return np.setdiff1d(np.arange(len(d.names)), aliased)
 
-    # The start: the best k of a coarse profile.
+
+def _coarse_profile(
+    dist: Any, d: _Data, k_ref: float, can_be_zero: bool
+) -> tuple[list[tuple[float, float, np.ndarray]], Any]:
+    """The log-likelihood at a few values of ``k``, each with that ``k``
+    and the other parameters there: where the search starts from. And that
+    at ``k = 0`` (``None`` where it is impossible)."""
     candidates: list[tuple[float, float, np.ndarray]] = []
     for mult in (1e-3, 1e-2, 0.1, 0.3, 1.0, 3.0, 10.0, 100.0):
         k = mult * k_ref
@@ -1255,20 +1466,70 @@ def _fit(
             "combined ages at any k: check the data (are there enough "
             "distinct failure ages?)."
         )
-    starts = [max(candidates, key=lambda t: t[0])]
+    return candidates, null
+
+
+def _refit(fitter: EquivalenceFitter, d: _Data, init: Any) -> EquivalenceModel:
+    """The fit to a resample, from the fit's own answer ``init``. With
+    covariates each point of the coarse profile is a regression, so the
+    search climbs from ``init`` alone where that gives a maximum clear of
+    ``k = 0``."""
+    if d.names:
+        with quiet_maximum_warnings():
+            model = _fit(fitter, d, init, coarse=False)
+        if model.maximum == "not proven" and model.k > 0.05 * d.k_ref():
+            return model
+    return _fit(fitter, d, init)
+
+
+def _fit(
+    fitter: EquivalenceFitter,
+    d: _Data,
+    init: Any = None,
+    coarse: bool = True,
+) -> EquivalenceModel:
+    """The fit. Without ``coarse`` it searches from ``init`` alone, and
+    not from the best of a coarse profile over ``k`` too, nor compares the
+    answer with ``k = 0``."""
+    from surpyval.univariate.parametric.fitters import (
+        is_local_minimum,
+        preconditioned_bfgs,
+    )
+
+    dist = fitter.dist
+    names = d.names
+    kept = _estimable(d)
+    d = d.with_covariates(kept)
+    _refuse_separated(d)
+    n_dist, spread = len(dist.bounds), np.std(d.Z, axis=0)
+    k_ref = d.k_ref()
+    can_be_zero = (
+        d.i_obs_0.size == 0
+        and not (d.i_left.size and (d.h[d.i_left] == 0).any())
+        and not d.zero_width_at_k0
+    )
+
+    candidates: list[tuple[float, float, np.ndarray]] = []
+    null = None
+    if coarse:
+        candidates, null = _coarse_profile(dist, d, k_ref, can_be_zero)
+    starts = [max(candidates, key=lambda t: t[0])] if coarse else []
     if init is not None:
         init = np.asarray(init, dtype=float).ravel()
-        if init.size != len(fitter.parameter_names):
+        wanted = [*fitter.parameter_names, *names]
+        if init.size != len(wanted):
             raise ValueError(
-                f"init holds {len(fitter.parameter_names)} values, "
-                f"{fitter.parameter_names}; got {init.size}."
+                f"init holds {len(wanted)} values, {wanted}; got "
+                f"{init.size}."
             )
-        if init[-1] > 0:
-            starts.insert(0, (np.nan, float(init[-1]), init[:-1]))
+        if init[n_dist] > 0:
+            at = np.append(init[:n_dist], init[n_dist + 1 :][kept])
+            # (an aliased coefficient's nan is not among them)
+            starts.insert(0, (np.nan, float(init[n_dist]), at))
 
     best = None
     for _, k_start, theta_start in starts:
-        tr = _Transform(dist, theta_start, k_start)
+        tr = _Transform(dist, theta_start, k_start, spread)
         fun = _search_objective(dist, d, tr)
         jac = grad(fun)
         v0 = np.zeros(len(theta_start) + 1)
@@ -1287,11 +1548,11 @@ def _fit(
             "the data, or give a start with init."
         )
     value, tr, v = best
-    theta_list, k_hat = tr.to_natural(v)
-    theta = np.array([float(t) for t in theta_list])
+    theta_list, k_hat, beta = tr.to_natural(v)
+    theta = np.array([float(t) for t in [*theta_list, *beta]])
     k_hat = float(k_hat)
 
-    maximum = "verified"
+    maximum = reached(True)
     # On the boundary: k = 0 is at least as good as the search's answer.
     boundary = False
     if null is not None and (
@@ -1305,11 +1566,11 @@ def _fit(
         if boundary:
             # The distribution's parameters at a verified maximum, and the
             # likelihood falling as k moves off 0.
-            tr0 = _Transform(dist, theta, 1.0)
+            tr0 = _Transform(dist, theta, 1.0, spread)
 
             def fun_theta(u: Any) -> Any:
-                th, _ = tr0.to_natural(anp.concatenate([anp.zeros(1), u]))
-                return -_log_lik(dist, d, th, 0.0)
+                th, _, be = tr0.to_natural(anp.concatenate([anp.zeros(1), u]))
+                return -_log_lik(dist, d, th, 0.0, be)
 
             ok = is_local_minimum(
                 fun_theta,
@@ -1319,7 +1580,8 @@ def _fit(
                 floor=1.0,
                 obj_scale=d.size,
             )
-            slope = grad(lambda kk: _log_lik(dist, d, list(theta), kk))(0.0)
+            own, at = list(theta[:n_dist]), theta[n_dist:]
+            slope = grad(lambda kk: _log_lik(dist, d, own, kk, at))(0.0)
             ok = ok and float(slope) * k_ref / d.size < 1e-4
             if not ok:
                 maximum = "unverified"
@@ -1348,25 +1610,52 @@ def _fit(
 
     model = EquivalenceModel()
     model.dist = dist
-    model.params = np.append(theta, k_hat)
+    fitted = np.concatenate([theta[:n_dist], [k_hat], theta[n_dist:]])
+    model.params = np.full(n_dist + 1 + len(names), np.nan)
+    estimated = np.append(np.arange(n_dist + 1), n_dist + 1 + kept)
+    model.params[estimated] = fitted
+    model.feature_names = names or None
     model.clocks = d.clocks
     model.data = d.to_arrays()
     model._data = d
     model.maximum = maximum
-    model._neg_ll = float(-_log_lik(dist, d, list(theta), k_hat))
+    model._neg_ll = float(
+        -_log_lik(dist, d, list(theta[:n_dist]), k_hat, theta[n_dist:])
+    )
     model._null_neg_ll = None if null is None else float(-null[0])
     model._ic_n = None
-    model._covariance = _covariance(dist, d, model.params)
+    model._covariance = _covariance(dist, d, fitted)
+    if kept.size < len(names) and model._covariance is not None:
+        whole = np.full((model.params.size,) * 2, np.nan)
+        whole[np.ix_(estimated, estimated)] = model._covariance
+        model._covariance = whole
     return model
+
+
+def _refuse_separated(d: _Data) -> None:
+    """Refuse covariates that separate the failures from the rest (a site
+    where nothing failed): a direction of their coefficients that lowers no
+    unit's likelihood and raises one, whatever ``k`` is, as it moves no
+    failure's age."""
+    if not d.names or fitted_anyway() or d.i_tl.size:
+        return
+    from surpyval.univariate.regression._no_maximum import refuse_separated
+    from surpyval.utils.no_maximum_proof import rows_of
+
+    low = np.where(d.c == -1, 0.0, 1.0)
+    high = np.where(d.c == 1, np.inf, np.where(d.c == 2, 2.0, 1.0))
+    refuse_separated(rows_of(low, high, d.Z, d.n), True, d.names)
 
 
 def _covariance(dist: Any, d: _Data, params: np.ndarray) -> Any:
     """The inverse observed information over (the distribution's
-    parameters, ``k``), or ``None`` where it is not positive definite."""
+    parameters, ``k``, the coefficients), or ``None`` where it is not
+    positive definite."""
+    at = len(dist.bounds)
 
     def nll(phi: Any) -> Any:
         return -_log_lik(
-            dist, d, [phi[j] for j in range(len(phi) - 1)], phi[-1]
+            dist, d, [phi[j] for j in range(at)], phi[at], phi[at + 1 :]
         )
 
     with np.errstate(all="ignore"):
@@ -1461,6 +1750,8 @@ class LifeAtUsage:
         The fitted equivalent-scale model.
     rate : float
         The usage rate, the second clock's units per unit of the first.
+    Z : numpy array or None
+        The unit's covariates, for a model fitted with some.
 
     Examples
     --------
@@ -1480,9 +1771,10 @@ class LifeAtUsage:
     True
     """
 
-    def __init__(self, model: Any, rate: Any) -> None:
+    def __init__(self, model: Any, rate: Any, Z: Any = None) -> None:
         self.model = model
         self.rate = _one_rate(rate)
+        self.Z = model._one_row(Z)
 
     @property
     def clocks(self) -> tuple:
@@ -1501,42 +1793,46 @@ class LifeAtUsage:
         first, at this rate."""
         return 1.0 + self.model.k * self.rate
 
+    @property
+    def _pace(self) -> float:
+        """How fast the unit ages on the first clock: the
+        :attr:`acceleration`, times its covariates'."""
+        return self.acceleration * float(self.model._factor(self.Z, 1)[0])
+
     def sf(self, x: npt.ArrayLike) -> Any:
         """The survival at ages ``x`` on the first clock:
         ``model.sf_at_usage(x, rate)``."""
-        return self.model.sf_at_usage(x, self.rate)
+        return self.model.sf_at_usage(x, self.rate, Z=self.Z)
 
     def ff(self, x: npt.ArrayLike) -> Any:
         """The failure probability at ages ``x`` on the first clock:
         ``model.ff_at_usage(x, rate)``."""
-        return self.model.ff_at_usage(x, self.rate)
+        return self.model.ff_at_usage(x, self.rate, Z=self.Z)
 
     def df(self, x: npt.ArrayLike) -> Any:
         """The density per unit of the first clock at ages ``x``:
         ``a model.df(a x)``, ``a`` the :attr:`acceleration`."""
         tb, rb, shape = _broadcast(x, self.rate)
-        a = self.acceleration
+        a = self._pace
         out = np.asarray(self.model._base.df(tb * a), dtype=float) * a
         return _reshape(out, shape, False)
 
     def hf(self, x: npt.ArrayLike) -> Any:
         """The hazard per unit of the first clock at ages ``x``:
         ``model.hf_at_usage(x, rate)``."""
-        return self.model.hf_at_usage(x, self.rate)
+        return self.model.hf_at_usage(x, self.rate, Z=self.Z)
 
     def Hf(self, x: npt.ArrayLike) -> Any:
         """The cumulative hazard at ages ``x`` on the first clock:
         ``model.Hf(a x)``, ``a`` the :attr:`acceleration`."""
         tb, rb, shape = _broadcast(x, self.rate)
-        out = np.asarray(
-            self.model._base.Hf(tb * self.acceleration), dtype=float
-        )
+        out = np.asarray(self.model._base.Hf(tb * self._pace), dtype=float)
         return _reshape(out, shape, False)
 
     def qf(self, p: npt.ArrayLike) -> Any:
         """The age on the first clock by which a fraction ``p`` have
         failed: ``model.qf_at_usage(p, rate)``."""
-        return self.model.qf_at_usage(p, self.rate)
+        return self.model.qf_at_usage(p, self.rate, Z=self.Z)
 
     def random(self, size: int, random_state: Any = None) -> np.ndarray:
         """
@@ -1575,7 +1871,7 @@ class LifeAtUsage:
 
         u = np.asarray(uniform_draws(int(size), random_state), dtype=float)
         T = np.asarray(self.model.dist.qf(u, *self.model.dist_params))
-        return np.asarray(T, dtype=float) / self.acceleration
+        return np.asarray(T, dtype=float) / self._pace
 
     def mean(self, tau: float | None = None) -> float:
         """
@@ -1594,11 +1890,12 @@ class LifeAtUsage:
         461.3
         """
         if tau is None:
-            return float(self.model.mean_at_usage(self.rate))
+            return float(self.model.mean_at_usage(self.rate, Z=self.Z))
         tau = _check_tau(tau)
-        a = self.acceleration
+        a = self._pace
         return float(self.model._base.mean(tau=tau * a)) / a
 
+    @wald_needs_a_maximum
     def rmst(self, tau: float, alpha_ci: float = 0.05) -> dict:
         """
         The restricted mean life up to ``tau`` on the first clock, with
@@ -1637,13 +1934,15 @@ class LifeAtUsage:
                 )
             ) from None
         dist, r = self.model.dist, self.rate
+        at, z = self.model._k_at, self.model._rows(self.Z, 1)
 
         def rmst_of(phi: npt.NDArray) -> Any:
-            a = 1.0 + phi[-1] * r
-            base = dist.from_params(list(phi[:-1]))
+            a = (1.0 + phi[at] * r) * float(np.exp(z @ phi[at + 1 :])[0])
+            base = dist.from_params(list(phi[:at]))
             return np.array([float(base.mean(tau=tau * a)) / a])
 
-        phi = np.asarray(self.model.params, dtype=float)
+        phi = self.model._estimated()
+        cov = self.model._estimated_covariance()
         value = float(rmst_of(phi)[0])
         with np.errstate(all="ignore"):
             g = np.ravel(central_jacobian(rmst_of, phi))
@@ -1683,18 +1982,28 @@ class LifeAtUsage:
         array([0.061, 0.14 ])
         """
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
-        return self.model.cb_at_usage(x, self.rate, **kwargs)
+        return self.model.cb_at_usage(x, self.rate, Z=self.Z, **kwargs)
 
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
         """Confidence bounds on the life ``qf(p)``:
         ``model.quantile_cb_at_usage(p, rate, **kwargs)`` (its
         ``method``, Wald by default, among them)."""
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
-        return self.model.quantile_cb_at_usage(p, self.rate, **kwargs)
+        return self.model.quantile_cb_at_usage(
+            p, self.rate, Z=self.Z, **kwargs
+        )
+
+    def mean_cb(self, **kwargs: Any) -> Any:
+        """Confidence bounds on the :meth:`mean` life:
+        ``model.mean_cb_at_usage(rate, **kwargs)`` (its ``method``, Wald by
+        default, among them)."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
+        return self.model.mean_cb_at_usage(self.rate, Z=self.Z, **kwargs)
 
     def __repr__(self) -> str:
-        return "LifeAtUsage({}Equivalence, clocks={!r}, rate={:g})".format(
-            self.model.dist.name, self.clocks, self.rate
+        covariates = "" if self.Z is None else f", Z={self.Z.tolist()}"
+        return "LifeAtUsage({}Equivalence, clocks={!r}, rate={:g}{})".format(
+            self.model.dist.name, self.clocks, self.rate, covariates
         )
 
 
@@ -1712,6 +2021,7 @@ def _check_tau(tau: Any) -> float:
     return t
 
 
+@names_its_missing_bounds
 class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     r"""
     A fitted equivalent time scale (:func:`Equivalence`): the combined
@@ -1726,6 +2036,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     clock at a constant ``rate`` per unit of the first (starts per hour),
     in the first clock's units, with bounds that include :math:`k`'s
     uncertainty.
+
+    A model fitted with covariates (``Z=``) has their coefficients last in
+    ``params``, and every prediction and bound takes ``Z``, one row for
+    all or one per ``x``: the unit then ages ``exp(beta'z)`` times as fast,
+    so a function of the combined age ``x`` is the distribution's at
+    ``x exp(beta'z)``.
 
     Examples
     --------
@@ -1756,12 +2072,17 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     _null_neg_ll: Any
     _neg_ll: Any
     _data: Any
+    feature_names: list[str] | None = None
+    formula: Any = None
+    _model_spec: Any = None
 
     # -- what it is ----------
     @property
     def parameter_names(self) -> list[str]:
-        """The distribution's parameter names, then ``"k"``."""
-        return [*self.dist.parameter_names, "k"]
+        """The distribution's parameter names, then ``"k"``, then the
+        covariates'."""
+        names = self.feature_names or []
+        return [*self.dist.parameter_names, "k", *names]
 
     @property
     def covariance_names(self) -> list[str]:
@@ -1772,12 +2093,92 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     def k(self) -> float:  # type: ignore[override]
         """What one unit of the second clock is worth in units of the
         first (hours per start)."""
-        return float(self.params[-1])
+        return float(self.params[self._k_at])
+
+    @property
+    def _k_at(self) -> int:
+        """Where ``k`` is in ``params``: after the distribution's."""
+        return len(self.dist.parameter_names)
 
     @property
     def dist_params(self) -> np.ndarray:
         """The distribution's parameters on the combined scale."""
-        return np.asarray(self.params[:-1], dtype=float)
+        return np.asarray(self.params[: self._k_at], dtype=float)
+
+    @property
+    def coefficients(self) -> np.ndarray:
+        """The covariates' coefficients (``nan`` for one that the data
+        cannot tell from the others): a unit ages ``exp(coefficients @ z)``
+        times as fast. Empty for a model with no covariates.
+
+        Examples
+        --------
+        >>> from surpyval import WeibullEquivalence
+        >>> model = WeibullEquivalence.from_params(
+        ...     [2000, 2, 10, 0.7], feature_names=["hot"])
+        >>> model.coefficients
+        array([0.7])
+        """
+        return np.asarray(self.params[self._k_at + 1 :], dtype=float)
+
+    # -- covariates ----------
+    def _rows(self, Z: Any, size: int) -> np.ndarray:
+        """``Z`` as the covariates of ``size`` points (those that were
+        estimated), checked: one row for all of them, or one each."""
+        names = self.feature_names or []
+        if not names:
+            if Z is not None:
+                raise ValueError(
+                    "This model was fitted with no covariates: leave Z out, "
+                    "or fit it with them, fit(..., Z=)."
+                )
+            return np.zeros((size, 0))
+        if Z is None:
+            raise ValueError(
+                f"This model was fitted with covariates, {names}: give Z, "
+                "one row for every point or one row each."
+            )
+        from surpyval.univariate.regression.regression_data import (
+            check_covariate_width,
+            prepare_Z,
+        )
+
+        rows = prepare_Z(Z, self.feature_names, self._model_spec)
+        check_covariate_width(rows, names)
+        rows = np.asarray(rows, dtype=float).reshape(-1, len(names))
+        if len(rows) not in (1, size):
+            raise ValueError(
+                f"Z has {len(rows)} rows for {size} points: give one row "
+                "for all of them, or one each."
+            )
+        kept = np.isfinite(self.coefficients)
+        return np.broadcast_to(rows[:, kept], (size, int(kept.sum())))
+
+    def _factor(self, Z: Any, size: int) -> np.ndarray:
+        """How many times as fast each of ``size`` points' unit ages for
+        its covariates."""
+        beta = self.coefficients
+        with np.errstate(over="ignore"):
+            return np.exp(self._rows(Z, size) @ beta[np.isfinite(beta)])
+
+    def _one_row(self, Z: Any) -> np.ndarray | None:
+        """One unit's covariates as an array of the model's columns, or
+        ``None`` for a model that has none."""
+        self._rows(Z, 1)
+        if Z is None:
+            return None
+        from surpyval.univariate.regression.regression_data import prepare_Z
+
+        return np.ravel(prepare_Z(Z, self.feature_names, self._model_spec))
+
+    def _estimated(self) -> np.ndarray:
+        """``params`` less the coefficients that were not estimated."""
+        params = np.asarray(self.params, dtype=float)
+        return params[np.isfinite(params)]
+
+    def _estimated_covariance(self) -> np.ndarray:
+        kept = np.flatnonzero(np.isfinite(np.asarray(self.params, float)))
+        return self.covariance()[np.ix_(kept, kept)]
 
     @property
     def _base(self) -> Any:
@@ -1805,13 +2206,32 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
 
     def _parameter_bounds(self) -> list[tuple]:
         """The support of each of ``params``: the distribution's, then
-        ``k >= 0``."""
-        return [*self.dist.bounds, (0, None)]
+        ``k >= 0``, then the coefficients'."""
+        free = [(None, None)] * self.coefficients.size
+        return [*self.dist.bounds, (0, None), *free]
 
     def _ic_k(self) -> float:
         # The number of fitted parameters (``k``, the attribute, is the
         # clocks' exchange rate).
-        return float(len(self.params))
+        return float(self._estimated().size)
+
+    def _on_combined(self, name: str, x: Any, Z: Any) -> Any:
+        """The distribution's function ``name`` at the combined ages (or
+        probabilities) ``x`` of units with the covariates ``Z``."""
+        own = getattr(self._base, name)
+        if Z is None and not self.feature_names:
+            return own(x)
+        at = np.asarray(x, dtype=float)
+        flat = at.ravel()
+        factor = self._factor(Z, flat.size)
+        with np.errstate(over="ignore"):
+            if name == "qf":
+                out = np.asarray(own(flat), dtype=float) / factor
+            else:
+                out = np.asarray(own(flat * factor), dtype=float)
+            if name in ("df", "hf"):
+                out = out * factor
+        return out.reshape(at.shape)
 
     # -- the combined clock ----------
     def equivalent(self, x1: npt.ArrayLike, x2: npt.ArrayLike) -> Any:
@@ -1833,7 +2253,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
 
     # -- on the combined scale ----------
     @keeps_query_shape
-    def sf(self, x: npt.ArrayLike) -> Any:
+    def sf(self, x: npt.ArrayLike, *, Z: Any = None) -> Any:
         """
         The survival function at combined ages ``x``.
 
@@ -1844,10 +2264,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> float(model.sf(2000).round(4))
         0.3679
         """
-        return self._base.sf(x)
+        return self._on_combined("sf", x, Z)
 
     @keeps_query_shape
-    def ff(self, x: npt.ArrayLike) -> Any:
+    def ff(self, x: npt.ArrayLike, *, Z: Any = None) -> Any:
         """
         The failure probability at combined ages ``x``.
 
@@ -1858,10 +2278,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> float(model.ff(2000).round(4))
         0.6321
         """
-        return self._base.ff(x)
+        return self._on_combined("ff", x, Z)
 
     @keeps_query_shape
-    def df(self, x: npt.ArrayLike) -> Any:
+    def df(self, x: npt.ArrayLike, *, Z: Any = None) -> Any:
         """
         The density at combined ages ``x`` (per unit of the combined
         clock).
@@ -1873,10 +2293,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> float(model.df(1000).round(7))
         0.0003894
         """
-        return self._base.df(x)
+        return self._on_combined("df", x, Z)
 
     @keeps_query_shape
-    def hf(self, x: npt.ArrayLike) -> Any:
+    def hf(self, x: npt.ArrayLike, *, Z: Any = None) -> Any:
         """
         The hazard rate at combined ages ``x`` (per unit of the combined
         clock).
@@ -1888,10 +2308,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> float(model.hf(1000))
         0.0005
         """
-        return self._base.hf(x)
+        return self._on_combined("hf", x, Z)
 
     @keeps_query_shape
-    def Hf(self, x: npt.ArrayLike) -> Any:
+    def Hf(self, x: npt.ArrayLike, *, Z: Any = None) -> Any:
         """
         The cumulative hazard at combined ages ``x``.
 
@@ -1902,10 +2322,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> float(model.Hf(2000))
         1.0
         """
-        return self._base.Hf(x)
+        return self._on_combined("Hf", x, Z)
 
     @keeps_query_shape
-    def qf(self, p: npt.ArrayLike) -> Any:
+    def qf(self, p: npt.ArrayLike, *, Z: Any = None) -> Any:
         """
         The combined age by which a fraction ``p`` has failed.
 
@@ -1916,11 +2336,11 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> float(model.qf(0.1).round(1))
         649.2
         """
-        return self._base.qf(p)
+        return self._on_combined("qf", p, Z)
 
-    def mean(self) -> float:
+    def mean(self, *, Z: Any = None) -> Any:
         """
-        The mean life on the combined clock.
+        The mean life on the combined clock (one for each row of ``Z``).
 
         Examples
         --------
@@ -1929,14 +2349,32 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> round(model.mean(), 1)
         1772.5
         """
-        return float(self._base.mean())
+        return self._over_rows(float(self._base.mean()), Z)
+
+    def _over_rows(self, life: Any, Z: Any) -> Any:
+        """A mean life divided by the factor of each row of ``Z``: one
+        number for one row (or no covariates)."""
+        if Z is None and not self.feature_names:
+            return life
+        many = np.ndim(Z) == 2
+        count = len(Z) if many else np.size(Z)
+        if not many and len(self.feature_names or []) != 1:
+            count = 1
+        out = life / self._factor(Z, count)
+        return out if many or out.size > 1 else float(out[0])
 
     # -- along a usage path ----------
-    def _T(self, t: Any, rate: Any, k: Any = None) -> Any:
-        k = self.k if k is None else k
-        return t * (1.0 + k * rate)
+    def _T(self, t: Any, rate: Any, Z: Any = None) -> Any:
+        """The age ``t`` on the first clock as an age of the distribution:
+        on the combined clock, times the covariates' factor."""
+        T = t * (1.0 + self.k * rate)
+        if Z is None and not self.feature_names:
+            return T
+        return T * self._factor(Z, np.size(T)).reshape(np.shape(T))
 
-    def sf_at_usage(self, x: npt.ArrayLike, rate: npt.ArrayLike) -> Any:
+    def sf_at_usage(
+        self, x: npt.ArrayLike, rate: npt.ArrayLike, *, Z: Any = None
+    ) -> Any:
         """
         The survival at age ``x`` on the first clock (hours) of a unit
         that uses the second clock at ``rate`` per unit of the first
@@ -1951,10 +2389,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         array([0.7788, 0.3679])
         """
         tb, rb, shape = _broadcast(x, rate)
-        out = np.asarray(self._base.sf(self._T(tb, rb)), dtype=float)
+        out = np.asarray(self._base.sf(self._T(tb, rb, Z)), dtype=float)
         return _reshape(out, shape, False)
 
-    def ff_at_usage(self, x: npt.ArrayLike, rate: npt.ArrayLike) -> Any:
+    def ff_at_usage(
+        self, x: npt.ArrayLike, rate: npt.ArrayLike, *, Z: Any = None
+    ) -> Any:
         """
         The failure probability at age ``x`` on the first clock of a unit
         used at ``rate`` (see :meth:`sf_at_usage`).
@@ -1967,10 +2407,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         0.6321
         """
         tb, rb, shape = _broadcast(x, rate)
-        out = np.asarray(self._base.ff(self._T(tb, rb)), dtype=float)
+        out = np.asarray(self._base.ff(self._T(tb, rb, Z)), dtype=float)
         return _reshape(out, shape, False)
 
-    def hf_at_usage(self, x: npt.ArrayLike, rate: npt.ArrayLike) -> Any:
+    def hf_at_usage(
+        self, x: npt.ArrayLike, rate: npt.ArrayLike, *, Z: Any = None
+    ) -> Any:
         """
         The hazard per unit of the first clock (per hour) at age ``x`` of
         a unit used at ``rate``: ``hf(T) (1 + k rate)``.
@@ -1983,11 +2425,15 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         0.001
         """
         tb, rb, shape = _broadcast(x, rate)
-        T = self._T(tb, rb)
+        T = self._T(tb, rb, Z)
         out = np.asarray(self._base.hf(T), dtype=float) * (1.0 + self.k * rb)
+        if self.feature_names:
+            out = out * self._factor(Z, tb.size)
         return _reshape(out, shape, False)
 
-    def qf_at_usage(self, p: npt.ArrayLike, rate: npt.ArrayLike) -> Any:
+    def qf_at_usage(
+        self, p: npt.ArrayLike, rate: npt.ArrayLike, *, Z: Any = None
+    ) -> Any:
         """
         The age on the first clock (hours) by which a fraction ``p`` of
         units used at ``rate`` have failed: the B-life along that usage,
@@ -2002,10 +2448,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         array([649.2, 324.6])
         """
         pb, rb, shape = _broadcast(p, rate)
-        q = np.asarray(self._base.qf(pb), dtype=float)
+        q = np.asarray(self._on_combined("qf", pb, Z), dtype=float)
         return _reshape(q / (1.0 + self.k * rb), shape, False)
 
-    def mean_at_usage(self, rate: npt.ArrayLike) -> Any:
+    def mean_at_usage(self, rate: npt.ArrayLike, *, Z: Any = None) -> Any:
         """
         The mean life on the first clock of units used at ``rate``.
 
@@ -2017,17 +2463,17 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         886.2
         """
         r = np.asarray(rate, dtype=float)
-        out = self.mean() / (1.0 + self.k * r)
+        out = self.mean(Z=Z) / (1.0 + self.k * r)
         return out[()] if np.ndim(out) == 0 else out
 
-    def at_usage(self, rate: float) -> LifeAtUsage:
+    def at_usage(self, rate: float, *, Z: Any = None) -> LifeAtUsage:
         """
         The life of a unit used at one constant ``rate``, as a plain life
         model on the first clock: an object whose ``sf``, ``ff``, ``df``,
-        ``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb`` and
-        ``quantile_cb`` take ages (or probabilities) on the first clock
-        only, each this model's ``*_at_usage`` at ``rate``. Hand it to
-        code that expects a univariate model ("the life of a pump making
+        ``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb``,
+        ``quantile_cb`` and ``mean_cb`` take ages (or probabilities) on the
+        first clock only, each this model's ``*_at_usage`` at ``rate``. Hand
+        it to code that expects a univariate model ("the life of a pump making
         0.1 starts per hour").
 
         Parameters
@@ -2037,6 +2483,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             model's units (starts per hour for a model fitted to hours
             and starts): one finite number, 0 or more. Several rates are
             refused: call it once per rate.
+        Z : array_like, optional
+            The unit's covariates, one row, for a model fitted with some.
 
         Returns
         -------
@@ -2050,9 +2498,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> round(model.at_usage(0.1).mean(), 1)
         886.2
         """
-        return LifeAtUsage(self, rate)
+        return LifeAtUsage(self, rate, Z)
 
     # -- uncertainty ----------
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         The covariance of ``params`` (the distribution's parameters, then
@@ -2081,6 +2530,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             )
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """
         The standard errors of ``params``, the square roots of the
@@ -2108,13 +2558,14 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             )
         return names.index(name)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2159,6 +2610,14 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
         i = self._index(name)
+        if np.isnan(self.params[i]):
+            from surpyval.univariate.regression._aliasing import (
+                not_estimated_bound,
+                warn_not_estimated,
+            )
+
+            warn_not_estimated([name])
+            return not_estimated_bound(name, bound)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             out = _equivalence_bounds.lr_param_cb(self, name, alpha_ci, bound)
@@ -2176,6 +2635,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         if name == "k":
             lower, upper = 0.0, None
             advice = "use method='lr', the profile-likelihood bound"
+        elif i > self._k_at:
+            lower = upper = advice = None
         else:
             lo, hi = self.dist.bounds[i]
             lower = None if lo is None else float(lo)
@@ -2246,17 +2707,18 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str,
         n_boot: Any,
         random_state: Any,
+        Z: Any,
     ) -> np.ndarray:
         """``cb`` or ``cb_at_usage`` (``rate`` given) by the likelihood
         ratio or the bootstrap (``_equivalence_bounds``)."""
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if method == "lr":
             out = _equivalence_bounds.lr_sf_band(
-                self, t, rate, on, alpha_ci, bound
+                self, t, rate, on, alpha_ci, bound, Z
             )
             return out if bound == "two-sided" else out[:, 0]
         return _equivalence_bounds.boot_sf_band(
-            self, t, rate, on, method, alpha_ci, bound, n_boot, random_state
+            self, t, rate, on, method, alpha_ci, bound, n_boot, random_state, Z
         )
 
     def _sf_band(
@@ -2267,13 +2729,14 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str,
         on: str,
     ) -> np.ndarray:
-        """The Wald band on ``on`` at the combined ages ``T_of(phi)``."""
-        cov = self.covariance()
-        phi = np.asarray(self.params, dtype=float)
+        """The Wald band on ``on`` at the combined ages ``T_of(phi)``,
+        ``phi`` the parameters that were estimated."""
+        cov = self._estimated_covariance()
+        phi, at = self._estimated(), self._k_at
         dist = self.dist
 
         def S(p: Any) -> Any:
-            return dist.sf(T_of(p), *[p[j] for j in range(len(p) - 1)])
+            return dist.sf(T_of(p), *[p[j] for j in range(at)])
 
         with np.errstate(all="ignore"):
             J = np.asarray(jacobian(S)(phi), dtype=float).reshape(
@@ -2282,8 +2745,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             var = np.einsum("ij,jk,ik->i", J, cov, J)
             se = np.sqrt(np.maximum(var, 0.0))
             T = np.asarray(T_of(phi), dtype=float)
-            sf_hat = np.asarray(dist.sf(T, *phi[:-1]), dtype=float)
-            ff_hat = np.asarray(dist.ff(T, *phi[:-1]), dtype=float)
+            sf_hat = np.asarray(dist.sf(T, *phi[:at]), dtype=float)
+            ff_hat = np.asarray(dist.ff(T, *phi[:at]), dtype=float)
             name = {"R": "sf", "F": "ff"}.get(on, on)
             out = sf_link_bound(
                 sf_hat, se, alpha_ci, bound, cb_link(dist), ff_hat, name
@@ -2294,6 +2757,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             out[nan] = np.nan
         return out
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2301,8 +2765,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
+        *,
+        Z: Any = None,
     ) -> Any:
         """
         Confidence bounds on ``sf``, ``ff`` or ``Hf`` at combined ages
@@ -2339,12 +2805,26 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             return np.empty(xb.shape + ((2,) if bound == "two-sided" else ()))
         if method != "wald":
             out = self._other_sf_band(
-                method, flat, None, on, alpha_ci, bound, n_boot, random_state
+                method,
+                flat,
+                None,
+                on,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                Z,
             )
             return _reshape(out, xb.shape, bound == "two-sided")
-        out = self._sf_band(lambda p: flat, flat.size, alpha_ci, bound, on)
+        z, at = self._rows(Z, flat.size), self._k_at
+
+        def aged(p: Any) -> Any:
+            return flat * anp.exp(anp.dot(z, p[at + 1 :])) if z.size else flat
+
+        out = self._sf_band(aged, flat.size, alpha_ci, bound, on)
         return _reshape(out, xb.shape, bound == "two-sided")
 
+    @wald_needs_a_maximum
     def cb_at_usage(
         self,
         x: npt.ArrayLike,
@@ -2353,8 +2833,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
+        *,
+        Z: Any = None,
     ) -> Any:
         """
         Bounds on ``sf``, ``ff`` or ``Hf`` at age ``x`` on the first
@@ -2384,14 +2866,19 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             return np.empty(shape + ((2,) if bound == "two-sided" else ()))
         if method != "wald":
             out = self._other_sf_band(
-                method, tb, rb, on, alpha_ci, bound, n_boot, random_state
+                method, tb, rb, on, alpha_ci, bound, n_boot, random_state, Z
             )
             return _reshape(out, shape, bound == "two-sided")
-        out = self._sf_band(
-            lambda p: tb * (1.0 + p[-1] * rb), tb.size, alpha_ci, bound, on
-        )
+        z, at = self._rows(Z, tb.size), self._k_at
+
+        def aged(p: Any) -> Any:
+            T = tb * (1.0 + p[at] * rb)
+            return T * anp.exp(anp.dot(z, p[at + 1 :])) if z.size else T
+
+        out = self._sf_band(aged, tb.size, alpha_ci, bound, on)
         return _reshape(out, shape, bound == "two-sided")
 
+    @wald_needs_a_maximum
     def quantile_cb_at_usage(
         self,
         p: npt.ArrayLike,
@@ -2399,8 +2886,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
+        *,
+        Z: Any = None,
     ) -> Any:
         """
         Bounds on the B-life along a usage path, :meth:`qf_at_usage`: the
@@ -2442,21 +2931,22 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             return np.empty(shape + ((2,) if two else ()))
         if method == "lr":
             out = _equivalence_bounds.lr_life_band(
-                self, pb, rb, alpha_ci, bound
+                self, pb, rb, alpha_ci, bound, Z
             )
             return _reshape(out if two else out[:, 0], shape, two)
         if method != "wald":
             out = _equivalence_bounds.boot_life_band(
-                self, pb, rb, method, alpha_ci, bound, n_boot, random_state
+                self, pb, rb, method, alpha_ci, bound, n_boot, random_state, Z
             )
             return _reshape(out, shape, two)
-        cov = self.covariance()
-        phi = np.asarray(self.params, dtype=float)
-        theta, k = phi[:-1], phi[-1]
+        cov = self._estimated_covariance()
+        phi, at = self._estimated(), self._k_at
+        theta, k = phi[:at], phi[at]
+        z = self._rows(Z, pb.size)
         dist = self.dist
         with np.errstate(all="ignore"):
             q = np.asarray(self._base.qf(pb), dtype=float)
-            life = q / (1.0 + k * rb)
+            life = q / (1.0 + k * rb) / np.exp(z @ phi[at + 1 :])
             # d log q / d theta = -(dF/dtheta) / (f(q) q), at q fixed
             dF = np.asarray(
                 jacobian(
@@ -2466,8 +2956,9 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             ).reshape(pb.size, theta.size)
             f = np.asarray(dist.df(q, *theta), dtype=float)
             g = np.empty((pb.size, phi.size))
-            g[:, :-1] = -dF / (f * q)[:, None]
-            g[:, -1] = -rb / (1.0 + k * rb)
+            g[:, :at] = -dF / (f * q)[:, None]
+            g[:, at] = -rb / (1.0 + k * rb)
+            g[:, at + 1 :] = -z
             var = np.einsum("ij,jk,ik->i", g, cov, g)
             se = np.sqrt(np.maximum(var, 0.0))
             side = alpha_ci / 2.0 if two else alpha_ci
@@ -2480,12 +2971,72 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             out = lo if bound == "lower" else hi
         return _reshape(out, shape, two)
 
+    @wald_needs_a_maximum
+    def mean_cb_at_usage(
+        self,
+        rate: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+        *,
+        Z: Any = None,
+    ) -> Any:
+        """
+        Bounds on the mean life along a usage path, :meth:`mean_at_usage`:
+        on the first clock, of units used at each ``rate`` (at a rate of 0,
+        the mean of the combined age, :meth:`mean`), with the covariates
+        ``Z`` for a model fitted with some.
+
+        The kinds of bound are those of :meth:`quantile_cb_at_usage`, over
+        every parameter (``k`` included), on the log of the mean for the
+        Wald bound. A mean that is infinite at the estimates has no Wald
+        bound: ``nan``, with a warning; the others give its lower bound
+        where the data allow a finite one. ``Z`` is the covariates of a
+        model fitted with some: one row for every rate, or one each.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import WeibullEquivalence
+        >>> rng = np.random.default_rng(1)
+        >>> rate = rng.choice([0.02, 0.1, 0.5], 300)
+        >>> hours = 2000 * rng.weibull(2.0, 300) / (1 + 10 * rate)
+        >>> model = WeibullEquivalence.fit(hours, rate * hours)
+        >>> model.mean_at_usage([0.02, 0.1]).round(0)
+        array([1426.,  860.])
+        >>> model.mean_cb_at_usage([0.02, 0.1]).round(0)
+        array([[1299., 1565.],
+               [ 810.,  913.]])
+        """
+        method = check_bound_method(
+            self,
+            "mean_cb_at_usage",
+            method,
+            ("wald", "lr", "bootstrap", "bca"),
+        )
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        # (the rates are checked and shaped as with ages)
+        _, rb, shape = _broadcast(1.0, rate)
+        two = bound == "two-sided"
+        if rb.size == 0:
+            return np.empty(shape + ((2,) if two else ()))
+        out = _equivalence_bounds.mean_life_band(
+            self, rb, method, alpha_ci, bound, n_boot, random_state, Z
+        )
+        return _reshape(out, shape, two)
+
     # -- drawing ----------
     def random(
         self,
         size: int,
         rate: npt.ArrayLike,
         random_state: Any = None,
+        *,
+        Z: Any = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """
         Draw ``size`` lives of units used at ``rate`` (one rate for every
@@ -2512,7 +3063,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             )
         U = uniform_draws(int(size), random_state)
         T = np.asarray(self.dist.qf(U, *self.dist_params), dtype=float)
-        x1 = T / (1.0 + self.k * r)
+        x1 = T / (1.0 + self.k * r) / self._factor(Z, int(size))
         return x1, r * x1
 
     # -- information criteria ----------
@@ -2556,6 +3107,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance).tolist()
+        if self.feature_names:
+            from surpyval.univariate.regression.regression_data import (
+                serialise_covariate_meta,
+            )
+
+            serialise_covariate_meta(self, out)
         return stamp_schema(out)
 
     @classmethod
@@ -2596,6 +3153,12 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         out._ic_n = cls._restored_ic_n(model_dict)
         out.maximum = restored_maximum(model_dict)
         out.data = None
+        if model_dict.get("feature_names"):
+            from surpyval.univariate.regression.regression_data import (
+                restore_covariate_meta,
+            )
+
+            restore_covariate_meta(out, model_dict)
         return out
 
     # -- reading it ----------

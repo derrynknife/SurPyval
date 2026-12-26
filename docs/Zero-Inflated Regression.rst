@@ -233,7 +233,7 @@ failing by day 30.
     :hide-output:
 
     assert joint.fit_route == "joint"
-    assert joint.maximum == "verified"
+    assert joint.maximum == "not proven"
     _pj = dict(zip(joint.parameter_names, joint.params))
     assert abs(_pj["f0_distance"] - _p["f0_distance"]) < 0.05, _pj
 
@@ -324,8 +324,15 @@ model says of it:
 
 Counts ``n`` and weights ``w`` multiply each row's term. The covariance
 is the inverse of the observed information (the robust one for a
-weighted fit), and the fit reports whether it reached a verified maximum
-(``model.maximum``). With no covariates on either part the fit is the
+weighted fit), and the fit reports whether it reached a maximum
+(``model.maximum``). It is proven to be the highest there is
+(``"verified"``) where every row says whether its unit was dead on arrival,
+the covariates act on ``f0`` and on the latency's life, and the latency's
+own regression can be proven (a Weibull, LogNormal, LogLogistic or
+Exponential on any censoring that leaves that said; a Gamma on exact
+failures; a Weibull or an Exponential with late entry too). Where some rows do not
+say, it is proven for an Exponential latency whose covariates only name
+groups. With no covariates on either part the fit is the
 distribution's own zero-inflated fit, ``latency.fit(x, c, zi=True)``, to
 the last digit of the likelihood.
 
@@ -341,7 +348,10 @@ the mass at 0.
 ``f0`` is estimated as 0 and the model is the latency's regression
 alone: the fit refuses and says to fit that instead. If every unit that
 could have been dead on arrival was, there is no life left to fit, and
-the fit refuses too. Where the joint route's ``f0`` runs towards 0, the
+the fit refuses too. So does it where the covariates separate the units
+dead on arrival from the others, and where the units that worked have no
+best life among themselves: a group in which none failed later, say, or
+one failure age in each group. Where the joint route's ``f0`` runs towards 0, the
 fit warns "No finite maximum", naming ``f0``.
 
 What is not built

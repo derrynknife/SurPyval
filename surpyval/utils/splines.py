@@ -45,6 +45,8 @@ only in what each coefficient means.
 
 from __future__ import annotations
 
+from math import comb
+
 import numpy as np
 import numpy.typing as npt
 
@@ -183,10 +185,71 @@ def _esl(x: npt.NDArray, knots: npt.NDArray, deriv: int) -> list:
     # span**-r (and the antiderivative span)
     factor = coef * span ** (-float(deriv))
     starts = np.concatenate([[0.0], (knots[1:-1] - lo) / span])
-    last = np.maximum(u - 1.0, 0.0) ** power
+    # Past the last knot the cubes cancel and leave a straight line. It is
+    # written out there: far past it (1e6 spans) the difference of the cubes
+    # is their round-off alone.
+    beyond = u > 1.0
+    past = np.where(beyond, u - 1.0, 0.0)
+    near = np.minimum(u, 1.0)
 
     def d(start: float) -> npt.NDArray:
-        return (np.maximum(u - start, 0.0) ** power - last) / (1.0 - start)
+        return np.maximum(near - start, 0.0) ** power / (1.0 - start)
+
+    def line(start: float) -> npt.NDArray:
+        width, end = 1.0 - start, 1.0 - starts[-1]
+        out = np.zeros_like(u)
+        for j in range(2, power + 1):
+            step = width ** (j - 1) - end ** (j - 1)
+            out = out + comb(power, j) * step * past ** (power - j)
+        return out
 
     final = d(starts[-1])
-    return [factor * (d(start) - final) for start in starts[:-1]]
+    return [
+        factor * np.where(beyond, line(start), d(start) - final)
+        for start in starts[:-1]
+    ]
+
+
+def lowest_slopes(knots: npt.NDArray, gamma: npt.NDArray) -> tuple:
+    """For rows of spline coefficients ``gamma`` (``(N, k)``): the lowest
+    slope of the spline in log time over the whole line, and its slopes
+    beyond the first and the last knot, ``(lowest, first, last)``, each
+    ``(N,)``.
+
+    Beyond a boundary knot the slope is constant; between two knots it
+    is a quadratic in log time (the basis is cubic), whose least value
+    is at an end of the stretch or at its vertex. Exact, with no grid,
+    as ``royston_parmar._lowest_slope`` is for one row.
+
+    Examples
+    --------
+    A straight line (no internal knot) has one slope everywhere:
+
+    >>> import numpy as np
+    >>> from surpyval.utils.splines import lowest_slopes
+    >>> low, first, last = lowest_slopes(
+    ...     np.array([0.0, 2.0]), np.array([[-3.0, 1.5]]))
+    >>> float(low[0]), float(first[0]), float(last[0])
+    (1.5, 1.5, 1.5)
+    """
+    knots = np.asarray(knots, dtype=float)
+
+    def slope(at: npt.NDArray) -> npt.NDArray:
+        return natural_cubic_basis(at, knots, deriv=1, form="durrleman-simon")
+
+    gamma = np.atleast_2d(np.asarray(gamma, dtype=float))
+    a, b = knots[:-1], knots[1:]
+    half = 0.5 * (b - a)
+    at = np.concatenate([a, 0.5 * (a + b), b])
+    slopes = gamma @ slope(at).T
+    m = len(a)
+    s_a, s_m, s_b = slopes[:, :m], slopes[:, m : 2 * m], slopes[:, 2 * m :]
+    lowest = np.minimum(s_a, s_b)
+    with np.errstate(all="ignore"):
+        c1 = (s_b - s_a) / (2.0 * half)
+        c2 = (s_a - 2.0 * s_m + s_b) / (2.0 * half**2)
+        vertex = -c1 / (2.0 * c2)
+        inside = (c2 > 0) & (np.abs(vertex) < half)
+        at_vertex = s_m - c1**2 / (4.0 * c2)
+    lowest = np.where(inside, np.minimum(lowest, at_vertex), lowest)
+    return lowest.min(axis=1), s_a[:, 0], s_b[:, -1]

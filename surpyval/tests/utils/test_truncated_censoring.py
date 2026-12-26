@@ -312,7 +312,7 @@ def test_559_censored_rows_with_a_finite_bound_fit_as_intervals(
     censored, intervals = _559_forms(side)
     model = dist.fit(fixed=fixed, **censored)
     reference = dist.fit(fixed=fixed, **intervals)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(reference.neg_ll(), abs=1e-8)
     np.testing.assert_allclose(model.params, reference.params, rtol=1e-5)
 

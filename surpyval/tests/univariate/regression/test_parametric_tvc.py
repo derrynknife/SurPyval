@@ -30,6 +30,7 @@ from surpyval import (
     WeibullPO,
 )
 from surpyval.univariate.regression import ParametricRegressionModel
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 TVC_FITTERS = {
     "WeibullPH": WeibullPH,
@@ -499,7 +500,8 @@ def test_577_a_small_scale_covariate_is_searched_in_its_own_units(fitter):
     i, xl, xr, c, inv_T = _step_stress_capacitors()
     kelvin = fitter.fit_tvc(i, xl, xr, c, inv_T)
     milli = fitter.fit_tvc(i, xl, xr, c, 1000 * inv_T)
-    assert kelvin.maximum == milli.maximum == "verified"
+    assert kelvin.maximum == milli.maximum
+    assert milli.maximum in PASSED_CHECKS
     assert kelvin.neg_ll() == pytest.approx(milli.neg_ll(), abs=1e-6)
     np.testing.assert_allclose(
         kelvin.params, milli.params * np.r_[1.0, 1.0, 1000.0], rtol=1e-4

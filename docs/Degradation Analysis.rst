@@ -282,8 +282,9 @@ without bound and the posterior converges on the plain extrapolation. For a
 nonlinear path the same update is iterated, re-linearising :math:`g` about the
 current estimate until it settles (a Laplace approximation to the posterior).
 
-The posterior is then pushed through the threshold crossing by Monte Carlo:
-draw many :math:`\theta` from the posterior, compute :math:`g^{-1}(D; \theta)`
+The posterior is then pushed through the threshold crossing. For the linear,
+logarithmic and Lloyd-Lipow paths the distribution of the crossing time is
+known, and is calculated. For the others it is found by Monte Carlo: draw many :math:`\theta` from the posterior, compute :math:`g^{-1}(D; \theta)`
 for each, and read the median and a credible interval off the draws. Two
 probabilities come along for free: the fraction of draws whose failure time is
 already in the past (the unit has *probably* already crossed :math:`D`), and the
@@ -432,7 +433,8 @@ so the population failure-time distribution is the distribution of
     F(t) = P\bigl(g^{-1}(D; \theta) \le t\bigr),
     \qquad \theta \sim N(\mu, \Sigma).
 
-There is rarely a closed form, so it is evaluated by Monte Carlo: draw many
+For the linear, logarithmic and Lloyd-Lipow paths it is calculated. The other
+paths have no closed form, and it is evaluated by Monte Carlo: draw many
 :math:`\theta`, compute each :math:`T(\theta)`, and use the empirical
 distribution of the draws.
 
@@ -484,7 +486,7 @@ level (Self & Liang 1987; Andrews 2000). A path not linear in its parameters, an
 stress, are refused (use ``induced_life``). ``induced_life`` and
 ``induced_ff`` give different numbers for two reasons: the estimator
 (the model's moment or REML estimates, against the maximum-likelihood
-fit) and the estimand (first passage by simulation, against being past
+fit) and the estimand (first passage, against being past
 the threshold at :math:`t`); where no path comes back from the failed
 side the estimands are the same.
 

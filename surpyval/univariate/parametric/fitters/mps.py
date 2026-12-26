@@ -9,7 +9,10 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian
 
-from surpyval.utils.no_maximum import warn_no_maximum
+from surpyval.utils.no_maximum import (
+    quiet_maximum_warnings,
+    warn_no_maximum,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 from . import (
@@ -17,8 +20,11 @@ from . import (
     Gradient,
     fallback_minimize,
     is_local_minimum,
+    nothing_to_search,
+    results_of,
     search_floor,
 )
+from ._least_squares_starts import laws_over
 
 
 def _shifted_window(dist: Any, tl: Any, tr: Any, gamma: Any) -> tuple:
@@ -76,6 +82,60 @@ def offset_start(
             return init
     start = np.concatenate([[gamma], np.asarray(base, dtype=float)])
     return start if np.all(np.isfinite(start)) else init
+
+
+def _finite_start(
+    model: "Parametric", args: tuple[Any, ...], init: npt.NDArray
+) -> npt.NDArray:
+    """``init``, or, where the spacings' product is 0 there, the best start
+    found at which it is not.
+
+    A start with a spacing that rounds to 0 leaves the search no slope, and
+    each rung failed there: a Gompertz started with a hazard that rises, on
+    failures that thin out with age (the last at five times the age of the
+    one before), was returned at its start with "MPS FAILED". The laws that
+    a least-squares fit starts from (``_least_squares_starts``) are laid
+    over the whole range of the data, the flattest of them with room for
+    every spacing. For a family without them it is the maximum-likelihood
+    fit."""
+    with np.errstate(all="ignore"), ignoring_warnings():
+        if np.isfinite(mps_fun(init, *args)):
+            return init
+        info = model.fitting_info
+        transform, inv_trans = info["transform"], info["inv_trans"]
+        free = np.delete(np.arange(len(model.bounds)), info["fixed_idx"])
+        x, c, n = model.data["x"], model.data["c"], model.data["n"]
+        failed = c == 0
+        # The middle of each failure's step, among all of the units
+        share = (np.cumsum(n[failed]) - 0.5 * n[failed]) / np.sum(n)
+        rows = laws_over(
+            model, x[failed], share, inv_trans(info["const"](init))
+        )
+        if not len(rows):
+            rows = _likelihood_fit(model)
+        starts = [transform(row)[free] for row in rows]
+        values = np.array([mps_fun(start, *args) for start in starts])
+    values = np.where(np.isfinite(values), values, np.inf)
+    if not np.any(np.isfinite(values)):
+        return init
+    return starts[int(np.argmin(values))]
+
+
+def _likelihood_fit(model: "Parametric") -> npt.NDArray:
+    """The maximum-likelihood fit to the same data with the same options, as
+    one row; no rows where there is none."""
+    fixed = getattr(model.fitting_info["const"], "fixed", None)
+    try:
+        with ignoring_warnings(), quiet_maximum_warnings():
+            fit = model.dist._fit_from_surpyval_data(
+                model.surv_data, how="MLE", offset=model.offset, fixed=fixed
+            )
+    except (ValueError, ArithmeticError):
+        return np.empty((0, len(model.bounds)))
+    params = np.asarray(fit.params, dtype=float)
+    if model.offset:
+        params = np.concatenate([[fit.gamma], params])
+    return params[None, :]
 
 
 def mps_fun(
@@ -150,8 +210,6 @@ class _TowardLimit:
         for; ``None`` where its search failed."""
         if not self._limit:
             self._limit.append(None)
-            from surpyval.utils.no_maximum import quiet_maximum_warnings
-
             with ignoring_warnings(), quiet_maximum_warnings():
                 try:
                     fit = self.family._fit_from_surpyval_data(
@@ -188,7 +246,10 @@ class _TowardLimit:
             "that limit",
             "The reported parameters are where the search stopped and are "
             "meaningless",
-            f"fit surpyval.{limit} instead",
+            # (a limit that is no model of the package's says how to fit it)
+            getattr(
+                self.family, "offset_advice", f"fit surpyval.{limit} instead"
+            ),
         )
 
 
@@ -379,6 +440,11 @@ def mps(model: "Parametric") -> Any:
     hess = hessian(mps_fun)
 
     args = (dist, x, inv_trans, const, c, n, tl, tr, offset)
+    if len(init) == 0:
+        # Every parameter is fixed
+        res = nothing_to_search(mps_fun, init, args)
+        return results_of(res, inv_trans(const(res.x)), offset)
+    init = _finite_start(model, args, init)
     floor = search_floor(model)
     toward_limit = _TowardLimit(model, init) if offset else None
     runs_off = _RunsOff(model, args, init, floor)
@@ -440,14 +506,4 @@ def mps(model: "Parametric") -> Any:
             stacklevel=caller_stacklevel(),
         )
 
-    results = {}
-    results["res"] = res
-
-    if offset:
-        results["gamma"] = params[0]
-        results["params"] = params[1::]
-    else:
-        results["gamma"] = 0.0
-        results["params"] = params
-
-    return results
+    return results_of(res, params, offset)

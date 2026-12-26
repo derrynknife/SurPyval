@@ -80,6 +80,7 @@ def sbc(
     names: list[str],
     reps: int,
     seed: int,
+    also: Any = None,
 ) -> dict:
     """
     Run simulation-based calibration.
@@ -97,6 +98,9 @@ def sbc(
         The parameters checked.
     reps, seed : int
         Repetition ``r`` uses ``numpy.random.default_rng(seed + r)``.
+    also : callable, optional
+        ``also(model, truth, data)``, called with every fit made: for a
+        study that counts more than the parameters.
 
     Returns
     -------
@@ -120,6 +124,8 @@ def sbc(
             continue
         for k in names:
             values[k].append(pit(model, k, float(truth[k])))
+        if also is not None:
+            also(model, truth, data)
     out = {k: np.asarray(v) for k, v in values.items()}
     coverage = {
         k: {

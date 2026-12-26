@@ -243,7 +243,7 @@ def test_goel_okumoto_fit_solves_its_likelihood_equations():
     b = brentq(score, 1e-6, 10.0, xtol=1e-15, rtol=1e-15)
     a = n / -np.expm1(-b * T)
     _same_fit(model, [a, b])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 def test_musa_okumoto_fit_solves_its_likelihood_equations():
@@ -306,7 +306,7 @@ def test_recovery_from_simulated_data(name, systems):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = fitter.fit(d.x, d.i, d.c, d.n)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     se = model.standard_errors()
     z = (model.params - np.array(params)) / se
     print(name, systems, model.params, se, z)
@@ -469,7 +469,7 @@ def test_yamada_refuses_a_rate_still_rising():
     flat = HPP.from_params([0.5]).time_terminated_simulation_data(
         100.0, random_state=1
     )
-    assert YamadaDelayedS.fit(flat.x, c=flat.c).maximum == "verified"
+    assert YamadaDelayedS.fit(flat.x, c=flat.c).maximum == "not proven"
     rising = CrowAMSAA.from_params(
         [10.0, 3.0]
     ).time_terminated_simulation_data(40.0, random_state=1)

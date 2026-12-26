@@ -72,8 +72,8 @@ def option_error(
         # The BCa interval, refused where it is not offered: saying where
         # it is, and what to use here (principles 2 and 22).
         note = (
-            "This bound has no BCa interval: method='bca' is offered by "
-            f"{BCA_OFFERED}. {_bca_use(tuple(accepted))}"
+            f"This bound has no BCa interval: {BCA_NOT_BUILT}. "
+            f"{_bca_use(tuple(accepted))}"
         )
     if note:
         message += ". " + note
@@ -117,16 +117,11 @@ BOUND_METHODS = ("wald", "lr", "bootstrap", "exact")
 #: The other names of ``"lr"``, as the parametric and regression models
 #: have always taken them.
 LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
-#: Where ``method="bca"``, the BCa bootstrap interval, is offered: a
-#: bound that does not offer it says so, and names these.
-BCA_OFFERED = (
-    "the bootstrap bounds of the parametric distributions (cb, "
-    "cs_cb, param_cb, quantile_cb, mean_cb, mrl_cb, rmst_cb), of the "
-    "parametric regressions (cb, param_cb, quantile_cb, the mean, "
-    "restricted-mean "
-    "and window bounds, cb_tvc), of the parametric recurrence models of "
-    "several systems (param_cb, cif_cb, iif_cb, mtbf_cb, "
-    "remaining_faults_cb) and of the renewal models' param_cb"
+#: Why ``method="bca"``, the BCa bootstrap interval, is not there, where a
+#: bound gives no reason of its own.
+BCA_NOT_BUILT = (
+    "its acceleration needs the model refitted with each unit left out, "
+    "which is not built for this bound"
 )
 
 
@@ -297,8 +292,8 @@ def check_bound_method(
     the default ``method`` (another method, such as ``band``).
     Left out, the reason is that the bound is not built, and the
     alternative is the default. ``'bca'`` is refused the same way, by
-    ``bca=``: left out, the reason is where BCa is offered and the
-    alternative the default, with the percentile ``'bootstrap'`` where
+    ``bca=``: left out, the reason is that its jackknife is not built and
+    the alternative the default, with the percentile ``'bootstrap'`` where
     it is offered. ``'parametric_bootstrap'`` (data simulated from the
     fit and refitted) is refused the same way, by
     ``parametric_bootstrap=``. Any other value is refused with the kinds
@@ -341,7 +336,7 @@ def check_bound_method(
     >>> check("BCa")  # doctest: +ELLIPSIS
     Traceback (most recent call last):
     ...
-    ValueError: 'method' must be 'wald'; got 'BCa'. Model.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
+    ValueError: 'method' must be 'wald'; got 'BCa'. Model.cb has no BCa bound: its acceleration needs the model refitted ... Use method='wald'.
     """  # noqa: E501
     asked = canonical_bound_method(method, offered)
     if isinstance(asked, str) and asked in offered:
@@ -374,7 +369,7 @@ def check_bound_method(
             why, use = parametric_bootstrap
         note = f"{what} has no parametric bootstrap bound: {why}. Use {use}."
     elif asked == "bca":
-        why, use = f"method='bca' is offered by {BCA_OFFERED}", None
+        why, use = BCA_NOT_BUILT, None
         if isinstance(bca, str):
             why = bca
         elif bca is not None:
@@ -929,10 +924,11 @@ def validate_1d(arr: npt.ArrayLike, name: str) -> npt.NDArray:
 #: What a competing-risks regression offers for left- or interval-censored
 #: rows instead.
 CR_WINDOWS_INSTEAD = (
-    "FineGray, CompetingRisksProportionalHazards and "
-    "ParametricCompetingRisksRegression take exact and right-censored rows "
-    "only. With covariates, fit the cause-specific Cox "
-    "model by CoxPH.fit(x, Z, c=c, e=e), which takes failures found at "
+    "FineGray and CompetingRisksProportionalHazards take exact and "
+    "right-censored rows only. With covariates, fit the cause-specific Cox "
+    "model by CoxPH.fit(x, Z, c=c, e=e), or a parametric regression per "
+    "cause by ParametricCompetingRisksRegression.fit(x, Z, e, c=c), which "
+    "take failures found at "
     "inspections (x as [xl, xr] rows); without covariates, "
     "CompetingRisks.fit(x, e, c=c) (non-parametric) or "
     "ParametricCompetingRisks.fit(x, e, c=c)."

@@ -32,6 +32,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -42,11 +43,18 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 #: The variance estimators of the non-parametric model.
 _VARIANCES = ("greenwood", "aalen", "robust")
 
 
+@refuses_fit_bayes(
+    "MultiState",
+    STEP_FUNCTION,
+    "Use ParametricMultiState.fit_bayes.",
+)
+@names_its_missing_bounds
 class MultiState(SerialisableMixin):
     r"""
     Non-parametric multi-state model: the Aalen-Johansen estimate of the
@@ -129,6 +137,12 @@ class MultiState(SerialisableMixin):
     # -- fitting ------------------------------------------------------------
 
     @classmethod
+    @refuses_arguments(
+        clock="The Aalen-Johansen estimate is on the time since the start "
+        "(the forward clock). ParametricMultiState and "
+        "MultiStateProportionalHazards take clock='reset', the time in each "
+        "state."
+    )
     @takes_unit
     @other_name("s", "state")
     @multistate_data
@@ -577,8 +591,7 @@ class MultiState(SerialisableMixin):
             scale, :math:`\hat{p}^{\exp(\pm z\,\hat{\sigma} / (\hat{p}
             \log \hat{p}))}`, which keeps it within [0, 1]; ``'plain'``
             is :math:`\hat{p} \pm z\,\hat{\sigma}`, which can leave it.
-            (``'exp'`` and ``'normal'`` until v0.30, still accepted with
-            a warning.)
+            (The names ``'exp'`` and ``'normal'`` were removed in v0.31.)
         variance : ('greenwood', 'aalen', 'robust'), str, optional
             The variance; see :meth:`occupancy_se`.
         method : ('wald', 'bootstrap'), str, optional
@@ -608,7 +621,7 @@ class MultiState(SerialisableMixin):
             to use instead.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``
             (``None`` seeds from numpy's global RNG); refused with the
@@ -728,7 +741,7 @@ class MultiState(SerialisableMixin):
     ) -> npt.NDArray:
         """``cb(method='bootstrap')``: the percentile interval of the
         refits' occupancy at each ``x`` (see :meth:`cb`)."""
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         q = x.ravel()
         absorbing = [
             self.transitions.index(a) for a in self.transitions.absorbing

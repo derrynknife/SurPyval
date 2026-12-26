@@ -1,8 +1,11 @@
 """Sampling weights ``w`` in the data model: checks, grouping, printouts,
 reshapes, serialisation and the routes into the fitters."""
 
+import inspect
 import json
+import re
 import warnings
+from decimal import Decimal, localcontext
 
 import numpy as np
 import pandas as pd
@@ -12,10 +15,14 @@ from numpy.testing import assert_allclose, assert_array_equal
 import surpyval as sp
 from surpyval.serialisation import required_schema
 from surpyval.tests._helpers import quietly, weighted_reference_data
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.weights import (
     WeightedRefusal,
+    as_weighted,
     check_weights,
     effective_sample_size,
+    mean_weight,
+    refuse_unsupported_weights,
 )
 
 
@@ -117,7 +124,7 @@ def test_frames_carry_the_weights():
     a = sp.Weibull.fit_from_df(df, x_col="t", w_col="w")
     b = sp.Weibull.fit([1, 2, 3], w=[0.5, 2.0, 1.5])
     assert_allclose(a.params, b.params)
-    with pytest.raises(ValueError, match="takes no `w`"):
+    with pytest.raises(ValueError, match=r"not take weights \(w_col\)"):
         sp.Bernoulli.fit_from_df(df, x_col="t", w_col="w")
 
 
@@ -261,3 +268,226 @@ def test_a_weighted_estimate_saved_with_its_data_keeps_its_rmst():
     original, again = model.rmst(6.0), restored.rmst(6.0)
     for key in ("rmst", "se", "lower", "upper", "tau"):
         assert_allclose(again[key], original[key], rtol=1e-12, err_msg=key)
+
+
+# -- how far a weighted fit can be below its maximum --------------------------
+
+
+def _weighted_fits():
+    """Fits that are proven to be the maximum, each a function of the
+    weights of 40 units (a zero-inflated one of three more)."""
+    rng = np.random.default_rng(20261225)
+    Z = np.c_[rng.normal(size=40), rng.integers(0, 2, 40)].round(2)
+    x = 10 * rng.weibull(1.8, 40) * np.exp(-0.3 * Z[:, 0]) + 0.2
+    x = x.round(2)
+    c = (rng.random(40) < 0.25).astype(int)
+    n = rng.integers(1, 4, 40)
+    tl = np.where(rng.random(40) < 0.4, 0.3 * x, 0.0).round(3)
+    e = np.where(c == 1, None, np.where(rng.random(40) < 0.6, "a", "b"))
+    ended, stopped = np.minimum(x, 12.0), ((c == 1) | (x > 12)).astype(int)
+    ended = np.where(stopped, 40.0, ended)
+    none = np.zeros((40, 0))
+    zeros, more = np.r_[x, 0, 0, 0], lambda w: np.r_[w, w[:3]]
+    life = sp.Distributional(sp.Weibull, covariates={"alpha": [0, 1]})
+    return {
+        "Weibull": lambda w: sp.Weibull.fit(x, c=c, n=n, w=w),
+        "late entry": lambda w: sp.Weibull.fit(x, c=c, tl=tl, w=w),
+        "one peak": lambda w: sp.LogNormal.fit(x, c=c, tl=tl, w=w),
+        "limited share": lambda w: sp.Weibull.fit(
+            ended, c=stopped, w=w, lfp=True
+        ),
+        "zeros": lambda w: sp.Weibull.fit(zeros, w=more(w), zi=True),
+        "Poisson": lambda w: sp.Poisson.fit(np.ceil(x), w=w),
+        "WeibullAFT": lambda w: sp.WeibullAFT.fit(x, Z, c=c, n=n, w=w),
+        "ExponentialAH": lambda w: sp.ExponentialAH.fit(x, Z, c=c, w=w),
+        "Distributional": lambda w: life.fit(x, Z, c=c, w=w),
+        "mixture cure": lambda w: sp.WeibullMixtureCure.fit(
+            ended, none, c=stopped, w=w
+        ),
+        "CoxPH": lambda w: sp.CoxPH.fit(x, Z, c=c, n=n, tl=tl, w=w),
+        "FineGray": lambda w: sp.FineGray.fit(x, Z, e, event="a", w=w),
+        "causes": lambda w: sp.CompetingRisksProportionalHazards.fit(
+            x, Z, e, w=w
+        ),
+    }
+
+
+@pytest.mark.parametrize("name", list(_weighted_fits()))
+def test_the_size_of_the_weights_decides_nothing_said_of_a_fit(name):
+    """Every weight times 45, or 1e6, or 1e-6, gives the same word, and a
+    ``maximum_gap`` as many times as large, as ``neg_ll()`` is."""
+    fit = _weighted_fits()[name]
+    w = np.random.default_rng(1).uniform(0.3, 3.0, 40).round(2)
+    with warnings.catch_warnings():
+        # (that Fine-Gray's has few events of its cause)
+        warnings.filterwarnings("ignore", message="The cause of interest")
+        warnings.filterwarnings("error", message="(?i).*maximum")
+        once = fit(w)
+        assert once.maximum == "verified" and once.maximum_gap > 0
+        for size in (45.0, 1e6, 1e-6):
+            model = fit(size * w)
+            assert model.maximum == "verified"
+            assert model.maximum_gap == pytest.approx(
+                size * once.maximum_gap, rel=1e-2
+            )
+            assert 0 < model.maximum_gap <= PROVEN_WITHIN * 3.0 * size
+            again = sp.from_dict(model.to_dict())
+            assert (again.maximum, again.maximum_gap) == (
+                "verified",
+                model.maximum_gap,
+            )
+
+
+def _above(neg_ll, t, steps=60):
+    """How far ``neg_ll``, a convex function given with its first and second
+    derivatives in 50 digits, is at ``t`` above its lowest value, by Newton's
+    method."""
+    with localcontext() as digits:
+        digits.prec = 50
+        first, g, H = neg_ll(t)
+        value = first
+        for _ in range(steps):
+            # Gauss's elimination, for the step
+            rows = [[*h, v] for h, v in zip(H, g)]
+            for i in range(len(rows)):
+                rows[i] = [v / rows[i][i] for v in rows[i]]
+                for j in range(len(rows)):
+                    if j != i:
+                        by = rows[j][i]
+                        rows[j] = [
+                            a - by * b for a, b in zip(rows[j], rows[i])
+                        ]
+            size = Decimal(1)
+            while True:
+                new = [v - size * row[-1] for v, row in zip(t, rows)]
+                if new[0] > 0 and neg_ll(new)[0] <= value:
+                    break
+                size /= 2
+                if size < Decimal("1e-40"):
+                    return float(first - value)
+            t = new
+            value, g, H = neg_ll(t)
+        return float(first - value)
+
+
+def _smallest_extreme(y, Z, failed, w):
+    """The negative log-likelihood of ``z = b y + X d``, with ``b`` and then
+    ``d``, for the law of the smallest extreme (a Gumbel's, and a Weibull's
+    log age's up to a constant)."""
+    rows = [[Decimal(float(v)) for v in (a, 1.0, *z)] for a, z in zip(y, Z)]
+    w = [Decimal(float(v)) for v in w]
+
+    def neg_ll(t):
+        k = range(len(t))
+        value, g, H = (
+            Decimal(0),
+            [Decimal(0)] * len(t),
+            [[Decimal(0)] * len(t) for _ in t],
+        )
+        for row, dead, v in zip(rows, failed, w):
+            z = sum((a * b for a, b in zip(row, t)), Decimal(0))
+            r = z.exp()
+            value += v * r
+            if dead:
+                value -= v * (t[0].ln() + z)
+                g[0] -= v / t[0]
+                H[0][0] += v / t[0] ** 2
+            for i in k:
+                g[i] += v * row[i] * (r - (1 if dead else 0))
+                for j in k:
+                    H[i][j] += v * row[i] * row[j] * r
+        return value, g, H
+
+    return neg_ll
+
+
+def test_the_gap_bounds_what_neg_ll_is_short_by():
+    """In 50 digits. The first sample was 2.1e-5 short of its highest
+    log-likelihood, at a mean weight of 45, and said 9.7e-7: that of the
+    weights scaled to a mean of 1."""
+    y = [0.49992, 0.499983, 0.499913, 0.500006]
+    Z = [[0.54394], [1.71341], [-0.26883], [-0.37416]]
+    samples = [(y, Z, [0.1028, 46.3932, 47.7013, 84.5287])]
+    rng = np.random.default_rng(7)
+    for _ in range(12):
+        size = int(rng.integers(4, 9))
+        samples.append(
+            (
+                rng.normal(rng.choice([0.0, 50.0]), 1.0, size).round(3),
+                rng.normal(size=(size, 1)).round(2),
+                (10 ** rng.uniform(-2, 5, size)).round(4),
+            )
+        )
+    fitter, proven = sp.Distributional(sp.Gumbel, covariates={"mu": [0]}), 0
+    for y, Z, w in samples:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = fitter.fit(y, Z, w=w)
+        if model.maximum != "verified":
+            continue
+        proven += 1
+        mu, sigma, coef = (Decimal(float(v)) for v in model.params)
+        with localcontext() as digits:
+            digits.prec = 50
+            at = _smallest_extreme(y, Z, [True] * len(w), w)
+            # (a positive coefficient shortens the life)
+            t = [1 / sigma, -mu / sigma, coef / sigma]
+            assert float(at(t)[0]) == pytest.approx(model.neg_ll(), rel=1e-9)
+        assert 0 <= _above(at, t) <= model.maximum_gap * (1 + 1e-9)
+        assert model.maximum_gap <= PROVEN_WITHIN * mean_weight(
+            [1] * len(w), w
+        )
+    assert proven >= 10
+
+
+def test_as_weighted():
+    assert mean_weight([1, 3], [10.0, 50.0]) == 40.0
+    assert mean_weight([1, 3], None) == 1.0
+    assert as_weighted(0.5, [1, 3], [10.0, 50.0]) == 20.0
+    assert as_weighted(None, [1, 3], [10.0, 50.0]) is None
+
+
+@pytest.mark.parametrize(
+    "fitter, fits",
+    [
+        (sp.BinomialRegression, ["fit_from_df"]),
+        (sp.DiscreteTimeRegression, ["fit_tvc", "fit_tvc_from_df"]),
+        (
+            sp.DiscreteTimeCompetingRisks,
+            ["fit_from_df", "fit_tvc", "fit_tvc_from_df"],
+        ),
+    ],
+)
+def test_a_fit_that_refuses_w_does_not_say_that_fit_takes_it(fitter, fits):
+    # Their fit has w only to refuse it, and the others were told that it
+    # took weights, or of the weights of a sampled cohort
+    for name in fits:
+        w = "w_col" if name.endswith("_from_df") else "w"
+        text = str(refuse_unsupported_weights(fitter, name, w))
+        assert f"{name} does not take weights ({w})" in text
+        assert re.search("KaplanMeier.*Weibull.fit", text), text
+        assert not re.search("but .* does|cohort", text), text
+    assert "w" in inspect.signature(fitter.fit).parameters
+    text = str(refuse_unsupported_weights(sp.CoxPH, "fit_case_cohort"))
+    assert "follow from how it was drawn" in text
+
+
+def test_a_recurrent_fit_refusing_weights_does_not_advise_counts():
+    """In recurrent data ``n`` counts events (and is refused above 1 on an
+    exact event's row), not identical units: a recurrent fitter's refusal
+    of ``w`` does not send the user to ``n``, wherever the refusal is
+    raised (a fit on the class, or one that takes the data first)."""
+    from surpyval import recurrent
+
+    refused = 0
+    for name in dir(recurrent):
+        fitter = getattr(recurrent, name)
+        if name.startswith("_") or not hasattr(fitter, "fit"):
+            continue
+        try:
+            fitter.fit([1, 2, 3, 4], i=[1, 1, 2, 2], c=[0, 1, 0, 1], w=[1] * 4)
+        except Exception as error:
+            if "does not take weights" in str(error):
+                refused += 1
+                assert "counts, n" not in str(error), name
+    assert refused >= 9

@@ -85,7 +85,7 @@ Names
    * - ``cph.check_assumptions()``, ``proportional_hazard_test``
      - ``cox.diagnose()``
    * - ``WeibullAFTFitter``, ``LogNormalAFTFitter``, ``LogLogisticAFTFitter``
-     - ``WeibullAFT``, ``LogNormalAFT``, ``LogLogisticAFT`` (mind the sign of
+     - ``WeibullAFT``, ``LogNormalAFT``, ``AFT(LogLogistic)`` (mind the sign of
        the coefficients, below)
    * - ``WeibullAFTFitter().fit(df, ..., ancillary=True)`` (or a DataFrame)
      - ``Distributional(Weibull).fit_from_df(df, x_col=..., c_col=...,
@@ -107,7 +107,8 @@ Names
      - ``plot_nonparametric(..., at_risk_rows="all")``, or the table alone
        with ``at_risk_table``
    * - ``concordance_index``, ``k_fold_cross_validation``
-     - ``surpyval.metrics.concordance_index``; no cross-validation helper
+     - ``surpyval.metrics.concordance_index``; no general cross-validation
+       helper (``dynamic_auc`` and ``dynamic_brier`` have ``cross_validate=``)
    * - ``print_summary()``, ``summary``
      - ``model.summary()`` (a DataFrame for regressions)
    * - ``lifelines.datasets.load_rossi``, ``load_lung``
@@ -394,10 +395,10 @@ What SurPyval adds
 Most of lifelines' models have a SurPyval counterpart. Beyond them,
 SurPyval has, as of lifelines 0.30:
 
-- every censoring and truncation type in one data model, in every fitter
-  (left, right and interval censoring with left and right truncation, each
-  row its own), and the Turnbull estimator for non-parametric work on such
-  data;
+- every censoring and truncation type in one data model (left, right and
+  interval censoring with left and right truncation, each row its own), taken
+  by the parametric distributions, the parametric regressions and ``CoxPH``,
+  and the Turnbull estimator for non-parametric work on such data;
 - competing risks regression (Fine-Gray, cause-specific Cox, parametric
   per cause) and multi-state models;
 - frailty and mixed-effects Cox models, recurrent events (mean cumulative
@@ -415,4 +416,5 @@ clinical-style reporting (``print_summary`` tables and plotting helpers
 that are ready for a paper), and a workflow built for penalised and
 cross-validated modelling, with a scikit-learn adapter and
 ``k_fold_cross_validation``. SurPyval has the ``penalizer`` and
-``l1_ratio`` arguments too, but no cross-validation tooling.
+``l1_ratio`` arguments too, but no tooling to choose them by
+cross-validation.

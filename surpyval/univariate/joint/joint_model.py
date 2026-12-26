@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import functools
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as anp
@@ -11,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 from autograd import make_jvp
 from autograd.scipy.special import logsumexp
+from autograd.tracer import getval
 from scipy.stats import norm
 
 from surpyval.serialisation import (
@@ -24,7 +26,10 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.regression._aliasing import aliased_bound
+from surpyval.utils.covariance_state import says_its_state
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import bound_signs, standard_errors_of
+from surpyval.utils.measurements import LEFT_OUT
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
@@ -35,11 +40,14 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._likelihood import (
     EFFECTS,
     GH_FIT,
     GH_PREDICT,
+    GL_POINTS,
     INTEGRATIONS,
     JointArrays,
     Layout,
@@ -48,12 +56,15 @@ from ._likelihood import (
     PathFunction,
     _at,
     _path_params,
+    age_pieces,
     block_labels,
     cause_thetas,
     check_lag,
     check_random_effects,
     check_weight,
     log1mexp,
+    log_each_cause_fails_between,
+    log_integrals,
     log_integrand,
     scatter,
 )
@@ -65,12 +76,25 @@ from ._multi import (
     weight_to_dict,
     weight_words,
 )
-from ._predict_nodes import in_parts, integrals, placed
+from ._never import FROM, Forever, at_infinity, failed_by
+from ._predict_nodes import (
+    LARGE_SHAPE,
+    PART,
+    all_in_pieces,
+    fails_in_pieces,
+    in_order,
+    integrals,
+    placed,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
 
     from .dynamic import DynamicPrediction
+
+#: The cumulative hazard down to which it is told from the difference of two
+#: logs of an integrand (1e-5 of it, by rounding).
+LEAST_TOLD = 1e-9
 
 #: The functions ``cb`` bounds ('R' and 'F' are 'sf' and 'ff').
 _CB_ON = ("sf", "R", "ff", "F", "cif")
@@ -312,18 +336,15 @@ def shareable(hazard: list[str], links: tuple) -> list[str]:
     return ["beta", *hazard, *[effect_name(link) for link in links]]
 
 
-def _reported_alpha(th: dict, layout: Layout, refs: tuple) -> Any:
-    """``alpha`` at the covariates' 0 and the marker's reference, of the
+def reported_log_alpha(th: dict, layout: Layout, refs: tuple) -> Any:
+    """``log alpha`` at the covariates' 0 and the marker's reference, of the
     internal ``th`` (one cause's)."""
     c, zbar, r = refs
     zeta = anp.reshape(th["zeta"], (layout.n_links,))
-    return th["alpha"] * anp.exp(
-        (
-            anp.dot(th["gamma"], np.asarray(zbar, dtype=float))
-            - _reference_shift(zeta, layout, r, c)
-        )
-        / _per_scale(layout, th["beta"])
-    )
+    return th["log_alpha"] + (
+        anp.dot(th["gamma"], np.asarray(zbar, dtype=float))
+        - _reference_shift(zeta, layout, r, c)
+    ) / _per_scale(layout, th["beta"])
 
 
 def _reported_causes(theta: dict, layout: Layout, refs: tuple) -> Any:
@@ -334,7 +355,7 @@ def _reported_causes(theta: dict, layout: Layout, refs: tuple) -> Any:
     for th in cause_thetas(theta, layout):
         zeta = anp.reshape(th["zeta"], (layout.n_links,))
         each.append(
-            [_reported_alpha(th, layout, refs), th["beta"]]
+            [anp.exp(reported_log_alpha(th, layout, refs)), th["beta"]]
             + [th["gamma"][k] for k in cols]
             + [zeta[j] for j in range(layout.n_links)]
         )
@@ -347,30 +368,28 @@ def _reported_causes(theta: dict, layout: Layout, refs: tuple) -> Any:
 
 
 def _internal_causes(block: Any, layout: Layout, refs: tuple) -> dict:
-    """``alpha``, ``beta``, ``gamma`` and ``zeta`` of every cause from
+    """``log_alpha``, ``beta``, ``gamma`` and ``zeta`` of every cause from
     the survival part ``block`` of the reported parameters, the inverse
     of :func:`_reported_causes`."""
     c, zbar, r = refs
     zbar = np.asarray(zbar, dtype=float)
     slots = layout.cause_slots
     n_hazard = layout.n_hazard
-    alphas, betas, gammas, zetas = [], [], [], []
+    log_alphas, betas, gammas, zetas = [], [], [], []
     for k in range(layout.n_causes):
         v = block[slots[k]]
         gamma = layout._gamma(v[2 : 2 + n_hazard])
         zeta = v[2 + n_hazard :]
-        alphas.append(
-            v[0]
-            * anp.exp(
-                -(anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
-                / _per_scale(layout, v[1])
-            )
+        log_alphas.append(
+            anp.log(v[0])
+            - (anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
+            / _per_scale(layout, v[1])
         )
         betas.append(v[1])
         gammas.append(gamma)
         zetas.append(zeta)
     return {
-        "alpha": anp.stack(alphas),
+        "log_alpha": anp.stack(log_alphas),
         "beta": anp.stack(betas),
         "gamma": anp.stack(gammas),
         "zeta": anp.stack(zetas),
@@ -422,10 +441,7 @@ def reported_params(theta: dict, layout: Layout, refs: tuple) -> Any:
         return anp.concatenate(parts)
     beta, gamma = theta["beta"], theta["gamma"]
     zeta = anp.reshape(theta["zeta"], (layout.n_links,))
-    alpha = theta["alpha"] * anp.exp(
-        (anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
-        / _per_scale(layout, beta)
-    )
+    alpha = anp.exp(reported_log_alpha(theta, layout, refs))
     if layout.n_markers > 1:
         parts.append(anp.reshape(theta["sigma"], (layout.n_markers,)))
         parts.append(anp.stack([alpha, beta]))
@@ -581,11 +597,9 @@ def internal_theta(params: Any, layout: Layout, refs: tuple) -> dict:
         "Delta": anp.stack(shifts) if p else anp.zeros((P, 0)),
         "L": L,
         "sigma": sigma,
-        "alpha": alpha_r
-        * anp.exp(
-            -(anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
-            / _per_scale(layout, beta)
-        ),
+        "log_alpha": anp.log(alpha_r)
+        - (anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
+        / _per_scale(layout, beta),
         "beta": beta,
         "gamma": gamma,
         "zeta": zeta,
@@ -595,7 +609,7 @@ def internal_theta(params: Any, layout: Layout, refs: tuple) -> dict:
 def _saved_path(path: Any) -> tuple:
     """``(key, links)``: a built-in path model by its name (a spline by
     its dict), on links (``LinkedPathModel``) with them; a path of one's
-    own is refused (``NotImplementedError``)."""
+    own is refused (a ``ValueError``)."""
     from surpyval.degradation.path_models import PATH_MODELS, path_model_key
     from surpyval.degradation.stress import LinkedPathModel
 
@@ -608,7 +622,7 @@ def _saved_path(path: Any) -> tuple:
     if not isinstance(key, dict) and type(PATH_MODELS.get(key)) is not type(
         path
     ):
-        raise NotImplementedError(
+        raise NotAvailable(
             f"The {path.name!r} path model is not a built-in "
             "one, so it cannot be rebuilt from a name: keep the model "
             "with pickle."
@@ -687,16 +701,38 @@ def _in_brackets(label: str) -> str:
     return f"({label})" if any(ch in label for ch in " /*·^") else label
 
 
-def _finite_number(name: str, value: Any) -> float:
+def _no_peak(ages: npt.NDArray) -> np.linalg.LinAlgError:
+    """What to say of ages that Laplace's approximation cannot reach."""
+    return np.linalg.LinAlgError(
+        "The survival of this item to the age "
+        f"{np.max(ages):.4g} cannot be worked out: with more than five "
+        "varying path parameters it is by Laplace's approximation, which "
+        "finds no peak to expand about at an age so far past its life. Ask "
+        "for earlier ages, or for sf(np.inf), the chance that it never "
+        "fails; or fit with fewer varying parameters (varying=), which are "
+        "integrated on a grid."
+    )
+
+
+#: Two ages at which an item's hazard close to age 0 is looked at, and the
+#: power of the age between them up to which it is level there.
+_CLOSE_TO_0 = (1e-300, 1e-150)
+_LEVEL_AT_0 = 1e-9
+
+
+def _finite_number(name: str, value: Any, instead: str = "") -> float:
     try:
         out = float(value) if np.ndim(value) == 0 else None
     except (TypeError, ValueError):
         out = None
     if out is None or not np.isfinite(out):
-        raise ValueError(f"'{name}' must be one finite number; got {value!r}.")
+        raise ValueError(
+            f"'{name}' must be one finite number; got {value!r}{instead}."
+        )
     return out
 
 
+@names_its_missing_bounds
 class JointModel(InformationCriteriaMixin, SerialisableMixin):
     """
     A fitted joint model of a marker and a lifetime, returned by the
@@ -1424,16 +1460,20 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     f"the model with {v} common to all items."
                 )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The parameters' covariance, in the order of
         ``parameter_names``: the inverse of the observed information (the
         Hessian of the negative log-likelihood, by autograd) at the
         maximum, ``nan`` for an aliased coefficient. Raises a
         ``ValueError`` where the model has none."""
+        if self._covariance is None and self.maximum == "no finite maximum":
+            raise no_covariance_error("the likelihood has no finite maximum")
         if self._covariance is None:
             raise no_covariance_error()
         return np.array(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The parameters' standard errors, the square roots of the
         diagonal of :meth:`covariance`, in the order of
@@ -2080,13 +2120,14 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         hazard = {j for _, where in parts[3:] for j in where} - baseline
         return positive | baseline, hazard, corr
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2143,7 +2184,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``, as above.
         n_boot : int, optional
-            The number of bootstrap refits (200 if left out).
+            The number of bootstrap refits (1000 if left out).
         random_state : optional
             The bootstrap's seed.
 
@@ -2504,7 +2545,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         """What the printout's ``Fit`` line says."""
         if self.how != "two-stage":
             held = self.spreads_at_zero
-            line = f"maximum {self.maximum}"
+            line = (
+                self.maximum
+                if self.maximum == "no finite maximum"
+                else f"maximum {self.maximum}"
+            )
             if held:
                 sds = ", ".join(f"sd_{v}" for v in held)
                 common = ", ".join(held)
@@ -2686,26 +2731,28 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         """One item's arrays, a row an age of ``times`` (each its own
         ``T``), its readings in every row: ``ages`` and ``values`` (by
         marker, lists, with several markers)."""
-        M = times.size
-        common = (
-            np.ones(M),
-            np.maximum(times, 1e-300),
-            np.zeros(M),
-            np.zeros(M),
-            np.repeat(zc, M, axis=0),
+        one = (
+            np.ones(1),
+            np.maximum(times[:1], 1e-300),
+            np.zeros(1),
+            np.zeros(1),
+            zc,
         )
         if self.markers is None:
-            return JointArrays.build(*common, [ages] * M, [values] * M)
-        from ._multi import joined
+            arrays = JointArrays.build(*one, [ages], [values])
+        else:
+            from ._multi import joined
 
-        a, v, ch = joined(list(zip(ages, values)))
-        return JointArrays.build(
-            *common,
-            [a] * M,
-            [v] * M,
-            channels=[ch] * M,
-            n_markers=len(self.markers),
-        )
+            a, v, ch = joined(list(zip(ages, values)))
+            arrays = JointArrays.build(
+                *one, [a], [v], channels=[ch], n_markers=len(self.markers)
+            )
+        # (the one row, seen once for each age: only the age is its own)
+        same = {
+            k: np.broadcast_to(v, (times.size, *v.shape[1:]))
+            for k, v in vars(arrays).items()
+        }
+        return JointArrays(**{**same, "T": np.maximum(times, 1e-300)})
 
     def _covariate_row(self, Z: Any) -> npt.NDArray:
         """``Z`` as the row of every covariate column (a named mapping is
@@ -2764,13 +2811,24 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     f"A reading's age is 0 or more; got {age:g} in markers."
                 )
             ages.append(age)
-            values.append(_finite_number(f"the reading at age {age:g}", value))
+            values.append(
+                _finite_number(
+                    f"the reading at age {age:g}", value, f"; {LEFT_OUT}"
+                )
+            )
         order = np.argsort(ages, kind="stable")
         return np.array(ages)[order], np.array(values)[order]
 
     def _conditional(
-        self, x: npt.NDArray, z: npt.NDArray, ages: Any, values: Any, u: float
-    ) -> tuple[npt.NDArray, npt.NDArray]:
+        self,
+        x: npt.NDArray,
+        z: npt.NDArray,
+        ages: Any,
+        values: Any,
+        u: float,
+        hazard: bool = True,
+        forever: Callable[[], Forever] | None = None,
+    ) -> tuple[npt.NDArray, npt.NDArray | None]:
         """``(log_sf, log_hf)`` of one item at the ages ``x`` (each after
         ``u``; ``z`` its covariates, checked, ``ages`` and ``values`` its
         readings), at the fitted parameters: the log of its survival to
@@ -2781,23 +2839,168 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                        / int p(y | theta) S(x | theta) phi,
 
         both integrals on the nodes of the second (centred at the mode of
-        its integrand), and the survival as :meth:`sf` computes it."""
+        its integrand). ``hazard`` false: the survival alone, in about half
+        the time (``log_hf`` is ``None``).
+
+        An age past a thousand times ``alpha`` from now is taken from an
+        earlier one where nearly every item running there runs for ever
+        (:mod:`._never`): the average over the paths is not accurate far
+        out. ``forever``: the item's :meth:`_at_infinity`, where the
+        caller keeps it."""
+        x = np.asarray(x, dtype=float)
+        gone = np.inf
+        if np.any(x > u + FROM * self._scale()):
+            end = (
+                self._at_infinity(z, ages, values, u)
+                if forever is None
+                else forever()
+            )
+            late = end.covers(x)
+            if late.any():
+                both = np.empty((2, x.size))
+                both[:, late] = end.log_sf_hf(x[late])
+                if not late.all():
+                    s, h = self._conditional(
+                        x[~late], z, ages, values, u, hazard, lambda: end
+                    )
+                    both[0, ~late] = s
+                    both[1, ~late] = np.nan if h is None else h
+                return both[0], both[1] if hazard else None
+            gone = end.gone
+        try:
+            return self._by_paths(x, z, ages, values, u, hazard)
+        except np.linalg.LinAlgError as error:
+            over = x >= gone
+            if not over.any():
+                raise _no_peak(x) from error
+            # (known to have failed by then)
+            both = np.where(over, np.array([[-np.inf], [np.nan]]), np.nan)
+            if not over.all():
+                s, h = self._conditional(
+                    x[~over], z, ages, values, u, hazard, lambda: end
+                )
+                both[0, ~over] = s
+                both[1, ~over] = np.nan if h is None else h
+            return both[0], both[1] if hazard else None
+
+    def _by_paths(
+        self,
+        x: npt.NDArray,
+        z: npt.NDArray,
+        ages: Any,
+        values: Any,
+        u: float,
+        hazard: bool,
+    ) -> tuple[npt.NDArray, npt.NDArray | None]:
+        """:meth:`_conditional`, each age by the average over the item's
+        paths at it."""
+        times = np.concatenate([[u], np.asarray(x, dtype=float)])
+        logs = self._averages(times, z, ages, values, hazard)
+        # (an age the item cannot survive to: log sf -inf, and its
+        # hazard there not defined, nan)
+        with np.errstate(all="ignore"):
+            log_sf = np.minimum(logs[0, 1:] - logs[0, 0], 0.0)
+            return log_sf, (logs[1] - logs[0])[1:] if hazard else None
+
+    def _log_hazard_now(
+        self, z: npt.NDArray, ages: Any, values: Any, u: float
+    ) -> float:
+        """The log of one item's hazard (as for :meth:`_conditional`) an
+        instant after ``u``, the age it is known to have reached. At age 0
+        it is the limit from above, as :meth:`Weibull.hf` gives it: 0 or
+        ``inf`` where the hazard rises from 0 or falls from ``inf`` there,
+        by the power of the age that it follows close to 0 (that of the
+        marker's path too, where that is infinite at 0)."""
+        times = np.array([u]) if u > 0 else np.array(_CLOSE_TO_0)
+        logs = self._averages(times, z, ages, values, True)
+        with np.errstate(all="ignore"):
+            log_hf = logs[1] - logs[0]
+            if u > 0 or not np.isfinite(log_hf[0]):
+                return float(log_hf[0])
+            power = np.diff(log_hf)[0] / np.diff(np.log(times))[0]
+        if abs(power) < _LEVEL_AT_0:
+            return float(log_hf[0])
+        return -np.inf if power > 0 else np.inf
+
+    def _averages(
+        self,
+        times: npt.NDArray,
+        z: npt.NDArray,
+        ages: Any,
+        values: Any,
+        hazard: bool,
+    ) -> npt.NDArray:
+        """The logs of one item's integrals over its paths at the ages
+        ``times`` (the first the one the others' chances are from), given
+        its readings: ``(1, ages)``, of its survival to each, and with
+        ``hazard`` ``(2, ages)``, of its hazard there times that too."""
         kept = self._kept
         zc = (z[kept] - self._zbar).reshape(1, -1)
-        times = np.concatenate([[u], np.asarray(x, dtype=float)])
-        M = times.size
         many = self._item_arrays(times, zc, ages, values)
         model = self._likelihood_model()
         theta = self._theta()
+        powers = (0.0, 1.0) if hazard else (0.0,)
+        logs = np.empty((len(powers), times.size))
         with np.errstate(all="ignore"):
-            model, nodes = placed(theta, model, many, times)
-            log_I, log_J = (
-                integrals(theta, model, many, nodes, times, np.full(M, d))
-                for d in (0.0, 1.0)
-            )
-            # (an age the item cannot survive to: log sf -inf, and its
-            # hazard there not defined, nan)
-            return log_I[1:] - log_I[0], (log_J - log_I)[1:]
+            model, parts = placed(theta, model, many, times)
+            # (each part's nodes are let go before the next's are made)
+            for rows, nodes in parts:
+                items, here = many.take(rows), nodes()
+                for log_int, d in zip(logs, powers):
+                    log_int[rows] = log_integrals(
+                        theta,
+                        model,
+                        items,
+                        here,
+                        times[rows],
+                        np.full(rows.size, d),
+                        True,
+                    )
+        return logs
+
+    def _at_infinity(
+        self,
+        z: npt.NDArray,
+        ages: Any,
+        values: Any,
+        u: float,
+    ) -> Forever:
+        """One item (as for :meth:`_conditional`) in the end: the chance
+        that it never fails, its survival at an infinite age, and the late
+        ages (:func:`._never.at_infinity`)."""
+        zc = (z[self._kept] - self._zbar).reshape(1, -1)
+        return at_infinity(
+            self._theta(),
+            self._likelihood_model(),
+            lambda times: self._item_arrays(times, zc, ages, values),
+            u,
+            self._scale(),
+        )
+
+    def _failed_by(
+        self,
+        z: npt.NDArray,
+        ages: Any,
+        values: Any,
+        u: float,
+        last: float,
+        at: npt.NDArray | None = None,
+        end: float | None = None,
+    ) -> float:
+        """An age by which the item (as for :meth:`_conditional`) has failed
+        if it fails by ``last``, but for a chance of 1e-7
+        (:func:`._never.failed_by`; ``end`` its survival to ``last``)."""
+        zc = (z[self._kept] - self._zbar).reshape(1, -1)
+        model, theta = self._model_and_theta(at)
+        return failed_by(
+            theta,
+            model,
+            lambda times: self._item_arrays(times, zc, ages, values),
+            u,
+            self._scale(),
+            last,
+            end,
+        )
 
     def _marker_moments(
         self,
@@ -2820,7 +3023,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         theta = self._theta()
         t = np.array([u])
         with np.errstate(all="ignore"):
-            model, nodes = placed(theta, model, one, t)
+            model, parts = placed(theta, model, one, t)
+            # (one row, so one part)
+            ((_, made),) = parts
+            nodes = made()
             if isinstance(nodes, tuple):
                 log_g = np.asarray(
                     log_integrand(
@@ -2929,12 +3135,16 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         many = self._item_arrays(times, zc, ages, values)
         model, theta = self._model_and_theta(at)
         # (a search's other parameters say nothing more than the fit's)
-        model, nodes = placed(theta, model, many, times, warn=at is None)
+        try:
+            model, turns = placed(theta, model, many, times, warn=at is None)
+            parts = list(turns)
+        except np.linalg.LinAlgError as error:
+            raise _no_peak(times) from error
         zero = np.zeros(M)
 
         def f(params: Any) -> Any:
             th = internal_theta(params, model.layout, self._refs)
-            log_I = integrals(th, model, many, nodes, times, zero)
+            log_I = integrals(th, model, many, parts, times, zero)
             return log_I[1:] - log_I[0]
 
         return f, after, False
@@ -2984,7 +3194,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         with ``F(x | b) = 1 - S(x | b) / S(u | b)``, exact, and ``G_k(x
         | b) = int_u^x h_k(s | b) S(s | b) / S(u | b) ds`` by the
         cumulative hazard's Gauss-Legendre rule
-        (:func:`log_cause_fails_between`). The share is taken at each
+        (:func:`log_each_cause_fails_between`), piece by piece where most
+        failures come early in it (:func:`._predict_nodes.
+        fails_in_pieces`). The share is taken at each
         node, inside the integral over age and the average over the
         path, so the result is ``E[G_k(x | b)]``, the mode's cumulative
         incidence from ``u``. So the modes' chances add to
@@ -3001,46 +3213,140 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         kept = self._kept
         zc = (z[kept] - self._zbar).reshape(1, -1)
         xs = np.asarray(x, dtype=float)[after]
-        n = xs.size
         model, theta = self._model_and_theta(at)
+        whole = model
+        # the split between the modes no longer changes by the late ages
+        xs = np.minimum(
+            xs, self._failed_by(z, ages, values, u, float(np.max(xs)), at)
+        )
+        xs, asked = np.unique(xs, return_inverse=True)
+        n = xs.size
         rows = np.repeat(np.array([u]), n)
         base = self._item_arrays(rows, zc, ages, values)
-        model, nodes = placed(
-            theta, model, base, rows, steep_at=xs, warn=at is None
-        )
-        if not isinstance(nodes, tuple):
-            raise NotImplementedError(
+        if model.layout.q and model.layout.q not in GH_PREDICT:
+            raise NotAvailable(
                 "The chance of each failure mode is integrated on a grid "
                 f"of the varying parameters, which a model of more than "
                 f"{max(GH_PREDICT)} of them has none of (its predictions "
                 "use Laplace's approximation). Fit with fewer varying "
                 "parameters, or use sf for the chance of failing at all."
             )
-        by_mode = []
-        for k in range(n_modes):
-            each = self._item_arrays(rows, zc, ages, values)
-            each.e = np.full(n, k)
-            by_mode.append(each)
+        model, turns = placed(
+            theta, model, base, rows, steep_at=xs, warn=at is None
+        )
+        parts = list(turns)
+        # (to the start of a piece, as finely as the shapes need)
+        to_start = whole.split(model.path.finer)
+        order = in_order(parts)
         zero = np.zeros(n)
+        large = float(np.max(theta["beta"])) > LARGE_SHAPE
 
-        def share(th: Any, i: Any, here: Any) -> Any:
+        def between(i: Any, here: Any) -> Any:
+            """The ages that the chances by ``xs[i]`` are integrated between
+            (:func:`by_mode`), a row for each; or with a large shape, whose
+            pieces are many, and one set of nodes, one row for them all."""
+            args = theta, whole, model, base.take(i), here, u, xs[i]
+            if large and all(np.all(each == each[:1]) for each in here):
+                return all_in_pieces(*args)
+            return fails_in_pieces(*args)
+
+        with np.errstate(all="ignore"):
+            pieces = [between(i, nodes()) for i, nodes in parts]
+
+        def by_mode(th: Any, i: Any, here: Any, edges: Any, at: Any) -> Any:
+            """``log int_u^x h_k(s) S(s) / S(u) ds`` for each mode, at the
+            nodes, over the ages between each two of ``edges`` in turn;
+            ``at``: the log of the integrand at ``u``."""
+            if isinstance(edges, tuple):
+                row, stops = edges
+                return by_mode_at_once(th, i, here, row, stops, at)
+            some = base.take(i)
+            thetas = cause_thetas(th, model.layout)
+            path_params = _path_params(th, model.layout, some.Z, here[0])
+
+            def fails(of: Model, lo: Any, hi: Any) -> Any:
+                return log_each_cause_fails_between(
+                    thetas,
+                    of.path,
+                    path_params,
+                    some,
+                    lo,
+                    hi,
+                    of.centre,
+                    of.layout.survival,
+                )
+
+            if edges.shape[1] == 2:
+                return fails(model, rows[i], xs[i])
+            each = []
+            for lo, hi in zip(edges.T[:-1], edges.T[1:]):
+                reaches = (
+                    log_integrand(th, to_start, some, here, lo, zero[i], True)
+                    - at
+                )
+                each.append(reaches[None] + fails(whole, lo, hi))
+            return logsumexp(anp.stack(each), axis=0)
+
+        def by_mode_at_once(
+            th: Any, i: Any, here: Any, row: Any, stops: Any, at: Any
+        ) -> Any:
+            """:func:`by_mode` for ages of one set of nodes: over the pieces
+            between the ages ``row``, once each, and the sum of the first
+            ``stops`` of them for each age."""
+            thetas = cause_thetas(th, model.layout)
+            K = here[0].shape[1]
+            ages = GL_POINTS * age_pieces(whole.path)
+            size = max(1, 20 * PART // (K * ages**2))
+            each = []
+            for a in range(0, len(row) - 1, size):
+                lo, hi = row[:-1][a : a + size], row[1:][a : a + size]
+                some = base.take(np.full(len(lo), i[0]))
+                own = tuple(np.repeat(n[:1], len(lo), axis=0) for n in here)
+                path_params = _path_params(th, model.layout, some.Z, own[0])
+                before = log_integrand(
+                    th, to_start, some, own, lo, np.zeros(len(lo)), True
+                )
+                each.append(
+                    (before - at[:1])[None]
+                    + log_each_cause_fails_between(
+                        thetas,
+                        whole.path,
+                        path_params,
+                        some,
+                        lo,
+                        hi,
+                        whole.centre,
+                        whole.layout.survival,
+                    )
+                )
+            every = anp.concatenate(each, axis=1)
+            found: dict = {}
+            first, so_far = 0, None
+            for stop in np.unique(stops):
+                more = logsumexp(every[:, first:stop], axis=1)
+                so_far = (
+                    more if so_far is None else anp.logaddexp(so_far, more)
+                )
+                first, found[stop] = stop, so_far
+            return anp.stack([found[stop] for stop in stops], axis=1)
+
+        def share(th: Any, i: Any, here: Any, edges: Any) -> Any:
             """The log of each mode's share, of the ages ``i``."""
             base_i, u_i, x_i, zero_i = base.take(i), rows[i], xs[i], zero[i]
             # log weight, prior, readings and S(u | b) at each node
             at = log_integrand(th, model, base_i, here, u_i, zero_i, True)
             # S(x | b) on the same nodes
             to_x = log_integrand(th, model, base_i, here, x_i, zero_i, True)
-            log_F = log1mexp(anp.log(at - to_x))
-            log_G = anp.stack(
-                [
-                    log_integrand(
-                        th, model, arr.take(i), here, u_i, zero_i, True, x_i
-                    )
-                    - at
-                    for arr in by_mode
-                ]
+            log_G = by_mode(th, i, here, edges, at)
+            log_sum = logsumexp(log_G, axis=0)
+            log_split = log_G - log_sum
+            # (a hazard so small that the difference has lost its digits, or
+            # is 0: that of the modes' together)
+            H = at - to_x
+            told = getval(H) > LEAST_TOLD
+            log_F = anp.where(
+                told, log1mexp(anp.log(anp.where(told, H, 1.0))), log_sum
             )
-            log_split = log_G - logsumexp(log_G, axis=0)
             return (
                 logsumexp((at + log_F)[None] + log_split, axis=-1)
                 - logsumexp(at + log_F, axis=-1)[None]
@@ -3049,13 +3355,55 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         def f(params: Any) -> Any:
             th = internal_theta(params, model.layout, self._refs)
             log_share = anp.concatenate(
-                [share(th, *part) for part in in_parts(nodes, model, n)],
+                [
+                    share(th, some, nodes(), edges)
+                    for (some, nodes), edges in zip(parts, pieces)
+                ],
                 axis=1,
-            )
-            log_total = log1mexp(anp.log(-f_sf(params)))
-            return log_total[None] + log_share
+            )[:, order[asked]]
+            H = -f_sf(params)
+            # (no chance yet, by rounding)
+            none = getval(H) <= 0.0
+            log_total = log1mexp(anp.log(anp.where(none, 1.0, H)))
+            return anp.where(none, -np.inf, log_total)[None] + log_share
 
         return f, after, False
+
+    def _cif_values(
+        self, x: npt.NDArray, Z: Any, markers: Any, given: Any
+    ) -> npt.NDArray:
+        """The item's chance of failing by each mode by each age of the flat
+        ``x``, ``(n_modes, x.size)``: 0 up to ``given``, ``nan`` for
+        ``nan`` (and every age where a covariate is missing). At an infinite
+        age, the chance of ever failing by the mode: the chance of ever
+        failing at all, shared as the failures by a late age are."""
+        out = np.zeros((len(self.causes or []), x.size))
+        question = self._question(Z, markers, given)
+        if not np.all(np.isfinite(question[0])):
+            return np.full(out.shape, np.nan)
+        later = np.isposinf(x)
+        if np.any(x > question[-1] + FROM * self._scale()):
+            end = self._at_infinity(*question)
+            later |= end.covers(x)
+        x_f = np.where(later, np.nan, x)
+        out[:, np.isnan(x)] = np.nan
+        f, after, _ = self._log_cif_function(x_f, Z, markers, given)
+        params = np.asarray(self.params, dtype=float)[self._estimated]
+        if after.any():
+            with np.errstate(all="ignore"):
+                out[:, after] = np.exp(np.asarray(f(params), dtype=float))
+        if later.any():
+            late = self._failed_by(*question, end.late, end=np.exp(end.log_sf))
+            by_late = self._cif_values(np.array([late]), Z, markers, given)
+            share = by_late / by_late.sum()
+            finite = later & np.isfinite(x)
+            log_sf = np.empty(x.shape)
+            if np.isposinf(x).any():
+                log_sf[np.isposinf(x)] = end.never()
+            if finite.any():
+                log_sf[finite] = end.log_sf_hf(x[finite])[0]
+            out[:, later] = -np.expm1(log_sf[later]) * share
+        return out
 
     @keeps_query_shape
     def sf(
@@ -3081,8 +3429,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         Gauss-Hermite quadrature (centred at the mode of its integrand).
         With no readings and no ``given`` it is a new item's survival,
         over the population's paths. An age at or before ``given`` gives
-        1; ``nan`` gives ``nan``, and so does a missing covariate. The
-        result has the shape of ``x``.
+        1; ``nan`` gives ``nan``, and so does a missing covariate. At an
+        infinite age it is the chance that the item never fails: 0, but
+        where its path can carry the marker away from failure for good (a
+        straight line that falls, with an effect above 0). The result has
+        the shape of ``x``.
 
         Parameters
         ----------
@@ -3126,15 +3477,25 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         True
         """
         x = np.asarray(x, dtype=float)
-        f, after, missing = self._log_sf_function(x, Z, markers, given)
-        out = np.where(np.isnan(x), np.nan, 1.0)
-        if missing:
+        z, ages, values, u = self._question(Z, markers, given)
+        if not np.all(np.isfinite(z)):
             return np.full(x.shape, np.nan)
+        out = np.where(np.isnan(x), np.nan, 1.0)
+        after = np.isfinite(x) & (x > u)
+
+        @functools.cache
+        def forever() -> Forever:
+            return self._at_infinity(z, ages, values, u)
+
         if after.any():
+            log_sf, _ = self._conditional(
+                x[after], z, ages, values, u, False, forever
+            )
             # far beyond the data the survival underflows to 0
             with np.errstate(all="ignore"):
-                params = np.asarray(self.params, dtype=float)
-                out[after] = np.exp(f(params[self._estimated]))
+                out[after] = np.exp(log_sf)
+        if np.isposinf(x).any():
+            out[np.isposinf(x)] = np.exp(forever().never())
         return out
 
     @keeps_query_shape
@@ -3266,6 +3627,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         return self.predict(Z, markers, given).mean(tau)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3277,7 +3639,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         mode: Any = None,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3295,6 +3657,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         A two-stage fit's bounds are from its survival part's
         uncertainty alone (its marker part held at its estimates), with
         standard errors that are too small: they are too narrow.
+
+        At an infinite age the bounds are those of a late age by which the
+        items that fail have failed: bounds on the chance of never failing
+        (``on="sf"``) or of ever failing.
 
         Parameters
         ----------
@@ -3330,7 +3696,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             ``random_state``), as :meth:`param_cb`'s. The last three need the
             data the model was fitted to.
         n_boot : int, optional
-            The number of bootstrap refits (200 if left out).
+            The number of bootstrap refits (1000 if left out).
         random_state : optional
             The bootstrap's seed.
 
@@ -3383,11 +3749,145 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 n_boot,
                 random_state,
             )
+        item = (Z, markers, given)
+        options = (on, k, alpha_ci, bound, method)
+        x = self._bounded_from(x, item)
+        forever = np.isposinf(x)
+        if not forever.any():
+            return self._cb_at(x, item, options)
+        # (apart, as the ages of one call share their integrals' rule)
+        out = np.array(
+            self._cb_at(np.where(forever, np.nan, x), item, options)
+        )
+        out[forever] = self._cb_at_infinity(item, options)
+        return out
+
+    @keeps_query_shape
+    @wald_needs_a_maximum
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: Any = None,
+        markers: dict | None = None,
+        given: float | None = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the age by which one item has failed with
+        probability ``p``, :meth:`qf`, given its covariates, its readings so
+        far and that it was still running at age ``given``.
+
+        ``method="wald"`` (the default) and ``"lr"`` are the ages at which
+        the bound of :meth:`cb` on the item's survival is ``1 - p``; for the
+        likelihood ratio that is the earliest and latest age over the
+        parameters that the data do not reject. It takes some searches for
+        each end: minutes, where :meth:`cb` takes one.
+        ``"bootstrap"`` and ``"bca"`` are the percentile and BCa intervals
+        of the refits' own ages. An upper end is ``inf`` where the bound on
+        the survival never falls to ``1 - p``.
+
+        Parameters
+        ----------
+        p : array_like
+            The probabilities of failure; the bounds are ``nan`` at 0 and
+            1, and, with a warning, outside them.
+        Z, markers, given : optional
+            The item, as for :meth:`sf`.
+        alpha_ci, bound, method, n_boot, random_state : optional
+            As for :meth:`cb`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import ItemLifetime, SurpyvalData, WeibullJointPH
+        >>> rng = np.random.default_rng(3)
+        >>> items = []
+        >>> for k in range(60):
+        ...     start, rate = rng.normal(2.0, 0.4), rng.normal(0.02, 0.005)
+        ...     life = 100 * rng.weibull(2.0) * np.exp(-0.9 * (start - 2))
+        ...     end = min(life, 120.0)
+        ...     ages = np.arange(0.0, end, 10.0)
+        ...     y = start + rate * ages + rng.normal(0, 0.2, ages.size)
+        ...     outcome = "observed" if life < 120 else "right_censored"
+        ...     items.append(
+        ...         ItemLifetime(k, **{outcome: end},
+        ...                      markers=dict(zip(ages, y)))
+        ...     )
+        >>> model = WeibullJointPH.fit(SurpyvalData.from_items(items))
+        >>> low, high = model.quantile_cb(0.1, markers={0: 2.0}, given=40)
+        >>> bool(40 < low < model.qf(0.1, markers={0: 2.0}, given=40) < high)
+        True
+        """
+        from surpyval._function_bounds import within_one
+        from surpyval.utils.quantile_bounds import inverted_curve
+
+        method = self._bound_method("quantile_cb", method)
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        u = within_one(p)
+        two = bound == "two-sided"
+        item = (Z, markers, given)
+        if method in ("bootstrap", "bca"):
+            out = np.full(u.shape + ((2,) if two else ()), np.nan)
+            ok = np.isfinite(u)
+            if ok.any():
+                out[ok] = self._boot_bounds(
+                    lambda m: m.predict(*item).qf(u[ok]),
+                    item,
+                    alpha_ci,
+                    bound,
+                    method,
+                    n_boot,
+                    random_state,
+                )
+            return out
+        question = self._question(*item)
+        if not np.all(np.isfinite(question[0])):
+            return np.full(u.shape + ((2,) if two else ()), np.nan)
+
+        def ends(how: str, guesses: Any = None) -> npt.NDArray:
+            def sf_bound(t: float, side: str, level: float) -> float:
+                options = ("sf", None, level, side, how)
+                age = self._bounded_from(np.array([t]), item)
+                return float(np.ravel(self._cb_at(age, item, options))[0])
+
+            return inverted_curve(
+                sf_bound,
+                self.qf(u, *item),
+                u,
+                float(question[-1]),
+                self._scale(),
+                alpha_ci,
+                bound,
+                guesses,
+            )
+
+        if method == "wald":
+            return ends("wald")
+        try:
+            near = ends("wald").reshape(u.size, -1)
+        except ValueError:  # (no covariance: from the estimate itself)
+            near = None
+        return ends("lr", near)
+
+    def _cb_at(
+        self, x: npt.NDArray, item: tuple, options: tuple
+    ) -> npt.NDArray:
+        """:meth:`cb` of the ``item`` ``(Z, markers, given)`` at finite ages
+        ``x``, Wald or by the likelihood ratio: ``options`` is ``(on, k,
+        alpha_ci, bound, method)``, checked, ``k`` the place of the mode."""
+        Z, markers, given = item
+        on, k, alpha_ci, bound, method = options
         if method == "lr":
             return self._lr_cb(x, Z, markers, given, on, k, alpha_ci, bound)
-        cov = self.covariance()
         if on == "cif" and k is not None:
             return self._cif_cb(x, Z, markers, given, k, alpha_ci, bound)
+        cov = self.covariance()
         f, after, missing = self._log_sf_function(x, Z, markers, given)
         tail, signs = bound_signs(alpha_ci, bound)
         if on in ("ff", "F"):
@@ -3424,6 +3924,62 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             out = 1.0 - out
         return out if bound == "two-sided" else out[..., 0]
 
+    def _bounded_from(self, x: npt.NDArray, item: tuple) -> npt.NDArray:
+        """The ages the bounds at ``x`` are those of: ``x``, but for a late
+        one that the estimate is taken from an earlier age at
+        (:meth:`_conditional`), when hardly an item fails any more."""
+        question = self._question(*item)
+        far = np.isfinite(x) & (x > question[-1] + FROM * self._scale())
+        if not far.any() or not np.all(np.isfinite(question[0])):
+            return x
+        end = self._at_infinity(*question)
+        return np.where(end.covers(x), np.minimum(x, end.late), x)
+
+    def _cb_at_infinity(self, item: tuple, options: tuple) -> npt.NDArray:
+        """:meth:`cb` at an infinite age: the bounds at a late age by which
+        the items that fail have failed (the last before the survival is
+        below the least double, and has no bounds).
+
+        Where the item fails in the end (``sf`` 0) the lower bound on
+        ``sf`` is 0, and so is the upper one where it is still falling by
+        that late age. It is not where the parameters' uncertainty leaves
+        open that the marker carries the item away from failure."""
+        on = options[0]
+        question = self._question(*item)
+        if not np.all(np.isfinite(question[0])):
+            return np.asarray(np.nan)
+        u = question[-1]
+        end = self._at_infinity(*question)
+        late, log_sf = end.late, end.log_sf
+        if on == "cif":
+            late = self._failed_by(*question, late, end=np.exp(log_sf))
+
+        def at(t: float) -> npt.NDArray:
+            return np.array(self._cb_at(np.asarray(t), item, options))
+
+        out = at(late)
+        if np.isnan(out).any():
+            # the last age that has bounds, to a factor of 1.5
+            early, over = u + self._scale(), late
+            out, late = at(early), early
+            for _ in range(5):
+                between = u + np.sqrt((late - u) * (over - u))
+                found = at(between)
+                if np.isnan(found).any():
+                    over = between
+                else:
+                    out, late = found, between
+        if np.isneginf(log_sf) and on != "cif":
+            failed = on in ("ff", "F")
+            running, before = (
+                1.0 - v if failed else v
+                for v in (out, at(u + (late - u) / 2.0))
+            )
+            # (the lower bound falls with sf itself)
+            falling = ~(running > 0.99 * before)
+            out = np.where(falling, 1.0 if failed else 0.0, out)
+        return out
+
     def _prediction(
         self,
         x: npt.NDArray,
@@ -3439,15 +3995,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             return np.asarray(self.ff(x, Z, markers, given), dtype=float)
         if on != "cif":
             return np.asarray(self.sf(x, Z, markers, given), dtype=float)
-        f, after, missing = self._log_cif_function(x, Z, markers, given)
-        out = np.zeros(x.shape)
-        out[np.isnan(x)] = np.nan
-        if missing:
-            out[:] = np.nan
-        elif after.any():
-            est = np.asarray(self.params, dtype=float)[self._estimated]
-            out[after] = np.exp(f(est)[k])
-        return out
+        by_mode = self._cif_values(x.ravel(), Z, markers, given)
+        return by_mode[0 if k is None else k].reshape(x.shape)
 
     def _boot_cb(
         self,
@@ -3466,13 +4015,34 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         """:meth:`cb` by the bootstrap (``method`` ``"bootstrap"``, the
         percentile interval, or ``"bca"``) of the items: each refit's own
         prediction for the item."""
+        return self._boot_bounds(
+            lambda m: m._prediction(x, Z, markers, given, on, k),
+            (Z, markers, given),
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )
+
+    def _boot_bounds(
+        self,
+        prediction: Any,
+        item: tuple,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The bootstrap's bounds on ``prediction(model)`` for ``item``."""
         from ._bounds import boot_cb
 
-        z = np.asarray(self._question(Z, markers, given)[0], dtype=float)
+        z = np.asarray(self._question(*item)[0], dtype=float)
         own = {int(j) for j in np.asarray(self.aliased, int)}
 
         def value(m: JointModel) -> npt.NDArray:
-            out = m._prediction(x, Z, markers, given, on, k)
+            out = prediction(m)
             # a coefficient absent from the refit (its covariate all 0 in
             # the resample) leaves it no prediction for an item off 0
             absent = {int(j) for j in np.asarray(m.aliased, int)} - own
@@ -3585,7 +4155,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         :meth:`from_dict` rebuilds it, and it predicts and bounds as the
         original. A built-in path on links (``LinkedPathModel``) is saved
         as its name and its links. A path model of one's own cannot be
-        rebuilt from a name, and is refused (``NotImplementedError``); the
+        rebuilt from a name, and is refused (a ``ValueError``); the
         model pickles all the same.
 
         Examples
@@ -3904,11 +4474,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     cause: np.nan if count is None else float(count)
                     for cause, count in zip(out.causes, counts)
                 }
-            if len(out.causes) < 2 or survival != "PH":
+            if len(out.causes) < 2:
                 raise ValueError(
                     "A joint model with failure modes ('causes') has two "
-                    "or more and the proportional hazards survival part; "
-                    f"the dict has {out.causes!r} and {survival!r}."
+                    f"or more; the dict has {out.causes!r}."
                 )
             expected = out._names()
             if expected != out.parameter_names:

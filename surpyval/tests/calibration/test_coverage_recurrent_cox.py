@@ -32,6 +32,7 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import AndersenGill, PrenticeWilliamsPeterson
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -41,6 +42,21 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/regression/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_andersen_gill_robust_bounds_cover_the_mean_function",
+        "AndersenGill",
+        "cif_cb:cif",
+        "wald",
+    ),
+    covers(
+        "test_gap_time_robust_bounds_cover_each_event_numbers_curve",
+        "PrenticeWilliamsPeterson[gap]",
+        "cif_cb:cif",
+        "wald",
+    ),
+)
 
 N = 150
 REPS = smoke_reps(400)

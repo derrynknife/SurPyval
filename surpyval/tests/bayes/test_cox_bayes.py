@@ -5,7 +5,9 @@ The rules were fixed before the first run, with the seeds (470001 on)
 and sizes.
 
 The partial-likelihood limit (ties; delayed entry; strata), with the
-default grid and no prior on the heights:
+default grid, no prior on the heights and ``tie_method="breslow"``
+(Efron's, the default since issue 1644, are in
+``test_cox_bayes_efron.py``):
 
 - the marginal log-likelihood of the coefficients less ``CoxPH``'s
   partial log-likelihood with Breslow's ties is the same number at five
@@ -174,7 +176,7 @@ def _bayes(d, **kw):
 def test_marginal_likelihood_is_breslows_partial_likelihood(name):
     d = LIMIT[name]()
     cox = _cox(d)
-    target = _bayes(d).target
+    target = _bayes(d, tie_method="breslow").target
     rng = np.random.default_rng(470010)
     at = np.vstack([cox.params, rng.normal(0.0, 0.7, size=(4, 2))])
     partial = np.array([-float(cox.neg_ll_of(b)) for b in at])
@@ -186,9 +188,8 @@ def test_marginal_likelihood_is_breslows_partial_likelihood(name):
 def test_posterior_peak_and_curvature_are_the_cox_fits(name):
     d = LIMIT[name]()
     cox = _cox(d)
-    model = _bayes(
-        d, priors={"coef_0": WIDE, "coef_1": WIDE}, method="laplace"
-    )
+    wide = {"coef_0": WIDE, "coef_1": WIDE}
+    model = _bayes(d, priors=wide, method="laplace", tie_method="breslow")
     assert model.method == "laplace"
     mode = np.asarray(model.diagnostics["mode"])
     assert np.max(np.abs(mode - cox.params)) < 1e-5, (mode, cox.params)
@@ -200,7 +201,7 @@ def test_posterior_peak_and_curvature_are_the_cox_fits(name):
     # (and the grid's exact posterior has its median there too, to the
     # skewness of the partial likelihood: within a tenth of a standard
     # error)
-    exact = _bayes(d, priors={"coef_0": WIDE, "coef_1": WIDE})
+    exact = _bayes(d, priors=wide, tie_method="breslow")
     assert exact.method == "grid"
     se = np.sqrt(np.diag(cox.covariance()))
     assert np.all(np.abs(exact.params - cox.params) < 0.1 * se)
@@ -210,7 +211,7 @@ def test_posterior_peak_and_curvature_are_the_cox_fits(name):
 def test_baseline_given_the_coefficients_is_breslows(name):
     d = LIMIT[name]()
     cox = _cox(d)
-    point = _bayes(d).target.with_params(cox.params)
+    point = _bayes(d, tie_method="breslow").target.with_params(cox.params)
     zero = np.zeros((1, 2))
     if cox.is_stratified:
         for label in cox.strata_labels:
@@ -1214,7 +1215,6 @@ def test_strata_predict_by_stratum():
         (dict(t=np.zeros((80, 2))), "does not take t: a truncation pair"),
         (dict(e=np.ones(80)), "does not take e: causes"),
         (dict(time_interaction={0: "log"}), "does not take time_interaction"),
-        (dict(tie_method="efron"), "does not take tie_method"),
         (dict(center=True), "does not take center"),
         (dict(fixed={"coef_0": 0.0}), r"does not take fixed.*prior\.fixed"),
         (dict(init=[0.0, 0.0]), "does not take init"),
@@ -1225,33 +1225,6 @@ def test_options_refused_with_what_to_use(option, match):
     d = tied_data()
     with pytest.raises(ValueError, match=match):
         sp.CoxPH.fit_bayes(d["x"], d["Z"], d["c"], **option)
-
-
-@pytest.mark.parametrize("value", ["efron", "breslow", "exact", None])
-def test_tie_method_is_refused_by_name_with_efron_deferred(value):
-    """The textbook fit first (the maintainer, 10 Dec 2026): Breslow's
-    ties, as the gamma process's marginal gives them; tie_method, of any
-    value, is refused by name in both entry points, saying that Efron's
-    are not yet offered and pointing to CoxPH.fit(tie_method="efron")."""
-    import pandas as pd
-
-    d = tied_data()
-    df = pd.DataFrame(
-        {"x": d["x"], "c": d["c"], "z0": d["Z"][:, 0], "z1": d["Z"][:, 1]}
-    )
-    for call in (
-        lambda: sp.CoxPH.fit_bayes(d["x"], d["Z"], d["c"], tie_method=value),
-        lambda: sp.CoxPH.fit_bayes_from_df(
-            df, x_col="x", Z_cols=["z0", "z1"], c_col="c", tie_method=value
-        ),
-    ):
-        with pytest.raises(ValueError) as caught:
-            call()
-        said = str(caught.value)
-        assert "does not take tie_method" in said
-        assert "Efron's ties are not yet offered for fit_bayes" in said
-        assert "Breslow's" in said
-        assert 'CoxPH.fit(..., tie_method="efron")' in said
 
 
 def test_data_refused_with_what_to_use():
@@ -1277,8 +1250,10 @@ def test_data_refused_with_what_to_use():
         sp.CoxPH.fit_bayes_from_df(
             df, x_col="x", Z_cols=["load"], c_col="c", w_col="w"
         )
+    df["later"] = df["x"] + 1.0
+    ends = dict(xl_col="x", xr_col="later", Z_cols=["load"])
     with pytest.raises(ValueError, match=r"IntervalCoxPH\.fit"):
-        sp.CoxPH.fit_bayes_from_df(df, xl_col="x", xr_col="x", Z_cols=["load"])
+        sp.CoxPH.fit_bayes_from_df(df, **ends)
     with pytest.raises(ValueError, match="does not take colour_col"):
         sp.CoxPH.fit_bayes_from_df(
             df, x_col="x", Z_cols=["load"], colour_col="c"
@@ -1532,13 +1507,16 @@ def test_breakpoints_with_strata_are_checked_against_all_the_data():
 
 
 def test_breslows_ties_and_the_origin_of_a_guess():
-    """With tied times the posterior's peak is the Breslow fit's, not
-    the default (Efron) fit's, and the summary says which it compares
-    with; a baseline prior is a guess at covariates of 0, so the fit
+    """With tied times and Breslow's ties the posterior's peak is the
+    Breslow fit's, not the Efron fit's, and the summary says which it
+    compares with; a baseline prior is a guess at covariates of 0, so the fit
     then depends on a covariate's origin (the default does not)."""
     d = tied_data()
     model = _bayes(
-        d, priors={"coef_0": WIDE, "coef_1": WIDE}, method="laplace"
+        d,
+        priors={"coef_0": WIDE, "coef_1": WIDE},
+        method="laplace",
+        tie_method="breslow",
     )
     breslow = _cox(d)
     efron = sp.CoxPH.fit(d["x"], d["Z"], d["c"])
@@ -1592,3 +1570,29 @@ def test_strata_with_the_same_rows_do_not_share_their_draws():
     # the first of them has the stream it has alone
     alone = quietly(sp.CoxPH.fit_bayes, x, Z[:n], c)
     assert alone.target.strata[0].stream == first.stream
+
+
+def test_a_group_that_enters_late_can_have_any_risk():
+    """Units watched from 15 on, whose covariate is 20 higher: a hazard
+    1e13 times that of the first group, with which they share no time. The
+    time at risk was a difference of sums, all rounding for the first
+    group, and the fit refused the posterior."""
+    r = np.random.default_rng(7)
+    entry, z = np.repeat([0.0, 15.0], 20), r.normal(size=40)
+    life = r.exponential(np.exp(-1.2 * z))
+    x, c = np.minimum(life, 8) + entry + 0.001, (life > 8).astype(int)
+    fits = [
+        sp.CoxPH.fit_bayes(
+            x,
+            (z + shift * (entry > 0))[:, None],
+            c=c,
+            tl=entry,
+            priors={"coef_0": sp.Normal.from_params([0, 2])},
+        )
+        for shift in (0.0, 20.0)
+    ]
+    near, far = (
+        [v for v in str(fit.summary()).split("\n") if "coef_0 " in v][-1]
+        for fit in fits
+    )
+    assert near == far

@@ -9,7 +9,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import special
+from scipy import special, stats
 
 import surpyval as sp
 from surpyval.bayes import BayesianParametric
@@ -79,9 +79,19 @@ def test_flat_with_no_failures_is_refused():
 
 
 def test_all_flat_needs_a_verified_maximum():
-    # one failure: the likelihood rises without bound in beta
+    # one failure, after every other unit: the likelihood rises without
+    # bound in beta
     with pytest.raises(ValueError, match="do not determine them"):
-        sp.Weibull.fit_bayes([100.0, 200, 300], c=[0, 1, 1])
+        sp.Weibull.fit_bayes([300.0, 100, 200], c=[0, 1, 1])
+
+
+def test_all_flat_with_one_failure_has_no_finite_mass():
+    # Units that outlast the failure give the likelihood a maximum, but as
+    # beta falls to 0 the scales that fit spread as 1 / beta
+    x, c = [100.0, 200, 300], [0, 1, 1]
+    assert sp.Weibull.fit(x, c).maximum == "verified"
+    with pytest.raises(ValueError, match="no finite mass.*alpha, beta"):
+        sp.Weibull.fit_bayes(x, c=c)
 
 
 def test_all_flat_with_enough_data_is_the_reference_posterior():
@@ -1181,3 +1191,75 @@ def test_issue_2043_from_params_refuses_a_fit_with_more(offset_lives):
             sp.prior.from_params(old, params)
         assert "gamma (28.89)" in str(e.value)
         assert "prior.from_params(surpyval.Weibull, [" in str(e.value)
+
+
+def test_prior_check_rows_against_scipy():
+    """``PriorCheck.rows`` against the priors' own quantiles from scipy: a
+    Weibull of known shape 2 with a log-normal scale, whose lives and mean
+    are the scale times a constant; and an Exponential with a Gamma
+    prior, whose lives fall as the rate rises."""
+    sd, two = 0.3, sp.LogNormal.from_params([np.log(100.0), 0.3])
+    weibull = sp.prior.check(sp.Weibull, {"alpha": two}, fixed={"beta": 2.0})
+    scale = stats.lognorm(sd, scale=100.0)
+    times = {f"B{b}": np.sqrt(-np.log1p(-b / 100)) for b in (1, 10, 50)}
+    times |= {"mean": np.sqrt(np.pi) / 2, "alpha": 1.0}
+
+    rate = stats.gamma(3.0, scale=1 / 300.0)
+    exponential = sp.prior.check(
+        sp.Exponential, {"failure_rate": sp.Gamma.from_params([3.0, 300.0])}
+    )
+    over = {f"B{b}": -np.log1p(-b / 100) for b in (1, 10, 50)} | {"mean": 1.0}
+
+    for alpha_ci in (0.05, 0.2):
+        for bound, tail in (
+            ("two-sided", alpha_ci / 2),
+            ("lower", alpha_ci),
+            ("upper", alpha_ci),
+        ):
+            rows = weibull.rows(alpha_ci, bound)
+            assert [r["quantity"] for r in rows] == list(times)
+            kinds = [r["kind"] for r in rows]
+            assert kinds == ["life"] * 4 + ["parameter"]
+            for row in rows:
+                k = times[row["quantity"]]
+                want = [k * scale.ppf(q) for q in (0.5, tail, 1 - tail)]
+                _row_is(row, want, bound)
+            for row in exponential.rows(alpha_ci, bound):
+                k = over.get(row["quantity"])
+                want = [rate.ppf(q) for q in (0.5, tail, 1 - tail)]
+                if k is not None:
+                    want = [k / rate.ppf(q) for q in (0.5, 1 - tail, tail)]
+                _row_is(row, want, bound)
+
+
+def _row_is(row, want, bound):
+    assert row["median"] == pytest.approx(want[0], rel=2e-3)
+    for end, value, absent in (
+        ("lower", want[1], "upper"),
+        ("upper", want[2], "lower"),
+    ):
+        if bound == absent:
+            assert row[end] is None
+        else:
+            assert row[end] == pytest.approx(value, rel=2e-3)
+
+
+def test_prior_check_rows_repeat_and_agree_with_the_table():
+    belief = sp.prior.on_quantities(
+        sp.Weibull,
+        B10=sp.prior.around(5000, between=(3000, 8000)),
+        beta=sp.prior.between(1.2, 4),
+    )
+    check = sp.prior.check(sp.Weibull, belief)
+    rows = check.rows()
+    ends = ("median", "lower", "upper")
+    assert {r["quantity"]: tuple(r[k] for k in ends) for r in rows} == (
+        check.table
+    )
+    # no random numbers: the same whatever the state of numpy's
+    np.random.seed(3)
+    assert sp.prior.check(sp.Weibull, belief).rows() == rows
+    with pytest.raises(ValueError, match="alpha_ci"):
+        check.rows(alpha_ci=1.5)
+    with pytest.raises(ValueError, match="bound"):
+        check.rows(bound="both")

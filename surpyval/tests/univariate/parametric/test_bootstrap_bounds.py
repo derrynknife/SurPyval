@@ -20,7 +20,7 @@ def offset_model():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = W.fit(x, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "local maximum"
     return model
 
 
@@ -860,7 +860,9 @@ def test_an_offset_bootstrap_warns_with_the_refits_beyond_the_first_failure():
     assert beyond > 0
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        got = model.param_cb("gamma", method="bootstrap", random_state=1)
+        got = model.param_cb(
+            "gamma", method="bootstrap", n_boot=200, random_state=1
+        )
     offset = [
         str(w.message)
         for w in caught
@@ -878,7 +880,7 @@ def test_an_offset_bootstrap_warns_with_the_refits_beyond_the_first_failure():
         )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        fixed.param_cb("beta", method="bootstrap", random_state=1)
+        fixed.param_cb("beta", method="bootstrap", n_boot=200, random_state=1)
     assert not any(
         "inconsistent at an offset" in str(w.message) for w in caught
     )

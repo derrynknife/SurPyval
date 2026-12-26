@@ -7,7 +7,8 @@ intensity that falls by the proportion ``theta`` with each failure, and
 no limit to the number of failures.
 ``MusaOkumoto.fit`` returns a
 :doc:`ParametricRecurrenceModel <parametric_recurrence_model>`; data
-that show no reliability growth are refused.
+that show no reliability growth (no curve of the model is more likely than
+a constant rate) are refused.
 
 .. autodata:: surpyval.recurrent.parametric.musa_okumoto.MusaOkumoto
    :no-value:

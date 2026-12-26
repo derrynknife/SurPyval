@@ -22,7 +22,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters import verify_or_polish
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 
 
 def verified_search(
@@ -34,7 +34,7 @@ def verified_search(
     """
     ``res.x``, the minimum of ``fun`` a fit's search found (polished where
     that was not a verified minimum), and its ``maximum`` state:
-    ``"verified"``, or ``"unverified"`` after warning that ``what`` did not
+    ``"not proven"``, or ``"unverified"`` after warning that ``what`` did not
     reach a verified maximum.
 
     ``fun`` is the negative log-likelihood in the space the fit searched,
@@ -45,5 +45,5 @@ def verified_search(
         res, verified = verify_or_polish(fun, res, n_obs, numerical=True)
     if not verified:
         warn_unverified(what)
-    state = "verified" if verified else "unverified"
+    state = reached(verified)
     return np.asarray(res.x, dtype=float), state

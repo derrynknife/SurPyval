@@ -28,6 +28,7 @@ from scipy.special import (
 )
 
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP, Copula
+from surpyval.multivariate.parametric.data import axes_of
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
@@ -144,9 +145,10 @@ def _normal_cdf2(a: Any, b: Any, rho: float) -> Any:
     return onp.clip(out, 0.0, 1.0)
 
 
-def _normal_orthant(a: Any, b: Any, rho: float) -> Any:
+def _normal_orthant(a: Any, b: Any, rho: float, log: bool = False) -> Any:
     """``P(X <= a, Y <= b)`` for standard normals with correlation
-    ``rho``, with its relative accuracy however small it is (#619).
+    ``rho``, with its relative accuracy however small it is (#619); its
+    ``log``, which holds where it is too small for a float.
 
     It is :math:`\\int_{-\\infty}^a \\phi(x)\\, \\Phi((b - \\rho x) /
     \\sigma)\\, dx`, :math:`\\sigma = \\sqrt{1 - \\rho^2}`, whose integrand
@@ -237,6 +239,8 @@ def _normal_orthant(a: Any, b: Any, rho: float) -> Any:
         half_gap = 0.5 * (points[:, i + 1] - points[:, i])
         total += graded(points[:, i], half_gap, scales[:, i], 1.0)
         total += graded(points[:, i + 1], half_gap, scales[:, i + 1], -1.0)
+    if log:
+        return (top + onp.log(total)).reshape(shape)
     return (onp.exp(top) * total).reshape(shape)
 
 
@@ -309,7 +313,7 @@ class _AnyAxes(Copula):
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: "npt.ArrayLike | None" = None,
         n: "npt.ArrayLike | None" = None,
         t: "npt.ArrayLike | None" = None,
@@ -384,17 +388,10 @@ class _AnyAxes(Copula):
         >>> exchangeable.params.round(2)
         array([0.36])
         """
-        from surpyval.multivariate.parametric.data import (
-            MultivariateSurpyvalData,
-        )
-
         from .elliptical_nd import STRUCTURES, for_axes
 
         check_option("structure", structure, STRUCTURES)
-        if isinstance(x, MultivariateSurpyvalData):
-            axes = x.D
-        else:
-            axes = MultivariateSurpyvalData._as_2d(x).shape[1]
+        axes = axes_of(x, xl)
         family: Any = self
         if axes > 2:
             family = for_axes(self.name, axes, structure)
@@ -841,23 +838,6 @@ class StudentTCopula(_AnyAxes):
         with onp.errstate(under="ignore"):
             return onp.exp(log_pdf(self, *scores, [rho, nu]))
 
-    def _log_factor(
-        self, a: int, b: int, u0: Any, u1: Any, params: Any
-    ) -> Any:
-        """In logs (``Copula._log_factor``) where a coordinate is observed:
-        at a small ``nu`` a row the copula all but rules out has a log
-        density of -1e4 and less, and the floor made it cheap."""
-        if a != 0 and b != 0 or 2 in (a, b):
-            return None
-        from ._scores import first_given_second, log_pdf, second_given_first
-
-        zx, zy = _normal_score(u0, 1.0 - u0), _normal_score(u1, 1.0 - u1)
-        if a == 0 and b == 0:
-            return log_pdf(self, zx, zy, params)
-        if a == 0:
-            return log_ndtr(-b * second_given_first(self, zx, zy, params))
-        return log_ndtr(-a * first_given_second(self, zx, zy, params))
-
     def _h_where_far(
         self, h: Any, x: Any, y: Any, zx: Any, zy: Any, rho: float, nu: float
     ) -> Any:
@@ -1001,6 +981,12 @@ class StudentTCopula(_AnyAxes):
         shape = u.shape
         u, v = u.ravel(), v.ravel()
         y = self._quantile(nu, v, 1.0 - v)
+        return self._cdf_to(u, v, y, rho, nu).reshape(shape)
+
+    def _cdf_to(self, u: Any, v: Any, y: Any, rho: float, nu: float) -> Any:
+        """:meth:`cdf` with the t quantile ``y`` of ``v`` given: far out,
+        ``v`` rounds to 1 while ``y`` still matters, where the first margin
+        is as far out."""
         # Above u = 1/2 the shorter integral is taken, over (u, 1):
         # C(u, v) = v - int_u^1 P(V <= v | U = s) ds.
         upper = u > 0.5
@@ -1009,7 +995,7 @@ class StudentTCopula(_AnyAxes):
         else:
             total = self._integral_over_scale(u, y, upper, rho, nu)
         total = onp.where(upper, v - total, total)
-        return onp.clip(total, 0.0, onp.minimum(u, v)).reshape(shape)
+        return onp.clip(total, 0.0, onp.minimum(u, v))
 
     def _integral_over_s(
         self,

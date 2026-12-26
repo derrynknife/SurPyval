@@ -187,8 +187,9 @@ def plotting_positions(
 
     if (np.isfinite(t[:, 1]).any()) & (heuristic != "Turnbull"):
         raise ValueError(
-            "Right truncated data can only be used with "
-            + "'Turnbull' estimator"
+            "Right truncated data (tr) can only be used with "
+            + "'Turnbull' estimator (heuristic='Turnbull' in a fit), or "
+            + "fitted by how='MLE'"
         )
 
     N = n.sum()

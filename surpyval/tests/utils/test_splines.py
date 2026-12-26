@@ -7,6 +7,8 @@ differences, and the Durrleman-Simon form against the formula the
 Royston-Parmar models always computed, to the last bit.
 """
 
+from fractions import Fraction
+
 import numpy as np
 import pytest
 from scipy.interpolate import CubicSpline
@@ -213,6 +215,34 @@ def test_esl_bend_is_zero_up_to_its_knot():
     for start, column in zip(KNOTS[:-2], bends):
         assert np.all(column[x <= start] == 0.0)
         assert np.all(column[x > start + 1e-9] != 0.0)
+
+
+@pytest.mark.parametrize("deriv", [-1, 0, 1, 2])
+def test_esl_bends_far_past_the_last_knot(deriv):
+    # A straight line there (and its area and slope). It was a difference of
+    # cubes: their round-off alone from 1e9 on, 1e12 times too large at 1e15.
+    power, coef = {
+        -1: (4, Fraction(1, 4)),
+        0: (3, Fraction(1)),
+        1: (2, Fraction(3)),
+        2: (1, Fraction(6)),
+    }[deriv]
+    knots = [Fraction(float(k)) for k in KNOTS]
+    span = knots[-1] - knots[0]
+    starts = [(k - knots[0]) / span for k in knots[:-1]]
+
+    def d(u, start):
+        rise = max(u - start, 0) ** power - max(u - 1, 0) ** power
+        return rise / (1 - start)
+
+    ages = np.array([-1.0, 1.0, 5.0, 8.0, 8.5, 20.0, 1e3, 1e6, 1e9, 1e15])
+    bends = natural_cubic_bends(ages, KNOTS, deriv, form="esl")
+    for start, column in zip(starts[:-1], bends):
+        for age, value in zip(ages, column):
+            u = (Fraction(float(age)) - knots[0]) / span
+            exact = d(u, start) - d(u, starts[-1])
+            exact = float(coef * span ** (-deriv) * exact)
+            np.testing.assert_allclose(value, exact, rtol=1e-13)
 
 
 def test_bends_keep_the_shape_of_x():

@@ -507,3 +507,29 @@ def test_issue_2043_an_infinite_variance_on_the_grid_says_so():
     with pytest.warns(UserWarning, match="variance of a new") as said:
         assert model.var() == np.inf
     assert len(said) == 1
+
+
+@pytest.mark.parametrize("ones, zeros", [(3, 1197), (0, 20), (5, 0)])
+def test_a_bernoullis_summary_speaks_of_outcomes(ones, zeros):
+    # It said "1200 failed, 0 running", a "B10 life" of 0, and that the
+    # maximum-likelihood fit fails, which is the share of 1s
+    x, n = [], []
+    for value, count in ((1, ones), (0, zeros)):
+        if count:
+            x, n = [*x, value], [*n, count]
+    with warnings.catch_warnings():
+        # (of a prior that the data disagree with)
+        warnings.simplefilter("ignore")
+        model = sp.Bernoulli.fit_bayes(
+            x, n=n, priors={"p": sp.Beta.from_params([1, 1])}
+        )
+    said, total = str(model), ones + zeros
+    assert f"{total} outcomes ({ones} of 1, {zeros} of 0)" in said
+    assert not any(w in said for w in ("failed", "running", "life", "fails"))
+    assert model.mle.params[0] == ones / total
+    # the exact interval, by the Beta quantiles that it is
+    low = stats.beta.ppf(0.025, ones, zeros + 1) if ones else 0.0
+    high = stats.beta.ppf(0.975, ones + 1, zeros) if zeros else 1.0
+    row = model.compare().table["p"]
+    np.testing.assert_allclose(row["mle_interval"], [low, high], rtol=1e-6)
+    assert "(the fit fails)" not in str(model.compare())

@@ -5,8 +5,11 @@ from .bayes import (
 )
 from .competing_risks import (
     CauseSpecificAndersenGill,
+    CauseSpecificFrailty,
     CauseSpecificMCF,
     CauseSpecificNHPP,
+    CauseSpecificPanelCountMCF,
+    CauseSpecificPanelCountRegression,
     CauseSpecificProportionalIntensity,
 )
 from .diagnostics import GoodnessOfFitResult
@@ -27,7 +30,12 @@ from .maturity_projection import (
     ampm_projection,
     ampm_stein_projection,
 )
-from .nonparametric import MCFDiffResult, NonParametricCounting, mcf_diff
+from .nonparametric import (
+    MCFDiffResult,
+    NonParametricCounting,
+    TerminalMCF,
+    mcf_diff,
+)
 from .panel_count import PanelCountMCF, PanelCountRegression
 from .parametric import (
     HPP,
@@ -42,6 +50,7 @@ from .parametric import (
     InflectionS,
     MusaOkumoto,
     RayleighDefects,
+    SplineNHPP,
     WeibullEffort,
     YamadaDelayedS,
     change_point_cb,
@@ -51,9 +60,11 @@ from .phases import phases_to_data
 from .prediction import PredictionComparison, compare_predictions
 from .regression import (
     AndersenGill,
+    GhoshLin,
     PrenticeWilliamsPeterson,
     ProportionalIntensityHPP,
     ProportionalIntensityNHPP,
+    RecurrentCoxFrailty,
     WeiLinWeissfeld,
 )
 from .renewal import (
@@ -61,9 +72,15 @@ from .renewal import (
     ARI,
     GeneralizedOneRenewal,
     GeneralizedRenewal,
+    ProportionalIntensityARA,
+    ProportionalIntensityARI,
+    ProportionalIntensityG1Renewal,
+    ProportionalIntensityRenewal,
     RenewalModel,
+    RenewalRegressionModel,
 )
 from .renewal.renewal_model import conditional_gaps
+from .nested_frailty import NestedFrailtyModel
 from .shared_frailty import SharedFrailtyModel
 from .software import (
     JelinskiMoranda,

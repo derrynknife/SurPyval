@@ -16,6 +16,11 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 import surpyval as sp
 from surpyval.tests._helpers import quietly, weighted_reference_data
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 from surpyval.utils.weights import WeightedRefusal
 
 
@@ -260,26 +265,31 @@ def _separated():
     return x, Z, c, w
 
 
-def test_an_unweighted_cox_fit_with_no_maximum_warns():
+def test_an_unweighted_cox_fit_with_no_maximum_is_refused():
     """audit W-R (the reference for the test below): the unweighted fit
-    of separated data warns and does not call its maximum verified."""
-    x, Z, c, _ = _separated()
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.CoxPH.fit(x, Z, c=c)
-    assert model.maximum != "verified"
-
-
-def test_a_weighted_cox_fit_with_no_maximum_warns():
-    """audit W-R (principle 13, failure is never silent): a weighted Cox
-    fit whose partial likelihood has no finite maximum warns, and does not
+    of separated data is refused; made all the same, it warns and does not
     call its maximum verified."""
+    x, Z, c, _ = _separated()
+    with pytest.raises(NoFiniteMaximumError, match="column 0 of Z"):
+        sp.CoxPH.fit(x, Z, c=c)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.CoxPH.fit(x, Z, c=c)
+    assert model.maximum not in PASSED_CHECKS
+
+
+def test_a_weighted_cox_fit_with_no_maximum_is_refused():
+    """audit W-R (principle 13, failure is never silent): a weighted Cox
+    fit whose partial likelihood has no finite maximum is refused; made all
+    the same, it warns and does not call its maximum verified."""
     x, Z, c, w = _separated()
-    with warnings.catch_warnings(record=True) as record:
+    with pytest.raises(NoFiniteMaximumError, match="column 0 of Z"):
+        sp.CoxPH.fit(x, Z, c=c, w=w)
+    with warnings.catch_warnings(record=True) as record, fit_anyway():
         warnings.simplefilter("always")
         model = sp.CoxPH.fit(x, Z, c=c, w=w)
     messages = [str(r.message).lower() for r in record]
     assert any("maximum" in m or "converge" in m for m in messages), messages
-    assert model.maximum != "verified"
+    assert model.maximum not in PASSED_CHECKS
     # As the unweighted fit: the verdict, and no standard error for the
     # runaway coefficient
     assert model.maximum == "no finite maximum"

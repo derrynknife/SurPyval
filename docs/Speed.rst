@@ -154,7 +154,7 @@ worked out, so a second call is quicker):
      - 0.64 s
      - 4.3 s
      - 64 s
-   * - bootstrap, ``method="bootstrap"``, 200 samples (the default)
+   * - bootstrap, ``method="bootstrap"``, 200 samples
      - 4.1 s
      - 6.9 s
      - 39 s
@@ -175,6 +175,8 @@ worked out, so a second call is quicker):
      - 43 s
      - 470 s
 
+The default is 1,000 bootstrap samples, which takes about five times as
+long as 200 (not timed here).
 The first bound of a session takes about 0.3 s more than these, once,
 while the derivatives it needs are set up.
 
@@ -284,14 +286,15 @@ Making a fit faster
   Grouping changes nothing in the estimate or the bounds (``n = 3`` is the
   same as three identical rows), but it does not help a model whose rows
   differ in their covariates.
-- **Use fewer bootstrap samples, or none.** ``n_boot=50`` takes a quarter
-  of the default 200, and is enough to see whether the Wald bound is
-  reasonable; for a reported interval keep 200 or more. With more than a
+- **Use fewer bootstrap samples, or none.** The time is that of
+  the ``n_boot`` re-fits, 1,000 by default. ``n_boot=50`` is enough to see
+  whether the Wald bound is reasonable; for a reported interval keep the
+  default. With more than a
   few hundred failures the Wald bound is usually close to the
   likelihood-ratio and bootstrap bounds and costs almost nothing.
 - **Prefer the likelihood-ratio bound to the bootstrap** in small and
   medium samples: it is the better bound when the data are few, and it is
-  about ten times quicker than 200 bootstrap re-fits. On grouped data
+  about fifty times quicker than the default 1,000 bootstrap re-fits. On grouped data
   it takes about half a second whatever the number of units.
 - **``fit_from_df`` costs the same as ``fit``.** It is a convenience, not a
   speed-up: the columns are read into the same arrays. Group the
@@ -307,6 +310,15 @@ Making a fit faster
 - **Joint models**: ``integration="laplace"`` replaces the quadrature grid
   by Laplace's approximation, much faster when three or more path
   parameters vary between items.
+- **On a busy computer, one thread for the linear algebra.** NumPy's and
+  SciPy's linear algebra may start a thread for each core, even for matrices
+  of 3 by 3, and where other programs use the cores these threads wait for
+  one another. The multi-state models for panel data (``PanelMultiState``)
+  feel it most: a fit of 600 units with misclassified states took 1.1 s with
+  one thread, and more than 45 s with four on a computer whose cores were
+  busy. Set ``OPENBLAS_NUM_THREADS=1`` (or ``MKL_NUM_THREADS=1``) in the
+  environment before Python starts, also where you run several fits side by
+  side.
 
 Where it scales badly
 ---------------------

@@ -42,6 +42,7 @@ import numpy as np
 import surpyval as sp
 from surpyval.diagnostics.competing_risks import incidence_bootstrap
 from surpyval.diagnostics.univariate import bootstrap
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -57,6 +58,8 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the size or the power of a test")
 
 ALPHA = 0.1
 N = 100

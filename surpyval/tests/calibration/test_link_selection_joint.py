@@ -37,6 +37,7 @@ import pytest
 from scipy.stats import chi2
 
 from surpyval import WeibullJointPH
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -44,6 +45,7 @@ from surpyval.tests.calibration._montecarlo import (
 )
 from surpyval.tests.univariate.joint._fleet import simulate_links
 from surpyval.univariate.joint import LinkComparison
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -52,6 +54,8 @@ MODULES = (
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("how often a comparison picks the true link")
 
 UNITS = 300
 REPS = smoke_reps(200)
@@ -74,14 +78,14 @@ def replicate(truth, seed):
     for richer in ("value + slope", "value + cumulative"):
         two = {k: models[k] for k in ("value", richer) if k in models}
         verified = len(two) == 2 and all(
-            m.maximum == "verified" for m in two.values()
+            m.maximum in PASSED_CHECKS for m in two.values()
         )
         pairs[richer] = (
             LinkComparison(two, {}, "aic").best_label if verified else None
         )
     return {
         "best": comparison.best_label,
-        "verified": {k: m.maximum == "verified" for k, m in models.items()},
+        "verified": {k: m.maximum in PASSED_CHECKS for k, m in models.items()},
         "pairs": pairs,
     }
 

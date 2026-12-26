@@ -8,8 +8,10 @@ these are the minimal reproductions of its issues, with values from
 
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
+from autograd import grad, hessian
 from scipy import stats
 
 import surpyval as sp
@@ -303,6 +305,73 @@ def test_discretize_quantile_edges():
     # F(6) = 1 - exp(-0.36) = 0.302
     np.testing.assert_array_equal(got, [1.0, 6.0, np.inf, np.nan])
     assert D.qf(0.3, 10.0, 2.0) == 6.0
+
+
+#: The mass of a discretized family where its survivals are next to the least
+#: double or below it: the family, its parameters, its survival, the counts
+FAR_COUNTS = [
+    (
+        "LogNormal",
+        (-848.4916918839112, 22.759859104135625),
+        lambda mp, x, m, s: mp.erfc((mp.log(x) - m) / s / mp.sqrt(2)) / 2,
+        [2.0, 49.0, 500.0, 8386.0],
+    ),
+    (
+        "Weibull",
+        (5.0, 2.0),
+        lambda mp, x, a, b: mp.exp(-((x / a) ** b)),
+        [1.0, 3.0, 90.0, 133.0, 134.0, 140.0, 1000.0],
+    ),
+    (
+        "Gamma",
+        (3.0, 2.0),
+        lambda mp, x, a, b: mp.gammainc(a, b * x, mp.inf, regularized=True),
+        [1.0, 180.0, 355.0, 360.0, 400.0],
+    ),
+]
+
+
+@pytest.mark.parametrize("name, params, survival, counts", FAR_COUNTS)
+def test_the_mass_of_a_count_far_out(name, params, survival, counts):
+    """That of 8386 was the survival at 8385, 8.5 too much in the log, and
+    those further out were 0; the slope and the curvature were nan."""
+    mp = pytest.importorskip("mpmath")
+    dist = sp.Discretize(getattr(sp, name))
+
+    def total(p):
+        return anp.sum(dist.log_df(np.array(counts), *p))
+
+    with mp.workdps(400):
+
+        def mass(k, *p):
+            before = survival(mp, mp.mpf(k) - 1, *p) if k > 1 else 1
+            return mp.log(before - survival(mp, mp.mpf(k), *p))
+
+        def exact(*p):
+            return mp.fsum(mass(k, *p) for k in counts)
+
+        at = tuple(mp.mpf(p) for p in params)
+        expected = [float(mass(k, *at)) for k in counts]
+        slopes = [mp.diff(exact, at, n) for n in ((1, 0), (0, 1))]
+        slopes = [float(v) for v in slopes]
+    found = dist.log_df(np.array(counts), *params)
+    np.testing.assert_allclose(found, expected, rtol=1e-10)
+    np.testing.assert_allclose(grad(total)(np.array(params)), slopes, 1e-7)
+    assert np.isfinite(hessian(total)(np.array(params))).all()
+
+
+def test_the_mass_of_a_count_near_the_data_is_as_it_was():
+    x = np.arange(1.0, 40.0)
+    for name, params in (("LogNormal", (2.0, 0.6)), ("Weibull", (9.0, 1.7))):
+        dist = sp.Discretize(getattr(sp, name))
+        assert dist.log_df(x, *params).tolist() == (
+            np.log(dist.df(x, *params)).tolist()
+        )
+    # No mass: at infinity, and where the survival's log is -inf too
+    with np.errstate(divide="ignore"):
+        assert dist.log_df(np.array([np.inf, 1e300]), 9.0, 1.7).tolist() == (
+            [-np.inf, -np.inf]
+        )
 
 
 # -- distribution-level functions of a list (#424) and of NaN (#382) --------

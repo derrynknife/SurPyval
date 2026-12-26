@@ -35,6 +35,7 @@ from scipy.stats import chi2
 
 from surpyval import CoxFrailty, Frailty, Weibull, WeibullPH
 from surpyval.recurrent import CrowAMSAA
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -55,6 +56,39 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_parametric_inverse_gaussian",
+        "WeibullFrailty[inverse_gaussian]",
+        "param_cb",
+        "wald",
+    ),
+    covers(
+        "test_parametric_positive_stable",
+        "WeibullFrailty[positive_stable]",
+        "param_cb",
+        "wald",
+    ),
+    covers(
+        "test_cox_inverse_gaussian",
+        "CoxFrailty[inverse_gaussian]",
+        "param_cb",
+        "wald",
+    ),
+    covers(
+        "test_cox_positive_stable",
+        "CoxFrailty[positive_stable]",
+        "param_cb",
+        "wald",
+    ),
+    covers(
+        "test_recurrent_inverse_gaussian",
+        "CrowAMSAA[frailty=inverse_gaussian]",
+        "param_cb",
+        "wald",
+    ),
 )
 
 SEED = 77123

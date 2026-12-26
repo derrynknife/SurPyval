@@ -24,7 +24,6 @@ likelihood is smooth in the parameters). Truncation is refused.
 
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
 import numpy as onp
@@ -36,10 +35,16 @@ from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import caller_stacklevel
 
 from ._rectangle import MAX_AXES, rectangle
-from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
+from ._scores import _log_diff_ndtr
+from .copula import (
+    _LOG_FLOOR,
+    _U_CLIP,
+    Copula,
+    _check_margins,
+    _perfect_dependence,
+)
 from .elliptical import (
     _FAR_T,
     _GAUSSIAN_NU,
@@ -571,14 +576,15 @@ class EllipticalCopulaND(Copula):
 
     def _far_log_mass(
         self, u: Any, lo: Any, hi: Any, R: Any, nu: Any, O: Any, C: Any
-    ) -> npt.NDArray:
+    ) -> tuple[npt.NDArray, npt.NDArray]:
         """The log probability that the coordinates ``C`` lie between the
         probabilities ``lo`` and ``hi`` given the coordinates ``O`` at the
         probabilities ``u``, for the t copula where a quantile's square
         overflows: the limits less :meth:`_conditional`'s mean, over its
         scale, from the quantiles' logs. The limits are ratios, so each
         row's quantiles are taken over its largest observed one (or
-        ``sqrt(nu)``, if larger): the scale is then near 1."""
+        ``sqrt(nu)``, if larger): the scale is then near 1. With it, whether
+        it is not known (:func:`_log_mass_of_far`)."""
         from ._scores import _t_scores
 
         most: Any = 0.0
@@ -598,11 +604,12 @@ class EllipticalCopulaND(Copula):
             mean = z @ B.T
             scale = onp.sqrt(onp.diag(S) * (own + q) / (nu + len(O)))
         sd = onp.sqrt(onp.diag(S))
-        signs, logs = [], []
+        signs, logs, raw = [], [], []
         for p, none in ((lo, 0.0), (hi, 1.0)):
             inside = onp.where(p == none, 0.5, p)
             sign, size = _t_scores(_normal_score(inside, 1.0 - inside), nu)
             size = size - most
+            raw.append((sign, size, p == none))
             with onp.errstate(under="ignore", divide="ignore"):
                 near = sign * onp.exp(onp.minimum(size, 700.0)) - mean
                 past = size > 700.0
@@ -611,11 +618,24 @@ class EllipticalCopulaND(Copula):
             out = p == none
             signs.append(onp.where(out, 2.0 * none - 1.0, sign))
             logs.append(onp.where(out, onp.inf, size - onp.log(scale)))
-        return _log_mass_of_far(
+        # An interval that has lost its digits by now: its ends' logs next to
+        # each other, or its width next to nothing beside what was taken from
+        # both ends
+        (s0, l0, n0), (s1, l1, n1) = raw
+        with onp.errstate(all="ignore"):
+            same = ~n0 & ~n1 & (s0 == s1)
+            apart = onp.abs(l1 - l0)
+            wide = onp.exp(onp.maximum(l0, l1)) * -onp.expm1(-apart)
+            beside = onp.maximum(
+                scale, onp.maximum(onp.abs(mean), onp.exp(onp.minimum(l0, l1)))
+            )
+            thin = same & ((apart < 1e-6) | (wide < 1e-9 * beside))
+        mass, lost = _log_mass_of_far(
             signs, logs, S / onp.outer(sd, sd), nu + len(O)
         )
+        return mass, lost | thin.any(axis=1)
 
-    def _rows_loglik(self, params: Any, dims: list) -> Any:
+    def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
         R, nu = self._split(params)
         codes = onp.column_stack([d["c"] for d in dims])
         U = onp.column_stack([d["u"] for d in dims])
@@ -679,10 +699,18 @@ class EllipticalCopulaND(Copula):
                     far = far | (away > _FAR_AWAY)
                     # (worked out in logs below)
                     lo[far], hi[far] = -onp.inf, onp.inf
-                mass = rectangle(lo, hi, corr, df)
-                mass = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+                chance = rectangle(lo, hi, corr, df)
+                mass = onp.log(onp.clip(chance, _LOG_FLOOR, None))
+                lost = ~(chance > _LOG_FLOOR) & ~far
+                if lost.any() and nu is None and C.size == 1:
+                    # (one censored series given the others: in logs)
+                    logs = _log_diff_ndtr(lo[lost, 0], hi[lost, 0])
+                    mass[lost] = onp.where(
+                        onp.isfinite(logs), logs, mass[lost]
+                    )
+                    lost[lost] = ~onp.isfinite(logs)
                 if far.any():
-                    mass[far] = self._far_log_mass(
+                    mass[far], lost[far] = self._far_log_mass(
                         U[onp.ix_(rows[far], O)],
                         onp.where(c == -1, 0.0, lo_u)[far],
                         onp.where(c == 1, 1.0, hi_u)[far],
@@ -693,7 +721,7 @@ class EllipticalCopulaND(Copula):
                     )
                 out = out + mass
                 if thin.any():
-                    out[thin] = self._thin_intervals_loglik(
+                    out[thin], lost[thin] = self._thin_intervals_loglik(
                         params,
                         [{**d, "has_trunc": False} for d in dims],
                         rows[thin],
@@ -702,9 +730,11 @@ class EllipticalCopulaND(Copula):
                         ends[0][thin],
                         ends[1][thin],
                     )
+                if known is not None:
+                    known[rows[lost]] = False
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
-            ll = ll - self._truncation_logmass(R, nu, dims)
+            ll = ll - self._truncation_logmass(R, nu, dims, known)
         return ll
 
     def _thin_intervals_loglik(
@@ -716,8 +746,9 @@ class EllipticalCopulaND(Copula):
         narrow: Any,
         lo: Any,
         hi: Any,
-    ) -> npt.NDArray:
-        """The log-likelihood of ``rows`` whose series ``C[k]``, where
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The log-likelihood of each of ``rows``, and whether it is not
+        known. Their series ``C[k]``, where
         ``narrow``, are censored to an interval from ``lo`` to ``hi`` (t
         quantiles) that is next to nothing beside their scale given the
         observed series, as beside a value far in a t's tail. The ends'
@@ -749,9 +780,12 @@ class EllipticalCopulaND(Copula):
                 - onp.log(poch(nu / 2.0, 0.5) ** -1 * onp.sqrt(nu * onp.pi))
                 - (nu + 1.0) / 2.0 * onp.log1p(middle * (middle / nu))
             )
-        return self._rows_loglik(params, taken)
+        known = onp.ones(len(rows), dtype=bool)
+        return self._rows_loglik(params, taken, known), ~known
 
-    def _truncation_logmass(self, R: Any, nu: float | None, dims: list) -> Any:
+    def _truncation_logmass(
+        self, R: Any, nu: float | None, dims: list, known: Any = None
+    ) -> Any:
         """Each row's log copula mass over its truncation window: the
         probability that the series truncated in the row lie in their
         windows (the others are free, so their coordinates integrate
@@ -782,6 +816,8 @@ class EllipticalCopulaND(Copula):
                 )
             mass = rectangle(lo, hi, R[onp.ix_(T, T)], nu)
             out[rows] = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+            if known is not None:
+                known[rows[~(mass > _LOG_FLOOR)]] = False
         return out
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:
@@ -895,7 +931,7 @@ class EllipticalCopulaND(Copula):
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
@@ -976,17 +1012,36 @@ class EllipticalCopulaND(Copula):
         return self._model_cls()(self, params, margins, data=None, how="given")
 
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
-        """Warn when two of the series are perfectly dependent in the
-        rows that observe both (:meth:`_warn_of_a_perfect_pair`), except
-        near a singular correlation matrix, where the likelihood is asked
-        first (:meth:`_warn_if_no_maximum`): a few rows of a pair with a
-        correlation that near 1 are often all in one order, and identify
-        it all the same (#1931)."""
-        if self._nearly_singular(theta):
+        """Warn when the likelihood grows without bound as the correlation of
+        two of the series tends to +-1: as the bivariate families, for the
+        rows that observe both. Two series in one order in those rows say
+        nothing by themselves (#1931)."""
+        from ._perfect import runs_off
+
+        def off(sign: int, pair: tuple) -> bool:
+            return runs_off(
+                sign, self, dims, margin_models, fitted, joint, data, pair
+            )
+
+        if self.structure == "exchangeable":
+            # (one correlation, which tends to 1 for every pair or none)
+            found = [(p, 1) for p in self.pairs if off(1, p)]
+            found = found if len(found) == len(self.pairs) else []
+        else:
+            found = [(p, s) for p in self.pairs for s in (1, -1) if off(s, p)]
+        if not found:
             return False
-        return self._warn_of_a_perfect_pair(data)
+        (i, j), sign = found[0]
+        self._warn_of_a_perfect_pair(data, i, j, sign)
+        return True
 
     def _warn_if_in_one_order(
         self,
@@ -995,83 +1050,67 @@ class EllipticalCopulaND(Copula):
         theta: npt.NDArray,
         fitted: list,
     ) -> None:
-        """Warn where two series are in one order in every row, near a
-        singular matrix, and the fit estimated one of their margins. A
-        series that is an exact function of the other then has a maximum
-        too, set only by how nearly the fitted margins map one onto the
-        other; with both margins known the likelihood tells the two apart
-        (#1931)."""
-        from .copula import _perfect_dependence
-
-        # (a fit that ran to a singular matrix has said so)
-        if not self._nearly_singular(theta) or self._runs_to_singular(
-            theta, margin_models, data
+        """As the bivariate families, but for a fit that ran to a singular
+        matrix, which has said so."""
+        if not (
+            self._nearly_singular(theta)
+            and self._runs_to_singular(theta, margin_models, data)
         ):
-            return
-        for i, j in self.pairs:
-            if not (fitted[i] or fitted[j]):
-                continue
-            sign, rows = _perfect_dependence(_pair_view(data, i, j))
-            if sign:
-                order = "the same order" if sign > 0 else "opposite orders"
-                warnings.warn(
-                    f"Series {i} and {j} are in {order} in every one of the "
-                    f"{rows} rows that observe both, so the data cannot "
-                    "tell their dependence from a perfect one. With margins "
-                    "fitted to the same data the reported correlation "
-                    f"({float(self.correlation(*theta)[i, j])!r}) may say "
-                    "only how nearly those margins map one series onto the "
-                    "other, and its standard error does not allow for that. "
-                    f"If series {j} is a function of series {i}, model that "
-                    "relationship directly and fit the copula to the other "
-                    "series; if not, pass margins fitted to other data.",
-                    UserWarning,
-                    stacklevel=caller_stacklevel(),
-                )
-                return
+            super()._warn_if_in_one_order(margin_models, data, theta, fitted)
 
-    def _warn_if_unverified_dependence(
-        self, data: Any, theta: npt.NDArray
-    ) -> bool:
-        """Near a singular matrix, a maximum in the correlations that is
-        not one of the whole fit (margins fitted jointly can go on
-        mapping one series onto the other) does not overrule a perfectly
-        dependent pair."""
-        return self._nearly_singular(theta) and self._warn_of_a_perfect_pair(
-            data
+    def _reported(self, theta: npt.NDArray, i: int, j: int) -> str:
+        return f"correlation ({float(self.correlation(*theta)[i, j])!r})"
+
+    def _warn_of_a_perfect_pair(
+        self, data: Any, i: int, j: int, sign: int
+    ) -> None:
+        """Say that the likelihood runs off to a perfect dependence of the
+        series ``i`` and ``j``: no correlation matrix with that pair's
+        correlation short of +-1 has it."""
+        rows = _perfect_dependence(_pair_view(data, i, j))[1]
+        bound, word, relation = (
+            ("1", "concordant", "increasing")
+            if sign > 0
+            else ("-1", "discordant", "decreasing")
+        )
+        warn_no_maximum(
+            f"the {rows} row(s) observed in both series {i} and {j} are "
+            f"perfectly {word} (Kendall's tau = {bound}), which the "
+            f"{self.name} family reaches only as their correlation "
+            f"tends to {bound}, and the likelihood keeps increasing "
+            "towards it",
+            "The reported correlations and the dependence measures "
+            "derived from them are meaningless",
+            f"if series {j} is an {relation} function of series {i}, "
+            "model that relationship directly, and fit the copula to "
+            "the other series",
         )
 
-    def _warn_of_a_perfect_pair(self, data: Any) -> bool:
-        """Warn when two of the series are perfectly dependent in the
-        rows that observe both (see the bivariate families): no
-        correlation matrix with that pair's correlation short of +-1 has
-        that dependence."""
-        from .copula import _perfect_dependence
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """For the Gaussian copula and rows observed in every series
+        without truncation (``_proof.prove_correlation``)."""
+        from ._proof import prove_correlation
 
-        for i, j in self.pairs:
-            sign, rows = _perfect_dependence(_pair_view(data, i, j))
-            if not sign:
-                continue
-            bound, word, relation = (
-                ("1", "concordant", "increasing")
-                if sign > 0
-                else ("-1", "discordant", "decreasing")
-            )
-            warn_no_maximum(
-                f"the {rows} rows observed in both series {i} and {j} are "
-                f"perfectly {word} (Kendall's tau = {bound}), which the "
-                f"{self.name} family reaches only as their correlation "
-                f"tends to {bound}; the likelihood keeps increasing "
-                "towards it, or peaks only where the fitted margins stop "
-                "mapping one series exactly onto the other",
-                "The reported correlations and the dependence measures "
-                "derived from them are meaningless",
-                f"series {j} is an {relation} function of series {i}: "
-                "model that relationship directly, and fit the copula to "
-                "the other series",
-            )
-            return True
-        return False
+        if (
+            self.student
+            or (data.c != 0).any()
+            or not onp.isfinite(theta).all()
+        ):
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        if any(d["has_trunc"] for d in dims):
+            return theta, None
+        z = ndtri(onp.column_stack([d["u"] for d in dims]))
+        exchangeable = self.structure == "exchangeable"
+        R, gap = prove_correlation(
+            z, data.n, self.correlation(*theta), exchangeable
+        )
+        if gap is None:
+            return theta, None
+        pairs = self.pairs[:1] if exchangeable else self.pairs
+        return onp.array([R[i, j] for i, j in pairs]), gap
 
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray
@@ -1082,8 +1121,11 @@ class EllipticalCopulaND(Copula):
         limit as ``nu`` grows, is at least as likely as the fit
         reached."""
         if self._runs_to_singular(theta, margin_models, data):
-            if self._warn_of_a_perfect_pair(data):
-                return True
+            for i, j in self.pairs:
+                sign = _perfect_dependence(_pair_view(data, i, j))[0]
+                if sign:
+                    self._warn_of_a_perfect_pair(data, i, j, sign)
+                    return True
             smallest = self._smallest_eigenvalue(theta)
             reported = "correlations, nu" if self.student else "correlations"
             warn_no_maximum(
@@ -1136,7 +1178,9 @@ _AWAY = 1e5
 _FAR_AWAY = 1e7
 
 
-def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
+def _log_mass_of_far(
+    signs: list, logs: list, corr: Any, df: Any
+) -> tuple[npt.NDArray, npt.NDArray]:
     """The log of the multivariate t's probability of each rectangle whose
     limits are ``signs * exp(logs)`` (the lower ones, then the upper, a
     row per rectangle; an infinite log is no limit), for limits too far
@@ -1146,7 +1190,11 @@ def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
     rectangle that leaves the origin out by a factor ``e^m`` too far are
     divided by it, which divides its probability by ``e^(m df)``. A limit
     still past ``_FAR_T`` then has the origin on its near side, and the
-    rectangle is the one without that limit, less the part beyond it."""
+    rectangle is the one without that limit, less the part beyond it.
+
+    With it, whether each is not known: nothing is left of it, or only the
+    rounding of the parts that were taken from each other, and its log
+    stands at a floor."""
     at = onp.arange(len(logs[0]))
     # (each rectangle: its row, what it counts for, and its log factor)
     parts = [(at, onp.ones(at.size), onp.zeros(at.size), *signs, *logs)]
@@ -1194,8 +1242,12 @@ def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
         most = onp.full(at.size, -onp.inf)
         onp.maximum.at(most, row, factor)
         total = onp.zeros(at.size)
-        onp.add.at(total, row, count * mass * onp.exp(factor - most[row]))
-    return most + onp.log(onp.clip(total, _LOG_FLOOR, None))
+        part = mass * onp.exp(factor - most[row])
+        onp.add.at(total, row, count * part)
+        size = onp.zeros(at.size)
+        onp.add.at(size, row, part)
+    lost = ~(total > onp.maximum(_LOG_FLOOR, 1e-12 * size))
+    return most + onp.log(onp.clip(total, _LOG_FLOOR, None)), lost
 
 
 def _where_complete(z: Any, f: Any) -> npt.NDArray:

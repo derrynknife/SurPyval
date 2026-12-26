@@ -98,6 +98,7 @@ from surpyval.serialisation import (
     declared_to_dict,
 )
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
@@ -109,6 +110,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._data import REFUSAL, RelativeData, check_data, expected_on_grid
 from .rate_table import RateTable
@@ -195,6 +197,12 @@ def _steps(cumulative: npt.NDArray) -> list:
     return np.diff(cumulative, prepend=0.0).tolist()
 
 
+@refuses_fit_bayes(
+    "RelativeSurvival",
+    STEP_FUNCTION,
+    "Use fit and its bounds.",
+)
+@names_its_missing_bounds
 class RelativeSurvival(SerialisableMixin):
     r"""
     Net survival from relative survival data: the survival of the units
@@ -496,7 +504,7 @@ class RelativeSurvival(SerialisableMixin):
             Kaplan-Meier bounds is not offered: the cumulative excess
             hazard can be 0 or below.) The bounds on ``ff`` are one
             minus those on ``sf``, and those on ``Hf`` minus their
-            logarithm, so a ``"normal"`` lower bound on survival below 0
+            logarithm, so a ``"plain"`` lower bound on survival below 0
             gives an upper bound on ``Hf`` of NaN.
         method : ('wald', 'bootstrap'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
@@ -531,7 +539,7 @@ class RelativeSurvival(SerialisableMixin):
             to use instead.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``
             (``None`` seeds from numpy's global RNG); refused with the
@@ -657,7 +665,7 @@ class RelativeSurvival(SerialisableMixin):
     ) -> npt.NDArray:
         """``cb(method='bootstrap')``: the percentile interval of the
         refits' ``on`` at each ``x`` (see :meth:`cb`)."""
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         # Past the last time the estimate holds its value there, and so do
         # its bounds.
         q = np.minimum(x.ravel(), self.x[-1])

@@ -22,6 +22,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -30,6 +31,27 @@ MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_wald_coverage[{name}]",
+            name,
+            ("param_cb", "cb:sf", "quantile_cb:qf", "mean_cb"),
+            "wald",
+        )
+        for name in ("Weibull", "LogNormal")
+    ),
+    *(
+        covers(
+            f"test_likelihood_ratio_coverage[{name}]",
+            name,
+            ("param_cb", "cb:sf"),
+            "lr",
+        )
+        for name in ("Weibull", "LogNormal")
+    ),
 )
 
 # (distribution, true parameters, censoring upper limit, seed)

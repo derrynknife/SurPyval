@@ -28,10 +28,11 @@ and column names or a formula) returns a
 whose ``params`` are the distribution parameters followed by the
 covariate coefficients.
 
-**A continuous baseline.** The families take a continuous distribution, and
-refuse a discrete one (``Geometric``, ``DiscreteWeibull``, ``Poisson``). For
-lives counted in whole periods, use :doc:`../Discrete-Time Hazard Regression`,
-or give each failure at count :math:`k` as the interval from :math:`k - 1` to
+**A continuous baseline.** AFT, AH and the accelerated life models take a
+continuous distribution, and refuse a discrete one (``Geometric``,
+``DiscreteWeibull``, ``Poisson``); PH and PO take either
+(``PH(DiscreteWeibull)``). For lives counted in whole periods you can also use
+:doc:`../Discrete-Time Hazard Regression`, or give each failure at count :math:`k` as the interval from :math:`k - 1` to
 :math:`k` (``c = 2``) with a continuous baseline.
 
 **Signs.** In PH, AFT and AH a positive coefficient shortens life; in PO
@@ -115,9 +116,10 @@ The fully parametric counterpart of the semi-parametric Lin-Ying model
 (:doc:`additive_hazards`). Nothing keeps the hazard positive, so the fit
 only accepts parameters that keep it positive at every observed failure.
 When the data would prefer a negative hazard (a strongly protective
-covariate) it returns a model on that boundary and warns. That is where
-the search met the boundary, and can be short of the best model on it. The
-fit raises only if the optimiser cannot end at a positive-hazard point.
+covariate) it returns the best model on that boundary and warns. Where the
+search cannot show that no better one is near, the warning says that it may
+have stopped short. The fit raises only if the optimiser cannot end at a
+positive-hazard point.
 
 The model is a distribution only where the hazard and the cumulative hazard
 are both non-negative: at a covariate row its support starts where
@@ -127,8 +129,17 @@ Logistic), so such data, negative times and all, are fitted from there; and
 it is after 0 for a protective row on a baseline whose hazard starts at 0. The
 fit keeps every observed point inside the support; a fit that ends against
 that limit (:math:`H = 0` at an observation) warns, as one held at a
-threshold would, and its standard errors are approximate. Predictions outside
+threshold would, and its standard errors are approximate. ``model.held_at`` is
+the time of the observation that holds it there (``None`` for a fit inside its
+support), and the printout says so; a competing-risks or multi-state model has
+them by cause or transition. Predictions outside
 the support are ``nan``, with a warning.
+
+A life is observed at its failure, at its last sighting and at an inspection.
+The end of its window is not such a time: where it entered (``tl``), or 0, and
+where it would have left (``tr``) only the cumulative hazard is kept from below
+0. So "failed before :math:`x`" gives one fit, whether it is written as a
+left-censored life, as one with ``tl=0``, or as the interval :math:`(0, x]`.
 
 **A fit that prints "Maximum: local".** Many additive hazards models print
 this::
@@ -141,7 +152,8 @@ Usually there is nothing to do about it. The estimates are at a peak of the
 likelihood, and the standard errors and the Wald bounds describe that peak.
 The line says only that the likelihood is higher somewhere else, at
 parameters that describe nothing real. ``model.maximum`` is then
-``"local maximum"``.
+``"local maximum"``. (A fit held on the boundary of its support can print the
+line too: it is then the highest point near it that the data allow.)
 
 With few units (30 or fewer, say), look at the baseline all the same. Now and
 then the peak itself puts almost all of the baseline's failures at the last
@@ -161,7 +173,10 @@ baseline says that nothing fails but by the covariates until one instant,
 when everything does. If the covariate term alone can account for every
 earlier failure (some coefficients give a positive :math:`\beta'Z` at each),
 the log-likelihood then rises without limit, as the log of the baseline's
-hazard at the last failure. The same is known of a three-parameter Weibull
+hazard at the last failure. Units alive after the last failure usually rule
+this out, as such a baseline would have them dead. They do not where they are a
+group with a covariate of its own, all last seen at one age: its coefficient
+can cancel the baseline there. The same is known of a three-parameter Weibull
 whose threshold nears the first failure (Smith, 1985). It happens on every
 baseline SurPyval has of two parameters or more. An Exponential's hazard is
 constant and a Rayleigh's a line, and cannot be squeezed so. A distribution of
@@ -185,27 +200,115 @@ Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
 Gompertz, ``{'beta': value}`` on a LogLogistic), or fit a proportional hazards model, whose covariates cannot
 account for a failure where the baseline's hazard is 0.
 
-Likelihood-ratio bounds are offered on an Exponential baseline alone
-(``ExponentialAH``), where they were checked against an independent search
-of the likelihood-ratio region. On every other baseline, one of your own
-included, they are a known gap: the search can stop short of the region's
-extreme with no warning. A 95% bound was found 7.8% short on
-``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
-``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
-BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on
-``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
-on ``GammaAH`` and 4.5% on ``GumbelAH``. So
+A baseline on the whole line (a Normal, Gumbel, GumbelLEV or Logistic) can
+also run off below the data where every unit has an entry time: only the
+hazard from there on is in the likelihood, and it comes as near as one likes
+to a constant. A fit no higher than that of ``ExponentialAH``, whose baseline
+is a constant hazard, is on its way there. It says so in a warning, and its
+``maximum`` is ``"no finite maximum"``: use ``ExponentialAH``.
+
+Likelihood-ratio bounds are offered on an Exponential baseline
+(``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull (``WeibullAH``)
+and a Gompertz (``AH(Gompertz)``), where they were checked against an
+independent search of the likelihood-ratio region. On the first two the hazard
+is linear in the coefficients and the rate, or :math:`1 / \sigma^2`, so the
+region has no second piece and each of its extremes can be found exactly, on a
+fit at the edge of its support too. On the other two that is so at each value
+of the baseline's shape, and the region can be in pieces. The bounds are then
+those of the piece that holds the estimate: the range of shapes about it that
+the data allow without a break, and the extremes of the function over them. A
+fit whose ``maximum`` is ``"local maximum"`` says so in a warning. Where that
+range has no end (at a high level, or on a few units, a shape that runs off can
+stay inside the region) the bound is the function's limit as the shape runs
+off, which can be 0 or infinite, or ``nan`` with a warning where that limit is
+not known (as where a group that never failed outlived every other at one age,
+and its coefficient runs off with the shape). So a bound at a very high
+confidence level can be 0 or infinite although the region comes near to it only
+at absurd shapes. A bound on the density, the mean or the restricted mean takes
+some seconds.
+
+They need every unit to be one that could have been seen however late it
+failed: where some could only be seen if they failed before some time
+(``tr``), the Exponential's bounds are searched for from the estimate, and the
+others' are refused. So are those of a competing-risks or multi-state model
+with a cause or transition on one of the other three. On every other baseline,
+one of your own included, they are a known gap: the search can stop short of
+the region's extreme with no warning. A 95% bound was found 21% short on
+``NormalAH``, 7.3% on ``LogisticAH``, 23% on ``GammaAH`` and 16 to 20% on
+``LogNormalAH`` and ``AH`` of a BirnbaumSaunders, InverseGaussian, GumbelLEV or
+LogLogistic; a 99% bound 4.5% off on ``GumbelAH``. So
 ``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a
 competing-risks or multi-state model with such a cause or transition). Use
 ``method='bootstrap'`` or ``method='bca'``.
+
+**An effect near 0 on a baseline whose hazard starts from 0.** Likelihood-ratio
+bounds and the p-value of ``likelihood_ratio_test()`` are read against a
+chi-squared distribution. On a Weibull baseline of shape 2 or more, or a
+Rayleigh, that is the wrong one for an effect close to 0: a protective effect
+is stopped at the edge of the support by the earliest failures, whose own
+hazard is close to 0, and more units help little. The bounds are then too
+narrow and the p-value too small. With no difference between two groups, a 95%
+interval for the coefficient held 0 in this share of simulated samples:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Baseline
+     - 40 units
+     - 200 units
+     - 1000 units
+   * - Weibull, shape 1.5
+     - 92%
+     - 94%
+     - 95%
+   * - Weibull, shape 2
+     - 90%
+     - 92%
+     - 93%
+   * - Weibull, shape 3
+     - 88%
+     - 89%
+     - 89%
+   * - Rayleigh
+     - 90%
+     - 91%
+     - 92%
+   * - Gompertz (its hazard starts above 0)
+     - 94%
+     - 95%
+     - 95%
+
+So ``likelihood_ratio_test()`` finds an effect that is not there in 8 to 12% of
+samples of 40 units on the first four, and not in 5%. The bound on the
+survival of the group with the coefficient is as short (89 to 92% at 40 units);
+the bounds of the group without it are not (93 to 94%). The bootstrap is no way
+out: at 40 units the interval for the coefficient held 0 in 89% of samples at
+shape 2 and in 77% at shape 3 (``method='bca'``: 89% and 83%). Wald bounds are
+long enough, and too wide: they held 0 in 96 to 100% of samples, and so have
+little power to find a small effect.
+
+Where the effect clearly adds hazard the chi-squared distribution serves. With
+a coefficient of 0.05, on baselines whose own hazard is 0.13 to 0.23 at the
+median life, the interval held the truth in 94% of samples of 40 units and in
+95% of 200, on each of them. With 0.02, at shape 2, it held it in 92% and 94%.
+Most of the misses are of fits on the boundary of their support, so the bounds
+and the test warn there. A multi-state model whose transitions are fitted
+together (moves known to lie between two times, right-truncated units, visits)
+cannot tell that one of them is on that boundary, and gives no such warning.
+
+A competing-risks or multi-state model takes its bounds from every cause or
+transition at once. With an ``ExponentialAH`` one on the boundary of its
+support, as where nobody in a group failed of that cause, they are found
+exactly if every cause of a competing-risks model is an ``ExponentialAH``, and
+are ``nan`` with a warning otherwise: the search cannot leave the boundary, and
+stopped at bounds that were far too narrow.
 
 At small sample sizes every bound method of an additive hazards model can
 fall short of its nominal level on some targets. In a study of 74
 simulated ``WeibullAH`` fits of 32 units (95% two-sided bounds; standard
 error about 0.03 to 0.04), the lowest coverage seen for each method was:
 the bootstrap 0.865 (a coefficient), BCa 0.811 (the baseline's shape,
-``beta``) and Wald 0.784 (``beta``). The Wald bound, the default and the
-only bound of a ``WeibullAH`` fit to time-varying covariates, is
+``beta``) and Wald 0.784 (``beta``). The Wald bound, the default, is
 approximate in small samples. On such fits the bootstrap often warns that
 some of its refits did not reach a verified maximum.
 
@@ -392,3 +495,9 @@ serialisation methods.
 
 .. autoclass:: surpyval.univariate.regression.parametric_regression_model.ParametricRegressionModel
     :members:
+
+``model.at(Z)`` binds one row of covariates and gives that unit's life as a plain
+life model:
+
+.. autoclass:: surpyval.LifeAtCovariates
+    :members: sf, ff, df, hf, qf, random, mean, rmst, cb, quantile_cb

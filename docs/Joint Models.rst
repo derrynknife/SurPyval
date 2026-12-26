@@ -112,13 +112,34 @@ and a step is taken only as far as the likelihood with the nodes placed
 again at the new point improves; this repeats until the log-likelihood
 stops moving. A common path parameter is searched through the path model
 itself (its Jacobian, and differences of it for the Hessian). The
-cumulative hazard along a path is by 15-point Gauss--Legendre quadrature.
+cumulative hazard along a path is by 15-point Gauss--Legendre quadrature,
+in several pieces where the hazard is steep over an item's life (a shape
+above about 10, or a marker that changes it a few thousand times over): as
+many as bring the log-likelihood within 1e-6. Where it cannot be known so
+well the search does not go, and a fit that ends next to there says so and
+is ``"unverified"``. (Two splits are compared by the likelihood and by the
+log of the cumulative hazard, as both can miss a hazard that is all in a
+thousandth of a life, and agree. Failure ages within a thousandth of what the
+covariates and one Weibull law give have their maximum there, at shapes in the
+thousands and more. Above a shape of 20,000 each piece's part of the Weibull
+hazard is given and not summed.) That is the integral over age. The grid over the path
+parameters is looked at too, against one of two points fewer a parameter,
+but only a change of more than 0.1 in an item's log-likelihood turns a
+search away. So the log-likelihood of a fit that passes its checks can be
+further off than 1e-6: of 321 such fits of 8 to 13 items, 14 were, two of
+them by more than 0.001 and the furthest by 0.02. On a few items the
+likelihood can also rise without end, or have its highest point where
+``alpha`` is no number: :ref:`Fits that run off <joint-runs-off>`.
 The fit starts from the path fitted to each item alone (the path model's
 own ``fit``; items with too few readings for it are left out of this
 step), the spread of those fits about the covariates' means, and a
 survival fit with each item's predicted path plugged in -- a two-stage
 estimate, which is biased (`A quick first look: the two-stage fit`_
-returns it as a model of its own). The covariance is the inverse
+returns it as a model of its own). Where the lifetimes' own Weibull
+regression, with no effect of the marker, has a shape above 200, the
+failures are nearly on one law, and the fit starts from that regression: the
+likelihood has a peak there too narrow to be found from elsewhere. A fit
+that does not pass its checks is searched for once more from it. The covariance is the inverse
 of the Hessian of the negative log-likelihood, by autograd.
 
 An item found failed at an inspection is known only to have failed between
@@ -408,7 +429,7 @@ Second, what is reported. A fit held on the edge says so:
   bounds, ``neg_ll()``, predictions) is that of the fit with the
   parameter common to all items. ``aic()`` still counts the spread's
   parameters, so it is that fit's AIC plus 2 for each.
-- ``maximum`` is that fit's, usually ``"verified"``, with no warning.
+- ``maximum`` is that fit's, usually ``"not proven"``, with no warning.
 
 To ask whether the parameter varies at all, compare the two fits:
 ``aic()``, or the likelihood-ratio test, ``varying_fit.likelihood_ratio_test(common_fit)``.
@@ -486,6 +507,52 @@ direction and the grid overstated the likelihood at such points; only a
 fit that landed exactly on a singular spread was affected, and it ended
 unverified.
 
+.. _joint-runs-off:
+
+Fits that run off
+~~~~~~~~~~~~~~~~~
+
+On a few items, or on items whose readings nearly tell their failures
+apart, the likelihood need not have a highest point among the joint
+models. A fit whose search does not end at one that passes its checks
+looks at the two ends it can run off to:
+
+- **A steeper and steeper hazard.** Let ``beta`` grow, with the effects
+  and the hazard's coefficients in proportion (in the accelerated model
+  they stay as they are). In that limit an item fails exactly when its
+  age, marker and covariates together reach one level, the same for every
+  item, and all that is left to chance is what the readings leave open of
+  its path.
+- **A shape of 0**, of the accelerated model, with ``log alpha`` and the
+  effects growing as ``1 / beta``. In that limit an item fails when its
+  marker reaches a level of its own, whatever its age.
+
+No Weibull joint model is either of them. Where the log-likelihood of the
+limit is above every one that the search found, ``maximum`` is ``"no
+finite maximum"`` and a warning gives both. The parameters are those of a
+model close to the limit (at a ``beta`` of about 0.005, or of 512 and
+more), with no standard errors and no likelihood-ratio bounds. What they
+predict is close to what the limit does; the parameters mean nothing by
+themselves. This is strong evidence that there is no best fit, and not a
+proof. Where the likelihood is higher at a steep hazard than where the
+search ended, and lower in the limit, the fit is taken on from there.
+
+This is looked for only where a fit is ``"unverified"``, with one failure
+mode, and not where the failures are nearly on one Weibull law (a shape
+above 200 of the lifetimes' own regression). The steep end needs the integral over an item's path parameters done
+more finely than usual (:ref:`how the integral is done
+<joint-integration>`): it is looked for with one or two varying parameters
+and up to 50 items, and can take minutes.
+
+**An alpha that is no number.** ``log alpha`` goes as ``1 / beta``, so
+where a proportional hazards fit is best at a shape of 1e-5, ``alpha`` is
+smaller, or larger, than any number a computer holds. The parameters
+reported are then the best of those with an ``alpha`` that is one, and
+``maximum`` is ``"unverified"``. The warning gives the shape and the
+log-likelihood of the maximum beside theirs. The data say very little of
+how the hazard changes with age there: fewer covariates, or more failures,
+are what helps.
+
 The data: readings on the item records
 --------------------------------------
 
@@ -528,8 +595,8 @@ of 0.7 mm/s; each mm/s multiplies the hazard by :math:`e^{0.9} = 2.5`.
     print(fleet.summary())
 
 Each record holds its readings, and checks them: a reading after the
-item's failure or censoring, or before it came under observation, is
-refused, naming the item. A new reading of an item still running is added
+item's failure or censoring, or before age 0, is refused, naming the item.
+A new reading of an item still running is added
 with ``update_markers`` (after ``extend``-ing it to that age), which returns a
 new record:
 
@@ -630,7 +697,7 @@ carried forward (each reading a step of its ``time_varying_covariates``):
     assert round(model.params[-1], 2) == 0.98
     assert round(model.standard_errors()[-1], 2) == 0.10
     assert abs(model.params[-1] - 0.9) < model.standard_errors()[-1]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     est = dict(zip(model.parameter_names, model.params))
     assert round(est["a"], 1) == 3.0
     assert round(est["b"], 5) == 0.00273
@@ -754,7 +821,7 @@ on the rate only:
     :hide-code:
     :hide-output:
 
-    assert split.maximum == "verified"
+    assert split.maximum == "not proven"
     assert split.parameter_names == [
         "a", "b", "b_load", "sd_a", "sd_b", "corr_a_b", "sd_noise",
         "alpha", "beta", "site", "marker_effect",
@@ -780,6 +847,63 @@ monitoring was installed -- are ``left_truncation``-ed, and the fit
 accounts for having seen only the ones that reached that age; items in
 the data only because they failed by an age (a recall of failed units, say)
 are ``right_truncation``-ed, likewise.
+
+Readings from before an item came under observation count too: one taken at the
+factory, say, for a pump that joined the records at 400 days. Give them with
+the others, at the ages they were taken. They say where the pump's marker
+started, which later readings tell only by a line drawn back: in 40 simulated
+fleets of 150 pumps that entered at 100 to 600 days, the average level at age 0
+was known twice as closely with them (a standard deviation of 0.041 from fleet
+to fleet, 0.090 without).
+
+This is for items that entered whatever their marker read. **Items put under
+watch because a reading was high are fitted wrongly**, with their earlier
+readings or without: the ones with low readings are missing, and nothing in the
+data says so. In 40 fleets of pumps that entered at their first reading above
+3.8, a scale ``alpha`` of 1,300 came out at 2,215 on average with every reading
+and at 1,807 with those from the entry on, and a marker effect of 1.10 at 1.50
+and 1.43. Take in the pumps that were not singled out too, each from the age
+its records start.
+
+Readings below a limit
+~~~~~~~~~~~~~~~~~~~~~~
+
+A gauge has a range, and a laboratory a limit of detection. A reading known
+only to be below it is refused: the joint models do not take one yet. Do not
+leave such readings out, and do not put the limit in their place, without
+looking at what it does. The low readings are missing because they are low, so
+the fit takes the units for more alike, and higher, than they are. In 60
+simulated fleets of 100 units, with levels of 3.0 and a standard deviation of
+0.5 between units, a noise of 0.3 and a limit of 2.8, the averages were:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Readings below the limit
+     - spread of the level
+     - slope a day
+     - survival to day 600 of a unit read low three times, running at day 300
+   * - the readings themselves
+     - 0.49
+     - 0.0025
+     - 0.72
+   * - left out
+     - 0.34
+     - 0.0022
+     - 0.48
+   * - the limit
+     - 0.35
+     - 0.0023
+     - 0.73
+   * - half the limit
+     - 0.77
+     - 0.0031
+     - 0.84
+
+Until such readings can be given, fit twice, with the limit in their place and
+with a low value, such as half of it, to see how far the answers hang on them.
+In these fleets the true spread and slope lay between the two fits', and the
+survival just below both.
 
 Found failed at an inspection
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -819,7 +943,7 @@ failed at the first. The same pumps, inspected (and read) every 90 days:
     :hide-code:
     :hide-output:
 
-    assert from_inspections.maximum == "verified"
+    assert from_inspections.maximum == "not proven"
     est = dict(zip(from_inspections.parameter_names, from_inspections.params))
     se = dict(
         zip(from_inspections.parameter_names, from_inspections.standard_errors())
@@ -892,7 +1016,7 @@ nothing to do with the vibration (made-up numbers):
     :hide-code:
     :hide-output:
 
-    assert modes.maximum == "verified"
+    assert modes.maximum == "not proven"
     assert modes.causes == ["bearing", "seal"]
     est = dict(zip(modes.parameter_names, modes.params))
     se = dict(zip(modes.parameter_names, modes.standard_errors()))
@@ -931,7 +1055,7 @@ differently:
     :hide-code:
     :hide-output:
 
-    assert one_effect.maximum == "verified"
+    assert one_effect.maximum == "not proven"
     assert test["df"] == 1 and test["p_value"] < 0.05
 
 The test rejects one effect for both: the modes differ in what the
@@ -962,9 +1086,12 @@ is harder to identify than another, the modes' estimates are biased.
 
 What is refused, each saying what to do: a mode on an item still
 running, a mode with fewer failures
-than it has parameters of its own (the message gives the counts),
-``"alpha"`` in ``shared``, the accelerated survival part (``JointAFT``)
-and the two-stage estimate. Data with one mode only, or with no event
+than it has parameters of its own (the message gives the counts), and
+``"alpha"`` in ``shared``. The accelerated survival part takes modes too,
+each with an effective age of its own (:ref:`below <joint-aft-modes>`).
+The two-stage estimate (`A quick first look: the two-stage
+fit`_) takes modes where every failure is at a known age by a known mode and
+they share nothing, and refuses the rest. Data with one mode only, or with no event
 types, give the model of one kind of failure, exactly as before. Each
 mode adds its cumulative hazard to every item's likelihood, so a fit
 with two modes takes about twice as long.
@@ -1019,12 +1146,13 @@ averaged on the nodes placed at the item's distribution given its
 readings and its survival to ``u``. In practice each mode's chance is
 the chance of failing at all, ``ff(x)`` (as ``sf`` computes it), times
 the mode's share of it from that average, the integral over age by the
-15-point rule of the cumulative hazard. The share is taken at each
+15-point rule of the cumulative hazard (in pieces over a long interval, as
+the failures come early in it). The share is taken at each
 node, inside the integral over age and the average over the item's path,
 so the result is that expectation; the shares add to 1, so the chances
 add to ``ff(x)`` exactly, and the time rule's error moves only the split
 between the modes: against a brute-force integral, 1e-8 or less within
-500 days of now and 1.3e-5 at 1100 days beyond it.
+500 days of now and no more than 1.3e-5 at 1100 days beyond it or later.
 On the Mayo PBC trial (death and transplant, log bilirubin the marker)
 the chances agree to 1e-6 with R code that works them out from their
 definition at SurPyval's estimates, and the fit agrees with R's ``JM``
@@ -1035,10 +1163,10 @@ is a spline, not a Weibull: its transplant hazard peaks 6 to 7 years in
 With the marker effects 0 the chances are ``ParametricCompetingRisks``'
 cumulative incidences from the age now, ``(CIF_k(x) - CIF_k(u)) /
 S(u)``, to 1.1e-11 (relative). Each mode's bounds are its own, one age at a time: the
-upper bounds of the modes need not add to the upper bound on ``ff``. An
-infinite age gives ``nan`` (use a late finite one for the chance of
-ever failing by a mode). A model of one way of failing has
-``cif(x) == ff(x)`` and refuses a ``mode``.
+upper bounds of the modes need not add to the upper bound on ``ff``. At
+an infinite age ``cif`` is the chance of ever failing by the mode. A
+model of one way of failing has ``cif(x) == ff(x)`` and refuses a
+``mode``.
 
 In RePyability a ``JointNode`` follows the item's overall ``sf``; a node
 for each mode is not part of this.
@@ -1102,7 +1230,7 @@ each item's own:
     :hide-code:
     :hide-output:
 
-    assert exponential.maximum == "verified"
+    assert exponential.maximum == "not proven"
     z = (exponential.params[-1] - 0.9) / exponential.standard_errors()[-1]
     assert abs(z) < 3
 
@@ -1152,7 +1280,7 @@ ratio of rates:
     :hide-code:
     :hide-output:
 
-    assert log_rate.maximum == "verified"
+    assert log_rate.maximum == "not proven"
     assert log_rate.parameter_names[:5] == [
         "a", "log(b)", "sd_a", "sd_log(b)", "corr_a_log(b)"
     ]
@@ -1234,7 +1362,7 @@ known to turn:
     :hide-code:
     :hide-output:
 
-    assert spline.maximum == "verified"
+    assert spline.maximum == "not proven"
     assert spline.parameter_names[:3] == ["level", "rate", "s1"]
     assert line.aic() - spline.aic() > 50
 
@@ -1344,8 +1472,7 @@ block of ``level`` and ``rate``, correlated with each other, and each
 bend on its own: a bend's spread is told from the readings after the
 knot where its piece starts, and an item's correlations with it would
 need many more items to tell apart (``random_effects="full"`` asks for
-them). Each varying parameter adds a dimension to every item's integral
-(``integration="pruned"`` is the default from four), so such a fit takes
+them). Each varying parameter adds a dimension to every item's integral, so such a fit takes
 minutes. Compare it with the common-bend fit of the same data by
 ``aic()``.
 
@@ -1552,7 +1679,7 @@ is rising, each ppm a year multiplying the hazard by :math:`e^{1.0} = 2.7`:
     :hide-code:
     :hide-output:
 
-    assert by_slope.maximum == "verified"
+    assert by_slope.maximum == "not proven"
     assert by_slope.parameter_names[-1] == "slope_effect"
     z = (by_slope.params[-1] - 1.0) / by_slope.standard_errors()[-1]
     assert abs(z) < 3
@@ -1606,7 +1733,7 @@ debris so far multiplying the hazard by :math:`e^{0.3}`:
     :hide-code:
     :hide-output:
 
-    assert by_area.maximum == "verified"
+    assert by_area.maximum == "not proven"
     z = (by_area.params[-1] - 0.3) / by_area.standard_errors()[-1]
     assert abs(z) < 3
     assert by_area.effect_units == {"cumulative_effect": "ppm·years"}
@@ -1653,7 +1780,7 @@ both its level and its slope:
     :hide-code:
     :hide-output:
 
-    assert level_and_slope.maximum == "verified"
+    assert level_and_slope.maximum == "not proven"
     est = dict(zip(level_and_slope.parameter_names, level_and_slope.params))
     se = dict(
         zip(level_and_slope.parameter_names, level_and_slope.standard_errors())
@@ -1960,7 +2087,7 @@ above 4:
     :hide-code:
     :hide-output:
 
-    assert aged.maximum == "verified" and aged.survival == "AFT"
+    assert aged.maximum == "not proven" and aged.survival == "AFT"
     _p = dict(zip(aged.parameter_names, aged.params))
     _se = dict(zip(aged.parameter_names, aged.standard_errors()))
     for _name, _truth in [("marker_effect", 0.6), ("alpha", 2.5), ("beta", 2.0)]:
@@ -1997,7 +2124,7 @@ The two part company where a reading rises and falls, or where the
 baseline is not a Weibull; with paths that only rise, choose the model by
 what the reading is rather than by a few units of AIC.
 
-Four things to know:
+Five things to know:
 
 - **The links.** ``link="value"`` (the default) and ``"slope"`` (or both)
   set the ageing rate; ``"cumulative"`` is refused, because the
@@ -2013,6 +2140,15 @@ Four things to know:
   whole path from age 0, so ages are ages since new, and the readings
   should start early in the item's life: before the first reading the
   item's path is the path model's, extended back from its readings.
+- **A shape that runs to 0.** On few failures, all of them at a high
+  reading, the likelihood can rise as ``beta`` goes to 0, with ``log
+  alpha`` and the effects growing as ``1 / beta``. In that limit an item
+  fails when its marker reaches a level of its own, whatever its age,
+  and no Weibull does that: :ref:`Fits that run off <joint-runs-off>`.
+  With failure modes the limit is not worked out: a fit that ends short of a
+  maximum (``"unverified"``) with a mode's ``beta`` below 0.05 names the mode
+  in a warning, and the fit of that mode by itself, the other modes' failures
+  as items still running, works it out.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for
@@ -2057,6 +2193,94 @@ small: the marker effect for the line and the exponential (above),
 ``alpha`` +0.7% (0.4%) for the line and +2.1% (0.9%) for the quadratic,
 and the exponential's ``corr_a_b``, +0.011 (0.005). The per-parameter
 table is ``scripts/studies/joint_recovery/table.txt``.
+
+.. _joint-aft-modes:
+
+Faster ageing with failure modes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A stress need not use up every kind of life at the same rate: heat may age
+a motor's winding quickly and leave its bearing alone. With the failures'
+modes (``e=``, as in :ref:`failure modes <joint-failure-modes>`) each mode
+:math:`k` has a clock of its own, the effective age
+
+.. math::
+
+    A_{ik}(t) = \int_0^t \exp\left(\gamma_k' z_i
+    + \zeta_{k} \bigl(m_i(s) - r\bigr)\right) ds, \qquad
+    S_i(t) = \prod_k \exp\left(-\left(\frac{A_{ik}(t)}{\alpha_k}
+    \right)^{\beta_k}\right),
+
+and the item fails by whichever mode comes first. The clocks do not add up;
+the modes' cumulative hazards do. The parameters are named as before
+(``"winding: marker_effect"``), ``exp`` of an effect being how many times as
+fast the item ages *towards that mode* for each unit of the reading, and
+they share only what ``shared=`` names. A mode that the reading does not
+follow (its effect held at 0) is a plain Weibull accelerated life model of
+its own failures.
+
+.. jupyter-execute::
+
+    def motors(n, seed):
+        """Motors read four times a year for up to 5 years: a winding
+        that ages exp(0.7) times as fast for each 10 degrees above 80,
+        and a bearing that the temperature does not touch."""
+        rng = np.random.default_rng(seed)
+        fine = np.linspace(0.0, 5.0, 2001)
+        x, c, e, markers = [], [], [], []
+        for _ in range(n):
+            a, b = rng.normal(7.6, 0.6), rng.normal(0.3, 0.2)
+            rate = np.exp(0.7 * (a + b * fine - 8.0))
+            steps = (rate[1:] + rate[:-1]) / 2 * np.diff(fine)
+            used = np.concatenate([[0.0], np.cumsum(steps)])
+            life = 5.0 * rng.weibull(2.5)  # in the winding's effective age
+            winding = np.interp(life, used, fine, right=np.inf)
+            bearing = 7.0 * rng.weibull(1.5)
+            age = min(winding, bearing, 5.0)
+            x.append(age)
+            c.append(int(age == 5.0))
+            e.append(None if age == 5.0 else
+                     "winding" if winding < bearing else "bearing")
+            read = np.arange(0.0, age, 0.25)
+            noisy = a + b * read + rng.normal(0.0, 0.2, read.size)
+            markers.append(dict(zip(read.tolist(), noisy.tolist())))
+        return {"x": x, "c": c, "e": e, "markers": markers}
+
+
+    motor_model = WeibullJointAFT.fit(
+        **motors(200, seed=7), marker_reference=8.0, unit="years"
+    )
+    motor_model.summary()[["coef", "se(coef)", "exp(coef)"]].round(3).tail(6)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _p = dict(zip(motor_model.parameter_names, motor_model.params))
+    _se = dict(zip(motor_model.parameter_names, motor_model.standard_errors()))
+    for _name, _truth in [
+        ("winding: alpha", 5.0), ("winding: beta", 2.5),
+        ("winding: marker_effect", 0.7), ("bearing: alpha", 7.0),
+        ("bearing: beta", 1.5), ("bearing: marker_effect", 0.0),
+    ]:
+        assert abs(_p[_name] - _truth) < 3.5 * _se[_name], _name
+
+The temperature here is in tens of degrees. Every kind of item is taken, as
+in the proportional hazards model: failed at a known age or found failed
+between two inspections, by a known mode or an unknown one, still running,
+truncated. An item found failed by mode :math:`k` between two ages counts the
+chance :math:`\int h_{ik}(s) S_i(s)\, ds` between them, with the hazard of
+that mode's own clock. The chance of each mode for a running motor is
+``cif``:
+
+.. jupyter-execute::
+
+    motor = motor_model.predict(markers={0.0: 8.1, 1.0: 8.6, 2.0: 9.1}, given=2.0)
+    for mode in motor.modes:
+        print(mode, motor.cif([3.0, 4.0], mode).round(3))
+
+A fit's cost grows with the number of modes, as the proportional hazards
+model's does.
 
 How well it recovers the truth
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2254,7 +2478,8 @@ refused for a model of several.
   60, the four path parameters correlated across the markers (the
   starts 0.5), both markers in the hazard (0.8 and 0.08 a unit), every
   parameter varying and every correlation estimated on the full grid.
-  All 200 fits reached a verified maximum (55 s each, the median). The
+  All 200 fits passed every check of their maximum (55 s each, the
+  median; 140 s on a 4-processor cloud machine a month later). The
   95% intervals of all 20 parameters covered the truth 92.0% to 97.0% of
   the time (Monte Carlo se 1.5%): the effects 92.5% (vibration) and
   95.5% (temperature), the cross-correlations 92.0% to 95.0%. Biases
@@ -2263,7 +2488,16 @@ refused for a model of several.
   -0.9% (1.5%), the noise sds and the paths' spreads within 0.3%. The
   marker effect's small-sample bias is of the size the one-marker
   studies found for the log-link path at 300 items (+2.0%), which
-  shrank with more items there; not run at a larger size here.
+  shrank with more items there.
+- The same study with 800 items a fleet (200 other fleets, the design
+  and seeds fixed before it ran; run 2026-12-26), to see whether that
+  bias shrinks as one over the number of items, to +0.8%: it was +0.8%
+  (Monte Carlo se 0.5%). All 200 fits passed every check of their
+  maximum (12 minutes each, the median). The intervals covered the truth
+  92.0% to 97.5% of the time (Monte Carlo se 1.5%): the effects 94.0%
+  (vibration) and 93.5% (temperature). Biases are within two Monte Carlo
+  errors but the vibration's mean start, -0.12% (0.06%); ``alpha``'s is
+  +0.3% (0.2%).
 - On the Mayo PBC trial (``pbc2``: 312 patients, 140 deaths; log
   bilirubin and albumin, each a line in years with a level and a rate of
   each patient's own, the four correlated; the hazard in both current
@@ -2331,8 +2565,8 @@ effect shared is nested in the fit without, so
 never shared (it depends on where the covariates are centred). Lags,
 weights, ``compare_links(..., marker=)``, predictions, bounds and saving
 work as without modes; the survival is that of every mode together.
-``JointAFT`` and the two-stage estimate do not take modes yet, as with
-one marker.
+``JointAFT`` takes modes with several markers too: each mode has its own
+rate of ageing, set by its own effects of the markers.
 
 The modes are not fitted one at a time. Each item's path is uncertain,
 and it is integrated over once with every mode's hazard in the
@@ -2361,7 +2595,8 @@ Checked by:
   own mode clear of 0 (p below 0.001);
 - a recovery study of 200 fleets of 250 items
   (``calibration/test_coverage_joint_marker_causes.py``, its design and
-  seeds fixed beforehand) is committed and not yet run in full. A
+  seeds fixed beforehand) is committed and not yet run in full: the
+  weekly run stopped it at 345 minutes, so it is run by hand. A
   reduced run of 12 fleets of 200 (seeds 46000 to 46011; about 76
   bearing and 53 seal failures a fleet; two minutes a fit) reached a
   verified maximum every time. The four effects averaged 0.865 (Monte
@@ -2425,6 +2660,7 @@ asking again with the updated record):
 .. jupyter-execute::
 
     print(model.cb([425, 545], rising, on="ff").round(3))
+    print(model.quantile_cb(0.1, rising).round(0))  # the age of 1 in 10
     rising_later = rising.extend(395).update_markers(395, 5.6)
     print(model.ff(545, rising_later).round(3))
 
@@ -2446,9 +2682,23 @@ asking again with the updated record):
 array of its shape, and a two-sided ``cb`` adds a last ``[lower, upper]``
 axis). Far beyond the data the survival can level off above 0: the lines
 are straight, and one whose slope is negative takes the hazard towards 0, as
-the model says (a reason to read predictions far beyond the data with care;
-past about ten times the data's ages the levelled-off value moves by the
-quadrature's error, about 1e-5 of itself).
+the model says (a reason to read predictions far beyond the data with care).
+``sf(np.inf)`` is the value it levels off at, the chance that the item never
+fails, and ``ff(np.inf)`` the chance that it ever does. It is 0 where every
+path fails in the end: where the marker levels off, say, or the hazard
+follows a straight line's slope. The survival at a late finite age falls to
+it, and agrees with it to about 1e-5 of itself once every item that fails
+has. (Past a thousand times ``alpha`` it is worked out from an earlier age,
+from the paths still running there and the hazard each has left. Where items
+differ so much that many of those still fail later, by more than about three
+factors of e in life for a standard deviation, a warning says that it may be
+more than 0.1% out. With three varying parameters, a marker that curves, it
+can be further out: by more than 1% in 64 of 373 random models at a thousand
+times ``alpha``, 63 of them with the warning, and by 14% in the worst.)
+
+A chance of failing that is very small beside the chance of running on, less
+than about 1e-4 of it, is less close than that: for an item known to run at 39
+times ``alpha`` and never read, 7.1e-5 was given for 8.8e-5.
 
 One item's dynamic prediction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2464,14 +2714,15 @@ the readings and projected beyond them (``marker`` and ``marker_interval``,
 the noise-free path's mean and interval given the readings and that it
 reached its age now), and draws of its failure age (``random``). Its
 ``sf``, ``ff`` and ``cb`` are the model's for the same item; the hazard is
-the item's at that age given its readings and that it reached it.
+the item's at that age given its readings and that it reached it, from its age
+now on (``hf`` at that age is the hazard today).
 
 .. jupyter-execute::
 
     now = model.predict(rising)
     print(now)
     print("life left, 10/50/90%:", now.remaining_life([0.1, 0.5, 0.9]).round(0))
-    print("hazard a day at 425 and 545:", now.hf([425, 545]).round(5))
+    print("hazard a day now, at 425 and at 545:", now.hf([365, 425, 545]).round(5))
     print("vibration at 365 and 545:", now.marker([365, 545]).round(2))
     print(now.marker_interval(545).round(2))
 
@@ -2814,6 +3065,13 @@ a second. The per-parameter tables are in
 Use it for a first look at a new dataset, and to see how far the joint
 model moves the answer; report the joint fit.
 
+With failure modes (``e``) step two fits each mode by itself, the other modes'
+failures taken as items still running at those ages. That is right given each
+item's predicted path, for failures at known ages by known modes and items
+still running (late entry included). A failure found in an interval or before
+an age, one of unknown mode, right truncation and ``shared=`` tie the modes
+together: they are refused, and ``how="MLE"`` takes them.
+
 Saving and loading
 ------------------
 
@@ -2855,15 +3113,15 @@ The joint model (#891) is the standard one. It has:
   ``path_covariates``;
 - failures, right, left and interval censoring, with left and right
   truncation;
-- competing failure modes with the proportional hazards part (the
-  failures' event types): a baseline, coefficients and effects for each
-  mode (with several markers an effect of each marker's link), any of
+- competing failure modes (the failures' event types), with either
+  survival part: a baseline, coefficients and effects for each mode, and
+  in the accelerated part an effective age for each (with several markers an effect of each marker's link), any of
   them shared (``shared=``), see :ref:`failure modes
   <joint-failure-modes>`;
-- predictions for one item given its readings, with Wald (delta method)
-  bounds, as arrays (``sf``, ``ff``, ``cb``) or as one item's dynamic
-  prediction (``predict``: the hazard, remaining life, the smoothed and
-  projected marker, and draws);
+- predictions for one item given its readings, as arrays with Wald (delta
+  method), likelihood-ratio and bootstrap bounds (``sf``, ``ff``, ``cb``), or
+  as one item's dynamic prediction with Wald bounds (``predict``: the hazard,
+  remaining life, the smoothed and projected marker, and draws);
 - the accuracy of those predictions at an age over a window (dynamic AUC,
   Brier score and calibration in ``surpyval.metrics``, with
   cross-validation by unit);
@@ -2922,7 +3180,7 @@ fitter classes below; import everything from ``surpyval`` (or
 .. autoclass:: surpyval.univariate.joint.joint_aft.JointAFTFitter
 
 .. autoclass:: surpyval.univariate.joint.joint_model.JointModel
-   :members: sf, ff, cb, predict, summary, covariance, standard_errors, to_dict, from_dict
+   :members: sf, ff, cb, quantile_cb, predict, summary, covariance, standard_errors, to_dict, from_dict
 
 .. autoclass:: surpyval.univariate.joint.compare.LinkComparison
    :members: table, likelihood_ratio_tests, best_link, best_label

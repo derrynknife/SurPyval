@@ -6,6 +6,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
+from scipy.special import gammaln
 
 from surpyval.univariate.nonparametric import plotting_positions
 from surpyval.univariate.parametric.parametric_fitter import (
@@ -14,8 +15,10 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from ._stable import log1mexp, log_ratio, on_support, positive_or_one
 
 _LOG2 = float(np.log(2.0))
@@ -387,7 +390,15 @@ class Rayleigh_(OptimisedFitMixin, ParametricFitter):
         >>> Rayleigh.moment(2, 3)
         np.float64(18.0)
         """
-        return (sigma**m) * (2 ** (m / 2)) * gamma_func(1 + m / 2)
+        k = 1 + m / 2
+        return power_product(
+            2 ** (m / 2) * gamma_func(k),
+            (sigma, m),
+            log_factor=lambda: m / 2 * np.log(2.0) + gammaln(k),
+        )
+
+    def _var(self, sigma: Any) -> Any:
+        return power_product(2.0 - np.pi / 2.0, (sigma, 2))
 
     def entropy(self, sigma: Boxable) -> Boxable:
         r"""
@@ -477,11 +488,11 @@ class Rayleigh_(OptimisedFitMixin, ParametricFitter):
         else:
             if rr == "y":
                 x_pp = x_pp[:, np.newaxis]
-                gradient = np.linalg.lstsq(x_pp, y_pp, rcond=None)[0]
+                gradient = finite_lstsq(x_pp, y_pp, rcond=None)[0]
                 sigma = np.sqrt(0.5) * (1 / gradient[0])
             elif rr == "x":
                 y_pp = y_pp[:, np.newaxis]
-                gradient = np.linalg.lstsq(y_pp, x_pp, rcond=None)[0]
+                gradient = finite_lstsq(y_pp, x_pp, rcond=None)[0]
                 sigma = np.sqrt(0.5) * (gradient[0])
 
             params = np.array([sigma])

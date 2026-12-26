@@ -2,7 +2,8 @@ Parametric Recurrence Model
 ===========================
 
 The fitted model returned by the Poisson-process fitters (``HPP``,
-``CrowAMSAA``, ``Duane``, ``CoxLewis``) and by their ``from_params``.
+``CrowAMSAA``, ``Duane``, ``CoxLewis``, ``SplineNHPP`` and the software
+reliability growth models) and by their ``from_params``.
 It evaluates the fitted process -- the cumulative intensity ``cif``
 (which for a Poisson process is also the mean cumulative function,
 ``mcf``), the intensity ``iif``, the instantaneous MTBF ``mtbf`` and the

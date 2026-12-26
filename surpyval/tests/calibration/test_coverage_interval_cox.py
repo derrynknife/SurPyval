@@ -23,6 +23,7 @@ import warnings
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -34,6 +35,13 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers("test_wald_coverage", "IntervalCoxPH", "param_cb", "wald"),
+    covers(
+        "test_likelihood_ratio_coverage", "IntervalCoxPH", "param_cb", "lr"
+    ),
 )
 
 N = 200

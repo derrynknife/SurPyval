@@ -19,6 +19,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import integrate, optimize, special, stats
 
+from surpyval.bayes._quantile import log_gap, solve_on_log_time
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.posterior import Posterior
 from surpyval.bayes.prior import (
@@ -44,9 +45,11 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import (
     check_alpha_ci,
+    check_option,
     warn_outside_unit_interval,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _SIDES = ("two-sided", "lower", "upper")
 #: The most times qf's root bracket is widened before it gives up (each
@@ -92,6 +95,7 @@ def _bound_text(lo: float | None, hi: float | None) -> str:
     )
 
 
+@names_its_missing_bounds
 class BayesianParametric(DiagnoseMixin, SerialisableMixin):
     """
     A Bayesian fit of a parametric distribution: the posterior of its
@@ -1126,24 +1130,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if comp.size == 0:
             return float("nan")
         a, b = float(comp.min()), float(comp.max())
-        # The root is sought on a scale where the function has digits:
-        # log ff - log u up to one half, log(1 - u) - log sf above (1 - u
-        # is exact there). ff - u itself is flat to a rounding wherever
-        # ff is near 1, and a root-finder cannot leave such a stretch.
-        # (A log is held to -1000, below that of any double, so the ends
-        # of a bracket where nothing has failed, or nothing is left, are
-        # finite numbers of the right sign.)
-        lower = u <= 0.5
-        target = float(np.log(u) if lower else np.log1p(-u))
-
-        def f(t: float) -> float:
-            fname = "ff" if lower else "sf"
-            v = float(self._predict(fname, np.array([t]))[0])
-            if np.isnan(v):
-                return float("nan")
-            with np.errstate(divide="ignore"):
-                lv = max(float(np.log(v)), -1000.0)
-            return lv - target if lower else target - lv
+        # (sought on a scale where the function has digits, log_gap)
+        f = log_gap(lambda name, t: self._predict(name, np.array([t]))[0], u)
 
         # (the bracket stops at the predictive support's lower edge)
         a = max(a, edge)
@@ -1187,7 +1175,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if fb == 0:
             return b
         if a >= 0:
-            return _solve_on_log_time(f, a, b, fb)
+            return solve_on_log_time(f, a, b, fb)
         return float(
             optimize.brentq(
                 f,
@@ -1409,6 +1397,28 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             )
         return m
 
+    def _component_var(self) -> npt.NDArray:
+        """The variance of the base distribution at each point, by its own
+        formula (not from the moments, whose difference loses the digits of
+        a small spread beside a large mean)."""
+        th = self._theta()
+        dp = [
+            np.asarray(th[n], dtype=float) for n in self.dist.parameter_names
+        ]
+        try:
+            with np.errstate(all="ignore"):
+                v = np.asarray(self.dist._var(*dp), dtype=float)
+            if v.shape != dp[0].shape:
+                raise ValueError
+        except (ValueError, TypeError):
+            v = np.array(
+                [
+                    float(self.dist._var(*[a[i] for a in dp]))
+                    for i in range(len(dp[0]))
+                ]
+            )
+        return v
+
     def moment(self, n: int) -> float:
         """The ``n``-th raw moment of a new unit's life (no offset,
         limited-failure or zero-inflated form)."""
@@ -1451,15 +1461,17 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if not np.isfinite(m1):
             return float("inf")
         if not (self.offset or self.lfp or self.zi):
-            # (a second moment that does not exist is nan in some families)
-            m2 = self._component_moment(2)
-            lost = float(self.posterior.weights[~np.isfinite(m2)].sum())
+            w = self.posterior.weights
+            each, means = self._component_var(), self._component_moment(1)
+            ok = np.isfinite(each) & np.isfinite(means)
+            lost = float(w[~ok].sum())
             if lost > 1e-12:
                 return self._infinite_variance(
                     f"the posterior gives probability {lost:.3g} to "
                     "parameters whose variance is infinite"
                 )
-            return float(float(self.posterior.weights @ m2) - m1**2)
+            # The mean of the variances and the variance of the means
+            return float(w[ok] @ (each[ok] + (means[ok] - m1) ** 2))
         # Each point's life is B (gamma + Y): B is 1 but for the mass f0
         # at 0, Y the base distribution. Its variance is
         # (1 - f0) var(Y) + f0 (1 - f0) (gamma + E[Y])^2 and its mean
@@ -1471,7 +1483,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         f0 = th.get("f0", np.zeros(N))
         ey = self._component_moment(1)
         with np.errstate(all="ignore"):
-            vy = self._component_moment(2) - ey**2
+            vy = self._component_var()
             means = (1 - f0) * (gamma + ey)
             v = (1 - f0) * vy + f0 * (1 - f0) * (gamma + ey) ** 2
         w = self.posterior.weights
@@ -2088,10 +2100,13 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if not self._mle_known:
             from surpyval.bayes.fitting import _mle_start
 
-            self._mle_fit = (
-                None
-                if self.data is None or self.dist.discrete
-                else _mle_start(
+            if self.data is None:
+                self._mle_fit = None
+            elif self.dist.discrete:
+                # (a Bernoulli, of outcomes that were seen: the share of 1s)
+                self._mle_fit = self.dist.fit(self.data.x, n=self.data.n)
+            else:
+                self._mle_fit = _mle_start(
                     self.dist,
                     self.data,
                     self.offset,
@@ -2099,7 +2114,6 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                     self.zi,
                     self.fixed,
                 )
-            )
             self._mle_known = True
         return self._mle_fit
 
@@ -2137,10 +2151,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                         )
                     else:
                         mle_val = float(getattr(mle, name))
-                    with ignoring_warnings():
-                        iv = np.asarray(
-                            mle.param_cb(name, alpha_ci=alpha_ci), float
-                        )
+                    iv = _mle_interval(mle, name, alpha_ci)
                     mle_iv = (float(iv[0]), float(iv[1]))
                 except (ValueError, AttributeError, KeyError):
                     pass
@@ -2809,29 +2820,94 @@ class Comparison2:
 
 class PriorCheck:
     """What a prior implies before any data (from ``prior.check``):
-    ``table`` holds ``{quantity: (median, lower, upper)}`` at 90%, and
-    ``model`` is the prior as a model."""
+    ``table`` holds ``{quantity: (median, lower, upper)}`` at 90%,
+    :meth:`rows` the same as plain rows at any level, and ``model`` is the
+    prior as a model."""
 
     def __init__(self, model: BayesianParametric, alpha_ci: float = 0.1):
         self.model = model
         self.alpha_ci = alpha_ci
-        table: dict[str, tuple[float, float, float]] = {}
-        for p, lab in ((0.01, "B1"), (0.1, "B10"), (0.5, "B50")):
-            med = float(model.quantile_cri(p, point=True))
-            lo, hi = model.quantile_cri(p, alpha_ci=alpha_ci)
-            table[lab] = (med, float(lo), float(hi))
+        levels = [0.5, alpha_ci / 2, 1 - alpha_ci / 2]
+        self.table: dict[str, tuple[float, float, float]] = {
+            name: (med, lo, hi)
+            for name, _, (med, lo, hi) in self._quantiles(levels)
+        }
+
+    def _quantiles(self, levels: list[float]) -> list[tuple[str, str, list]]:
+        """``(quantity, kind, its prior quantiles at levels)`` of each
+        life quantity and then each free parameter."""
+        model = self.model
+        out: list[tuple[str, str, list]] = []
+        for p, name in ((0.01, "B1"), (0.1, "B10"), (0.5, "B50")):
+            values = [
+                float(
+                    model.quantile_cri(p, point=True)
+                    if q == 0.5
+                    else model.quantile_cri(p, alpha_ci=q, bound="lower")
+                )
+                for q in levels
+            ]
+            out.append((name, "life", values))
         if not model.dist.discrete:
-            lo, med, hi = model.posterior.wquantile(
-                model._component_means(),
-                [alpha_ci / 2, 0.5, 1 - alpha_ci / 2],
-            )
-            table["mean"] = (float(med), float(lo), float(hi))
+            mean = model.posterior.wquantile(model._component_means(), levels)
+            out.append(("mean", "life", [float(v) for v in mean]))
         for name in model.posterior.free_names:
-            lo, med, hi = model.posterior.quantile(
-                name, [alpha_ci / 2, 0.5, 1 - alpha_ci / 2]
+            values = [float(v) for v in model.posterior.quantile(name, levels)]
+            out.append((name, "parameter", values))
+        return out
+
+    def rows(
+        self, alpha_ci: float = 0.1, bound: str = "two-sided"
+    ) -> list[dict[str, Any]]:
+        """
+        The check as plain rows, one a quantity: the B1, B10 and B50
+        lives and the mean, then each free parameter.
+
+        Nothing is drawn at random: the same prior gives the same rows.
+
+        Parameters
+        ----------
+        alpha_ci : float, optional
+            1 minus the level of the prior interval. Default 0.1.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            ``'lower'`` and ``'upper'`` give the one end that the
+            quantity is beyond with probability ``1 - alpha_ci``, and
+            ``None`` for the other. Default ``'two-sided'``.
+
+        Returns
+        -------
+        list of dict
+            Each with ``"quantity"``, ``"kind"`` (``"life"`` or
+            ``"parameter"``), ``"median"``, ``"lower"`` and ``"upper"``:
+            what ``pandas.DataFrame`` takes.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> check = sp.prior.check(
+        ...     sp.Exponential,
+        ...     {"failure_rate": sp.Gamma.from_params([3, 300])})
+        >>> [row["quantity"] for row in check.rows()]
+        ['B1', 'B10', 'B50', 'mean', 'failure_rate']
+        >>> row = check.rows(alpha_ci=0.05, bound="upper")[-1]
+        >>> row["kind"], row["lower"], round(row["upper"], 5)
+        ('parameter', None, 0.02099)
+        """
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, _SIDES)
+        tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+        return [
+            {
+                "quantity": name,
+                "kind": kind,
+                "median": med,
+                "lower": None if bound == "upper" else lo,
+                "upper": None if bound == "lower" else hi,
+            }
+            for name, kind, (med, lo, hi) in self._quantiles(
+                [0.5, tail, 1 - tail]
             )
-            table[name] = (float(med), float(lo), float(hi))
-        self.table = table
+        ]
 
     def plot(self, ax: Any = None, k: int = 50, random_state: Any = 0) -> Any:
         """``k`` curves drawn from the prior on a probability plot."""
@@ -2866,7 +2942,11 @@ def _summary(model: BayesianParametric, alpha_ci: float) -> str:
         running = int(n[c == 1].sum())
         other = total - failed - running
         words = f"{total} items ({failed} failed, {running} running"
-        if other:
+        if model.dist.discrete:
+            # (a Bernoulli's data are outcomes, 1 or 0, and no lives)
+            ones = int(n[np.asarray(model.data.x) == 1].sum())
+            words = f"{total} outcomes ({ones} of 1, {total - ones} of 0"
+        elif other:
             words += f", {other} left or interval censored"
         head += f", {words})"
         if np.isfinite(np.asarray(model.data.t)).any():
@@ -2924,6 +3004,11 @@ def _summary(model: BayesianParametric, alpha_ci: float) -> str:
         lines.append(f"  {name:<10}{fmt(med):>10}   {fmt(lo)} - {fmt(hi)}")
     life = float(model.dist.support[0]) == 0
     lab = "B10 life" if life else "10% point"
+    if model.dist.discrete:
+        # (a quantile and a mean of a 0 or a 1 say nothing that p does not)
+        lines += _what_the_prior_did(model, alpha_ci)
+        lines.append(_how_computed(model))
+        return "\n".join(lines)
     with ignoring_warnings():
         try:
             b10 = float(model.quantile_cri(0.1, point=True))
@@ -2934,19 +3019,26 @@ def _summary(model: BayesianParametric, alpha_ci: float) -> str:
             )
         except ValueError:
             pass
-        if not model.dist.discrete:
-            lo, med, hi = model.posterior.wquantile(
-                model._component_means(),
-                [alpha_ci / 2, 0.5, 1 - alpha_ci / 2],
-            )
-            lab = "Mean life" if life else "Mean"
-            lines.append(
-                f"{lab:<12}{fmt(med):>10}{unit}   {fmt(lo)} - "
-                f"{fmt(hi)}{unit}"
-            )
+        lo, med, hi = model.posterior.wquantile(
+            model._component_means(), [alpha_ci / 2, 0.5, 1 - alpha_ci / 2]
+        )
+        lab = "Mean life" if life else "Mean"
+        lines.append(
+            f"{lab:<12}{fmt(med):>10}{unit}   {fmt(lo)} - {fmt(hi)}{unit}"
+        )
     lines += _what_the_prior_did(model, alpha_ci)
     lines.append(_how_computed(model))
     return "\n".join(lines)
+
+
+def _mle_interval(mle: Any, name: str, alpha_ci: float) -> npt.NDArray:
+    """The confidence interval on the parameter ``name`` of the
+    maximum-likelihood fit ``mle``: Wald's, and of a Bernoulli's ``p`` the
+    exact one, which there is where every outcome is the same."""
+    method = "exact" if mle.dist.discrete else "wald"
+    with ignoring_warnings():
+        iv = mle.param_cb(name, alpha_ci=alpha_ci, method=method)
+    return np.asarray(iv, dtype=float)
 
 
 def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
@@ -2972,8 +3064,7 @@ def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
                 v = float(mle.params[model.dist.parameter_names.index(name)])
             else:
                 v = float(getattr(mle, name))
-            with ignoring_warnings():
-                iv = np.asarray(mle.param_cb(name, alpha_ci=alpha_ci), float)
+            iv = _mle_interval(mle, name, alpha_ci)
         except (ValueError, AttributeError, KeyError):
             continue
         parts.append(f"{name} {fmt(v)} ({lvl} CI {fmt(iv[0])}-{fmt(iv[1])})")
@@ -3011,6 +3102,8 @@ def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
 
 def _how_computed(model: Any) -> str:
     d = model.diagnostics
+    if d.get("how"):
+        return str(d["how"])
     if model.method == "conjugate":
         return f"Computed exactly in closed form ({d.get('case', '')})."
     if model.method == "grid":
@@ -3035,6 +3128,17 @@ def _how_computed(model: Any) -> str:
             if d.get("importance")
             else f"{d.get('draws')} draws"
         )
+        if "second_pareto_k" in d:
+            # (a strict target's: the draws kept are the second set)
+            return (
+                f"By {d.get('draws')} draws from a Student t, reweighted "
+                "towards the exact posterior (Pareto k "
+                f"{float(d['second_pareto_k']):.2f}; above 0.7 is refused). "
+                "They agree to "
+                f"{float(d['draws_apart']):.1%} of an interval's width with "
+                "a first set, from the normal at the posterior's peak "
+                f"(Laplace; Pareto k {float(k):.2f})."
+            )
         return (
             "Approximated by a normal at the posterior's peak (Laplace), "
             f"{how}; checked against the exact posterior: Pareto k "
@@ -3135,51 +3239,6 @@ def _normal_density(post: Posterior) -> Any:
         return out
 
     return log_density
-
-
-def _solve_on_log_time(f: Any, a: float, b: float, fb: float) -> float:
-    """The root of ``f`` (negative at ``a >= 0``, positive at ``b``)
-    sought on the log of time, so it is found to a relative tolerance
-    however close to 0 it is (a posterior point of a small shape puts
-    the quantile at 1e-12 decades below the points' own quantiles). From
-    a bracket starting at 0, a positive lower end is found first."""
-    lo = a
-    if lo == 0:
-        lo = b
-        flo = fb
-        while flo >= 0 and lo > 5e-324:
-            lo = lo * 1e-8 if lo > 1e-300 else 5e-324
-            flo = f(lo)
-        if flo >= 0:
-            return lo
-    if lo == b:
-        return b
-
-    def g(v: float) -> float:
-        return f(float(np.exp(v)))
-
-    v_lo, v_hi = float(np.log(lo)), float(np.log(b))
-    # ``exp(log(t))`` need not be ``t`` to the last bit, so the ends of the
-    # bracket are taken again on the log scale: where one has the other
-    # end's sign there, the root is within a rounding of that end.
-    g_lo, g_hi = g(v_lo), g(v_hi)
-    if not g_lo < 0:
-        return float(np.exp(v_lo)) if g_lo == g_lo else lo
-    if not g_hi > 0:
-        return float(np.exp(v_hi)) if g_hi == g_hi else b
-    # To the last digits of the time, not of its log: near a time of 1
-    # (the upper edge of a Beta) the log is near 0, and an absolute
-    # tolerance of 1e-15 on it left the time nine doubles out, which moves
-    # a tail probability of 1e-12 there by 1e-7 of itself.
-    root = optimize.brentq(
-        g,
-        v_lo,
-        v_hi,
-        xtol=5e-324,
-        rtol=4 * np.finfo(float).eps,
-        maxiter=1000,
-    )
-    return float(np.exp(root))
 
 
 # Temporary aliases for the names these helpers had before they became

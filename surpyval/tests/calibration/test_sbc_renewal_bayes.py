@@ -1,6 +1,7 @@
 """Simulation-based calibration of the renewal and imperfect-repair
 processes' Bayesian fits (``GeneralizedRenewal.fit_bayes``,
-``ARA.fit_bayes``, ``ARI.fit_bayes``), by the validation kit's template
+``GeneralizedOneRenewal.fit_bayes``, ``ARA.fit_bayes``,
+``ARI.fit_bayes``), by the validation kit's template
 (``surpyval/tests/bayes/kit.py``).
 
 In words: the true parameters are drawn from the priors, the systems'
@@ -9,9 +10,10 @@ put the truth below its ``p`` point in a share ``p`` of repetitions. The
 rules are the kit's (50% and 90% coverage within three standard errors,
 the truth's posterior probability uniform by Kolmogorov-Smirnov at
 0.001, no fit refused). Each scenario and its seed were fixed before the
-first run (27 Nov 2026). Truths at an end of the repair parameter's
-range are covered by priors that pile their mass there (a calibration
-draws its truths from the fit's own prior, which is continuous):
+first run (27 Nov 2026; ``g1``, 25 Dec 2026). Truths at an end of the
+repair parameter's range are covered by priors that pile their mass
+there (a calibration draws its truths from the fit's own prior, which is
+continuous):
 
 - ``grp-near-perfect``: Kijima I, four systems each observed from 0 to
   40; ``q`` exponential with mean 0.1 (a tenth of the truths within
@@ -28,6 +30,10 @@ draws its truths from the fit's own prior, which is continuous):
   from 0 to 40; ``rho`` uniform on (0, 1), ``alpha`` log-normal about 5
   (sigma 0.2), ``beta`` log-normal about 1.8 (sigma 0.1). 300
   repetitions, seed 70700.
+- ``g1``: the G1 process, four systems each observed to its sixth failure
+  (to a fixed time, gaps that shrink could give infinitely many), the same
+  life; ``q`` uniform on (-0.5, 1), its default prior, so a third of the
+  truths have gaps that shrink. 300 repetitions, seed 71300.
 
 The data are simulated from the processes' definitions (each gap drawn
 from the life conditioned on the virtual age it starts at, or from the
@@ -40,8 +46,15 @@ import pytest
 from scipy import optimize
 
 import surpyval as sp
-from surpyval.recurrent import ARA, ARI, CrowAMSAA, GeneralizedRenewal
+from surpyval.recurrent import (
+    ARA,
+    ARI,
+    CrowAMSAA,
+    GeneralizedOneRenewal,
+    GeneralizedRenewal,
+)
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -57,6 +70,20 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/beta.py",
     "surpyval/univariate/parametric/distributions/exponential.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_sbc",
+        (
+            "GeneralizedRenewal[bayes]",
+            "GeneralizedOneRenewal[bayes]",
+            "ARA[bayes]",
+            "ARI[bayes]",
+        ),
+        "param_cri",
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration
@@ -214,6 +241,29 @@ def _ari():
     return truth, simulate, fit, list(priors), 70700, {}
 
 
+def _g1():
+    priors = {"q": sp.prior.uniform(-0.5, 1), **_lognormal_priors(LIFE)}
+
+    def truth(rng):
+        return {
+            "q": float(rng.uniform(-0.5, 1.0)),
+            **_lognormal_truths(rng, LIFE),
+        }
+
+    def simulate(t, rng):
+        # the j-th gap (from 0) is a new life times (1 + q)^j
+        life = t["alpha"] * rng.exponential(size=(SYSTEMS, 6)) ** (
+            1 / t["beta"]
+        )
+        x = np.cumsum(life * (1 + t["q"]) ** np.arange(6), axis=1)
+        return x.ravel(), np.repeat(np.arange(SYSTEMS), 6), None
+
+    def fit(data):
+        return GeneralizedOneRenewal.fit_bayes(*data, priors=priors)
+
+    return truth, simulate, fit, list(priors), 71300, {}
+
+
 SCENARIOS = {
     "grp-near-perfect": lambda: _grp(
         "i",
@@ -226,6 +276,7 @@ SCENARIOS = {
         "ii", sp.prior.uniform(0, 1), lambda rng: rng.uniform(), 71000
     ),
     "ari": _ari,
+    "g1": _g1,
 }
 
 

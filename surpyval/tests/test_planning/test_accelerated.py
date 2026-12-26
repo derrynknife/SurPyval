@@ -235,6 +235,24 @@ def test_a_fixed_allocation_is_kept():
     assert plan.fractions == pytest.approx((4 / 7, 2 / 7, 1 / 7))
 
 
+@pytest.mark.parametrize(
+    "allocation",
+    [(0.5, 0.5, np.nan), (np.nan, 0.5, 0.5), (0.5, 0.25, np.inf)],
+)
+def test_a_missing_share_is_refused(allocation):
+    # (0.5, 0.5, nan) gave a plan of -9223372036854775808 units
+    with pytest.raises(ValueError, match="positive shares summing to 1"):
+        accelerated_test_plan(
+            **VOLTAGE,
+            use_stress=10.0,
+            high_stress=60.0,
+            n=70,
+            censor_time=1000.0,
+            levels=3,
+            allocation=allocation,
+        )
+
+
 def test_a_compromise_costs_precision_but_not_much():
     common = dict(use_stress=10.0, high_stress=60.0, n=50, censor_time=1000.0)
     optimum = accelerated_test_plan(**VOLTAGE, **common)
@@ -274,6 +292,23 @@ def test_simulate_fits_the_accelerated_life_model():
     check = plan.simulate(25, random_state=5)
     assert check.n_sim == 25 and check.unusable == 0
     assert 1.0 < check.precision < plan.precision**2
+
+
+def test_simulate_keeps_a_test_in_which_one_stress_alone_failed():
+    # Few units, and a test too short for the lower stress: in some of the
+    # simulated tests nothing fails there. Fitted by itself such a test is
+    # refused (it has no best estimate); in the simulation it counts, as one
+    # whose estimate runs far off, and the others go on
+    plan = accelerated_test_precision(
+        **VOLTAGE,
+        use_stress=10.0,
+        stresses=(30.0, 60.0),
+        units=(4, 8),
+        censor_time=400.0,
+    )
+    check = plan.simulate(25, random_state=5)
+    assert check.n_sim == 25
+    assert check.precision > plan.precision
 
 
 def test_the_plan_prints_the_test():

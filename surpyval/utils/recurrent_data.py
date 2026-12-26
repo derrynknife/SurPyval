@@ -23,16 +23,17 @@ How a unit's rows are read:
   throughout), unless the covariates change there, in which case the fit
   is made by the model's ``fit_tvc`` from the rows as start-stop rows.
 - ``a`` (the terminal flag) does not change the arrays: none of the
-  recurrent models but the joint frailty model models a terminal event,
-  and a unit's record without a ``c = 1`` row ends at its last event,
-  which is where a terminal event ends it. What the fit made of ``a`` is
+  recurrent models but the three below models a terminal event, and a
+  unit's record without a ``c = 1`` row ends at its last event, which is
+  where a terminal event ends it. What the fit made of ``a`` is
   said in the model's ``notes``.
 
-The joint frailty model (``JointFrailty``) does model the terminal event,
-so :func:`accepts_terminal_surpyval_data` reads ``a`` as it: a unit's
-event with ``a = 1`` is its terminal event (the closing row with
-``terminal = 1`` of its arrays), and a ``c = 1`` row the end of its record
-without one.
+The joint frailty model (``JointFrailty``), the mean cumulative function
+with a terminal event (``TerminalMCF``) and the regression on that mean
+(``GhoshLin``) do model the terminal event, so
+:func:`accepts_terminal_surpyval_data` reads ``a`` as it: a unit's event
+with ``a = 1`` is its terminal event (the closing row with ``terminal = 1``
+of its arrays), and a ``c = 1`` row the end of its record without one.
 """
 
 from __future__ import annotations
@@ -57,6 +58,7 @@ from surpyval.utils.surpyval_data import (
     with_data_unit,
 )
 from surpyval.utils.warnings import named
+from surpyval.utils.ways_out import kind_of, who_takes
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -73,7 +75,8 @@ _TAKE_COVARIATES = (
 )
 _TAKE_EVENT_TYPES = (
     "the cause-specific models (CauseSpecificMCF, CauseSpecificNHPP, "
-    "CauseSpecificProportionalIntensity) take the event types"
+    "CauseSpecificProportionalIntensity, CauseSpecificFrailty) take the "
+    "event types"
 )
 _TAKE_GAPS = (
     "HPP, CrowAMSAA, Duane, CoxLewis and NonParametricCounting take gaps "
@@ -310,19 +313,27 @@ def _lost(
             lost.append(
                 (
                     "left truncation",
-                    "data.without('truncation') to fit without it",
+                    _without_truncation("tl", names),
                 )
             )
         if right and not ({"tr", "t"} & names):
             lost.append(
                 (
                     "right truncation",
-                    "data.without('truncation') to fit without it",
+                    _without_truncation("tr", names),
                 )
             )
     if "n" not in names and np.any(np.asarray(data.n) != 1):
         lost.append(("counts", "data with n = 1 on every row"))
     return lost
+
+
+def _without_truncation(side: str, names: set) -> str:
+    """How to fit without the truncation on ``side`` (``"tl"`` or
+    ``"tr"``), and which models take it."""
+    return "data.without('truncation') to fit without it. " + who_takes(
+        side, kind_of(names | {"i"})
+    ).removesuffix(".")
 
 
 def _refusal(lost: list) -> str:
@@ -658,16 +669,126 @@ def _terminal_column_notes(
     return terminal_notes(c[order], a, inferred, ids)
 
 
-# The arguments the joint frailty model's ``fit`` takes its data in,
-# besides ``x``: given with a SurpyvalData they are refused.
-_JOINT_BESIDE = ("Z", "i", "c", "terminal", "tl")
+# The arguments the ``fit`` of a model of the terminal event takes its
+# data in, besides ``x``: given with a SurpyvalData they are refused.
+_JOINT_BESIDE = ("Z", "i", "c", "terminal", "n", "tl")
+
+# How the notes and refusals name the models of a terminal event.
+_JOINT = "the joint frailty model"
+_TERMINAL_MCF = "the MCF with a terminal event"
+_GHOSH_LIN = "the proportional means model with a terminal event"
+
+
+def terminal_event_rows(
+    x: np.ndarray,
+    c: np.ndarray,
+    a: np.ndarray,
+    i: np.ndarray,
+    tl: np.ndarray | None = None,
+    Z: np.ndarray | None = None,
+    covariate_names: list | None = None,
+) -> SurpyvalData:
+    """The histories of units with a terminal event as a ``SurpyvalData``:
+    ``a`` is 1 on the event row (``c = 0``) of a unit's terminal event, 0
+    on its recurrent events and nan where unknown. The rows, in any order,
+    are put in each unit's time order: at one age its recurrent events,
+    then its terminal event or the end of its record. ``tl``, one entry
+    age per row, goes on the unit's first row (a later row starts where
+    the previous one ended)."""
+    last = np.where(c == 1, 2, np.where(a == 1, 1, 0))
+    try:
+        order = np.lexsort((last, x, i))
+    except TypeError:
+        order = np.lexsort((last, x, np.asarray([str(v) for v in i])))
+    ids = i[order]
+    kw: dict = {}
+    if tl is not None:
+        first = np.r_[True, ids[1:] != ids[:-1]]
+        kw["tl"] = np.where(first, tl[order], -np.inf)
+    if Z is not None:
+        kw["Z"] = Z[order]
+        kw["covariate_names"] = covariate_names
+    return SurpyvalData(
+        x=x[order],
+        c=c[order],
+        i=[v.item() if isinstance(v, np.generic) else v for v in ids],
+        a=[None if np.isnan(v) else int(v) for v in a[order]],
+        **kw,
+    )
+
+
+def _per_row(terminal: Any, n: int) -> np.ndarray:
+    """The terminal flags, one per row (a single value is every row's)."""
+    out = np.asarray(terminal)
+    if out.ndim == 0:
+        out = np.full(n, out.item())
+    if out.shape[0] != n:
+        raise ValueError(
+            f"'terminal' must have one value per row of x ({n}); got "
+            f"{out.shape[0]}."
+        )
+    return out
+
+
+def unit_ends(
+    x: np.ndarray,
+    c: np.ndarray,
+    terminal: Any,
+    ids: np.ndarray,
+    inv: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each unit's end of observation and terminal flag (1 where the
+    terminal event ended it), from the arrays the models of a terminal
+    event take: ``terminal`` one value per row or a dict per unit, ``ids``
+    the units and ``inv`` each row's position in them."""
+    n, m = x.size, ids.size
+    if isinstance(terminal, dict):
+        missing = [u for u in ids.tolist() if u not in terminal]
+        if missing:
+            raise ValueError(
+                f"'terminal' has no entry for units {missing}: give 0 or 1 "
+                "for every unit."
+            )
+        delta = np.array([terminal[u] for u in ids.tolist()], dtype=float)
+        term_rows = None
+    else:
+        term_rows = _per_row(terminal, n).astype(float)
+        delta = None
+    ends = np.flatnonzero(c == 1)
+    count_end = np.bincount(inv[ends], minlength=m)
+    if np.any(count_end != 1):
+        wrong = ids[count_end != 1].tolist()
+        raise ValueError(
+            f"Units {wrong} do not have exactly one row with c=1: each unit "
+            "needs one row closing its observation, at the age it ended "
+            "(with terminal=1 where the terminal event ended it)."
+        )
+    end = np.zeros(m)
+    end[inv[ends]] = x[ends]
+    if term_rows is not None:
+        on_events = (c == 0) & (term_rows != 0)
+        if np.any(on_events):
+            raise ValueError(
+                "'terminal' is 1 on recurrent-event rows (c=0) "
+                f"{np.flatnonzero(on_events).tolist()}: the terminal event "
+                "goes on the row that closes the unit's observation (c=1). "
+                "Where a recurrent event also ended the unit, give both "
+                "rows at that age."
+            )
+        delta = np.zeros(m)
+        delta[inv[ends]] = term_rows[ends]
+    assert delta is not None
+    if not np.all(np.isin(delta, (0.0, 1.0))):
+        raise ValueError("'terminal' must be 0 or 1.")
+    return end, delta
 
 
 def accepts_terminal_surpyval_data(method: F) -> F:
-    """Let the joint frailty model's ``fit`` take a
+    """Let the ``fit`` of a model of the terminal event (the joint
+    frailty model, the MCF with a terminal event) take a
     :class:`~surpyval.utils.surpyval_data.SurpyvalData` with units ``i``
     as its ``x``: ``JointFrailty.fit(data)``. Unlike the other recurrent
-    models it models the terminal event, so it reads ``a``: a unit's rows
+    models they model the terminal event, so they read ``a``: a unit's rows
     are its recurrent events (``c = 0``, ``a = 0``), then either its
     terminal event (``c = 0``, ``a = 1``) or the end of its record without
     one (``c = 1``). They become the arrays ``fit`` takes: each event a
@@ -678,11 +799,22 @@ def accepts_terminal_surpyval_data(method: F) -> F:
     ``c = 1`` row is an event followed by the end of the record there,
     with a note; where ``a`` was inferred (an event on a unit's last row
     with no ``a`` is read as terminal), the model's ``notes`` say so. What
-    the model cannot take is refused, saying what to use: states,
+    the model cannot take is refused, saying what to use: covariates
+    where ``fit`` has no ``Z``, states,
     measurements, weights, event types, counts, ranges and left- or
     interval-censored rows, gaps in observation, covariates that change
     within a unit, right truncation."""
     signature = inspect.signature(method)
+    # The models: all but the MCF take covariates, and the regression on
+    # the mean cannot do without them.
+    takes_Z = "Z" in signature.parameters
+    needs_Z = (
+        takes_Z
+        and signature.parameters["Z"].default is inspect.Parameter.empty
+    )
+    model_name = (
+        _GHOSH_LIN if needs_Z else _JOINT if takes_Z else _TERMINAL_MCF
+    )
 
     @functools.wraps(method)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -692,7 +824,7 @@ def accepts_terminal_surpyval_data(method: F) -> F:
             return method(*bound.args, **bound.kwargs)
         if data.ids is None:
             raise TypeError(
-                "The joint frailty model compares units, and the "
+                f"T{model_name[1:]} compares units, and the "
                 "SurpyvalData has no units: give each row's unit "
                 "(SurpyvalData(x, c, ..., i=i, a=a))."
             )
@@ -705,15 +837,23 @@ def accepts_terminal_surpyval_data(method: F) -> F:
             raise TypeError(
                 "x is a SurpyvalData, which holds the data: leave out "
                 + ", ".join(repr(g) for g in given)
-                + " (give the covariates, entry times and terminal flags "
-                "a in the data, or pass arrays rather than a SurpyvalData)."
+                + " (give the "
+                + ("covariates, " if takes_Z else "")
+                + "entry times and terminal flags a in the data, or pass "
+                "arrays rather than a SurpyvalData)."
             )
         refuse_what_no_recurrent_fit_takes(data)
         layout = _Layout(data)
-        lost = _joint_lost(data, layout)
+        if needs_Z and data.Z is None:
+            raise ValueError(
+                "This fit needs covariates, Z, and the SurpyvalData "
+                "holds none: build it with SurpyvalData(x, c, ..., i=i, "
+                "a=a, Z=Z), or use TerminalMCF, the mean without them."
+            )
+        lost = _joint_lost(data, layout, takes_Z, model_name)
         if lost:
             raise ValueError(_refusal(lost))
-        rows, notes = _joint_rows(data, layout)
+        rows, notes = _joint_rows(data, layout, model_name)
         bound.arguments.update(rows)
 
         def run() -> Any:
@@ -735,10 +875,24 @@ def accepts_terminal_surpyval_data(method: F) -> F:
     return wrapper  # type: ignore[return-value]
 
 
-def _joint_lost(data: SurpyvalData, layout: _Layout) -> list:
-    """What ``data`` holds that the joint frailty model cannot take, as
-    ``(what, how)`` pairs."""
+def _joint_lost(
+    data: SurpyvalData,
+    layout: _Layout,
+    takes_Z: bool = True,
+    model_name: str = _JOINT,
+) -> list:
+    """What ``data`` holds that a model of the terminal event cannot take,
+    as ``(what, how)`` pairs."""
     lost = []
+    if data.Z is not None and not takes_Z:
+        lost.append(
+            (
+                "covariates",
+                "data.without('covariates') to fit all the units together, "
+                "data.select to fit one group of them, or JointFrailty or "
+                "GhoshLin, which take covariates",
+            )
+        )
     if data.e is not None:
         lost.append(
             (
@@ -772,13 +926,13 @@ def _joint_lost(data: SurpyvalData, layout: _Layout) -> list:
                 + _TAKE_GAPS,
             )
         )
-    if layout.varying:
+    if layout.varying and takes_Z:
         units = layout.varying
         lost.append(
             (
                 "covariates that change within a unit (unit"
                 f"{'s' if len(units) > 1 else ''} {named(units)})",
-                "one row of covariates per unit (the joint frailty model's "
+                f"one row of covariates per unit ({model_name}'s "
                 "covariates describe the unit); for covariates that change, "
                 "the proportional-intensity models' fit_tvc",
             )
@@ -787,16 +941,18 @@ def _joint_lost(data: SurpyvalData, layout: _Layout) -> list:
         lost.append(
             (
                 "right truncation",
-                "data.without('truncation') to fit without it",
+                _without_truncation("tr", {"i", "Z"}),
             )
         )
     return lost
 
 
-def _joint_rows(data: SurpyvalData, layout: _Layout) -> tuple[dict, list]:
-    """The arrays of the joint frailty model's ``fit`` for ``data`` (see
-    :func:`accepts_terminal_surpyval_data`), with the notes on what was
-    made of ``a``."""
+def _joint_rows(
+    data: SurpyvalData, layout: _Layout, model_name: str
+) -> tuple[dict, list]:
+    """The arrays of the ``fit`` of a model of the terminal event for
+    ``data`` (see :func:`accepts_terminal_surpyval_data`), with the notes
+    on what was made of ``a``."""
     c = np.asarray(data.c)
     x = layout.hi
     k = len(c)
@@ -853,13 +1009,14 @@ def _joint_rows(data: SurpyvalData, layout: _Layout) -> tuple[dict, list]:
         )
     if Z is not None:
         out["Z"] = Z[picked]
-    return out, _joint_notes(guessed, carried)
+    return out, _joint_notes(guessed, carried, model_name)
 
 
-def _joint_notes(guessed: list, carried: list) -> list:
-    """The joint frailty model's notes on ``a``: the units whose last
-    event was read as their terminal event because ``a`` was not given,
-    and those whose last event has ``a = 0`` and no end of record."""
+def _joint_notes(guessed: list, carried: list, model_name: str) -> list:
+    """The notes of a model of the terminal event on ``a``: the units
+    whose last event was read as their terminal event because ``a`` was
+    not given, and those whose last event has ``a = 0`` and no end of record.
+    """
     notes = []
     if guessed:
         one = len(guessed) == 1
@@ -867,11 +1024,10 @@ def _joint_notes(guessed: list, carried: list) -> list:
             f"a was not given for the last event of {len(guessed)} "
             f"unit{'' if one else 's'} ({named(guessed)}), so "
             + ("it was" if one else "each was")
-            + " read as the unit's terminal event (a = 1): the joint "
-            "frailty model fits it as the terminal event, not as a "
-            "recurrent event. Where a unit's last event was an ordinary "
-            "(recurrent) one, give a = 0 on it, and a row with c = 1 at "
-            "the end of its record."
+            + f" read as the unit's terminal event (a = 1): {model_name} "
+            "fits it as the terminal event, not as a recurrent event. "
+            "Where a unit's last event was an ordinary (recurrent) one, "
+            "give a = 0 on it, and a row with c = 1 at the end of its record."
         )
     if carried:
         one = len(carried) == 1

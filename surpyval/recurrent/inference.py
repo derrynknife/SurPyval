@@ -12,6 +12,7 @@ from surpyval.univariate.information_criteria import (
     TermsCriteriaMixin,
     ic_sample_size,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
 from surpyval.utils.model_data import event_data
 from surpyval.utils.validation import (
@@ -19,6 +20,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
 
@@ -238,6 +240,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         self._check_fitted()
         return self._ic_k(), self._n_obs
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         Approximate parameter covariance matrix, ordered to match
@@ -283,6 +286,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
             return out, False
         return out, True
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """
         Standard errors of the fitted parameters (the square roots of the
@@ -321,6 +325,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
     ) -> np.ndarray:
         raise NotImplementedError  # (only where _param_cb_methods has it)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

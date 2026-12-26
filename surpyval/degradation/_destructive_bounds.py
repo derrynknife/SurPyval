@@ -1,5 +1,8 @@
-"""The Wald and likelihood-ratio bounds of a destructive degradation model
-(``DestructiveDegradationModel.cb(method="wald")`` and ``"lr"``).
+"""The bounds of a destructive degradation model: the Wald and
+likelihood-ratio ones of its curves
+(``DestructiveDegradationModel.cb(method="wald")`` and ``"lr"``), and every
+kind on its parameters, quantiles and mean life (``param_cb``,
+``quantile_cb``, ``mean_cb``: :func:`bounds`).
 
 With a location-scale degradation distribution (``Normal``, ``Logistic``,
 ``Gumbel``, or ``LogNormal`` on the log of the response) the induced
@@ -26,32 +29,45 @@ through ``G``:
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval.univariate._refit_bounds import RefitBounds
 from surpyval.utils.linalg import safe_inv, scale_free_hessian
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 if TYPE_CHECKING:
     from .destructive import DestructiveDegradationModel
 
 
-def _check(model: DestructiveDegradationModel, kind: str) -> None:
+def has_a_scale(model: DestructiveDegradationModel) -> bool:
+    """Whether the degradation's distribution is a location and a scale."""
+    return list(model.distribution.parameter_names) == ["mu", "sigma"]
+
+
+def _check(
+    model: DestructiveDegradationModel,
+    kind: str,
+    use: str = "method='bootstrap'",
+) -> None:
     """Refuse a model whose bound is not one on ``z``, or that cannot
-    give it, saying why and what to use."""
+    give it, saying why and what to ``use``."""
     dist = model.distribution
-    if list(dist.parameter_names) != ["mu", "sigma"]:
+    if not has_a_scale(model):
         raise ValueError(
             f"{kind} bounds of a destructive degradation model are bounds "
             "on the standardised distance to the threshold, for a "
             "location-scale degradation distribution (Normal, Logistic, "
             "Gumbel, LogNormal); "
             f"{dist.name}'s parameters ({', '.join(dist.parameter_names)}) "
-            "are not a location and a scale. Use method='bootstrap'."
+            f"are not a location and a scale. Use {use}."
         )
     if model.data is None:
         raise ValueError(
@@ -251,3 +267,191 @@ def cb(
             float,
         )
     return np.sort(H, axis=1) if bound == "two-sided" else H[:, 0]
+
+
+# -- the bootstrap ----------------------------------------------------------
+
+
+def resampling(model: DestructiveDegradationModel) -> Resampling:
+    """The case bootstrap of ``model``: its specimens, each with its time,
+    measurement and censoring, drawn with replacement, and the whole fit
+    rerun."""
+    from .destructive import DestructiveDegradation
+
+    if model.data is None:
+        raise ValueError(
+            "Bootstrap bounds need the fit data, which this model "
+            "does not carry (it was restored from a dictionary "
+            "written before the data was stored); refit it to get "
+            "bounds."
+        )
+    x, y, c = model.data["x"], model.data["y"], model.data["c"]
+
+    def refit(resample: Resample) -> DestructiveDegradationModel:
+        idx = resample.drawn
+        # Each refit's own warnings (a run-off sigma, say) are counted
+        # here and said once, not once per refit.
+        with quiet_maximum_warnings():
+            return DestructiveDegradation.fit(
+                x[idx],
+                y[idx],
+                threshold=model.threshold,
+                c=c[idx],
+                distribution=model.distribution,
+                transform=model.transform,
+                direction=model.direction,
+            )
+
+    return Resampling(np.ones(x.shape[0]), refit, errors=(Exception,))
+
+
+def _case_bootstrap(model: DestructiveDegradationModel) -> RefitBounds:
+    """:func:`resampling` with its refits kept, while the parameters are as
+    they are."""
+    point = _point(model)
+    held = model.__dict__.get("_refit_bounds")
+    if held is None or held.point != point.tobytes():
+        held = RefitBounds(
+            lambda: resampling(model), point, alternative="method='lr'"
+        )
+        model.__dict__["_refit_bounds"] = held
+    return held
+
+
+# -- the parameters, the quantiles and the mean -----------------------------
+
+
+def _at(
+    model: DestructiveDegradationModel, v: npt.NDArray
+) -> DestructiveDegradationModel:
+    """``model`` at ``v = [beta0, beta1, log sigma]``."""
+    out = copy.copy(model)
+    out.beta = np.asarray(v[:2], dtype=float)
+    out.sigma = float(np.exp(v[2]))
+    return out
+
+
+def bounds(
+    model: DestructiveDegradationModel,
+    value: Any,
+    size: int,
+    scale: Any,
+    method: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    names: list,
+) -> npt.NDArray:
+    """The ``method`` bounds of ``size`` values, ``value(model)`` at any
+    parameters, on ``scale`` (:mod:`surpyval._function_bounds`)."""
+    from surpyval._function_bounds import (
+        Source,
+        function_bounds,
+        over_refits,
+    )
+
+    if method in ("wald", "lr"):
+        _check(model, "Wald" if method == "wald" else "Likelihood-ratio")
+    return function_bounds(
+        Source(
+            _point(model),
+            lambda: covariance(model),
+            lambda: _region(model),
+            over_refits(lambda: _case_bootstrap(model), _point),
+        ),
+        lambda v, at: np.ravel(value(_at(model, v)))[at],
+        size,
+        scale,
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        names,
+    )
+
+
+#: The time at which each transform reaches a value: its start or end where
+#: no time does.
+_TIMES = {
+    "linear": lambda v: np.maximum(v, 0.0),
+    "log": np.exp,
+    "sqrt": lambda v: np.maximum(v, 0.0) ** 2,
+    "reciprocal": lambda v: np.where(v > 0, 1.0 / v, np.inf),
+}
+
+
+def quantiles(
+    model: DestructiveDegradationModel, p: npt.NDArray
+) -> npt.NDArray:
+    """``model.qf(p)``, in closed form for a location-scale degradation
+    distribution (a likelihood-ratio search asks for it thousands of
+    times): the time at which the location is ``sigma`` times the
+    distribution's own quantile from the threshold."""
+    dist, slope = model.distribution, model.beta[1]
+    if list(dist.parameter_names) != ["mu", "sigma"] or slope == 0:
+        return model.qf(p)
+    h: Any = _h(model)
+    share = p if model.direction == "decreasing" else 1.0 - p
+    with np.errstate(all="ignore"):
+        z = h(np.asarray(dist.qf(share, 0.0, 1.0), dtype=float))
+        location = float(h(model.threshold)) - model.sigma * z
+        times: Any = _TIMES[model.transform]
+        return times((location - model.beta[0]) / slope)
+
+
+def life(
+    model: DestructiveDegradationModel, function: Any, size: int
+) -> npt.NDArray:
+    """``function(model)``, ``size`` times of the induced life, each
+    infinite where the degradation moves away from the threshold: a unit
+    then never comes to it later. (The parameters that the data allow, or a
+    resample's, can hold such a slope.)"""
+    slope = model.beta[1] * (-1.0 if model.transform == "reciprocal" else 1.0)
+    if model.direction == "decreasing":
+        slope = -slope
+    if slope < 0:
+        return np.full(size, np.inf)
+    return np.asarray(function(model), dtype=float).reshape(size)
+
+
+def param_bound(
+    model: DestructiveDegradationModel,
+    name: str,
+    method: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """The ``method`` bound(s) on ``beta0``, ``beta1`` or ``sigma`` (on its
+    log)."""
+    from surpyval._function_bounds import LOG, PLAIN
+
+    k = model.parameter_names.index(name)
+    if method in ("wald", "lr"):
+        kind = "Likelihood-ratio" if method == "lr" else "Wald"
+        spread = "the bounds on the life (cb, quantile_cb, mean_cb)"
+        _check(
+            model,
+            kind,
+            *((spread,) if name == "sigma" else ()),
+        )
+    if method == "lr":
+        region = _region(model)
+        out = profile_bounds(region, region.names[k], alpha_ci, bound)
+        return np.exp(out) if name == "sigma" else out
+    out = bounds(
+        model,
+        lambda m: m.params[k : k + 1],
+        1,
+        LOG if name == "sigma" else PLAIN,
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        [name],
+    )
+    return out.reshape(-1)

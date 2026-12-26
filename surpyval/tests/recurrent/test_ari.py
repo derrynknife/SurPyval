@@ -1,5 +1,6 @@
 import warnings
 
+import autograd
 import matplotlib
 import numpy as np
 import pytest
@@ -15,6 +16,8 @@ from surpyval.recurrent import (  # noqa: E402
     Duane,
     GeneralizedOneRenewal,
     GeneralizedRenewal,
+    GoelOkumoto,
+    MusaOkumoto,
 )
 from surpyval.recurrent.renewal.ari import ari_reduction  # noqa: E402
 from surpyval.tests._helpers import (  # noqa: E402
@@ -367,3 +370,245 @@ def test_infeasible_user_init_is_reported():
             m=1,
             init=[0.9, 7.8, 0.74],
         )
+
+
+def test_ari_refuses_a_baseline_that_can_rise_again():
+    """On a clock an intensity can fall and rise again, waking a unit whose
+    intensity had reached 0. The expected count by 100 of the first model
+    is 1.380 (a simulation of max(lambda_0 - R, 0) on a fine grid); the
+    package's simulation gave 1.33, or 1.00 in another unit of time."""
+    from surpyval.recurrent import HPP, ChangePoint, EffortClock
+
+    change = ChangePoint(CrowAMSAA, tau=30.0)
+    effort = EffortClock(HPP, ([10.0, 20.0, 30.0], [5.0, 1.0, 5.0]))
+    x = np.array([3, 9, 20, 35, 56, 4, 11, 25, 44, 70])
+    i = np.repeat([1, 2], 5)
+    for baseline in (change, effort, ChangePoint(CrowAMSAA)):
+        with pytest.raises(ValueError, match="on a clock.*fall and then ris"):
+            ARI.fit(x, i, baseline=baseline)
+        with pytest.raises(ValueError, match="on a clock"):
+            ARI.from_params([5.0, 0.5, 3.0], 0.6, baseline=baseline)
+        with pytest.raises(ValueError, match="on a clock"):
+            ARI.fit_bayes(x, i, baseline=baseline)
+
+
+@pytest.mark.parametrize("ratio", [0.4, 3.0])
+def test_ari_takes_a_constant_rate_that_changes_once(ratio):
+    from surpyval.recurrent import HPP, ChangePoint
+
+    baseline = ChangePoint(HPP, tau=10.0)
+    model = ARI.from_params([0.5, ratio], 0.6, baseline=baseline)
+    x = np.array([5.0, 10.0, 20.0, 40.0])
+    calculated = model.mcf(x)
+    simulated = model.mcf(x, items=20_000, random_state=3)
+    np.testing.assert_allclose(simulated, calculated, rtol=0.03)
+
+
+# ---------------------------------------------------------------------------
+# A falling baseline: all of the intensity can be taken off.
+#
+# The intensity is max(lambda_0(t) - R, 0). Under a falling baseline it can
+# reach 0 in the spell after a unit's last failure, and the compensator stops
+# there. The likelihood used to count on, taking the area below 0 off it, so
+# a long spell without a failure looked more likely the longer it lasted.
+# ---------------------------------------------------------------------------
+
+FALLING = {
+    "CrowAMSAA": (CrowAMSAA, [3.0, 0.5]),
+    "Duane": (Duane, [0.5, 0.6]),
+    "CoxLewis": (CoxLewis, [-1.0, -0.05]),
+    "GoelOkumoto": (GoelOkumoto, [12.0, 0.05]),
+    "MusaOkumoto": (MusaOkumoto, [0.8, 0.4]),
+}
+MEMORIES = [(1, 0.3), (2, 0.15), (np.inf, 0.1)]
+
+
+def _watched_to(end):
+    """Two units, the second with one failure, watched to ``end``."""
+    return handle_xicn(
+        np.array([1.0, 4.0, 11.0, end, 2.0, end]),
+        np.array([1, 1, 1, 1, 2, 2]),
+        np.array([0, 0, 0, 1, 0, 1]),
+    )
+
+
+def _power_law_negll(params, m, end):
+    """The likelihood of ``_watched_to(end)`` for ``lambda_0(t) = b / a
+    (t / a) ** (b - 1)``, ``b < 1``, from the time at which the intensity
+    reaches 0 in closed form. Also the number of spells that pass it."""
+    rho, a, b = params
+    ll, passed = 0.0, 0
+    for failures in ([1.0, 4.0, 11.0], [2.0]):
+        before, reduction, history = 0.0, 0.0, []
+        for t in [*failures, end]:
+            stop = t
+            if reduction > 0:
+                zero = a * (reduction * a / b) ** (1 / (b - 1))
+                stop = min(t, max(zero, before))
+                passed += zero < t
+            ll -= (stop / a) ** b - (before / a) ** b
+            ll += reduction * (stop - before)
+            if t != end:
+                history.append(b / a * (t / a) ** (b - 1))
+                ll += np.log(history[-1] - reduction)
+                reduction = ari_reduction(history, rho, m)
+            before = t
+    return -ll, passed
+
+
+@pytest.mark.parametrize("m, rho", MEMORIES)
+def test_the_likelihood_stops_where_the_intensity_reaches_zero(m, rho):
+    params = [rho, 3.0, 0.5]
+    spells = []
+    for end in (12.0, 100.0, 5000.0):
+        want, passed = _power_law_negll(params, m, end)
+        spells.append(passed)
+        negll = ARI.create_negll_func(_watched_to(end), CrowAMSAA, m)
+        assert negll(np.array(params)) == pytest.approx(want, rel=1e-12)
+    # neither unit has passed the time by 12, one or both by 100
+    assert spells[0] == 0 < spells[1] <= spells[2] == 2
+
+
+@pytest.mark.parametrize("name", FALLING)
+@pytest.mark.parametrize("m, rho", MEMORIES)
+def test_a_unit_that_fails_no_more_adds_nothing_to_the_likelihood(
+    name, m, rho
+):
+    """Once the intensity is 0, watching for longer says nothing."""
+    baseline, params = FALLING[name]
+    at = np.array([rho, *params])
+    long, longer = (
+        ARI.create_negll_func(_watched_to(end), baseline, m)(at)
+        for end in (2e3, 2e5)
+    )
+    assert np.isfinite(long)
+    assert longer == pytest.approx(long, rel=1e-12)
+
+
+@pytest.mark.parametrize("name", FALLING)
+@pytest.mark.parametrize("m, rho", MEMORIES)
+def test_the_derivatives_past_the_end_of_failures(name, m, rho):
+    """The gradient, by hand and by autograd, against central differences of
+    the likelihood, and the second derivatives against those of the
+    gradient: the time at which the intensity reaches 0 moves with the
+    parameters."""
+    baseline, params = FALLING[name]
+    at = np.array([rho, *params])
+    negll = ARI.create_negll_func(_watched_to(300.0), baseline, m)
+
+    def differences(f, h):
+        steps = np.diag(h * np.abs(at))
+        return np.array(
+            [(f(at + d) - f(at - d)) / (2 * d.sum()) for d in steps]
+        )
+
+    gradient = autograd.grad(negll)(at)
+    np.testing.assert_allclose(
+        gradient, differences(negll, 1e-6), rtol=1e-6, atol=1e-6
+    )
+    if hasattr(negll, "value_and_grad"):
+        value, by_hand = negll.value_and_grad(at)
+        assert value == pytest.approx(negll(at), rel=1e-14)
+        np.testing.assert_allclose(by_hand, gradient, rtol=1e-11, atol=1e-11)
+    np.testing.assert_allclose(
+        autograd.hessian(negll)(at),
+        differences(autograd.grad(negll), 1e-5),
+        rtol=1e-6,
+        atol=1e-6,
+    )
+
+
+@pytest.mark.parametrize("m", [1, np.inf])
+def test_an_intensity_that_steps_down_to_zero(m):
+    """A rate that drops to 0.4 of itself at 20, with 0.7 of it or more
+    taken off by then: the exposure ends at 20."""
+    from surpyval.recurrent import HPP, ChangePoint
+
+    rho, rate = 0.7, 0.3
+    want = 0.0
+    for failures in ([1.0, 4.0, 11.0], [2.0]):
+        before, left, history = 0.0, rate, []
+        for t in failures:
+            want += left * (t - before) - np.log(left)
+            history.append(rate)
+            left = rate - ari_reduction(history, rho, m)
+            before = t
+        want += left * (20.0 - before)
+    baseline = ChangePoint(HPP, tau=20.0)
+    negll = ARI.create_negll_func(_watched_to(300.0), baseline, m)
+    assert negll(np.array([rho, rate, 0.4])) == pytest.approx(want, rel=1e-12)
+
+
+@pytest.mark.parametrize("name", FALLING)
+@pytest.mark.parametrize("m, rho", MEMORIES)
+def test_the_residuals_and_the_bayesian_likelihood_agree(name, m, rho):
+    """Each has its own code for the exposure of a spell."""
+    from surpyval.recurrent.renewal.bayes import RowsLogLik
+
+    baseline, params = FALLING[name]
+    data = _watched_to(300.0)
+    model = ARI.from_params(params, rho, m=m, baseline=baseline)
+    exposure = ARI._rescaled_increments(model, data)
+    assert np.all(exposure > 0)
+    failures = data.c == 0
+    lam = np.asarray(model.model.iif(data.x[failures]))
+    reduction = [
+        0.0,
+        ari_reduction(lam[:1], rho, m),
+        ari_reduction(lam[:2], rho, m),
+        0.0,
+    ]
+    ll = np.log(lam - reduction).sum() - exposure.sum()
+    rows = np.array([[rho, *params], [0.9 * rho, *params]])
+    negll = ARI.create_negll_func(data, baseline, m)
+    assert -negll(rows[0]) == pytest.approx(ll, rel=1e-12)
+    np.testing.assert_allclose(
+        RowsLogLik("ARI", data, baseline, m)(rows),
+        [-negll(row) for row in rows],
+        rtol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("m, rho", [(1, 0.2), (np.inf, 0.1)])
+def test_a_falling_baseline_is_recovered(m, rho):
+    """The fit went to a rho of about 0.8 with ``m = 1``, and found no
+    starting value with a long memory."""
+    truth = np.array([rho, 5.0, 0.5])
+    model = ARI.from_params(truth[1:], rho, m=m, baseline=CrowAMSAA)
+    data = model.time_terminated_simulation_data(
+        200.0, items=100, random_state=0
+    )
+    fit = ARI.fit(data, m=m)
+    assert fit.maximum == "not proven"
+    assert np.all(np.abs(fit.params - truth) < 4 * fit.standard_errors())
+
+
+def test_the_higher_of_two_maxima_under_a_falling_baseline():
+    """From the plain fit of the baseline alone the search ends at a
+    likelihood 5.6 lower, with an intensity that falls seven times as
+    fast."""
+    model = ARI.from_params([-0.5, -0.02], 0.05, m=np.inf, baseline=CoxLewis)
+    data = model.time_terminated_simulation_data(
+        150.0, items=20, random_state=16
+    )
+    fit = ARI.fit(data, m=np.inf, baseline=CoxLewis)
+    near = ARI.fit(data, m=np.inf, baseline=CoxLewis, init=[0.1, -0.3, -0.01])
+    assert fit.neg_ll() <= near.neg_ll() + 1e-6
+
+
+@pytest.mark.parametrize("m, seed", [(1, 3), (2, 3), (1, 5)])
+def test_a_strong_repair_is_not_taken_for_a_falling_baseline(m, seed):
+    """Repairs that take off nearly all of a slowly rising intensity leave
+    failures that thin out with time. The plain fit of the baseline then
+    falls, which left ``rho = 0.5`` and ``0.9`` no intensity at some failure:
+    only 0.1 was searched from, and the fit was a baseline that falls with
+    next to no repair, up to 16 lower in log-likelihood, and "verified"."""
+    truth = [0.97, 50.0 / 40 ** (1 / 1.05), 1.05]
+    model = ARI.from_params(truth[1:], truth[0], m=m, baseline=CrowAMSAA)
+    data = model.time_terminated_simulation_data(
+        50.0, items=10, random_state=seed
+    )
+    fit = ARI.fit(data, m=m)
+    near = ARI.fit(data, m=m, init=truth)
+    assert fit.neg_ll() <= near.neg_ll() + 1e-6
+    assert fit.rho > 0.8

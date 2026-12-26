@@ -138,6 +138,59 @@ def test_the_region_is_the_fits_likelihood(model, space):
     assert region.neg_ll(theta) == pytest.approx(float(f(v)), abs=1e-8)
 
 
+def test_a_point_next_to_another_is_worth_what_it_is_alone(model, monkeypatch):
+    # A search asks for likelihoods a difference's step apart, a hundred
+    # thousand of them for one bound: the modes and the checks of the nodes
+    # are taken from the last point that stands with room to spare
+    region = _bounds.region(model)
+    whole = []
+    settled = lk.settled_nodes
+
+    def counted(*args, **kwargs):
+        whole.append(1)
+        return settled(*args, **kwargs)
+
+    monkeypatch.setattr(lk, "settled_nodes", counted)
+    rng = np.random.default_rng(6)
+    spread = 3.0 * np.where(np.isnan(se := model.standard_errors()), 0.0, se)
+    points = []
+    for _ in range(5):
+        at = region.params + spread * rng.uniform(-1.0, 1.0, spread.size)
+        points.append(at)
+        for step in (1e-6, 1e-4, 3e-3):
+            moved = at * (1.0 + step * rng.uniform(-1.0, 1.0, at.size))
+            points.append(moved)
+    # (a region of its own: the fit's keeps the last point it was asked for)
+    del model.__dict__["_lr_region"]
+    region = _bounds.region(model)
+    whole.clear()
+    together = [region.neg_ll(at) for at in points]
+    assert len(whole) <= 7
+    whole.clear()
+    monkeypatch.setattr(_bounds, "_NEAR", 0.0)
+    alone = [region.neg_ll(at) for at in points[1:] + points[:1]]
+    assert len(whole) == len(points)
+    np.testing.assert_allclose(
+        together, alone[-1:] + alone[:-1], rtol=0, atol=1e-9
+    )
+
+
+def test_a_split_or_a_grid_near_its_limit_is_not_passed_on():
+    placed = lk.Placed(((), None))
+    placed.value, placed.error, placed.grid = 1.0, 0.0, 0.0
+    assert placed.sure
+    for name, value in (
+        ("value", np.inf),
+        ("error", lk.AGE_TOL / 2),
+        ("coarser", 2 * lk.AGE_TOL),
+        ("grid", lk.GRID_LOST / 2),
+    ):
+        kept = getattr(placed, name)
+        setattr(placed, name, value)
+        assert not placed.sure
+        setattr(placed, name, kept)
+
+
 # -- param_cb(method="lr") -------------------------------------------------
 
 
@@ -663,24 +716,27 @@ def test_the_likelihood_does_not_depend_on_the_point_asked_before():
 
 #: Points far from three fits of ``truth`` below, in the order of
 #: ``parameter_names`` (a, b, sd_a, sd_b, corr_a_b, sd_noise, alpha, beta,
-#: marker_effect), with the negative log-likelihood there: as found by
-#: walking out from the fit in 40 steps, and in 400, each item's mode
-#: searched from the last step's.
+#: marker_effect), with the negative log-likelihood there: by the nodes at
+#: each item's mode, the mode searched from the last one's in a walk out from
+#: the fit, and the cumulative hazard along each node's path in closed form
+#: (Kummer's function). By 15 ages over a life, whatever the hazard, they
+#: were 335.7217765, 636.0996017 and 8889.9608677: the marker changes it by
+#: up to e^123, e^386 and e^157 over one here.
 _FAR = {
     (12, 125): (
         [-0.7698, -2.392e-5, 91.38, 2.551e-3, -0.99, 2.726, 1.857e5, 2.873]
         + [92.81],
-        335.7217765,
+        335.7438254256,
     ),
     (18, 9): (
         [2.17149, 0.0276131, 2.10073, 0.220082, -0.425708, 0.642343, 1924.36]
         + [3.53632, 66.2208],
-        636.0996017,
+        636.5637934171,
     ),
     (12, 1): (
         [2.25799, 0.00476714, 3.06893, 0.00844934, 0.999, 1.36552, 1.20681]
         + [30.2078, 11.0536],
-        8889.9608677,
+        8888.2908345764,
     ),
 }
 
@@ -694,7 +750,7 @@ def test_the_likelihood_far_from_the_fit(n, seed):
     truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
     items, _ = simulate(n=n, seed=seed, every=60.0, truth=truth)
     model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     point, expected = _FAR[n, seed]
     got = _bounds.region(model).neg_ll(np.array(point))
     assert got == pytest.approx(expected, rel=1e-8)
@@ -749,13 +805,16 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     # log-likelihood is 9e-5 better. The shared search takes anything more
     # than 3e-6 better for a likelihood that has failed, and the bound
     # raised ("The function value at x=0.0031... is NaN", #1964). The
-    # survival at the bound's own parameters is 0.99281068895 by a two
-    # dimensional trapezoid on 801 x 801 points. (It was 0.9929343196 with
-    # the prediction on 15 fixed points: 1.3e-4 too high there, #2234.)
+    # survival at the bound's own parameters is 0.9927907037 by a two
+    # dimensional trapezoid on 601 x 601 points, and the deviance there, with
+    # the cumulative hazards in closed form, 6.6348967 (its 99% point is
+    # 6.6348966). (It was 0.9928106889 with 15 ages for each integral over an
+    # item's life, where that deviance is 6.6516; and 0.9929343196 with the
+    # prediction on 15 fixed points besides, #2234.)
     truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
     items, _ = simulate(n=18, seed=18, every=60.0, truth=truth)
     model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         warnings.filterwarnings("ignore", PAST_TESTED)
@@ -767,7 +826,7 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
             bound="upper",
             method="lr",
         )
-    assert upper == pytest.approx([0.9928106889], rel=1e-8)
+    assert upper == pytest.approx([0.9927907037], rel=1e-8)
 
 
 def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
@@ -957,9 +1016,10 @@ def test_a_mode_not_found_is_counted_for_the_searches(model, monkeypatch):
     # The hazard overflows at both starts of some items' searches
     neg_ll(3000.0)
     assert region.guard_count() == before + 1
-    # ... and a search stopped at its limit of steps
+    # ... and a search stopped at its limit of steps (away from the points
+    # above, next to which it would start from the mode itself)
     monkeypatch.setattr(lk, "_FAR_STEPS", 1)
-    neg_ll(5.0)
+    neg_ll(4.0)
     assert region.guard_count() == before + 2
 
 

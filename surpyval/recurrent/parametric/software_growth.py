@@ -10,10 +10,35 @@ proportion to time. Data whose failures do not slow down are fitted best
 *at* that edge: the likelihood keeps rising towards it and there is no
 maximum, so no finite number of faults (or positive decay) to report. The
 fitters here say so, rather than return wherever a search stopped.
+
+For Goel-Okumoto, the delayed S-shaped curve and the Rayleigh model the
+log intensity is a known function of time plus a straight line, so with
+exact event times the log-likelihood is concave (``_no_best_fit``), and
+its slope at the edge decides: there is a maximum exactly where the
+failures come earlier, on average, than the limiting process would put
+them. So it does for counts over intervals, where the systems were all
+watched over the same time. Musa-Okumoto's is not concave, nor is any with
+counts of systems watched over different times. An early mean time proves
+that the limit is beaten, but a late one proves nothing, so the model is
+then fitted, and compared with its limits after.
+
+Musa-Okumoto has a second limit: where no system was
+watched from time 0, its rate can run off to ``c / t`` as ``lambda0``
+grows. There an early mean time is not enough for a maximum either: the
+failures' mean of ``1 / t`` must also be below that of the rate ``c / t``,
+``sum(1 / start - 1 / end) / sum(log(end / start))``, for the likelihood to
+rise from that end too.
+
+By least squares the curves have the same limits, and a level one
+(``_no_best_fit.least_squares_edge``). Where the squared error falls as
+the limit's curve starts to bend there is a best curve; elsewhere the fit
+is compared with the limit's.
 """
 
 from __future__ import annotations
 
+import warnings
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -23,20 +48,31 @@ from surpyval.utils.event_history_data import (
     EventHistoryData,
     refuses_unmodelled_data,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.removed_names import RemovedName
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._no_best_fit import (
+    LIMIT_MARGIN,
+    exact_history,
+    gathered,
+    has_counts,
+    one_watch,
+    order_of_counts,
+    run_offs_are_kept,
+)
 from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 
-#: A fit must beat its model's limiting process by more than this much
-#: log-likelihood to be told from it: a search that ran to the edge of
-#: the parameters ends within the searches' tolerance (about 1e-8) of the
-#: limit's likelihood, on either side of it.
-LIMIT_MARGIN = 1e-6
+#: What ``LIMIT_MARGIN`` is to the log-likelihood, by least squares: a share
+#: of the MCF's own sum of squares.
+CURVE_MARGIN = 1e-9
 
 
 def _power_gain(start: np.ndarray, end: np.ndarray, p: int) -> np.ndarray:
-    """``end**p - start**p``."""
+    """``end**p - start**p``; for ``p = 0``, ``log(end) - log(start)``
+    (the limiting process ``c log t``, of rate ``c / t``)."""
+    if p == 0:
+        return np.log(end) - np.log(start)
     return end**p - start**p
 
 
@@ -113,24 +149,57 @@ class GrowthNHPPFitter(NHPPFitter):
     _limit_name = "a constant rate"
     _no_estimate = "the expected total number of faults a"
     _edge = "a grows without bound and b falls to 0"
+    _shape_parameter = "b"
+    _sooner = "b grows without bound"
     #: The parameter that is the expected number of faults in all, for a
     #: model that has one (``None``: the faults are not finite).
     total_parameter: str | None = "a"
+    #: Whether failures no earlier, on average, than the limit would put
+    #: them can prove that there is no maximum (a concave likelihood, with
+    #: one peak; :func:`mean_time_decides`). Where not, the fit decides.
+    _mean_time_decides = True
+    #: Whether the rate runs off to ``c / t`` too, where no system was
+    #: watched from time 0.
+    _reciprocal_limit = False
+    _curve_edges = ("one time", "level")
+
+    def _likelihood_edge(self, s: dict) -> str | None:
+        """``"first"`` where every event was counted in the first interval
+        watched: the likelihood rises as the curve does it all at once.
+        (Of late ones, and one interval alone, the mean time tells.)"""
+        return "first" if order_of_counts(s) == "first" else None
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        # (As the curve does it all at once. The other end is a limiting
+        # process, which the fit is compared with after.)
+        return [float(gathered(s)[0])] if has_counts(s) else []
 
     def _has_selection(self, s: dict) -> bool:
         return bool(np.size(s["sel_to"]) or np.size(s["gap_to"]))
 
-    def _check_identified(self, data: EventHistoryData) -> None:
-        """Refuse data whose failures come no earlier, on average, than
-        the limiting process would put them: the likelihood then rises
-        all the way to the edge of the parameters (its slope along the
-        profile is the difference of the two mean times)."""
-        s = data.split_for_nhpp_likelihood()
+    def _mean_times(self, data: EventHistoryData) -> tuple | None:
+        """The failures' mean time and the limiting process's
+        (:func:`limit_centroids`), on the model's clock; ``None`` where
+        they are not compared: no one such process, or right truncation."""
+        s = self._on_clock(data.split_for_nhpp_likelihood())
         if self._limit_power is None or self._has_selection(s):
+            return None
+        return limit_centroids(s, self._limit_power, self._limit_moment)
+
+    def _check_identified(
+        self, data: EventHistoryData, how: str = "MLE"
+    ) -> None:
+        """By maximum likelihood, refuse data whose failures come no
+        earlier, on average, than the limiting process would put them: the
+        likelihood then rises all the way to the edge of the parameters
+        (its slope along the profile is the difference of the two mean
+        times); and counts that are all in the first interval watched. By
+        least squares, refuse a level MCF."""
+        if how == "MSE":
+            self._check_least_squares(data)
             return
-        seen, limit = limit_centroids(s, self._limit_power, self._limit_moment)
-        if not seen < limit:
-            raise ValueError(self._no_growth(seen, limit))
+        super()._check_identified(data)
+        refuse_late(self, data)
 
     def _no_growth(self, seen: float | None, limit: float | None) -> str:
         if seen is None or limit is None:
@@ -163,10 +232,39 @@ class GrowthNHPPFitter(NHPPFitter):
             )
         )
 
+    def _no_growth_curve(self) -> str:
+        """The refusal of a least squares fit no closer than the limit."""
+        return (
+            "The data show no reliability growth that the {name} model "
+            "can fit: by least squares no {name} curve is closer to the "
+            "mean cumulative function (MCF) than that of the model's "
+            "limit, {limit}. The curve keeps getting closer as {edge}, so "
+            "{lost} has no estimate. Fit HPP (a constant rate) or "
+            "CrowAMSAA (a power law, which also fits a rising rate); or "
+            "test for longer, until the failures slow.".format(
+                name=self.name,
+                limit=self._limit_name,
+                edge=self._edge,
+                lost=self._no_estimate,
+            )
+        )
+
+    def _limits(self, s: dict) -> tuple[int, ...]:
+        """The powers ``p`` of the limiting processes ``c t**p`` that the
+        model can run off to on the data split ``s``, 0 for ``c log t``."""
+        powers = self._limit_powers()
+        if self._reciprocal_limit:
+            starts = [
+                s[k] for k in ("x_o_prev", "x_right_prev", "x_left_prev")
+            ]
+            if np.all(np.concatenate([*starts, s["x_i_l"]]) > 0):
+                powers += (0,)
+        return powers
+
     def _limit_log_likelihoods(self, data: EventHistoryData) -> list[float]:
         """The greatest log-likelihood of each limiting process."""
         s = data.split_for_nhpp_likelihood()
-        return [_power_law_limit(s, p) for p in self._limit_powers()]
+        return [_power_law_limit(s, p) for p in self._limits(s)]
 
     def _limit_powers(self) -> tuple[int, ...]:
         return () if self._limit_power is None else (self._limit_power,)
@@ -182,43 +280,180 @@ class GrowthNHPPFitter(NHPPFitter):
         init: Any = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
-        model = super()._fit_from_recurrent_data(
-            data, how, init, frailty, cluster
-        )
-        if how == "MLE" and frailty is None and cluster is None:
-            # A search that ran to the edge stops at the limit's
-            # likelihood (to the searches' tolerance), and a maximum
-            # inside is above it.
-            fitted = -float(model._neg_ll(np.asarray(model.params)))
-            limits = self._limit_log_likelihoods(data)
-            if limits and not fitted > max(limits) + LIMIT_MARGIN:
-                raise ValueError(self._no_growth(None, None))
-        return model
+        fit = super()._fit_from_recurrent_data
+        if frailty is not None or cluster is not None or nested:
+            return fit(data, how, init, frailty, cluster, nested)
+        return fit_against_limits(self, data, how, init, fit)
 
     _fit_from_recurrent_data.__doc__ = (
         NHPPFitter._fit_from_recurrent_data.__doc__
     )
 
 
+def mean_time_decides(fitter: Any, data: EventHistoryData) -> bool:
+    """Whether the failures' mean time tells if a growth model (``fitter``,
+    on its own clock) has a maximum on ``data``: its log-likelihood is
+    concave with exact times, and with counts over intervals where all the
+    systems were watched over the same time."""
+    if not fitter._mean_time_decides:
+        return False
+    s = fitter._on_clock(data.split_for_nhpp_likelihood())
+    return exact_history(s) is not None or one_watch(s)
+
+
+def refuse_late(fitter: Any, data: EventHistoryData) -> None:
+    """Refuse data whose failures come no earlier, on average, than the
+    limit of the growth model ``fitter`` would put them, where that
+    proves that there is no maximum."""
+    means = fitter._mean_times(data)
+    if means is None or means[0] < means[1]:
+        return
+    if mean_time_decides(fitter, data):
+        raise NoFiniteMaximumError(fitter._no_growth(*means))
+
+
+def fit_against_limits(
+    fitter: Any, data: Any, how: str, init: Any, fit: Callable
+) -> Any:
+    """``fit(data, how, init)``, the fit of a growth model (``fitter``, on
+    its own clock), refused where it does no better than the model's
+    limit: a search that ran to the edge of the parameters stops at the
+    limit's likelihood, to the searches' tolerance, and a maximum inside is
+    above it. Its warnings are held until then: where it is refused, one
+    that the search found no verified maximum would only repeat it."""
+
+    def run(start: Any) -> tuple:
+        with collecting_warnings() as said:
+            model = fit(data, how, init if start is None else start)
+        return model, said
+
+    if how == "MLE":
+        # (the fit first, which refuses data it cannot take)
+        first = run(None)
+        limits = fitter._limit_log_likelihoods(data)
+        model, said = _at_the_highest_peak(fitter, data, limits, first, run)
+        if limits and not _log_likelihood(model) > max(limits) + LIMIT_MARGIN:
+            if not (_too_steep(fitter, limits) and run_offs_are_kept()):
+                raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
+            model.maximum = "no finite maximum"
+    else:
+        model, said = run(None)
+        if not _closer_than_limit(fitter, data, model.params):
+            raise ValueError(fitter._no_growth_curve())
+    for w in said:
+        warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return model
+
+
+def _log_likelihood(model: Any) -> float:
+    """The log-likelihood of a fit; ``-inf`` where it has no value, a search
+    having stopped where no event is expected in an interval."""
+    with np.errstate(all="ignore"):
+        value = -float(model._neg_ll(np.asarray(model.params)))
+    return -np.inf if np.isnan(value) else value
+
+
+def _at_the_highest_peak(
+    fitter: Any, data: Any, limits: list, first: tuple, run: Callable
+) -> tuple:
+    """``first``, the fit and its warnings, or where a curve of another
+    shape is more likely (``_best_shape``) ``run`` from there. The search
+    can run past the peak to the edge of the parameters, where the
+    likelihood is level, or (where there can be more than one peak,
+    :func:`mean_time_decides`) stop at a lower one. A search that does no
+    better than the model's limit has not found the peak, if there is one;
+    past it, a peak that is the only one needs no second look."""
+    model, said = first
+    here = _log_likelihood(model)
+    if (
+        model.maximum in PASSED_CHECKS
+        and here > max(limits, default=-np.inf) + LIMIT_MARGIN
+        and mean_time_decides(fitter, data)
+    ):
+        return model, said
+    from ._best_shape import likeliest_shape
+
+    found = likeliest_shape(fitter, data)
+    if found is None or not found[0] > here + LIMIT_MARGIN:
+        return model, said
+    other, again = run(found[1])
+    return (other, again) if _log_likelihood(other) > here else (model, said)
+
+
+def _too_steep(fitter: Any, limits: list) -> bool:
+    """Whether the greatest of ``limits`` is the rate ``c / t``. (There
+    ``theta`` has a limit too, so a bootstrap's refit has a curve to count,
+    where one with no growth has none.)"""
+    return fitter._reciprocal_limit and limits[-1] > limits[0]
+
+
+def _at_a_limit(fitter: Any, data: Any, limits: list) -> str:
+    """The refusal of a fit no more likely than the greatest of its
+    ``limits``."""
+    if _too_steep(fitter, limits):
+        return fitter._too_steep()
+    means = fitter._mean_times(data)
+    early = means is None or means[0] < means[1]
+    if early or (
+        # (a late mean time says nothing of them)
+        fitter._mean_time_decides
+        and not mean_time_decides(fitter, data)
+    ):
+        return fitter._no_growth(None, None)
+    return fitter._no_growth(*means)
+
+
+def _closer_than_limit(fitter: Any, data: Any, params: Any) -> bool:
+    """Whether the least squares curve at ``params`` is closer to the MCF
+    than the model's limit, ``c t**p``, or one is known to be: the squared
+    error falls as the limit's curve starts to bend, by a term in ``t**(p
+    + m)`` (``m`` the power of the time that the model bends with)."""
+    p = fitter._limit_power
+    if p is None:
+        return True
+    q, r, d = data.to_xrd()
+    mcf = np.cumsum(d / r)
+    t = np.asarray(fitter._curve_times(q), dtype=float)
+    t = t / t.max()
+    limit = t**p
+    left = mcf - limit * np.sum(limit * mcf) / np.sum(limit**2)
+    bend = left * t ** (p + fitter._limit_moment)
+    if np.sum(bend) < -1e-12 * np.sum(np.abs(bend)):
+        return True
+    with np.errstate(all="ignore"):
+        error = float(np.sum((fitter.cif(q, *params) - mcf) ** 2))
+    margin = CURVE_MARGIN * float(np.sum(mcf**2))
+    return error < float(np.sum(left**2)) - margin
+
+
 def _log_power_slope(x: Any, p: int) -> np.ndarray:
-    """The log of the slope of ``t**p`` at ``x``."""
+    """The log of the slope of ``t**p`` (of ``log t`` for ``p = 0``) at
+    ``x``."""
     x = np.asarray(x, dtype=float)
+    if p == 0:
+        return -np.log(x)
     if p == 1:
         return np.zeros_like(x)
     return np.log(p) + (p - 1) * np.log(x)
 
 
 def _power_law_limit(s: dict, p: int) -> float:
-    """The greatest log-likelihood of the process ``c t**p`` for the data
-    split ``s``: in closed form (``c`` is the events over the exposure),
-    or searched where right truncation adds its terms."""
+    """The greatest log-likelihood of the process ``c t**p`` (``c log t``
+    for ``p = 0``) for the data split ``s``: in closed form (``c`` is the
+    events over the exposure), or searched where right truncation adds its
+    terms."""
+
+    def curve(x: Any) -> np.ndarray:
+        x = np.asarray(x, dtype=float)
+        return np.log(x) if p == 0 else x**p
 
     def log_likelihood(log_c: float) -> float:
         with np.errstate(all="ignore"):
             return float(
                 nhpp_log_likelihood(
-                    lambda x: np.exp(log_c) * np.asarray(x, dtype=float) ** p,
+                    lambda x: np.exp(log_c) * curve(x),
                     lambda x: log_c + _log_power_slope(x, p),
                     s,
                 )

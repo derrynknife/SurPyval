@@ -19,6 +19,7 @@ from surpyval.utils.deprecation import (
     DATED_DATA_FUNCTIONS,
 )
 from surpyval.utils.event_history_data import EventHistoryData
+from surpyval.utils.no_maximum import fit_anyway
 
 X = sp.Weibull.random(40, 10, 2, random_state=1)
 C = (X > 14).astype(int)
@@ -541,8 +542,11 @@ def test_issue_933_fit_refusals_name_the_call_to_make():
         ValueError, match=r"without\('event_types'\), or data.for_event_type"
     ):
         sp.WeibullPH.fit(data)
-    # CoxPH takes the event types: the cause-specific model.
-    assert sp.CoxPH.fit(data).n_event_types == len(set(data.e) - {None})
+    # CoxPH takes the event types: the cause-specific model. (Of these few
+    # units the covariate separates a cause's failures.)
+    with fit_anyway():
+        model = sp.CoxPH.fit(data)
+    assert model.n_event_types == len(set(data.e) - {None})
     with pytest.raises(ValueError, match="without\\('event_types'\\)"):
         sp.Weibull._fit_from_surpyval_data(data.without("covariates"))
 

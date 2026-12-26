@@ -349,16 +349,18 @@ def _tires():
     return x, Z, c
 
 
-def test_po_non_finite_init_falls_back_to_default_start():
+def test_po_hopeless_init_falls_back_to_default_start():
+    # The log-likelihood there is -1.6e12 (it was -inf while a density below
+    # the doubles was): a search from it stopped at -94.4, with -5.58 the most
     x, Z, c = _tires()
     ph = WeibullPH.fit(x=x, Z=Z, c=c)
     init = np.concatenate([ph.params[:2], -ph.params[2:]])
-    with pytest.warns(UserWarning, match="not finite at the supplied") as w:
+    with pytest.warns(UserWarning, match="is -1.6e.12 at the supplied") as w:
         po = PO(Weibull).fit(x=x, Z=Z, c=c, init=init)
     # The warning points at the caller, through the shared fit function.
     assert [r.filename for r in w] == [__file__]
     default = PO(Weibull).fit(x=x, Z=Z, c=c)
-    # Previously the init came back unchanged, with neg_ll() == inf.
+    # (once the init came back unchanged, with neg_ll() == inf)
     assert not np.allclose(po.params, init)
     assert np.isfinite(po.neg_ll())
     assert po.neg_ll() == pytest.approx(default.neg_ll(), abs=1e-6)
@@ -372,6 +374,27 @@ def test_finite_start_raises_when_no_finite_start():
         finite_start(never_finite, np.zeros(2), lambda: np.ones(2))
     with pytest.raises(ValueError, match="not finite"):
         finite_start(never_finite, np.zeros(2), None)
+
+
+def test_finite_start_leaves_a_start_that_is_no_worse():
+    # Not finite, and too low to search from: the default start, if better
+    at = {0.0: np.inf, 1.0: 2e10, 2.0: 1e9, 3.0: 5.0, 4.0: 3e10}
+
+    def start(init, default):
+        return finite_start(
+            lambda p: at[float(p[0])],
+            np.array([init]),
+            lambda: np.array([default]),
+        )[0]
+
+    for hopeless, said in ((0.0, "not finite"), (1.0, r"-2e\+10")):
+        with pytest.warns(UserWarning, match=f"log-likelihood is {said}"):
+            assert start(hopeless, 3.0) == 3.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert start(2.0, 3.0) == 2.0
+        assert start(1.0, 4.0) == 1.0
+        assert start(1.0, 0.0) == 1.0
 
 
 # ---------------------------------------------------------------------------
@@ -597,7 +620,9 @@ def test_issue_1657_a_bound_refusal_names_the_fitter(fitter):
     Z = rng.standard_normal((40, 1))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = getattr(sp, fitter).fit(x=x, Z=Z)
+        # (a cure model needs units that were still running)
+        c = (x > 12).astype(int)
+        model = getattr(sp, fitter).fit(x=np.minimum(x, 12), Z=Z, c=c)
     restored = [model, pickle.loads(pickle.dumps(model))]
     restored.append(type(model).from_dict(model.to_dict()))
     for each in restored:

@@ -11,6 +11,7 @@ from scipy.optimize import minimize
 from scipy.stats import norm
 
 import surpyval as sp
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 # ---------------------------------------------------------------------------
@@ -407,7 +408,7 @@ def test_no_background_hazard_is_the_exponential_ph_model():
     np.testing.assert_allclose(
         model.params, [rate[0], np.log(rate[1] / rate[0])], rtol=1e-7
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 def test_excess_hazard_reaches_an_independent_maximum():
@@ -516,9 +517,40 @@ def test_excess_hazard_warns_without_a_finite_maximum():
     d = _excess_sample(400, seed=4)
     # A group with no events at all: its excess hazard runs to 0.
     z = (d["c"] == 1).astype(float).reshape(-1, 1)
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows"):
+        sp.ExcessHazard.fit(**{**d, "Z": z})
+    # (fitted all the same, it says so)
+    with pytest.warns(UserWarning, match="No finite maximum"), fit_anyway():
         model = sp.ExcessHazard.fit(**{**d, "Z": z})
     assert model.maximum == "no finite maximum"
+
+
+def test_excess_hazard_rises_as_a_group_with_no_events_runs_off():
+    # The population's rate is known and does not move, so the regressions'
+    # proof holds: from any start, the excess hazard of the group without
+    # an event only makes its own units' survival less likely
+    d = _excess_sample(400, seed=4)
+    group = (np.arange(400) % 3 == 0) & (d["c"] == 1)
+    Z = np.column_stack([d["Z"], group.astype(float)])
+    data = {**d, "Z": Z, "breaks": [2.0, 4.0]}
+    with pytest.raises(NoFiniteMaximumError) as info:
+        sp.ExcessHazard.fit(**data)
+    assert "coefficient of 'coef_1' grows without bound" in str(info.value)
+    assert "penalizer" not in str(info.value)
+    table, age = d["rate_table"], d["age"]
+    background = table.hf(d["x"], age=age)
+    edges = np.array([0.0, 2.0, 4.0, np.inf])
+    spent = np.clip(np.minimum.outer(d["x"], edges[1:]) - edges[:-1], 0, None)
+    at = np.searchsorted([2.0, 4.0], d["x"])
+
+    def log_lik(rates, beta):
+        ratio = np.exp(Z @ np.array(beta))
+        hazard = background + rates[at] * ratio
+        return np.sum(np.log(hazard)[d["c"] == 0]) - ratio @ (spent @ rates)
+
+    for rates in (np.array([0.1, 0.2, 0.05]), np.array([0.01, 0.3, 0.4])):
+        values = [log_lik(rates, [-0.5, -s]) for s in (0, 1, 2, 4, 8)]
+        assert np.all(np.diff(values) > 0)
 
 
 def test_excess_hazard_refuses_an_interval_without_events():

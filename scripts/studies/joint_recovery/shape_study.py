@@ -37,6 +37,8 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.no_maximum import PASSED_CHECKS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from knee_study import fitted, rows  # noqa: E402
@@ -112,7 +114,7 @@ def summarise(results: Any) -> Any:
     for name, truth in (("varying", TRUTH), ("common", common_truth)):
         fits = [r[name] for r in good]
         out[name] = dict(
-            verified=sum(f["maximum"] == "verified" for f in fits),
+            verified=sum(f["maximum"] in PASSED_CHECKS for f in fits),
             rows=rows(fits, truth),
         )
     return out

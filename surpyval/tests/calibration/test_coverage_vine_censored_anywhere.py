@@ -40,6 +40,7 @@ import numpy as np
 
 from surpyval import Weibull
 from surpyval.multivariate import Clayton, Frank, Gaussian, Gumbel, Vine
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -51,6 +52,16 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/multivariate/parametric/copula/",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_vine_censored_in_every_series_recovery_and_coverage",
+        "VineCopula[D=3,censored]",
+        "param_cb",
+        "wald",
+        "censored in every series",
+    ),
 )
 
 N = 300

@@ -8,8 +8,16 @@ times, and fit a lifetime distribution to those times.
 Examples
 --------
 
+Four units measured four times each, which fail at a wear of 150:
+
 >>> from surpyval.degradation import DegradationAnalysis
->>> model = DegradationAnalysis.fit(x, y, i, threshold=150)  # doctest: +SKIP
+>>> x = [1, 2, 3, 4] * 4
+>>> i = [1] * 4 + [2] * 4 + [3] * 4 + [4] * 4
+>>> y = [14, 24, 34, 44.1, 19, 34, 49.1, 64]
+>>> y += [20, 29, 38.1, 47, 21, 40, 59, 78.1]
+>>> model = DegradationAnalysis.fit(x, y, i, threshold=150)
+>>> model.pseudo_failure_times.round(1)
+array([14.6,  9.7, 15.4,  7.8])
 """
 
 from .path_models import (

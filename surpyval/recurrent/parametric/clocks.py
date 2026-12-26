@@ -26,33 +26,41 @@ whose ``fit`` returns the ``ParametricRecurrenceModel`` the others do.
 from __future__ import annotations
 
 import warnings
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as np
 import numpy as onp
 from autograd.numpy.numpy_boxes import ArrayBox
 from numpy.typing import ArrayLike
-from scipy.optimize import curve_fit, minimize, minimize_scalar
-from scipy.stats import chi2
+from scipy.optimize import curve_fit, minimize_scalar
 
-from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
+from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    reached,
+)
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._change_point_search import ChangeTimes, failures
 from .hpp import HPP
 from .nhpp_fitter import NHPPFitter
 from .software_growth import (
     LIMIT_MARGIN,
     GrowthNHPPFitter,
     _power_law_limit,
+    fit_against_limits,
     limit_centroids,
+    refuse_late,
 )
 
 #: How much more likely a curve must be, in log-likelihood, for a fit to
@@ -186,6 +194,13 @@ _NOT_EVENT_DATA = (
 )
 
 
+@refuses_fit_bayes(
+    "WeibullEffort",
+    "it is a curve through the effort of each period, fitted by least "
+    "squares: there is no likelihood",
+    "Use fit; an intensity model on that clock has a Bayesian fit, as "
+    "CrowAMSAA.fit_bayes: EffortClock(CrowAMSAA, effort).",
+)
 class WeibullEffort:
     """
     A Weibull-type curve of cumulative testing effort, ``W(t) = N (1 -
@@ -299,6 +314,9 @@ def _effort_from_spec(spec: dict) -> Any:
 
 
 def _check_base(base: Any, what: str) -> None:
+    from .spline_nhpp import refuse_spline
+
+    refuse_spline(base, what)
     needed = ("cif", "iif", "log_iif", "inv_cif", "parameter_names", "bounds")
     if isinstance(base, (EffortClock, ChangePoint)) or not all(
         hasattr(base, a) for a in needed
@@ -314,6 +332,7 @@ class _ClockFitter(NHPPFitter):
     """An intensity model whose time is another's, through a clock."""
 
     base: Any
+    can_rise_again = True
 
     def _clock(self, x: Any, *extra: Any) -> tuple:
         """``(u(x), u'(x))``."""
@@ -434,9 +453,24 @@ class EffortClock(_ClockFitter):
         self.has_scale = getattr(base, "has_scale", False)
         self.support = (0.0, onp.inf)
         self.total_parameter = getattr(base, "total_parameter", None)
+        # What the refusals of data with no best fit read of a model
+        if isinstance(base, NHPPFitter):
+            self._shape_parameter = base._shape_parameter
+            self._sooner = base._sooner
+            self._curve_edges = base._curve_edges
+        if isinstance(base, GrowthNHPPFitter):
+            self._limit_power = base._limit_power
+            self._limit_moment = base._limit_moment
+            self._reciprocal_limit = base._reciprocal_limit
+            self._mean_time_decides = base._mean_time_decides
 
     def _repr_name(self) -> str:
         return f"EffortClock({type(self.base).__name__.rstrip('_')})"
+
+    _clock_note = (
+        " (Here the model runs on testing effort, not time: the failures "
+        "are compared by the effort spent when each was found.)"
+    )
 
     def _clock(self, x: Any, *extra: Any) -> tuple:
         return self.effort.cumulative(x), self.effort.rate(x)
@@ -457,7 +491,7 @@ class EffortClock(_ClockFitter):
             "effort": self.effort.to_spec(),
         }
 
-    def _check_identified(self, data: Any) -> None:
+    def _check_identified(self, data: Any, how: str = "MLE") -> None:
         s = data.split_for_nhpp_likelihood()
         idle = onp.asarray(self.effort.rate(s["x_o"]), dtype=float) <= 0
         if onp.any(idle):
@@ -468,24 +502,41 @@ class EffortClock(_ClockFitter):
                 "against the failure times, or give that period its "
                 "effort.".format(int(idle.sum()), float(s["x_o"][idle][0]))
             )
-        # The base model's own rule on growth, on the effort clock
-        power = getattr(self.base, "_limit_power", None)
-        if not isinstance(self.base, GrowthNHPPFitter) or power is None:
-            return
-        if onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
-            return
-        seen, limit = limit_centroids(
-            self._on_effort(s), power, self.base._limit_moment
-        )
-        if not seen < limit:
-            raise ValueError(self._no_growth(seen, limit))
+        # The base model's own rules, on the effort clock
+        super()._check_identified(data, how)
+        if isinstance(self.base, GrowthNHPPFitter) and how == "MLE":
+            refuse_late(self, data)
 
-    def _on_effort(self, s: dict) -> dict:
+    def _likelihood_edge(self, s: dict) -> str | None:
+        if not isinstance(self.base, NHPPFitter):
+            return None
+        return self.base._likelihood_edge(s)
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        if not isinstance(self.base, NHPPFitter):
+            return []
+        speeds = float(onp.sum(onp.log(self.effort.rate(s["x_o"]))))
+        limits = self.base._limits_to_beat(self._on_clock(s))
+        return [limit + speeds for limit in limits]
+
+    def _curve_times(self, q: onp.ndarray) -> onp.ndarray:
+        return onp.asarray(self.effort.cumulative(q), dtype=float)
+
+    def _on_clock(self, s: dict) -> dict:
         """The likelihood's split of the data with its times as effort."""
         return {
-            k: (self.effort.cumulative(v) if k in _TIME_KEYS else v)
+            k: (self._curve_times(v) if k in _TIME_KEYS else v)
             for k, v in s.items()
         }
+
+    def _mean_times(self, data: Any) -> tuple | None:
+        s = data.split_for_nhpp_likelihood()
+        power = self.base._limit_power
+        if power is None or onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
+            return None
+        return limit_centroids(
+            self._on_clock(s), power, self.base._limit_moment
+        )
 
     def _no_growth(self, seen: float | None, limit: float | None) -> str:
         return (
@@ -493,10 +544,19 @@ class EffortClock(_ClockFitter):
             .replace("mean time", "mean effort")
             .replace("mean squared time", "mean squared effort")
             .replace("test for longer", "test for more effort")
-            + " (Here the model runs on testing effort, not time: the "
-            "failures are compared by the effort spent when each was "
-            "found.)"
+            + self._clock_note
         )
+
+    def _no_growth_curve(self) -> str:
+        return (
+            self.base._no_growth_curve().replace(
+                "test for longer", "test for more effort"
+            )
+            + self._clock_note
+        )
+
+    def _too_steep(self) -> str:
+        return self.base._too_steep() + self._clock_note
 
     def _default_start(self, data: Any, x_unique: Any, mcf_hat: Any) -> Any:
         if not hasattr(self.base, "_default_start"):
@@ -507,6 +567,10 @@ class EffortClock(_ClockFitter):
         return self.base._default_start(
             data, onp.asarray(self.effort.cumulative(x_unique)), mcf_hat
         )
+
+    def _search_units(self, data: Any) -> onp.ndarray:
+        """The base model's own units, for the efforts at the times."""
+        return _base_units(self.base, self.effort.cumulative(data.x))
 
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
@@ -519,20 +583,15 @@ class EffortClock(_ClockFitter):
         init: Any = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
-        model = super()._fit_from_recurrent_data(
-            data, how, init, frailty, cluster
-        )
+        fit = super()._fit_from_recurrent_data
         growth = isinstance(self.base, GrowthNHPPFitter)
-        if growth and how == "MLE" and frailty is None and cluster is None:
-            # As the model's own fit: a search that ran to the edge of
-            # the parameters stops at the likelihood of the model's
-            # limit, here a power of the effort.
-            limits = self._limit_log_likelihoods(data)
-            fitted = _log_likelihood(model)
-            if limits and not fitted > max(limits) + LIMIT_MARGIN:
-                raise ValueError(self._no_growth(None, None))
-        return model
+        if not growth or frailty is not None or cluster is not None or nested:
+            return fit(data, how, init, frailty, cluster, nested)
+        # As the model's own fit, against its limits, here powers of the
+        # effort.
+        return fit_against_limits(self, data, how, init, fit)
 
     def _limit_log_likelihoods(self, data: Any) -> list[float]:
         """The greatest log-likelihood of each limit of a growth model
@@ -543,22 +602,16 @@ class EffortClock(_ClockFitter):
         s = data.split_for_nhpp_likelihood()
         with onp.errstate(divide="ignore"):
             speeds = onp.sum(onp.log(self.effort.rate(s["x_o"])))
+        s = self._on_clock(s)
         return [
-            float(_power_law_limit(self._on_effort(s), p) + speeds)
-            for p in self.base._limit_powers()
+            float(_power_law_limit(s, p) + speeds)
+            for p in self.base._limits(s)
         ]
 
 
 # ---------------------------------------------------------------------------
 # A change point
 # ---------------------------------------------------------------------------
-#: The fewest events on each side of a change point that is estimated,
-#: and the most candidate times its profile is first looked at on.
-MIN_SIDE = 3
-MAX_CANDIDATES = 200
-REFINED = 3
-
-
 class ChangePoint(_ClockFitter):
     """
     An intensity model whose rates change at a time ``tau``: the model's
@@ -583,25 +636,47 @@ class ChangePoint(_ClockFitter):
         ``MusaOkumoto``, ``CrowAMSAA``, ``Duane``, ``CoxLewis`` or
         ``HPP``.
     tau : float, optional
-        The time of the change. By default it is estimated: the profile
-        likelihood (which jumps at each failure and is smooth between
-        them) is worked out for a change just after each failure time
-        that leaves at least 3 failures on each side (up to 200 of them,
-        evenly spread), and searched within the stretch up to the next
-        failure for the best 3. Estimating it needs exact failure times
-        (not counts in periods) of one system.
+        The time of the change; a failure at ``tau`` counts before it. By
+        default it is estimated: the time of the greatest likelihood that
+        leaves at least 3 failures on each side. The likelihood jumps at
+        each failure, so it is worked out for a change just after each
+        failure and for one just before the next: one of the two is the best
+        of its stretch for each of these models (one of your own is searched
+        in between too). A change just before a failure is the last number
+        below the failure's time (``numpy.nextafter(105.0, 0.0)`` is
+        104.99999999999999). For a constant rate (``HPP``) all of it is in
+        closed form, and the estimate exact. For another model on more than
+        200 stretches between failures, the best curves are searched for at
+        some of them, every stretch is read at the curves in between, and
+        those that come near the highest are searched too. (That takes about
+        2 seconds for 1,000 failures and 10 to 30 for 5,000, but for
+        ``InflectionS`` 15 seconds for 1,000.) Estimating ``tau`` needs exact
+        failure times (not counts in periods) of one system.
 
     Notes
     -----
     The returned object is a fitter with the base model's parameters and
     ``ratio``; its ``fit`` returns a ``ParametricRecurrenceModel``, which
     carries ``change_point`` (a dict with ``tau``, and for an estimated
-    ``tau`` the candidate times, their log-likelihoods and the
-    log-likelihood with no change, ``None`` where the model has no fit
-    without one). An estimated ``tau`` is not a parameter of the fitted
-    model: its ``covariance()``, Wald bounds and ``aic()`` take ``tau``
-    as given, so the bounds are narrower, and the ``aic()`` lower by 2,
-    than they would be with ``tau`` counted.
+    ``tau`` the ``candidates`` looked at, two for each stretch between
+    failures, their ``log_likelihood`` and the log-likelihood with no
+    change, ``None`` where the model has no fit without one).
+
+    With ``tau`` estimated, ``maximum`` is ``"verified"`` for a constant
+    rate (``HPP``), whose estimate is proven the best, and ``"not
+    proven"`` for the other models: the best that a search of every stretch
+    has found. For ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` it is
+    ``"local maximum"``, as their likelihood has no highest point where
+    ``tau`` is unknown, whatever the data: it rises without limit for a
+    change just before a failure as ``ratio`` goes to infinity, a burst at
+    that instant. The estimate is the best peak with a ``ratio`` below
+    1,000. So it is for ``InflectionS`` where more failures share one time
+    than come after it.
+
+    An estimated ``tau`` is not a parameter of the fitted model: its
+    ``covariance()``, Wald bounds and ``aic()`` take ``tau`` as given, so
+    the bounds are narrower, and the ``aic()`` lower by 2, than they would
+    be with ``tau`` counted.
     :func:`change_point_cb` bounds an estimated ``tau`` and
     :func:`change_point_test` tests for no change.
 
@@ -626,7 +701,7 @@ class ChangePoint(_ClockFitter):
     >>> model.params.round(3).tolist()
     [88.937, 0.009, 4.577]
     >>> change_point_cb(model).round(1).tolist()
-    [28.9, 30.4]
+    [26.3, 30.7]
     """
 
     def __init__(self, base: Any, tau: float | None = None) -> None:
@@ -643,6 +718,8 @@ class ChangePoint(_ClockFitter):
         self.has_scale = getattr(base, "has_scale", False)
         self.support = (0.0, onp.inf)
         self.total_parameter = getattr(base, "total_parameter", None)
+        # a constant rate with a change in it is one step, up or down
+        self.can_rise_again = base is not HPP
 
     def _repr_name(self) -> str:
         return f"ChangePoint({type(self.base).__name__.rstrip('_')})"
@@ -682,6 +759,10 @@ class ChangePoint(_ClockFitter):
 
     def _default_start(self, data: Any, x_unique: Any, mcf_hat: Any) -> Any:
         return onp.append(_base_start(self.base, data, x_unique, mcf_hat), 1.0)
+
+    def _search_units(self, data: Any) -> onp.ndarray:
+        """The base model's own units, and 1 for ``ratio``."""
+        return onp.append(_base_units(self.base, data.x), 1.0)
 
     def _closed_form_mle(self, data: Any) -> onp.ndarray | None:
         """The exact MLE of ``ChangePoint(HPP, tau)``, as ``HPP`` has its
@@ -766,7 +847,7 @@ class ChangePoint(_ClockFitter):
         limit = self._limit_log_likelihood(data, float(model.params[-1]))
         if _log_likelihood(model) > limit + LIMIT_MARGIN:
             return
-        raise ValueError(
+        raise NoFiniteMaximumError(
             self.base._no_growth(None, None)
             + " (With the change at tau = {:g}: the limit is {} on each "
             "side of it, at different levels.{})".format(
@@ -781,7 +862,7 @@ class ChangePoint(_ClockFitter):
             )
         )
 
-    def _check_identified(self, data: Any) -> None:
+    def _check_identified(self, data: Any, how: str = "MLE") -> None:
         """Refuse a ``tau`` with no failure on one of its sides: the
         likelihood then has no maximum in ``ratio``."""
         tau = self._tau()
@@ -850,7 +931,7 @@ class ChangePoint(_ClockFitter):
                         continue
                 # (one that the check cannot tell for a maximum, so far out,
                 # is no better to have)
-                if other.maximum == "verified" and (
+                if other.maximum in PASSED_CHECKS and (
                     _log_likelihood(other) > _log_likelihood(model) + _NEARER
                 ):
                     model, said = other, again
@@ -870,8 +951,9 @@ class ChangePoint(_ClockFitter):
         init: Any = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
-        if frailty is not None or cluster is not None:
+        if frailty is not None or cluster is not None or nested:
             raise ValueError(
                 "A change-point fit takes no frailty: fit the model "
                 "itself with frailty=, or the change point without it."
@@ -899,146 +981,6 @@ class ChangePoint(_ClockFitter):
         return _estimate_tau(self.base, data, init)
 
 
-def _candidates(data: Any) -> onp.ndarray:
-    """The failure times a change point is tried at: every one that
-    leaves ``MIN_SIDE`` failures on each side (evenly thinned to
-    ``MAX_CANDIDATES`` of them where there are more)."""
-    if onp.ndim(data.x) != 1 or onp.any((data.c != 0) & (data.c != 1)):
-        raise ValueError(
-            "Estimating tau needs each failure's time: the data are "
-            "counts in periods. Give tau (ChangePoint(model, tau=...)), "
-            "at the boundary of two periods."
-        )
-    if onp.unique(data.i).size != 1:
-        raise ValueError(
-            "Estimating tau is for one system's failures; the data have "
-            "{} systems. Give tau, or fit each system.".format(
-                onp.unique(data.i).size
-            )
-        )
-    events = onp.unique(onp.asarray(data.x, dtype=float)[data.c == 0])
-    if events.size < 2 * MIN_SIDE + 1:
-        raise ValueError(
-            "Estimating tau needs at least {} failures at different "
-            "times ({} on each side of the change); the data have "
-            "{}.".format(2 * MIN_SIDE + 1, MIN_SIDE, events.size)
-        )
-    inner = events[MIN_SIDE - 1 : events.size - MIN_SIDE]
-    if inner.size > MAX_CANDIDATES:
-        pick = onp.unique(
-            onp.round(onp.linspace(0, inner.size - 1, MAX_CANDIDATES))
-        ).astype(int)
-        inner = inner[pick]
-    return inner
-
-
-class _Profile:
-    """The log-likelihood of a change-point model maximised over its
-    parameters at a given ``tau``: a plain search from given starts,
-    without the checks of a fit (which the fit at the chosen ``tau``
-    gets)."""
-
-    def __init__(self, base: Any, data: Any, plain: Any) -> None:
-        self.base = base
-        s = data.split_for_nhpp_likelihood()
-        if onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
-            raise ValueError(
-                "Estimating tau is not available with right truncation "
-                "(tr): give tau (ChangePoint(model, tau=...))."
-            )
-        # Failure times and the ends of observation only (_candidates):
-        # log L = sum(log iif(x_o)) + sum(sign * cif(time))
-        self.x_o = s["x_o"]
-        self.times = onp.concatenate(
-            [s["x_o_prev"], s["x_o"], s["x_right_prev"], s["x_right"]]
-        )
-        self.signs = onp.concatenate(
-            [
-                onp.ones_like(s["x_o_prev"]),
-                -onp.ones_like(s["x_o"]),
-                onp.ones_like(s["x_right_prev"]),
-                -onp.ones_like(s["x_right"]),
-            ]
-        )
-        bounds = [*base.bounds, (0, None)]
-        self.to_natural, self.to_search = unconstraining_maps(bounds)
-        #: No change: the model's own fit, at ratio 1
-        self.null = onp.append(onp.asarray(plain, dtype=float), 1.0)
-
-    def log_likelihood(self, fitter: Any, params: Any) -> float:
-        with onp.errstate(all="ignore"):
-            value = onp.sum(fitter.log_iif(self.x_o, *params)) + onp.sum(
-                self.signs * fitter.cif(self.times, *params)
-            )
-        return float(value) if onp.isfinite(value) else -onp.inf
-
-    def at(self, tau: float, start: Any = None) -> tuple:
-        """``(log-likelihood, parameters)`` at ``tau``: searched from
-        ``start``, and from no change where that is not given or ends
-        below it (no change is in the model at every ``tau``)."""
-        fitter = ChangePoint(self.base, tau=tau)
-
-        def loss(u: onp.ndarray) -> float:
-            with onp.errstate(all="ignore"):
-                value = -self.log_likelihood(fitter, self.to_natural(u))
-            return value if onp.isfinite(value) else 1e300
-
-        best: tuple = (self.log_likelihood(fitter, self.null), self.null)
-        for begin in (start, self.null):
-            if begin is None or (begin is self.null and best[1] is not begin):
-                continue
-            res = minimize(
-                loss,
-                self.to_search(onp.asarray(begin, dtype=float)),
-                method="Nelder-Mead",
-                options={"xatol": 1e-5, "fatol": 1e-7, "maxiter": 2000},
-            )
-            if -res.fun > best[0]:
-                best = (-float(res.fun), onp.asarray(self.to_natural(res.x)))
-        return best
-
-    def search(self, data: Any, init: Any = None) -> tuple:
-        """The best ``tau``: the profile at each candidate failure time
-        (a change just after that failure), then, the profile being
-        smooth only between failures, a search within the stretch up to
-        the next failure for the best few. Returns ``(tau, parameters,
-        log-likelihood, candidates, their log-likelihoods)``."""
-        taus = _candidates(data)
-        events = onp.unique(onp.asarray(data.x, dtype=float)[data.c == 0])
-        values, found = [], []
-        start = init
-        for tau in taus:
-            value, params = self.at(float(tau), start)
-            values.append(value)
-            found.append(params)
-            start = params
-        if not onp.any(onp.isfinite(values)):
-            raise ValueError(
-                "No change point could be fitted: the {} model has no "
-                "finite likelihood at any candidate time. Fit the model "
-                "without a change point to see why.".format(self.base.name)
-            )
-        k = int(onp.argmax(values))
-        best = (float(taus[k]), found[k], values[k])
-        for j in onp.argsort(values)[::-1][:REFINED]:
-            lo = float(taus[j])
-            hi = float(events[onp.searchsorted(events, lo, side="right")])
-
-            def loss(tau: float, j: int = int(j)) -> float:
-                return -self.at(tau, found[j])[0]
-
-            res = minimize_scalar(
-                loss,
-                bounds=(lo, hi),
-                method="bounded",
-                options={"xatol": 1e-4 * (hi - lo)},
-            )
-            if -res.fun > best[2]:
-                value, params = self.at(float(res.x), found[j])
-                best = (float(res.x), params, value)
-        return (*best, onp.asarray(taus, dtype=float), onp.asarray(values))
-
-
 def _towards_the_limit(model: Any) -> list:
     """Parameters nearer the limit of a fit with an ``InflectionS`` that is
     still more likely with a larger ``psi`` (its ``a`` with it: a rise that
@@ -1059,6 +1001,14 @@ def _log_likelihood(model: Any) -> float:
     return -float(model._neg_ll(onp.asarray(model.params, dtype=float)))
 
 
+def _base_units(base: Any, times: Any) -> onp.ndarray:
+    """The unit of each of the base model's parameters in the search
+    (``NHPPFitter._search_units``), for data at ``times`` on its clock."""
+    if not hasattr(base, "_search_units"):  # (HPP, a closed form)
+        return onp.ones(len(base.parameter_names))
+    return onp.asarray(base._search_units(SimpleNamespace(x=times)))
+
+
 def _base_start(base: Any, data: Any, x_unique: Any, mcf_hat: Any) -> Any:
     """Where the base model's own search starts (its fit, for HPP,
     which has no search)."""
@@ -1073,7 +1023,7 @@ def _plain_fit(base: Any, data: Any) -> Any:
 
 
 def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
-    _candidates(data)
+    failures(data)
     try:
         plain = _plain_fit(base, data)
         start, no_change = plain.params, _log_likelihood(plain)
@@ -1091,17 +1041,22 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
                 onp.size(init),
             )
         )
-    profile = _Profile(base, data, start)
-    tau, params, _, taus, values = profile.search(data, init)
+    search = ChangeTimes(base, data, start, init)
+    tau, params, _, taus, values = search.best()
     # the fit at the chosen time, with a fit's checks and warnings
     chosen = ChangePoint(base, tau=tau)
     model = _checked_against_limit(
         chosen,
         data,
-        lambda: NHPPFitter._fit_from_recurrent_data(
-            chosen, data, "MLE", params
-        ),
+        lambda: chosen._fitted(data, "MLE", params, searched=True),
     )
+    if model.maximum in PASSED_CHECKS and model.maximum_gap is None:
+        # (at this tau; that no other time has a higher peak is not proven,
+        # and for some models it is known that there is no highest)
+        model._no_highest_point = search.no_highest_point
+        model.maximum = (
+            "local maximum" if search.no_highest_point else reached(True)
+        )
     model.change_point = {
         "tau": tau,
         "candidates": taus,
@@ -1138,18 +1093,56 @@ def _estimated(model: Any, what: str) -> dict:
     return info
 
 
+def _jump_cut_off(alpha_ci: float) -> float:
+    """How far twice the log-likelihood can be below its highest at the true
+    time of a change, ``alpha_ci`` of the time at most, in large samples:
+    ``-2 log(1 - sqrt(1 - alpha))``.
+
+    Near the change the likelihood ratio of another time to the true one is
+    a walk with a jump at each failure, on either side. It is a martingale
+    where the failures are the true rate's, so its logarithm gets above ``m``
+    with a chance of ``exp(-m)`` at most (Ville's inequality), whatever the
+    two rates, and of just that on the side where it rises between the
+    failures. So the highest of the two sides is below ``m`` with a chance of
+    ``(1 - exp(-m))**2`` at least; and that is the chance in the limit of a
+    small change (Yao 1987, Hansen 2000)."""
+    return float(-2.0 * onp.log(-onp.expm1(0.5 * onp.log1p(-alpha_ci))))
+
+
 def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     """
     Likelihood-ratio bounds on an estimated change point: the earliest
-    and the latest of the candidate times (and the estimate) whose
-    profile log-likelihood is within half the chi-squared quantile of
-    the best. They are read from the failure times the fit looked at, so
-    they are as fine as the failures are close. A change point's
-    likelihood is not smooth, so the level is approximate; and the times
-    within the cut-off need not be one stretch (a second, weaker
-    candidate for the change widens the bounds to take it in):
-    ``model.change_point`` has the ``candidates`` and their
-    ``log_likelihood`` to look at.
+    and the latest time at which the log-likelihood is within half the
+    cut-off :math:`-2 \\log(1 - \\sqrt{1 - \\alpha})` of its highest: 7.35 at
+    95% and 5.94 at 90%. (The usual quantile of chi-squared, 3.84 at 95%,
+    is for a likelihood that is smooth in the parameter. This one jumps at
+    each failure, and an interval by it held the true time in 84%.)
+
+    A bound is at a failure, or where the likelihood crosses the level
+    between two. The times within the cut-off need not be one stretch: a
+    second, weaker candidate for the change widens the bounds to take it
+    in. ``model.change_point`` has the ``candidates`` and their
+    ``log_likelihood`` to look at. For ``CrowAMSAA``, ``Duane`` and
+    ``MusaOkumoto`` a bound can, now and then, leave out times inside the
+    stretch next to it where the likelihood is as high.
+
+    With many failures the interval holds the true time at least as often
+    as its level says, whatever the size of the change and the base model.
+    (Where the data barely show the change that argument does not hold; the
+    interval is then very wide, and still held the true time.) In
+    samples it was measured on 1,000 simulated histories of each design:
+
+    - a constant rate that changes once, by a factor of 1.5 to 3, with
+      about 40 failures or 300: in 96% to 98% at 95%, and 93% to 95% at 90%;
+    - with few failures on one side (rates of 0.1 and 1.5 a day for 100
+      days): in 78% at 95%. A change with fewer than 3 failures on one side
+      is never in the interval, as the fit does not look for one, and a
+      fifth of these were. Where the estimate or a bound leaves only 3 or 4
+      failures on a side, the change can be nearer that end: watch for
+      longer, or give ``tau`` from a record of what was changed;
+    - a base model with a trend of its own needs more failures (measured on
+      about 450 histories): with about 57 from ``GoelOkumoto``, 92% at 95%;
+      with about 40 from ``CrowAMSAA``, 84% at 95%, and 88% at 99%.
 
     Parameters
     ----------
@@ -1172,19 +1165,38 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     >>> d = truth.time_terminated_simulation_data(100.0, random_state=1)
     >>> model = ChangePoint(GoelOkumoto).fit(d.x, c=d.c)
     >>> change_point_cb(model).round(1).tolist()
-    [28.9, 30.4]
+    [26.3, 30.7]
     """
     check_alpha_ci(alpha_ci)
     info = _estimated(model, "change_point_cb")
     warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
-    best = _log_likelihood(model)
-    inside = info["log_likelihood"] >= best - 0.5 * chi2.ppf(1 - alpha_ci, 1)
-    times = onp.append(info["candidates"][inside], info["tau"])
-    return onp.array([times.min(), times.max()])
+    level = _log_likelihood(model) - 0.5 * _jump_cut_off(alpha_ci)
+    search = ChangeTimes(
+        model.dist.base, event_data(model), model.params[:-1], model.params
+    )
+    # the two ends of each stretch between failures, and the estimate
+    values = search.exact_near(
+        level, info["candidates"], info["log_likelihood"]
+    )
+    times = onp.append(info["candidates"], info["tau"])
+    inside = onp.append(values >= level, True)
+    bounds = []
+    for end in (onp.min, onp.max):
+        found = float(end(times[inside]))
+        # Where the likelihood is still above the level at one time of a
+        # stretch and below it at the stretch's far end, it crosses between
+        # them.
+        for stretch in search.stretches:
+            far = float(end(stretch))
+            if stretch[0] <= found <= stretch[1] and far != found:
+                if search.at(onp.array([far]))[0][0] < level:
+                    found = search.crossing(far, found, level)
+        bounds.append(found)
+    return onp.array(bounds)
 
 
 def change_point_test(
-    model: Any, n_boot: int = 99, random_state: Any = None
+    model: Any, n_boot: int = 999, random_state: Any = None
 ) -> dict:
     """
     A test of "no change" against a change at an unknown time.
@@ -1208,8 +1220,8 @@ def change_point_test(
     model : ParametricRecurrenceModel
         A fit of ``ChangePoint(base).fit(x)`` (``tau`` estimated).
     n_boot : int, optional
-        The simulated data sets. Default 99, so the p-value is a
-        multiple of 0.01. Each takes as long as the fit did.
+        The simulated data sets. Default 999, so the p-value is a
+        multiple of 0.001. Each takes as long as the fit did.
     random_state : int or numpy.random.Generator, optional
         The seed, for a reproducible p-value.
 
@@ -1272,7 +1284,7 @@ def change_point_test(
         )
         try:
             null = _plain_fit(base, sim)
-            changed = _Profile(base, sim, null.params).search(sim)[2]
+            changed = ChangeTimes(base, sim, null.params).best()[2]
         except ValueError:
             skipped += 1
             continue

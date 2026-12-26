@@ -20,25 +20,31 @@ REFUSING = {
     "BuckleyJames": sp.BuckleyJames,
     "RankAFT": sp.RankAFT,
     "QuantileRegression": sp.QuantileRegression,
+    "CompetingRisksFrailty": sp.CompetingRisksFrailty,
     "CoxFrailty": sp.CoxFrailty,
     "CoxMixedEffects": sp.CoxMixedEffects,
     "AndersenGill": sp.AndersenGill,
     "PrenticeWilliamsPeterson": sp.PrenticeWilliamsPeterson,
     "WeiLinWeissfeld": sp.WeiLinWeissfeld,
+    "RecurrentCoxFrailty": sp.RecurrentCoxFrailty,
     "CauseSpecificAndersenGill": sp.CauseSpecificAndersenGill,
+    "CauseSpecificFrailty": sp.CauseSpecificFrailty,
     "CompetingRisksProportionalHazards": sp.CompetingRisksProportionalHazards,
     "MultiStateProportionalHazards": sp.MultiStateProportionalHazards,
     "FineGray": sp.FineGray,
     "A copula": multivariate.Clayton,
     "A copula ": multivariate.Gaussian,
+    "CopulaRegression": multivariate.CopulaRegression,
     "Vine": multivariate.Vine,
     "A joint model": sp.WeibullJointPH,
     "A joint model ": sp.WeibullJointAFT,
+    "GhoshLin": sp.GhoshLin,
     "JointFrailty": sp.JointFrailty,
+    "DiscreteTimeCompetingRisks": sp.DiscreteTimeCompetingRisks,
+    "DiscreteTimeMultiState": sp.DiscreteTimeMultiState,
     "DiscreteTimeRegression": sp.DiscreteTimeRegression,
     "A degradation path model": degradation.LinearPath,
     "A degradation path model ": degradation.SplinePath,
-    "DegradationAnalysis": sp.DegradationAnalysis,
     "DestructiveDegradation": sp.DestructiveDegradation,
 }
 
@@ -91,8 +97,8 @@ def test_cox_has_a_bayesian_fit_now():
     x = rng.exponential(10.0 * np.exp(-0.5 * Z[:, 0]))
     model = sp.CoxPH.fit_bayes(x, Z)
     assert type(model).__name__ == "BayesianCox"
-    with pytest.raises(ValueError, match="does not take tie_method"):
-        sp.CoxPH.fit_bayes(x, Z, tie_method="efron")
+    with pytest.raises(ValueError, match="does not take center"):
+        sp.CoxPH.fit_bayes(x, Z, center=True)
 
 
 def _resolves(dotted):

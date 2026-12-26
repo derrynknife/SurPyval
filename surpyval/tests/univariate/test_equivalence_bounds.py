@@ -19,7 +19,6 @@
   engine draws.
 """
 
-import types
 import warnings
 
 import numpy as np
@@ -182,9 +181,8 @@ def test_bootstrap_refits_are_the_case_resamples_refitted():
 
 
 def test_a_refit_whose_k_runs_off_is_at_its_limit():
-    fit = types.SimpleNamespace(
-        params=np.array([10.0, 2.0, 3e10]), maximum="no finite maximum"
-    )
+    fit = sp.WeibullEquivalence.from_params([10.0, 2.0, 3e10])
+    fit.maximum = "no finite maximum"
     np.testing.assert_array_equal(_params(fit), [10.0, 2.0, np.inf])
     fit.maximum = "verified"
     np.testing.assert_array_equal(_params(fit), [10.0, 2.0, 3e10])

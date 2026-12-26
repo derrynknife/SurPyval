@@ -50,8 +50,6 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval._bootstrap import (
-    Resample,
-    Resampling,
     bootstrap_draws,
     jackknife_draws,
     warn_end_refits,
@@ -73,15 +71,14 @@ from surpyval.univariate.parametric import LogNormal
 from surpyval.univariate.parametric.parametric import resolve_distribution
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.linalg import finite_lstsq, percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import (
-    quiet_maximum_warnings,
-    warn_no_maximum,
-)
+from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
@@ -227,7 +224,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     ``random``) plus the fitted *degradation* distribution over time
     (``degradation_quantile``). The fitted parameters
     are the location intercept and slope ``beta`` and the scale ``sigma``;
-    ``maximum`` says what the fit reached (``"verified"``, ``"unverified"``
+    ``maximum`` says what the fit reached (``"not proven"``, ``"unverified"``
     or ``"no finite maximum"``; ``"not applicable"`` for a model built
     from its parameters).
 
@@ -287,6 +284,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         # it is rebuilt where asked for.
         state = dict(self.__dict__)
         state.pop("_lr_search", None)
+        state.pop("_refit_bounds", None)
         return state
 
     def __setstate__(self, state: dict) -> None:
@@ -580,7 +578,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: int | None = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:
@@ -621,7 +619,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             Two-sided bounds put ``[lower, upper]`` on the last axis, with
             ``alpha_ci / 2`` in each tail. Default ``'two-sided'``.
         n_boot : int, optional
-            Number of bootstrap resamples. Default 200.
+            Number of bootstrap resamples. Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
@@ -643,32 +641,9 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             from . import _destructive_bounds
 
             return _destructive_bounds.cb(self, x, on, method, alpha_ci, bound)
-        if self.data is None:
-            raise ValueError(
-                "Bootstrap bounds need the fit data, which this model "
-                "does not carry (it was restored from a dictionary "
-                "written before the data was stored); refit it to get "
-                "bounds."
-            )
-        xd, yd, cd = self.data["x"], self.data["y"], self.data["c"]
-        n = xd.shape[0]
+        from ._destructive_bounds import resampling
 
-        def refit(resample: Resample) -> DestructiveDegradationModel:
-            idx = resample.drawn
-            # Each refit's own warnings (a run-off sigma, say) are counted
-            # here and said once, not once per refit.
-            with quiet_maximum_warnings():
-                return DestructiveDegradation.fit(
-                    xd[idx],
-                    yd[idx],
-                    threshold=self.threshold,
-                    c=cd[idx],
-                    distribution=self.distribution,
-                    transform=self.transform,
-                    direction=self.direction,
-                )
-
-        rs = Resampling(np.ones(n), refit, errors=(Exception,))
+        rs = resampling(self)
         fits = bootstrap_draws(
             rs, lambda m: getattr(m, on)(x), n_boot, random_state
         )
@@ -694,6 +669,217 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             alpha_ci,
             bound,
             alternative="method='lr'",
+        )
+
+    @property
+    def parameter_names(self) -> list[str]:
+        """The names of :attr:`params`, which :meth:`param_cb` takes: the
+        intercept and slope of the location on the transformed time, and
+        the scale."""
+        return ["beta0", "beta1", "sigma"]
+
+    @property
+    def params(self) -> npt.NDArray:
+        """The estimated parameters, ``[beta0, beta1, sigma]``."""
+        return np.array([*self.beta, self.sigma], dtype=float)
+
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        n_boot: int = 1000,
+        random_state: Any = None,
+        method: str = "wald",
+    ) -> npt.NDArray:
+        """
+        Confidence bound(s) on a parameter of the degradation, one of
+        :attr:`parameter_names`: ``beta0`` or ``beta1``, or ``sigma`` (the
+        Wald bound on its log).
+
+        ``method`` is ``"wald"`` (the default), from the inverse observed
+        information, or ``"lr"``, the profile likelihood (Meeker and Escobar
+        1998, section 8.3), each with a location-scale degradation
+        distribution; and for ``beta0`` and ``beta1`` also ``"bootstrap"``
+        and ``"bca"``, which resample the specimens and refit.
+
+        With few specimens every bound on ``sigma`` is too low and too
+        narrow, as the maximum likelihood estimate of a spread is low: with
+        a normal distribution, a 90% ``"wald"`` interval holds it 84% of the
+        time with 20 specimens and 87% with 40, and an ``"lr"`` one 86% and
+        88%. A resample repeats specimens, so its estimate is lower still,
+        and a bootstrap's interval would hold it 69% of the time with 20 and
+        77% with 40: none is offered.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import DestructiveDegradation
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.repeat([10.0, 20.0, 30.0, 40.0], 6)
+        >>> y = np.exp(4.0 - 0.02 * x + rng.normal(0, 0.1, 24))
+        >>> model = DestructiveDegradation.fit(x, y, threshold=20)
+        >>> model.param_cb("beta1", method="wald").round(4)
+        array([-0.0229, -0.0185])
+        >>> model.param_cb("sigma", method="lr").round(4)
+        array([0.0473, 0.0837])
+        """
+        check_alpha_ci(alpha_ci)
+        check_option("name", name, tuple(self.parameter_names))
+        method = self._check_bound(
+            "param_cb", method, alpha_ci, bound, spread=name == "sigma"
+        )
+        from ._destructive_bounds import param_bound
+
+        return param_bound(
+            self, name, method, alpha_ci, bound, n_boot, random_state
+        )
+
+    @keeps_query_shape
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        n_boot: int = 1000,
+        random_state: Any = None,
+        method: str = "bootstrap",
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the quantiles :meth:`qf` of the induced life
+        (the B10 life at ``p=0.1``), by the kinds of :meth:`cb`.
+
+        The Wald bound is on the log of the time. A likelihood-ratio bound
+        is ``inf`` above where the data do not rule out a degradation that
+        never brings a fraction ``p`` to the threshold.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import DestructiveDegradation
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.repeat([10.0, 20.0, 30.0, 40.0], 6)
+        >>> y = np.exp(4.0 - 0.02 * x + rng.normal(0, 0.1, 24))
+        >>> model = DestructiveDegradation.fit(x, y, threshold=20)
+        >>> model.quantile_cb(0.1, method="lr").round(2)
+        array([43.25, 48.99])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_bound("quantile_cb", method, alpha_ci, bound)
+        u = np.asarray(p, dtype=float).reshape(-1)
+        warn_outside_unit_interval(u, "quantile_cb", closed=False)
+        # (0 and 1 are the ends of the support, which are not bounded)
+        u = np.where((u > 0) & (u < 1), u, np.nan)
+        from ._destructive_bounds import quantiles
+
+        return self._life_bounds(
+            lambda model: quantiles(model, u),
+            [f"p = {v:g}" for v in u],
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
+
+    def mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        n_boot: int = 1000,
+        random_state: Any = None,
+        method: str = "bootstrap",
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on :meth:`mean`, the mean of the induced life,
+        as :meth:`quantile_cb` gives them on a quantile.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import DestructiveDegradation
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.repeat([10.0, 20.0, 30.0, 40.0], 6)
+        >>> y = np.exp(4.0 - 0.02 * x + rng.normal(0, 0.1, 24))
+        >>> model = DestructiveDegradation.fit(x, y, threshold=20)
+        >>> model.mean_cb(method="wald").round(2)
+        array([47.15, 52.95])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_bound("mean_cb", method, alpha_ci, bound)
+        return self._life_bounds(
+            lambda model: model.mean(),
+            ["the mean life"],
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )[0]
+
+    def _check_bound(
+        self,
+        name: str,
+        method: Any,
+        alpha_ci: float,
+        bound: str,
+        spread: bool = False,
+    ) -> str:
+        """The kind of bound asked of the bound method ``name``; ``spread``
+        is whether it is one on ``sigma``."""
+        kinds: tuple[str, ...] = ("bootstrap", "wald", "lr", "bca")
+        if name == "param_cb":
+            kinds = ("wald", "lr", "bootstrap", "bca")
+        refused = {}
+        if spread:
+            from ._destructive_bounds import has_a_scale
+
+            kinds = ("wald", "lr")
+            why = (
+                "a resample repeats specimens, so its estimate of sigma is "
+                "too low: a 90% interval held sigma 69% of the time with 20 "
+                "specimens and 77% with 40",
+                (
+                    "method='wald' or method='lr'"
+                    if has_a_scale(self)
+                    else "the bounds on the life (cb, quantile_cb, mean_cb)"
+                ),
+            )
+            refused = {"bootstrap": why, "bca": why}
+        method = check_bound_method(self, name, method, kinds, **refused)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method, depth=1)
+        check_alpha_ci(alpha_ci)
+        return method
+
+    def _life_bounds(
+        self,
+        function: Any,
+        names: list,
+        method: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The bounds of ``function(model)``, times of the induced life."""
+        from surpyval._function_bounds import time_scale
+
+        from . import _destructive_bounds as bounds_of
+
+        # (refuses a fit whose life is not a distribution)
+        hat = np.ravel(np.asarray(function(self), dtype=float))
+        return bounds_of.bounds(
+            self,
+            lambda model: bounds_of.life(model, function, hat.size),
+            hat.size,
+            time_scale(method, hat),
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            names,
         )
 
     # -- serialisation ----------------------------------------------------
@@ -821,7 +1007,7 @@ class DestructiveDegradation_(FitterRepr):
             else y.astype(float)
         )
         A = np.column_stack([np.ones_like(phi_t), phi_t])
-        coef, *_ = np.linalg.lstsq(A, resp, rcond=None)
+        coef, *_ = finite_lstsq(A, resp, rcond=None)
         resid = resp - A @ coef
         sigma0 = max(float(np.std(resid)), 1e-3)
         init = np.array([coef[0], coef[1], np.log(sigma0)])
@@ -894,6 +1080,11 @@ class DestructiveDegradation_(FitterRepr):
         return fit_from_columns(self, locals())
 
     @takes_unit
+    @refuses_surpyval_data_with(
+        "DestructiveDegradation.fit takes arrays, not a SurpyvalData: x the "
+        "age of each specimen, y its reading, and c the reading's own "
+        "censoring."
+    )
     def fit(
         self,
         x: npt.ArrayLike,
@@ -951,7 +1142,7 @@ class DestructiveDegradation_(FitterRepr):
             checked as a maximum (a zero gradient and a positive-definite
             Hessian of the likelihood in ``(beta0, beta1, log sigma)``);
             one that is not warns that the fit "did not reach a verified
-            maximum", and ``maximum`` is ``"unverified"`` (``"verified"``
+            maximum", and ``maximum`` is ``"unverified"`` (``"not proven"``
             when it is).
 
         Examples
@@ -979,6 +1170,7 @@ class DestructiveDegradation_(FitterRepr):
         array([0.4956, 0.    ])
         """
         dist = _resolve_distribution(distribution)
+        require_distribution(dist, "DestructiveDegradation.fit")
         # Bad input used to fit silently to nonsense or fail deep inside
         # the least-squares start (``LinAlgError: SVD did not converge``,
         # with LAPACK noise on stderr); it is refused up front instead.
@@ -998,7 +1190,11 @@ class DestructiveDegradation_(FitterRepr):
                 "the trend and scale"
             )
         if not np.isin(c, (-1, 0, 1)).all():
-            raise ValueError("c must be 0 (observed), 1 (right) or -1 (left)")
+            raise ValueError(
+                "c must be 0 (observed), 1 (right) or -1 (left): it flags "
+                "the reading y, and no degradation model takes a reading "
+                "known only to lie in a range (2)."
+            )
         if isinstance(threshold, np.ndarray) and threshold.ndim == 0:
             threshold = threshold.item()
         if not isinstance(threshold, Number) or not np.isfinite(threshold):

@@ -114,6 +114,7 @@ import numpy as np
 from scipy.stats import chi2
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import PASSED_CHECKS, reached
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import (
@@ -268,16 +269,19 @@ def _parametric_null(model: Any, data: SimpleNamespace) -> tuple[float, str]:
     import surpyval
 
     name = _dist_name(model)
+    rows = {"c": data.c, "n": data.w}
+    if data.tl is not None:
+        rows["tl"] = data.tl
     if not np.size(model.beta):
-        fitted = _quiet(model.dist.fit, data.x, c=data.c, n=data.w)
+        fitted = _quiet(model.dist.fit, data.x, **rows)
         ll = -float(fitted.neg_ll())
-        return ll, "verified"
+        return ll, reached(True)
     fitter = (
         getattr(surpyval, name + "PH")
         if name in BASELINES
         else surpyval.PH(model.dist)
     )
-    fitted = _quiet(fitter.fit, data.x, data.Z, c=data.c, n=data.w)
+    fitted = _quiet(fitter.fit, data.x, data.Z, **rows)
     return -float(fitted.neg_ll()), str(fitted.maximum)
 
 
@@ -341,15 +345,18 @@ def zero_variance_test(model: Any) -> dict:
     if _is_cox(model):
         loglik = float(model.log_likelihood)
         null = float(model.log_likelihood_no_frailty)
-        maximum = "verified"
+        maximum = reached(True)
     else:
+        # (rows with delayed entry or left- or interval censoring are kept
+        # in a form of their own)
+        rows = data.get("rows")
+        w = np.asarray(data["w"], dtype=float)
         d = SimpleNamespace(
-            x=np.asarray(data["x"], dtype=float),
-            c=np.asarray(data["c"]).astype(int),
-            w=np.asarray(data["w"], dtype=float),
-            Z=np.asarray(data["Z"], dtype=float).reshape(
-                np.size(data["x"]), -1
-            ),
+            x=np.asarray(data["x"] if rows is None else rows.x, dtype=float),
+            c=np.asarray(data["c"] if rows is None else rows.c).astype(int),
+            w=w,
+            tl=None if rows is None else rows.tl,
+            Z=np.asarray(data["Z"], dtype=float).reshape(w.size, -1),
         )
         loglik = -float(model.neg_ll())
         try:
@@ -362,7 +369,7 @@ def zero_variance_test(model: Any) -> dict:
             )
             return out
     out["loglik"], out["loglik_null"] = loglik, null
-    if maximum != "verified" or not np.isfinite(null):
+    if maximum not in PASSED_CHECKS or not np.isfinite(null):
         out["reason"] = (
             "the fit without frailty is not a verified maximum "
             "({})".format(maximum)
@@ -953,7 +960,7 @@ def _refit(ctx: Context, dist: Any, family: str) -> dict:
             "status": "failed",
             "reason": text[0][:100] if text else type(error).__name__,
         }
-    if fitted.maximum != "verified" or not np.isfinite(aic):
+    if fitted.maximum not in PASSED_CHECKS or not np.isfinite(aic):
         return {
             "aic": aic,
             "status": "set aside",
@@ -1159,6 +1166,17 @@ def _validate(model: Any) -> None:
                 fitter, fitter
             )
         )
+    if "rows" in model._fit_data:
+        raise ValueError(
+            "diagnose() covers frailty models of exact and right-censored "
+            "rows: its tests, refits and residuals do not take delayed "
+            "entry (tl) or left- or interval-censored rows, which this "
+            "model was fitted to. For the test of no frailty use "
+            "surpyval.diagnostics.frailty.zero_variance_test(model), which "
+            "takes every kind of row; compare baselines and frailty "
+            "families by aic(), and add a covariate's square to Z and "
+            "compare neg_ll() to check its form."
+        )
     maximum = getattr(model, "maximum", "verified")
     if maximum == "no finite maximum":
         raise ValueError(
@@ -1168,7 +1186,7 @@ def _validate(model: Any) -> None:
             "means nothing at no maximum. Drop or merge the covariate that "
             "separates the events, or fix theta, and refit."
         )
-    if maximum != "verified":
+    if maximum not in PASSED_CHECKS:
         raise ValueError(
             "diagnose() needs a fit that reached a verified maximum, and "
             "this one did not (model.maximum is {!r}, as the fit warned): "

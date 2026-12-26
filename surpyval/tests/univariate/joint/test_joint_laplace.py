@@ -343,7 +343,7 @@ def _pumps(integration):
 
 def _close_fits(laplace, grid):
     assert laplace.integration == "laplace" and grid.integration == "grid"
-    assert laplace.maximum == grid.maximum == "verified"
+    assert laplace.maximum == grid.maximum == "not proven"
     se = grid.standard_errors()
     shift = (laplace.params - grid.params) / se
     # a tenth of a standard error: what the approximation is held to
@@ -424,7 +424,7 @@ def test_a_six_dimension_fleet_is_recovered():
     model = _six()
     assert model.integration == "laplace"
     assert model.varying == list(KNOT_PATH.parameter_names)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     z = (model.params - _six_truth(model)) / model.standard_errors()
     assert np.all(np.abs(z) < 3), dict(zip(model.parameter_names, z))
     assert "Integration         : Laplace's approximation" in repr(model)

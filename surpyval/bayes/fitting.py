@@ -123,9 +123,9 @@ def bayes_data(what: str, x: Any = None, **arrays: Any) -> SurpyvalData:
     ``prior.from_data``) as a ``SurpyvalData``: built from the arrays, or
     ``x`` itself where it is one. What the Bayesian fit has no place for
     (weights, covariates, event types, time-varying covariates, marker
-    readings) is refused, not dropped, as ``Weibull.fit(data)`` refuses
-    it."""
-    from surpyval.utils.surpyval_data import lost_message
+    readings, several rows of a unit) is refused, not dropped, as
+    ``Weibull.fit(data)`` refuses it."""
+    from surpyval.utils.surpyval_data import refuse_unused_parts
     from surpyval.utils.weights import (
         BAYES_INSTEAD,
         BAYES_WHY,
@@ -144,24 +144,8 @@ def bayes_data(what: str, x: Any = None, **arrays: Any) -> SurpyvalData:
     else:
         data = SurpyvalData(x=x, **arrays)
     refuse_weighted_data(data, what, BAYES_WHY, BAYES_INSTEAD)
-    lost = []
-    if getattr(data, "Z", None) is not None:
-        lost.append("covariates")
-    if getattr(data, "e", None) is not None:
-        lost.append("event types")
-    if getattr(data, "time_varying_covariates", None) is not None:
-        lost.append("time-varying covariates")
-    states = getattr(data, "s", None)
-    if states is not None and len(set(states.tolist())) > 1:
-        lost.append("states")
-    if lost:
-        raise ValueError(f"{what}: {lost_message(lost, False)}")
-    if getattr(data, "m", None) is not None:
-        raise ValueError(
-            f"{what}: this fit takes no markers, which the SurpyvalData "
-            'holds; use data.without("markers") (the joint models, such as '
-            "WeibullJointPH, fit them)."
-        )
+    # (a fit_bayes says who it is where every one does: in_bayesian_words)
+    refuse_unused_parts(data, "This fit" if what == "fit_bayes" else what)
     return data
 
 

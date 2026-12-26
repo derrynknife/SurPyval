@@ -16,9 +16,14 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import (
@@ -33,6 +38,8 @@ from surpyval.utils.validation import (
     no_covariance_error,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._concordance import ConcordanceMixin
 from ._fit_skeleton import draws_by_row
@@ -45,6 +52,8 @@ from ._prediction import (
     step_quantiles,
     unique_rows,
 )
+from ._ran_off import at_its_limit, rows_that_stay
+from ._step_mean import StepRestrictedMeanMixin
 from ._summary import (
     coefficient_names,
     coefficient_repr,
@@ -83,8 +92,10 @@ def hazard_steps(
     )
 
 
+@names_its_missing_bounds
 class SemiParametricRegressionModel(
     AtCovariatesMixin,
+    StepRestrictedMeanMixin,
     PenalisedModelMixin,
     ConditionalSurvivalMixin,
     PartialEffectsMixin,
@@ -172,12 +183,18 @@ class SemiParametricRegressionModel(
     #: keep (#1745); the default for a model saved before it was kept.
     _fit_tol: float = 1e-10
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero score and a
-    #: positive-definite information), ``"unverified"`` or ``"no finite
-    #: maximum"`` (a monotone partial likelihood), each as the fit's
-    #: warnings say; ``"unknown"`` for a model restored from a dict saved
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
+    #: ``"not proven"`` (a zero score and a positive-definite
+    #: information), ``"unverified"`` or ``"no finite maximum"`` (a
+    #: monotone partial likelihood), the last two as the fit's warnings
+    #: say; ``"unknown"`` for a model restored from a dict saved
     #: without it.
     maximum: str = "unknown"
+    #: The most the log-likelihood can be below its maximum, over every
+    #: parameter value, where that is proven (at most 1e-6, or 1e-6 times
+    #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
+    #: as given); ``None`` where it is not.
+    maximum_gap: "float | None" = None
     #: For a fit by ``CoxPH.fit_firth``, its intervals, tests and
     #: penalised log-likelihoods (a ``FirthResult``, in
     #: ``proportional_hazards.cox_firth``); ``None`` otherwise.
@@ -845,7 +862,7 @@ class SemiParametricRegressionModel(
         ic_n = self._ic_sample_size_or_none()
         if ic_n is not None:
             out["ic_n"] = ic_n
-        out.update(maximum_entry(self.maximum))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         out.update(self._penalty_entry())
         if self.firth is not None:
             # Read by a reader without it as the plain Cox model it is.
@@ -936,6 +953,7 @@ class SemiParametricRegressionModel(
                 break
         out._ic_n = cls._restored_ic_n(model_dict)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._restore_penalty(model_dict)
         if model_dict.get("firth") is not None:
             from .proportional_hazards.cox_firth import FirthResult
@@ -1209,6 +1227,61 @@ class SemiParametricRegressionModel(
         out = step_quantiles(F[which], bx, u)
         return out if shape is None else out.reshape(shape)
 
+    def _curve_ages(self, **given: Any) -> tuple[npt.NDArray, float]:
+        ages = onp.asarray(self._baseline_arrays(**given)[0], dtype=float)
+        return ages, float(ages[-1])
+
+    def rmst(
+        self,
+        tau: float | None,
+        Z: npt.ArrayLike | pd.DataFrame,
+        stratum: Any = None,
+    ) -> dict:
+        """
+        Restricted mean survival time up to ``tau`` of a unit with
+        covariates ``Z`` (in ``stratum``, for a stratified fit): the
+        expected time it lives within the first ``tau`` of its life, the
+        area under its predicted survival curve :meth:`sf` up to ``tau``.
+
+        The curve is a step function, so the area is a sum of rectangles,
+        exact. The curve stops at the last observed time, and a ``tau``
+        past it is refused where the curve is still above 0 there: the
+        area beyond is not known (so the model has no mean life).
+
+        There is no bound on it for this model. :meth:`cb` bounds the
+        curve itself, and a parametric regression (``WeibullPH``) gives
+        its ``rmst`` with an interval.
+
+        Parameters
+        ----------
+        tau : scalar or None
+            The horizon; ``None`` takes the last observed time (of the
+            stratum).
+        Z : array like or DataFrame
+            One covariate row, or several (a result for each).
+        stratum : object, optional
+            The stratum of a stratified fit.
+
+        Returns
+        -------
+        dict
+            ``{"rmst", "tau"}``: a number for one row of ``Z``, an array
+            (one entry per row) for several.
+
+        Examples
+        --------
+        The weeks out of prison before an arrest, within the year:
+
+        >>> from surpyval import CoxPH
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static()
+        >>> x, c = df["week"].values, 1 - df["arrest"].values
+        >>> model = CoxPH.fit(x, df[["fin", "prio"]].values, c=c)
+        >>> model.rmst(52, [[0, 0], [0, 10]])["rmst"].round(2)
+        array([46.72, 38.96])
+        """
+        return self._rmst(tau, Z, stratum=stratum)
+
     def random(
         self,
         size: int,
@@ -1274,11 +1347,11 @@ class SemiParametricRegressionModel(
         """
         The life of a unit with the covariates ``Z`` (and, for a
         stratified fit, in ``stratum``), as a plain life model: its
-        ``sf``, ``ff``, ``df``, ``hf``, ``Hf``, ``qf``, ``random`` and
-        ``cb`` take times (or probabilities) only, each this model's own
-        at ``Z`` (``at(Z).sf(x)`` is ``sf(x, Z)``). The baseline is a step
-        function that stops at the last observed time, so it has no
-        ``mean``; use ``qf(0.5)``.
+        ``sf``, ``ff``, ``df``, ``hf``, ``Hf``, ``qf``, ``random``,
+        ``rmst`` and ``cb`` take times (or probabilities) only, each this
+        model's own at ``Z`` (``at(Z).sf(x)`` is ``sf(x, Z)``). The
+        baseline is a step function that stops at the last observed time,
+        so it has no ``mean``; use ``qf(0.5)`` or ``rmst(tau)``.
 
         Parameters
         ----------
@@ -1305,7 +1378,29 @@ class SemiParametricRegressionModel(
         """
         return LifeAtCovariates(self, Z, stratum=stratum)
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which rows' curves, of a fit with no finite maximum, do not
+        depend on the coefficients that ran off (``utils.wald_maximum``):
+        those that agree in their columns with every unit that failed
+        (``_ran_off`` has the argument). The fit marks those coefficients
+        with a ``nan`` variance."""
+        data = getattr(self, "_fit_data", None)
+        if not isinstance(data, dict) or "tl" not in data:
+            return False
+        estimated = onp.isfinite(onp.atleast_1d(self.params))
+        lost = onp.isnan(onp.diag(onp.atleast_2d(self.covariance())))
+        columns = onp.flatnonzero(estimated & lost).tolist()
+        if not at_its_limit(self, columns, data):
+            return False
+        if name == "param_cb":
+            names = list(self.parameter_names)
+            asked = given["name"]
+            return asked in names and names.index(asked) not in columns
+        rows = covariate_rows(self._prepare_Z(given["Z"]), self.params.size)
+        return rows_that_stay(rows, columns, data["Z"], data["c"])
+
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1353,16 +1448,16 @@ class SemiParametricRegressionModel(
 
         - ``"log-log"`` (the default): on :math:`\log H`, :math:`H
           e^{\pm z\,\mathrm{se} / H}`, which keeps both bounds inside
-          (0, 1). It is the scale of the Kaplan-Meier, Nelson-Aalen and
-          Aalen bounds (``bound_type="exp"`` until v0.30, still
-          accepted with a warning), so
-          curves drawn together get bounds by the same rule;
+          (0, 1). It is the default of the Kaplan-Meier and
+          Nelson-Aalen bounds too (``bound_type="exp"`` until v0.30,
+          refused since v0.31), so curves drawn together get bounds by
+          the same rule;
         - ``"log"`` (R's default ``conf.type``, to match R's
           ``survfit`` printout): on :math:`\log S = -H`,
           :math:`S e^{\pm z\,\mathrm{se}}`, the upper bound at most 1;
         - ``"plain"``: on :math:`S` itself, :math:`S \pm z S\,
           \mathrm{se}`, cut to [0, 1] (``"normal"`` until v0.30,
-          still accepted with a warning).
+          refused since v0.31).
 
         The bounds on ``ff`` are one minus those on ``sf``, and those on
         ``Hf`` are minus their logarithm. Before the first event time the
@@ -1427,7 +1522,7 @@ class SemiParametricRegressionModel(
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -1465,6 +1560,7 @@ class SemiParametricRegressionModel(
             cumulative_hazard_se,
             survival_bounds,
         )
+        from .proportional_hazards._sampled_curves import warn_where_no_bounds
 
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1503,6 +1599,7 @@ class SemiParametricRegressionModel(
         )
         if missing:
             se = onp.full(se.shape, onp.nan)
+        warn_where_no_bounds(parts, t)
 
         if bound == "two-sided":
             z = norm.isf(alpha_ci / 2)
@@ -1523,10 +1620,376 @@ class SemiParametricRegressionModel(
             return onp.stack([lo, hi], axis=-1)
         return lo
 
-    def _check_cb_method(self, method: Any) -> str:
-        """``cb``'s ``method``: ``'wald'``, or ``'bootstrap'`` where the
-        model can be refitted (:mod:`.proportional_hazards._cox_bootstrap`).
+    @keeps_query_shape
+    @wald_needs_a_maximum
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: npt.ArrayLike | pd.DataFrame,
+        stratum: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        bound_type: str = "log-log",
+        method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        r"""
+        Confidence bounds on the quantile :meth:`qf` of a unit with
+        covariates ``Z``: at ``p=0.5``, those on its median life.
+
+        ``method='wald'`` (the default) is Brookmeyer and Crowley's (1982)
+        interval, by the predicted curve's own bounds: the times at which
+        the pointwise bounds of :meth:`cb` on ``sf``, on the scale
+        ``bound_type``, hold :math:`1 - p`. R's
+        ``quantile(survfit(fit, newdata))`` gives the same (at its
+        ``conf.type``). Each end is one of the event times, as the
+        quantile is.
+
+        ``method='bootstrap'`` is the percentile interval of the refits'
+        own quantiles, the refits those of :meth:`cb`'s bootstrap. A refit
+        whose curve does not come down to :math:`1 - p` has its quantile
+        beyond its data, at ``inf``.
+
+        An end that the data do not reach is ``nan``, with no warning, as
+        for the Kaplan-Meier estimate: where the curve's upper bound is
+        still above :math:`1 - p` at the last time, the interval is open
+        there.
+
+        Parameters
+        ----------
+        p : array like or scalar
+            The probabilities, in [0, 1]; outside it the bounds are
+            ``nan``, with a warning.
+        Z : array like or pandas.DataFrame
+            The covariates: one row, used at every ``p``, or one row per
+            ``p``, paired in the order given, as :meth:`qf` takes them.
+        stratum : optional
+            The stratum of a stratified fit, whose baseline is used.
+        alpha_ci : float, optional
+            The total tail probability. Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis. A
+            one-sided bound puts all of ``alpha_ci`` on one side.
+        bound_type : {'log-log', 'log', 'plain'}, optional
+            The scale of the curve's normal bound, as in :meth:`cb`.
+        method : {'wald', 'bootstrap'}, optional
+            The kind of bound, as above. There is no likelihood-ratio
+            bound, as for :meth:`cb`.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (1000 if left out).
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``.
+
+        Returns
+        -------
+        numpy array
+            The bounds, one row per probability (a last axis of 2 for
+            two-sided bounds).
+
+        Examples
+        --------
+        The week by which a fifth are arrested, without and with financial
+        aid. The data end at week 52, before the second's upper bound:
+
+        >>> from surpyval import CoxPH
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static()
+        >>> x, c = df["week"].values, 1 - df["arrest"].values
+        >>> model = CoxPH.fit(x, df[["fin", "age", "prio"]].values, c=c)
+        >>> model.qf(0.2, [[0, 25, 3], [1, 25, 3]])
+        array([40., 52.])
+        >>> model.quantile_cb(0.2, [[0, 25, 3], [1, 25, 3]])
+        array([[33., 49.],
+               [42., nan]])
         """
+        from surpyval._bootstrap import percentile_interval
+        from surpyval.univariate.nonparametric._scales import scale_name
+        from surpyval.utils.quantile_bounds import inverted_bounds
+        from surpyval.utils.validation import check_option
+
+        check_option("bound", bound, ("two-sided", "lower", "upper"))
+        bound_type = scale_name(
+            f"{type(self).__name__}.quantile_cb", bound_type
+        )
+        check_option("bound_type", bound_type, ("log", "log-log", "plain"))
+        method = self._check_cb_method(method, "quantile_cb")
+        check_alpha_ci(alpha_ci)
+        rows = covariate_rows(self._prepare_Z(Z), self._covariate_width())
+        u, rows, _ = paired_probabilities(p, rows)
+        if method == "bootstrap":
+            n_boot = 1000 if n_boot is None else n_boot
+            draws = self._quantile_draws(
+                u, rows, stratum, n_boot, random_state
+            )
+            # (an end at inf is the interval open there)
+            out = percentile_interval(
+                draws,
+                alpha_ci,
+                bound,
+                nan_skip=True,
+                instead="method='wald'",
+                names=[f"p = {v:g}" for v in u],
+            )
+            out = onp.where(onp.isinf(out), onp.nan, out)
+            missing = onp.isnan(u)
+            return onp.where(
+                missing[:, None] if bound == "two-sided" else missing,
+                onp.nan,
+                out,
+            )
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
+        times = self._baseline_arrays(stratum)[0]
+
+        def sf_bound(k: int, side: str, level: float) -> npt.NDArray:
+            return self.cb(
+                times,
+                uniq[k],
+                stratum,
+                alpha_ci=level,
+                bound=side,
+                bound_type=bound_type,
+            )
+
+        uniq, which = unique_rows(rows)
+        return inverted_bounds(sf_bound, times, u, which, alpha_ci, bound)
+
+    def _quantile_draws(
+        self,
+        u: npt.NDArray,
+        rows: npt.NDArray,
+        stratum: Any,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The refits' quantiles at the probabilities ``u``, each paired
+        with its row of ``rows``: one refit a row, ``inf`` where its curve
+        does not reach ``u``, and ``nan`` where it has no curve there (its
+        stratum has no unit, or it could not estimate a coefficient that
+        the row uses)."""
+        from surpyval._bootstrap import bootstrap_draws, check_n_boot
+
+        from .proportional_hazards._cox_bootstrap import (
+            cox_resampling,
+            warn_unestimated,
+        )
+
+        n_boot = check_n_boot(n_boot)
+        self._baseline_arrays(stratum)  # checks the stratum
+        if self._missing_stratum(stratum):
+            return onp.full((2, u.size), onp.nan)
+        known = onp.isnan(onp.asarray(self.params, dtype=float))
+        counts = onp.zeros(known.size, dtype=int)
+
+        def value(fit: Any) -> npt.NDArray:
+            lost = onp.isnan(onp.asarray(fit.params, dtype=float)) & ~known
+            counts[lost] += 1
+            if fit.is_stratified and stratum not in fit.strata_baselines:
+                return onp.full(u.shape, onp.nan)
+            out = onp.asarray(fit.qf(u, rows, stratum), dtype=float)
+            out = onp.where(onp.isnan(out), onp.inf, out)
+            return onp.where(onp.any(rows[:, lost] != 0, axis=1), onp.nan, out)
+
+        fits = bootstrap_draws(
+            cox_resampling(self), value, n_boot, random_state
+        )
+        fits.warn(
+            likelihood=False,
+            advice="the resamples that fail are left out; if many are, use "
+            "method='wald'",
+        )
+        warn_unestimated(
+            counts,
+            fits.values.shape[0],
+            list(getattr(self, "feature_names", None) or []),
+        )
+        return fits.values.reshape(len(fits.fits), u.size)
+
+    @wald_needs_a_maximum
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        r"""
+        Confidence bound(s) on a coefficient, a log hazard ratio;
+        ``exp`` of them are those on the hazard ratio.
+
+        - ``"wald"`` (the default): the estimate and a normal quantile of
+          its :meth:`standard_errors`, the interval of :meth:`summary`
+          (after a fit with weights ``w``, from the robust ones).
+        - ``"lr"``: the partial likelihood ratio (Cox 1972; Venzon and
+          Moolgavkar 1988): the values :math:`b` at which
+          :math:`2 [\ell(\hat\beta) - \max_{\beta_j = b} \ell(\beta)]`,
+          the other coefficients refitted, is below the
+          :math:`\chi^2_1` critical value. It needs no standard error, so
+          it holds where the likelihood is lopsided (few events, a strong
+          effect), and where the fit has no finite maximum: a coefficient
+          that runs off to infinity, as where a group has no event, has a
+          finite bound on one side and ``inf`` on the other. After Firth's
+          fit it is the penalised likelihood ratio (Heinze and Schemper
+          2001), as in :meth:`summary`.
+        - ``"bootstrap"`` and ``"bca"``: the percentile and BCa intervals
+          of the case bootstrap (Efron 1981; Efron and Tibshirani 1993,
+          ch. 13 and 14), the units resampled and the model refitted as in
+          :meth:`cb`. A coefficient that runs off in a resample is
+          infinite there.
+
+        A penalised fit has no bound, and a fit with weights only the Wald
+        one. A model restored by ``from_dict`` has the Wald one alone: the
+        others need its data.
+
+        Parameters
+        ----------
+        name : str
+            The coefficient, one of :attr:`parameter_names`.
+        alpha_ci : float, optional
+            The total tail probability. Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds are ``[lower, upper]``.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Default 1000.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the bootstrap's resamples.
+
+        Returns
+        -------
+        numpy array
+            The bound(s): two for two-sided bounds, else one.
+
+        Examples
+        --------
+        >>> from surpyval import CoxPH
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static()
+        >>> df["censored"] = 1 - df["arrest"]  # arrest is 1 for an arrest
+        >>> model = CoxPH.fit_from_df(
+        ...     df, x_col="week", c_col="censored", Z_cols=["fin", "prio"]
+        ... )
+        >>> model.param_cb("prio").round(4)
+        array([0.0517, 0.1565])
+        >>> model.param_cb("prio", method="lr").round(4)
+        array([0.049 , 0.1542])
+        """
+        from surpyval.utils.linalg import wald_bound_on_support
+        from surpyval.utils.validation import (
+            BOUNDS,
+            check_option,
+            warn_past_tested,
+        )
+
+        from ._aliasing import aliased_bound
+        from .proportional_hazards._coefficient_bounds import (
+            case_bootstrap,
+            lr_bound,
+            resampled_bound,
+        )
+
+        check_alpha_ci(alpha_ci)
+        self._refuse_if_penalised()
+        method = self._check_param_method(method)
+        names = list(self.parameter_names)
+        if name not in names:
+            raise ValueError(
+                f"Unknown parameter {name!r}; expected one of {names}"
+            )
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        column = names.index(name)
+
+        def check() -> None:
+            if method == "wald":
+                self.covariance()
+            elif method != "lr":
+                case_bootstrap(self).check(n_boot, random_state)
+
+        aliased = aliased_bound(self, name, bound, check)
+        if aliased is not None:
+            return aliased
+        if method == "lr":
+            return lr_bound(self, name, alpha_ci, bound)
+        if method != "wald":
+            return resampled_bound(
+                self, column, method, alpha_ci, bound, n_boot, random_state
+            )
+        return wald_bound_on_support(
+            float(self.params[column]),
+            float(self.standard_errors()[column]) ** 2,
+            None,
+            None,
+            alpha_ci,
+            bound,
+            name=name,
+        )
+
+    def _parameter_bounds(self) -> list[tuple[None, None]]:
+        """The support of each coefficient: unbounded."""
+        return [(None, None)] * int(np.size(self.params))
+
+    def _check_param_method(self, method: Any) -> str:
+        """``param_cb``'s ``method``: those the fit has the data, and the
+        likelihood, for."""
+        from .proportional_hazards._cox_bootstrap import bootstrap_reason
+
+        every = ("wald", "lr", "bootstrap", "bca")
+        if self.weighted and canonical_bound_method(method, every) != "wald":
+            from surpyval.utils.weights import refuse_weighted
+
+            asked = canonical_bound_method(method, every)
+            if asked in every:
+                why = (
+                    "a weighted partial likelihood is not one, and its "
+                    "ratio has no chi-squared law"
+                    if asked == "lr"
+                    else "a weighted bootstrap of the Cox model is not built"
+                )
+                raise refuse_weighted(
+                    f"param_cb(method={asked!r})",
+                    why,
+                    "Use method='wald' (the default), whose covariance is "
+                    "the robust one.",
+                )
+        if self.weighted:
+            return check_bound_method(self, "param_cb", method, ("wald",))
+        reason = bootstrap_reason(self)
+        if reason is None:
+            return check_bound_method(self, "param_cb", method, every)
+        why = (
+            "it needs the data the model was fitted to, which a model "
+            "restored by from_dict does not keep"
+        )
+        wald = "method='wald' (the default), or refit the model to its data"
+        gone = why, wald
+        return check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald",),
+            lr=gone,
+            bootstrap=gone,
+            bca=gone,
+        )
+
+    def __getstate__(self) -> dict:
+        # (the searches and refits kept for param_cb are made again)
+        state = dict(self.__dict__)
+        state.pop("_lr_search", None)
+        state.pop("_refit_bounds", None)
+        return state
+
+    def _check_cb_method(self, method: Any, name: str = "cb") -> str:
+        """The ``method`` of ``cb``, or of the bound ``name``: ``'wald'``,
+        or ``'bootstrap'`` where the model can be refitted
+        (:mod:`.proportional_hazards._cox_bootstrap`)."""
+        from surpyval.utils.quantile_bounds import NO_BCA_QUANTILE
+
         from .proportional_hazards._cox_bootstrap import bootstrap_reason
 
         if self.weighted and (
@@ -1536,7 +1999,7 @@ class SemiParametricRegressionModel(
             from surpyval.utils.weights import refuse_weighted
 
             raise refuse_weighted(
-                "cb(method='bootstrap')",
+                f"{name}(method='bootstrap')",
                 "a weighted bootstrap of the Cox model's curves is not "
                 "built",
                 "Use method='wald' (the default), whose covariance is the "
@@ -1545,12 +2008,17 @@ class SemiParametricRegressionModel(
         reason = bootstrap_reason(self)
         return check_bound_method(
             self,
-            "cb",
+            name,
             method,
             ("wald",) if reason else ("wald", "bootstrap"),
             lr="the baseline has no likelihood of its own to profile (the "
             "partial likelihood does not hold it)",
             bootstrap=reason,
+            bca=(
+                NO_BCA_QUANTILE
+                if name == "quantile_cb" and reason is None
+                else None
+            ),
         )
 
     def _bootstrap_refit(self, resample: Any) -> Any:
@@ -1596,7 +2064,7 @@ class SemiParametricRegressionModel(
             on_scale,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         self._baseline_arrays(stratum)  # checks the stratum
         t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
         rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))
@@ -1729,6 +2197,7 @@ class SemiParametricRegressionModel(
         "0.28",
     )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The coefficients' covariance: the inverse of the observed
@@ -1758,6 +2227,7 @@ class SemiParametricRegressionModel(
             )
         return self._covariance
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The coefficients' standard errors, the square roots of the diagonal

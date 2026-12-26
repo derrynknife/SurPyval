@@ -22,7 +22,13 @@ acts on the terminal event: ``alpha > 0`` when units with more
 recurrences reach it sooner, ``alpha = 0`` when it is independent of
 them. Both baselines are Weibull, :math:`R_0(t) = (t / \\eta_r)^{k_r}`
 and :math:`\\Lambda_0(t) = (t / \\eta_t)^{k_t}`; the recurrent baseline is
-then the power-law (Crow-AMSAA) intensity.
+then the power-law (Crow-AMSAA) intensity. With ``baseline=SplineNHPP(knots)``
+the log of ``R_0`` is that model's restricted cubic spline instead.
+
+The parameters are the recurrent baseline's (two, or the spline's
+coefficients), the terminal scale and shape, ``theta``, ``alpha``, and the
+coefficients. Below, ``more`` is by how many the recurrent baseline has more
+than the Weibull's two, and so how far the rest are moved.
 
 The marginal likelihood integrates the frailty out of each unit's
 likelihood by adaptive Gauss-Hermite quadrature over ``w = log u``,
@@ -57,9 +63,13 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
+from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
+from surpyval.recurrent.parametric.spline_nhpp import SplineNHPP
+from surpyval.recurrent.regression._separation import refuse_or_flag
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
+from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -74,15 +84,27 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.linalg import no_wald_at_an_end
+from surpyval.utils.model_data import event_data
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
+    quiet_maximum_warnings,
+    reached,
     restored_maximum,
     warn_unverified,
+)
+from surpyval.utils.no_maximum_proof import (
+    Model,
+    raising_direction,
+    rows_of,
 )
 from surpyval.utils.recurrent_data import (
     accepts_terminal_surpyval_data,
     notes_text,
+    terminal_event_rows,
+    unit_ends,
 )
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
@@ -93,7 +115,13 @@ from surpyval.utils.validation import (
     not_a_caller,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+    who_takes,
+)
 
 __all__ = ["JointFrailty", "JointFrailtyModel"]
 
@@ -240,13 +268,14 @@ def _said_of_the_region(
             kept = region.__dict__.get("_lr_nll_memo", (None, {}))[1]
             allowed = [region.params]
             allowed += [np.frombuffer(k) for k, v in kept.items() if v <= most]
-            box = _on_logs(np.array(allowed))
+            positive = region.on_logs
+            box = _on_logs(np.array(allowed), positive)
             low, high = box.min(axis=0), box.max(axis=0)
             width = 0.5 * (high - low)
             for at, value, met in trials:
                 if value is None:
                     value = kept.get(at.tobytes(), np.nan)
-                there = _on_logs(at)
+                there = _on_logs(at, positive)
                 among = np.all(
                     (there >= low - width) & (there <= high + width)
                 )
@@ -254,11 +283,11 @@ def _said_of_the_region(
                     outer.extend(met)
 
 
-def _on_logs(params: npt.NDArray) -> npt.NDArray:
-    """The parameters with the four baselines' on their logs."""
+def _on_logs(params: npt.NDArray, positive: list[int]) -> npt.NDArray:
+    """The parameters with the baselines' ``positive`` ones on their logs."""
     out = np.array(params, dtype=float)
     with np.errstate(divide="ignore", invalid="ignore"):
-        out[..., :4] = np.log(out[..., :4])
+        out[..., positive] = np.log(out[..., positive])
     return out
 
 
@@ -1095,11 +1124,22 @@ def _rows_of(arg: str, values: Any, n: int) -> npt.NDArray:
     return out
 
 
+def _pairs_refused() -> ValueError:
+    return ValueError(
+        "'x' holds pairs [left, right], events counted in an interval "
+        "(c = 2), which the joint frailty model does not take: give the "
+        "exact event times. " + who_takes("inspected", "recurrent-regression")
+    )
+
+
 def _checked_rows(
     x: Any, i: Any, c: Any, terminal: Any
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """``x``, ``i`` and ``c`` as arrays, checked."""
-    x = numeric_array(x, "x").reshape(-1)
+    x = numeric_array(x, "x")
+    if x.ndim == 2 and x.shape[1] == 2:
+        raise _pairs_refused()
+    x = x.reshape(-1)
     n = x.size
     if n == 0:
         raise ValueError(
@@ -1144,7 +1184,8 @@ def _checked_rows(
             "'c' must be 0 (a recurrent event) or 1 (the end of a unit's "
             f"observation); rows {np.flatnonzero(bad).tolist()} are not. "
             "Left- and interval-censored counts are not modelled by the "
-            "joint frailty model: give the exact event times."
+            "joint frailty model: give the exact event times. "
+            + who_takes("inspected", "recurrent-regression")
         )
     c = c.astype(int)
     if not np.all(np.isfinite(x)) or np.any(x <= 0):
@@ -1153,56 +1194,6 @@ def _checked_rows(
             "of the end of each unit's observation, from its origin at 0."
         )
     return x, i, c
-
-
-def _ends(
-    x: npt.NDArray,
-    c: npt.NDArray,
-    terminal: Any,
-    ids: npt.NDArray,
-    inv: npt.NDArray,
-) -> tuple[npt.NDArray, npt.NDArray]:
-    """Each unit's end of observation and terminal flag."""
-    n, m = x.size, ids.size
-    if isinstance(terminal, dict):
-        missing = [u for u in ids.tolist() if u not in terminal]
-        if missing:
-            raise ValueError(
-                f"'terminal' has no entry for units {missing}: give 0 or 1 "
-                "for every unit."
-            )
-        delta = np.array([terminal[u] for u in ids.tolist()], dtype=float)
-        term_rows = None
-    else:
-        term_rows = _rows_of("terminal", terminal, n).astype(float)
-        delta = None
-    ends = np.flatnonzero(c == 1)
-    count_end = np.bincount(inv[ends], minlength=m)
-    if np.any(count_end != 1):
-        wrong = ids[count_end != 1].tolist()
-        raise ValueError(
-            f"Units {wrong} do not have exactly one row with c=1: each unit "
-            "needs one row closing its observation, at the age it ended "
-            "(with terminal=1 where the terminal event ended it)."
-        )
-    end = np.zeros(m)
-    end[inv[ends]] = x[ends]
-    if term_rows is not None:
-        on_events = (c == 0) & (term_rows != 0)
-        if np.any(on_events):
-            raise ValueError(
-                "'terminal' is 1 on recurrent-event rows (c=0) "
-                f"{np.flatnonzero(on_events).tolist()}: the terminal event "
-                "goes on the row that closes the unit's observation (c=1). "
-                "Where a recurrent event also ended the unit, give both "
-                "rows at that age."
-            )
-        delta = np.zeros(m)
-        delta[inv[ends]] = term_rows[ends]
-    assert delta is not None
-    if not np.all(np.isin(delta, (0.0, 1.0))):
-        raise ValueError("'terminal' must be 0 or 1.")
-    return end, delta
 
 
 def _entries(
@@ -1302,7 +1293,7 @@ def _prepare(
     x, i, c = _checked_rows(x, i, c, terminal)
     ids, inv = np.unique(i, return_inverse=True)
     m = ids.size
-    end, delta = _ends(x, c, terminal, ids, inv)
+    end, delta = unit_ends(x, c, terminal, ids, inv)
     events = np.flatnonzero(c == 0)
     late = x[events] > end[inv[events]]
     if np.any(late):
@@ -1362,32 +1353,57 @@ def _window(
     return anp.where(positive, late, (end / scale) ** shape)
 
 
+def _more(spline: "SplineNHPP | None") -> int:
+    """By how many the recurrent baseline has more parameters than the
+    Weibull's two."""
+    return 0 if spline is None else spline.n_knots
+
+
 class _Likelihood:
     """The negative log marginal likelihood of the natural parameters
     ``[recurrent_scale, recurrent_shape, terminal_scale, terminal_shape,
     theta, alpha, *beta, *gamma]`` of the data ``units`` with covariates
     ``Z`` (one row per unit), differentiable by autograd. A class rather
-    than a closure, so that a fitted model pickles."""
+    than a closure, so that a fitted model pickles. With a ``spline`` (a
+    ``SplineNHPP`` with its knots) its coefficients take the place of the
+    first two parameters."""
 
-    def __init__(self, units: _Units, Z: npt.NDArray, family: str) -> None:
+    def __init__(
+        self,
+        units: _Units,
+        Z: npt.NDArray,
+        family: str,
+        spline: "SplineNHPP | None" = None,
+    ) -> None:
         self.units = units
         self.Z = np.asarray(Z, dtype=float)
         self.family = family
+        self.spline = spline
+        self.more = _more(spline)
+        if spline is not None:
+            entered = units.entry > 0
+            late = np.where(entered, units.entry, 1.0)
+            self._entered = entered
+            self._event = spline._rows(units.event_times)
+            self._event_slope = spline._rows(units.event_times, 1)
+            self._end = spline._rows(units.end)
+            self._late = spline._rows(late)
 
-    def log_terms(self, params: Any) -> tuple[Any, Any, Any, Any, Any]:
-        """``(constant, D, A, log B)`` per unit, and ``log C``, the log of
-        the terminal cumulative hazard at entry (``-inf`` for a unit
-        that entered at age 0). The terminal hazards are kept as their
-        logs: with a steep terminal baseline (a shape in the hundreds, as
-        a likelihood-ratio profile reaches) they underflow short of its
-        scale, and with a large ``alpha`` they still matter."""
+    def _recurrent(self, params: Any) -> tuple[Any, Any]:
+        """The log of the baseline intensity at each event, and the
+        cumulative baseline intensity over each unit's watch."""
         d = self.units
-        p = self.Z.shape[1]
-        rs, rk, ts, tk, theta, alpha = (params[j] for j in range(6))
-        beta = params[6 : 6 + p]
-        gamma = params[6 + p : 6 + 2 * p]
-        eta_r = anp.dot(self.Z, beta) if p else 0.0 * d.end
-        eta_t = anp.dot(self.Z, gamma) if p else 0.0 * d.end
+        if self.spline is not None:
+            g = params[: 2 + self.more]
+            log_r0 = (
+                anp.dot(self._event, g)
+                + anp.log(anp.dot(self._event_slope, g))
+                - np.log(d.event_times)
+            )
+            R = anp.exp(anp.dot(self._end, g))
+            late = anp.exp(anp.dot(self._late, g))
+            return log_r0, R - anp.where(self._entered, late, 0.0)
+        rs, rk = params[0], params[1]
         if d.time_scale == "calendar":
             at = d.event_times
             R = _window(d.entry, d.end, rs, rk)
@@ -1401,6 +1417,24 @@ class _Likelihood:
             - anp.log(rs)
             + (rk - 1.0) * (anp.log(at) - anp.log(rs))
         )
+        return log_r0, R
+
+    def log_terms(self, params: Any) -> tuple[Any, Any, Any, Any, Any]:
+        """``(constant, D, A, log B)`` per unit, and ``log C``, the log of
+        the terminal cumulative hazard at entry (``-inf`` for a unit
+        that entered at age 0). The terminal hazards are kept as their
+        logs: with a steep terminal baseline (a shape in the hundreds, as
+        a likelihood-ratio profile reaches) they underflow short of its
+        scale, and with a large ``alpha`` they still matter."""
+        d = self.units
+        p = self.Z.shape[1]
+        after = 2 + self.more
+        ts, tk, _, alpha = (params[j] for j in range(after, after + 4))
+        beta = params[after + 4 : after + 4 + p]
+        gamma = params[after + 4 + p : after + 4 + 2 * p]
+        eta_r = anp.dot(self.Z, beta) if p else 0.0 * d.end
+        eta_t = anp.dot(self.Z, gamma) if p else 0.0 * d.end
+        log_r0, R = self._recurrent(params)
         log_lam_end = (
             anp.log(tk)
             - anp.log(ts)
@@ -1428,7 +1462,13 @@ class _Likelihood:
         return const, D, A, log_B, log_C
 
     def __call__(self, params: Any) -> Any:
-        theta, alpha = params[4], params[5]
+        if self.spline is not None and not self.spline._rises(
+            [getval(params[j]) for j in range(2 + self.more)]
+        ):
+            # (no cumulative intensity; in terms of the parameters, for
+            # autograd)
+            return np.nan * params[0]
+        theta, alpha = params[4 + self.more], params[5 + self.more]
         const, D, A, log_B, log_C = self.log_terms(params)
         ll = const + anp.sum(
             log_frailty_integral(
@@ -1453,7 +1493,7 @@ class _Likelihood:
 
     def posterior_frailty(self, params: npt.NDArray) -> npt.NDArray:
         """Each unit's posterior mean frailty ``E[u | its history]``."""
-        theta, alpha = float(params[4]), float(params[5])
+        theta, alpha = (float(params[j + self.more]) for j in (4, 5))
         _, D, A, log_B, _ = self.log_terms(params)
         if theta <= 0:
             return np.ones(self.units.n_units)
@@ -1518,7 +1558,7 @@ class _LikelihoodGradient:
         as a profile reaches, than at 1. (A difference with one step for
         every ``alpha`` had the wrong sign there, and a side that is open
         ended at 1,016,928.)"""
-        alpha = at[5]
+        theta, alpha = at[4 + self.lik.more], at[5 + self.lik.more]
         _, D, A, log_B, log_C = self.lik.log_terms(at)
         gamma = self.lik.family == "gamma"
         total, size = 0.0, 1.0
@@ -1534,7 +1574,7 @@ class _LikelihoodGradient:
                 curve = A_ + alpha**2 * H
             total += sign * float(np.sum(square - curve)) / 2.0
             size = max(size, float(np.max(square + A_ + alpha**2 * H)))
-        return -total if at[4] * size < _SMALL_THETA else None
+        return -total if theta * size < _SMALL_THETA else None
 
     def __call__(self, params: Any) -> npt.NDArray:
         # (its integrals are the likelihood's at the same parameters)
@@ -1547,7 +1587,7 @@ class _LikelihoodGradient:
             out = np.array(_ag_grad(self.lik)(at), dtype=float)
             near = self._near_zero(at)
             if near is not None:
-                out[4] = near
+                out[4 + self.lik.more] = near
         return out
 
 
@@ -1565,23 +1605,36 @@ class _Search:
         self.lik = lik
         self.p = p
         self.fixed = dict(fixed or {})
-        self.free = [j for j in range(6 + 2 * p) if j not in self.fixed]
+        self.size = 6 + lik.more + 2 * p
+        self.free = [j for j in range(self.size) if j not in self.fixed]
+        # The parameters searched on their logs, and the units of the rest
+        self.on_logs = set(range(5))
+        self.units = np.ones(self.size)
+        if lik.spline is not None:
+            k = 2 + lik.more
+            self.on_logs = set(range(k, k + 3))
+            self.units[:k] = lik.spline._search_units(None)
 
     def natural(self, u: Any) -> Any:
         out = []
         k = 0
-        for j in range(6 + 2 * self.p):
+        for j in range(self.size):
             if j in self.fixed:
                 out.append(self.fixed[j] + 0.0 * u[0])
                 continue
-            out.append(anp.exp(u[k]) if j < 5 else u[k] * 1.0)
+            out.append(
+                anp.exp(u[k]) if j in self.on_logs else u[k] * self.units[j]
+            )
             k += 1
         return anp.array(out)
 
     def search(self, natural: npt.NDArray) -> npt.NDArray:
         nat = np.asarray(natural, dtype=float)
         return np.array(
-            [np.log(nat[j]) if j < 5 else nat[j] for j in self.free]
+            [
+                np.log(nat[j]) if j in self.on_logs else nat[j] / self.units[j]
+                for j in self.free
+            ]
         )
 
     def __call__(self, u: Any) -> Any:
@@ -1604,38 +1657,52 @@ def _standardise(Z: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
 
 
 def _to_natural(
-    std_params: npt.NDArray, mean: npt.NDArray, sd: npt.NDArray
+    std_params: npt.NDArray,
+    mean: npt.NDArray,
+    sd: npt.NDArray,
+    spline: "SplineNHPP | None" = None,
 ) -> npt.NDArray:
     """Parameters of the standardised columns as those of the original
     columns: the coefficients divided by the scales, the baselines' scales
-    moved by the means."""
+    (a spline's constant) moved by the means."""
     out = np.array(std_params, dtype=float)
     p = mean.size
-    beta = out[6 : 6 + p] / sd
-    gamma = out[6 + p :] / sd
-    out[6 : 6 + p] = beta
-    out[6 + p :] = gamma
-    out[0] = out[0] * np.exp(float(mean @ beta) / out[1])
-    out[2] = out[2] * np.exp(float(mean @ gamma) / out[3])
+    first, ts = 6 + _more(spline), 2 + _more(spline)
+    beta = out[first : first + p] / sd
+    gamma = out[first + p :] / sd
+    out[first : first + p] = beta
+    out[first + p :] = gamma
+    if spline is not None:
+        out[0] = out[0] - float(mean @ beta)
+    else:
+        out[0] = out[0] * np.exp(float(mean @ beta) / out[1])
+    out[ts] = out[ts] * np.exp(float(mean @ gamma) / out[ts + 1])
     return out
 
 
 def _to_standard(
-    params: npt.NDArray, mean: npt.NDArray, sd: npt.NDArray
+    params: npt.NDArray,
+    mean: npt.NDArray,
+    sd: npt.NDArray,
+    spline: "SplineNHPP | None" = None,
 ) -> npt.NDArray:
     """The inverse of :func:`_to_natural`."""
     out = np.array(params, dtype=float)
     p = mean.size
-    beta = out[6 : 6 + p]
-    gamma = out[6 + p :]
-    out[0] = out[0] * np.exp(-float(mean @ beta) / out[1])
-    out[2] = out[2] * np.exp(-float(mean @ gamma) / out[3])
-    out[6 : 6 + p] = beta * sd
-    out[6 + p :] = gamma * sd
+    first, ts = 6 + _more(spline), 2 + _more(spline)
+    beta = out[first : first + p]
+    gamma = out[first + p :]
+    if spline is not None:
+        out[0] = out[0] + float(mean @ beta)
+    else:
+        out[0] = out[0] * np.exp(-float(mean @ beta) / out[1])
+    out[ts] = out[ts] * np.exp(-float(mean @ gamma) / out[ts + 1])
+    out[first : first + p] = beta * sd
+    out[first + p :] = gamma * sd
     return out
 
 
-def _minimise(search: Any, start: npt.NDArray) -> Any:
+def minimise(search: Any, start: npt.NDArray) -> Any:
     """BFGS on autograd's gradient, finite answers only."""
     jac = _ag_grad(search)
 
@@ -1732,6 +1799,73 @@ def _boundary_p(statistic: float) -> float:
     return float(0.5 * chi2.sf(statistic, 1) + 0.5 * chi2.sf(statistic, 2))
 
 
+def _run_off(
+    units: _Units, Z: npt.NDArray, names: list[str]
+) -> tuple[str | None, str | None]:
+    """Why the likelihood has no maximum on ``units`` with the covariates
+    ``Z`` (those estimated, named ``names``), where that is proven, and
+    otherwise why it may have none: each ``None`` where there is no reason.
+
+    Given its frailty ``u`` a unit's likelihood is the product of the rates
+    of its events, recurrent and terminal, times ``exp(-u A - u**alpha B)``,
+    for the cumulative intensity ``A`` and hazard ``B`` over the time
+    watched. Take a direction of one part's coefficients, and of its scale,
+    along which no unit's rate rises, some unit's falls, and that of no unit
+    with an event of that part moves: a group of units without such an event
+    is the usual case. The rates of the events stay as they are, and ``A``
+    (or ``B``) only falls, so the mean of the likelihood over ``u`` rises,
+    whatever the law of ``u``, its variance and ``alpha``.
+
+    A unit that entered late (``entry`` above 0) is known to have been
+    without the terminal event until then, and its likelihood is divided by
+    the chance of that, ``E[exp(-u**alpha B0)]``, which rises too as the
+    hazard falls. So the terminal part is proven only along a direction that
+    leaves such units as they are. The chance does not depend on the
+    recurrent events, whose directions need no such care."""
+    if not Z.shape[1]:
+        return None, None
+
+    def moved(still: npt.NDArray) -> list[str]:
+        # (one age for all: no direction here depends on it)
+        at = np.ones(len(Z))
+        until = np.where(still, at, np.inf)
+        found = raising_direction(
+            Model(True, False), rows_of(at, until, Z), False
+        )
+        return (
+            [] if found is None else [names[j] for j in np.flatnonzero(found)]
+        )
+
+    ended, late = units.delta > 0, units.entry > 0
+    proven = [("recurrent", moved(units.n_events > 0))]
+    proven.append(("terminal", moved(ended | late)))
+    maybe = []
+    if late.any() and not proven[1][1]:
+        maybe.append(("terminal", moved(ended)))
+    out: list[str | None] = []
+    for parts, rises in ((proven, "keeps rising"), (maybe, "may keep rising")):
+        parts = [(part, gone) for part, gone in parts if gone]
+        if not parts:
+            out.append(None)
+            continue
+        what = " and ".join(
+            f"the {part} coefficient{'' if len(gone) == 1 else 's'} of "
+            f"{', '.join(map(repr, gone))}"
+            for part, gone in parts
+        )
+        kinds = " or ".join(part for part, _ in parts)
+        out.append(
+            f"the likelihood {rises} as {what} "
+            f"run{'s' if sum(len(g) for _, g in parts) == 1 else ''} off (a "
+            f"covariate separates the units with a {kinds} event from others, "
+            "as a group of units without one does)"
+        )
+    return out[0], out[1]
+
+
+_WAY_OUT = "Merge the group with another, or leave the covariate out"
+
+
 @singleton_fitter
 @refuses_fit_bayes(
     "JointFrailty",
@@ -1772,6 +1906,17 @@ class JointFrailty(FitterRepr):
 
     with :math:`R_0(t) = (t / \\eta_r)^{k_r}` (the power-law intensity)
     and :math:`\\Lambda_0(t) = (t / \\eta_t)^{k_t}`.
+
+    **A recurrent rate that is no power law.** ``baseline=SplineNHPP(knots=2)``
+    makes the log of ``R_0`` a restricted cubic spline in the log of age, for
+    a rate that falls and rises again (see :class:`SplineNHPP`, whose notes
+    on knots, forecasts and splines that fall hold here too). Its
+    coefficients ``gamma_0``, ``gamma_1``, ... take the place of
+    ``recurrent_scale`` and ``recurrent_shape``. The terminal hazard stays
+    Weibull. In 20 simulated fleets of 50 systems with about 4 events each
+    and a bathtub rate, ``theta`` was told as well with a spline of 2 knots
+    as with the power law (its standard error was no larger), and the
+    estimates of ``alpha``, which is 1, had a median of 0.96 against 0.51.
 
     **How the data are given.** The rows of each unit (named by ``i``) are
     its recurrent events (``c = 0``, at the age they happened) and one row
@@ -1815,7 +1960,7 @@ class JointFrailty(FitterRepr):
     fitter_kind = "joint frailty fitter (recurrent and terminal events)"
 
     def _repr_details(self) -> list[str]:
-        return ["Weibull baselines"]
+        return ["Weibull baselines, or a spline for the recurrent one"]
 
     @dataframe_covariates
     @takes_unit
@@ -1832,6 +1977,7 @@ class JointFrailty(FitterRepr):
         time_scale: str = "calendar",
         family: str = "gamma",
         init: ArrayLike | None = None,
+        baseline: Any = None,
     ) -> JointFrailtyModel:
         """
         Fit the joint frailty model by maximising the marginal likelihood
@@ -1881,6 +2027,11 @@ class JointFrailty(FitterRepr):
             Starting values of the natural parameters, in the order of
             ``parameter_names``. The default start (the fits without a
             frailty) is tried as well, and the better answer kept.
+        baseline : SplineNHPP, optional
+            The recurrent baseline: ``SplineNHPP(knots=2)``, say, for a
+            spline whose knots the recurrent events place (or its own, if
+            given). Default: the Weibull (power-law) one, which
+            ``CrowAMSAA`` names too. Calendar time scale only.
 
         Returns
         -------
@@ -1889,8 +2040,9 @@ class JointFrailty(FitterRepr):
         """
         check_option("family", family, FAMILIES)
         check_option("time_scale", time_scale, TIME_SCALES)
+        spline = _checked_baseline(baseline, time_scale)
         units, p = _prepare(x, Z, i, c, terminal, tl, time_scale)
-        return self._fit_units(units, p, family, init, fit_columns())
+        return self._fit_units(units, p, family, init, fit_columns(), spline)
 
     def _fit_units(
         self,
@@ -1899,6 +2051,7 @@ class JointFrailty(FitterRepr):
         family: str,
         init: Any,
         names: Any,
+        spline: "SplineNHPP | None" = None,
     ) -> JointFrailtyModel:
         """The fit to the histories ``units`` (``p`` covariates, named
         ``names``): what :meth:`fit` does once it has read the rows, and
@@ -1924,35 +2077,57 @@ class JointFrailty(FitterRepr):
         mean, sd = _standardise(Zk)
         Zs = (Zk - mean) / sd
         q = kept.size
-        lik_std = _Likelihood(units, Zs, family)
+        columns = names or [f"coef_{j}" for j in range(p)]
+        proven, maybe = _run_off(units, Zk, [columns[j] for j in kept])
+        ran_off = refuse_or_flag(
+            proven
+            and f"The joint frailty fit has no maximum: {proven}. {_WAY_OUT}."
+        )
+        if spline is not None:
+            spline = spline._for_events(units.event_times)
+        more = _more(spline)
+        th, al, first = 4 + more, 5 + more, 6 + more
+        lik_std = _Likelihood(units, Zs, family, spline)
         n_obs = float(units.n_events.sum() + units.delta.sum())
 
-        null_std, ll_null = self._null_fit(units, Zs, family)
+        null_std, ll_null, null_verified = self._null_fit(
+            units, Zs, family, spline
+        )
         starts = []
         for alpha0 in (1.0, 0.0):
             s = null_std.copy()
-            s[4], s[5] = 0.5, alpha0
+            s[th], s[al] = 0.5, alpha0
             starts.append(s)
         if init is not None:
             init = np.asarray(init, dtype=float).reshape(-1)
-            if init.size != 6 + 2 * p:
+            two = "four" if spline is None else str(4 + more)
+            if init.size != first + 2 * p:
                 raise ValueError(
-                    f"'init' must have {6 + 2 * p} values, in the order of "
-                    "parameter_names (four baseline parameters, theta, "
+                    f"'init' must have {first + 2 * p} values, in the order "
+                    f"of parameter_names ({two} baseline parameters, theta, "
                     f"alpha, then {p} recurrent and {p} terminal "
                     f"coefficients); got {init.size}."
                 )
-            if np.any(init[:5] <= 0) or not np.all(np.isfinite(init)):
+            above = init[:5] if spline is None else init[2 + more : 5 + more]
+            if np.any(above <= 0) or not np.all(np.isfinite(init)):
                 raise ValueError(
                     "'init' must be finite, with the four baseline "
                     "parameters and theta positive."
+                    if spline is None
+                    else "'init' must be finite, with the terminal scale "
+                    "and shape and theta positive."
                 )
-            mask = np.r_[np.arange(6), 6 + kept, 6 + p + kept]
-            starts.insert(0, _to_standard(init[mask], mean, sd))
+            if spline is not None and not spline._rises(init[: 2 + more]):
+                raise ValueError(
+                    "'init' starts from no cumulative intensity: "
+                    f"{spline._said_to_fall(init[: 2 + more])}."
+                )
+            mask = np.r_[np.arange(first), first + kept, first + p + kept]
+            starts.insert(0, _to_standard(init[mask], mean, sd, spline))
         search = _Search(lik_std, q)
         best = None
         for s in starts:
-            res = _minimise(search, search.search(s))
+            res = minimise(search, search.search(s))
             if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
                 best = res
         assert best is not None
@@ -1964,14 +2139,14 @@ class JointFrailty(FitterRepr):
         std = np.asarray(getval(search.natural(best.x)), dtype=float)
         ll_full = -float(best.fun)
         boundary = False
-        if not (ll_full > ll_null + 1e-8) or std[4] < 1e-6:
+        if not (ll_full > ll_null + 1e-8) or std[th] < 1e-6:
             # theta at its boundary 0: the model without frailty, where
             # alpha has no meaning.
             boundary = True
             std = null_std.copy()
-            std[4], std[5] = 0.0, 0.0
+            std[th], std[al] = 0.0, 0.0
             ll_full = ll_null
-            verified = True
+            verified = null_verified
             warnings.warn(
                 "The frailty variance theta is estimated at its boundary "
                 "0: these data show no unit-to-unit differences shared by "
@@ -1983,27 +2158,40 @@ class JointFrailty(FitterRepr):
                 stacklevel=caller_stacklevel(),
             )
         out = JointFrailtyModel()
-        nat_kept = _to_natural(std, mean, sd)
-        params = np.full(6 + 2 * p, np.nan)
-        params[:6] = nat_kept[:6]
-        params[6 + kept] = nat_kept[6 : 6 + q]
-        params[6 + p + kept] = nat_kept[6 + q :]
+        out.baseline = spline
+        nat_kept = _to_natural(std, mean, sd, spline)
+        if spline is not None and not ran_off:
+            ran_off = spline._ran_to_its_limit(
+                nat_kept[: 2 + more], bool(verified)
+            )
+        params = np.full(first + 2 * p, np.nan)
+        params[:first] = nat_kept[:first]
+        params[first + kept] = nat_kept[first : first + q]
+        params[first + p + kept] = nat_kept[first + q :]
         if boundary:
-            params[5] = np.nan
+            params[al] = np.nan
         out.family = family
         out.time_scale = units.time_scale
         out.params = params
         out.feature_names = names
         out.n_covariates = p
-        out.maximum = "verified" if verified else "unverified"
-        if not verified:
+        out.maximum = reached(verified and maybe is None)
+        if ran_off:
+            out.maximum = "no finite maximum"
+        elif maybe is not None:
+            warn_unverified(
+                "The joint frailty fit",
+                advice=f"{maybe}, which is not proven where units entered "
+                f"late (tl); {_WAY_OUT[0].lower()}{_WAY_OUT[1:]}",
+            )
+        elif not verified:
             warn_unverified("The joint frailty fit")
-        lik = _Likelihood(units, units.Z, family)
+        lik = _Likelihood(units, units.Z, family, spline)
         out._lik = lik
         out._neg_ll = lik
         out._mle = params.copy()
         out._held = np.r_[
-            [False] * 4, [boundary, boundary], np.isnan(params[6:])
+            [False] * th, [boundary, boundary], np.isnan(params[first:])
         ].astype(bool)
         out._n_obs = n_obs
         out._ll_null = ll_null
@@ -2019,14 +2207,20 @@ class JointFrailty(FitterRepr):
         return out
 
     def _null_fit(
-        self, units: _Units, Zs: npt.NDArray, family: str
-    ) -> tuple[npt.NDArray, float]:
+        self,
+        units: _Units,
+        Zs: npt.NDArray,
+        family: str,
+        spline: "SplineNHPP | None" = None,
+    ) -> tuple[npt.NDArray, float, bool]:
         """The model without frailty (theta = 0): the recurrent and the
         terminal parts fitted independently, from starts read off the
-        data. Returns its parameters (theta and alpha 0) and its
-        log-likelihood."""
+        data. Returns its parameters (theta and alpha 0), its
+        log-likelihood and whether a spline's passed the checks of a
+        maximum."""
         q = Zs.shape[1]
-        lik = _Likelihood(units, Zs, family)
+        lik = _Likelihood(units, Zs, family, spline)
+        more = lik.more
         scale = float(np.max(units.end))
         rate_r = units.n_events.sum() / np.sum(units.end - units.entry)
         rate_t = units.delta.sum() / np.sum(units.end - units.entry)
@@ -2041,13 +2235,30 @@ class JointFrailty(FitterRepr):
         ]
         if not np.all(np.isfinite(start[:4])):
             start[:4] = scale
-        fixed = {4: 0.0, 5: 0.0}
+        if spline is not None:
+            # The spline of the recurrent events alone, which refuses data
+            # whose best spline falls
+            alone, others = _spline_alone(units, spline)
+            rest = start[2:]
+            start = np.r_[alone, rest]
+        fixed = {4 + more: 0.0, 5 + more: 0.0}
         search = _Search(lik, q, fixed)
-        res = _minimise(search, search.search(start))
+        res = minimise(search, search.search(start))
         out = np.asarray(getval(search.natural(res.x)), dtype=float)
-        return out, -float(res.fun)
+        if spline is not None and spline._is_flat(out[: 2 + more]):
+            # (it ran off: is a peak elsewhere higher?)
+            for other in others:
+                again = minimise(search, search.search(np.r_[other, rest]))
+                if np.isfinite(again.fun) and again.fun < res.fun:
+                    res = again
+            out = np.asarray(getval(search.natural(res.x)), dtype=float)
+        passed = spline is None or _is_maximum(
+            search, res.x, float(units.n_events.sum() + units.delta.sum())
+        )
+        return out, -float(res.fun), bool(passed)
 
     @_summarising_not_found
+    @refuses_other_letters()
     def fit_from_df(
         self,
         df: Any,
@@ -2088,7 +2299,7 @@ class JointFrailty(FitterRepr):
             The table is read by ``SurpyvalData.from_dataframe`` (each
             unit's rows put in time order) and fitted as ``fit(data)``.
         **fit_options
-            ``time_scale``, ``family``, ``init``, ``unit``.
+            ``time_scale``, ``family``, ``init``, ``baseline``, ``unit``.
 
         Returns
         -------
@@ -2111,6 +2322,8 @@ class JointFrailty(FitterRepr):
         from surpyval.utils.dataframe import require_frame
 
         df = require_frame(df)
+        if isinstance(x_col, (list, tuple)):
+            raise _pairs_refused()  # (the ends of ranges, xl_col and xr_col)
         if (terminal_col is None) == (a_col is None):
             raise TypeError(
                 "Give terminal_col (1 on the row c = 1 that closes a "
@@ -2165,8 +2378,6 @@ class JointFrailty(FitterRepr):
         """``fit_from_df`` with ``a_col``: the table as a ``SurpyvalData``
         (each unit's rows in time order, a terminal event after the
         recurrent events at its age), fitted as ``fit(data)``."""
-        from surpyval.utils.surpyval_data import SurpyvalData
-
         if isinstance(Z_cols, str):
             Z_cols = [Z_cols]
         cols = [x_col, i_col, c_col, a_col] + list(Z_cols or [])
@@ -2176,34 +2387,14 @@ class JointFrailty(FitterRepr):
                     f"{name!r} is not a column of df; its columns are "
                     f"{list(df.columns)}."
                 )
-        x = df[x_col].to_numpy(dtype=float)
-        c = df[c_col].to_numpy()
-        flags = df[a_col].to_numpy(dtype=float, na_value=np.nan)
-        i = df[i_col].to_numpy()
-        # A unit's rows in time order: at one age, its recurrent events,
-        # then its terminal event or the end of its record.
-        last = np.where(np.asarray(c) == 1, 2, np.where(flags == 1, 1, 0))
-        try:
-            order = np.lexsort((last, x, i))
-        except TypeError:
-            order = np.lexsort((last, x, np.asarray([str(v) for v in i])))
-        ids = i[order]
-        kw: dict = {}
-        if tl_col is not None:
-            # The unit's entry, on its first row (a later row starts where
-            # the previous one ended).
-            tl = df[tl_col].to_numpy(dtype=float)[order]
-            first = np.r_[True, ids[1:] != ids[:-1]]
-            kw["tl"] = np.where(first, tl, -np.inf)
-        if Z_cols:
-            kw["Z"] = df[Z_cols].to_numpy(dtype=float)[order]
-            kw["covariate_names"] = [str(n) for n in Z_cols]
-        data = SurpyvalData(
-            x=x[order],
-            c=np.asarray(c)[order],
-            i=[v.item() if isinstance(v, np.generic) else v for v in ids],
-            a=[None if np.isnan(v) else int(v) for v in flags[order]],
-            **kw,
+        data = terminal_event_rows(
+            df[x_col].to_numpy(dtype=float),
+            np.asarray(df[c_col].to_numpy()),
+            df[a_col].to_numpy(dtype=float, na_value=np.nan),
+            df[i_col].to_numpy(),
+            tl=None if tl_col is None else df[tl_col].to_numpy(dtype=float),
+            Z=df[Z_cols].to_numpy(dtype=float) if Z_cols else None,
+            covariate_names=[str(n) for n in Z_cols] if Z_cols else None,
         )
         return self.fit(data, **fit_options)
 
@@ -2217,6 +2408,7 @@ class JointFrailty(FitterRepr):
         gamma: ArrayLike | None = None,
         family: str = "gamma",
         time_scale: str = "calendar",
+        baseline: Any = None,
     ) -> JointFrailtyModel:
         """
         A joint frailty model with the given parameters, to predict from
@@ -2239,6 +2431,10 @@ class JointFrailty(FitterRepr):
             Default ``'gamma'``.
         time_scale : {'calendar', 'gap'}, optional
             Default ``'calendar'``.
+        baseline : SplineNHPP, optional
+            A spline for the recurrent baseline, with its knots given
+            (``SplineNHPP(np.log([10, 100, 1000]))``); ``recurrent`` is then
+            its coefficients.
 
         Returns
         -------
@@ -2258,13 +2454,17 @@ class JointFrailty(FitterRepr):
         check_option("time_scale", time_scale, TIME_SCALES)
         rec = np.asarray(recurrent, dtype=float).reshape(-1)
         term = np.asarray(terminal, dtype=float).reshape(-1)
-        if rec.size != 2 or term.size != 2:
+        spline = _checked_baseline(baseline, time_scale)
+        if spline is not None:
+            spline.from_params(rec)  # (which refuses one that falls)
+        if (spline is None and rec.size != 2) or term.size != 2:
             raise ValueError(
                 "'recurrent' and 'terminal' are each (scale, shape)."
+                if spline is None
+                else "'terminal' is (scale, shape)."
             )
-        if np.any(np.r_[rec, term] <= 0) or not np.all(
-            np.isfinite(np.r_[rec, term])
-        ):
+        above = np.r_[rec, term] if spline is None else term
+        if np.any(above <= 0) or not np.all(np.isfinite(np.r_[rec, term])):
             raise ValueError(
                 "The Weibull scales and shapes must be finite and positive."
             )
@@ -2284,6 +2484,7 @@ class JointFrailty(FitterRepr):
                 f"covariate each; got {b.size} and {g.size}."
             )
         out = JointFrailtyModel()
+        out.baseline = spline
         out.family = family
         out.time_scale = time_scale
         out.params = np.r_[rec, term, float(theta), float(alpha), b, g]
@@ -2300,11 +2501,53 @@ class JointFrailty(FitterRepr):
 # ---------------------------------------------------------------------------
 
 
+def _checked_baseline(baseline: Any, time_scale: str) -> "SplineNHPP | None":
+    """The spline asked for as the recurrent baseline, ``None`` for the
+    Weibull one."""
+    from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
+
+    if baseline is None or baseline is CrowAMSAA:
+        return None
+    if not isinstance(baseline, SplineNHPP):
+        raise ValueError(
+            "'baseline' is the recurrent baseline of a joint frailty model: "
+            "leave it out for the Weibull one (the power law of CrowAMSAA), "
+            "or give a spline, SplineNHPP(knots=2), say; got "
+            f"{baseline!r}."
+        )
+    if time_scale == "gap":
+        raise ValueError(
+            "A spline baseline is not offered with time_scale='gap': its "
+            "knots are ages. Use time_scale='calendar', or leave 'baseline' "
+            "out for a Weibull baseline of the gaps."
+        )
+    return baseline
+
+
+def _spline_alone(
+    units: _Units, spline: SplineNHPP
+) -> tuple[npt.NDArray, list]:
+    """The coefficients of ``spline`` fitted to the recurrent events of
+    ``units`` as a Poisson process, and others to start from should the
+    search from them run off."""
+    rows = np.r_[units.event_unit, np.arange(units.n_units)]
+    with quiet_maximum_warnings():
+        fit = spline.fit(
+            np.r_[units.event_times, units.end],
+            rows,
+            np.repeat([0, 1], [units.event_times.size, units.n_units]),
+            tl=units.entry[rows],
+        )
+    params = np.asarray(fit.params, dtype=float)
+    return params, spline._other_peaks(event_data(fit))
+
+
 def _coefficients(model: Any) -> npt.NDArray:
     """The model's coefficients, ``nan`` where aliased."""
     return np.asarray(model.beta, dtype=float)
 
 
+@names_its_missing_bounds
 class JointFrailtyModel(
     ParameterBoundsMixin, SerialisableMixin, LikelihoodInferenceMixin
 ):
@@ -2327,15 +2570,22 @@ class JointFrailtyModel(
     ----------
     params : numpy.ndarray
         The parameters, named by ``parameter_names``: the recurrent and
-        terminal Weibull scales and shapes, ``theta``, ``alpha``, then the
-        recurrent coefficients ``beta`` and the terminal ones ``gamma``.
+        terminal Weibull scales and shapes (for the recurrent one the
+        spline's coefficients, with ``baseline=SplineNHPP(...)``),
+        ``theta``, ``alpha``, then the recurrent coefficients ``beta`` and
+        the terminal ones ``gamma``.
+    baseline : SplineNHPP or None
+        The spline of the recurrent baseline, with its knots; ``None`` for
+        the Weibull one.
     frailties : dict
         Each fitted unit's predicted frailty, its posterior mean given its
         history (empirical Bayes).
     family, time_scale : str
         As fitted.
     maximum : str
-        ``"verified"`` where the fit reached a verified maximum.
+        ``"not proven"`` where the fit's answer passed the checks of a
+        maximum (it has no proof that no other fits better), otherwise
+        ``"unverified"``.
 
     Examples
     --------
@@ -2364,6 +2614,13 @@ class JointFrailtyModel(
     #: What ``fit(data)`` made of the data's terminal flags ``a`` (empty
     #: from arrays); not serialised.
     notes: tuple = ()
+    baseline: "SplineNHPP | None" = None
+
+    @property
+    def _more(self) -> int:
+        """By how many the parameters after the recurrent baseline's are
+        moved from where the Weibull model has them."""
+        return _more(self.baseline)
 
     def __getstate__(self) -> dict:
         """The state to pickle, without the likelihood-ratio searches'
@@ -2382,15 +2639,25 @@ class JointFrailtyModel(
 
     def _parameter_names(self) -> list[str]:
         cols = self._coefficient_names()
+        first = (
+            BASELINE_NAMES[:2]
+            if self.baseline is None
+            else list(self.baseline.parameter_names)
+        )
         return (
-            BASELINE_NAMES
+            first
+            + BASELINE_NAMES[2:]
             + ["theta", "alpha"]
             + [f"recurrent: {c}" for c in cols]
             + [f"terminal: {c}" for c in cols]
         )
 
     def _parameter_bounds(self) -> list:
-        return [(0, None)] * 5 + [(None, None)] * (1 + 2 * self.n_covariates)
+        first = [(0, None)] * 2
+        if self.baseline is not None:
+            first = list(self.baseline.bounds)
+        rest = [(None, None)] * (1 + 2 * self.n_covariates)
+        return first + [(0, None)] * 3 + rest
 
     def _estimated(self) -> npt.NDArray:
         held = getattr(self, "_held", None)
@@ -2401,7 +2668,7 @@ class JointFrailtyModel(
     @property
     def theta(self) -> float:
         """The frailty variance (of ``log u`` for the log-normal)."""
-        return float(self.params[4])
+        return float(self.params[4 + self._more])
 
     @property
     def alpha(self) -> float:
@@ -2409,18 +2676,19 @@ class JointFrailtyModel(
         terminal event is independent of the recurrences given the
         covariates, positive where the units with many recurrences reach
         it sooner. ``nan`` where ``theta`` is 0."""
-        return float(self.params[5])
+        return float(self.params[5 + self._more])
 
     @property
     def beta(self) -> npt.NDArray:
         """The recurrent intensity's coefficients (``nan`` where
         aliased)."""
-        return self.params[6 : 6 + self.n_covariates].copy()
+        first = 6 + self._more
+        return self.params[first : first + self.n_covariates].copy()
 
     @property
     def gamma(self) -> npt.NDArray:
         """The terminal hazard's coefficients (``nan`` where aliased)."""
-        return self.params[6 + self.n_covariates :].copy()
+        return self.params[6 + self._more + self.n_covariates :].copy()
 
     @property
     def aliased(self) -> npt.NDArray:
@@ -2438,7 +2706,7 @@ class JointFrailtyModel(
         names = self.parameter_names
         p = self.n_covariates
         return [
-            names[6 + j + block * p]
+            names[6 + self._more + j + block * p]
             for block in (0, 1)
             for j in self.aliased.tolist()
         ]
@@ -2503,7 +2771,7 @@ class JointFrailtyModel(
         return u
 
     def _mean_frailty(self, params: npt.NDArray) -> float:
-        theta = float(params[4])
+        theta = float(params[4 + self._more])
         return float(np.exp(theta / 2)) if self.family == "lognormal" else 1.0
 
     # -- the functions (for given parameters) ------------------------------
@@ -2516,9 +2784,10 @@ class JointFrailtyModel(
         u: npt.NDArray | None,
     ) -> npt.NDArray:
         p = self.n_covariates
-        rs, rk, ts, tk, theta, alpha = (float(v) for v in params[:6])
-        beta = params[6 : 6 + p]
-        gamma = params[6 + p :]
+        after = 2 + self._more
+        ts, tk, theta, alpha = (float(v) for v in params[after : after + 4])
+        beta = params[after + 4 : after + 4 + p]
+        gamma = params[after + 4 + p :]
         er = np.exp(Zr @ beta) if p else np.ones(x.size)
         et = np.exp(Zr @ gamma) if p else np.ones(x.size)
         nan = np.isnan(x)
@@ -2526,15 +2795,25 @@ class JointFrailtyModel(
         with np.errstate(all="ignore"):
             if name in ("cif", "iif"):
                 mult = self._mean_frailty(params) if u is None else u
-                if name == "cif":
+                if self.baseline is not None:
+                    of = getattr(self.baseline, name)
+                    out = mult * er * of(xs, *params[:after])
+                elif name == "cif":
+                    rs, rk = float(params[0]), float(params[1])
                     out = mult * er * (xs / rs) ** rk
                 else:
+                    rs, rk = float(params[0]), float(params[1])
                     out = mult * er * rk / rs * (xs / rs) ** (rk - 1.0)
             elif name == "mcf":
                 out = self._mcf(params, xs, er, et, u)
             else:
                 H = et * (xs / ts) ** tk
                 h0 = et * tk / ts * (xs / ts) ** (tk - 1.0)
+                # an infinite age: no unit is without the terminal event
+                # (left out of the integral, as a missing one is, so that
+                # the others are worked out as they are without it)
+                endless = np.isposinf(H)
+                H = np.where(endless, np.nan, H)
                 if u is None:
                     zero = np.zeros_like(H)
                     if theta <= 0:
@@ -2560,6 +2839,7 @@ class JointFrailtyModel(
                     ua = u**alpha
                     log_s = -ua * H
                     hf = ua * h0
+                log_s = np.where(endless, -np.inf, log_s)
                 if name == "sf":
                     out = np.exp(log_s)
                 elif name == "ff":
@@ -2601,7 +2881,11 @@ class JointFrailtyModel(
         terminal event), the rest is negligible and the count stays at
         its limit. Until 0.28 a fixed rule over ``[0, x]`` lost the
         integrand's peak far beyond the terminal event's ages, and the
-        count went wrong there (too high, then towards 0)."""
+        count went wrong there (too high, then towards 0).
+
+        With a spline baseline the head ends at the first knot at the
+        latest, as up to there the spline is a power law, and the rest is
+        integrated from knot to knot, between which it is smooth."""
         if self.time_scale != "calendar":
             raise ValueError(
                 "mcf is the expected count of recurrent events on the "
@@ -2609,7 +2893,27 @@ class JointFrailtyModel(
                 "renews the intensity, and the expected count has no "
                 "closed form: simulate it with random()."
             )
-        rs, rk, ts, tk, theta, alpha = (float(v) for v in params[:6])
+        spline, after = self.baseline, 2 + self._more
+        ts, tk, theta, alpha = (float(v) for v in params[after : after + 4])
+        g = params[:after].tolist()
+        if spline is None:
+            rs, rk = float(params[0]), float(params[1])
+            knots, steep = np.zeros(0), rk
+
+            def log_rate(z: npt.NDArray) -> npt.NDArray:
+                return np.log(rk) + rk * (z - np.log(rs))
+
+        else:
+            if not spline._rises(g):
+                return np.full(x.size, np.nan)
+            rk = float(g[1])
+            knots = np.asarray(spline.knots, dtype=float)
+            among = np.linspace(knots[0], knots[-1], 200)
+            steep = float(np.max(spline._sum(among, g, 1)))
+
+            def log_rate(z: npt.NDArray) -> npt.NDArray:
+                return spline._sum(z, g, 0) + np.log(spline._sum(z, g, 1))
+
         n = x.size
         er = np.broadcast_to(np.asarray(er, dtype=float), (n,))
         et = np.broadcast_to(np.asarray(et, dtype=float), (n,))
@@ -2657,16 +2961,32 @@ class JointFrailtyModel(
             ratio = np.where(m1 > 0, m2 / m1, 1.0)
             log_h = np.log(_MCF_HEAD) - np.log(np.maximum(1.0, ratio))
             z0 = np.log(ts) + (log_h - np.log(et)) / tk
+            if spline is not None:
+                z0 = np.minimum(z0, knots[0])
             zb = np.minimum(log_x, z0)
-            R_b = np.exp(rk * (zb - np.log(rs)))
+            if spline is None:
+                R_b = np.exp(rk * (zb - np.log(rs)))
+            else:
+                R_b = np.exp(g[0] + rk * zb)
             H_b = np.exp(np.log(et) + tk * (zb - np.log(ts)))
             out = m1 * R_b - m2 * R_b * H_b * rk / (rk + tk)
             out = np.where(x > 0, out, 0.0)
         live = np.flatnonzero((x > 0) & (log_x > z0) & (m1 > 0))
-        if live.size:
-            out[live] += self._mcf_tail(
-                live, log_x[live], z0[live], et[live], rs, rk, ts, tk, log_g
-            )
+        width = _MCF_PANEL / max(steep, tk)
+        for low, high in zip(np.r_[-np.inf, knots], np.r_[knots, np.inf]):
+            here = live[(log_x[live] > low) & (z0[live] < high)]
+            if here.size:
+                out[here] += self._mcf_tail(
+                    here,
+                    np.minimum(log_x[here], high),
+                    np.maximum(z0[here], low),
+                    et[here],
+                    ts,
+                    tk,
+                    width,
+                    log_rate,
+                    log_g,
+                )
         return er * out
 
     @staticmethod
@@ -2675,18 +2995,18 @@ class JointFrailtyModel(
         z_end: npt.NDArray,
         z0: npt.NDArray,
         et: npt.NDArray,
-        rs: float,
-        rk: float,
         ts: float,
         tk: float,
+        dz: float,
+        log_rate: Any,
         log_g: Any,
     ) -> npt.NDArray:
         """``int r_0(s) g(s) ds`` from ``e^z0`` to ``e^z_end``, over ``z =
-        log s`` on panels of fixed width from ``z0`` (see ``_mcf``)."""
+        log s`` on panels of the width ``dz`` from ``z0`` (see ``_mcf``);
+        ``log_rate`` is the log of ``r_0(s) s``."""
         y, wt = roots_legendre(N_TIME_NODES)
         y = 0.5 * (y + 1.0)
         wt = 0.5 * wt
-        dz = _MCF_PANEL / max(rk, tk)
         n = rows.size
         total = np.zeros(n)
         peak = np.full(n, -np.inf)
@@ -2711,7 +3031,7 @@ class JointFrailtyModel(
                 lg = log_g(H.reshape(active.size, -1), rows[active]).reshape(
                     z.shape
                 )
-                log_f = np.log(rk) + rk * (z - np.log(rs)) + lg
+                log_f = log_rate(z) + lg
                 f = np.where(np.isfinite(log_f), np.exp(log_f), 0.0)
                 panel = width * np.sum(wt * f, axis=-1)
             # Panels in order, so the count is a running sum of
@@ -2947,16 +3267,17 @@ class JointFrailtyModel(
             LikelihoodRegion,
         )
 
-        region = getattr(self, "_lr_region", None)
+        region: Any = getattr(self, "_lr_region", None)
         if region is None:
-            aliased = np.flatnonzero(np.isnan(self.params[6:]))
+            first = 6 + self._more
+            aliased = np.flatnonzero(np.isnan(self.params[first:]))
             cov, _ = self._covariance_matrix()
             region = LikelihoodRegion(
                 _FloatLikelihood(self._lik),
                 self._p(),
                 list(self.parameter_names),
                 self._parameter_bounds(),
-                set((6 + aliased).tolist()),
+                set((first + aliased).tolist()),
                 cov,
                 # (a fit that is no verified maximum is searched by
                 # differences: on one, far out along a valley, the solves
@@ -2964,13 +3285,18 @@ class JointFrailtyModel(
                 # and a lower end of 1.49 came out as 0, with a warning)
                 neg_ll_grad=(
                     _LikelihoodGradient(self._lik)
-                    if self.maximum == "verified"
+                    if self.maximum in PASSED_CHECKS
                     else None
                 ),
             )
             # (where the frailty integral could not be resolved, a crossing
             # is not kept: ``_GUARD_HITS``)
             region.guard_count = guard_hits
+            region.on_logs = [
+                j
+                for j, (low, _) in enumerate(self._parameter_bounds())
+                if low == 0 and j != 4 + self._more
+            ]
             self._lr_region = region
         return region
 
@@ -2987,6 +3313,7 @@ class JointFrailtyModel(
         m = units.n_units
         events_of = [np.flatnonzero(units.event_unit == k) for k in range(m)]
         p, family, names = self.n_covariates, self.family, self.feature_names
+        spline = self.baseline
 
         from surpyval.recurrent.regression._bounds import checked
 
@@ -2996,22 +3323,22 @@ class JointFrailtyModel(
             unit = np.concatenate(
                 [np.full(events_of[k].size, j) for j, k in enumerate(drawn)]
             )
-            fit = fitter._fit_units(
-                _Units(
-                    np.arange(drawn.size),
-                    units.entry[drawn],
-                    units.end[drawn],
-                    units.delta[drawn],
-                    units.Z[drawn],
-                    units.event_times[rows],
-                    unit,
-                    units.time_scale,
-                ),
-                p,
-                family,
-                None,
-                names,
+            again = _Units(
+                np.arange(drawn.size),
+                units.entry[drawn],
+                units.end[drawn],
+                units.delta[drawn],
+                units.Z[drawn],
+                units.event_times[rows],
+                unit,
+                units.time_scale,
             )
+            # (a spline's refusals in one text, which the bootstrap counts)
+            how = (
+                contextlib.nullcontext() if spline is None else run_offs_kept()
+            )
+            with how:
+                fit = fitter._fit_units(again, p, family, None, names, spline)
             return checked(self, fit, units.Z[drawn], _coefficients)
 
         return Resampling(np.ones(m, dtype=int), refit, units=np.arange(m))
@@ -3157,12 +3484,14 @@ class JointFrailtyModel(
                 if name == "sf":
                     sign = -sign
                 out = np.exp(log_value + sign * q * se)
-            # where the function is 0 (age 0) it is known exactly
-            zero = value == 0
-            if bound == "two-sided":
-                out[zero] = 0.0
-            else:
-                out = np.where(zero, 0.0, out)
+            # where the function is 0 (age 0) or infinite (an infinite
+            # age) it is known exactly
+            for known in (0.0, np.inf):
+                exact = value == known
+                if bound == "two-sided":
+                    out[exact] = known
+                else:
+                    out = np.where(exact, known, out)
             if name == "sf":
                 out = np.exp(-out)
                 if bound == "two-sided":
@@ -3171,6 +3500,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -3249,6 +3579,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -3297,6 +3628,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def mcf_cb(
         self,
         x: ArrayLike,
@@ -3345,6 +3677,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def sf_cb(
         self,
         x: ArrayLike,
@@ -3446,6 +3779,7 @@ class JointFrailtyModel(
             check_refits(n_boot, random_state)
 
     @_summarising_not_found
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -3547,11 +3881,12 @@ class JointFrailtyModel(
             return aliased
         if method == "wald":
             self._check_inference()
+            if self.params[idx] == 0 and not self._estimated()[idx]:
+                # (theta at the end of its range, which alpha has no value
+                # beside)
+                return no_wald_at_an_end(name, bound)
             if not self._estimated()[idx]:
-                value = float(self.params[idx])
-                return np.array(
-                    [value, value] if bound == "two-sided" else [value]
-                )
+                return np.full(2 if bound == "two-sided" else 1, np.nan)
             return super().param_cb(name, alpha_ci, bound)
         if method == "lr":
             from surpyval._likelihood_ratio.check import bound_as_asked
@@ -3634,7 +3969,7 @@ class JointFrailtyModel(
             )
         ll = -float(lik(self._p()))
         t_theta = max(0.0, 2.0 * (ll - self._ll_null))
-        if np.isnan(self.params[5]):
+        if np.isnan(self.alpha):
             t_alpha = float("nan")
         else:
             t_alpha = max(0.0, 2.0 * (ll - self._ll_alpha_zero()))
@@ -3664,14 +3999,14 @@ class JointFrailtyModel(
         full = self._p()
         free = self._estimated()
         fixed = {j: float(full[j]) for j in range(full.size) if not free[j]}
-        fixed[5] = 0.0
+        fixed[5 + lik.more] = 0.0
         search = _Search(lik, self.n_covariates, fixed)
         best = np.inf
         for theta0 in (max(self.theta, 1e-3), 0.5):
             start = full.copy()
-            start[5] = 0.0
-            start[4] = theta0
-            res = _minimise(search, search.search(start))
+            start[5 + lik.more] = 0.0
+            start[4 + lik.more] = theta0
+            res = minimise(search, search.search(start))
             if np.isfinite(res.fun):
                 best = min(best, float(res.fun))
         return -best
@@ -3765,9 +4100,20 @@ class JointFrailtyModel(
         par = self._p()
         p = self.n_covariates
         Zr = self._rows(Z, size)
-        rs, rk, ts, tk, theta, alpha = (float(v) for v in par[:6])
-        er = np.exp(Zr @ par[6 : 6 + p]) if p else np.ones(size)
-        et = np.exp(Zr @ par[6 + p :]) if p else np.ones(size)
+        after = 2 + self._more
+        first = after + 4
+        ts, tk, theta, alpha = (float(v) for v in par[after:first])
+        er = np.exp(Zr @ par[first : first + p]) if p else np.ones(size)
+        et = np.exp(Zr @ par[first + p :]) if p else np.ones(size)
+
+        def age(cumulative: npt.NDArray) -> npt.NDArray:
+            if self.baseline is not None:
+                return np.asarray(
+                    self.baseline.inv_cif(cumulative, *par[:after])
+                )
+            rs, rk = float(par[0]), float(par[1])
+            return rs * cumulative ** (1.0 / rk)
+
         if theta <= 0:
             u = np.ones(size)
         elif self.family == "gamma":
@@ -3790,9 +4136,9 @@ class JointFrailtyModel(
             draws = rng.exponential(1.0, active.size) / rate[active]
             if self.time_scale == "calendar":
                 cum[active] += draws
-                t[active] = rs * cum[active] ** (1.0 / rk)
+                t[active] = age(cum[active])
             else:
-                t[active] = t[active] + rs * draws ** (1.0 / rk)
+                t[active] = t[active] + age(draws)
             keep = t[active] < stop[active]
             xs.append(t[active][keep])
             ids.append(active[keep])
@@ -3847,6 +4193,11 @@ class JointFrailtyModel(
             "model": "JointFrailtyModel",
             "family": self.family,
             "time_scale": self.time_scale,
+            **(
+                {}
+                if self.baseline is None
+                else {"baseline": self.baseline.to_spec()}
+            ),
             "params": np.asarray(self.params, dtype=float).tolist(),
             "n_covariates": int(self.n_covariates),
             "feature_names": (
@@ -3892,12 +4243,16 @@ class JointFrailtyModel(
         check_option("time_scale", model_dict["time_scale"], TIME_SCALES)
         out.family = str(model_dict["family"])
         out.time_scale = str(model_dict["time_scale"])
+        spec = model_dict.get("baseline")
+        if spec is not None:
+            out.baseline = intensity_dist_by_name(spec)
         out.params = np.asarray(dict_numbers(model_dict, "params"), float)
         out.n_covariates = int(model_dict["n_covariates"])
-        if out.params.size != 6 + 2 * out.n_covariates:
+        first = 6 + out._more
+        if out.params.size != first + 2 * out.n_covariates:
             raise ValueError(
-                "The serialised 'params' must have 6 + 2 * n_covariates "
-                f"values; got {out.params.size}."
+                f"The serialised 'params' must have {first} + 2 * "
+                f"n_covariates values; got {out.params.size}."
             )
         names = model_dict.get("feature_names")
         out.feature_names = None if names is None else list(names)
@@ -3924,7 +4279,12 @@ class JointFrailtyModel(
             "=" * 51,
             f"Frailty             : {self.family}",
             f"Time scale          : {self.time_scale}",
-            "Baselines           : Weibull (recurrent), Weibull (terminal)",
+            (
+                "Baselines           : Weibull (recurrent), Weibull (terminal)"
+                if self.baseline is None
+                else "Baselines           : spline (recurrent), "
+                "Weibull (terminal)" + self.baseline._printed_note
+            ),
             "Parameters          :",
         ]
         for name, value in zip(self.parameter_names, self.params):

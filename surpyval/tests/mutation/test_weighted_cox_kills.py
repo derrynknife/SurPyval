@@ -9,6 +9,7 @@ unweighted fit, which a weighted fit with unit weights must reproduce.
 """
 
 import warnings
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -17,6 +18,7 @@ from scipy.stats import norm
 
 from surpyval import CoxPH
 from surpyval.tests._helpers import weighted_reference_data
+from surpyval.univariate.regression.proportional_hazards import cox_ph
 
 # R 4.5.3, survival 3.8.12: coxph(Surv(x, d) ~ z1 + z2, weights = w,
 # robust = TRUE) (Efron), as stored in reference/test_weights.py
@@ -57,13 +59,23 @@ def test_a_fit_stopped_short_is_unverified(data):
     True``, and in ``newton`` the iteration limit edited (101, ``range``
     ends): a search stopped at its limit of 100 Newton steps (here by a
     tolerance no step meets) says so, once, and is not a verified
-    maximum."""
+    maximum. The proof of the maximum is withheld: with it the same search
+    has reached the maximum, whatever it says of itself."""
+    fit = {"c": data["c"], "w": data["w"], "tol": -1}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        m = CoxPH.fit(data["x"], data["Z"], c=data["c"], w=data["w"], tol=-1)
+        with mock.patch.object(
+            cox_ph, "prove_partial_maximum", lambda jac, at, *args: (*at, None)
+        ):
+            m = CoxPH.fit(data["x"], data["Z"], **fit)
     said = [str(w.message) for w in caught]
     assert len(said) == 1 and "did not converge in 100 Newton steps" in said[0]
     assert m.maximum == "unverified"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        proven = CoxPH.fit(data["x"], data["Z"], **fit)
+    assert proven.maximum == "verified" and proven.maximum_gap <= 1e-6
+    assert_allclose(proven.beta, m.beta, rtol=1e-9)
 
 
 def test_effective_sample_size_is_kish(data):

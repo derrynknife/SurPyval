@@ -44,6 +44,7 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     warn_end_refits,
 )
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import (
     cb_link,
 )
@@ -457,7 +458,7 @@ def clock_first_stage(
     times are correlated.
     """
     if model.population_method != "moments":
-        raise NotImplementedError(
+        raise NotAvailable(
             "The Wald two-stage bound of a step-stress "
             "(acceleration='clock') model is derived for the clock "
             "estimated by profile least squares "
@@ -839,4 +840,6 @@ def _curves_resampling(
 
 
 def _on_method(on: str) -> str:
-    return {"sf": "sf", "R": "sf", "ff": "ff", "F": "ff", "Hf": "Hf"}[on]
+    # ("qf": x is then the probabilities, for the bounds of the quantiles)
+    names = {"R": "sf", "F": "ff", "sf": "sf", "ff": "ff", "Hf": "Hf"}
+    return {**names, "qf": "qf"}[on]

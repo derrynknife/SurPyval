@@ -777,6 +777,7 @@ REFUSES_W: dict[str, str] = {
     # Each takes w (and fit_from_df w_col) only to refuse it, naming the
     # models that take weights: weighted fitting is not built for them.
     "BinomialRegression": "refuses w and w_col: not built",
+    "DiscreteTimeCompetingRisks": "refuses w and w_col: not built",
     "DiscreteTimeRegression": "refuses w and w_col: not built",
 }
 

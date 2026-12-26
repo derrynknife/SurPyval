@@ -209,7 +209,10 @@ def test_data_that_disagree_are_fitted():
 @pytest.mark.parametrize("life_model", ["InversePower", "Linear"])
 def test_an_accelerated_life_fit_from_a_far_start(life_model):
     # InversePower from its first life parameter x1e6 ended 14.7 below
-    # the maximum; Linear 0.13 below. No warning either way.
+    # the maximum; Linear 0.13 below. No warning either way. The
+    # log-likelihood is -1e16 at InversePower's start. A regression's start
+    # below -1e10 gives way to the default one, and the fit says so: some
+    # cannot find their way from there (this one can, to the same maximum).
     data = stress_data(1)
     fitter = sp.AcceleratedLife(
         sp.Weibull, getattr(sp.life_models, life_model)
@@ -217,7 +220,11 @@ def test_an_accelerated_life_fit_from_a_far_start(life_model):
     ref = no_warnings(fitter.fit, **data)
     far = np.array(ref.params, dtype=float)
     far[2] *= 1e6
-    got = no_warnings(fitter.fit, **data, init=far)
+    if life_model == "InversePower":
+        with pytest.warns(UserWarning, match="default initial values instead"):
+            got = fitter.fit(**data, init=far)
+    else:
+        got = no_warnings(fitter.fit, **data, init=far)
     np.testing.assert_allclose(got._neg_ll, ref._neg_ll, rtol=1e-6)
     np.testing.assert_allclose(got.params, ref.params, rtol=1e-3)
 

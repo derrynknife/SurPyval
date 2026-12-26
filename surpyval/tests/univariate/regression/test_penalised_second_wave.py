@@ -160,7 +160,7 @@ def test_fine_gray_matches_glmnet_on_the_weighted_rows(setting):
     lam, alpha = setting
     x, Z, e = _pbc()
     model = FineGray.fit(x, Z, e, event="dead", penalizer=lam, l1_ratio=alpha)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ref = np.asarray(GLMNET_FINE_GRAY[setting])
     np.testing.assert_array_equal(model.beta == 0, ref == 0)
     np.testing.assert_allclose(model.beta, ref, rtol=1e-6, atol=1e-10)
@@ -193,7 +193,7 @@ def test_fine_gray_stratified_no_penalty_is_the_stratified_fit():
     lasso = FineGray.fit(
         x, Z, e, event="dead", strata=strata, penalizer=0.02, l1_ratio=1
     )
-    assert lasso.maximum == "verified" and lasso.is_stratified
+    assert lasso.maximum == "not proven" and lasso.is_stratified
 
 
 def test_fine_gray_refusals_saving_and_criteria():
@@ -249,7 +249,7 @@ def test_lin_ying_matches_glmnet_on_the_quadratic(setting):
     lam, alpha = setting
     x, Z, c = _rossi()
     model = AdditiveHazards.fit(x, Z, c=c, penalizer=lam, l1_ratio=alpha)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ref = np.asarray(GLMNET_LIN_YING[setting])
     np.testing.assert_array_equal(model.beta == 0, ref == 0)
     np.testing.assert_allclose(model.beta, ref, rtol=1e-6, atol=1e-12)
@@ -258,13 +258,13 @@ def test_lin_ying_matches_glmnet_on_the_quadratic(setting):
 def test_lin_ying_ridge_is_its_closed_form():
     # (A / (N tau s s') + lambda I) v = b / (N s), beta = v / (s tau)
     from surpyval.univariate.regression.additive_hazards.additive_hazards import (  # noqa: E501
-        _estimating_equations,
         _validate,
+        estimating_equations,
     )
 
     x, Z, c = _rossi()
     model = AdditiveHazards.fit(x, Z, c=c, penalizer=0.3)
-    sums = _estimating_equations(*_validate(x, Z, c, None))
+    sums = estimating_equations(*_validate(x, Z, c, None))
     s, tau, N = model.penalty.scale, model.time_scale, x.size
     assert tau == pytest.approx(x.mean())
     Q = sums.A / (tau * np.outer(s, s)) / N
@@ -365,7 +365,7 @@ def _po_optimality(model, x, Z, c, tl=None):
 def test_proportional_odds_optimality_conditions(l1_ratio):
     x, Z, c = _rossi()
     model = ProportionalOdds.fit(x, Z, c=c, penalizer=0.02, l1_ratio=l1_ratio)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     nonzero = _po_optimality(model, x, Z, c)
     if l1_ratio == 1.0:
         assert (~nonzero).any()
@@ -377,7 +377,7 @@ def test_proportional_odds_with_delayed_entry():
     model = ProportionalOdds.fit(
         x, Z, c=c, tl=tl, penalizer=0.01, l1_ratio=0.5
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     _po_optimality(model, x, Z, c, tl)
 
 
@@ -453,7 +453,7 @@ def test_frailty_optimality_conditions(family, l1_ratio):
     x, Z, groups = _frailty_data()
     fitter = sp.Frailty(sp.Weibull, family=family)
     model = fitter.fit(x, Z, groups=groups, penalizer=0.05, l1_ratio=l1_ratio)
-    assert model.maximum == "verified" and model.theta > 0
+    assert model.maximum == "not proven" and model.theta > 0
     data = model._fit_data
     from surpyval.univariate.regression.frailty.frailty_fitter import (
         _AUTOGRAD,
@@ -515,7 +515,7 @@ def test_frailty_at_theta_zero_is_the_penalised_ph_fit(l1_ratio):
         x, Z, groups=groups, penalizer=0.05, l1_ratio=l1_ratio
     )
     ph = WeibullPH.fit(x, Z, penalizer=0.05, l1_ratio=l1_ratio)
-    assert model.theta == 0.0 and model.maximum == "verified"
+    assert model.theta == 0.0 and model.maximum == "not proven"
     np.testing.assert_allclose(model.params[:-1], ph.params, rtol=1e-7)
     np.testing.assert_array_equal(model.beta == 0, ph.params[2:] == 0)
     # theta, at 0, counts one parameter, as in the unpenalised fit
@@ -626,7 +626,7 @@ def test_tvc_does_not_depend_on_how_rows_are_split(fitter, data, l1_ratio):
     kw = dict(penalizer=0.03, l1_ratio=l1_ratio)
     whole = fitter._fit_tvc_penalised(*rows, **kw)
     parts = fitter._fit_tvc_penalised(*_split(*rows), **kw)
-    assert whole.maximum == parts.maximum == "verified"
+    assert whole.maximum == parts.maximum == "not proven"
     assert whole.is_tvc and whole.penalty is not None
     np.testing.assert_allclose(parts.params, whole.params, rtol=1e-7)
     np.testing.assert_allclose(parts.penalty.scale, whole.penalty.scale)

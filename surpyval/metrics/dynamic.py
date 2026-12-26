@@ -71,6 +71,7 @@ import numpy.typing as npt
 from pandas import DataFrame
 from scipy.stats import norm as _norm
 
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.validation import check_alpha_ci
 
 __all__ = [
@@ -361,11 +362,14 @@ def _risk(
 def _refit(fitter: Any, train: Any, at: npt.NDArray, w: float) -> Any:
     """The model ``fitter`` fits to ``train``: a fitter's ``fit`` (the
     readings left out for a fit that takes none), ``LandmarkCox`` fitted
-    at the ages scored with the window, or a function of the data."""
+    at the ages scored with the window, or a function of the data. (The
+    units left out may be all of a level's failures: the fit without them
+    is scored where its search stopped, with its warning.)"""
     from surpyval.univariate.landmark.landmark_cox import LandmarkCox
 
     if fitter is LandmarkCox:
-        return LandmarkCox.fit(train, at=at, horizon=w)
+        with fit_anyway():
+            return LandmarkCox.fit(train, at=at, horizon=w)
     fit = getattr(fitter, "fit", None)
     if callable(fit):
         try:
@@ -374,8 +378,10 @@ def _refit(fitter: Any, train: Any, at: npt.NDArray, w: float) -> Any:
             takes_markers = True
         if train.m is not None and not takes_markers:
             train = train.without("m")
-        return fit(train)
-    return fitter(train)
+        with fit_anyway():
+            return fit(train)
+    with fit_anyway():
+        return fitter(train)
 
 
 def _folds(cross_validate: Any, n_units: int) -> int | None:

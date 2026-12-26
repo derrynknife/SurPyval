@@ -20,6 +20,7 @@ from surpyval.recurrent.renewal.renewal_model import (
     RenewalModel,
     conditional_gaps,
     event_positions,
+    hazard_gained,
     rows_by_position,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
@@ -70,9 +71,10 @@ def kijima_ii_from_prev_interarrival(
     time between the n-1th and nth event.
     """
     v = 0
-    return np.array(
-        [v := q * (v + x) for x in previous_interarrival_times]  # noqa
-    )
+    with np.errstate(over="ignore"):  # (an age past the largest number: inf)
+        return np.array(
+            [v := q * (v + x) for x in previous_interarrival_times]  # noqa
+        )
 
 
 #: Below this ratio of a gap to the virtual age it starts from, the
@@ -180,6 +182,16 @@ class VirtualAgeLikelihood:
         return layout
 
     def __call__(self, dist: Any, params: Any, age: Any) -> Any:
+        ll = self.rows(dist, params, age)
+        if isbox(ll):
+            return anp.sum(ll)
+        return float(np.sum(ll))
+
+    def rows(self, dist: Any, params: Any, age: Any) -> Any:
+        """Each row's term of the likelihood, in row order, whose sum
+        calling the object gives (a scalar nan where the ages overflow):
+        what a likelihood that weights the rows is built from (the
+        covariates' of ``renewal_regression``)."""
         if not np.all(np.isfinite(getval(age))):
             # An age past the largest double has no likelihood that can be
             # computed (nan), as ``value_and_grad`` has it: read at an age
@@ -189,7 +201,7 @@ class VirtualAgeLikelihood:
             # profile deviance of 2.55 where it is 5.26 (#1733).
             return np.nan
         if not (isbox(age) or isbox(params) or any(map(isbox, params))):
-            return self._plain(dist, params, age)
+            return self._plain_rows(dist, params, age)
         with np.errstate(all="ignore"):
             aged = ~self.fresh & (
                 self.gap < self.aged * np.asarray(getval(age), dtype=float)
@@ -236,10 +248,12 @@ class VirtualAgeLikelihood:
                 if aged_censored.size:
                     terms.append(drop[aged_censored])
         if not terms:
-            return 0.0
-        return anp.sum(anp.concatenate(terms)[order])
+            return np.zeros(0)
+        return anp.concatenate(terms)[order]
 
-    def _plain(self, dist: Any, params: Any, age: np.ndarray) -> float:
+    def _plain_rows(
+        self, dist: Any, params: Any, age: np.ndarray
+    ) -> np.ndarray:
         """The same likelihood where nothing is traced (a derivative-free
         search's trials): each term on every row, then the one each row
         takes, which is fewer and larger array operations than taking
@@ -263,8 +277,7 @@ class VirtualAgeLikelihood:
                 ll_o[aged] = np.log(h1) + drop
                 ll_right[aged] = drop
         ll = np.where(c == 0, ll_o, 0.0)
-        ll = np.where(c == 1, ll_right, ll)
-        return float(ll.sum())
+        return np.where(c == 1, ll_right, ll)
 
     def value_and_grad(
         self, terms: Any, params: Any, age: np.ndarray, age_slope: np.ndarray
@@ -275,15 +288,35 @@ class VirtualAgeLikelihood:
         ``age`` have the derivative ``age_slope`` in ``r``. ``terms`` are
         the lifetime's hand-written derivatives (``lifetime_derivatives``).
 
-        The same terms as ``_plain``, each row's derivative in its age
-        chained with the age's in ``r``. ``None`` where a later age is
-        not positive and finite or the result is not finite (outside the
-        terms' domain, or an overflow), for the caller to take autograd's
-        answer there.
+        The same terms as ``_plain_rows``, each row's derivative in its
+        age (``rows_and_slopes``) chained with the age's in ``r``.
+        ``None`` where a later age is not positive and finite or the
+        result is not finite (outside the terms' domain, or an overflow),
+        for the caller to take autograd's answer there."""
+        found = self.rows_and_slopes(terms, params, age)
+        if found is None:
+            return None
+        ll_rows, dv_rows, dp_rows = found
+        with np.errstate(all="ignore"):
+            ll = float(np.sum(ll_rows))
+            d_r = float(np.dot(dv_rows, age_slope))
+            d_p = np.array([np.sum(d) for d in dp_rows])
+        if not (
+            np.isfinite(ll) and np.isfinite(d_r) and np.all(np.isfinite(d_p))
+        ):
+            return None
+        return ll, d_r, d_p
+
+    def rows_and_slopes(
+        self, terms: Any, params: Any, age: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, list] | None:
+        """Each row's term (as ``rows``), its derivative in the row's age
+        and, one array for each of ``params``, in that parameter; ``None``
+        where a later age is outside the domain of ``terms``.
 
         A lifetime on the whole line (``terms.real_line``, a Normal) has
         no such domain to leave, and its ``log S(0)`` is not 0: the fresh
-        rows take it (at their age of 0), as ``_plain`` does."""
+        rows take it (at their age of 0), as ``_plain_rows`` does."""
         gap, failed, fresh = self.gap, self.c == 0, self.fresh
         later = ~fresh
         real_line = getattr(terms, "real_line", False)
@@ -306,7 +339,7 @@ class VirtualAgeLikelihood:
             ]
             aged = later & (gap < self.aged * age)
             if np.any(aged):
-                # Simpson's rule over the gap (see ``_plain``)
+                # Simpson's rule over the gap (see ``_plain_rows``)
                 va, xa = age[aged], gap[aged]
                 h0, h0_dt, h0_dp = terms.hf(va, params)
                 hm, hm_dt, hm_dp = terms.hf(va + 0.5 * xa, params)
@@ -323,14 +356,7 @@ class VirtualAgeLikelihood:
                     dp_rows[k][aged] = w * (
                         h0_dp[k] + 4.0 * hm_dp[k] + h1_dp[k]
                     ) + np.where(fa, h1_dp[k] / h1, 0.0)
-            ll = float(np.sum(ll_rows))
-            d_r = float(np.dot(dv_rows, age_slope))
-            d_p = np.array([np.sum(d) for d in dp_rows])
-        if not (
-            np.isfinite(ll) and np.isfinite(d_r) and np.all(np.isfinite(d_p))
-        ):
-            return None
-        return ll, d_r, d_p
+        return ll_rows, dv_rows, dp_rows
 
 
 class KijimaIIVirtualAges:
@@ -482,12 +508,12 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
     A class to handle the generalized renewal process with different Kijima
     models.
 
-    Since the Generalised Renewal Process does not have closed form solutions
-    for the instantaneous intensity function and the cumulative intensity
-    function these values cannot be calculated directly with this class.
-    Instead, the model can be used to simulate recurrence data which is
-    fitted to a ``NonParametricCounting`` model. This model can then be used
-    to calculate the cumulative intensity function.
+    The process has no closed-form intensity. The fitted model's ``mcf``
+    calculates the expected number of events numerically, for any continuous
+    lifetime distribution, and for Kijima I ``count(duration)`` gives the
+    probability of exactly ``n`` events by a time. The model can also
+    simulate recurrence data, which is fitted to a ``NonParametricCounting``
+    model.
 
     **The restoration factor q.** Each repair sets the system's *virtual
     age* -- the age its next failure time is drawn at, conditional on
@@ -553,7 +579,8 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         return v + q * x
 
     def kijima_ii(self, v: float, x: float, q: float) -> float:
-        return q * (v + x)
+        with np.errstate(over="ignore"):  # (past the largest number: inf)
+            return q * (v + x)
 
     def _resolve_virtual_age_function(self, kijima_type: str) -> Callable:
         if kijima_type == "i":
@@ -631,16 +658,11 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         if model.kijima_type == "i":
             virtual_ages = q * _previous_in_item(data.x, data.i)
         else:
-            virtual_ages = KijimaIIVirtualAges(
-                _previous_in_item(interarrival, data.i), data.i
-            )(q)
-        x_new = interarrival + virtual_ages
-        # H(0) = 0 exactly, but some distributions take log(0) on the way.
-        with np.errstate(divide="ignore"):
-            return np.asarray(
-                model.model.Hf(x_new) - model.model.Hf(virtual_ages),
-                dtype=float,
-            )
+            with np.errstate(over="ignore"):
+                virtual_ages = KijimaIIVirtualAges(
+                    _previous_in_item(interarrival, data.i), data.i
+                )(q)
+        return hazard_gained(model.model, virtual_ages, interarrival)
 
     def _refit(self, model: Any, data: Any) -> Any:
         """Refit this model family on ``data`` with the same lifetime
@@ -682,18 +704,24 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
             params = params[1:]
             return -log_likelihood(dist, params, virtual_ages_at(q))
 
+        def ages_and_slopes(q: float) -> tuple:
+            if kijima == "i":
+                return q * cumulative_previous, cumulative_previous
+            ages, slopes = kijima_ii_ages.derivatives(q, 1)
+            return ages, slopes
+
         # The ages a q leaves, for the fallback starts (``_aged_starts``)
         negll_func.virtual_ages = virtual_ages_at  # type: ignore
+        # What the likelihood with covariates is built from
+        # (``renewal_regression``)
+        negll_func.ages_and_slopes = ages_and_slopes  # type: ignore
+        negll_func.log_likelihood = log_likelihood  # type: ignore
 
         terms = lifetime_derivatives(dist)
         if terms is not None:
 
             def value_and_grad(params: np.ndarray) -> tuple:
-                q = float(params[0])
-                if kijima == "i":
-                    ages, slopes = q * cumulative_previous, cumulative_previous
-                else:
-                    ages, slopes = kijima_ii_ages.derivatives(q, 1)
+                ages, slopes = ages_and_slopes(float(params[0]))
                 found = log_likelihood.value_and_grad(
                     terms, params[1:], ages, slopes
                 )
@@ -788,6 +816,7 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         # Delayed entry: as new at entry (#615).
         data = measure_from_entry(data, type(self).__name__)
         validate_renewal_times(data, dist, type(self).__name__)
+        self._refuse_unseen_repair(data, type(self).__name__, "q")
 
         neg_ll = self.create_negll_func(data, dist, kijima=kijima)
         # result is (very!!) sensitive to the initial value of q

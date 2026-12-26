@@ -11,7 +11,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
-from surpyval import Weibull, WeibullPH
+from surpyval import Geometric, Poisson, Weibull, WeibullPH
 from surpyval.multistate import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -93,7 +93,7 @@ def test_right_truncated_two_states_is_the_univariate_fit():
         tl=np.where(tl > 0, tl, -np.inf), i=np.arange(x.size),
         transitions=TWO, tr=tau,
     )  # fmt: skip
-    assert ms.maximum == "verified"
+    assert ms.maximum == "not proven"
     assert_allclose(ms.log_likelihood, -uni.neg_ll(), rtol=0, atol=1e-8)
     assert_allclose(ms.params, uni.params, rtol=1e-5)
     back = sp.from_dict(ms.to_dict())
@@ -164,7 +164,7 @@ def test_truncation_is_recovered_and_ignoring_it_is_biased():
     truth = np.concatenate([PARS[p] for p in PARS])
     z = (fit.params - truth) / fit.standard_errors()
     z_naive = (naive.params - truth) / naive.standard_errors()
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert np.all(np.abs(z) < 3), z
     assert np.max(np.abs(z_naive)) > 3, z_naive
 
@@ -305,7 +305,7 @@ def test_truncated_regression_round_trip():
 def test_lognormal_all_truncated_fixture_is_an_interior_maximum():
     """The all-truncated fixture with LogNormal hazards: the death
     transitions do not run to a boundary (mu about 6.8, sigma about 2.1
-    and 2.4), the fit reports a verified maximum and no warning. Profiled
+    and 2.4), the fit reports it ("not proven") and no warning. Profiled
     in either death mu (the other parameters refitted), the negative
     log-likelihood is lowest there and rises on both sides, but slowly
     and towards a limit: 0.17 above at mu = 4, 0.09 at 14, 0.15 at 30
@@ -325,6 +325,104 @@ def test_lognormal_all_truncated_fixture_is_an_interior_maximum():
         model = ParametricMultiState.fit(
             **d, i=np.array(i), tr=np.array(tr), dist=sp.LogNormal
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     mus = model.params.reshape(4, 2)[[1, 3], 0]
     assert np.all((mus > 6.0) & (mus < 7.5)), mus
+
+
+def test_the_products_and_exponentials_of_a_grid():
+    """The forward solver's running products (by pairs) and its series for
+    small matrices, against one multiplication at a time and scipy's expm."""
+    from scipy.linalg import expm
+
+    from surpyval.multistate._forward import _exponentials, _product
+
+    r = np.random.default_rng(0)
+    for m in (0, 1, 2, 3, 7, 64, 101):
+        steps = np.eye(3) + 0.01 * r.standard_normal((m, 3, 3))
+        expected, P = [np.eye(3)], np.eye(3)
+        for step in steps:
+            P = P @ step
+            expected.append(P)
+        assert_allclose(_product(steps, 3), np.array(expected), rtol=1e-13)
+    sizes = 10.0 ** r.uniform(-12, 1, 400)
+    A = sizes[:, None, None] * r.uniform(-0.3, 0.3, (400, 3, 3))
+    assert_allclose(_exponentials(A), expm(A), rtol=0, atol=1e-13)
+
+
+@pytest.mark.parametrize("covariates", [False, True])
+def test_the_gradient_of_the_truncated_likelihood(covariates, monkeypatch):
+    """The adjoint of the product integrals, with the hazards' own
+    derivatives, against central differences of the likelihood at ten points
+    about the fit."""
+    from surpyval.multistate import _truncation
+
+    df = _register(40, 1)
+    kept = {}
+    exact = _truncation.TruncatedLikelihood.gradient
+
+    def keep(self, pack, theta):
+        kept["at"] = (self, pack, theta.copy())
+        return exact(self, pack, theta)
+
+    monkeypatch.setattr(_truncation.TruncatedLikelihood, "gradient", keep)
+    kw = dict(tl=df["tl"], i=df["i"], transitions=list(PARS), tr=df["tr"])
+    args = (df["x"], df["e"], df["state"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if covariates:
+            Z = pd.DataFrame({"z": (df["i"] % 2).to_numpy(dtype=float)})
+            ParametricMultiStateRegression.fit(args[0], Z, *args[1:], **kw)
+        else:
+            ParametricMultiState.fit(*args, **kw)
+    like, pack, theta = kept["at"]
+
+    def value(at):
+        return like.neg_ll(pack.rebuild(pack.from_search(at)))
+
+    rng = np.random.default_rng(3)
+    for _ in range(10):
+        at = theta + rng.normal(0.0, 0.15, theta.size)
+        steps = 2e-5 * np.eye(at.size)
+        expected = [(value(at + e) - value(at - e)) / 4e-5 for e in steps]
+        assert_allclose(exact(like, pack, at), expected, rtol=1e-6, atol=1e-6)
+
+
+def test_right_truncation_on_counts_is_refused_naming_the_way_out():
+    rng = np.random.default_rng(1)
+    x = rng.poisson(1.7, 3000).astype(float)
+    tr = rng.integers(1, 6, 3000).astype(float)
+    seen = (x <= tr) & (x > 0)
+    x, tr = x[seen], tr[seen]
+    n = x.size
+    for dist in (Poisson, Geometric):
+        with pytest.raises(ValueError, match=r"own fit\(x, tr=...\)"):
+            ParametricMultiState.fit(
+                x,
+                ["b"] * n,
+                ["a"] * n,
+                i=np.arange(n),
+                tr=tr,
+                tl=np.zeros(n),
+                dist=dist,
+            )
+    # the way the refusal names recovers the mean
+    own = Poisson.fit(x, tl=np.zeros(n), tr=tr)
+    assert_allclose(own.params[0], 1.7, rtol=0.1)
+
+
+@pytest.mark.parametrize("n, seed", [(60, 100), (40, 5006)])
+def test_a_hazard_that_runs_to_0_for_one_level_of_a_covariate(n, seed):
+    """Seen only if dead by a cut-off, the hazards of the units with z = 0
+    can go to 0 together, the coefficients holding those of z = 1: the
+    moves expected over both stay near those seen, those of z = 0 do not.
+    Seed 5006 has no unit of z = 0 that goes from healthy to dead at all.
+    Both fits said their maximum was "not proven"."""
+    df = _register(n, seed)
+    Z = pd.DataFrame({"z": (df["i"] % 2).to_numpy(dtype=float)})
+    with pytest.warns(Warning, match="units with covariates 0"):
+        model = ParametricMultiStateRegression.fit(
+            df["x"], Z, df["e"], df["state"], tl=df["tl"], i=df["i"],
+            transitions=list(PARS), tr=df["tr"],
+        )  # fmt: skip
+    assert model.maximum == "no finite maximum"

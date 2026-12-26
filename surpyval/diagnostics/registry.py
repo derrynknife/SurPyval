@@ -18,7 +18,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.removed_names import removed_arguments
+from surpyval.utils.weights import refuse_weighted_diagnosis
 
 from .report import COLUMNS, VERDICTS, Advice, Diagnosis, make_table, verdict
 
@@ -323,6 +325,43 @@ PENDING: tuple[Pending, ...] = (
         "estimates the same ones.",
     ),
     Pending(
+        "competing-risks regressions with a shared frailty",
+        _instance_of(
+            "surpyval.univariate.competing_risks.regression."
+            "shared_frailty.CompetingRisksFrailty"
+        ),
+        "Check each cause's baseline and proportional hazards with "
+        "diagnose() on ParametricCompetingRisksRegression.fit of the same "
+        "rows (the model without the frailty), and compare cif() with "
+        "CompetingRisks, the Aalen-Johansen estimate.",
+    ),
+    Pending(
+        "recurrent events of several types with a shared frailty",
+        _instance_of(
+            "surpyval.recurrent.competing_risks.regression."
+            "cause_specific_frailty.CauseSpecificFrailty"
+        ),
+        "Check each type's baseline and covariates with diagnose() on a fit "
+        "of that type's events alone (CrowAMSAA or "
+        "ProportionalIntensityNHPP), and compare its frailty variance "
+        "(fit(..., frailty='gamma')) with theta, which every type shares.",
+    ),
+    Pending(
+        "parametric competing-risks regressions fitted to left- or "
+        "interval-censored rows",
+        _instance_of(
+            "surpyval.univariate.competing_risks.regression."
+            "parametric_competing_risks_regression."
+            "ParametricCompetingRisksRegression",
+            _fitted_jointly=True,
+        ),
+        "Its causes are fitted together, and their models keep no data. "
+        "Compare regressions by refitting with another model= and "
+        "comparing model.aic(), and compare the coefficients with the "
+        "cause-specific Cox model's, CoxPH.fit(x, Z, c=c, e=e), which "
+        "takes the same rows.",
+    ),
+    Pending(
         "parametric competing-risks regressions as a whole",
         _instance_of(
             "surpyval.univariate.competing_risks.regression."
@@ -372,7 +411,7 @@ def model_label(model: Any) -> str:
 
 
 def family_for(model: Any) -> Family:
-    """The registered family of ``model``; raises ``NotImplementedError``
+    """The registered family of ``model``; raises a ``ValueError``
     for a model whose family is not built yet, saying what to check it
     with meanwhile.
 
@@ -390,13 +429,13 @@ def family_for(model: Any) -> Family:
     label = model_label(model)
     for pending in PENDING:
         if pending.applies(model):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "diagnose() is not yet available for {}: the diagnostics "
                 "of {} are not built yet. {}".format(
                     label, pending.label, pending.instead
                 )
             )
-    raise NotImplementedError(
+    raise NotAvailable(
         "diagnose() is not yet available for {}. {}".format(
             label, _NO_FAMILY_INSTEAD
         )
@@ -453,6 +492,26 @@ def _covariate_names(model: Any) -> list[str]:
     return list(coefficient_names(model, len(params)))
 
 
+def _refuse_discrete_baseline(model: Any) -> None:
+    """Refuse a parametric regression on a discrete baseline (#2236): the
+    checks' residuals and transformed-time tests are a continuous
+    life's."""
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    if type(model) is ParametricRegressionModel and getattr(
+        model.distribution, "discrete", False
+    ):
+        raise NotAvailable(
+            "diagnose() does not cover a regression on a discrete baseline "
+            f"({model.distribution.name}): its checks are those of a "
+            "continuous life. Compare the baselines and families by aic(), "
+            "and the fit with DiscreteTimeRegression, whose baseline is "
+            "free."
+        )
+
+
 @removed_arguments("0.31", alpha="'alpha_ci'")
 def diagnose(
     model: Any,
@@ -497,8 +556,10 @@ def diagnose(
                 ),
             )
         )
+    _refuse_discrete_baseline(model)
     if family.validate is not None:
         family.validate(model)
+    refuse_weighted_diagnosis(model)
     names = (family.covariates or _covariate_names)(model)
     ctx = Context(
         model,
@@ -578,7 +639,7 @@ def plot_report(
     family: Family,
     ctx: Context,
     which: str | Sequence[str] | None,
-    n_boot: int = 200,
+    n_boot: int = 1000,
     random_state: Any = None,
 ) -> Any:
     """Draw the panels of ``family``'s checks (those named in ``which``,

@@ -43,6 +43,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.bayes._quantile import predictive_quantile
 from surpyval.bayes.engines.grid import weighted_quantile
 from surpyval.bayes.posterior import Posterior
 from surpyval.bayes.prior import BoundPriors, PowerPrior, PriorSpec
@@ -57,10 +58,13 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.splines import lowest_slopes
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The Laplace engine's draws for a spline fit.
 DRAWS = 1024
@@ -70,49 +74,6 @@ _ON = ("sf", "ff", "Hf", "hf", "df")
 # ---------------------------------------------------------------------------
 # Where the coefficients are a model
 # ---------------------------------------------------------------------------
-def lowest_slopes(knots: npt.NDArray, gamma: npt.NDArray) -> tuple:
-    """For rows of spline coefficients ``gamma`` (``(N, k)``): the lowest
-    slope of the spline in log time over the whole line, and its slopes
-    beyond the first and the last knot, ``(lowest, first, last)``, each
-    ``(N,)``.
-
-    Beyond a boundary knot the slope is constant; between two knots it
-    is a quadratic in log time (the basis is cubic), whose least value
-    is at an end of the stretch or at its vertex. Exact, with no grid,
-    as ``royston_parmar._lowest_slope`` is for one row.
-
-    Examples
-    --------
-    A straight line (no internal knot) has one slope everywhere:
-
-    >>> import numpy as np
-    >>> from surpyval.bayes.spline import lowest_slopes
-    >>> low, first, last = lowest_slopes(
-    ...     np.array([0.0, 2.0]), np.array([[-3.0, 1.5]]))
-    >>> float(low[0]), float(first[0]), float(last[0])
-    (1.5, 1.5, 1.5)
-    """
-    from surpyval.univariate.parametric.royston_parmar import rcs_deriv
-
-    knots = np.asarray(knots, dtype=float)
-    gamma = np.atleast_2d(np.asarray(gamma, dtype=float))
-    a, b = knots[:-1], knots[1:]
-    half = 0.5 * (b - a)
-    at = np.concatenate([a, 0.5 * (a + b), b])
-    slopes = gamma @ rcs_deriv(at, knots).T
-    m = len(a)
-    s_a, s_m, s_b = slopes[:, :m], slopes[:, m : 2 * m], slopes[:, 2 * m :]
-    lowest = np.minimum(s_a, s_b)
-    with np.errstate(all="ignore"):
-        c1 = (s_b - s_a) / (2.0 * half)
-        c2 = (s_a - 2.0 * s_m + s_b) / (2.0 * half**2)
-        vertex = -c1 / (2.0 * c2)
-        inside = (c2 > 0) & (np.abs(vertex) < half)
-        at_vertex = s_m - c1**2 / (4.0 * c2)
-    lowest = np.where(inside, np.minimum(lowest, at_vertex), lowest)
-    return lowest.min(axis=1), s_a[:, 0], s_b[:, -1]
-
-
 def inside_model(knots: npt.NDArray, gamma: npt.NDArray) -> npt.NDArray:
     """Whether each row of spline coefficients is a survival
     distribution: the spline falls nowhere in log time and rises beyond
@@ -691,7 +652,7 @@ class SplineTarget(Target):
                 f"{', '.join(improper)}; give each a prior."
             )
         every = set(improper) == set(bound.free_names)
-        if every and self.mle.maximum != "verified":
+        if every and self.mle.maximum not in PASSED_CHECKS:
             raise ValueError(
                 "Every spline coefficient has no prior (flat), and the "
                 "data alone do not determine them: the maximum-likelihood "
@@ -781,6 +742,7 @@ def _log_time_at(
     return out
 
 
+@names_its_missing_bounds
 class BayesianRoystonParmar(BayesianResult):
     """
     A Bayesian fit of a Royston-Parmar (spline) model: the posterior of
@@ -982,8 +944,7 @@ class BayesianRoystonParmar(BayesianResult):
         """
         The quantile function of the posterior predictive distribution:
         the time by which a new unit has failed with probability ``p``
-        (:meth:`ff` inverted between the smallest and the largest of the
-        draws' own quantiles). A probability outside [0, 1] gives
+        (:meth:`ff` inverted). A probability outside [0, 1] gives
         ``nan``, with a warning.
 
         Examples
@@ -995,8 +956,6 @@ class BayesianRoystonParmar(BayesianResult):
         >>> bool(abs(model.ff(b10) - 0.1) < 1e-8)
         True
         """
-        from scipy.optimize import brentq
-
         from surpyval.utils.validation import warn_outside_unit_interval
 
         shape = np.shape(p)
@@ -1008,19 +967,11 @@ class BayesianRoystonParmar(BayesianResult):
         for i, pi in enumerate(flat):
             if not np.isfinite(pi) or not 0 <= pi <= 1:
                 continue
-            q = per_draw[w > 0, i]
-            if pi in (0.0, 1.0) or not np.all(np.isfinite(q)):
-                out[i] = np.nanmin(q) if pi == 0 else np.nanmax(q)
-                continue
-            lo, hi = float(q.min()), float(q.max())
-            if lo == hi:
-                out[i] = lo
-                continue
-
-            def gap(t: float, pi: float = pi) -> float:
-                return float(self.ff(t)) - pi
-
-            out[i] = brentq(gap, lo, hi, xtol=1e-300, rtol=1e-13)
+            out[i] = predictive_quantile(
+                lambda name, t: float(getattr(self, name)(t)),
+                float(pi),
+                per_draw[w > 0, i],
+            )
         return np.reshape(out, shape)
 
     def random(self, size: int, random_state: Any = None) -> npt.NDArray:
@@ -1206,11 +1157,20 @@ def fit(
 ) -> BayesianRoystonParmar:
     """The Bayesian fit of a Royston-Parmar model to ``data`` (a
     ``SurpyvalData``); see ``RoystonParmar.fit_bayes``."""
+    from surpyval.univariate.parametric.royston_parmar import (
+        falling_curve_allowed,
+    )
     from surpyval.utils.no_maximum import quiet_maximum_warnings
 
     try:
         with ignoring_warnings():
-            with quiet_maximum_warnings(), np.errstate(all="ignore"):
+            # (the posterior is on the survival curves alone; the maximum it
+            # starts from need not be one)
+            with (
+                quiet_maximum_warnings(),
+                falling_curve_allowed(),
+                np.errstate(all="ignore"),
+            ):
                 mle = fitter.fit(data, df=df, scale=scale, knots=knots)
     except ValueError as e:
         raise ValueError(

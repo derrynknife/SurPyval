@@ -74,10 +74,27 @@ The fitted ``beta`` uses the package's AFT sign: a positive coefficient
 for Buckley-James, a constant column is aliased and the location lives in
 the Kaplan-Meier estimate of the residuals, which the predictions read:
 :math:`S(t \mid Z) = \hat S_\varepsilon(\log t + \beta' Z)`, a step
-function. There is no likelihood (no AIC, no likelihood-ratio bound) and
-no bound on ``sf``; for those fit a parametric AFT model of the same data
-(``WeibullAFT``, ``LogNormalAFT``, ...). Only observed and right-censored
+function. There is no likelihood (no AIC, no likelihood-ratio bound); for those fit a
+parametric AFT model of the same data (``WeibullAFT``, ``LogNormalAFT``,
+...). The bounds on ``sf`` are the case bootstrap's (``cb``). Only observed and right-censored
 data with positive times are supported.
+
+**When there is no best coefficient.** If nothing failed in one of two
+groups, the smoothed loss that the fit minimises keeps falling as that
+group's coefficient is pushed further and further, so no finite value is
+best. The same holds for any
+covariate, or combination of covariates, whose highest (or lowest) value
+is shared by every failure. The fit refuses such data and names the
+covariates: merge the group with another, remove the column, or fit a
+penalised parametric model (``WeibullAFT.fit(..., penalizer=...)``),
+which keeps the coefficient finite. The test is exact: on every other data
+set the smoothed Gehan loss has one lowest point (the proof is in the module
+docstring). The unsmoothed loss can have a flat stretch there, a range of
+coefficients that are equally good, of which the fit reports one.
+
+With very few failures a coefficient can exist while the data give no
+standard error for it. It is then reported with a standard error and Wald
+bounds of ``nan``, and one warning.
 
 **How it was checked.** No other package was used as a reference. The
 Gehan estimate was checked against the exact linear programme

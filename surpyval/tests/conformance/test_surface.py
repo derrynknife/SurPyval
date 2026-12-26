@@ -65,8 +65,16 @@ PARTIAL_LIKELIHOOD = frozenset(
     {
         "surpyval.univariate.regression.SemiParametricRegressionModel",
         "surpyval.univariate.regression.CoxFrailtyModel",
+        "surpyval.recurrent.regression.recurrent_cox_frailty."
+        "RecurrentCoxFrailtyModel",
+        # (the weighted partial likelihood its estimating equation is the
+        # gradient of)
+        "surpyval.recurrent.regression.GhoshLinModel",
         "surpyval.univariate.regression.ProportionalOddsModel",
         "surpyval.univariate.regression.IntervalCoxPHModel",
+        # (a full likelihood over masses on as many rectangles as the data
+        # make: no number of parameters to penalise)
+        "surpyval.multivariate.BivariateTurnbullModel",
         "surpyval.univariate.competing_risks."
         "CompetingRisksProportionalHazards",
         "surpyval.univariate.competing_risks.regression.fine_gray."

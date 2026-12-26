@@ -225,7 +225,9 @@ def test_the_baseline_part_is_the_lawless_nadeau_variance():
     per_item = np.zeros((4, t.size))
     np.add.at(per_item, items, psi)
     mcf = NonParametricCounting.fit(x, i=i, c=c)
-    lo, hi = mcf.mcf_cb(t, bound_type="plain", alpha_ci=0.5).T
+    lo, hi = mcf.mcf_cb(
+        t, bound_type="plain", alpha_ci=0.5, variance="robust"
+    ).T
     np.testing.assert_allclose(
         np.sqrt(np.sum(per_item**2, axis=0)),
         (hi - lo) / 2 / norm.isf(0.25),
@@ -432,3 +434,24 @@ def test_simulation_refusals(truths):
         model.time_terminated_simulation_data(10.0, [[0.0], [1.0]])
     with pytest.raises(ValueError, match="missing"):
         model.time_terminated_simulation_data(10.0, [np.nan])
+
+
+def test_the_standard_errors_beside_an_aliased_column():
+    # The others' are those of the fit without the column, by whichever
+    # model; they were all nan.
+    x, Z, i, c = _truth_data(n=20)
+    more = np.cos(np.asarray(i, float))
+    for fitter in (AndersenGill, PrenticeWilliamsPeterson, WeiLinWeissfeld):
+        want = fitter.fit(x, np.c_[Z, more], i=i, c=c)
+        with pytest.warns(UserWarning, match="aliased"):
+            got = fitter.fit(x, np.c_[Z, 2 * Z, more], i=i, c=c)
+        assert np.isfinite(want.covariance()).all()
+        keep = np.ix_([0, 2], [0, 2])
+        np.testing.assert_allclose(
+            got.covariance()[keep], want.covariance(), rtol=1e-9
+        )
+        assert np.isnan(got.covariance()[1]).all()
+        assert np.isnan(got.covariance()[:, 1]).all()
+        np.testing.assert_allclose(
+            got.param_cb("coef_2"), want.param_cb("coef_1"), rtol=1e-9
+        )

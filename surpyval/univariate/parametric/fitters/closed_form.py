@@ -29,7 +29,9 @@ closed-form fit carries the same information as an optimised one --
 import autograd.numpy as np
 import numpy as onp
 from autograd import hessian
-from numpy.linalg import LinAlgError, inv, pinv
+from numpy.linalg import LinAlgError, inv
+
+from surpyval.utils.linalg import finite_pinv
 
 
 def _neg_ll_at(dist: Any, data: SurpyvalData, params: npt.NDArray) -> float:
@@ -74,10 +76,10 @@ def parameter_covariance(
         try:
             cov = inv(information)
         except LinAlgError:
-            cov = pinv(information)
+            cov = finite_pinv(information)
         if onp.isnan(cov).any():
             try:
-                cov = pinv(information)
+                cov = finite_pinv(information)
             except LinAlgError:
                 return None
     return cov
@@ -126,6 +128,17 @@ def closed_form_results(
         "hess_inv": cov,
         "res": None,
         "optimizer": optimizer,
+        # A formula's answer is the maximum itself, over every parameter
+        # value and not only a point where the slope is 0:
+        # - Exponential: d ln(rate) - rate * exposure is strictly concave;
+        # - Normal, LogNormal: for any spread the sum of squares is least
+        #   at the mean, and there -N ln(sd) - SS / (2 sd^2) rises up to
+        #   the formula's sd and falls after it;
+        # - InverseGaussian: for any lam the exponent is highest at the
+        #   mean, and there N ln(lam) / 2 - lam * S / 2 is strictly concave;
+        # - Uniform: every row's density falls as either end moves away
+        #   from the data, and is 0 once an end is inside them.
+        "maximum_gap": 0.0 if optimizer == "closed-form" else None,
     }
 
 

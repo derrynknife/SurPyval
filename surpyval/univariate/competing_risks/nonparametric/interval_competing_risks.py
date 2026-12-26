@@ -501,7 +501,7 @@ class _IntervalCompetingRisks(CompetingRisks):
             Only ``"log-log"`` (the default) is taken: the percentile bounds
             have no scale to choose.
         n_boot : int, optional
-            The bootstrap samples. Defaults to 500.
+            The bootstrap samples. Defaults to 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling. With an int the refits are kept,
             so later calls with the same ``n_boot`` and seed reuse them.
@@ -561,7 +561,7 @@ class _IntervalCompetingRisks(CompetingRisks):
                 "which have no scale to choose. Leave bound_type out."
             )
         if n_boot is None:
-            n_boot = 500
+            n_boot = 1000
         if (
             isinstance(n_boot, bool)
             or not float(n_boot).is_integer()

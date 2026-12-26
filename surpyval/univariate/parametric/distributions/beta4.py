@@ -5,6 +5,7 @@ from typing import Any
 import autograd.numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import betaln as abetaln
+from scipy.optimize import OptimizeResult
 from scipy.special import betaincinv, comb, digamma
 
 from surpyval.univariate.parametric.parametric_fitter import (
@@ -18,6 +19,15 @@ from surpyval.utils.autograd_gamma_compat import betainccln as abetainccln
 from surpyval.utils.autograd_gamma_compat import betaincln as abetaincln
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
+
+from .._moments import power_product
+from ._beta4_limits import (
+    Differences,
+    FarLimit,
+    best_member,
+    far_limits,
+    rounding,
+)
 
 
 def _power_log(k: Boxable, z: Boxable) -> Boxable:
@@ -114,14 +124,20 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        (#1862). A plot of it draws no band. Refit with ``how="MPS"`` and
        use its bootstrap bounds, or fix the ends where they are known.
 
+       The likelihood can also rise as an end of the support runs off,
+       towards a gamma distribution from the other end (reflected, where it
+       is the lower end that runs off), or a Normal: the data then have no
+       use for that end. The fit warns "No finite maximum", names the
+       distribution to fit instead, and stands next to that limit: its curve
+       is the limit's, and its parameters say only that the support is
+       wide.
+
        A fit with a maximum can still have a likelihood-ratio region that
        reaches an extreme observation, where the likelihood is unbounded.
        The bounds that this concerns warn (#1872): each is then over the
        fits on the estimate's side of that place, and the degenerate ones
        are left out. Hold the ends if you know them, or use ``how="MPS"``
-       and its bootstrap bounds. On truncated data the searches do not
-       have this: the interval on an end can run past its observation, to
-       infinity.
+       and its bootstrap bounds.
 
        Any other can still be short of its region, above all where the data
        are interval-censored (#1872), and says so unless both ends are held.
@@ -261,6 +277,37 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
                     break
         return f
 
+    @staticmethod
+    def _lr_far_members(params: Any) -> list[tuple[float, ...]]:
+        """The members with the mean and the variance of ``params`` and one
+        end of the support 10, 100 or 3,000 standard deviations from the
+        mean: on the way to the gamma distribution that the family tends to
+        as an end runs off. A likelihood-ratio search on truncated data
+        starts from them too (``SplitStartSearch``).
+
+        They are at set distances, so that an end that has run off is
+        brought back as well: a search stopped with ``b`` as far as double
+        precision allows (``_lr_rounding``), at 0.795 for the 95% upper
+        bound on a survival of 0.801."""
+        # (in ratios, and by roots: far out a shape's square is no double)
+        alpha, beta, a, b = np.asarray(params, dtype=float)
+        members: list[tuple[float, ...]] = []
+        with np.errstate(all="ignore"):
+            width, total = b - a, alpha + beta
+            below, above = alpha / total, beta / total
+            mean = a + width * below
+            spread = width * below**0.5 * above**0.5 / (total + 1.0) ** 0.5
+            for off in (10.0, 100.0, 3000.0):
+                far = off * spread
+                for low, high in ((mean - far, b), (a, mean + far)):
+                    under, over = mean - low, high - mean
+                    size = (under / spread) * (over / spread) - 1.0
+                    at = under / (under + over)
+                    member = (at * size, (1.0 - at) * size, low, high)
+                    if np.all(np.isfinite(member)) and min(member[:2]) > 0:
+                        members.append(tuple(float(v) for v in member))
+        return members
+
     def _lr_can_be_short(self, fixed: Any) -> str | None:
         """When a likelihood-ratio bound can be short of its region with
         nothing else to say so (#1872), which every one then warns of;
@@ -372,6 +419,32 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             )
         return ends
 
+    def _ends_on_data(
+        self, surv_data: SurpyvalData, params: Any
+    ) -> dict[str, str]:
+        """Those of :meth:`_ends_on_extremes`, whatever the shapes, that
+        are on their observation by the range of the data too, where the
+        shape there is 1 or more.
+
+        A support that has run off at its other end, to 1e6 ranges of the
+        data or more, is so wide that an end 0.026 above data between 0.4
+        and 0.97 was "on" the largest, with a shape of 2.8 (#2043). An end
+        with a shape below 1 is where the likelihood grows without bound
+        however wide the support is."""
+        ends = self._ends_on_extremes(surv_data, params, False)
+        if not ends:
+            return ends
+        alpha, beta, a, b = (float(v) for v in params)
+        x = np.asarray(surv_data.x, dtype=float)
+        exact = x[np.asarray(surv_data.c) == 0]
+        finite = x[np.isfinite(x)]
+        near = np.sqrt(np.finfo(float).eps) * (finite.max() - finite.min())
+        if alpha >= 1 and exact.min() - a > near:
+            ends.pop("a", None)
+        if beta >= 1 and b - exact.max() > near:
+            ends.pop("b", None)
+        return ends
+
     def _at_unbounded_edge(
         self, surv_data: SurpyvalData, values: dict
     ) -> list[str]:
@@ -411,7 +484,7 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         maximum, as an offset fit with a shape above 1 is (#1689), and keeps
         its bounds."""
         params = np.asarray(params, dtype=float)
-        ends = self._ends_on_extremes(surv_data, params, False)
+        ends = self._ends_on_data(surv_data, params)
         shape = {"a": 0, "b": 1}
         names = self.parameter_names
         held = [
@@ -467,7 +540,7 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
     ) -> None:
         """The Beta4's own words for a search stopped at an edge
         (:meth:`_at_unbounded_edge`)."""
-        ends = self._ends_on_extremes(surv_data, results["params"], False)
+        ends = self._ends_on_data(surv_data, results["params"])
         if not set(runaway) <= set(ends):
             return super()._warn_runaway(
                 surv_data, runaway, results, offset, by_limit
@@ -479,6 +552,209 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             _CONSEQUENCE,
             _ADVICE,
         )
+
+    def _runaway_advice(
+        self, runaway: list[str], values: dict, offset: bool = False
+    ) -> str:
+        """The family's limits as its support runs off (``_beta4_limits``):
+        a gamma distribution from the end that stays, or a Normal."""
+        if min(values["alpha"], values["beta"]) > 1e3:
+            return (
+                "as both ends of its support run off the Beta4 approaches a "
+                "Normal distribution: fit surpyval.Normal instead"
+            )
+        if "b" in runaway and "a" not in runaway:
+            return (
+                "as b grows the Beta4 approaches a gamma distribution that "
+                "starts at a: fit surpyval.Gamma with offset=True instead"
+            )
+        if "a" in runaway and "b" not in runaway:
+            return (
+                "as a falls the Beta4 approaches a gamma distribution "
+                "reflected, which ends at b: fit surpyval.Gamma to the "
+                "times with their signs changed, with offset=True, instead"
+            )
+        return super()._runaway_advice(runaway, values, offset)
+
+    def _fit_numerically(
+        self,
+        model: Any,
+        fitting_info: Any,
+        surv_data: SurpyvalData,
+        tl: Any,
+        tr: Any,
+        how: str,
+        offset: bool,
+        zi: bool,
+        lfp: bool,
+        fixed: dict[str, float] | None,
+        heuristic: str,
+        init: Any,
+        rr: str,
+        on_d_is_0: bool,
+        turnbull_estimator: str,
+    ) -> dict:
+        """The base's; and a maximum-likelihood search that stopped far out,
+        or at no maximum, is compared with the family's limits.
+
+        As an end of the support runs off the Beta4 tends to a gamma
+        distribution (``_beta4_limits``). Where that describes the data the
+        likelihood rises, by less and less, all the way out, and where a
+        search stopped on the way hung on the processor: at a deviance 0.09
+        above the limit's on one, and 1e-6 on another. Of 100 random fits
+        27 ended below a limit, by up to 0.17 in log-likelihood. They now
+        say that there is no maximum, and stand next to the limit where they
+        were short of it by more than ``_SHORT_BY`` (``_next_to``).
+        A verified maximum with both ends within a range of the data was
+        never below one, and is left as it is."""
+
+        def search(info: dict, start: Any) -> dict:
+            return super(Beta4_, self)._fit_numerically(
+                model,
+                info,
+                surv_data,
+                tl,
+                tr,
+                how,
+                offset,
+                zi,
+                lfp,
+                fixed,
+                heuristic,
+                start,
+                rr,
+                on_d_is_0,
+                turnbull_estimator,
+            )
+
+        results = search(fitting_info, init)
+        if (
+            how != "MLE"
+            or offset
+            or zi
+            or lfp
+            or fixed
+            or model.hr != 1
+            or not self._may_be_short(surv_data, results)
+        ):
+            return results
+        differences = Differences.of(surv_data)
+
+        def neg_ll(params: npt.NDArray) -> float:
+            # (none where it would be rounding)
+            if differences.lost_by(params):
+                return np.inf
+            with np.errstate(all="ignore"):
+                return float(
+                    self._neg_ll_func(surv_data, *params, 0.0, 0.0, 1.0)
+                )
+
+        reached = float(results["_neg_ll"])
+        if not differences.right(self, results["params"]):
+            reached = np.inf
+        limits = far_limits(surv_data)
+        if not limits:
+            return results
+        margin = 1e-9 * max(1.0, abs(limits[0].neg_ll))
+        # (far out a member can seem better than the limit by its rounding)
+        margin += rounding(results["params"], float(np.sum(surv_data.n)))
+        if reached < limits[0].neg_ll - margin:
+            return results
+        start = best_member(neg_ll, limits[0])
+        if start is None:
+            return self._next_to(model, results, limits[0], reached, neg_ll)
+        # A member is more likely than the limit: there is a maximum by it
+        info: dict = {}
+        again = search(info, start)
+        better = again.get("_neg_ll", np.inf) < reached
+        better = better and differences.right(self, again["params"])
+        if again.get("_verified", False) and better:
+            fitting_info.clear()
+            fitting_info.update(info)
+            results = again
+        model.fitting_info = fitting_info
+        return results
+
+    #: How many ranges of the data an end of the support is from them before
+    #: a verified maximum is compared with the family's limits. (The nearest
+    #: of those found below a limit was 4.6 from them.)
+    _FAR_END = 1.0
+
+    #: How far below a limit, in log-likelihood, a search has to have stopped
+    #: for its parameters to be moved next to it: 0.01 of deviance, which no
+    #: bound shows.
+    _SHORT_BY = 5e-3
+
+    def _may_be_short(self, surv_data: SurpyvalData, results: dict) -> bool:
+        """Whether a search's ``results`` can be short of a limit of the
+        family: it verified no maximum, or an end of the support is far
+        from the data, and it did not run onto an observation."""
+        params = np.asarray(results["params"], dtype=float)
+        if not np.all(np.isfinite([*params, results["_neg_ll"]])):
+            return False
+        if self._ends_on_data(surv_data, params):
+            return False
+        if not results.get("_verified", False):
+            return True
+        x = np.asarray(surv_data.x, dtype=float)
+        x = x[np.isfinite(x)]
+        low, high = x.min(), x.max()
+        far = max(low - params[2], params[3] - high)
+        return bool(far > self._FAR_END * (high - low))
+
+    def _next_to(
+        self,
+        model: Any,
+        results: dict,
+        limit: FarLimit,
+        reached: float,
+        neg_ll: Any,
+    ) -> dict:
+        """A search's ``results`` with the parameters that run off to
+        ``limit``, a limit of the family that none of its members is more
+        likely than, named; and with the parameters next to it, where the
+        search stopped, at a ``reached`` negative log-likelihood, more than
+        ``_SHORT_BY`` below it: at the furthest member whose own is not
+        rounding."""
+        from surpyval.univariate.parametric.fitters.mle import (
+            fitted_covariance,
+        )
+
+        out = dict(results)
+        for nearer in (1.0, 10.0, 100.0, 1000.0):
+            member = limit.next_to(float(np.sum(model.surv_data.n)), nearer)
+            value = neg_ll(member)
+            if np.isfinite(value):
+                break
+        if reached > limit.neg_ll + self._SHORT_BY and value < reached:
+            info = model.fitting_info
+            u = np.asarray(info["transform"](member), dtype=float)
+            with np.errstate(all="ignore"):
+                covariance, hess_inv = fitted_covariance(
+                    model, u, 4, (0.0, 0.0, 1.0), (False,) * 3, {}
+                )
+            out.update(
+                params=member,
+                _neg_ll=value,
+                log_likelihood=-value,
+                _covariance=covariance,
+                hess_inv=hess_inv,
+                res=OptimizeResult(x=u, fun=value, success=False, message=""),
+            )
+        off = ["beta", "b"] if limit.side > 0 else ["alpha", "a"]
+        if limit.shape > 1e3:
+            off = list(self.parameter_names)
+        out.update(
+            _verified=False,
+            _warning=None,
+            _unverified_reason=None,
+            _off_bound=None,
+            _runaway=off,
+            _runaway_by_limit=True,
+            _falling_to_0=[],
+            _runaway_limits={name: float("nan") for name in model.param_map},
+        )
+        return out
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
@@ -859,13 +1135,48 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         >>> Beta4.moment(1, 3, 4, 2, 3)
         np.float64(2.428571428571429)
         """
-        scale = b - a
+        # over the larger end, whose power is put back last: a sum of powers
+        # that overflow with opposite signs is no number
+        size = np.maximum(np.abs(a), np.abs(b))
+        a, scale = a / size, b / size - a / size
         total = 0.0
         for k in range(m + 1):
             # k-th raw moment of the standard Beta(alpha, beta)
             u_moment = np.exp(abetaln(k + alpha, beta) - abetaln(alpha, beta))
             total = total + comb(m, k) * a ** (m - k) * scale**k * u_moment
-        return total
+        return power_product(total, (size, m))
+
+    def _central_moments(
+        self, k: int, alpha: Any, beta: Any, a: Any, b: Any
+    ) -> list:
+        """The mean and the central moments to order ``k``, at most 4, from
+        the closed forms of the skewness and the kurtosis: the raw moments
+        of a range far from 0 have their digits in common."""
+        total, product = alpha + beta, alpha * beta
+        var = self._var(alpha, beta, a, b)
+        skewness = (
+            2.0
+            * (beta - alpha)
+            * np.sqrt((total + 1.0) / product)
+            / (total + 2.0)
+        )
+        kurtosis = (
+            3.0
+            * ((total + 1.0) / (total + 2.0))
+            * ((2.0 * total**2 / product + total - 6.0) / (total + 3.0))
+        )
+        out = [
+            a + (b - a) * alpha / total,
+            var,
+            skewness * var**1.5,
+            kurtosis * var**2,
+        ]
+        return out[:k]
+
+    def _var(self, alpha: Any, beta: Any, a: Any, b: Any) -> Any:
+        total = alpha + beta
+        standard = (alpha / total) * (beta / total) / (total + 1.0)
+        return power_product(standard, (b - a, 2))
 
     def entropy(
         self, alpha: Boxable, beta: Boxable, a: Boxable, b: Boxable

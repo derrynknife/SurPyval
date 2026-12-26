@@ -17,6 +17,7 @@ from surpyval import (
     Rayleigh,
     Weibull,
 )
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.utils.surpyval_data import SurpyvalData
 
 DISTS = [
@@ -673,9 +674,9 @@ def test_maximum_likelihood_attains_the_largest_likelihood():
 
 def test_degenerate_data_is_rejected_with_a_clear_error():
     for dist in (Weibull, Gamma):
-        with pytest.raises(ValueError, match="free parameter"):
+        with pytest.raises(ValueError, match=r"failure time \(10\)"):
             dist.fit(np.array([10.0, 10.0, 10.0]))
-    with pytest.raises(ValueError, match="free parameter"):
+    with pytest.raises(ValueError, match=r"failure time \(0.2\)"):
         Beta.fit(np.array([0.2, 0.2, 0.2]))
 
 
@@ -702,11 +703,16 @@ def test_one_parameter_distributions_fit_tied_data():
     )
 
 
-def test_probability_plotting_survives_a_degenerate_regression():
-    # MPP is exempt from the degeneracy check: it is a regression, not a
-    # likelihood maximisation, and it is how several distributions seed
-    # themselves. It must return finite parameters rather than nan.
-    model = Weibull.fit(np.array([10.0, 10.0, 10.0]), how="MPP")
+def test_a_degenerate_probability_plot_is_only_a_starting_point():
+    # A probability plot of one failure time has no slope, and is how
+    # several distributions seed themselves. As a start it must give finite
+    # parameters rather than nan; as the user's own fit it is refused, as
+    # the shape of 1 it returned was made up.
+    tied = np.array([10.0, 10.0, 10.0])
+    with pytest.raises(ValueError, match="probability plot cannot fit"):
+        Weibull.fit(tied, how="MPP")
+    with starting_point():
+        model = Weibull.fit(tied, how="MPP")
     assert np.isfinite(np.asarray(model.params, dtype=float)).all()
 
 
@@ -813,3 +819,21 @@ def test_issue_1602_turnbull_estimator_is_checked_by_every_mpp_fit():
         sp.Weibull.fit(
             [1.0, 2.0, 3.0, 4.0], how="MPP", turnbull_estimator="nope"
         )
+
+
+@pytest.mark.parametrize("name", ["Gumbel", "GumbelLEV", "Normal", "Logistic"])
+def test_one_failure_time_is_fitted_in_any_unit(name):
+    """The start's scale was 1 where one failure time leaves the plot a
+    single point, whatever the unit: a Gumbel's search from there ended with
+    an infinite likelihood in units of 1e6."""
+    x = np.array([[2.0, 2.0], [5.0, 5.0], [2.0, 4.0]])
+    data = dict(c=[1, 1, 2], n=[1, 2, 2])
+    dist = getattr(surv, name)
+    model = dist.fit(x, **data)
+    assert model.maximum == "verified"
+    for place, unit in ((0.0, 1e6), (0.0, 1e-6), (1e12, 1e6)):
+        other = dist.fit(place + unit * x, **data)
+        assert other.maximum == "verified"
+        params = (other.params - [place, 0.0]) / unit
+        np.testing.assert_allclose(params, model.params, rtol=1e-5)
+        assert other.neg_ll() == pytest.approx(model.neg_ll(), abs=1e-6)

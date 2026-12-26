@@ -280,10 +280,13 @@ def _log_pq_shape_derivatives(a: npt.NDArray, x: npt.NDArray) -> tuple:
     return d_log_p, d_log_q, converged
 
 
-#: The shape below which the second derivatives of ``log Q`` through the
-#: shape are exact (:func:`_log_q_second`), not differences. They are of
-#: size ``1 / a^2``, and a left-truncated Gamma's curvature is what is left
-#: of them when the truncation's are taken from the density's.
+#: The shape below which the second derivatives of ``log Q`` and ``log P``
+#: through the shape are exact (:func:`_log_q_second`,
+#: :func:`_log_p_second`), not differences. Those of ``log Q`` are of size
+#: ``1 / a^2``, and a left-truncated Gamma's curvature is what is left of
+#: them when the truncation's are taken from the density's. A
+#: GeneralizedGamma's shape is ``1 / Q^2``, and on intervals its curvature
+#: along a level line is what is left of both.
 _SECOND_SHAPE = 0.1
 
 #: The shape from which ``d2 P / da2`` is a second difference of ``P``: past
@@ -325,6 +328,59 @@ def _log_q_second(a: npt.NDArray, x: npt.NDArray) -> tuple:
     var = (mass * (v - mean[..., None]) ** 2).sum(axis=-1) / total
     # f / Q = x^(a - 1) e^-x / Gamma(a, x), and Gamma(a, x) = x^a e^-x total
     return var - _sc_polygamma(1, a), mean / (x * total)
+
+
+#: The x up to which the second derivatives of ``log P`` at a small shape
+#: are from its series, whose terms are then few; past it, from those of
+#: ``log Q``.
+_P_SERIES_TO = 10.0
+
+
+def _log_p_second(a: npt.NDArray, x: npt.NDArray) -> tuple:
+    """``(d2 log P / da2, d2 log P / da dx)`` of the regularised incomplete
+    gamma at shapes ``0 < a < _SECOND_SHAPE`` and times ``0 < x < inf``.
+
+    ``P = x^a e^-x / Gamma(a + 1) S`` with ``S`` the series of
+    :func:`_log_pq_shape_derivatives`, whose terms' first two derivatives in
+    ``a`` are carried along with them: ``t'' = (t_(n-1)'' x - 2 t') / (a +
+    n)``. Those of each order are of one sign, so nothing cancels in a sum.
+    The first is then ``S'' / S - (S' / S)^2 - trigamma(a + 1)``, and the
+    second the derivative of ``d log P / dx = a / (x S)``. Past
+    ``_P_SERIES_TO``, where P is within 1e-6 of 1, they are ``log(1 -
+    Q)``'s, by :func:`_log_q_second`."""
+    second = np.empty(a.shape)
+    mixed = np.empty(a.shape)
+    near = x <= _P_SERIES_TO
+    if np.any(near):
+        aa, xx = a[near], x[near]
+        t, dt, d2t = np.ones(aa.shape), np.zeros(aa.shape), np.zeros(aa.shape)
+        total, d_total, d2_total = t.copy(), dt.copy(), d2t.copy()
+        for n in range(1, _PQ_TERMS):
+            inv = 1.0 / (aa + n)
+            t = t * xx * inv
+            dt = (dt * xx - t) * inv
+            d2t = (d2t * xx - 2.0 * dt) * inv
+            total += t
+            d_total += dt
+            d2_total += d2t
+            # (the last to settle: a derivative adds a factor of log n)
+            if np.all(d2t <= _PQ_TOL * d2_total):
+                break
+        first = d_total / total
+        second[near] = d2_total / total - first**2 - _sc_polygamma(1, aa + 1.0)
+        mixed[near] = (1.0 - aa * first) / (xx * total)
+    far = ~near
+    if np.any(far):
+        aa, xx = a[far], x[far]
+        q = _sc_gammaincc(aa, xx)
+        odds = q / (1.0 - q)
+        d_log_q = _log_pq_shape_derivatives(aa, xx)[1]
+        second[far] = -odds * (
+            _log_q_second(aa, xx)[0] + (1.0 + odds) * d_log_q**2
+        )
+        density = np.exp(_log_gamma_density(aa, xx)) / (1.0 - q)
+        mixed[far] = density * (np.log(xx) - _sc_digamma(aa) + odds * d_log_q)
+    return second, mixed
 
 
 def log_pq_da(which: int) -> Callable:
@@ -607,7 +663,10 @@ def _gammaincln_raw(a: Boxable, x: Boxable) -> Boxable:
     #   P = x^a e^-x / Gamma(a + 1) * sum_n x^n / ((a + 1) ... (a + n))
     # converges, its terms shrinking by x / (a + n) < 1; it is summed in
     # logs, and to -inf at x = 0.
-    tail = (p < 1e-280) & (x_arr < a_arr) & (x_arr > 0)
+    # (Not at a large shape, taken below: at x near a huge a the series
+    # runs to its last term without converging, only to be overwritten.)
+    large = _large_shape(a_arr, x_arr)
+    tail = (p < 1e-280) & (x_arr < a_arr) & (x_arr > 0) & ~large
     if np.any(tail):
         at, xt = a_arr[tail], x_arr[tail]
         total = np.ones_like(xt)
@@ -621,7 +680,6 @@ def _gammaincln_raw(a: Boxable, x: Boxable) -> Boxable:
             at * np.log(xt) - xt - _sc_gammaln(at + 1.0) + np.log(total)
         )
     out = np.where(x_arr == 0, -np.inf, out)
-    large = _large_shape(a_arr, x_arr)
     if np.any(large):
         # The saddle-point prefactor and Temme's expansion (#1300)
         out = np.array(out, dtype=float)
@@ -638,6 +696,7 @@ _gammaincln_da = _make_da_primitive(
     _gammaincln_raw,
     lambda a, x: np.exp(_log_gamma_density(a, x) - _gammaincln_raw(a, x)),
     log_pq_da(0),
+    _log_p_second,
 )
 
 defvjp(

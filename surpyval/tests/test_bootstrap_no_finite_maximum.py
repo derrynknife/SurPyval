@@ -1,7 +1,7 @@
 """Bootstrap refits with no finite maximum, on every bootstrap path.
 
 A resample can leave the likelihood with no finite maximum: no failures,
-fewer distinct failure times than parameters, a covariate group with no
+one failure time that explains every row, a covariate group with no
 failures. Every bootstrap that refits resamples treats such refits the
 same way:
 
@@ -35,6 +35,7 @@ from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
     NoFiniteMaximumError,
+    fit_anyway,
     warn_bootstrap_refits,
 )
 
@@ -58,8 +59,8 @@ def _caught(fn, *args, **kwargs):
     [
         # no failures: the likelihood keeps rising as the scale runs out
         ([1.0, 2.0, 3.0, 4.0], [1, 1, 1, 1]),
-        # one distinct failure time for two parameters: beta runs to inf
-        ([2.0, 2.0, 3.0, 4.0], [0, 0, 1, 1]),
+        # one failure time that explains every row: beta runs to inf
+        ([2.0, 2.0, 1.0, 1.5], [0, 0, 1, 1]),
         # only left-censored: the distribution runs down to 0
         ([1.0, 2.0, 3.0], [-1, -1, -1]),
     ],
@@ -329,7 +330,9 @@ def test_an_end_on_an_observation_is_where_the_fit_puts_it():
 
 def _separated():
     # No failures left in the Z = 0 group: the coefficient runs off, and
-    # the baseline at Z = 0 with it; every resample does too.
+    # the baseline at Z = 0 with it; every resample does too. (The fit
+    # refuses such data; with ``fit_anyway`` it gives the model that a
+    # resample of data that are not refused is fitted by.)
     rng = np.random.default_rng(3)
     Z = np.repeat([0.0, 1.0], 15)[:, None]
     t = 10 * rng.weibull(1.5, 30)
@@ -353,7 +356,7 @@ def test_separation_with_the_origin_outside_the_failing_group():
     # in all 40 refits (each started out on the ray); alpha at Z = 0 has
     # no value, alone, so its own bound refuses; beta keeps its values.
     t, Z, c = _separated()
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c)
         assert _verdict(model) == {2: np.inf, 0: "nan"}
@@ -475,7 +478,7 @@ def test_mixture_cure_incidence_separation_enters_at_its_limit():
     c = np.where(rng.random(60) < 0.6, 1, 0)
     c[g == 1] = 0
     t[c == 1] = 20.0
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullMixtureCure.fit(t, g[:, None], c=c)
     names = model.parameter_names
@@ -489,7 +492,7 @@ def test_the_verdict_does_not_depend_on_units_or_the_start():
     # The same data in other units of time, or of the covariate, and a
     # search started out on the run-off, give the same verdict.
     t, Z, c = _separated()
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c)
         want = _verdict(model)
@@ -743,6 +746,44 @@ def test_degradation_bootstrap_counts_refits_without_a_maximum(monkeypatch):
     assert str(msgs[0]).startswith("2 of the 20")
 
 
+def test_a_degradation_resample_whose_stress_separates_is_kept():
+    # Most units at the higher stress were stopped before they failed: a
+    # resample can hold none that did. The regression of the lives on the
+    # stress refuses such data, and its bootstrap keeps the resample at the
+    # limit all the same. (Left out, they took the upper bound on the
+    # survival at 8 and 12 from 1 to 0.96 and 0.004.)
+    rng = np.random.default_rng(0)
+    stress = np.repeat([0.0, 1.0], 7)
+    rate = np.exp(rng.normal(0, 0.25, 14)) * np.where(stress == 1, 1.5, 1.0)
+    unit = np.repeat(np.arange(14), 6)
+    x = np.tile(np.arange(1.0, 7.0), 14)
+    y = rate[unit] * x + rng.normal(0, 0.05, x.size)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.DegradationAnalysis.fit(
+            x,
+            y,
+            unit,
+            threshold=12.0,
+            distribution=sp.Weibull,
+            Z=stress[unit][:, None],
+            censored_units=[9, 10, 11, 12, 13],
+        )
+    assert model.life_model.maximum == "verified"
+    bounds, msgs = _caught(
+        model.cb,
+        [5.0, 8.0, 12.0],
+        Z=[[1.0]],
+        on="sf",
+        method="bootstrap",
+        n_boot=60,
+        random_state=1,
+    )
+    assert len(msgs) == 1
+    assert msgs[0].no_maximum > 0 and msgs[0].no_estimate == 0
+    np.testing.assert_allclose(np.asarray(bounds)[:, 1], 1.0, atol=1e-6)
+
+
 def test_destructive_noise_free_refits_warn_once():
     # Noise-free readings: every resample of them is noise free too, so
     # every refit has no finite maximum (sigma runs to 0). They used to
@@ -792,7 +833,7 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
     # its (robust) Wald bound instead.
     t, Z, c = _separated()
     w = np.linspace(0.5, 1.5, 30)
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c, w=w)
         with pytest.warns(UserWarning, match="refused.*method='wald'"):

@@ -425,7 +425,7 @@ class Diagnosis:
         self,
         which: str | Sequence[str] | None = None,
         *,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -442,7 +442,7 @@ class Diagnosis:
             them by default.
         n_boot : int, optional
             Resamples for the bootstrap bands the family draws (around a
-            smoothed trend, for example). Default 200.
+            smoothed trend, for example). Default 1000.
         random_state : optional
             The seed of those resamples (SurPyval's one seed rule:
             ``None`` draws from numpy's global generator).

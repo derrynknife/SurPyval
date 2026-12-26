@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike
 
+from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 from surpyval.utils.model_data import as_event_history, event_data
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import check_option, option_error
@@ -515,7 +516,7 @@ def _simulate_windows(
 
 
 def cramer_von_mises(
-    model: Any, n_boot: int = 200, random_state: "int | None" = None
+    model: Any, n_boot: int = 1000, random_state: "int | None" = None
 ) -> "GoodnessOfFitResult":
     """
     Cramer-von Mises goodness-of-fit test of a fitted parametric recurrent
@@ -545,14 +546,15 @@ def cramer_von_mises(
         sim_data = _simulate_windows(
             rng, windows, mass, lambda item: model.inv_cif
         )
-        refit = model.dist._fit_from_recurrent_data(sim_data)
+        with run_offs_kept():
+            refit = model.dist._fit_from_recurrent_data(sim_data)
         return sim_data, refit.cif
 
     return _cvm_pvalue(data, model.cif, simulate_refit, n_boot, random_state)
 
 
 def cramer_von_mises_regression(
-    model: Any, n_boot: int = 200, random_state: "int | None" = None
+    model: Any, n_boot: int = 1000, random_state: "int | None" = None
 ) -> "GoodnessOfFitResult":
     """
     Cramer-von Mises goodness-of-fit test of a fitted proportional-intensity
@@ -590,7 +592,7 @@ def cramer_von_mises_regression(
         # the same covariates, do not repeat it.
         from surpyval.univariate.regression._aliasing import collect_aliased
 
-        with collect_aliased():
+        with collect_aliased(), run_offs_kept():
             refit = model._fitter._fit_from_recurrent_data(
                 sim_data, model._fitter_dist
             )
@@ -643,11 +645,13 @@ def renewal_resimulation(model: Any) -> Any:
         [count if close is None else 0 for count, close in schemes]
     )
 
+    Z = model._items_covariates()
+
     def simulate(rng: Any) -> Any:
         from surpyval.recurrent.simulation import simulate_sequences
 
         run = simulate_sequences(
-            model._new_batch_sampler(len(schemes)),
+            model._items_sampler(len(schemes)),
             len(schemes),
             rng,
             close=closes,
@@ -657,7 +661,7 @@ def renewal_resimulation(model: Any) -> Any:
         # model heading for infinitely many events before its close) or
         # that reaches the event cap cannot be observed to its close: the
         # bootstrap counts the replicate as failed.
-        if run.stalled or run.hit_max_events:
+        if run.stalled or run.hit_max_events or np.isfinite(run.lost_from):
             raise ValueError(
                 "simulated sequence did not reach its observation close"
             )
@@ -668,6 +672,8 @@ def renewal_resimulation(model: Any) -> Any:
             np.asarray(x_b, dtype=float),
             np.asarray(i_b),
             np.asarray(c_b),
+            # (each item with its own covariates, in a regression)
+            Z=None if Z is None else Z[np.asarray(run.i, dtype=int)],
             as_recurrent_data=True,
         )
         return sim_data
@@ -676,7 +682,7 @@ def renewal_resimulation(model: Any) -> Any:
 
 
 def cramer_von_mises_renewal(
-    model: Any, n_boot: int = 200, random_state: "int | None" = None
+    model: Any, n_boot: int = 1000, random_state: "int | None" = None
 ) -> "GoodnessOfFitResult":
     """
     Cramer-von Mises goodness-of-fit test of a fitted renewal / virtual-age

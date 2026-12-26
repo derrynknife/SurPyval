@@ -13,6 +13,7 @@ from numpy.testing import assert_allclose
 import surpyval as sp
 from surpyval import IntervalCoxPH
 from surpyval.univariate.regression import IntervalCoxPHModel
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _simulated(seed=1, N=120, exact_share=0.2, tl=False):
@@ -82,7 +83,7 @@ def _log_likelihood(model, x, c, Z, n=None, tl=None):
 def test_the_likelihood_is_the_models_own():
     x, c, Z = _simulated()
     model = IntervalCoxPH.fit(x, Z, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, _log_likelihood(model, x, c, Z))
 
 
@@ -126,7 +127,7 @@ def test_a_vacuous_entry_time_changes_nothing():
 def test_left_truncation_is_conditional_on_survival_to_entry():
     x, c, Z, tl = _simulated(6, N=150, tl=True)
     model = IntervalCoxPH.fit(x, Z, c=c, tl=tl)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     best = _log_likelihood(model, x, c, Z, tl=tl)
     assert_allclose(model.log_likelihood, best)
     for step in ([0.05, 0.0], [0.0, 0.05]):
@@ -219,7 +220,9 @@ def test_a_separating_covariate_has_no_finite_maximum():
     x, c, Z = _simulated(12, N=60)
     late = Z[:, 0] == 1.0
     x = np.where(late[:, None], x + 100.0, x)
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="column 0 of Z runs off"):
+        IntervalCoxPH.fit(x, Z, c=c)
+    with pytest.warns(UserWarning, match="No finite maximum"), fit_anyway():
         model = IntervalCoxPH.fit(x, Z, c=c)
     assert model.maximum == "no finite maximum"
 
@@ -394,7 +397,9 @@ def test_1825_cb_refusals():
     # at, one inspection): the limit is only conjectured (Banerjee 2007,
     # section 4)
     alive = c == 1
-    with warnings.catch_warnings():
+    # (one unit alone was seen alive, with the lowest first covariate of
+    # those that had failed by then: a coefficient runs off)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         current = IntervalCoxPH.fit(
             np.where(alive, x[:, 0], x[:, 1]), Z, c=np.where(alive, 1, -1)
@@ -478,7 +483,7 @@ def test_1959_a_resample_that_aliases_an_estimated_column_fails():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = IntervalCoxPH.fit(x, np.c_[Z, z3, Z[:, 0]], c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_array_equal(model.aliased, [3])
     n_boot, seed = 40, 6
     rs = model._resampling(lambda sample: sample, "")

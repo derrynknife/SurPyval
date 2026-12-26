@@ -100,6 +100,7 @@ def _refit(
                     if ident is None
                     else _subject_covariates(x, tl, Z, n, ident)
                 ),
+                penalty_groups=penalty.groups,
             )
         if getattr(model, "firth", None) is not None:
             from .cox_firth import fit_cox_firth

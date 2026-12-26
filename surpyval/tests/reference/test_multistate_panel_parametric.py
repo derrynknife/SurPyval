@@ -50,7 +50,7 @@ def test_exponential_is_msm(data, clock):
     model = ParametricPanelMultiState.fit(
         **data, dist=Exponential, clock=clock
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, ref["loglik"], rtol=1e-9)
     assert_allclose(model.params, ref["q"], rtol=1e-5)
     assert_allclose(model.standard_errors(), ref["q_se"], rtol=1e-4)
@@ -59,7 +59,7 @@ def test_exponential_is_msm(data, clock):
 def test_weibull_is_nhm(data):
     ref = values(SOURCE, "weibull")
     model = ParametricPanelMultiState.fit(**data, dist=Weibull)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.neg_ll(), ref["value"], rtol=1e-8)
     params = model.params.reshape(-1, 2)
     assert_allclose(params[:, 0], ref["scale"], rtol=1e-4)

@@ -17,19 +17,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize_scalar
 from scipy.special import log_ndtr
 
-#: The location-scale families, on the times or (``True``) on their logs,
-#: and whether the scale runs off with the location where the windows see
-#: the upper tail and where they see the lower one. Where it does not, it
-#: tends to the length over which the limit falls by ``e``.
-_LOCATION_SCALE = {
-    "Normal_": (False, True, True),
-    "LogNormal_": (True, True, True),
-    "Logistic_": (False, False, False),
-    "LogLogistic_": (True, False, False),
-    "Gumbel_": (False, True, False),
-    "Weibull_": (True, True, False),
-    "GumbelLEV_": (False, False, True),
-}
+from ._truncated_maximum import best_limit, runs_off
 
 #: How much higher (relative) a likelihood must be to count as higher: the
 #: margin within which the fitter treats two answers as equal.
@@ -183,9 +171,14 @@ def _gamma_law(data: Any, neg_ll: float) -> tuple[float, float] | None:
 
 def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     """The positions of the parameters of ``dist``, a location-scale family
-    of two parameters or the Gamma, that run off on truncated ``data`` whose
-    fit has ``neg_ll``: those that do on the way to the exponential law the
-    family tends to, where that law is more likely than the fit; else none.
+    of two parameters (or a discrete one made of it) or the Gamma, that run
+    off on truncated ``data`` whose fit has ``neg_ll``: those that do on the
+    way to the best law that the family tends to (``best_limit``; a power law
+    for the Gamma), where the fit is no more likely than that; else none.
+
+    A location-scale family has a maximum exactly where some member is more
+    likely than that law, so a fit that is not has none to show, unless the
+    rows prove that there is such a member (``Limit.passed``).
 
     The likelihood closes on the law as 1 over the location, so it is
     level to the verification's tolerance long before it is there, and its
@@ -200,20 +193,70 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     (``another_peak`` else). Its other limit, ``alpha`` at 0, is left to
     ``_Judge.falling_to_0``: of 6,700 random fits one was verified below it,
     by 7e-6."""
-    name = type(dist).__name__
     if not len(data.n_t_unique):
         return ()
-    if name == "Gamma_":
+    if type(dist).__name__ == "Gamma_":
         law = _gamma_law(data, neg_ll)
         return (1,) if law is not None and not law[1] < 0 else ()
-    family = _LOCATION_SCALE.get(name)
-    if family is None:
+    limit = best_limit(dist, data)
+    if limit is None or limit.passed or limit.beaten_by(-neg_ll):
         return ()
-    logs, upper, lower = family
-    limit, side = exponential_limit(data, logs)
-    if not higher(limit, neg_ll):
-        return ()
-    return (0, 1) if (upper if side > 0 else lower) else (0,)
+    return runs_off(dist, limit)
+
+
+#: How many ranges of the times below them an offset has to be to have run
+#: off: a maximum of its own is found nearer (``offset_past_logistic``).
+_FAR_OFFSET = 10.0
+
+
+def offset_past_logistic(
+    dist: Any, data: Any, gamma: float, neg_ll: float
+) -> bool:
+    r"""Whether an offset LogLogistic (``dist``) fitted to truncated
+    ``data``, with its offset at ``gamma`` and ``neg_ll``, is on its way to
+    the exponential law past its own limit.
+
+    As its offset runs to minus infinity a LogLogistic tends to a Logistic,
+    whose own fit has no maximum where its location runs off too: inside the
+    windows it then tends to an exponential law (``exponential_limit``).
+    There is no Logistic to compare the fit with, and the derivatives so far
+    out are rounding, so whether the search saw a maximum there depended on
+    the processor.
+
+    The offset has run off where it is far below the times and the law is as
+    likely as the fit, and the law is the supremum there where neither way
+    back to the family from it raises the likelihood: an offset nearer the
+    times, by a thousandth of what would bring it to them, or a Logistic
+    whose location is nearer them, by a thousandth of what would bring it
+    past them."""
+    times = np.concatenate([np.ravel(data.x), np.ravel(data.t)])
+    times = times[np.isfinite(times)]
+    low, high = float(np.min(times)), float(np.max(times))
+    wide = high - low
+    if not wide > 0 or not low - gamma > _FAR_OFFSET * wide:
+        return False
+    limit, side, rate = _exponential_law(data, False)
+    if not limit <= neg_ll + 1e-7 * max(1.0, abs(limit)):
+        return False
+    # The end of the windows that the law is the greatest at
+    end = low if side > 0 else high
+
+    def member(ranges: float, log_odds: float) -> float:
+        gap = ranges * wide
+        beta = abs(rate) * gap
+        alpha = gap * np.exp(side * log_odds / beta)
+        with np.errstate(all="ignore"):
+            return float(
+                dist._neg_ll_func(
+                    data, alpha, beta, end - gap, 0.0, 1.0, hr=1.0
+                )
+            )
+
+    small = float(np.log(1e-3))
+    return not (
+        higher(member(1e3, 10.0 * small), limit)
+        or higher(member(1e7, small), limit)
+    )
 
 
 def _log_normal_window(low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:

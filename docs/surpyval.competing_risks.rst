@@ -63,9 +63,12 @@ Covariate models for competing risks: the Fine-Gray subdistribution
 hazards model (``FineGray`` is an instance of ``FineGray_`` below; its
 ``fit`` returns a ``FineGrayModel``),
 ``CompetingRisksProportionalHazards``, which fits either a cause-specific
-Cox model per cause or a Fine-Gray model per cause, and
+Cox model per cause or a Fine-Gray model per cause,
 ``ParametricCompetingRisksRegression``, which fits a parametric regression
-per cause.
+per cause, ``CompetingRisksFrailty``, the same with a frailty shared by the
+units of a group on every cause, and ``DiscreteTimeCompetingRisks`` (an instance of
+``DiscreteTimeCompetingRisks_`` below), for lives counted in whole units
+(see :doc:`Discrete-Time Hazard Regression`).
 
 .. autoclass:: surpyval.univariate.competing_risks.regression.fine_gray.FineGray_
    :members:
@@ -78,3 +81,14 @@ per cause.
 
 .. autoclass:: surpyval.univariate.competing_risks.regression.parametric_competing_risks_regression.ParametricCompetingRisksRegression
    :members:
+
+.. autoclass:: surpyval.univariate.competing_risks.regression.shared_frailty.CompetingRisksFrailty
+   :members:
+   :inherited-members:
+
+.. autoclass:: surpyval.univariate.competing_risks.regression.discrete_time_causes.DiscreteTimeCompetingRisks_
+   :members:
+
+.. autoclass:: surpyval.univariate.competing_risks.regression.discrete_time_causes.DiscreteTimeCompetingRisksModel
+   :members:
+   :inherited-members:

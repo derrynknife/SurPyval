@@ -1,0 +1,267 @@
+"""The promotion-time (bounded cumulative hazard) distribution: a lifetime
+whose survival levels off, ``S(t) = exp(-theta F0(t))``."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import autograd.numpy as np
+import numpy as onp
+import numpy.typing as npt
+
+from surpyval.univariate.parametric.parametric_fitter import (
+    Boxable,
+    Numeric,
+    OptimisedFitMixin,
+    ParametricFitter,
+    log1mexp,
+)
+from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.warnings import ignoring_warnings
+
+#: The distributions F0 it takes: continuous lifetimes on the positive
+#: half-line that everyone reaches. The Exponential is left out because the
+#: result is a Gompertz (see :func:`PromotionTime`).
+_TAKES = (
+    "Weibull",
+    "Gamma",
+    "LogNormal",
+    "LogLogistic",
+    "Rayleigh",
+    "InverseGaussian",
+    "BirnbaumSaunders",
+    "GeneralizedGamma",
+    "ExpoWeibull",
+)
+
+#: The shares that fail that a search may start from.
+_START = (0.02, 0.98)
+
+
+class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
+    """The promotion-time form of a lifetime distribution; build one with
+    :func:`PromotionTime`.
+
+    Its parameters are F0's, then ``theta``, the ceiling of the cumulative
+    hazard. A share ``exp(-theta)`` of the units never fails, so the
+    survival function levels off there, the quantiles past ``1 -
+    exp(-theta)`` are infinite, and so is the mean.
+    """
+
+    def __init__(self, distribution: ParametricFitter) -> None:
+        name = str(getattr(distribution, "canonical_name", None))
+        if name == "Exponential":
+            raise ValueError(
+                "PromotionTime(Exponential) is the Gompertz distribution "
+                "with a negative shape: exp(-theta (1 - exp(-lambda t))) is "
+                "a Gompertz's survival with shape = -lambda and rate = "
+                "lambda theta. Use Gompertz; its theta is -rate / shape and "
+                "the share that never fails exp(rate / shape)."
+            )
+        if name not in _TAKES or not isinstance(
+            distribution, ParametricFitter
+        ):
+            raise ValueError(
+                "PromotionTime takes the distribution F0, one of {}; got "
+                "{!r}.".format(", ".join(_TAKES), distribution)
+            )
+        # F0. Not ``dist``, which elsewhere means the same law on whole
+        # counts (Discretize), whose proofs would be taken for this one's
+        self.latency: Any = distribution
+        super().__init__(
+            name="PromotionTime(" + distribution.name + ")",
+            k=distribution.k + 1,
+            bounds=(*distribution.bounds, (0, None)),
+            support=distribution.support,
+            parameter_names=[*distribution.parameter_names, "theta"],
+            param_map={**distribution.param_map, "theta": distribution.k},
+            plot_x_scale="linear",
+            y_ticks=list(onp.linspace(0, 1, 11)),
+        )
+        roles = distribution._time_roles
+        self._time_roles = None if roles is None else (*roles, "shape")
+        # No straight-line axis without the answer: it needs theta.
+        self.supports_mpp = False
+
+    @property
+    def canonical_name(self) -> str:
+        return "PromotionTime(" + str(self.latency.canonical_name) + ")"
+
+    # -- the start of a fit -------------------------------------------------
+
+    def _parameter_initialiser(
+        self, data: SurpyvalData, offset: bool = False
+    ) -> npt.NDArray:
+        """F0 and the share that fails from the limited-failure fit
+        (``lfp=True``), whose curve is much the same."""
+        if offset:
+            return self._offset_seed(data)
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            try:
+                fit = self.latency._fit_from_surpyval_data(data, lfp=True)
+                start, p = onp.asarray(fit.params, dtype=float), fit.lfp_p
+            except (ValueError, ArithmeticError):
+                start, p = onp.array([onp.nan]), 0.5
+            if not (onp.all(onp.isfinite(start)) and onp.isfinite(p)):
+                start = self.latency._parameter_initialiser(data)
+                p = 0.5
+        theta = -onp.log1p(-min(max(float(p), _START[0]), _START[1]))
+        return onp.array([*onp.asarray(start, dtype=float), theta])
+
+    # -- its functions ------------------------------------------------------
+
+    def Hf(self, x: Numeric, *params: Boxable) -> Boxable:
+        r"""Cumulative hazard, :math:`H(x) = \theta F_0(x)`, which rises
+        to the ceiling :math:`\theta`."""
+        *law, theta = params
+        return theta * self.latency.ff(x, *law)
+
+    def hf(self, x: Numeric, *params: Boxable) -> Boxable:
+        r"""Hazard rate, :math:`h(x) = \theta f_0(x)`."""
+        *law, theta = params
+        return theta * self.latency.df(x, *law)
+
+    def sf(self, x: Numeric, *params: Boxable) -> Boxable:
+        r"""Survival function, :math:`R(x) = e^{-\theta F_0(x)}`, which
+        levels off at :math:`e^{-\theta}`."""
+        return np.exp(-self.Hf(x, *params))
+
+    def ff(self, x: Numeric, *params: Boxable) -> Boxable:
+        r"""Failure (CDF) function, :math:`F(x) = 1 - e^{-\theta
+        F_0(x)}`."""
+        return -np.expm1(-self.Hf(x, *params))
+
+    def df(self, x: Numeric, *params: Boxable) -> Boxable:
+        r"""Density, :math:`f(x) = \theta f_0(x) e^{-\theta F_0(x)}`."""
+        return self.hf(x, *params) * self.sf(x, *params)
+
+    def log_df(self, x: Numeric, *params: Boxable) -> Boxable:
+        *law, theta = params
+        return (
+            np.log(theta) + self.latency.log_df(x, *law) - self.Hf(x, *params)
+        )
+
+    def log_sf(self, x: Numeric, *params: Boxable) -> Boxable:
+        return -self.Hf(x, *params)
+
+    def log_ff(self, x: Numeric, *params: Boxable) -> Boxable:
+        # log(1 - exp(-H)), from log H where H is too small for a double
+        *law, theta = params
+        H = self.Hf(x, *params)
+        small = H < 1e-20
+        # (log1mexp: -expm1(-H) rounds to 1 where nearly everyone fails)
+        inside = log1mexp(np.where(small, 1.0, H))
+        if not np.any(small):
+            return inside
+        return np.where(
+            small, np.log(theta) + self.latency.log_ff(x, *law), inside
+        )
+
+    def _time_at_H(self, H: Any, *params: Any) -> Any:
+        """The time at which the cumulative hazard is ``H``: F0's quantile
+        at ``H / theta``, infinite from the ceiling on."""
+        *law, theta = params
+        u = H / theta
+        fails = u < 1
+        t = self.latency.qf(onp.where(fails, u, 0.5), *law)
+        return onp.where(onp.isnan(u), onp.nan, onp.where(fails, t, onp.inf))
+
+    def qf(self, u: Numeric, *params: Boxable) -> Boxable:
+        r"""Quantile function, :math:`F_0^{-1}(-\ln(1 - u) / \theta)`;
+        infinite for :math:`u \geq 1 - e^{-\theta}`, the share that ever
+        fails."""
+        with onp.errstate(divide="ignore", invalid="ignore"):
+            H = -onp.log1p(-onp.asarray(u, dtype=float))
+        return self._time_at_H(onp.where(H >= 0, H, onp.nan), *params)
+
+    def isf(self, s: Numeric, *params: Boxable) -> Boxable:
+        """The inverse survival function: the time at which the survival
+        function is ``s``, infinite at and below ``exp(-theta)``."""
+        with onp.errstate(divide="ignore", invalid="ignore"):
+            H = -onp.log(onp.asarray(s, dtype=float))
+        return self._time_at_H(onp.where(H >= 0, H, onp.nan), *params)
+
+    def mean(self, *params: Boxable) -> Boxable:
+        """Infinite: a share ``exp(-theta)`` of the units never fails."""
+        return onp.inf
+
+    def moment(self, m: int, *params: Boxable) -> Boxable:
+        """The ``m``-th raw moment: infinite, as the mean is."""
+        return 1.0 if m == 0 else onp.inf
+
+    # -- its plot: the CDF itself, on linear axes -------------------------
+
+    def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
+        return x
+
+    def mpp_y_transform(self, y: npt.NDArray, *params: Boxable) -> Boxable:
+        return y
+
+    def mpp_inv_y_transform(self, y: npt.NDArray, *params: Boxable) -> Boxable:
+        return y
+
+
+def PromotionTime(distribution: ParametricFitter) -> PromotionTimeFitter:
+    r"""
+    The promotion-time form of a lifetime distribution :math:`F_0`: a
+    distribution whose cumulative hazard rises to a ceiling
+    :math:`\theta`, so that a share :math:`e^{-\theta}` of the units never
+    fails.
+
+    .. math::
+        R(t) = \exp\{-\theta F_0(t)\}
+
+    In words: each unit carries a random (Poisson) number of hidden causes
+    of failure, :math:`\theta` on average, each of which would end its life
+    after a time drawn from :math:`F_0`. The unit fails at the first, and
+    never fails if it carries none.
+
+    It is the one-sample form of
+    :func:`~surpyval.univariate.regression.PromotionTimeCure`, whose
+    ``distribution_at(Z)`` gives a model of it. For one sample,
+    ``fit(..., lfp=True)`` describes much the same curve (a share ``1 -
+    lfp_p`` never fails, and the others live as :math:`F_0` says), and is
+    the one to use unless the hidden causes are the point: the two differ in
+    the shape of the rise, not in having a level. With the same
+    :math:`F_0` no promotion-time curve is a limited-failure one, whatever
+    the parameters, but the two can be too close to tell apart: with
+    everyone followed to the end and :math:`\theta = 0.7`, it takes some
+    3,000 units with a Rayleigh :math:`F_0`, 10,000 with a Weibull and over
+    a million with a LogLogistic.
+
+    The fit is not proven to be the highest point of the likelihood
+    (``maximum`` is ``"not proven"``), and says so by a warning only where
+    :math:`\theta` runs off without end. With a BirnbaumSaunders
+    :math:`F_0` the likelihood is now and then a little higher (0.02 to 0.2
+    in the logarithm) as ``alpha`` and ``beta`` both grow without bound.
+
+    Parameters
+    ----------
+    distribution : ParametricFitter
+        :math:`F_0`: Weibull, Gamma, LogNormal, LogLogistic, Rayleigh,
+        InverseGaussian, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull.
+        The Exponential is refused: the result is the ``Gompertz``
+        distribution with a negative shape.
+
+    Returns
+    -------
+    PromotionTimeFitter
+        A distribution with the usual ``fit``, ``from_params``, ``sf``, ...
+        Its parameters are F0's, then ``theta``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval import PromotionTime, Weibull
+    >>> law = PromotionTime(Weibull)
+    >>> law
+    PromotionTime(Weibull): parametric fitter
+    >>> model = law.from_params([10, 2, 0.7])
+    >>> model.sf([5, 20, 1000]).round(4)
+    array([0.8566, 0.503 , 0.4966])
+    >>> x = np.minimum(model.random(500, random_state=1), 60)
+    >>> fit = law.fit(x, c=(x == 60).astype(int))
+    >>> round(float(np.exp(-fit.theta)), 2)  # the share that never fails
+    0.48
+    """
+    return PromotionTimeFitter(distribution)

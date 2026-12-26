@@ -128,7 +128,6 @@ OLD_NAMES = {
     ),
     "count_terminated_simulation(seed=)": (_recurrent_seed, "seed"),
     "WienerProcessModel.sf(t=)": (_degradation_t, "t"),
-    "CompetingRisks.fit(method=)": (_competing_risks_method, "method"),
     "FineGray.fit(cause=)": (_fine_gray_cause, "cause"),
     # Deprecated in v0.22, removed in v0.23
     "Parametric.cs(X=)": (_cs_given, "X"),
@@ -148,6 +147,12 @@ def test_old_name_is_an_unknown_argument(call, old):
         TypeError, match=f"unexpected keyword argument '{old}'"
     ):
         call()
+
+
+def test_an_old_name_that_is_answered():
+    # (``method`` is the kind of bound of every ``cb``, so it is asked for)
+    with pytest.raises(ValueError, match="does not take method.*by how "):
+        _competing_risks_method()
 
 
 @pytest.mark.parametrize(

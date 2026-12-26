@@ -8,6 +8,11 @@ import numpy.typing as npt
 from autograd.tracer import getval
 from scipy.special import betaincinv, digamma, expit
 
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_beyond,
+    mp_exp,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -16,11 +21,19 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.autograd_gamma_compat import betaincln as abetaincln
 from surpyval.utils.autograd_gamma_compat import betaln_accurate
-from surpyval.utils.no_maximum import estimates_only_active, warn_no_maximum
+from surpyval.utils.no_maximum import (
+    estimates_only,
+    estimates_only_active,
+    quiet_maximum_warnings,
+    warn_no_maximum,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
+from ._laplace_limit import best_laplace, laplace_regions
+from ._limits import plain_likelihood
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
     log1mexp,
@@ -29,6 +42,7 @@ from ._stable import (
     power_at_zero,
     softplus,
 )
+from .generalized_gamma import _LogGamma, warn_if_below_a_limit
 
 #: Past this |v| = |z + ln(s1 / s2)| the beta variable (or its complement)
 #: is below e^-700, where it underflows; the tails are then the first
@@ -43,6 +57,24 @@ _FAR_V = 700.0
 #: fit with Q held at 0 climbed the rounding to P = 5e-40 (#2043).
 _LARGE_DF = 1e9
 _LARGE_TAILS = 1e10
+
+#: And where one is past this, at any Q: P is so far below Q squared that the
+#: two agree to the last digits, about 1e-12 in the log of a tail of e^-232.
+#: The incomplete beta function has no value in the tails from a shape of
+#: about 1e19, and from 1e304 the wrong one everywhere: 1.3e-6 for a survival
+#: of 0.178, and quantiles of 1e304. A bound whose region reaches P = 0 is
+#: searched for at such a P.
+_ONE_LARGE = 1e16
+
+
+def _next_to_the_limit(s1: Any, s2: Any, P: Any, past: float) -> Any:
+    """Whether the functions at the shapes ``s1`` and ``s2`` are taken from
+    the generalised gamma: both ``past`` that, or one past ``_ONE_LARGE`` at
+    a P above 0. (At 0 there is no member of the family.)"""
+    # (the larger is nan, inf over inf, at a P below 1e-308)
+    both = onp.fmin(s1, s2) > past
+    one = (onp.fmax(s1, s2) > _ONE_LARGE) | onp.isnan(s1 + s2)
+    return both | (one & (onp.asarray(P) > 0))
 
 
 def _shapes(Q: Boxable, P: Boxable) -> tuple:
@@ -64,6 +96,65 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     s1 = np.where(positive, s_small, s_large)
     s2 = np.where(positive, s_large, s_small)
     return delta, s1, s2
+
+
+def _mp_log_beta(a: Any, b: Any) -> Any:
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    log_gamma = mpmath.loggamma
+    return log_gamma(a) + log_gamma(b) - log_gamma(a + b)
+
+
+#: The most that ``x (a + b)`` can be for ``_mp_log_beta_sum``, which has
+#: about that many terms, and 100 more.
+_MP_MOST_TERMS = 500
+
+
+def _mp_log_beta_sum(a: Any, b: Any, x: Any, y: Any, digits: int) -> Any:
+    r"""The log of the regularised incomplete beta :math:`I_x(a, b)` to
+    ``digits``, with ``y = 1 - x``. mpmath's working precision must hold ``a +
+    b + 1`` to as many.
+
+    mpmath's own ``betainc`` gives a sum that cancels where a shape is large:
+    at 1e308 a probability came out as a negative number of 1e313 digits, and
+    from 1e50 it was off by whole units of the log. Every term of this one is
+    positive: :math:`x^a y^b / B(a, b)` times those of :math:`x^k (a + b)_k /
+    (a)_{k + 1}`."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    term = summed = 1 / a
+    k, least = 0, mpmath.mpf(10) ** -digits
+    while term > summed * least:
+        term *= x * (a + b + k) / (a + k + 1)
+        summed += term
+        k += 1
+    lead = a * mpmath.log(x) + b * mpmath.log(y) - _mp_log_beta(a, b)
+    return lead + mpmath.log(summed)
+
+
+def _mp_log_beta_integral(a: Any, b: Any, x: Any, y: Any, digits: int) -> Any:
+    r"""The same where both tails have too many terms to sum, for ``x`` at or
+    below the mean ``a / (a + b)``: the density of the logit, :math:`x^a y^b /
+    B(a, b)`, times the integral over ``t`` above 0 of :math:`e^{-a t} (y + x
+    e^{-t})^{-(a + b)}`, which falls all the way."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    total = a + b
+    # (from the slope and the curvature of its log at t = 0)
+    width = 1 / (a - total * x + mpmath.sqrt(total * x * y))
+    working = mpmath.mp.dps
+
+    def inside(u: Any) -> Any:
+        with mpmath.workdps(working):
+            t = width * u
+            fallen = mpmath.log1p(x * mpmath.expm1(-t))
+            power = -a * t - total * fallen
+        return mpmath.exp(power)
+
+    with mpmath.workdps(digits):
+        summed = mpmath.quad(inside, [0, 4, 16, 64, 256])
+    lead = a * mpmath.log(x) + b * mpmath.log(y) - _mp_log_beta(a, b)
+    return lead + mpmath.log(width * summed)
 
 
 class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
@@ -92,8 +183,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     Four parameters ask a lot of the data: fit the generalised gamma and
     compare by likelihood ratio before relying on ``P``: where the
     generalised gamma describes the data, the likelihood is highest at
-    the edge ``P = 0``, and the fit stops near it with a warning that its
-    maximum is not verified. At the other edge, as P runs to infinity
+    the edge ``P = 0``, and the fit stops near it with a warning that it
+    has no finite maximum. At the other edge, as P runs to infinity
     with sigma falling to 0, the log time tends to an asymmetric Laplace
     distribution about mu; where that limit fits better than any member
     the fit warns too, and the likelihood-ratio bounds allow for it.
@@ -139,9 +230,21 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         self.supports_mpp = False
 
     def _offset_limit_family(self) -> Any:
-        from surpyval.univariate.parametric import Normal
+        """The log-gamma law of the times themselves, what the
+        GeneralizedGamma tends to as its offset runs to -inf, and so this
+        family as P falls to 0 with it. (The limit with P held is the law of
+        the log of a GeneralizedF, which contains it: an offset fit above
+        the one can still be below the other.)"""
+        return _LogGamma
 
-        return Normal
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """Warn when the fit is a local maximum, and the likelihood is
+        higher in a limit that the family shares with the GeneralizedGamma
+        (as P falls to 0): a law cut off at one end, or with an offset, the
+        log-gamma law."""
+        return warn_if_below_a_limit(self, surv_data, results)
 
     def _check_method(
         self,
@@ -182,11 +285,24 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
                 "generalised gamma with the same mu, sigma and Q: fit "
                 "surpyval.GeneralizedGamma instead"
             )
+        if offset:
+            return (
+                "the data do not support an offset: as gamma runs to -inf "
+                f"the {self.name} approaches a log-gamma distribution of the "
+                "times themselves, which fits these data at least as well as "
+                f"any {self.name} the search reached: "
+                f"{_LogGamma.offset_advice}"
+            )
         return super()._runaway_advice(runaway, values, offset)
 
     #: Below this P a maximum-likelihood fit is compared with the
     #: generalised gamma (its P = 0 limit) by :meth:`_warn_if_at_limit`.
     _GG_EDGE_P = 1e-2
+    #: Below this one what P adds to the likelihood can be less than its
+    #: rounding, and :meth:`_falls_off_the_edge` is asked instead.
+    _GG_ROUNDING_P = 1e-5
+    #: (with the parameters held in both)
+    _limit_takes_fixed = True
 
     def _warn_if_at_limit(
         self,
@@ -197,7 +313,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     ) -> bool:
         """Warn when the likelihood is highest at an edge of the family:
         the limit as P runs to infinity (``_warn_if_at_ridge_limit``,
-        checked first), or the generalised gamma edge, P = 0.
+        checked first, with nothing held), or the generalised gamma edge,
+        P = 0.
 
         As P falls to 0 the generalised F tends to the generalised gamma
         with the same mu, sigma and Q, a limit no generalised F reaches.
@@ -209,12 +326,22 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         GeneralizedGamma fitted to the same data (within the margin the
         fitter treats two answers as equal) is at the edge. An interior
         maximum is strictly more likely than the limit it contains, so an
-        ordinary fit is never flagged."""
-        if super()._warn_if_at_limit(surv_data, results, zi, lfp):
-            return True
-        if self._warn_if_at_ridge_limit(surv_data, results):
-            return True
-        from surpyval.univariate.parametric import GeneralizedGamma
+        ordinary fit is never flagged.
+
+        Parameters held (``fixed``) are held in the limit too. With Q held
+        next to 0 both shapes are as large as 1 / P there, and rounding
+        moves the likelihood by up to 1e-5: which of the two came out the
+        more likely was the processor's (#2043). So a P next to 0 is at the
+        edge as well where the likelihood falls off it."""
+        fixed = results.get("fixed") or {}
+        if not fixed:
+            if super()._warn_if_at_limit(surv_data, results, zi, lfp):
+                return True
+            if self._warn_if_at_ridge_limit(surv_data, results):
+                return True
+        elif "P" in fixed or results.get("_placed"):
+            # (one moved off the edge says so itself, ``_warn_of_level``)
+            return False
 
         neg_ll = results.get("_neg_ll")
         params = onp.asarray(results.get("params", []), dtype=float)
@@ -227,6 +354,43 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             or gamma != 0.0
         ):
             return False
+        limit = self._gg_edge(surv_data, results, zi, lfp)
+        if limit is None:
+            return False
+        limit_neg_ll = float(limit._neg_ll)
+        mu, sigma, Q = (float(v) for v in limit.params)
+        margin = 1e-9 * max(1.0, abs(limit_neg_ll))
+        against = f"{-limit_neg_ll:.10g} against {-neg_ll:.10g}"
+        if neg_ll < limit_neg_ll - margin:
+            if params[3] >= self._GG_ROUNDING_P or not (
+                self._falls_off_the_edge(limit)
+            ):
+                return False
+            against = f"{-limit_neg_ll:.7g}, the same to rounding"
+        use = "surpyval.GeneralizedGamma"
+        if fixed:
+            held = ", ".join(f"'{k}': {v:g}" for k, v in fixed.items())
+            use += f" with fixed={{{held}}}"
+        warn_no_maximum(
+            "the GeneralizedF likelihood keeps increasing as P falls to 0, "
+            "towards its generalised gamma limit, which the "
+            "GeneralizedGamma fit to the same data reaches (mu = "
+            f"{mu:.4g}, sigma = {sigma:.4g}, Q = {Q:.4g}; log-likelihood "
+            f"{against}): the data need no fourth parameter",
+            f"The reported P = {params[3]:.3g}, the standard errors and "
+            "the bounds are meaningless",
+            f"fit {use} instead",
+        )
+        return True
+
+    @staticmethod
+    def _gg_edge(
+        surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
+    ) -> Any:
+        """The GeneralizedGamma fitted to the data of a fit's ``results``,
+        with what that fit held; ``None`` where it has no likelihood."""
+        from surpyval.univariate.parametric import GeneralizedGamma
+
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
@@ -234,29 +398,25 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
                     how="MLE",
                     zi=zi,
                     lfp=lfp,
+                    fixed=results.get("fixed") or None,
                     hr=results.get("hr", 1.0),
                 )
         except (ValueError, RuntimeError):
-            return False
-        limit_neg_ll = getattr(limit, "_neg_ll", None)
-        if limit_neg_ll is None or not onp.isfinite(limit_neg_ll):
-            return False
-        margin = 1e-9 * max(1.0, abs(limit_neg_ll))
-        if neg_ll < limit_neg_ll - margin:
-            return False
-        mu, sigma, Q = (float(v) for v in limit.params)
-        warn_no_maximum(
-            "the GeneralizedF likelihood keeps increasing as P falls to 0, "
-            "towards its generalised gamma limit, which the "
-            "GeneralizedGamma fit to the same data reaches (mu = "
-            f"{mu:.4g}, sigma = {sigma:.4g}, Q = {Q:.4g}; log-likelihood "
-            f"{-limit_neg_ll:.10g} against {-neg_ll:.10g}): the data need no "
-            "fourth parameter",
-            f"The reported P = {params[3]:.3g}, the standard errors and "
-            "the bounds are meaningless",
-            "fit surpyval.GeneralizedGamma instead",
-        )
-        return True
+            return None
+        neg_ll = getattr(limit, "_neg_ll", None)
+        return None if neg_ll is None or not onp.isfinite(neg_ll) else limit
+
+    def _falls_off_the_edge(self, limit: Any) -> bool:
+        """Whether the likelihood falls as P leaves 0 for 1e-4, the other
+        parameters at their best at 0 (``limit``, the GeneralizedGamma
+        fitted to the data). To first order in P the best of the others
+        make no more of it, and at 1e-4 it is far above the rounding."""
+        rest = (0.0, limit.f0, limit.lfp_p)
+        with onp.errstate(all="ignore"):
+            off = self._neg_ll_func(
+                limit.surv_data, *limit.params, 1e-4, *rest, hr=limit.hr
+            )
+        return bool(off > limit._neg_ll)
 
     def _off_level(self, params: Any, n: float, held: Any) -> Any:
         """P moved from where the density is the generalised gamma's
@@ -300,7 +460,12 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         equal, is the supremum. It is checked before the generalised
         gamma edge, since where both are at least as likely as the fit
         this one is the better (an edge fit is within that margin of the
-        generalised gamma, and the limit above it)."""
+        generalised gamma, and the limit above it).
+
+        A search that ended far from the maximum can be below both limits.
+        So the generalised gamma is fitted before this limit is said to be
+        where the likelihood is highest, and is named instead where it is
+        the more likely: a fit 11 below it named this one, 1.4 below it."""
         if estimates_only_active():
             # a bootstrap's refit: the check changes only the warning and
             # ``maximum``, which it does not use, and costs more than the
@@ -327,13 +492,15 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             )
 
         with ignoring_warnings(), onp.errstate(all="ignore"):
-            found = self._ridge_limits(fit_neg_ll, params)
+            found = self._ridge_limits(fit_neg_ll, params, surv_data)
         if found is None:
             return False
         limit_neg_ll, (mu, a, b) = found["best"]
         margin = 1e-9 * max(1.0, abs(limit_neg_ll))
         if neg_ll < limit_neg_ll - margin:
             return False
+        if self._warn_if_below_the_gg(surv_data, results, limit_neg_ll):
+            return True
         warn_no_maximum(
             "the GeneralizedF likelihood is highest in its limit as P runs "
             "to infinity and sigma falls to 0, where the log time is "
@@ -346,6 +513,44 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "the Wald standard errors and the Wald bounds are meaningless",
             "use the likelihood-ratio bounds (method='lr'), which allow "
             "for this limit",
+        )
+        return True
+
+    def _warn_if_below_the_gg(
+        self, surv_data: SurpyvalData, results: dict, other: float
+    ) -> bool:
+        """Warn when the family's limit as P falls to 0, the
+        GeneralizedGamma fitted to the data (with the zero inflation and
+        limited failure population of the fit's ``results``), is more
+        likely than its ``other`` limit, a negative log-likelihood that is
+        no higher than the fit's."""
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        try:
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                limit = GeneralizedGamma._fit_from_surpyval_data(
+                    surv_data,
+                    how="MLE",
+                    zi=results.get("f0", 0.0) != 0,
+                    lfp=results.get("lfp_p", 1.0) != 1,
+                    hr=results.get("hr", 1.0),
+                )
+        except (ValueError, RuntimeError):
+            return False
+        best = float(limit._neg_ll)
+        if not best < other - 1e-9 * max(1.0, abs(other)):
+            return False
+        mu, sigma, Q = (float(v) for v in limit.params)
+        warn_no_maximum(
+            "the GeneralizedF likelihood is highest in its limit as P falls "
+            "to 0, which the GeneralizedGamma fit to the same data reaches "
+            f"(mu = {mu:.4g}, sigma = {sigma:.4g}, Q = {Q:.4g}; "
+            f"log-likelihood {-best:.10g} against "
+            f"{-results['_neg_ll']:.10g})",
+            "The search did not come near it, and the reported parameters, "
+            "standard errors and bounds are meaningless",
+            "fit surpyval.GeneralizedGamma instead, or give its estimates "
+            "with a small P as `init`",
         )
         return True
 
@@ -369,13 +574,21 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         Q = (1.0 / s1 - 1.0 / s2) / delta
         return onp.array([mu, c * delta, Q, (d2 - Q * Q) / 2.0])
 
-    def _ridge_limits(self, neg_ll: Any, params: Any) -> dict | None:
+    def _ridge_limits(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict | None:
         r"""The best members of the limit as P runs to infinity (see
-        ``_lr_limit_nlls``), on the ridge at ``c = _RIDGE_C``, searched
-        from the fit ``params``: ``{"best": (nll, (mu, a, b)),
-        "symmetric": (nll, (mu, a, a)), "Q_sides": (up, down)}``, the
-        best overall, the best with ``a = b``, and the best on Q's upper
-        and lower sides; ``None`` where none is found."""
+        ``_lr_limit_nlls``), on the ridge at ``c = _RIDGE_C``: ``{"best":
+        (nll, (mu, a, b)), "symmetric": (nll, (mu, a, a)), "Q_sides": (up,
+        down)}``, the best overall, the best with ``a = b``, and the best on
+        Q's upper and lower sides; ``None`` where none is found.
+
+        They are searched from the fit ``params``, and that finds the peak
+        next to it: there can be one at every failure. So with the ``data``
+        whose plain likelihood ``neg_ll`` is, the limit's own likelihood is
+        searched too (``best_laplace``), from every failure, and what it
+        finds is taken where ``neg_ll`` has a member there that is more
+        likely."""
         params = onp.asarray(params, dtype=float)
         if params.size != 4 or not onp.all(onp.isfinite(params)):
             return None
@@ -421,25 +634,44 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             ],
             lambda u: nll(u[0], onp.exp(u[1]), onp.exp(u[2])),
         )
+        rate = float(onp.exp(u_sym[1]))
+        symmetric = (sym, (float(u_sym[0]), rate, rate))
+        rates = float(onp.exp(u[1])), float(onp.exp(u[2]))
+        at_best = (full, (float(u[0]), *rates))
+        if data is not None and plain_likelihood(self, neg_ll, params, data):
+            symmetric = self._more_likely(nll, symmetric, data, True)
+            at_best = self._more_likely(nll, at_best, data, False)
+        full, sym = at_best[0], symmetric[0]
         if not onp.isfinite(full):
             return None
-        rate = float(onp.exp(u_sym[1]))
-        sym_member = (float(u_sym[0]), rate, rate)
         if sym <= full:
             # (the symmetric limit is the best: both of Q's sides reach it)
             return {
-                "best": (sym, sym_member),
-                "symmetric": (sym, sym_member),
+                "best": symmetric,
+                "symmetric": symmetric,
                 "Q_sides": (sym, sym),
             }
         # Q's sign on the ridge is that of b - a
-        sides = (full, sym) if u[2] >= u[1] else (sym, full)
-        member = (float(u[0]), float(onp.exp(u[1])), float(onp.exp(u[2])))
+        _, low, high = at_best[1]
         return {
-            "best": (full, member),
-            "symmetric": (sym, sym_member),
-            "Q_sides": sides,
+            "best": at_best,
+            "symmetric": symmetric,
+            "Q_sides": (full, sym) if high >= low else (sym, full),
         }
+
+    @staticmethod
+    def _more_likely(
+        nll: Any, found: tuple, data: Any, symmetric: bool
+    ) -> tuple:
+        """``found``, a ``(nll, (mu, a, b))`` of the limit, or the one that
+        ``best_laplace`` finds where its member is more likely by more than
+        the rounding of the two."""
+        law = best_laplace(data, symmetric)
+        if law is None:
+            return found
+        value = nll(*law)
+        margin = 1e-7 * max(1.0, abs(value))
+        return (value, law) if value < found[0] - margin else found
 
     #: The budget of the searches from inside the region
     #: (``InsideSearches``): two minutes or so. On eight random samples the
@@ -451,12 +683,17 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     _MOST_LOPSIDED = 1e6
 
     def _lr_inside(
-        self, neg_ll: Any, limits: list, most: float, params: Any = None
+        self,
+        neg_ll: Any,
+        limits: list,
+        most: float,
+        params: Any = None,
+        data: Any = None,
     ) -> npt.NDArray | None:
         """The parameters of a member on the ridge to the limit as P runs
         to infinity whose negative log-likelihood is ``most`` or less, or
         ``None``; the limit's best member is looked for from the fit,
-        ``params`` (``_ridge_limits``).
+        ``params``, and on the ``data`` (``_ridge_limits``).
 
         At a level that the limit is in and the fit is not, a search from
         the fit stops where it enters the region, or does not enter it: on
@@ -470,7 +707,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         the searches there took minutes."""
         from scipy.optimize import minimize
 
-        found = self._ridge_limits(neg_ll, params)
+        found = self._ridge_limits(neg_ll, params, data)
         if found is None or not found["best"][0] <= most:
             return None
         mu, a, b = found["best"][1]
@@ -505,6 +742,52 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             at, inside = best.x, member(best.x)
         return inside
 
+    def _lr_limit_regions(
+        self, neg_ll: Any, most: float, params: Any, data: Any
+    ) -> list:
+        """The parts of the likelihood-ratio region, of the members whose
+        negative log-likelihood is ``most`` or less, that are on the two
+        edges of the family: the generalised gammas at P = 0 and the
+        asymmetric Laplace laws of the log of the time as P runs to infinity.
+        None where ``neg_ll`` is not the plain likelihood of ``data``.
+
+        An end of a function's bound is often on one of them, among laws with
+        other peaks than the best one's (of the Laplace there can be one at
+        every failure), and the searches in the four parameters stop short of
+        it: of 82 ends on ten samples of 10 to 30 lives 22 were, at a
+        deviance of 1.2 to 3.8 for 3.84."""
+        if not plain_likelihood(self, neg_ll, params, data):
+            return []
+        out: list = []
+        gamma = self._gg_fit(data)
+        if gamma is not None and float(gamma._neg_ll) < most:
+            out.append(GammaEdge(neg_ll, gamma.params, most))
+
+        def member(mu: float, a: float, b: float) -> npt.NDArray:
+            return self._ridge_params(mu, a, b, self._RIDGE_C / max(1.0, a, b))
+
+        law = best_laplace(data)
+        if law is not None:
+            inside = most - float(neg_ll(member(*law)))
+            if inside > 0:
+                out += laplace_regions(data, law, inside, member)
+        return out
+
+    def _lr_endless(
+        self, neg_ll: Any, most: float, params: Any, data: Any
+    ) -> tuple[int, ...]:
+        """Q, where the likelihood-ratio region of the members whose negative
+        log-likelihood is ``most`` or less has every value of it.
+
+        As P runs to infinity with Q held, whatever it is, the family tends
+        to the symmetric Laplace law of the log of the time (``_shapes``: the
+        two are then as good as equal). With that law in the region no Q is
+        out of it. The searches stopped at a Q of -2.4 on 17 lives, where the
+        law's deviance is 2.64 for 3.84."""
+        found = self._ridge_limits(neg_ll, params, data)
+        inside = found is not None and found["symmetric"][0] < most
+        return (2,) if inside else ()
+
     @staticmethod
     def _log_df_gradient(
         x: npt.NDArray, mu: float, sigma: float, Q: float, P: float
@@ -520,13 +803,24 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         (\sigma x) - s_1 \ln(1 + e^{-v}) - s_2 \ln(1 + e^v) - \ln B(s_1,
         s_2)`; the shapes and their logs' derivatives in Q and P are taken
         as ``_shapes`` takes the shapes, without a difference that
-        cancels."""
+        cancels. Next to the generalised gamma, the limit at P = 0, the
+        slope in ``ln P`` is about P times the square of the log density,
+        and is taken as 0: the sum
+        that it is loses digits in proportion to the larger shape. Where
+        both are as large (``_LARGE_DF``) all of them do, and the slopes
+        are those of the log-normal and its first term in Q."""
+        w = (onp.log(x) - mu) / sigma
+        P = max(P, 1e-150)
         tmp = Q * Q + 2.0 * P
         delta = onp.sqrt(tmp)
         sign = 1.0 if Q >= 0 else -1.0
         big = tmp + abs(Q) * delta
         s_small = 2.0 / big
         s_large = 2.0 / (P * tmp) / s_small
+        if min(s_small, s_large) > _LARGE_DF:
+            in_mu = w * (1.0 + Q * w / 2.0) / sigma
+            in_sigma = w * in_mu - 1.0 / sigma
+            return onp.array([in_mu, in_sigma, -(w**3) / 6.0, 0.0 * w])
         # in (Q, P): of delta, and of the logs of the two shapes
         d_delta = onp.array([Q, 1.0]) / delta
         d_tmp = onp.array([2.0 * Q, 2.0])
@@ -537,7 +831,6 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             s1, s2, d_s1, d_s2 = s_small, s_large, d_small, d_large
         else:
             s1, s2, d_s1, d_s2 = s_large, s_small, d_large, d_small
-        w = (onp.log(x) - mu) / sigma
         v = delta * w + onp.log(s1) - onp.log(s2)
         # of the log density in v at the shapes, and in the log of each
         # shape at v
@@ -552,6 +845,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             + in_s2 * d_s2[k]
             for k in (0, 1)
         ]
+        if s_large > _LARGE_DF:
+            shapes[1] = 0.0 * w
         in_w = in_v * delta
         return onp.array(
             [-in_w / sigma, -(1.0 + in_w * w) / sigma, *shapes], dtype=float
@@ -583,7 +878,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         best limit has the other sign, is the symmetric one, ``a = b``.
         """
         limits = self._gg_limit(neg_ll, params, data)
-        found = self._ridge_limits(neg_ll, params)
+        found = self._ridge_limits(neg_ll, params, data)
         if found is None:
             return limits
         full = found["best"][0]
@@ -596,6 +891,19 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             (2, -1.0): q_down,
         }
 
+    #: The least P that the likelihood-ratio searches go to
+    #: (``ParametricSearches._lr_raw_neg_ll``).
+    _LR_LEAST = {3: 1e-300}
+    #: The P that those for a bound on a function start from, where the
+    #: coordinate it is searched in does not tell the fit's from 0
+    #: (``ParametricSearches._lr_of_functions``)
+    _LR_FROM_THE_EDGE = {3: 1e-8}
+    #: ... and the P that they start from where the fit's is below it and
+    #: about as likely as this one. From a P of 1e-5 or less the searches
+    #: stayed beside 0 and could end short of an end at a larger P (a
+    #: survival of 0.0620 for 0.0592); from 1e-4 or more they found it.
+    _LR_INSIDE_THE_EDGE = {3: 1e-3}
+
     def _gg_limit(self, neg_ll: Any, params: Any, data: Any) -> dict:
         """The family's limit as P falls to 0, the generalised gamma with
         the same mu, sigma and Q (``_warn_if_at_limit``), fitted to
@@ -604,23 +912,28 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         read noise as a crossing at 7e-155 (#1690). None where the
         searches' likelihood is not the distribution's own
         (``plain_likelihood``)."""
-        from surpyval.univariate.parametric import GeneralizedGamma
-
-        from ._limits import plain_likelihood
-
         if onp.size(params) != 4 or not plain_likelihood(
             self, neg_ll, params, data
         ):
             return {}
+        limit = self._gg_fit(data)
+        return {} if limit is None else {(3, -1.0): float(limit._neg_ll)}
+
+    @staticmethod
+    def _gg_fit(data: Any) -> Any:
+        """The generalised gamma fitted to ``data``, ``None`` where it is
+        refused or has no likelihood."""
+        from surpyval.univariate.parametric import GeneralizedGamma
+
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     data, how="MLE"
                 )
         except (ValueError, RuntimeError, ArithmeticError):
-            return {}
-        nll = float(getattr(limit, "_neg_ll", onp.nan))
-        return {(3, -1.0): nll} if onp.isfinite(nll) else {}
+            return None
+        found = float(getattr(limit, "_neg_ll", onp.nan))
+        return limit if onp.isfinite(found) else None
 
     #: Above this P a fit is on the ridge to the limit as P runs to
     #: infinity (``_lr_limit_nlls``), where, as at the generalised gamma
@@ -688,7 +1001,12 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         # member of the family nearest to it.
         from surpyval.univariate.parametric import GeneralizedGamma
 
-        with onp.errstate(all="ignore"):
+        # (what that fit has to say of its own maximum is not of this one)
+        with (
+            quiet_maximum_warnings(),
+            estimates_only(),
+            onp.errstate(all="ignore"),
+        ):
             gg = GeneralizedGamma._fit_from_surpyval_data(data, how="MLE")
         mu, sigma, Q = (float(v) for v in gg.params)
         if not (onp.isfinite(mu) and sigma > 0 and onp.isfinite(Q)):
@@ -698,6 +1016,46 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             sigma = float(onp.std(log_x)) if log_x.size > 1 else 1.0
             sigma, Q = (sigma if sigma > 0 else 1.0), 0.0
         return onp.array([mu, sigma, Q, 0.1])
+
+    #: Past this |Q| a generalised gamma is a law that begins or ends at
+    #: one time (a fit with a maximum has a Q of a few units).
+    _SPIKE_Q = 100.0
+
+    def _initial_guess(
+        self,
+        data: SurpyvalData,
+        offset: bool,
+        zi: bool,
+        lfp: bool,
+        heuristic: str,
+        how: str = "MLE",
+    ) -> npt.NDArray:
+        """The start of every family, from a copy of the data with each left
+        or interval censored row at one time and no truncation; but where
+        the generalised gamma ran off on that copy (``_SPIKE_Q``), from the
+        one fitted to the data as they are.
+
+        Rows below one detection limit all go to the limit on the copy, and
+        the generalised gamma runs off to a spike there. With 36 of 99 rows
+        so, the search started 359 below the best member's log-likelihood,
+        and ended 11 below it, on its way to a limit. On 200 random samples
+        of the kind it ran off on 173, and 168 of those fits ended lower
+        than from this start."""
+        init = super()._initial_guess(data, offset, zi, lfp, heuristic, how)
+        if offset or not abs(init[2]) > self._SPIKE_Q:
+            return init
+        x, c = onp.asarray(data.x, dtype=float), onp.asarray(data.c)
+        truncated = onp.any(data.tl > 0) or onp.any(onp.isfinite(data.tr))
+        if not truncated and not onp.any((c == -1) | (c == 2)):
+            # (the copy is the data)
+            return init
+        # (with zero inflation, the zeros are not this distribution's)
+        upper = x if x.ndim == 1 else x[:, 1]
+        try:
+            init[:4] = self._parameter_initialiser(data[upper > 0])
+        except (ValueError, RuntimeError, ArithmeticError):
+            pass
+        return init
 
     @staticmethod
     def _z(x: Numeric, mu: Boxable, sigma: Boxable, delta: Boxable) -> tuple:
@@ -780,8 +1138,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     # The functions at 50 digits for the check of a far likelihood-ratio
     # root (``_likelihood_ratio.precision``; P's sides run to the
     # generalised gamma, sigma to 0, #1690). The shapes as ``_shapes``
-    # takes them, the larger from their product; the survival function
-    # I_c(s2, s1), c = s2 / (s2 + s1 e^z).
+    # takes them, the larger from their product, and F = I_x(s1, s2), S =
+    # I_y(s2, s1) with y = s2 / (s2 + s1 e^z) and x its complement.
     @staticmethod
     def _mp_parts(x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> tuple:
         from surpyval._likelihood_ratio.precision import mpmath
@@ -794,49 +1152,107 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         z = delta * (mpmath.log(x) - mu) / sigma
         return delta, s1, s2, z
 
+    @staticmethod
+    def _mp_shape(P: Any) -> tuple:
+        """``P`` for the functions, and the digits to work in besides those
+        of the answer. The larger shape is about ``1 / P``, and 1 added to it
+        must not round. Below the last digit of the answer the family is the
+        generalised gamma, and a larger ``P`` there gives it in fewer."""
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        P = max(P, mpmath.mpf(10) ** -(mpmath.mp.dps + 10))
+        return P, 25 + max(0, int(mpmath.ceil(-mpmath.log10(P))))
+
     @classmethod
     def _mp_log_df(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
-        v = z + mpmath.log(s1) - mpmath.log(s2)
-        return (
-            mpmath.log(delta)
-            - mpmath.log(sigma)
-            - mpmath.log(x)
-            + s1 * v
-            - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
-            - mpmath.log(mpmath.beta(s1, s2))
-        )
+        P, more = cls._mp_shape(P)
+        with mpmath.extradps(more):
+            delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+            v = z + mpmath.log(s1) - mpmath.log(s2)
+            # s1 v - (s1 + s2) log(1 + e^v), which is -s2 v at a huge v
+            if mp_beyond(v):
+                powers = -s2 * v if v > 0 else s1 * v
+            else:
+                powers = s1 * v - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
+            value = (
+                mpmath.log(delta)
+                - mpmath.log(sigma)
+                - mpmath.log(x)
+                + powers
+                - _mp_log_beta(s1, s2)
+            )
+        return mp_log_value(+value)
+
+    @classmethod
+    def _mp_tails(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> tuple:
+        """The logs of F and S at 50 digits."""
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        digits = mpmath.mp.dps + 10
+        P, more = cls._mp_shape(P)
+
+        with mpmath.extradps(more):
+            _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+            v = z + mpmath.log(s1) - mpmath.log(s2)
+            far = mp_beyond(v)
+            if far:
+                # y = 1 / (1 + e^v), or x = 1 - y, is e^-|v|, and the tail
+                # in it is its first term, y^s2 / (s2 B) or x^s1 / (s1 B)
+                small = s2 if v > 0 else s1
+                tail = mp_log_value(
+                    -small * abs(v) - mpmath.log(small) - _mp_log_beta(s1, s2)
+                )
+                other = mpmath.log1p(-mp_exp(tail))
+                logs = (other, tail) if v > 0 else (tail, other)
+        if far:
+            return +logs[0], +logs[1]
+
+        def parts() -> tuple:
+            _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+            odds = s1 * mpmath.exp(z) / s2
+            return s1, s2, odds / (1 + odds), 1 / (1 + odds)
+
+        with mpmath.extradps(more):
+            s1, s2, failed, left = parts()
+            terms = min(failed, left) * (s1 + s2)
+            summed = terms <= _MP_MOST_TERMS
+            # The tail that is summed, or else the smaller one
+            lower = failed <= left if summed else failed * s2 <= left * s1
+        # (what is left of 1 can be as small as exp(-terms))
+        kept = int(terms / 2) if summed else 0
+        with mpmath.extradps(more + kept):
+            s1, s2, failed, left = parts()
+            tail = _mp_log_beta_sum if summed else _mp_log_beta_integral
+            if lower:
+                log_f = tail(s1, s2, failed, left, digits + kept)
+                log_s = mpmath.log1p(-mp_exp(log_f))
+            else:
+                log_s = tail(s2, s1, left, failed, digits + kept)
+                log_f = mpmath.log1p(-mp_exp(log_s))
+        return mp_log_value(+log_f), mp_log_value(+log_s)
 
     @classmethod
     def _mp_log_sf(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
-        c = s2 / (s2 + s1 * mpmath.exp(z))
-        return mpmath.log(mpmath.betainc(s2, s1, 0, c, regularized=True))
+        return cls._mp_tails(x, mu, sigma, Q, P)[1]
 
     @classmethod
     def _mp_log_ff(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
-        c = s2 / (s2 + s1 * mpmath.exp(z))
-        return mpmath.log(mpmath.betainc(s2, s1, c, 1, regularized=True))
+        return cls._mp_tails(x, mu, sigma, Q, P)[0]
 
     @staticmethod
     def _or_limit(
         name: str, x: Any, shapes: tuple, past: float, own: Any
     ) -> Boxable:
         """``own(P)``, and the generalised gamma's function ``name`` at
-        ``x`` where both shapes are past ``past``; ``shapes`` is ``(mu,
-        sigma, Q, P)``."""
+        ``x`` next to that limit (``_next_to_the_limit``); ``shapes`` is
+        ``(mu, sigma, Q, P)``."""
         *gg, P = shapes
         with onp.errstate(all="ignore"):
             _, s1, s2 = _shapes(getval(gg[2]), getval(P))
-            # (the larger is nan, inf over inf, at a P below 1e-308)
-            near = onp.fmin(getval(s1), getval(s2)) > past
+            shapes_now = getval(s1), getval(s2), getval(P)
+            near = _next_to_the_limit(*shapes_now, past)
         if not onp.any(near):
             return own(P)
         from surpyval.univariate.parametric import GeneralizedGamma
@@ -1172,7 +1588,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             c = onp.where(lower, 1.0 - b, betaincinv(s2, s1, s))
             b = onp.where(lower, b, 1.0 - c)
             start = self._from_beta(b, c, mu, sigma, Q, P)
-            near = onp.fmin(s1, s2) > _LARGE_TAILS
+            near = _next_to_the_limit(s1, s2, P, _LARGE_TAILS)
         if not onp.any(near):
             return start
         from surpyval.univariate.parametric import GeneralizedGamma
@@ -1284,6 +1700,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         value."""
         mu, sigma, Q, P = params
         delta, s1, s2 = (float(v) for v in _shapes(Q, P))
+        if _next_to_the_limit(s1, s2, P, onp.inf):
+            from surpyval.univariate.parametric import GeneralizedGamma
+
+            return GeneralizedGamma._mrl_inside(x, mu, sigma, Q)
         out = onp.array(
             [mean_residual_life(t, mu, sigma, delta, s1, s2) for t in x]
         )

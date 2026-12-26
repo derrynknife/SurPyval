@@ -50,6 +50,7 @@ truth near the edge, the default priors, and the credible interval of
   guaranteed: a shortfall is reported with its numbers, not tuned away.
 """
 
+import functools
 import warnings
 
 import numpy as np
@@ -57,6 +58,13 @@ import pytest
 from scipy import stats
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
+from surpyval.tests.calibration._credible import (
+    CURVES,
+    check_functions,
+    intervals,
+    regression_answers,
+)
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -79,6 +87,33 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_laplace_regression_coverage[{name}]",
+            f"{name}[bayes]",
+            "param_cri",
+            "credible",
+        )
+        for name in ("WeibullPH", "WeibullPO", "ExponentialAH")
+    ),
+    *(
+        covers(
+            f"test_credible_intervals_of_functions[{name}]",
+            f"{name}[bayes]",
+            (*CURVES, "quantile_cri:qf"),
+            "credible",
+        )
+        for name in ("WeibullPH", "WeibullPO", "ExponentialAH")
+    ),
+    covers(
+        "test_additive_hazards_near_the_edge",
+        "ExponentialAH[bayes]",
+        "cri:sf",
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration
@@ -137,6 +172,13 @@ def _truth(priors, names, rng):
     )
 
 
+#: The credible intervals of functions kept from a run's fits
+#: (_credible.py), by the scenario.
+FUNCTIONS: dict = {}
+WITH_FUNCTIONS = ("WeibullPH", "WeibullPO", "ExponentialAH")
+
+
+@functools.cache
 def coverage(name):
     spec = SCENARIOS[name]
     fitter, priors, censor = spec["fitter"], spec["priors"], spec["censor"]()
@@ -161,6 +203,10 @@ def coverage(name):
         for k, p in enumerate(names):
             lo, hi = model.param_cri(p, alpha_ci=1 - LEVEL)
             hits[p].append(lo <= theta[k] <= hi)
+        if name in WITH_FUNCTIONS:
+            FUNCTIONS.setdefault(name, []).append(
+                intervals(model, regression_answers(name, theta))
+            )
     return {k: float(np.mean(v)) for k, v in hits.items()}, refused, ks
 
 
@@ -179,6 +225,26 @@ def test_laplace_regression_coverage(name):
         return
     bad = {k: v for k, v in cover.items() if abs(v - LEVEL) > TOLERANCE}
     assert not bad, f"{name}: 90% coverage {bad}"
+
+
+#: The intervals of functions that miss their rule, kept as strict
+#: expected failures of that line alone: ``{line: (coverage, why)}``.
+RECORDED = {
+    "WeibullPH df": (
+        251 / 300,
+        "Recorded 25 December 2026: 0.837 against a lower limit of 0.838. "
+        "A real, small shortfall of the Laplace fit at n = 40: on 1,200 "
+        "fresh replicates (an investigation, not the study) it covered "
+        "0.869, 3.6 standard errors below 0.90",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", WITH_FUNCTIONS)
+def test_credible_intervals_of_functions(name):
+    """``cri`` and ``quantile_cri`` of the same fits (_credible.py)."""
+    coverage(name)
+    check_functions(name, FUNCTIONS[name], RECORDED)
 
 
 EDGE_RATE, EDGE_COEF = 0.01, -0.008

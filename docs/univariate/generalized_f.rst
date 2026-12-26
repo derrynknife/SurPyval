@@ -46,8 +46,9 @@ Special cases
 - ``P -> 0`` is the generalised gamma with the same ``mu``, ``sigma`` and
   ``Q`` (a limit: ``P`` must be positive). On data the generalised gamma
   describes, the likelihood is highest at that edge: the fit stops near
-  ``P = 0`` and warns that it has not reached a verified maximum. Fit
-  ``GeneralizedGamma`` there, and compare the two by likelihood ratio.
+  ``P = 0`` and warns "No finite maximum", also with another parameter held
+  (``fixed=``). Fit ``GeneralizedGamma`` there, with the same parameters
+  held, and compare the two by likelihood ratio.
 - ``Q = 0, P = 1`` is the log-logistic with scale :math:`e^{\mu}` and
   shape :math:`\sqrt 2/\sigma`.
 
@@ -132,11 +133,31 @@ parameter's space: 0 for ``sigma``'s lower side, ``inf`` for ``P``'s
 upper side, and plus or minus ``inf`` for ``Q``, whichever way the
 limit's asymmetry points.
 
+The likelihood of the asymmetric Laplace can have a peak at every
+failure. Every one is looked at for the best, which the warning names
+and the deviances are measured from. The laws of both limits that the
+level allows, the generalised gammas and the asymmetric Laplaces, are
+searched on their own too, about each such peak, and a bound on ``mu``,
+on ``sigma``, on a function or on a quantile is taken out to them where
+they go further than the members do. With ``Q`` held, whatever it is, the family
+tends to the symmetric one of these laws (``a = b``) as ``P`` runs to
+infinity: where the level allows it, it allows every ``Q``, and both
+ends of ``Q``'s bound are infinite.
+
 Covariates
 ----------
 
 ``AFT(GeneralizedF)`` puts covariates on ``mu`` (flexsurv's covariates on
 ``genf``), and ``Distributional(GeneralizedF)`` on any parameter.
+
+Without ``init=`` and ``fixed=``, ``PH``, ``PO`` and ``AFT`` of a
+``GeneralizedF`` search from the same regressions of ``GeneralizedGamma``
+and ``LogLogistic``, which it contains, and are never less likely than
+either by more than 1e-6 in log-likelihood. They are slow all the same:
+seconds on 20 to 80 units, but minutes where the likelihood rises to an
+edge of the family, or with ``center=False`` and covariates far from 0,
+against about a second for the generalised gamma. Fit that one first, and
+compare the two.
 
 What it does not do
 -------------------

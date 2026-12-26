@@ -141,6 +141,9 @@ class Geometric_(OptimisedFitMixin, DiscreteParametricFitter):
         q = 1.0 - p
         return sum(a * q**i for i, a in enumerate(eulerian_numbers(m))) / p**m
 
+    def _var(self, p: Any) -> Any:
+        return (1.0 - p) / p / p
+
     def random(  # type: ignore[override]
         self,
         size: int | tuple[int, ...],

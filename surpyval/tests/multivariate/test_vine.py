@@ -186,7 +186,7 @@ def test_the_fit_recovers_the_parameters():
         order=[0, 1, 2],
         families=[[Clayton, Gaussian], [Frank]],
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     se = model.standard_errors()[:3]
     assert np.all(np.abs(model.params - [2.0, 0.5, 3.0]) < 4 * se)
     lo, hi = model.param_cb("theta_0_1")

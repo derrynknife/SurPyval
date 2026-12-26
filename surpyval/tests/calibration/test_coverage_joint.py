@@ -42,6 +42,7 @@ import numpy as np
 import pytest
 
 from surpyval import SurpyvalData, WeibullJointPH
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -55,6 +56,7 @@ from surpyval.tests.univariate.joint._fleet import (
     simulate_split,
 )
 from surpyval.univariate.joint import JointModel
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -62,6 +64,16 @@ MODULES = (
     "surpyval/univariate/joint/",
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_joint_model_coverage",
+        "WeibullJointPH",
+        "param_cb",
+        "wald",
+        "the intervals of summary(), which are param_cb's",
+    ),
 )
 
 GAMMA, DELTA_B = 0.5, 0.6 / 365
@@ -122,7 +134,7 @@ def test_joint_model_coverage(inspect, first):
     runs = [replicate(first + r, inspect) for r in range(REPS)]
     names = runs[0]["names"]
     label = "joint ({})".format("exact" if inspect is None else "inspected")
-    verified = np.mean([r["maximum"] == "verified" for r in runs])
+    verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     print(f"{label} verified maxima: {verified:.3f}")
     print(f"{label} parameters: {names}")
     if smoke_run():

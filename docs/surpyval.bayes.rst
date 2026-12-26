@@ -53,7 +53,8 @@ Cox regression
 --------------
 
 ``CoxPH.fit_bayes``: a piecewise-constant baseline hazard with gamma
-priors on its heights, which integrate out in closed form; see "Cox
+priors on its heights, which integrate out in closed form, with Efron's
+ties (the default) or Breslow's; see "Cox
 regression: a prior on a hazard ratio, no baseline family" in
 :doc:`Bayesian Fitting with SurPyval`, and :mod:`surpyval.bayes.cox` for
 the construction.
@@ -101,8 +102,9 @@ results, ``BayesianRecurrence``, ``BayesianProportionalIntensity`` and
 
 .. autoclass:: surpyval.recurrent.bayes.CountPrediction
    :members:
+   :inherited-members:
 
-Every NHPP intensity (``Duane``, ``CoxLewis``, the software reliability
+Every NHPP intensity but ``SplineNHPP`` (``Duane``, ``CoxLewis``, the software reliability
 growth models) has the same ``fit_bayes``. With covariates, and by
 failure cause:
 
@@ -121,8 +123,8 @@ failure cause:
 Renewal and imperfect-repair processes
 --------------------------------------
 
-``GeneralizedRenewal.fit_bayes``, ``ARA.fit_bayes`` and
-``ARI.fit_bayes``; see "Repairable systems: how good is a repair?" in
+``GeneralizedRenewal.fit_bayes``, ``GeneralizedOneRenewal.fit_bayes``,
+``ARA.fit_bayes`` and ``ARI.fit_bayes``; see "Repairable systems: how good is a repair?" in
 :doc:`Bayesian Fitting with SurPyval`. The posterior of the repair
 parameter and a two-parameter life is computed on a grid sliced along
 the repair parameter (:func:`~surpyval.recurrent.renewal.bayes.sliced_grid`).
@@ -134,8 +136,23 @@ the repair parameter (:func:`~surpyval.recurrent.renewal.bayes.sliced_grid`).
 
 .. autoclass:: surpyval.recurrent.renewal.bayes.SimulatedCount
    :members:
+   :inherited-members:
 
 .. autofunction:: surpyval.recurrent.renewal.bayes.sliced_grid
+
+Degradation paths
+-----------------
+
+A fleet of units, each on a line of its own; see "Degradation paths: a small
+fleet" in :doc:`Bayesian Fitting with SurPyval`.
+
+The fit is
+:meth:`~surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes`
+or
+:meth:`~surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes_from_df`.
+
+.. automodule:: surpyval.degradation.path_bayes
+   :members: BayesianDegradation, DegradationPopulation
 
 Degradation processes
 ---------------------
@@ -188,6 +205,40 @@ in :doc:`Bayesian Fitting with SurPyval`.
    :no-index:
 
 .. autoclass:: surpyval.multistate.bayes.BayesianMultiStateRegression
+   :members:
+
+Of states seen only at visits (panel data), where every transition's
+parameters share one posterior:
+
+.. automethod:: surpyval.multistate.ParametricPanelMultiState.fit_bayes
+   :no-index:
+
+.. autoclass:: surpyval.multistate.panel_bayes.BayesianPanelMultiState
+   :members:
+   :inherited-members:
+
+.. automethod:: surpyval.multistate.ParametricPanelMultiStateRegression.fit_bayes
+   :no-index:
+
+.. autoclass:: surpyval.multistate.panel_bayes.BayesianPanelMultiStateRegression
+   :members:
+   :inherited-members:
+
+Software reliability growth
+---------------------------
+
+.. autoclass:: surpyval.recurrent.software.bayes.BayesianJelinskiMoranda
+   :members:
+   :inherited-members:
+
+.. autoclass:: surpyval.recurrent.software.bayes.BayesianLittlewoodVerrall
+   :members:
+   :inherited-members:
+
+A target from a fitted model's likelihood region
+------------------------------------------------
+
+.. autoclass:: surpyval.bayes.region.RegionTarget
    :members:
 
 Comparing fits

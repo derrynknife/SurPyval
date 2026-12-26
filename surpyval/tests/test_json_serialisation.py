@@ -27,6 +27,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import surpyval
@@ -76,6 +77,7 @@ from surpyval.serialisation import (
     required_schema,
 )
 from surpyval.tests.conformance.registry_fixtures import (
+    ms_count_data,
     ms_data,
     panel_data,
     relative_data,
@@ -189,6 +191,42 @@ def _equivalence():
     )
 
 
+def _equivalence_covariates():
+    """The same with a formula: half of the units age 1.5 times as
+    fast."""
+    rng = np.random.default_rng(17)
+    rate = rng.choice([0.02, 0.1, 0.5], 150)
+    duty = np.tile(["cool", "hot"], 75)
+    life = 2000.0 * rng.weibull(2.0, 150) / (1.0 + 10.0 * rate)
+    h = np.where(duty == "hot", life / 1.5, life)
+    df = pd.DataFrame({"h": h, "s": rate * h, "duty": duty})
+    return surpyval.WeibullEquivalence.fit_from_df(
+        df, "h", x2_col="s", formula="duty"
+    )
+
+
+def _service_ageing():
+    """Items that age faster the longer since a service, at intervals of
+    1, 2, 3 and 5."""
+    true = surpyval.WeibullServiceAgeing.from_params([20, 4, 0.3])
+    every = np.repeat([1.0, 2.0, 3.0, 5.0], 20)
+    x = true.random(80, every, random_state=14)
+    services = [np.arange(e, t, e) for e, t in zip(every, x)]
+    return surpyval.WeibullServiceAgeing.fit(x, services)
+
+
+def _service_ageing_unbounded():
+    """A power rate with p fitted, one item never serviced and the last to
+    fail: a likelihood with no upper limit."""
+    true = surpyval.WeibullServiceAgeing.from_params([20, 4, 0.25])
+    every = np.repeat([1.0, 2.0, 3.0, 5.0], 25)
+    x = true.random(100, every, random_state=11)
+    services = [np.arange(e, t, e) for e, t in zip(every, x)]
+    return surpyval.WeibullServiceAgeing.fit(
+        np.append(x, 9.5), [*services, []], rate="power"
+    )
+
+
 def _zero_inflated():
     """A zero-inflated regression: 1 unit in 10 at z = 0 and 1 in 5 at
     z = 1 fail at time 0; a covariate on both f0 and the latency's
@@ -291,6 +329,18 @@ def _frailty():
     )
 
 
+def _sampled_cox(name):
+    """The conformance suite's fit to a sampled cohort."""
+    from surpyval.tests.conformance.registry_fixtures import (
+        case_cohort_data,
+        nested_case_control_data,
+    )
+
+    if name == "case_cohort":
+        return CoxPH.fit_case_cohort(**case_cohort_data())
+    return CoxPH.fit_nested_case_control(**nested_case_control_data())
+
+
 def _cox_frailty():
     from surpyval import CoxFrailty
     from surpyval.datasets import load_kidney
@@ -346,6 +396,15 @@ def _dabrowska():
     return Dabrowska.fit(x, c=c, n=[1, 2, 1, 1])
 
 
+def _bivariate_turnbull():
+    from surpyval.multivariate import BivariateTurnbull
+
+    xl = np.array([[0.0, 2.0], [1.0, 0.0], [2.0, 3.0], [1.0, 1.0]])
+    xr = np.array([[2.0, 4.0], [3.0, 2.0], [4.0, 5.0], [2.0, 3.0]])
+    c = np.array([[2, 2], [2, 2], [1, 1], [2, 2]])
+    return BivariateTurnbull.fit(xl, c=c, xl=xl, xr=xr)
+
+
 def _copula_with_km_margin():
     from surpyval.multivariate import Clayton
 
@@ -357,6 +416,24 @@ def _copula_with_km_margin():
             KaplanMeier.fit([1.0, 2.0, 3.0, 4.0, 5.0]),
             Weibull.from_params([10, 2]),
         ],
+    )
+
+
+def _copula_regression():
+    from surpyval import WeibullAFT, WeibullPH
+    from surpyval.multivariate import CopulaRegression, Frank
+
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(60, 1))
+    group = np.repeat([0.0, 1.0], 30)
+    shared = rng.exponential(size=60)
+    x = [10.0, 20.0] * np.sqrt(shared[:, None] + rng.exponential(size=(60, 2)))
+    return CopulaRegression.fit(
+        x,
+        Z=[Z, np.column_stack([Z, group])],
+        copula=Frank,
+        margins=[WeibullPH, WeibullAFT],
+        Z_dependence=group,
     )
 
 
@@ -407,17 +484,22 @@ def _build(name):
         AndersenGill,
         CrowAMSAA,
         GeneralizedRenewal,
+        GhoshLin,
         JointFrailty,
         LloydLipow,
         NonParametricCounting,
         PanelCountMCF,
         PanelCountRegression,
         PrenticeWilliamsPeterson,
+        ProportionalIntensityARA,
         ProportionalIntensityHPP,
+        RecurrentCoxFrailty,
+        TerminalMCF,
         WeiLinWeissfeld,
     )
     from surpyval.recurrent.competing_risks import (
         CauseSpecificAndersenGill,
+        CauseSpecificFrailty,
         CauseSpecificMCF,
         CauseSpecificNHPP,
         CauseSpecificProportionalIntensity,
@@ -461,11 +543,16 @@ def _build(name):
         "mixture_cure": _mixture_cure,
         "promotion_time_cure": _promotion_time_cure,
         "equivalence": _equivalence,
+        "equivalence covariates": _equivalence_covariates,
+        "service ageing": _service_ageing,
+        "service ageing unbounded": _service_ageing_unbounded,
         "zero_inflated": _zero_inflated,
         "accelerated_life": _accelerated_life,
         "cox": lambda: CoxPH.fit(*_semipar_data(1)[:2]),
         "cox_delayed_entry": _cox_delayed_entry,
         "frailty": _frailty,
+        "case_cohort": lambda: _sampled_cox("case_cohort"),
+        "nested_case_control": lambda: _sampled_cox("nested_case_control"),
         "cox_frailty": _cox_frailty,
         "cox_mixed_effects": _cox_mixed_effects,
         "additive_hazards": lambda: AdditiveHazards.fit(*_semipar_data(2)[:2]),
@@ -570,6 +657,16 @@ def _build(name):
                 baseline=CrowAMSAA,
             )
         ),
+        "cause_specific_frailty": lambda: (
+            CauseSpecificFrailty.fit(
+                _recurrent_marked_data()[0],
+                (np.asarray(_recurrent_marked_data()[1]) % 3).astype(float),
+                i=_recurrent_marked_data()[1],
+                c=_recurrent_marked_data()[2],
+                e=_recurrent_marked_data()[3],
+                baseline=CrowAMSAA,
+            )
+        ),
         "cause_specific_andersen_gill": lambda: (
             CauseSpecificAndersenGill.fit(
                 _recurrent_marked_data()[0],
@@ -595,6 +692,14 @@ def _build(name):
             (_frailty_fleet() == 60).astype(int),
             frailty="gamma",
         ),
+        "nested_frailty": lambda: CrowAMSAA.fit(
+            _frailty_fleet(),
+            np.repeat(np.arange(6), [2, 2, 3, 4, 9, 12]),
+            (_frailty_fleet() == 60).astype(int),
+            frailty="gamma",
+            cluster={k: k // 2 for k in range(6)},
+            nested=True,
+        ),
         "discrete_growth": lambda: LloydLipow.fit(
             [6, 5, 4, 3, 3, 2], [10, 10, 10, 10, 10, 10]
         ),
@@ -602,6 +707,12 @@ def _build(name):
             [3, 6, 11, 2],
             [100, 100, 100, 80],
             [[10.0, 0], [20, 1], [30, 0], [15, 1]],
+        ),
+        "binomial_firth": lambda: surpyval.BinomialRegression.fit(
+            [0, 6, 11, 0],
+            [100, 100, 100, 80],
+            [[10.0, 0], [20, 1], [30, 1], [15, 0]],
+            firth=True,
         ),
         "discrete_time_regression": lambda: (
             surpyval.DiscreteTimeRegression.fit(
@@ -611,10 +722,47 @@ def _build(name):
                 tl=[0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
             )
         ),
+        "competing_risks_frailty": lambda: (
+            surpyval.CompetingRisksFrailty.fit(
+                [2, 5, 3, 8, 1, 2, 9, 6, 4, 7, 12, 10],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                ["a", "b", "a", None, "a", "b"]
+                + ["b", None, "a", "b", None, "a"],
+                groups=[1, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4],
+                tl=[0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0],
+            )
+        ),
+        "discrete_time_causes": lambda: (
+            surpyval.DiscreteTimeCompetingRisks.fit(
+                [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                ["a", "b", "a", None, "b", "a"]
+                + ["b", None, "a", None, "a", "b"],
+                baseline="log",
+            )
+        ),
+        "discrete_time_multistate": lambda: (
+            surpyval.DiscreteTimeMultiState.fit(
+                **ms_count_data(), baseline="log", clock="reset"
+            )
+        ),
         "mcf": lambda: NonParametricCounting.fit(
             np.array([5.0, 12.0, 20.0, 8.0, 15.0, 25.0]),
             np.array([1, 1, 1, 2, 2, 2]),
             np.array([0, 0, 1, 0, 0, 1]),
+        ),
+        "terminal_mcf": lambda: TerminalMCF.fit(
+            [5.0, 12.0, 20.0, 8.0, 15.0, 25.0],
+            [1, 1, 1, 2, 2, 2],
+            [0, 0, 1, 0, 0, 1],
+            terminal={1: 1, 2: 0},
+        ),
+        "ghosh_lin": lambda: GhoshLin.fit(
+            [2.0, 5.0, 6.0, 3.0, 8.0, 4.0, 5.0, 3.0, 6.0, 9.0],
+            [0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
+            i=[1, 1, 1, 2, 2, 4, 4, 5, 5, 6],
+            c=[0, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+            terminal={1: 1, 2: 0, 4: 1, 5: 1, 6: 0},
         ),
         "panel_count_mcf": lambda: PanelCountMCF.fit(
             [2.0, 5.0, 9.0, 3.0, 8.0, 4.0, 6.0, 10.0],
@@ -626,6 +774,23 @@ def _build(name):
             [0, 0, 0, 1, 1, 1, 1, 1, 0, 0],
             [1, 0, 2, 1, 2, 0, 2, 1, 0, 1],
             i=[1, 1, 1, 2, 2, 3, 3, 3, 4, 4],
+        ),
+        "cause_specific_panel_count_mcf": lambda: (
+            surpyval.CauseSpecificPanelCountMCF.fit(
+                [2.0, 5.0, 9.0, 3.0, 8.0] * 2,
+                [1, 0, 2, 1, 2, 0, 1, 1, 0, 1],
+                i=[1, 1, 1, 2, 2] * 2,
+                e=["a"] * 5 + ["b"] * 5,
+            )
+        ),
+        "cause_specific_panel_count_regression": lambda: (
+            surpyval.CauseSpecificPanelCountRegression.fit(
+                [4.0, 9.0, 3.0, 9.0, 5.0, 9.0, 4.0, 9.0] * 2,
+                [0, 0, 0, 0, 1, 1, 1, 1] * 2,
+                [1, 0, 0, 1, 1, 1, 2, 1, 0, 1, 1, 0, 0, 1, 0, 1],
+                i=[1, 1, 2, 2, 3, 3, 4, 4] * 2,
+                e=["a"] * 8 + ["b"] * 8,
+            )
         ),
         "relative_survival": lambda: surpyval.RelativeSurvival.fit(
             **relative_data()
@@ -644,6 +809,9 @@ def _build(name):
             c=_pi_data()[2],
         ),
         "recurrent_cox_andersen_gill": lambda: _recurrent_cox(AndersenGill),
+        "recurrent_cox_frailty": lambda: _recurrent_cox(
+            RecurrentCoxFrailty, theta=0.5
+        ),
         "recurrent_cox_pwp_total": lambda: _recurrent_cox(
             PrenticeWilliamsPeterson
         ),
@@ -655,6 +823,12 @@ def _build(name):
         ),
         "renewal": lambda: GeneralizedRenewal.from_params(
             [50.0, 2.0], 0.3, kijima="i", dist=Weibull
+        ),
+        "renewal_regression": lambda: ProportionalIntensityARA.fit(
+            _pi_data()[0],
+            _pi_data()[3],
+            i=_pi_data()[1],
+            c=_pi_data()[2],
         ),
         "effort_clock": lambda: surpyval.EffortClock(
             surpyval.GoelOkumoto, ([20.0, 40.0, 60.0], [200.0, 240.0, 160.0])
@@ -680,7 +854,9 @@ def _build(name):
         ),
         "destructive": _destructive,
         "copula": _copula_with_km_margin,
+        "copula_regression": _copula_regression,
         "bivariate_non_parametric": _dabrowska,
+        "bivariate_turnbull": _bivariate_turnbull,
         "survival_tree": _tree,
         "random_survival_forest": _forest,
         "never_occurs": lambda: NeverOccurs,
@@ -717,6 +893,9 @@ def _build(name):
             )
         ),
         "bayesian_frailty": _bayesian_frailty,
+        "bayesian_degradation": lambda: surpyval.DegradationAnalysis.fit_bayes(
+            *_process_data(4), threshold=15.0
+        ),
         "bayesian_process": lambda: GammaProcess.fit_bayes(
             *_process_data(1, monotone=True), threshold=15.0
         ),
@@ -750,6 +929,38 @@ def _build(name):
                 **{**ms_data(True), "model": surpyval.ExponentialPH}
             )
         ),
+        "bayesian_multistate_panel": lambda: (
+            ParametricPanelMultiState.fit_bayes(
+                **panel_data(),
+                dist=surpyval.Exponential,
+                priors={"failure_rate": surpyval.prior.between(0.1, 1.0)},
+            )
+        ),
+        "bayesian_multistate_panel_regression": lambda: (
+            ParametricPanelMultiStateRegression.fit_bayes(
+                **panel_data(True),
+                model=surpyval.ExponentialPH,
+                priors={
+                    "failure_rate": surpyval.prior.between(0.1, 1.0),
+                    "z0": surpyval.prior.between(-1.0, 1.0),
+                },
+            )
+        ),
+        "bayesian_jelinski_moranda": lambda: (
+            surpyval.JelinskiMoranda.fit_bayes(
+                [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99],
+                priors={"N": surpyval.prior.between(12, 40)},
+            )
+        ),
+        "bayesian_littlewood_verrall": lambda: (
+            surpyval.LittlewoodVerrall.fit_bayes(
+                surpyval.LittlewoodVerrall.from_params(
+                    [3.0, 10.0, 2.0]
+                ).random(40, random_state=1),
+                gaps=True,
+                priors={"alpha": surpyval.prior.between(1, 11)},
+            )
+        ),
     }
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -770,11 +981,14 @@ CASES = [
     "mixture_cure",
     "promotion_time_cure",
     "equivalence",
+    "service ageing",
     "zero_inflated",
     "accelerated_life",
     "cox",
     "cox_delayed_entry",
     "frailty",
+    "case_cohort",
+    "nested_case_control",
     "cox_frailty",
     "cox_mixed_effects",
     "additive_hazards",
@@ -810,24 +1024,35 @@ CASES = [
     "cause_specific_nhpp",
     "cause_specific_proportional_intensity",
     "cause_specific_andersen_gill",
+    "cause_specific_frailty",
     "joint_frailty",
     "shared_frailty",
+    "nested_frailty",
     "discrete_growth",
     "binomial_regression",
     "discrete_time_regression",
+    "competing_risks_frailty",
+    "discrete_time_causes",
+    "discrete_time_multistate",
     "mcf",
+    "terminal_mcf",
+    "ghosh_lin",
     "panel_count_mcf",
     "panel_count_regression",
+    "cause_specific_panel_count_mcf",
+    "cause_specific_panel_count_regression",
     "relative_survival",
     "excess_hazard",
     "rate_table",
     "parametric_recurrence",
     "proportional_intensity",
     "recurrent_cox_andersen_gill",
+    "recurrent_cox_frailty",
     "recurrent_cox_pwp_total",
     "recurrent_cox_pwp_gap",
     "recurrent_cox_wei_lin_weissfeld",
     "renewal",
+    "renewal_regression",
     "effort_clock",
     "change_point",
     "jelinski_moranda",
@@ -838,6 +1063,8 @@ CASES = [
     "gamma_process",
     "destructive",
     "copula",
+    "copula_regression",
+    "bivariate_turnbull",
     "bivariate_non_parametric",
     "survival_tree",
     "random_survival_forest",
@@ -856,12 +1083,17 @@ CASES = [
     "bayesian_zero_inflated",
     "bayesian_royston_parmar",
     "bayesian_frailty",
+    "bayesian_degradation",
     "bayesian_process",
     "bayesian_competing_risks",
     "bayesian_multistate",
     "bayesian_competing_risks_joint",
     "bayesian_competing_risks_regression",
     "bayesian_multistate_regression",
+    "bayesian_multistate_panel",
+    "bayesian_multistate_panel_regression",
+    "bayesian_jelinski_moranda",
+    "bayesian_littlewood_verrall",
 ]
 
 
@@ -1280,10 +1512,14 @@ def _public_methods(model):
 
 
 def _call(method, args):
+    # (a fifth of the default refits: both models' bounds are compared to
+    # rounding, however few they rest on)
+    n_boot = inspect.signature(method).parameters.get("n_boot")
+    fewer = n_boot is not None and n_boot.default == 1000
     np.random.seed(0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return method(*args)
+        return method(*args, **({"n_boot": 200} if fewer else {}))
 
 
 def _compare_every_method(model, restored, expected=None, strict=False):

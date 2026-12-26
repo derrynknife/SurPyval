@@ -130,6 +130,13 @@ _GRADING = 40
 #: The rounding floor: a panel whose error estimate is below this many
 #: machine epsilons of its integral of ``|h|`` cannot be improved.
 _ROUNDING = 50 * np.finfo(float).eps
+#: An additive hazard can come to 0 as its covariate does, where all that is
+#: left of it is the rounding of what the covariate is computed from, which
+#: no panel is small enough for (#2256). An error no larger, over the panel,
+#: than this share of the model's own hazard is taken for that rounding once
+#: this many halvings have not got rid of it.
+_ROUNDING_SHARE = 1e-10
+_ROUNDING_HALVINGS = 4
 
 
 def _as_rows(values: Any, name: str) -> npt.NDArray:
@@ -973,6 +980,7 @@ def integrate_panels(
     rtol: float,
     max_rounds: int | None = None,
     cap: int | None = None,
+    rounding: float = 0.0,
 ) -> dict[str, Any]:
     """
     Integrate over the panels between ``edges``, refining until the error
@@ -989,6 +997,12 @@ def integrate_panels(
     (default ``_MAX_ROUNDS``) or before it would pass ``cap`` panels
     (default ``_PANEL_CAP``); ``limit`` then says which, for the warning.
 
+    ``rounding`` is an error in the integrand that can be its own rounding:
+    a panel whose error estimate is no larger, over its width, is halved
+    ``_ROUNDING_HALVINGS`` times more at the most, and what is left then
+    counts as its rounding floor. Without it an integrand that falls to the
+    rounding of what it is computed from is halved to the limit (#2256).
+
     Returns the final ``edges`` and, per panel, the integral ``value``, the
     error estimate ``err``, the rounding floor ``noise`` and the ``flag``
     from ``panel_terms``.
@@ -998,6 +1012,7 @@ def integrate_panels(
     a, b = edges[:-1], edges[1:]
     value, err, noise, flag = _evaluate_panels(panel_terms, a, b)
     limit = "rounds"
+    tries = np.zeros(a.size, dtype=int)
     for _ in range(rounds):
         missed = _missed(value, err, noise, rtol)
         if not missed.any():
@@ -1021,6 +1036,10 @@ def integrate_panels(
         n_value, n_err, n_noise, n_flag = _evaluate_panels(
             panel_terms, new_a, new_b
         )
+        small = n_err <= rounding * (new_b - new_a)
+        n_tries = np.where(small, np.tile(tries[bad], 2) + 1, 0)
+        done = small & (n_tries >= _ROUNDING_HALVINGS)
+        n_noise = np.where(done, np.maximum(n_noise, n_err), n_noise)
         keep = ~bad
         order = np.argsort(np.concatenate([a[keep], new_a]), kind="stable")
         a = np.concatenate([a[keep], new_a])[order]
@@ -1029,6 +1048,7 @@ def integrate_panels(
         err = np.concatenate([err[keep], n_err])[order]
         noise = np.concatenate([noise[keep], n_noise])[order]
         flag = np.concatenate([flag[keep], n_flag])[order]
+        tries = np.concatenate([tries[keep], n_tries])[order]
     return {
         "edges": np.concatenate([a, b[-1:]]),
         "value": value,
@@ -1104,10 +1124,11 @@ def warn_missed_target(
     worst: float,
     limit: str,
     rtol: float,
-    stacklevel: int,
 ) -> None:
     """One warning for the query times whose quadrature missed ``rtol``."""
     import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
 
     advice = (
         "If the path has kinks or jumps, pass their times as "
@@ -1137,7 +1158,7 @@ def warn_missed_target(
             rtol, missed, total, worst, stopped, advice
         ),
         RuntimeWarning,
-        stacklevel=stacklevel,
+        stacklevel=caller_stacklevel(),
     )
 
 
@@ -1589,6 +1610,36 @@ def integrate_life(
             settled=0.0,
         )
     return value if tail is None or np.isnan(value) else np.inf
+
+
+def integrate_to(
+    func: Callable[[npt.NDArray], npt.NDArray], end: float
+) -> float:
+    r"""
+    :math:`\int_0^{\text{end}} f(t)\,dt` for a vectorised survival function
+    ``func``, on panels that halve towards 0 and are cut where it is not yet
+    within 1e-11 of itself (``nan`` for a missing ``end``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> area = integrate_to(lambda t: np.exp(-t / 1e7), 1e7)
+    >>> bool(np.isclose(area, 1e7 * (1 - np.exp(-1)), rtol=1e-10))
+    True
+    """
+    if np.isnan(end) or end == 0:
+        return float(end)
+
+    def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+        with np.errstate(all="ignore"):
+            values = np.asarray(func(u), dtype=float).reshape(a.size, -1)
+        flag = np.zeros(a.size, dtype=bool)
+        return np.zeros(a.size), values, np.abs(values), flag
+
+    edges = np.append(0.0, end * 2.0 ** np.arange(-40, 1))
+    return float(np.sum(integrate_panels(terms, edges, 1e-11)["value"]))
 
 
 def integrate_on(

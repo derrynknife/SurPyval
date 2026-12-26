@@ -60,7 +60,7 @@ GRID_MAX = 3
 #: outside of for the two to be said to disagree.
 CONFLICT_LEVEL = 0.99
 #: The replicates of a posterior predictive check.
-REPLICATES = 200
+REPLICATES = 1000
 #: A posterior predictive p-value outside ``(P_EXTREME, 1 - P_EXTREME)``
 #: is flagged.
 P_EXTREME = 0.025
@@ -221,7 +221,7 @@ def fit_target(
         )
     target.check(bound)
     if method == "auto":
-        method = target.default_method
+        method = target.auto_method(bound)
     case = None
     if method in ("auto", "conjugate"):
         case = target.conjugate(bound)
@@ -231,7 +231,7 @@ def fit_target(
             "these priors and data. Use method='auto'."
         )
     if case is None:
-        if method == "grid" and bound.d > GRID_MAX:
+        if method == "grid" and bound.d > GRID_MAX and not target.grid_any:
             raise ValueError(
                 f"This fit has {bound.d} free parameters "
                 f"({', '.join(bound.free_names)}); the grid takes 1 to "
@@ -266,32 +266,14 @@ def fit_target(
         return finish_result(model, bound, started)
 
     target.check_flat(bound)
+    if method == "grid":
+        own = target.own_grid(bound)
+        if own is not None:
+            post, diag = own
+            model = cls._from_target(target, post, bound.spec, defaults, diag)
+            return finish_result(model, bound, started)
     log_post = log_posterior(target, bound)
-    starts = []
-    theta = target.start()
-    if theta is not None:
-        with np.errstate(all="ignore"):
-            starts.append(bound.to_phi(np.asarray(theta, float)[None, :])[0])
-    starts.append(bound.centre())
-    if theta is not None:
-        # the maximum-likelihood start with every parameter that has a
-        # prior moved to its prior's centre: a start where a strong
-        # prior far from the estimate still gives a density
-        centres = bound.centres()
-        if np.isfinite(centres).any():
-            starts.append(np.where(np.isnan(centres), starts[0], centres))
-    starts = [s for s in starts if s is not None]
-    starts = [
-        s
-        for s in starts
-        if np.all(np.isfinite(s)) and np.isfinite(log_post(s)[0])
-    ]
-    if not starts:
-        raise ValueError(
-            "No starting point: the priors give no density to the "
-            "maximum-likelihood fit's parameters "
-            f"({', '.join(bound.free_names)}). Check the priors' ranges."
-        )
+    starts = _starting_points(target, bound, log_post)
     free_t = [bound.transforms[i] for i in bound.free_idx]
     # The engines work in the target's working coordinates u where it
     # has them (phi = inverse(u), with the change of variables in the
@@ -324,15 +306,22 @@ def fit_target(
         target, bound, log_post, work, starts[0], rp, method
     )
     try:
-        mode, cov, _ = find_mode(work, starts, scales)
+        mode, cov, _ = find_mode(
+            work,
+            starts,
+            scales,
+            None if rp is not None else _peak_gradient(target, bound),
+        )
         if method == "laplace":
             approx = run_laplace(
                 work,
                 mode,
                 cov,
-                importance=importance,
+                importance=importance or target.strict,
                 draws=target.laplace_draws,
             )
+            if target.strict:
+                approx = _checked_twice(target, work, approx, where)
         else:
             grid = run_grid(
                 work,
@@ -355,7 +344,7 @@ def fit_target(
         post = Posterior(
             bound.names,
             bound.free_names,
-            _finite_draws(bound.full_theta(to_phi(draws)), log_w),
+            _finite_draws(bound, rp, to_phi(draws), log_w),
             np.exp(log_w),
             "laplace",
             transforms=free_t,
@@ -366,6 +355,11 @@ def fit_target(
         diag = dict(laplace_diagnostics(approx, where, importance))
         diag["free_parameters"] = list(bound.free_names)
         diag.update(outside)
+        if target.strict:
+            # (``pareto_k`` and ``shift`` are the first set's; these, and
+            # ``ess``, are of the draws kept)
+            diag["second_pareto_k"] = float(approx.second_k)
+            diag["draws_apart"] = float(approx.apart)
         diag.update(_working_normal(approx, rp))
         diag["mode"] = phi_mode(
             bound, log_post, to_phi(approx.mode), rp, phi_scales
@@ -376,7 +370,7 @@ def fit_target(
         post = Posterior(
             bound.names,
             bound.free_names,
-            _finite_draws(bound.full_theta(to_phi(grid.phi)), grid.log_w),
+            _finite_draws(bound, rp, to_phi(grid.phi), grid.log_w),
             np.exp(grid.log_w),
             "grid",
             transforms=free_t,
@@ -408,6 +402,104 @@ def fit_target(
     if method == "laplace":
         warn_laplace(model.diagnostics)
     return model
+
+
+def _starting_points(
+    target: Any, bound: BoundPriors, log_post: Any
+) -> list[npt.NDArray]:
+    """Where the search for the posterior's peak starts, on the free
+    parameters' unconstrained scale: the maximum-likelihood fit, the
+    priors' centres, and the first with each parameter that has a prior
+    moved to its centre; those with a finite density. Refuses where there
+    is none."""
+    starts = []
+    theta = target.start()
+    if theta is not None:
+        with np.errstate(all="ignore"):
+            starts.append(bound.to_phi(np.asarray(theta, float)[None, :])[0])
+    starts.append(bound.centre())
+    if theta is not None:
+        # the maximum-likelihood start with every parameter that has a
+        # prior moved to its prior's centre: a start where a strong
+        # prior far from the estimate still gives a density
+        centres = bound.centres()
+        if np.isfinite(centres).any():
+            starts.append(np.where(np.isnan(centres), starts[0], centres))
+    starts = [s for s in starts if s is not None]
+    starts = [
+        s
+        for s in starts
+        if np.all(np.isfinite(s)) and np.isfinite(log_post(s)[0])
+    ]
+    if not starts:
+        raise ValueError(
+            "No starting point: the priors give no density to the "
+            "maximum-likelihood fit's parameters "
+            f"({', '.join(bound.free_names)}). Check the priors' ranges."
+        )
+    return starts
+
+
+def _checked_twice(target: Any, work: Any, approx: Any, where: Any) -> Any:
+    """A ``strict`` target's Laplace result, drawn a second time from
+    heavier tails (:func:`~surpyval.bayes.engines.laplace.second_draws`),
+    or its refusal where a Pareto k is above ``K_BAD`` or the two sets
+    of draws are further apart than ``SHIFT``."""
+    from surpyval.bayes.engines.laplace import K_BAD, SHIFT, second_draws
+
+    def too_heavy(k: float) -> str:
+        return f"the Pareto k of its draws' weights is {k:.2f}, above {K_BAD}"
+
+    if not approx.importance:
+        raise ValueError(target.poor_message(too_heavy(approx.pareto_k)))
+    approx = second_draws(work, approx)
+    if not approx.second_k <= K_BAD:
+        raise ValueError(target.poor_message(too_heavy(approx.second_k)))
+    if approx.apart > SHIFT:
+        j, pct = approx.apart_at.split(":")
+        raise ValueError(
+            target.poor_message(
+                "two sets of draws, the second with heavier tails, put "
+                f"{where.free_names[int(j)]}'s {pct}% point "
+                f"{approx.apart:.0%} of its 95% interval's width apart, "
+                f"above {SHIFT:.0%}"
+            )
+        )
+    return approx
+
+
+def _peak_gradient(target: Any, bound: BoundPriors) -> Any | None:
+    """The gradient of the log posterior on the free parameters'
+    unconstrained scale, from the target's own gradient of the
+    log-likelihood (:meth:`~surpyval.bayes.target.Target
+    .log_lik_gradient`) and central differences of the priors, which are
+    cheap; ``None`` where the target has none."""
+    start = target.start()
+    if start is None or target.log_lik_gradient(start) is None:
+        return None
+    idx = np.asarray(bound.free_idx, dtype=int)
+
+    def gradient(phi: npt.NDArray) -> npt.NDArray:
+        phi = np.asarray(phi, dtype=float)
+        theta = bound.full_theta(phi[None, :])[0]
+        slope = np.empty(bound.d)
+        h = 1e-6 * np.maximum(np.abs(phi), 1.0)
+        for j, i in enumerate(idx):
+            t = bound.transforms[i]
+            slope[j] = np.exp(float(t.log_jacobian(phi[j])))
+            if t.kind == "neglog":
+                slope[j] = -slope[j]
+        pts = np.vstack([phi + np.diag(h), phi - np.diag(h)])
+        lp = np.asarray(bound.log_prior(pts), dtype=float)
+        prior = (lp[: bound.d] - lp[bound.d :]) / (2.0 * h)
+        out: npt.NDArray = (
+            np.asarray(target.log_lik_gradient(theta), dtype=float)[idx]
+            * slope
+            + prior
+        )
+        return out
+
+    return gradient
 
 
 def _inside_draws(target: Any, approx: Any) -> tuple:
@@ -460,21 +552,21 @@ def _search_scales(
 #: 0.019), 0.74 at 10 and 2.9 at 50. The cut keeps the engine's own
 #: accuracy (0.1 of the width): a covariate about 3 of its spreads from 0
 #: is refused.
-_COLLINEAR = 5e-2
+COLLINEAR = 5e-2
 
 
-def _refuse_collinear(target: Any, bound: BoundPriors) -> None:
+def refuse_collinear(target: Any, bound: BoundPriors) -> None:
     """Refuse a fit the engines would get wrong for want of a centring
     (:meth:`~surpyval.bayes.target.Target.reparam`): where the target's
     collinearity (for a regression whose family has no closed-form
-    baseline at the means, the design's) is below ``_COLLINEAR``."""
+    baseline at the means, the design's) is below ``COLLINEAR``."""
     worst = target.collinearity(bound)
-    if worst is None or worst >= _COLLINEAR:
+    if worst is None or worst >= COLLINEAR:
         return
     raise ValueError(
         "The baseline at covariates of 0 and the coefficients are nearly "
         "collinear (the smallest eigenvalue of the design's correlation "
-        f"matrix, with its constant, is {worst:.2g}, below {_COLLINEAR:g}), "
+        f"matrix, with its constant, is {worst:.2g}, below {COLLINEAR:g}), "
         "and this family has no closed form for its baseline at the "
         "covariates' means, so the normal approximation would miss the "
         "posterior. This is a covariate far from 0: centre it (subtract "
@@ -484,15 +576,30 @@ def _refuse_collinear(target: Any, bound: BoundPriors) -> None:
     )
 
 
-def _finite_draws(theta: npt.NDArray, log_w: npt.NDArray) -> npt.NDArray:
+def _finite_draws(
+    bound: BoundPriors, rp: Any, phi: npt.NDArray, log_w: npt.NDArray
+) -> npt.NDArray:
     """The posterior's points on the parameters' own scale, refused where
-    some with weight are not finite: a baseline at a covariate's origin
+    some with weight are not finite, or (where the engines worked in
+    coordinates of their own, ``rp``) a positive one is too small to hold
+    and rounds to 0: a baseline at a covariate's origin
     far from the data (``e^{beta' zbar}`` past the largest float, at a
     covariate near 1000) cannot be held on the user's scale, however
     well the engines found it at the covariates' means."""
-    bad = ~np.all(np.isfinite(theta), axis=1) & np.isfinite(log_w)
+    from surpyval.univariate.regression._fit_skeleton import (
+        BaselineAtOriginError,
+    )
+
+    theta = bound.full_theta(phi)
+    bad = ~np.all(np.isfinite(theta), axis=1)
+    if rp is not None:
+        for i in bound.free_idx:
+            t = bound.transforms[i]
+            if t.kind == "log" and t.lower == 0:
+                bad |= theta[:, i] < np.finfo(float).tiny
+    bad &= np.isfinite(log_w)
     if bad.any():
-        raise ValueError(
+        raise BaselineAtOriginError(
             f"{int(bad.sum())} of the posterior's {len(theta)} points have "
             "parameters too large or small for double precision on the "
             "scale they are reported on: the baseline is at covariates of "
@@ -518,9 +625,9 @@ def _search_setup(
     reparameterisation that keeps some of phi's coordinates, phi's (for
     the peak on phi, :func:`phi_mode`); and, with no
     reparameterisation, the Laplace engine's refusal of a fit too
-    collinear for it (:func:`_refuse_collinear`)."""
+    collinear for it (:func:`refuse_collinear`)."""
     if rp is None and method == "laplace":
-        _refuse_collinear(target, bound)
+        refuse_collinear(target, bound)
     scales = _engine_scales(target, bound, log_post, work, start, rp)
     phi_scales = (
         _search_scales(target, bound, log_post, rp.inverse(start[None])[0])
@@ -592,9 +699,22 @@ def _phi_normal(approx: Any, rp: Any) -> dict | None:
             return None
         d = mean.size
         b = rp.inverse(np.zeros((1, d)))[0]
-        A = np.column_stack(
-            [rp.inverse(np.eye(d)[j][None, :])[0] - b for j in range(d)]
-        )
+
+        def slope(j: int) -> npt.NDArray:
+            # (the map goes through the parameters themselves, so a step of
+            # 1 in a coefficient whose covariate is near 1000 would pass
+            # the largest number: a shorter step, of a line, is as good)
+            step = 1.0
+            while step > 1e-9:
+                with np.errstate(all="ignore"):
+                    at = rp.inverse(step * np.eye(d)[j][None, :])[0]
+                if np.all(np.isfinite(at)):
+                    break
+                step /= 16.0
+            out: npt.NDArray = (at - b) / step
+            return out
+
+        A = np.column_stack([slope(j) for j in range(d)])
         mean, cov = A @ mean + b, A @ cov @ A.T
     return {
         "mean": [float(v) for v in mean],
@@ -706,6 +826,11 @@ def prior_conflicts(model: Any, bound: BoundPriors) -> list[str]:
         if not iv[0] <= estimates[i] <= iv[1]:
             iv90 = prior_interval_text(bound, name, t, 0.1)
             assert iv90 is not None
+            # (the prior's end nearest the estimate, where the family's
+            # likelihood says whether the data allow it)
+            near = iv[0] if estimates[i] < iv[0] else iv[1]
+            if target.data_allow(name, float(near)):
+                continue
             limits = list(getattr(target, "bounds", None) or [])
             if i < len(limits) and _at_an_end_the_prior_reaches(
                 p, t, limits[i], float(estimates[i]), iv90
@@ -998,14 +1123,23 @@ class BayesianResult(SerialisableMixin):
                 + "; ".join(self.diagnostics.get("problems", []))
             )
 
+    def _model_at(self, theta: npt.NDArray) -> Any:
+        """The family's ordinary model at one of the posterior's points."""
+        return self.target.with_params(theta)
+
+    def _not_held(self, name: str) -> str | None:
+        """Why a parameter has no number to report, as a sentence, or
+        ``None`` where it has one."""
+        return None
+
     def at_params(self) -> Any:
         """The family's ordinary model at the posterior medians."""
-        return self.target.with_params(self.params)
+        return self._model_at(self.params)
 
     def draw_models(self, k: int = 100, random_state: Any = None) -> list:
         """``k`` ordinary models of the family, one per posterior draw."""
         draws = self.posterior.draws(k, random_state=random_state)
-        return [self.target.with_params(d) for d in draws]
+        return [self._model_at(d) for d in draws]
 
     # ------------------------------------------------------------------
     # Any function of the model
@@ -1041,9 +1175,7 @@ class BayesianResult(SerialisableMixin):
         values = []
         with ignoring_warnings(), np.errstate(all="ignore"):
             for p in points:
-                values.append(
-                    np.asarray(fn(self.target.with_params(p)), dtype=float)
-                )
+                values.append(np.asarray(fn(self._model_at(p)), dtype=float))
         return np.stack(values), w
 
     def function_cri(
@@ -1094,6 +1226,9 @@ class BayesianResult(SerialisableMixin):
     ) -> npt.NDArray:
         """A credible interval for a parameter, by its name."""
         check_alpha_ci(alpha_ci)
+        why = self._not_held(name)
+        if why is not None:
+            raise ValueError(why)
         levels = interval_levels(alpha_ci, bound)
         out = np.asarray(self.posterior.quantile(name, levels), dtype=float)
         return out if len(levels) == 2 else out[0]
@@ -1134,6 +1269,8 @@ class BayesianResult(SerialisableMixin):
         )
         table = {}
         for name in bound.free_names:
+            if self._not_held(name) is not None:
+                continue
             i = names.index(name)
             t = bound.transforms[i]
             described = bound.descriptions.get(name)
@@ -1152,7 +1289,7 @@ class BayesianResult(SerialisableMixin):
                 ),
                 "posterior_median": float(self.params[i]),
                 "posterior_interval": tuple(
-                    float(v) for v in self.param_cri(name, alpha_ci)
+                    float(v) for v in self.param_cri(name, alpha_ci=alpha_ci)
                 ),
             }
         return Comparison(table, alpha_ci)
@@ -1185,7 +1322,10 @@ class BayesianResult(SerialisableMixin):
                 lines.append(f"  and {j.describe()}")
         for name, v in self.fixed.items():
             lines.append(f"  {name}: fixed at {fmt(float(v))}")
-        width = max(len(s) for s in names)
+        # (a parameter with no number is reported under the name it has one
+        # by: the baseline's at the covariates' means)
+        shown = list(self.posterior.parameter_names)
+        width = max(len(s) for s in shown)
         lines.append(
             f"Posterior{' ' * max(width - 7, 1)}  median   {lvl} credible "
             "interval      max. lik."
@@ -1196,11 +1336,18 @@ class BayesianResult(SerialisableMixin):
             if target.mle is None
             else np.asarray(target.estimates(), dtype=float)
         )
+        lost = []
         for name in bound.free_names:
+            why = self._not_held(name)
+            if why is not None:
+                lost.append(why)
             i = names.index(name)
-            lo, hi = self.param_cri(name, alpha_ci)
+            lo, hi = self.param_cri(shown[i], alpha_ci=alpha_ci)
+            middle = (
+                self.params[i] if why is None else self.posterior.median()[i]
+            )
             lines.append(
-                f"  {name:<{width}}  {fmt(float(self.params[i])):>8}   "
+                f"  {shown[i]:<{width}}  {fmt(float(middle)):>8}   "
                 f"{fmt(float(lo))} - {fmt(float(hi))}"
                 + (
                     ""
@@ -1208,6 +1355,7 @@ class BayesianResult(SerialisableMixin):
                     else f"      {fmt(float(estimates[i]))}"
                 )
             )
+        lines += lost
         lines.append(_how_computed(self))
         for note in self.diagnostics.get("prior_conflict", []):
             lines.append(f"The data disagree with the prior on {note}.")
@@ -1284,7 +1432,7 @@ class BayesianResult(SerialisableMixin):
             (``statistics``), or a function of a data set as the
             family simulates it. By default the family's first.
         replicates : int, optional
-            How many data sets. Default 200.
+            How many data sets. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed, by the one seed rule (``None``: numpy's global
             stream).

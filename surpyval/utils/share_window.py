@@ -1,9 +1,11 @@
 """The probability of a window ``(l, r]`` of time where only a share of the
 units can fail, or some fail at 0, without the digits that a difference of
-two CDFs loses."""
+two CDFs loses, and that of being alive, ``(l, inf)``, without those that 1
+less a CDF does."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
@@ -33,3 +35,28 @@ def log_share_of_window(
     some = held > 0
     total = np.where(some, held, 1.0) + np.exp(np.where(some, log_part, 0.0))
     return np.where(some, np.log(total), log_part)
+
+
+def log_alive(
+    alive: Any,
+    few: npt.NDArray,
+    log_sf: Callable[..., Any],
+    x: Any,
+    early: Any,
+    f0: Any,
+    p: Any,
+) -> Any:
+    """``log alive``, the log of the probability of being alive at the times
+    ``x``, where a ``few`` of it are below ``FEW_DIGITS``.
+
+    ``alive`` is ``1 - f0 - (p - f0) F(x)`` in doubles, and ``F`` is rounded
+    next to 1. With ``1 - p`` and the survival at 1e-15 no digit was left of
+    it, and a likelihood of 37 units censored there was 0.11 too high. Those
+    are taken from ``(1 - p) + (p - f0) exp(log_sf(x))`` (and ``f0`` where
+    ``early``, before the mass at 0), a sum of positive terms, and the
+    others as they are."""
+    # (one of these times stands in for each of the others)
+    at = np.where(few, np.arange(len(few)), np.flatnonzero(few)[0])
+    opens = np.where(early, -1.0, 1.0) * np.ones(len(few))
+    shared = log_share_of_window(log_sf(x[at]), opens[at], np.inf, f0, p)
+    return np.where(few, shared, np.log(np.where(few, 1.0, alive)))

@@ -28,6 +28,7 @@ the data, and only the covariate effect is parameterised.
     regression/additive_hazards
     regression/aalen_additive
     regression/cox_aalen
+    regression/additive_band_scale
     regression/proportional_odds
     regression/buckley_james
     regression/rank_aft
@@ -40,8 +41,8 @@ A fitted baseline distribution combined with a covariate function. The
 page below covers the proportional-hazards, accelerated-failure-time,
 proportional-odds, parametric additive-hazards and accelerated-life
 families, the fitted model they all return, and the time-varying
-covariate paths (step schedules and continuously varying paths) the PH,
-AFT, AH and PO families can be evaluated along.
+covariate paths (step schedules and continuously varying paths) they can be
+evaluated along.
 
 .. toctree::
     :maxdepth: 1
@@ -82,6 +83,29 @@ For data arriving in groups that share an unobserved effect.
     :maxdepth: 1
 
     regression/frailty
+
+Choosing Covariates
+-------------------
+
+The fits of a penalised regression along a path of penalties, the covariates
+that are kept in most subsamples, and a first ranking of very many
+covariates. The guide is the penalised regression section of
+:doc:`Regression Modelling with SurPyval`.
+
+.. autofunction:: surpyval.penalty_path
+
+.. autoclass:: surpyval.PenaltyPath
+   :members: table, best, best_penalizer, plot
+
+.. autofunction:: surpyval.stability_selection
+
+.. autoclass:: surpyval.StabilitySelection
+   :members: table
+
+.. autofunction:: surpyval.sure_screening
+
+.. autoclass:: surpyval.Screening
+   :members: table
 
 Regression on a Probability or a Mean
 -------------------------------------

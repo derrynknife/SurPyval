@@ -111,3 +111,46 @@ def littlewood_verrall_region(model: Any) -> LikelihoodRegion:
             nlls[(idx, -float(np.sign(m)))] = -data.limit_fit_held(idx)
     region.dist = _Limits(nlls)
     return region
+
+
+def scatter_region(
+    model: Any, at: np.ndarray, covariance: Callable[[], np.ndarray]
+) -> LikelihoodRegion:
+    """The likelihood-ratio searches of a Littlewood-Verrall ``model``'s
+    predictions, over ``(s, first, last)``: ``s = 1 / alpha`` and ``psi /
+    alpha`` at the first gap and at the next (``model._now``), with ``at``
+    the fit there. The model's limit, exponential gaps with those means, is
+    at ``s = 0``, an end of the range like any other, so a prediction's
+    extreme is found there too where the limit is in the region."""
+    data = model._data
+
+    def neg_ll(theta: np.ndarray) -> float:
+        s, first, last = (float(v) for v in theta)
+        if not (s >= 0 and first > 0 and last > 0):
+            return np.inf
+        if s == 0:
+            return -data.limit_log_likelihood(first, last)
+        mean = data.psi(first, last)
+        with np.errstate(all="ignore"):
+            value = (
+                np.sum(
+                    -np.log(mean[:-1])
+                    - (1.0 / s + 1.0) * np.log1p(s * data.t / mean[:-1])
+                )
+                - np.log1p(s * data.since / mean[-1]) / s
+            )
+        return -float(value) if np.isfinite(value) else np.inf
+
+    try:
+        cov = covariance()
+    except ValueError:
+        # (no covariance: the searches go on without the Wald scale)
+        cov = None
+    return LikelihoodRegion(
+        neg_ll,
+        at,
+        ["1 / alpha", "first", "last"],
+        [(0, None), (0, None), (0, None)],
+        set(),
+        cov,
+    )

@@ -41,6 +41,7 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
+from surpyval.utils.no_maximum import PASSED_CHECKS, state_of_checks
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -69,6 +70,12 @@ _LIMIT_MOVES_IT = 1e-3
 _RIDGE_STEP = 0.5
 _RIDGE_FALL = 5.0
 _RIDGE_MOVES = 40
+
+
+#: How much further on, in the log of the parameter, the profile of a side is
+#: solved at 50 digits where they reject its crossing, and how far the log of
+#: a double goes (``ParametricSearches._lr_level_to_the_edge``).
+_ON_BY, _LOG_RANGE = (7.0, 14.0), 745.0
 
 
 #: How much further out, relative to the bound, the end of a second range
@@ -268,11 +275,10 @@ class ParametricProblem(LikelihoodProblem):
     def lost(self, theta: npt.NDArray) -> float:
         """What rounding loses of the log-likelihood at ``theta``, as a
         share of the most the searches take (``full_neg_ll``); 0 for a
-        family that does not say (``_lr_rounding``), and on truncated
-        data."""
+        family that does not say (``_lr_rounding``)."""
         m = self.model
         rounding = getattr(m.dist, "_lr_rounding", None)
-        if rounding is None or self.truncated():
+        if rounding is None:
             return 0.0
         n = float(np.sum(np.abs(m.surv_data.n)))
         most = max(_LOST_TO_ROUNDING / n**0.5, 100.0 * rounding(m.params))
@@ -319,14 +325,9 @@ class ParametricProblem(LikelihoodProblem):
         outside them, as an offset's is the first failure. Without it the
         interval on a 4-parameter Beta's ``a`` ran past the smallest
         observation, to ``inf`` (#1872). An end estimated on the data (the
-        Uniform's) moves as itself, in the box of ``limits``, and so does
-        any on truncated data: in the other coordinate the search for a
-        band stopped short there (a 95% lower bound of 0.492 on the
-        survival of 120 left-truncated draws, for 0.470)."""
+        Uniform's) moves as itself, in the box of ``limits``."""
         m = self.model
         bounds = list(m.dist.bounds)
-        if self.truncated():
-            return bounds
         for i, limit in self.support_limits().items():
             if float(m.params[i]) not in limit:
                 bounds[i] = tuple(
@@ -348,8 +349,7 @@ class ParametricProblem(LikelihoodProblem):
         known to have failed (a failure, a left-censored time, the end of an
         interval), the upper end at least the largest that one is known to
         have reached (a failure, a right-censored time, the start of an
-        interval). On truncated data, the first and the last of all the
-        times."""
+        interval)."""
         m = self.model
         support = np.asarray(
             getattr(m.dist, "support", (0.0, 0.0)), dtype=float
@@ -359,9 +359,6 @@ class ParametricProblem(LikelihoodProblem):
         d = m.surv_data
         failed_by = np.concatenate([d.x_o, d.x_l, d.x_ir])
         reached = np.concatenate([d.x_o, d.x_r, d.x_il])
-        if self.truncated():
-            times = np.asarray(d.x, dtype=float)
-            failed_by = reached = times[np.isfinite(times)]
         i_lo, i_hi = m.dist.support_param_index
         limits = {}
         if np.isnan(support[0]):
@@ -509,6 +506,13 @@ class ParametricProblem(LikelihoodProblem):
         return limits
 
 
+#: The most that the negative log-likelihood may rise from the fit to where
+#: the searches of functions start (``ParametricSearches._lr_of_functions``)
+_LR_THE_SAME = 1e-7
+#: ... and where they start further in (``dist._LR_INSIDE_THE_EDGE``)
+_LR_AS_LIKELY = 1e-3
+
+
 class ParametricSearches(EstimateAtOneHalf):
     """The likelihood-ratio searches of a plain :class:`Parametric`
     model ``model``, over its likelihood (``ParametricProblem``). The fit
@@ -542,6 +546,18 @@ class ParametricSearches(EstimateAtOneHalf):
             limits[idx] = (lo, ridge) if np.isfinite(hi) else (ridge, hi)
         return limits
 
+    def _lr_raw_neg_ll(self, theta: npt.NDArray) -> float:
+        """The engine's, ``nan`` where a parameter is below the least that
+        its family has the searches go to (``dist._LR_LEAST``): a
+        GeneralizedF's P, which is as good as 0 long before. Below the
+        normal numbers a point counts as one that doubles do not hold
+        (``precision.is_far``), and a bound there was given as infinite; and
+        with a value at 0 itself the searches lose their scale."""
+        for idx, least in getattr(self.dist, "_LR_LEAST", {}).items():
+            if theta[idx] < least:
+                return float("nan")
+        return super()._lr_raw_neg_ll(theta)
+
     def _lr_ridges(self) -> dict[int, tuple[float, float]]:
         """``{index: (value, deviance)}``: for each end of the support that
         can meet an observation where the likelihood is unbounded
@@ -549,8 +565,9 @@ class ParametricSearches(EstimateAtOneHalf):
         estimate and that observation. The deviance rises to it, and falls
         without limit past it. A region at a lower critical value ends
         before it; one at a higher goes on to the observation. Where the
-        profile still rises at the last double, that is the point. Kept for
-        the estimate."""
+        profile still rises at the last double, that is the point, and its
+        deviance the one it rises to (``_lr_through_one``). Kept for the
+        estimate."""
         kept = self.__dict__.setdefault("_lr_ridges_kept", {})
         key = (
             np.asarray(self.params, dtype=float).tobytes(),
@@ -656,7 +673,12 @@ class ParametricSearches(EstimateAtOneHalf):
             if f > walked[top][1]:
                 top = len(walked) - 1
         gap, f, u = walked[top]
-        if 0 < top < len(walked) - 1:
+        if walked[-1][0] == last and value(gap) == value(last):
+            # (the last steps can be one double)
+            th = theta.copy()
+            th[idx] = value(gap)
+            f = max(f, min(self._lr_through_one(idx, th, free, v) for v in u))
+        elif 0 < top < len(walked) - 1:
             found = minimize_scalar(
                 lambda g: -least(g, u)[0],
                 bounds=(walked[top + 1][0], walked[top - 1][0]),
@@ -667,6 +689,27 @@ class ParametricSearches(EstimateAtOneHalf):
                 gap, f = float(found.x), -float(found.fun)
         nearest = value(gap) if top else float(theta[idx])
         return nearest, 2.0 * (f - self._lr_reference_nll())
+
+    def _lr_through_one(
+        self, idx: int, theta: npt.NDArray, free: list[int], u: npt.NDArray
+    ) -> float:
+        """The least negative log-likelihood with the end ``idx`` as near its
+        observation as in ``theta`` and its shape 1, where the density there
+        is finite: the height of a ridge whose profile still rises at the
+        last double. The likelihood is without limit past that shape, and
+        the profile's falls to it as the distance does, but on 400 draws not
+        before the doubles end: 6.35 there, for a ridge of 7.24. ``-inf``
+        where the shape is at 1 already, or held."""
+        shape = 0 if idx == self.dist.support_param_index[0] else 1
+        if shape not in free:
+            return -np.inf
+        k = free.index(shape)
+        if not self._lr_coords()[0][shape].from_u(u[k]) > 1.0:
+            return -np.inf
+        theta = theta.copy()
+        theta[shape] = 1.0
+        rest = [j for j in free if j != shape]
+        return self._lr_least_near(theta, rest, np.delete(u, k), {})[0]
 
     def _lr_least_near(
         self,
@@ -754,6 +797,10 @@ class ParametricSearches(EstimateAtOneHalf):
         below ``crit`` at its ridge (``_lr_ridges``) goes on to the extreme
         observation, and is that."""
         value = super()._lr_param_side(idx, crit, direction)
+        if self._lr_level_to_the_edge(idx, crit, direction):
+            key = self._lr_key(idx, crit, direction)
+            for kept in ("_lr_open", "_lr_rejected"):
+                self.__dict__[kept].pop(key)
         if crit > 0 and idx in self._lr_reached_ends(crit):
             lo, hi = self._problem.support_limits()[idx]
             if (direction > 0) == bool(np.isfinite(hi)):
@@ -761,7 +808,57 @@ class ParametricSearches(EstimateAtOneHalf):
                 self.__dict__["_lr_sides"][
                     self._lr_key(idx, crit, direction)
                 ] = value
+        if idx in (0, 1) and self.__dict__.get("_lr_reported"):
+            theirs = self._lr_ranges_on_limits(idx, crit)
+            value = _joined(value, 1 if direction > 0 else 0, theirs)
+        if np.isfinite(value) and idx in self._lr_endless(crit):
+            value = np.inf if direction > 0 else -np.inf
         return value
+
+    def _lr_level_to_the_edge(
+        self, idx: int, crit: float, direction: Any
+    ) -> bool:
+        """Whether a side that the engine left open, as the profile at 50
+        digits is below ``crit`` where the doubles read a crossing
+        (``_lr_check_root``), is shown to have no end: solved at 50 digits
+        twice more, further on, the profile is level enough to stay below
+        ``crit`` for as far as a double goes. The edge is then the bound. (A
+        Weibull's ``beta`` towards 0 on left-truncated data, whose ``alpha``
+        runs out of doubles on the way to a Pareto that ``crit`` allows.)"""
+        from surpyval._likelihood_ratio import precision
+
+        key = self._lr_key(idx, crit, direction)
+        rejected = self.__dict__.get("_lr_rejected", {}).get(key)
+        points = self.__dict__.get("_lr_points", {}).get(key)
+        if (
+            rejected is None
+            or not points
+            or key not in self.__dict__.get("_lr_open", {})
+            or key in self.__dict__.get("_lr_rejected_why", {})
+            or not rejected[1] < crit
+        ):
+            return False
+        neg_ll, _ = self._lr_mp_neg_ll()
+        coords, _ = self._lr_coords()
+        if neg_ll is None or coords[idx].kind not in ("log", "neglog"):
+            return False
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
+        at = coords[idx].to_u(rejected[0])
+        theta = np.array(
+            min(points, key=lambda v: abs(coords[idx].to_u(v[idx]) - at)),
+            dtype=float,
+        )
+        found = []
+        for by in _ON_BY:
+            theta[idx] = coords[idx].from_u(at + direction * by)
+            found.append(
+                precision.deviance_at(neg_ll, theta, self.params, free, coords)
+            )
+        if not np.all(np.isfinite(found)):
+            return False
+        rise = max(found[1] - found[0], 0.0) / (_ON_BY[1] - _ON_BY[0])
+        return bool(max(found) + rise * _LOG_RANGE < crit)
 
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float
@@ -865,10 +962,7 @@ class ParametricSearches(EstimateAtOneHalf):
         """The ends of the support at which the likelihood can be
         unbounded: free, with an observation for its extreme time (not a
         censored time or an interval's side, where the likelihood is
-        bounded), and a shape that is not held at 1 or more. None on
-        truncated data, whose searches are left as they are."""
-        if self._problem.truncated():
-            return []
+        bounded), and a shape that is not held at 1 or more."""
         held = self._user_fixed_idx()
         observed = self.surv_data.x_o
         i_lo, _ = self.dist.support_param_index
@@ -1053,7 +1147,11 @@ class ParametricSearches(EstimateAtOneHalf):
             most = self._lr_reference_nll() + crit / 4.0
             with np.errstate(all="ignore"):
                 at = find(
-                    self._lr_raw_neg_ll, self._lr_limit_fits(), most, params
+                    self._lr_raw_neg_ll,
+                    self._lr_limit_fits(),
+                    most,
+                    params,
+                    self.surv_data,
                 )
             if at is not None:
                 start = copy.copy(self.model)
@@ -1062,6 +1160,198 @@ class ParametricSearches(EstimateAtOneHalf):
                 at = at if at._lr_affordable(crit) else None
             kept[key] = at
         return kept[key]
+
+    def _lr_of_functions(self) -> ParametricSearches:
+        """The searches for a bound on a function: these, but for a fit
+        with a parameter so close to the edge of its space that its
+        coordinate does not tell it from the edge, where the family has no
+        likelihood at the edge itself (``dist._LR_LEAST``). They start
+        further in then (``dist._LR_FROM_THE_EDGE``), if the likelihood is
+        the same there.
+
+        By its edge a parameter is searched as its distance from a point
+        outside the space (``_LRCoord``). With that point 46,350 away, a
+        GeneralizedF's P of 1e-11 rounded to 0: the likelihood at the start
+        itself was ``nan``, no search took a step, and the bound was
+        ``nan``. (A parameter's own bound is walked to, and is as good or
+        better from the fit.)
+
+        They start further in still (``dist._LR_INSIDE_THE_EDGE``) where the
+        fit is about as likely there: how near the edge it stopped is up to
+        the rounding, and from beside it a search can end short."""
+        inside = getattr(self.dist, "_LR_INSIDE_THE_EDGE", {})
+        inwards = getattr(self.dist, "_LR_FROM_THE_EDGE", {})
+        params = np.asarray(self.params, dtype=float)
+        nearest = (*inside.items(), *inwards.items())
+        if not any(params[idx] < value for idx, value in nearest):
+            return self
+        if self._lr_extended() is not None:
+            return self
+        key = (params.tobytes(), id(self.surv_data))
+        kept = self.__dict__.get("_lr_of_functions_kept")
+        if kept is None or kept[0] != key:
+            at = self._lr_further_in(params, inside)
+            if at is None:
+                at = self._lr_told_from_edge(params, inwards)
+            found = self
+            if at is not None:
+                start = copy.copy(self.model)
+                start.params = at
+                found = ParametricSearches(start)
+            kept = self.__dict__["_lr_of_functions_kept"] = (key, found)
+        return kept[1]
+
+    def _lr_further_in(
+        self, params: npt.NDArray, inside: dict[int, float]
+    ) -> npt.NDArray | None:
+        """``params`` with those below their values ``inside`` moved there,
+        or ``None`` where that is less likely by ``_LR_AS_LIKELY``."""
+        at = np.array(params, dtype=float)
+        for idx, value in inside.items():
+            if idx not in self._user_fixed_idx() and params[idx] < value:
+                at[idx] = value
+        if np.array_equal(at, params):
+            return None
+        rise = self._lr_neg_ll(at) - self._lr_neg_ll(params)
+        return at if rise <= _LR_AS_LIKELY else None
+
+    def _lr_told_from_edge(
+        self, params: npt.NDArray, inwards: dict[int, float]
+    ) -> npt.NDArray | None:
+        """``params`` with those moved to their values ``inwards`` that
+        their coordinates do not tell from the edge of their space, or
+        ``None`` where there is none or the likelihood is lower there."""
+        at = np.array(params, dtype=float)
+        coords = self._lr_coords()[0]
+        for idx, value in inwards.items():
+            if idx in self._user_fixed_idx() or not params[idx] < value:
+                continue
+            told = coords[idx].from_u(coords[idx].to_u(params[idx]))
+            if told < self.dist._LR_LEAST[idx]:
+                at[idx] = value
+        if np.array_equal(at, params):
+            return None
+        rise = self._lr_neg_ll(at) - self._lr_neg_ll(params)
+        return at if rise <= _LR_THE_SAME else None
+
+    def _lr_on_limits(self, crit: float) -> list:
+        """The parts of the region at ``crit`` that are on limits of the
+        family (``dist._lr_limit_regions``), each of which gives the ranges
+        of a function over it (``ranges``) and of the first parameter
+        (``ranges_of_mu``). Kept for each level. No other family than the
+        GeneralizedF has them."""
+        find = getattr(self.dist, "_lr_limit_regions", None)
+        if find is None or not crit > 0 or len(self._user_fixed_idx()):
+            return []
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_on_limits_kept", {})
+        if key not in kept:
+            with np.errstate(all="ignore"):
+                kept[key] = find(
+                    self._lr_raw_neg_ll,
+                    self._lr_reference_nll() + crit / 2.0,
+                    params,
+                    self.surv_data,
+                )
+        return kept[key]
+
+    def _lr_ranges_on_limits(
+        self, idx: int, crit: float
+    ) -> list[tuple[float, float]]:
+        """The ranges of the first (``idx`` 0) or second parameter over the
+        parts of the region on limits of the family (``_lr_on_limits``).
+        Kept, as each side of a bound asks for them."""
+        pieces = self._lr_on_limits(crit)
+        if idx == 0:
+            return [r for p in pieces for r in p.ranges_of_mu]
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_ranges_on_limits_kept", {})
+        if key not in kept:
+            with np.errstate(all="ignore"):
+                kept[key] = [
+                    r
+                    for p in pieces
+                    for r in p.ranges(lambda theta: float(theta[1]))
+                ]
+        return kept[key]
+
+    def _lr_endless(self, crit: float) -> tuple[int, ...]:
+        """The parameters of which the level ``crit`` allows every value, in
+        a limit of the family (``dist._lr_endless``): a side of one has no
+        end, though a search from the fit can stop where the others are not
+        in that limit. Kept for each level. No other family than the
+        GeneralizedF has one."""
+        find = getattr(self.dist, "_lr_endless", None)
+        if find is None or not crit > 0 or len(self._user_fixed_idx()):
+            return ()
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_endless_kept", {})
+        if key not in kept:
+            with np.errstate(all="ignore"):
+                kept[key] = find(
+                    self._lr_raw_neg_ll,
+                    self._lr_reference_nll() + crit / 2.0,
+                    params,
+                    self.surv_data,
+                )
+        return kept[key]
+
+    def _lr_out_to_the_limits(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        crit: float,
+        ends: tuple[float, float],
+        found: tuple[float, float],
+    ) -> tuple[float, float]:
+        """The bounds ``found`` on ``psi_of``, taken out to its ranges over
+        the family's limits (``_lr_on_limits``) where those go further. An
+        end can only move outwards, to a value that a law in the region has,
+        so it is short of the region's or on it, never past it."""
+        if not np.isfinite(found).any():
+            return found
+        # (not of an inside search's budget)
+        token = ON_STEP.set(None)
+        try:
+            pieces = self._lr_on_limits(crit)
+            if not pieces:
+                return found
+
+            def psi(theta: npt.NDArray) -> float:
+                return min(max(float(psi_of(theta)), ends[0]), ends[1])
+
+            with np.errstate(all="ignore"):
+                theirs = [r for p in pieces for r in p.ranges(psi)]
+        finally:
+            ON_STEP.reset(token)
+        return _joined(found[0], 0, theirs), _joined(found[1], 1, theirs)
+
+    def _cb_lr_psi_bounds(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        want_lower: bool,
+        want_upper: bool,
+        ends: tuple[float, float],
+        *region: Any,
+        **options: Any,
+    ) -> tuple[float, float]:
+        """``EstimateAtOneHalf._cb_lr_psi_bounds``, taken out to the family's
+        limits (``_lr_out_to_the_limits``)."""
+        found = super()._cb_lr_psi_bounds(
+            psi_of,
+            free,
+            crit,
+            want_lower,
+            want_upper,
+            ends,
+            *region,
+            **options,
+        )
+        return self._lr_out_to_the_limits(psi_of, crit, ends, found)
 
     def __getattr__(self, name: str) -> Any:
         # The model's fit and the helpers the searches read
@@ -1162,6 +1452,7 @@ class InsideSearches(ParametricSearches):
         crit: float,
         want_lower: bool,
         want_upper: bool,
+        ends: tuple[float, float],
         *region: Any,
         **options: Any,
     ) -> tuple[float, float]:
@@ -1169,11 +1460,13 @@ class InsideSearches(ParametricSearches):
         budget, or ``nan``. The sides are searched one at a time where
         there is a budget, so that a side is the same whether the other is
         asked for or not."""
-        ask = super()._cb_lr_psi_bounds
+        ask = super(ParametricSearches, self)._cb_lr_psi_bounds
+        region = (ends, *region)
         if self._budget is None:
-            return ask(
+            found = ask(
                 psi_of, free, crit, want_lower, want_upper, *region, **options
             )
+            return self._lr_out_to_the_limits(psi_of, crit, ends, found)
         out = [np.nan, np.nan]
         for k, want in enumerate((want_lower, want_upper)):
             if not want:
@@ -1186,7 +1479,7 @@ class InsideSearches(ParametricSearches):
                     )[k]
             except _OverBudget:
                 continue
-        return out[0], out[1]
+        return self._lr_out_to_the_limits(psi_of, crit, ends, (out[0], out[1]))
 
     def _from_the_fit(self, ask: Callable[[Any], Any], bound: str) -> Any:
         """The bounds that ``ask`` has of these searches, with those not
@@ -1262,6 +1555,21 @@ _FROM_MODEL = frozenset(
         "_summary_scale",
     }
 )
+
+
+def _joined(end: float, side: int, ranges: list[tuple[float, float]]) -> float:
+    """The ``end`` of a bound on ``side`` (0 lower, 1 upper), taken out to
+    those of ``ranges``, of values that the level allows too, where the two
+    meet and it is further by more than the searches' own precision."""
+    sign = 1.0 if side else -1.0
+    # (each from the nearest on: one can join the next)
+    for pair in sorted(ranges, key=lambda pair: sign * pair[1 - side]):
+        theirs, other = pair[side], pair[1 - side]
+        if not (np.isfinite(end) and sign * (end - other) >= 0):
+            continue
+        if sign * (theirs - end) > 1e-4 * abs(theirs - other):
+            end = float(theirs)
+    return end
 
 
 def _short_of_its_edge(
@@ -1422,7 +1730,8 @@ class LikelihoodRatioMixin:
                 return own
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
-            out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            searches = self._lr_searches()._lr_of_functions()
+            out = searches._cb_lr(t, on, alpha_ci, bound)
             out = self._lr_out_to_a_second_range(
                 out,
                 lambda searches, crit: searches._cb_lr_at(
@@ -1452,8 +1761,10 @@ class LikelihoodRatioMixin:
         **kwargs: Any,
     ) -> Any:
         """``LikelihoodRatioSearches._summary_cb_lr``."""
-        out = self._lr_searches()._summary_cb_lr(
-            fns, alpha_ci, bound, what, *args, **kwargs
+        out = (
+            self._lr_searches()
+            ._lr_of_functions()
+            ._summary_cb_lr(fns, alpha_ci, bound, what, *args, **kwargs)
         )
         limit_fns = kwargs.get("limit_fns") or (args[1:2] or [None])[0]
         scale = kwargs.get("scale") or (args[:1] or [None])[0]
@@ -1497,7 +1808,7 @@ class LikelihoodRatioMixin:
             if found is None:
                 continue
             ends[k], within = found
-            if self.maximum == "verified":
+            if state_of_checks(self) in PASSED_CHECKS:
                 self._warn_apart(name, within, alpha_ci, bound)
         return ends
 
@@ -1555,7 +1866,7 @@ class LikelihoodRatioMixin:
         lives = np.asarray(data.x) != 0
         c = np.asarray(data.c)
         if (
-            self.maximum != "verified"
+            state_of_checks(self) not in PASSED_CHECKS
             or np.ndim(data.x) != 1
             or not np.isin(c, (0, 1)).all()
             or np.isfinite(np.asarray(data.t, dtype=float)).any()
@@ -1569,7 +1880,7 @@ class LikelihoodRatioMixin:
         except (ValueError, ArithmeticError):
             return None
         same = np.allclose(rest.params, self.params, rtol=1e-3)
-        return rest if rest.maximum == "verified" and same else None
+        return rest if rest.maximum in PASSED_CHECKS and same else None
 
     def _warn_apart(
         self, name: str, within: float, alpha_ci: float, bound: str
@@ -1645,7 +1956,7 @@ class LikelihoodRatioMixin:
                     ends[i, k] = far
                 else:
                     apart.append((i, near, far))
-        if apart and self.maximum == "verified":
+        if apart and state_of_checks(self) in PASSED_CHECKS:
             self._warn_second_range(apart, what, alpha_ci, bound)
         return wider
 
@@ -1803,11 +2114,12 @@ class LikelihoodRatioMixin:
             says = getattr(self.dist, "_lr_ran_off", None)
             return how, None if says is None else says(self.params)
         fits_better = "a limit of the family fits better"
-        if self.maximum == "local maximum":
+        local = state_of_checks(self) == "local maximum"
+        if local:
             fits_better += " (see the fit's warning)"
         fits_better += ", and the "
         if self._lr_extended() is not None:
-            if self.maximum != "local maximum":
+            if not local:
                 return how, None
             return f"too wide, or {how}", (
                 f"{fits_better}bound is measured and searched from the fit"

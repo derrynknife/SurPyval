@@ -149,6 +149,9 @@ class Group:
     pool: str = ""
     #: Further pytest options (``-m calibration``, ``-k ...``).
     options: str = ""
+    #: True: tests that read the same cached fits run on one worker (the
+    #: root conftest's ``_shared_unit``).
+    shares_fits: bool = False
     #: The code of tests outside ``surpyval/tests/calibration``, which
     #: declare no ``MODULES`` of their own.
     modules: tuple[str, ...] = ()
@@ -466,10 +469,29 @@ _NAMED: tuple[Group, ...] = (
     ),
     # 16 minutes.
     Group("copula", (_c("test_coverage_copula.py"),)),
+    # The MCF's tests and intervals with few items: about 30 and 15
+    # minutes on four local cores (25 Dec 2026), most of it the
+    # permutation test of 30 items against 60; and the tests of two MCFs
+    # with a terminal event, 7 minutes.
+    Group(
+        "mcf-few-items",
+        (
+            _c("test_coverage_mcf_diff.py"),
+            _c("test_coverage_terminal_mcf_diff.py"),
+            _c("test_coverage_mcf_few_items.py"),
+        ),
+        job_timeout=100,
+    ),
+    Group("copula-regression", (_c("test_coverage_copula_regression.py"),)),
     # 20 minutes.
     Group("refit", (_c("test_refit_registry.py"),)),
-    # The Bayesian fits' simulation-based calibration: 5 minutes.
-    Group("bayes-sbc", (_c("test_sbc_bayes.py"),)),
+    # The Bayesian fits' simulation-based calibration: 5 minutes. Its
+    # tests of the intervals of functions share the fits (``loadgroup``).
+    Group(
+        "bayes-sbc",
+        (_c("test_sbc_bayes.py"),),
+        shares_fits=True,
+    ),
     # 11 minutes.
     Group(
         "joint-distributional",
@@ -496,6 +518,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_size_distributional_diagnostics.py"),
             _c("test_size_bayes_diagnostics.py"),
             _c("test_diagnose_aalen.py"),
+            _c("test_coverage_first_failure.py"),
             _c("test_coverage_competing_risks_interval.py"),
         ),
         job_timeout=50,
@@ -514,6 +537,13 @@ _NAMED: tuple[Group, ...] = (
     # The studies that run their replicates on every core themselves
     # (process_pool), without xdist. 13, 5, 5, 3 minutes.
     Group("panel-count", (_c("test_coverage_panel_count.py"),), workers="0"),
+    # 17 minutes of the bootstrap study on one core, 1 of the others.
+    Group("ghosh-lin", (_c("test_coverage_ghosh_lin.py"),), workers="0"),
+    Group(
+        "panel-count-causes",
+        (_c("test_coverage_panel_count_causes.py"),),
+        workers="0",
+    ),
     Group(
         "panel-multistate",
         (
@@ -534,6 +564,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_cox_mixed_effects.py"),
             _c("test_coverage_interval_cox.py"),
+            _c("test_coverage_cox_coefficients.py"),
         ),
         workers="0",
     ),
@@ -542,6 +573,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_semimarkov.py"),
             _c("test_coverage_multistate_cox.py"),
+            _c("test_coverage_multistate_discrete.py"),
             _c("test_coverage_landmark.py"),
         ),
         workers="0",
@@ -560,20 +592,23 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_zero_inflated.py"),
             _c("test_coverage_mixture_cure.py"),
             _c("test_coverage_equivalence.py"),
+            _c("test_coverage_service_ageing.py"),
+            _c("test_coverage_life_summaries.py"),
+            _c("test_coverage_cause_rates.py"),
         ),
         workers="0",
     ),
     # 51 minutes in one group: the recovery study 29.5 minutes, the two
     # size studies 15 and 6. Its pool takes every core, one study at a
     # time, so the recovery study has a group of its own. It has since
-    # taken 59.7 minutes (6 Dec 2026) and passed 60 on the 0.32 release
-    # run, so its budget is twice that.
+    # taken 59.7 minutes (6 Dec 2026) and 117 on the weekly run of 19 Dec
+    # 2026, so its budget is twice that.
     Group(
         "pool-joint-frailty",
         (_c("test_coverage_joint_frailty.py::" "test_recovery_and_coverage"),),
         workers="0",
-        test_timeout=7200,
-        job_timeout=130,
+        test_timeout=14100,
+        job_timeout=245,
     ),
     Group(
         "pool-joint-frailty-size",
@@ -633,20 +668,36 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=9000,
         job_timeout=155,
     ),
-    # 11 minutes, and 1.
+    # 46 minutes on four local cores, the nested frailties' coverage 45 of
+    # them beside the others (26 Dec 2026), so twice that.
     Group(
         "growth-frailty",
         (
             _c("test_change_point_size.py"),
+            _c("test_coverage_change_point.py"),
             _c("test_coverage_growth_answers.py"),
+            _c("test_coverage_nested_frailty.py"),
+            _c("test_coverage_next_failure_bounds.py"),
             _c("test_coverage_shared_frailty.py"),
+            _c("test_infinite_count_size.py"),
         ),
+        test_timeout=5400,
+        job_timeout=100,
+    ),
+    # Two tests, 61 minutes in all on one worker of a busy machine.
+    Group(
+        "cause-frailty",
+        (_c("test_coverage_cause_frailty.py"),),
+        workers="2",
+        test_timeout=5400,
+        job_timeout=100,
     ),
     Group(
         "relative-survival-metrics",
         (
             _c("test_coverage_relative_survival.py"),
             _c("test_metric_bias.py"),
+            _c("test_coverage_frailty_curves.py"),
         ),
     ),
     # 13 minutes.
@@ -654,6 +705,7 @@ _NAMED: tuple[Group, ...] = (
         "new-pool-families",
         (
             _c("test_coverage_generalized_gamma.py"),
+            _c("test_coverage_cured_share.py"),
             _c("test_coverage_promotion_time_cure.py"),
             _c("test_coverage_laplace_frailty.py"),
         ),
@@ -661,7 +713,8 @@ _NAMED: tuple[Group, ...] = (
     ),
     # The Gompertz, InverseGaussian and GeneralizedF bounds: 118 minutes
     # in one group, of which the GeneralizedF's likelihood-ratio study
-    # 82 and its Wald study 32 (the others' four, 2.5).
+    # 82 and its Wald study 32 (the others' four, 2.5). The first took
+    # 157 on the weekly run of 19 Dec 2026, so its budget is twice that.
     Group(
         "new-families-generalized-f-lr",
         (
@@ -671,8 +724,8 @@ _NAMED: tuple[Group, ...] = (
             ),
         ),
         workers="0",
-        test_timeout=10200,
-        job_timeout=175,
+        test_timeout=18900,
+        job_timeout=325,
     ),
     Group(
         "new-families",
@@ -695,7 +748,8 @@ _NAMED: tuple[Group, ...] = (
     # the regression's reset clock 89 (just inside the 90-minute limit
     # per test), the parametric model's reset clock 25, the regression's
     # forward clock 14 and the rest 5. So the regression's reset clock
-    # has a group of its own.
+    # has a group of its own. On the weekly run of 19 Dec 2026 the others
+    # took 70, the parametric model's reset clock 44 of them.
     Group(
         "multistate-panel-regression-reset",
         (
@@ -708,6 +762,24 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=10800,
         job_timeout=185,
     ),
+    # The bootstraps of the semi-parametric regressions' curves: 43 minutes
+    # on four local cores (26 Dec 2026).
+    Group(
+        "resampled-curves",
+        (_c("test_coverage_resampled_curves.py"),),
+        workers="0",
+        test_timeout=7200,
+        job_timeout=150,
+    ),
+    # The bounds on a transition's parameters: 55 minutes on four local
+    # cores (26 Dec 2026).
+    Group(
+        "multistate-parameters",
+        (_c("test_coverage_multistate_parameters.py"),),
+        workers="0",
+        test_timeout=5400,
+        job_timeout=120,
+    ),
     Group(
         "new-pool-multistate",
         (
@@ -716,8 +788,8 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_multistate_panel_regression.py"),
         ),
         workers="0",
-        test_timeout=3000,
-        job_timeout=90,
+        test_timeout=5400,
+        job_timeout=140,
     ),
     # The Laplace and simulation-based calibration of the Bayesian fits:
     # 68 minutes on two workers in one group, of which the gauge study
@@ -749,7 +821,71 @@ _NAMED: tuple[Group, ...] = (
             _c("test_sbc_recurrent_bayes.py"),
         ),
         workers="2",
-        job_timeout=50,
+        # (the tests of one scenario share its fits)
+        shares_fits=True,
+        # (the intervals of functions add about 20 minutes on a runner)
+        job_timeout=80,
+    ),
+    # The default bounds people read most, every replicate on every core
+    # (process_pool), so without xdist: 25 minutes on four local cores (26
+    # Dec 2026), and every function of twelve regressions 29.
+    Group(
+        "everyday-bounds",
+        (
+            _c("test_coverage_everyday_curves.py"),
+            _c("test_coverage_degradation_processes.py"),
+            _c("test_coverage_degradation_life.py"),
+        ),
+        workers="0",
+        job_timeout=75,
+    ),
+    Group(
+        "regression-functions",
+        (_c("test_coverage_regression_functions.py"),),
+        workers="0",
+        test_timeout=3600,
+        job_timeout=175,
+    ),
+    # The additive hazards likelihood-ratio bounds: 22 minutes for the
+    # Gompertz baseline and 24 for the others, on four local cores (26 Dec
+    # 2026).
+    Group(
+        "additive-hazards-lr-gompertz",
+        tuple(
+            _c(
+                "test_coverage_additive_hazards_lr.py::"
+                f"test_an_effect_that_adds_hazard[Gompertz-{n}]"
+            )
+            for n in (200, 40)
+        ),
+        workers="0",
+        test_timeout=6000,
+        job_timeout=150,
+    ),
+    Group(
+        "additive-hazards-lr",
+        (_c("test_coverage_additive_hazards_lr.py"),),
+        workers="0",
+        test_timeout=6000,
+        job_timeout=150,
+    ),
+    # The Bayesian fits made from a likelihood region (the panel
+    # multi-state models' and the software reliability models'): 79 minutes
+    # of tests, the longest 35 (25 Dec 2026, four local cores).
+    Group(
+        "new-bayes-region",
+        (_c("test_sbc_region_bayes.py"),),
+        workers="2",
+        test_timeout=6000,
+        job_timeout=120,
+    ),
+    # The Bayesian fit of a fleet of degradation paths.
+    Group(
+        "degradation-bayes",
+        (_c("test_coverage_degradation_bayes.py"),),
+        workers="0",
+        test_timeout=3000,
+        job_timeout=75,
     ),
     # The other studies new in 0.30: 66 minutes on two workers in one
     # group, of which a joint model's spread at 0 33 minutes and the
@@ -776,11 +912,9 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=55,
     ),
     # A vine censored in any series (0.34): a quadrature in every row
-    # censored away from the vine's ends. The study: 254 s for 20
-    # replicates on one local core (16 Dec 2026), so about 42 minutes for
-    # its 200 here and 1.8 to 2.8 hours on a runner (a core 2.5 to 4
-    # times slower); its one fit of four series is weekly only, in a
-    # group of its own (WEEKLY_ONLY).
+    # censored away from the vine's ends. The study took 102 minutes on
+    # the weekly run of 19 Dec 2026; its one fit of four series is weekly
+    # only, in a group of its own (WEEKLY_ONLY).
     Group(
         "new-vine-anywhere",
         (_c("test_coverage_vine_censored_anywhere.py"),),
@@ -793,6 +927,8 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_bias_bivariate_estimators.py"),
             _c("test_coverage_cox_aalen.py"),
+            _c("test_coverage_cox_sampled.py"),
+            _c("test_coverage_curve_quantiles.py"),
             _c("test_coverage_dabrowska.py"),
             _c("test_coverage_discrete_growth.py"),
             _c("test_coverage_maturity_projection.py"),
@@ -897,20 +1033,6 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=4200,
         job_timeout=140,
     ),
-    # The two longest studies, which ran weekly from 28 November to
-    # 2 December 2026 and are back in the release run (the maintainer's
-    # decision of 2 December 2026), each with the most a job can have.
-    # A joint model of several markers with failure modes: 200 fits of
-    # the full model on every core of one worker, over five hours on the
-    # 0.30 release runs (the per-test limit stopped it at 150 and 300
-    # minutes there); GitHub's limit for a job is six hours.
-    Group(
-        "joint-marker-causes",
-        (_c("test_coverage_joint_marker_causes.py"),),
-        workers="1",
-        test_timeout=20700,
-        job_timeout=355,
-    ),
     # The panel multi-state model with a way back, in a design that fits
     # a runner (#1599): 60 fits of 600 units, four at a time, each about
     # 10 minutes and under 2 GB measured locally: about 2.5 hours. Not
@@ -968,18 +1090,23 @@ _NAMED: tuple[Group, ...] = (
         weekly_only=True,
     ),
     # The likelihood-ratio sweeps of the slow conformance families, in
-    # three groups of about equal time: 11, 10 and 19 minutes.
+    # three groups of about equal time: 11, 10 and 19 minutes. A case's
+    # tests share its bounds, so they go to one worker: the second took 44
+    # to 47 minutes of the 60 on the runners before, and took 15 minutes
+    # so and 7 with it on four local cores (25 Dec 2026).
     Group(
         "sweeps-lognormal-offset",
         ("surpyval/tests/conformance",),
         options="-m calibration -k 'LogNormal and offset'",
         modules=SWEEP_MODULES,
+        shares_fits=True,
     ),
     Group(
         "sweeps-expoweibull",
         ("surpyval/tests/conformance",),
         options="-m calibration -k ExpoWeibull",
         modules=SWEEP_MODULES,
+        shares_fits=True,
     ),
     Group(
         "sweeps-rest",
@@ -989,6 +1116,7 @@ _NAMED: tuple[Group, ...] = (
             "offset)'"
         ),
         modules=SWEEP_MODULES,
+        shares_fits=True,
     ),
     # The simultaneous bands of the non-parametric estimates (#1640), out
     # of "rest" since the equal precision value's precision fix: the
@@ -1052,13 +1180,22 @@ def _holds(entry: str, test: str) -> bool:
 #: Dec 2026, DECISIONS.md) and it fails (ill -> dead not identified),
 #: so it is kept as it was and run by hand only (DECISIONS.md, 10 Dec
 #: 2026). The design that replaces it in the release run is the
-#: ``panel-multistate-cycles`` group. A node id here is deselected from
-#: its file's group.
-BY_HAND: tuple[str, ...] = (_c("test_coverage_multistate_panel_cycles.py"),)
+#: ``panel-multistate-cycles`` group. A joint model of several markers
+#: with failure modes: 200 fits of the full model in one test, stopped at
+#: its limit in every hosted run (at 150 and 300 minutes on the 0.30
+#: release runs, at 345 on the weekly run of 19 Dec 2026); a round of
+#: four fits takes 6 to 9 minutes on a runner, so the 200 take 5 to 8
+#: hours of a job that GitHub stops at six. A node id here is deselected
+#: from its file's group.
+BY_HAND: tuple[str, ...] = (
+    _c("test_coverage_multistate_panel_cycles.py"),
+    _c("test_coverage_joint_marker_causes.py"),
+)
 
 
-#: Every study not named above (14 minutes on the 0.31 release run), with
-#: the files above that are split by test.
+#: Every study not named above, with the files above that are split by
+#: test: 59 minutes on four local cores (26 Dec 2026), and stopped at 50
+#: on the weekly run of 19 Dec 2026, so twice that.
 REST = Group(
     "rest",
     (
@@ -1073,7 +1210,9 @@ REST = Group(
             and f not in BY_HAND
         ),
     ),
-    job_timeout=50,
+    job_timeout=120,
+    # (the Laplace families' tests of one scenario share its fits)
+    shares_fits=True,
 )
 
 GROUPS: tuple[Group, ...] = (*_NAMED, REST)
@@ -1186,6 +1325,8 @@ def job(group: Group, tests: tuple[str, ...]) -> dict[str, str | int]:
         args += [f"--deselect {_quote(d)}" for d in _deselected(group, test)]
     if group.options:
         args.append(group.options)
+    if group.shares_fits:
+        args.append("--dist loadgroup")
     return {
         "group": group.name,
         "workers": group.workers,
@@ -1288,8 +1429,8 @@ def plan(
 #: takes minutes, so that their smoke run is at least one replicate's
 #: time on a runner. Limits about twice the expected time.
 SMOKE_OWN: tuple[Group, ...] = (
-    # 4 fits (smoke=4) of about 6 minutes each on a runner's core (200
-    # in 4.5 hours on four cores, 7 Dec 2026), one round of the pool.
+    # Run by hand in full (BY_HAND). 4 fits (smoke=4), one round of the
+    # pool: 6 to 9 minutes on a runner.
     Group(
         "smoke-joint-marker-causes",
         (_c("test_coverage_joint_marker_causes.py"),),
@@ -1345,6 +1486,17 @@ SMOKE_OWN: tuple[Group, ...] = (
         workers="0",
         job_timeout=40,
         test_timeout=1800,
+    ),
+    # Two fits, the same in a smoke run as in full: 19 to 29 minutes on a
+    # runner beside other tests (24 and 25 Dec 2026), of the 40 that a
+    # shared job allows a test, and it held up that job when it started
+    # last (55 of 60 minutes locally, 26 Dec 2026).
+    Group(
+        "smoke-joint-spread",
+        (_c("test_joint_spread_at_zero.py"),),
+        workers="0",
+        job_timeout=75,
+        test_timeout=4200,
     ),
     # A vine censored in any series: the study's 20 smoke replicates,
     # 254 s on one local core (16 Dec 2026), so 11 to 17 minutes on a
@@ -1448,6 +1600,7 @@ def smoke_groups() -> tuple[Group, ...]:
                 test_timeout=min(g.test_timeout, 2400),
                 pool=g.pool,
                 options=g.options,
+                shares_fits=g.shares_fits,
                 modules=g.modules,
                 always=g.always,
             )
@@ -1469,6 +1622,8 @@ def smoke_jobs() -> list[dict[str, str | int]]:
             ]
         if group.options:
             args.append(group.options)
+        if group.shares_fits:
+            args.append("--dist loadgroup")
         out.append(
             {
                 "group": group.name,

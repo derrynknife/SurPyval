@@ -29,7 +29,7 @@ from surpyval._bootstrap import (
     offered_alternative,
     percentile_interval,
 )
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import fresh_conformance_fit, quietly
 
 ONE_SIDED = "strictly on one side"
 SIDES = ("lower", "upper")
@@ -150,7 +150,7 @@ def test_aalen_additive_names_wald_not_lr(one_sided):
 
 
 # -- the additive hazards baselines whose likelihood ratio is refused ---------
-@pytest.mark.parametrize("owner", ["WeibullAH", "NormalAH"])
+@pytest.mark.parametrize("owner", ["GammaAH", "NormalAH"])
 def test_a_refused_baseline_names_no_bound(owner, one_sided):
     model = fresh_conformance_fit(owner)
     messages = _one_sided_messages(
@@ -166,7 +166,7 @@ def test_a_refused_baseline_names_no_bound(owner, one_sided):
 
 def test_a_refused_baselines_refits_warning_does_not_name_lr():
     # (on dev already: #1929; the check now reads the bound asked)
-    model = fresh_conformance_fit("WeibullAH")
+    model = fresh_conformance_fit("GammaAH")
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model.cb(2.0, ROW, method="bootstrap", n_boot=10, random_state=1)
@@ -174,8 +174,9 @@ def test_a_refused_baselines_refits_warning_does_not_name_lr():
 
 
 # -- a model whose likelihood-ratio bound works -------------------------------
-def test_a_model_with_the_likelihood_ratio_names_it(one_sided):
-    model = fresh_conformance_fit("WeibullPH")
+@pytest.mark.parametrize("owner", ["WeibullPH", "WeibullAH"])
+def test_a_model_with_the_likelihood_ratio_names_it(owner, one_sided):
+    model = fresh_conformance_fit(owner)
     Z = np.zeros((1, np.shape(model.data.Z)[1]))
     messages = _one_sided_messages(
         lambda: model.cb(
@@ -185,7 +186,7 @@ def test_a_model_with_the_likelihood_ratio_names_it(one_sided):
     assert messages, "the forced one-sided warning was not given"
     assert all(m.endswith("Use method='lr'.") for m in messages), messages
     # and it runs on the same fit
-    assert np.isfinite(model.cb(2.0, Z, on="hf", method="lr")).all()
+    assert np.isfinite(quietly(model.cb, 2.0, Z, on="hf", method="lr")).all()
 
 
 def test_a_weighted_regression_names_wald(one_sided):
@@ -407,10 +408,15 @@ def test_a_competing_risks_regression_with_no_gap_names_both(one_sided):
 
 def test_a_mixed_competing_risks_net_bound_names_its_causes_own(one_sided):
     # A cause's net function is its own model's bound: the WeibullPH
-    # cause's likelihood-ratio bound is offered, and named; the WeibullAH
-    # cause's is not.
+    # and the WeibullAH cause's likelihood-ratio bounds are offered, and
+    # named; the GammaAH cause's is not.
     model = _competing_risks({"a": sp.WeibullPH, "b": sp.WeibullAH})
-    for event, named in (("a", True), ("b", False)):
+    other = _competing_risks({"a": sp.WeibullPH, "b": sp.GammaAH})
+    for model, event, named in (
+        (model, "a", True),
+        (model, "b", True),
+        (other, "b", False),
+    ):
         messages = _one_sided_messages(
             lambda: model.cb(
                 4.0,

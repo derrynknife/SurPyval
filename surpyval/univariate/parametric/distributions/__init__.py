@@ -27,6 +27,7 @@ from .lognormal import Galton, LogNormal
 from .negative_binomial import NegativeBinomial
 from .normal import Gauss, Normal
 from .poisson import Poisson
+from .promotion_time import PromotionTime, PromotionTimeFitter
 from .rayleigh import Rayleigh
 from .uniform import Uniform
 from .weibull import Weibull

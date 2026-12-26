@@ -33,6 +33,7 @@ import numpy.typing as npt
 from surpyval.multistate import _forward
 from surpyval.multistate._data import SpellData
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._jumps import BEFORE_ZERO, Jumps
 
 #: The accuracy of each row of the first-passage probabilities.
 TOL = 1e-10
@@ -126,7 +127,9 @@ class FirstPassage:
             g0 = int(data.g[first])
             if g0 == r:
                 continue  # already there at entry: the chance is 1
-            t0 = float(data.tl[first]) if np.isfinite(data.tl[first]) else 0.0
+            # (a unit with no entry time was there before any move)
+            t0 = float(data.tl[first])
+            t0 = t0 if np.isfinite(t0) else BEFORE_ZERO
             z = () if Z is None else tuple(np.ravel(Z[first]).tolist())
             entry = groups.setdefault((t0, z), (first, []))
             entry[1].append((g0, float(tau[first]), float(data.n[first])))
@@ -143,16 +146,32 @@ class FirstPassage:
     def _cumhaz(self, models: list, row: int) -> Any:
         kept = [models[h] for h in self.keep]
 
+        jumps = Jumps.of(kept, self.frm, self.to, self.k)
+
         def H(t: npt.NDArray, rate: bool) -> npt.NDArray:
             t = np.asarray(t, dtype=float).ravel()
             rows = np.full(t.size, row, dtype=np.intp)
             out = np.empty((t.size, len(kept)))
             with np.errstate(all="ignore"):
                 for j, m in enumerate(kept):
-                    out[:, j] = np.ravel(self.hazard(m, t, rows, rate))
+                    if jumps is not None and j in jumps.pure:
+                        out[:, j] = 0.0
+                    else:
+                        out[:, j] = np.ravel(self.hazard(m, t, rows, rate))
             return out
 
-        return TransitionHazards(H, kept, self.names, fitting=True)
+        return TransitionHazards(
+            H, kept, self.names, fitting=True, jumps=jumps
+        )
+
+    def _from(self, t0: float, models: list) -> float:
+        """The start of the chance for units entered at ``t0``: 0 for a
+        unit without an entry, unless a transition has a mass there."""
+        if t0 != BEFORE_ZERO:
+            return t0
+        kept = [models[h] for h in self.keep]
+        jumps = Jumps.of(kept, self.frm, self.to, self.k)
+        return t0 if jumps is not None and jumps.at_zero() else 0.0
 
     def plan(self, models: list) -> list:
         """Plan every group's grid at ``models``; the nodes, to compare
@@ -160,7 +179,7 @@ class FirstPassage:
         self.plans = [
             _forward.plan(
                 self._cumhaz(models, row),
-                t0,
+                self._from(t0, models),
                 np.unique(taus),
                 self.scale,
                 self.frm,
@@ -186,6 +205,71 @@ class FirstPassage:
             with np.errstate(divide="ignore"):
                 out.append(np.log(np.where(p > 0, p, 0.0)))
         return np.concatenate(out) if out else np.zeros(0)
+
+    def term_and_gradient(
+        self, models: list, moved: list
+    ) -> tuple[float, npt.NDArray]:
+        """:meth:`term` and its derivative in each of the search values:
+        ``moved`` has, for each value, ``(h, up, down, width)``, transition
+        ``h``'s model with that value a step up and a step down and the
+        width between them. The probabilities' derivative is taken in one
+        backward pass over each grid (``_gradient``), the hazards' own by
+        differences."""
+        from surpyval.multistate._gradient import evaluate_and_back
+
+        total = 0.0
+        # every group's points and derivatives, by whether of the hazard
+        # or the cumulative hazard: the hazards' own derivatives are then
+        # taken in one call each (a model's function costs much the same
+        # for one time as for thousands)
+        kept: dict = {False: [], True: []}
+        column = {int(h): j for j, h in enumerate(self.keep)}
+        for (t0, row, g0, taus, n), grid in zip(self.groups, self.plans):
+            uniq, inverse = np.unique(taus, return_inverse=True)
+            inverse = np.ravel(inverse)
+            logp = np.empty(taus.size)
+
+            def seed(P: npt.NDArray) -> npt.NDArray:
+                p = P[inverse, g0, self.r]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    logp[:] = np.log(np.where(p > 0, p, 0.0))
+                    share = np.where(p > 0, n / p, 0.0)
+                bar = np.zeros_like(P)
+                at = (inverse, g0, np.full(g0.size, self.r))
+                np.add.at(bar, at, share)
+                return bar
+
+            _, found = evaluate_and_back(
+                self._cumhaz(models, row),
+                grid,
+                self.frm,
+                self.to,
+                self.k,
+                seed,
+            )
+            total += float(np.sum(n * logp))
+            for t, rate, bar in found:
+                kept[rate].append((t, np.full(t.size, row, np.intp), bar))
+        grad = np.zeros(len(moved))
+        for rate, pieces in kept.items():
+            if not pieces:
+                continue
+            t = np.concatenate([p[0] for p in pieces])
+            rows = np.concatenate([p[1] for p in pieces])
+            bar = np.concatenate([p[2] for p in pieces])
+            for i, (h, up, down, width) in enumerate(moved):
+                j = column.get(h)
+                if j is None:
+                    continue
+                used = bar[:, j] != 0
+                if not used.any():
+                    continue
+                with np.errstate(all="ignore"):
+                    high = self.hazard(up, t[used], rows[used], rate)
+                    low = self.hazard(down, t[used], rows[used], rate)
+                slope = (np.ravel(high) - np.ravel(low)) / width
+                grad[i] += float(bar[used, j] @ slope)
+        return total, grad
 
     def term(self, models: list) -> float:
         """``sum n log P``: added to the negative log-likelihood."""
@@ -219,11 +303,41 @@ class TruncatedLikelihood:
             return np.inf
         return float(value + self.passage.term(models))
 
+    def gradient(self, pack: Any, theta: npt.NDArray) -> npt.NDArray:
+        """The derivative of :meth:`neg_ll` in the search values ``theta``
+        of ``pack`` (a ``_joint.Packer``): the spells' own part by central
+        differences (it needs no grid), the truncation's by the adjoint of
+        its product integrals."""
+        models = pack.rebuild(pack.from_search(theta))
+        if not self.passage.plans:
+            self.passage.plan(models)
+        sizes = np.cumsum([0, *pack.sizes])
+        free = np.flatnonzero(pack.free)
+        moved, base = [], np.empty(theta.size)
+        for i, place in enumerate(free):
+            h = int(np.searchsorted(sizes, place, side="right")) - 1
+            step = 6e-6 * max(1.0, abs(theta[i]))
+            sides = []
+            for sign in (1.0, -1.0):
+                at = theta.copy()
+                at[i] += sign * step
+                sides.append(pack.rebuild(pack.from_search(at)))
+            up, down = sides
+            base[i] = (self.base.neg_ll(up) - self.base.neg_ll(down)) / (
+                2.0 * step
+            )
+            moved.append((h, up[h], down[h], 2.0 * step))
+        _, grad = self.passage.term_and_gradient(models, moved)
+        return base + grad
+
 
 #: A transition whose hazard, at the estimate, expects fewer than this
 #: share of the moves seen in it has run to its lower boundary (0): the
 #: truncated units carry little information on its level.
 BOUNDARY_SHARE = 1e-3
+#: The moves seen in one group of covariates for it to be asked alone (or,
+#: where none were, the units in it)
+BOUNDARY_SEEN = 2
 
 
 def check_events(data: SpellData) -> None:
@@ -254,7 +368,12 @@ def check_events(data: SpellData) -> None:
 
 
 def flag_boundary(
-    joint: Any, data: SpellData, hazard: Any, lows: list, neg_ll: Any = None
+    joint: Any,
+    data: SpellData,
+    hazard: Any,
+    lows: list,
+    neg_ll: Any = None,
+    Z: Any = None,
 ) -> Any:
     """The joint fit, with each transition whose hazard has run to 0
     under the truncation flagged: a warning that there is no finite
@@ -268,7 +387,18 @@ def flag_boundary(
     negative log-likelihood in their parameters alone, with the flagged
     hazards held at their (boundary) estimates: conditional on them, as
     the full inverse would carry the boundary's meaningless curvature
-    into the others' standard errors."""
+    into the others' standard errors.
+
+    With covariates ``Z`` the same is asked of the units of each distinct
+    row of them as well: the hazard can run to 0 for one group only, its
+    coefficients growing to hold the others where they are, while the
+    moves expected over all of them stay near those seen. A group is asked
+    where ``BOUNDARY_SEEN`` or more of its moves were seen: a single unit
+    (a continuous covariate's row) says nothing by expecting few. A group
+    of two units or more in which the move was never seen, though it was
+    elsewhere, is set against the moves it would have at the average rate:
+    one that expects under that share of them has its coefficients running
+    off."""
     from dataclasses import replace
 
     from surpyval.utils.no_maximum import warn_no_maximum
@@ -278,8 +408,7 @@ def flag_boundary(
     flagged = []
     for h, m in enumerate(joint.models):
         rows = np.flatnonzero(data.g == frm[h])
-        seen = float(np.sum(data.n[rows][data.h[rows] == to[h]]))
-        if seen == 0:
+        if not np.any(data.h[rows] == to[h]):
             continue
         low = lows[h]
         a = np.where(np.isfinite(data.tl[rows]), data.tl[rows], 0.0)
@@ -287,21 +416,52 @@ def flag_boundary(
         with np.errstate(all="ignore"):
             Hb = np.ravel(hazard(m, data.x[rows], rows, False))
             Ha = np.ravel(hazard(m, a, rows, False))
-        expected = float(np.sum(data.n[rows] * (Hb - Ha)))
-        if expected < BOUNDARY_SHARE * seen:
-            flagged.append((h, expected, seen))
+        each = data.n[rows] * (Hb - Ha)
+        moved = np.where(data.h[rows] == to[h], data.n[rows], 0)
+        # every unit, then those of each row of covariates
+        groups = [(None, np.ones(rows.size, dtype=bool))]
+        if Z is not None and np.ndim(Z) == 2 and np.shape(Z)[1]:
+            here = np.asarray(Z, dtype=float)[rows]
+            levels, level = np.unique(here, axis=0, return_inverse=True)
+            if levels.shape[0] > 1:
+                groups += [
+                    (levels[v], np.ravel(level) == v)
+                    for v in range(levels.shape[0])
+                ]
+        for covariates, group in groups:
+            seen = float(np.sum(moved[group]))
+            expected = float(np.sum(each[group]))
+            # the moves the group is measured against
+            reference = seen
+            if covariates is not None and seen == 0:
+                if np.unique(data.cluster[rows[group]]).size < BOUNDARY_SEEN:
+                    continue
+                size = np.sum(data.n[rows[group]]) / np.sum(data.n[rows])
+                reference = float(np.sum(moved) * size)
+            elif covariates is not None and seen < BOUNDARY_SEEN:
+                continue
+            if expected < BOUNDARY_SHARE * reference:
+                flagged.append((h, expected, seen, covariates))
+                break
     if not flagged:
         return joint
     sizes = [len(m.covariance_names) for m in joint.models]
     edges = np.r_[0, np.cumsum(sizes)]
     boundary = np.zeros(int(edges[-1]), dtype=bool)
-    for h, _, _ in flagged:
+    for h, *_ in flagged:
         boundary[edges[h] : edges[h + 1]] = True
     cov = _conditional_cov(joint, boundary, neg_ll)
     names = ", ".join(
         f"{tm.transition_names()[h]} (expects {e:.2g} moves where {s:g} "
-        "were seen)"
-        for h, e, s in flagged
+        "were seen"
+        + (
+            ""
+            if z is None
+            else " among the units with covariates "
+            + ", ".join(f"{float(v):g}" for v in z)
+        )
+        + ")"
+        for h, e, s, z in flagged
     )
     held = (
         "; the other transitions' standard errors are conditional on "

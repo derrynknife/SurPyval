@@ -90,7 +90,7 @@ def fits():
 def test_coefficients_and_log_likelihood(fits, ref_id):
     r = values(SOURCE, ref_id)
     model = fits[ref_id]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.beta, r["coef"], atol=1e-4)
     assert_allclose(model.log_likelihood, r["loglik"], atol=1e-4)
 

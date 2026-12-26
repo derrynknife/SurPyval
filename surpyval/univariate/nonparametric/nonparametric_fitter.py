@@ -13,10 +13,16 @@ from surpyval.utils import xcnt_handler, xrd_handler
 from surpyval.utils.data_formats import _handled_xcnt_to_xrd
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
 
+@refuses_fit_bayes(
+    "A non-parametric estimate",
+    STEP_FUNCTION,
+    "Use the fit_bayes of a distribution: Weibull.fit_bayes, say.",
+)
 class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     how: str
     #: The ``repr``: ``KaplanMeier: non-parametric fitter`` (#614).

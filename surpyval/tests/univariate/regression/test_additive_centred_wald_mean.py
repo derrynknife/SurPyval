@@ -113,6 +113,12 @@ def _wald(name, model, z):
     return m, m + ndtri(0.975) * se * np.array([-1.0, 1.0])
 
 
+def _row_with(model, effect):
+    """The row ``[0, z]`` at which ``beta'(Z - center)`` is ``effect``."""
+    b, mid = np.asarray(model.params[2:]), np.asarray(model.center)
+    return np.array([0.0, mid[1] + (effect + b[0] * mid[0]) / b[1]])
+
+
 def _cb(model, rows, **kwargs):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -135,12 +141,14 @@ def test_centred_wald_mean_bound_is_the_delta_method(name, centred):
     assert said == []
 
 
-def test_centred_normal_bound_at_row_0_brackets_its_mean(centred):
-    # NormalAH has a mean at row 0 (7.392); its bound was [-5.0e14,
-    # 5.0e14] asked with the other rows and [nan, nan] alone.
+def test_centred_normal_bound_just_inside_brackets_its_mean(centred):
+    # NormalAH has a mean where the effect is just above 0 (5.56e-4, as it
+    # was at row 0 before #2190 moved the fit); the bound there was
+    # [-5.0e14, 5.0e14] asked with the other rows and [nan, nan] alone.
     model = centred["NormalAH"]
-    got, _ = _cb(model, ROWS)
-    mean = model.mean(ROWS[0])
+    row = _row_with(model, 5.56e-4)
+    got, _ = _cb(model, np.vstack([row, ROWS[1:]]))
+    mean = model.mean(row)
     assert np.isfinite(mean)
     assert got[0, 0] < mean < got[0, 1]
     assert got[0, 1] - got[0, 0] < 10.0
@@ -160,9 +168,9 @@ def test_a_rows_bound_does_not_depend_on_the_other_rows(name, centred):
     [
         ("GumbelAH", [0, 2]),
         ("LogisticAH", [0, 2]),
-        ("NormalAH", [2]),
-        ("WeibullAH", [2]),
-        ("GammaAH", [2]),
+        ("NormalAH", [0, 2]),
+        ("WeibullAH", [0, 2]),
+        ("GammaAH", [0, 2]),
         ("LogNormalAH", [2]),
     ],
 )
@@ -192,8 +200,8 @@ def test_a_row_with_no_mean_has_a_nan_bound_said_in_a_warning(
 # The restricted mean needs no part of the life before 0, so it serves
 # where the hazard h_0 + beta'(Z - center) is negative before 0 alone:
 # h_0(0) + beta'(Z - center) >= 0 (the whole-line hazards increase). At
-# row [0, 1.8] on the centred GumbelAH and LogisticAH that is 0.0195 and
-# 0.0134; at row [0, 1] it is -0.0128, -0.0255 and -0.0151 (Gumbel,
+# row [0, 1.8] on the centred GumbelAH and LogisticAH that is 0.0190 and
+# 0.0143; at row [0, 1] it is -0.0130, -0.0235 and -0.0202 (Gumbel,
 # Logistic, Normal), where the hazard is negative past 0 too.
 RMST = "use rmst_cb(tau, Z)"
 PH = "fit a proportional hazards model ({}PH)"
@@ -243,9 +251,9 @@ def test_uncentred_bounds_with_a_mean_everywhere_say_nothing(name):
 # (#1973, the maintainer, 21 Dec 2026). The mean exists while q = inf h_0
 # + beta'(Z - center) >= 0 (inf h_0 is 0, or the exponential's rate); a
 # warning says where the interval of q at the level and side asked goes
-# below 0. At NormalAH centred row [0, 1.8], q = 5.56e-4 with standard
-# error 0.0357: its 95% interval is [-0.069, 0.070], and the mean's upper
-# bound (cov(q, m) < 0) pairs with its lower side.
+# below 0. At the NormalAH centred row where q = 5.56e-4, its standard
+# error is far larger (about 0.03), and the mean's upper bound
+# (cov(q, m) < 0) pairs with its lower side.
 EDGE = "the bound reaches parameters where the mean is not defined"
 
 
@@ -264,7 +272,8 @@ def _fit(name, center=False):
 
 @pytest.mark.parametrize("bound", ["two-sided", "upper"])
 def test_a_bound_past_where_the_mean_exists_warns(bound, centred):
-    got, said = _edge(centred["NormalAH"], ROWS[0], bound)
+    model = centred["NormalAH"]
+    got, said = _edge(model, _row_with(model, 5.56e-4), bound)
     assert np.all(np.isfinite(got))
     assert said == [
         "mean_cb(method='wald'): at 1 of the 1 covariate rows the bound "

@@ -98,8 +98,19 @@ def targets(
     """
     what = "targets"
     torch = _torch(what)
+    # (its covariates are the features, which the network is given)
     data = as_surpyval_data(
-        what, data, x=x, c=c, n=n, t=t, xl=xl, xr=xr, tl=tl, tr=tr
+        what,
+        data,
+        takes_covariates=True,
+        x=x,
+        c=c,
+        n=n,
+        t=t,
+        xl=xl,
+        xr=xr,
+        tl=tl,
+        tr=tr,
     )
     if dtype is None:
         dtype = torch.float64

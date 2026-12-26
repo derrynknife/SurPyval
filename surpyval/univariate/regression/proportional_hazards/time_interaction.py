@@ -267,6 +267,7 @@ def fit_time_interaction(
     event times (:func:`split_at_event_times`) and fitted by
     ``fitter.fit_tvc``, each row a subject."""
     from .cox_ph import _require_an_event, _stratified_rows
+    from .cox_separation import LEAVE_OUT, refused_as
 
     names = fit_columns()
     Z_in = np.asarray(Z, dtype=float)
@@ -334,7 +335,17 @@ def fit_time_interaction(
         from surpyval.utils.weights import check_weights
 
         w_ep = check_weights(w, x_a.size)[row]
-    with covariate_columns(full_names):
+    ways = (
+        f"{LEAVE_OUT}; or leave out its time_interaction, and keep the "
+        "covariate with CoxPH.fit(..., penalizer=0.1)"
+        + (
+            " or, for profile-likelihood intervals and tests, firth=True"
+            if w is None
+            else ""
+        )
+        + "."
+    )
+    with covariate_columns(full_names), refused_as(ways, full_names):
         model = fitter.fit_tvc(
             row,
             start,

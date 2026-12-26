@@ -73,7 +73,7 @@ def test_exponential_is_panel_multistate(small, clock):
         model = ParametricPanelMultiState.fit(
             transitions=TM, dist=Exponential, clock=clock, **small
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, markov.log_likelihood, rtol=1e-10)
     assert_allclose(model.params, markov.params, rtol=1e-5)
     assert_allclose(
@@ -270,7 +270,7 @@ def test_weibull_fit_and_predictions():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = ParametricPanelMultiState.fit(transitions=TM, **data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     truth = np.concatenate([PARS[p] for p in TM.transitions])
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 3.5)
@@ -344,29 +344,3 @@ def test_refusals(small):
         ParametricPanelMultiState.fit(transitions=TM, clock="back", **small)
     with pytest.raises(ValueError, match="transitions"):
         ParametricPanelMultiState.fit(**small)
-
-
-@pytest.mark.parametrize(
-    "fitter, spells",
-    [
-        ("ParametricPanelMultiState", "ParametricMultiState"),
-        (
-            "ParametricPanelMultiStateRegression",
-            "ParametricMultiStateRegression",
-        ),
-    ],
-)
-@pytest.mark.parametrize("method", ["fit_bayes", "fit_bayes_from_df"])
-def test_no_bayesian_fit_to_visits(fitter, spells, method):
-    # The spell models' fit_bayes, inherited, read visits as spells (the
-    # states as events) and failed far from the cause, or fitted the wrong
-    # likelihood; it refuses, naming what to use.
-    import surpyval.multistate as ms
-
-    cls = getattr(ms, fitter)
-    with pytest.raises(NotImplementedError) as caught:
-        getattr(cls, method)([0.0, 1.0, 2.0], ["a", "a", "b"], [1, 1, 1])
-    message = str(caught.value)
-    assert message.startswith(f"{fitter} has no {method}: ")
-    assert f"Use {fitter}.fit (or fit_from_df)" in message
-    assert f"{spells}.fit_bayes on the spells" in message

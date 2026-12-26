@@ -18,6 +18,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.warnings import ignoring_warnings
 
 # mpmath is a test dependency (the tests extra); a bare install of the
@@ -280,7 +281,7 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     # Before the windows were exact this fit stopped, "verified", at a
     # degenerate first component (shape 7.5e-7, weight 1 - 1.3e-6); the
     # rule, fixed before the run: the fit's log-likelihood is above that
-    # point's by more than 0.1, and it is not reported "verified" at a
+    # point's by more than 0.1, and it is not reported as a maximum at a
     # component with a shape below 1e-4
     xl, xr, tl = _left_truncated_gamma_intervals()
     with ignoring_warnings():
@@ -298,11 +299,11 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     )
     assert fit.log_likelihood > before + 0.1
     degenerate = np.min(fit.params[:, 0]) < 1e-4
-    assert not (degenerate and fit.maximum == "verified")
+    assert not (degenerate and fit.maximum in AT_A_MAXIMUM)
     # The maximum, which 12 random starts of a derivative-free search all
     # reach; the fit had stopped 15 below it, where depended on the
     # processor
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert fit.log_likelihood == pytest.approx(-452.03820481, abs=1e-6)
     order = np.argsort(fit.w)
     assert_allclose(fit.w[order], [0.300699, 0.699301], rtol=1e-4)
@@ -326,7 +327,7 @@ def test_a_truncated_mixture_does_not_stop_at_a_lower_maximum():
     # One start alone ended "verified" at a maximum 1.2183 lower.
     x, tl = _left_truncated_weibulls()
     fit = sp.MixtureModel.fit(x, tl=tl, dist=sp.Weibull, m=2)
-    assert fit.maximum == "verified"
+    assert fit.maximum == "local maximum"
     assert fit.log_likelihood == pytest.approx(-631.6740, abs=1e-4)
 
 
@@ -343,17 +344,20 @@ def test_three_truncated_components_are_searched_from_both_starts():
     fit = sp.MixtureModel.fit(
         xl=xl, xr=xr, n=n, tl=3.93, dist=sp.LogNormal, m=3
     )
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert fit.log_likelihood == pytest.approx(-164.41605, abs=1e-4)
 
 
 def test_a_verified_end_does_not_replace_a_higher_one(monkeypatch):
     # The level edge of a parameter's range can pass for a maximum. A
     # later end that is verified but lower must not take the fit's place,
-    # nor its warning
+    # nor its warning: the last two are the climbs from the grid
     x, tl = _left_truncated_weibulls()
     model = sp.MixtureModel(sp.Weibull, 2)
-    ends = iter([(False, 100.0), (True, 102.0), (True, 101.0)])
+    ends = iter(
+        [(False, 100.0), (True, 102.0), (True, 101.0)]
+        + [(True, 100.5), (True, 103.0)]
+    )
 
     def polish():
         verified, model._neg_ll = next(ends)
@@ -436,4 +440,4 @@ def test_a_true_maximum_with_little_in_the_window_stays_verified():
     )
     inside = np.exp([np.max(fit._log_window_prob(p)) for p in fit.params])
     assert np.min(inside) < 1e-3
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"

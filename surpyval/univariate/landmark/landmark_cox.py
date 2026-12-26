@@ -28,6 +28,8 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -35,7 +37,13 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import (
+    MEANING,
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 from ._data import Lives, check_landmarks, stack
 
@@ -78,9 +86,17 @@ def _refuse_unknown(unknown: dict, qualname: str, weights: str = "w") -> None:
     if weights in unknown:
         raise refuse_unsupported_weights(LandmarkCox, qualname, weights)
     if unknown:
+        letters = [k for k in unknown if k in MEANING]
         raise TypeError(
-            "{}() got unexpected keyword argument(s) {}.".format(
-                qualname, sorted(unknown)
+            "{}() got unexpected keyword argument(s) {}.{}".format(
+                qualname,
+                sorted(unknown),
+                (
+                    " The data's letters go in life: SurpyvalData(x, c, "
+                    f"{letters[0]}=...)."
+                    if letters
+                    else ""
+                ),
             )
         )
 
@@ -169,6 +185,13 @@ def _warn_effects_not_estimated(names: list[str]) -> None:
     )
 
 
+@refuses_fit_bayes(
+    "LandmarkCox",
+    "it counts each unit once for every landmark it reaches, so what it "
+    "maximises is not the likelihood of the data for a prior to multiply",
+    "Use CoxPH.fit_bayes on the units still at risk at one landmark.",
+)
+@names_its_missing_bounds
 class LandmarkCox(SerialisableMixin):
     r"""
     Landmark Cox models and the dynamic predictions they give
@@ -337,6 +360,7 @@ class LandmarkCox(SerialisableMixin):
         )
 
     @classmethod
+    @refuses_other_letters()
     def fit_from_df(
         cls,
         df: Any,
@@ -406,6 +430,7 @@ class LandmarkCox(SerialisableMixin):
         from surpyval import CoxPH
         from surpyval.univariate.regression.proportional_hazards import (
             cox_ph,
+            cox_separation,
         )
 
         strata_set_internally = cox_ph.strata_set_internally
@@ -513,9 +538,18 @@ class LandmarkCox(SerialisableMixin):
             tie_method=tie_method,
             strata=strata,
         )
+        refused_as = cox_separation.refused_as(
+            f"{cox_separation.LEAVE_OUT}. To compare groups without a "
+            "coefficient, use landmark_kaplan_meier on each.",
+            model.parameter_names,
+            event="every failure within the window",
+            among="the units at risk"
+            + ("" if strata is None else " from the same landmark"),
+        )
         with (
             ignoring_warnings(message=".*cannot be estimated"),
             strata_set_internally(),
+            refused_as,
         ):
             # Aliased columns are said in the covariates' terms below; a
             # landmark without events was said above, in its terms
@@ -633,6 +667,15 @@ class LandmarkCox(SerialisableMixin):
                 out.append(j)
         return np.array(out, dtype=int)
 
+    @property
+    def maximum(self) -> str:
+        """What the fit reached: ``"verified"`` for a maximum of the partial
+        likelihood of the stacked data, ``"no finite maximum"`` where a
+        coefficient runs off to infinity (``nan`` for its standard error),
+        ``"unverified"`` where the search did not settle it; that of
+        ``model.cox``, the Cox fit of the stacked data."""
+        return str(self.cox.maximum)
+
     def _columns_of(self, j: int) -> list[int]:
         """The design columns of covariate ``j``'s change with ``s``."""
         if j not in self.varying:
@@ -672,8 +715,14 @@ class LandmarkCox(SerialisableMixin):
         p = self.params.size
         out = np.full((p, p), np.nan)
         out[np.ix_(k, k)] = D.T @ D
+        # A coefficient that runs off to infinity has no standard error, as
+        # in the Cox fit of the stacked data: its influences are those of
+        # where the search stopped
+        off = k[np.isnan(np.asarray(self.cox.standard_errors(), dtype=float))]
+        out[off], out[:, off] = np.nan, np.nan
         return out
 
+    @says_its_state
     def covariance(self, robust: bool = True) -> npt.NDArray:
         """
         The coefficients' covariance: the robust one, clustered on the
@@ -689,6 +738,7 @@ class LandmarkCox(SerialisableMixin):
         out[np.ix_(k, k)] = np.asarray(self.cox.covariance(), dtype=float)
         return out
 
+    @says_its_state
     def standard_errors(self, robust: bool = True) -> npt.NDArray:
         """The coefficients' standard errors (robust by default; see
         :meth:`covariance`)."""
@@ -738,6 +788,7 @@ class LandmarkCox(SerialisableMixin):
         out[:, self.aliased] = np.nan
         return out.reshape(s_arr.shape + (len(self.feature_names),))
 
+    @wald_needs_a_maximum
     def beta_cb(
         self,
         s: npt.ArrayLike,
@@ -761,7 +812,7 @@ class LandmarkCox(SerialisableMixin):
         (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2; van
         Houwelingen 2007, section 3, for the landmark data), the units
         (each with every landmark row it has) drawn and the landmark model
-        refitted as for :meth:`cb`'s (``n_boot`` resamples, 200 if left
+        refitted as for :meth:`cb`'s (``n_boot`` resamples, 1000 if left
         out, seeded by ``random_state``): the bounds are the ``alpha_ci /
         2`` and ``1 - alpha_ci / 2`` levels of the refits' ``b(s)``, each
         the ``(n_boot + 1) p``-th smallest. A refit that could not
@@ -785,7 +836,7 @@ class LandmarkCox(SerialisableMixin):
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -866,7 +917,7 @@ class LandmarkCox(SerialisableMixin):
             warn_unestimated,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         uses = L != 0
         # (a coefficient the model itself does not estimate it takes as
         # 0, as each refit's does: not missing)
@@ -1222,6 +1273,7 @@ class LandmarkCox(SerialisableMixin):
         se = np.sqrt(np.sum(U**2, axis=0))
         return np.where(A > 0, se, 0.0)
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1258,7 +1310,7 @@ class LandmarkCox(SerialisableMixin):
         Hinkley 1997, section 3.5; van Houwelingen 2007, section 3, for
         the landmark data, whose units appear at several landmarks): the
         units (each with every landmark row it has; a unit of count ``n``
-        is ``n`` units) are drawn with replacement ``n_boot`` times (200
+        is ``n`` units) are drawn with replacement ``n_boot`` times (1000
         if left out, seeded by ``random_state``), the landmark model is
         refitted to each resample's stacked rows as ``fit`` fits them (the
         same landmarks, window, design, baseline and ties), and the bounds
@@ -1402,7 +1454,7 @@ class LandmarkCox(SerialisableMixin):
             on_scale,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         Zr = self._rows(Z, tc.size)
         X = self._design(Zr, np.full(Zr.shape[0], s))
         # Past the model's last time the curve holds its value there.
@@ -1512,8 +1564,11 @@ class LandmarkCox(SerialisableMixin):
 
     @classmethod
     def _from_fields(cls, values: dict[str, Any]) -> LandmarkCox:
+        from surpyval.utils.no_maximum import fit_anyway
+
         life = values.pop("_life")
-        with ignoring_warnings():
+        # (one fitted anyway, with no finite maximum, is read back as it was)
+        with ignoring_warnings(), fit_anyway():
             return cls._fit(
                 Lives(life),
                 life,

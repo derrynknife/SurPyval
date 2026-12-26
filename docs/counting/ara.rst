@@ -7,6 +7,11 @@ The ``ARA`` imperfect-repair model reduces a *virtual age* by a fraction
 ``rho = 0`` is as-bad-as-old. It returns a
 :doc:`Renewal Model <renewal_model>`.
 
+Data in which no item was watched after a failure show nothing of what a repair
+does, so every ``rho`` fits them equally well: they are refused
+(``NoFiniteMaximumError``). Fit the times to first failure instead, with a
+lifetime distribution.
+
 .. autodata:: surpyval.recurrent.renewal.ara.ARA
    :no-value:
 

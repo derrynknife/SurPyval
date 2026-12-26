@@ -13,6 +13,11 @@ from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import isbox
 
 from surpyval.univariate import parametric as para
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_exp,
+    mp_log_value,
+)
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -20,12 +25,14 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     estimates_only_active,
     warn_local_maximum,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._moments import gamma_variance
 from .gumbel_lev import GumbelLEV, GumbelLEV_
 
 # ln 2: log(1 - e^-r) is taken as log1p(-e^-r) above it and as
@@ -540,11 +547,12 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         """
         log_x = np.log(x)
         log_x[np.isnan(log_x)] = 0
-        gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
-        # ``res`` is the optimiser result, present only on an MLE
-        # fit -- which is the only branch that sets refine.
-        if refine and not gumb.res.success:  # type: ignore[attr-defined]
-            gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
+        with starting_point():
+            gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
+            # ``res`` is the optimiser result, present only on an MLE
+            # fit -- which is the only branch that sets refine.
+            if refine and not gumb.res.success:  # type: ignore[attr-defined]
+                gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
         mu, sigma = gumb.params
         alpha, beta = np.exp(mu), 1.0 / sigma
         if np.isinf(alpha) | np.isnan(alpha):
@@ -616,7 +624,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
                     fit = Beta4._fit_from_surpyval_data(data, fixed=fixed)
                 except (ValueError, ArithmeticError):
                     continue
-                if fit.maximum == "verified" and onp.isfinite(fit._neg_ll):
+                if fit.maximum in PASSED_CHECKS and onp.isfinite(fit._neg_ll):
                     fits.append(fit)
         out = []
         if fits:
@@ -721,7 +729,12 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             return near.gap(idx, most, way, end)
 
     def _lr_inside(
-        self, neg_ll: Any, limits: list, most: float, params: Any = None
+        self,
+        neg_ll: Any,
+        limits: list,
+        most: float,
+        params: Any = None,
+        data: Any = None,
     ) -> npt.NDArray | None:
         """The parameters of a member next to the power-law limit (among
         ``limits``, ``_lr_limit_fits``) whose negative log-likelihood is
@@ -1496,15 +1509,21 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         from surpyval._likelihood_ratio.precision import mpmath
 
         log_z = beta * (mpmath.log(x) - mpmath.log(alpha))
-        z = mpmath.exp(log_z)
-        return log_z, z, mpmath.log1p(-mpmath.exp(-z))
+        z = mp_exp(log_z)
+        # log(1 - e^-z): below ln 2, e^-z is near 1 and 1 - e^-z is taken
+        # by expm1; above it e^-z is small and log1p keeps it
+        if z < mpmath.ln2:
+            log_q = mpmath.log(-mpmath.expm1(-z))
+        else:
+            log_q = mpmath.log1p(-mp_exp(-z))
+        return log_z, z, log_q
 
     @classmethod
     def _mp_log_df(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
         log_z, z, log_q = cls._mp_log_parts(x, alpha, beta)
-        return (
+        return mp_log_value(
             mpmath.log(mu)
             + mpmath.log(beta)
             - mpmath.log(x)
@@ -1515,13 +1534,14 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
 
     @classmethod
     def _mp_log_ff(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
-        return mu * cls._mp_log_parts(x, alpha, beta)[2]
+        return mp_log_value(mu * cls._mp_log_parts(x, alpha, beta)[2])
 
     @classmethod
     def _mp_log_sf(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        return mpmath.log(-mpmath.expm1(cls._mp_log_ff(x, alpha, beta, mu)))
+        log_f = cls._mp_log_ff(x, alpha, beta, mu)
+        return mp_log_value(mpmath.log(-mpmath.expm1(log_f)))
 
     def moment(
         self, m: int, alpha: Boxable, beta: Boxable, mu: Boxable
@@ -1812,6 +1832,9 @@ class _Frechet_(GumbelLEV_):
         with onp.errstate(all="ignore"):
             out = np.exp(m * mu) * gamma(1.0 - m * sigma)
         return np.where(m * sigma < 1.0, out, np.inf)
+
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return gamma_variance(np.exp(mu), -sigma)
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         """``1 + log(sigma) + gamma (1 + sigma) + mu``: the GumbelLEV's

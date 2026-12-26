@@ -1152,11 +1152,10 @@ def _member(name, limit, depth):
     (matched to its location and scale), as ``(gamma, *core)``."""
     a, b = limit.params[:2]
     if name in ("LogNormal", "GeneralizedGamma", "GeneralizedF"):
-        # The shifted lognormal (GeneralizedGamma Q -> 0; GeneralizedF
-        # Q -> 0 and P -> 0)
+        # The shifted lognormal, and the shifted GeneralizedGamma with the
+        # Q of its limit, the log-gamma law (GeneralizedF P -> 0)
         core = [np.log(depth) - 0.5 * (b / depth) ** 2, b / depth]
-        shapes = {"GeneralizedGamma": [1e-12], "GeneralizedF": [1e-12, 1e-10]}
-        core += shapes.get(name, [])
+        core += [*limit.params[2:]] + [1e-10] * (name == "GeneralizedF")
         return np.array([a - depth, *core])
     if name == "Gamma":
         # shape depth**2, rate depth / sd
@@ -1272,21 +1271,21 @@ def test_a_limit_beyond_the_level_is_not_taken():
 
 
 @pytest.mark.parametrize("name", ["GeneralizedGamma", "GeneralizedF"])
-def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
-    # The shifted lognormal is a member of the GeneralizedGamma (Q -> 0)
-    # and of the GeneralizedF, so the Normal it tends to is in the
-    # closure of either family: a candidate, with no parameter sides
+def test_a_generalised_family_offset_limit_has_no_sides(name):
+    # The shifted GeneralizedGamma tends to the log-gamma law of the times
+    # themselves, which is in the closure of its family and of the
+    # GeneralizedF's (P -> 0): a candidate, with no parameter sides
     # (the family's other limits as the offset runs off are not listed).
-    # Members along the lognormal's valley rise to the Normal's deviance,
-    # below the 99% critical value (4.51 against 6.63 for the
-    # GeneralizedGamma), so the limit is in the region: the
+    # Members along its valley fall to its deviance, below the 99%
+    # critical value (3.92 against 6.63 for the GeneralizedGamma; the
+    # Normal's, the law at Q = 0, is 4.51), so it is in the region: the
     # GeneralizedGamma's offset's lower side is the edge, -inf, and the
     # limit is taken. (Its profile search along that valley used to stop
     # where it met a zero likelihood, the side read nan and the limit was
     # not taken, #1697.) The GeneralizedF's lower side is not found on
-    # these data (nan; #1697 does not reach it), so its limit, 5.52, is
+    # these data (nan; #1697 does not reach it), so its limit, 4.93, is
     # not taken. Walked to its first crossing, which it does not reach
-    # before the Normal's deviance (#1690), it is -inf too, and the limit
+    # before the limit's deviance (#1690), it is -inf too, and the limit
     # is taken -- where the fit stopped as it does locally. The offset
     # GeneralizedF fit has no finite maximum (it stops with a warning at
     # Q about 99, P about 8500), and where it stops differs by platform:
@@ -1311,9 +1310,9 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
         crit = search.critical_value(0.01, "two-sided")
         taken = searches._lr_limit_deviance(fit, crit)
         offset = model.param_cb("gamma", alpha_ci=0.01, method="lr")
-    assert fit.model.dist.name == "Normal"
+    assert fit.model.dist.name == "log-gamma"
     assert fit.sides == () and fit.path == (0, -1.0)
-    assert np.all(np.diff(deviances) > 0)
+    assert np.all(np.diff(deviances) < 0) and deviances[-1] > d
     assert abs(deviances[-1] - d) < 1e-2 * d
     assert d < crit
     if name == "GeneralizedF":

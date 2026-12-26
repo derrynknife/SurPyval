@@ -20,6 +20,10 @@ its running maximum (most of the time for a covariate row inside the data)
 the prediction is the estimate itself; the fitted baseline ``H0`` is the raw
 estimate at :math:`Z = 0`, as R's ``timereg`` reports it.
 
+The Wald bounds of ``cb`` and ``quantile_cb`` are on the scale
+``bound_type``, whose default, ``"mixed"``, is the additive models' own (see
+:doc:`additive_band_scale`).
+
 ``AdditiveHazards.fit(..., penalizer=...)`` adds a ridge, lasso or elastic-net
 penalty: Lin and Ying's estimating equation is the gradient of a quadratic
 loss, which takes the place of the negative log-likelihood of the other

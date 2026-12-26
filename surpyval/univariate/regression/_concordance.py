@@ -77,8 +77,11 @@ class ConcordanceMixin:
           :math:`-\\beta'Z` for PO), and :math:`t^*` does not matter; it
           can only matter for an accelerated life model whose life model
           sets a shape parameter;
-        - ``BuckleyJames``: :math:`-\\beta'Z`, since the model is linear in
-          the log time;
+        - ``BuckleyJames`` and ``RankAFT``: :math:`\\beta'Z`, whose
+          coefficients are positive where a covariate shortens life;
+        - ``AalenAdditive`` and ``CoxAalen``: the mean of the cumulative
+          hazard :math:`H(t \\mid Z)` over the ages at which units failed,
+          as the random survival forest's mortality;
         - ``ProportionalOdds``: :math:`-\\beta'Z`, the log of the odds of
           failure relative to the baseline's.
 
@@ -129,7 +132,9 @@ class ConcordanceMixin:
             If only some of ``x``, ``c`` and ``Z`` are given, or none are
             and the model does not keep its training data (a model
             restored with ``from_dict``, or one fitted with time-varying
-            covariates, whose rows are intervals of a subject's history).
+            covariates, whose rows are intervals of a subject's history),
+            or it was fitted to left- or interval-censored rows, for which
+            which of two units failed first is not always known.
 
         Examples
         --------
@@ -198,7 +203,20 @@ class ConcordanceMixin:
                 "time-varying covariates); pass x, c and Z to score data."
             )
         x_arr, c_arr, n_arr, Z_arr = data
-        rows = np.repeat(np.arange(x_arr.size), np.asarray(n_arr, int))
-        x_arr = np.asarray(x_arr, dtype=float)[rows]
-        risk = self._concordance_risk(x_arr, np.asarray(Z_arr)[rows])
-        return x_arr, np.asarray(c_arr)[rows], risk
+        unsure = int(np.sum(np.isin(c_arr, (-1, 2))))
+        if unsure:
+            raise ValueError(
+                "concordance ranks units by which of them failed first, and "
+                f"{unsure} of the {np.size(c_arr)} rows this model was "
+                "fitted to are left- or interval-censored (c = -1 or 2), for "
+                "which that is not always known. Pass x, c and Z of units "
+                "whose failure times are known (c = 0, or 1 for one still "
+                "running) to score the model on them; to compare models "
+                "fitted to these rows, use aic()."
+            )
+        # (one row a unit, both ends of it where some data have ranges)
+        ends = np.asarray(x_arr, dtype=float).reshape(np.size(c_arr), -1)
+        rows = np.repeat(np.arange(np.size(c_arr)), np.asarray(n_arr, int))
+        at = ends[rows, 0]
+        risk = self._concordance_risk(at, np.asarray(Z_arr)[rows])
+        return at, np.asarray(c_arr)[rows], risk

@@ -73,7 +73,7 @@ def test_likelihood_is_the_sum_of_pareto_densities(gaps, fitted):
 
 
 def test_fit_is_a_maximum_of_the_likelihood(gaps, fitted):
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     best = fitted.log_likelihood
     for k in range(3):
         for factor in (0.97, 1.03):

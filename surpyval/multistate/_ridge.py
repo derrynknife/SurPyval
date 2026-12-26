@@ -21,6 +21,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import PASSED_CHECKS
+
 #: Twice on the way: the baseline's hazard at the last move, in units of
 #: 1 / its time. (A Gompertz's cumulative hazard overflows past 709.)
 _HAZARDS = {"Gompertz": (400.0, 690.0)}
@@ -192,7 +194,7 @@ def flag_ridge(joint: Any, moves: Any, neg_lls: Any) -> Any:
     likelihoods to read for it in turn, until one rises: functions of the
     transitions' models, none higher than the fit's (:func:`up_to`). Its
     estimates and covariance are of the peak it found, as they were."""
-    if joint.maximum != "verified":
+    if joint.maximum not in PASSED_CHECKS:
         return joint
     if any(
         _climbs(joint, h, moves, neg_lls) for h in range(len(joint.models))

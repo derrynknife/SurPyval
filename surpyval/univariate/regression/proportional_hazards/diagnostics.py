@@ -16,14 +16,17 @@ References
   ``model.diagnose()`` reports).
 """
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, NoReturn
 
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import chi2
 
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import safe_inv
 from surpyval.utils.validation import check_option, option_error
+from surpyval.utils.window_sums import WindowSums
 
 if TYPE_CHECKING:  # pragma: no cover
     import pandas as pd
@@ -47,9 +50,11 @@ _TRANSFORMS = ("km", "rank", "identity", "log")
 
 def _require_cox(model: "SemiParametricRegressionModel") -> dict:
     if getattr(model, "kind", None) != "Cox":
-        raise NotImplementedError(
+        raise NotAvailable(
             "Residuals and the proportional-hazards test are implemented for "
-            "Cox proportional-hazards models fit with CoxPH.fit / fit_from_df."
+            "Cox proportional-hazards models fit with CoxPH.fit / "
+            "fit_from_df. Fit CoxPH to the same data for them; the checks "
+            "another model has are in its own diagnose()."
         )
     if getattr(model, "weighted", False):
         # Every residual, test and diagnostic here takes the rows as
@@ -123,6 +128,23 @@ def _bucket_sums(
     ).reshape(size, values.shape[1])
 
 
+def _at_risk_sums(
+    entry: np.ndarray, exit_: np.ndarray, size: int
+) -> Callable[[np.ndarray], np.ndarray]:
+    """What sums values, a row's each, over the rows at risk at each of
+    ``size`` event times: a row is so at those numbered ``entry .. exit_ -
+    1``. By additions only (``WindowSums``): the rows that have not left less
+    those still to enter was rounding where those weigh by far the most."""
+    if np.any(entry > 0):
+        return WindowSums(entry, exit_, size).by_time
+
+    def suffix(values: np.ndarray) -> np.ndarray:
+        out = _bucket_sums(exit_, values, size + 1)
+        return out[::-1].cumsum(axis=0)[::-1][1:]
+
+    return suffix
+
+
 def _risk_set_means(
     data: dict, beta: np.ndarray, tie_method: str = "breslow"
 ) -> tuple:
@@ -165,22 +187,14 @@ def _risk_set_means(
     K = event_times.size
     # The risk sums at every event time at once, as the fit and its
     # baseline compute them (``cox_at_risk_mask``'s convention, #299):
-    # everyone with ``x >= tau`` (a suffix sum over the rows bucketed by
-    # the number of event times at or before their exit) less those not
-    # yet entered, ``tl >= tau`` (valid because ``tl < x`` on every row).
-    # A loop over the event times with a mask of every row was O(n K):
-    # 29 s for the martingale residuals of 3e4 rows with distinct times.
+    # everyone with ``tl < tau <= x`` (:func:`_at_risk_sums`). A loop over
+    # the event times with a mask of every row was O(n K): 29 s for the
+    # martingale residuals of 3e4 rows with distinct times.
     wZ = w[:, None] * Z
     exit_k = np.searchsorted(event_times, x, side="right")
     entry_k = np.searchsorted(event_times, tl, side="right")
-
-    def suffix(bucket: np.ndarray, values: np.ndarray) -> np.ndarray:
-        # sum of ``values`` over the rows whose bucket is > k, for each k
-        out = _bucket_sums(bucket, values, K + 1)
-        return out[::-1].cumsum(axis=0)[::-1][1:]
-
-    S0 = suffix(exit_k, w) - suffix(entry_k, w)
-    S1 = suffix(exit_k, wZ) - suffix(entry_k, wZ)
+    at_risk = _at_risk_sums(entry_k, exit_k, K)
+    S0, S1 = at_risk(w), at_risk(wZ)
 
     is_event = c == 0
     event_k = np.searchsorted(event_times, x[is_event])
@@ -569,15 +583,7 @@ def _risk_set_variances(
     exit_k = np.searchsorted(event_times, x, side="right")
     entry_k = np.searchsorted(event_times, tl, side="right")
 
-    def at_risk(values: np.ndarray) -> np.ndarray:
-        # As in _risk_set_means: those still in (x >= tau) less those
-        # not yet entered (tl >= tau), by suffix sums over the buckets.
-        def suffix(bucket: np.ndarray) -> np.ndarray:
-            out = _bucket_sums(bucket, values, K + 1)
-            return out[::-1].cumsum(axis=0)[::-1][1:]
-
-        return suffix(exit_k) - suffix(entry_k)
-
+    at_risk = _at_risk_sums(entry_k, exit_k, K)
     S0 = at_risk(w)
     S1 = at_risk(w[:, None] * Z)
     S2 = at_risk(w[:, None] * ZZ).reshape(K, p, p)

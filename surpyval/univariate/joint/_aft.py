@@ -49,39 +49,34 @@ import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import logsumexp
+from autograd.tracer import getval
 
 from ._likelihood import (
-    GL_LOGW,
-    GL_NODES,
-    GL_U,
     JointArrays,
     PathFunction,
     _between,
-    lag_rule,
+    age_rule,
     log1mexp,
     predictor,
 )
-
-#: The log weights of the effective age's rule: Gauss-Legendre's with the
-#: ``4 w^3`` of ``s = lo + (hi - lo) w^4``.
-_AGE_LOGW = GL_LOGW + 3 * np.log(GL_NODES)
-
 
 # -- the baseline (Weibull), as functions of the log effective age ------------
 
 
 def _log_H0(log_a: Any, theta: dict) -> Any:
     """``log H0(a)``: the Weibull's ``beta (log a - log alpha)``."""
-    return theta["beta"] * (log_a - anp.log(theta["alpha"]))
+    return theta["beta"] * (log_a - theta["log_alpha"])
 
 
 def _log_h0(log_a: Any, theta: dict) -> Any:
     """``log h0(a)``: the Weibull's ``log(beta / alpha) + (beta - 1)
     (log a - log alpha)``."""
-    alpha, beta = theta["alpha"], theta["beta"]
-    return (
-        anp.log(beta) - anp.log(alpha) + (beta - 1) * (log_a - anp.log(alpha))
-    )
+    beta, log_alpha = theta["beta"], theta["log_alpha"]
+    return anp.log(beta) - log_alpha + (beta - 1) * (log_a - log_alpha)
+
+
+#: The log of a share below which 1 plus it is 1.
+_LOST = -40.0
 
 
 def _log_expm1(x: Any) -> Any:
@@ -104,12 +99,16 @@ def _log_H0_between(
     up over it; where ``start`` is ``False`` the interval starts at age
     0 (``a = 0``, ``log_lo`` ignored). For the Weibull, ``H0(a) (expm1(
     beta log1p(da / a)))``, which keeps its digits when ``da`` is small
-    beside ``a``."""
+    beside ``a``, and is ``H0(a) beta da / a`` where it is lost in it."""
     beta = theta["beta"]
     from_zero = _log_H0(log_width, theta)
     lo = anp.where(start[:, None], log_lo, 0.0)
-    grown = beta * anp.logaddexp(0.0, log_width - lo)
-    later = _log_H0(lo, theta) + _log_expm1(grown)
+    ratio = anp.where(start[:, None], log_width - lo, 0.0)
+    lost = getval(ratio) < _LOST
+    grown = beta * anp.logaddexp(0.0, anp.where(lost, 0.0, ratio))
+    later = _log_H0(lo, theta) + anp.where(
+        lost, anp.log(beta) + ratio, _log_expm1(grown)
+    )
     return anp.where(start[:, None], later, from_zero)
 
 
@@ -141,15 +140,11 @@ def log_age_between(
 ) -> Any:
     """``log int_lo^hi psi(s) ds`` at the nodes ``(N, K)``, the age used
     up over ``(lo_i, hi_i]``, for ``0 <= lo < hi`` (finite); with a lag,
-    split there (:func:`~._likelihood.lag_rule`)."""
-    if path.cuts:
-        s, logw = lag_rule(lo, hi, path.cuts)
-        log_psi = _log_rate(theta, path, params, arrays, s, centre)
-        return logsumexp(logw[:, None, :] + log_psi, axis=-1)
-    width = hi - lo
-    s = lo[:, None] + width[:, None] * GL_U[None, :]
-    log_psi = _log_rate(theta, path, params, arrays, s, centre)
-    return np.log(width)[:, None] + logsumexp(_AGE_LOGW + log_psi, axis=-1)
+    split there, and as finely as the path says
+    (:func:`~._likelihood.age_rule`)."""
+    rule = age_rule(lo, hi, path.cuts, path.finer)
+    log_psi = _log_rate(theta, path, params, arrays, rule.ages, centre)
+    return logsumexp(rule.logw[:, None, :] + log_psi, axis=-1)
 
 
 def log_age(
@@ -240,7 +235,7 @@ def mode_terms(
     followed: Any,
     log_effect: Any,
     weighted: Any,
-    lag: Any = 0.0,
+    rule: Any = age_rule,
 ) -> tuple:
     """The lifetime's part of ``-log`` the integrand at one point of the
     varying parameters per row, its gradient and its (Gauss-Newton)
@@ -249,59 +244,54 @@ def mode_terms(
     links' values and Jacobians at given ages, the marker's part of the
     log rate, and the gradient and Gauss-Newton curvature of a weighted
     sum of the rate in the varying parameters (as
-    :func:`~._likelihood._mode_objective` defines them); with a ``lag``
-    the rule is split there (:func:`~._likelihood.lag_rule`).
+    :func:`~._likelihood._mode_objective` defines them); ``rule(lo,
+    hi)`` is the rule over each row's ages (:func:`~._likelihood.age_rule`).
 
-    With the effective age ``A``, its gradient ``a = sum lam g`` and
-    ``S = sum lam g g'`` over the rule's nodes (``lam`` the node's share
-    of ``A``, ``g`` the gradient of the log rate there), the Weibull's
-    ``H = (A / alpha)^beta`` has gradient ``beta H a / A`` and curvature
-    ``(beta H / A) (S - a a' / A) + beta^2 H a a' / A^2``, both parts
-    positive semi-definite (Cauchy-Schwarz). An event adds ``-(beta - 1)
-    log A - log psi(T)``, whose curvature ``(1 - beta) (S - a a' / A) /
-    A`` is joined to the first part, its weight held at 0 or above. An
+    With the effective age ``A``, the shares ``lam`` of it at the rule's
+    ages, the mean ``a = sum lam g`` of the gradient ``g`` of the log rate
+    there and ``S = sum lam g g'``, the Weibull's ``H = (A / alpha)^beta``
+    has gradient ``beta H a`` and curvature ``beta H (S - a a') + beta^2 H a
+    a'``, both parts positive semi-definite (Cauchy-Schwarz). An event adds
+    ``-(beta - 1) log A - log psi(T)``, whose curvature ``(1 - beta) (S - a
+    a')`` is joined to the first part, its weight held at 0 or above. An
     interval's term is as in the proportional hazards search: ``-log(1 -
     exp(-Delta))`` with a Gauss-Newton curvature along ``Delta``'s
-    gradient."""
-    alpha = float(theta["alpha"])
+    gradient. ``A`` is only ever its logarithm: it is past the largest
+    double where a marker with a large effect has a small shape, at a
+    hazard that is quite ordinary."""
+    log_alpha = float(theta["log_alpha"])
     beta = float(theta["beta"])
     lin = arrays.Z @ np.asarray(theta["gamma"], dtype=float)
 
     def age(lo: npt.NDArray, width: npt.NDArray) -> tuple:
-        """The age used up over ``(lo, lo + width]``, its gradient and
+        """The log of the age used up over ``(lo, lo + width]``, and over
+        its shares at the rule's ages the mean gradient of the log rate and
         ``S``."""
-        if np.any(np.asarray(lag) > 0):
-            s, logw = lag_rule(lo, lo + width, lag)
-            terms = followed(s)
-            log_lam = lin[:, None] + logw + log_effect(terms)
-        else:
-            s = lo[:, None] + width[:, None] * GL_U[None, :]
-            terms = followed(s)
-            log_lam = (
-                (lin + np.log(width))[:, None] + _AGE_LOGW + log_effect(terms)
-            )
-        lam = np.exp(log_lam)
-        grad, curve = weighted(lam, terms)
-        return lam.sum(axis=1), grad, curve
+        over = rule(lo, lo + width)
+        terms = followed(over.ages)
+        log_lam = lin[:, None] + over.logw + log_effect(terms)
+        log_A = np.asarray(logsumexp(log_lam, axis=1))
+        grad, curve = weighted(np.exp(log_lam - log_A[:, None]), terms)
+        return log_A, grad, curve
 
     positive = t > 0
     safe = np.where(positive, t, 1.0)
-    A, a, S = age(np.zeros(safe.size), safe)
-    A = np.where(positive, A, 1.0)
+    log_A, a, S = age(np.zeros(safe.size), safe)
+    log_A = np.where(positive, log_A, 0.0)
     a = np.where(positive[:, None], a, 0.0)
     S = np.where(positive[:, None, None], S, 0.0)
-    H_t = np.where(positive, (A / alpha) ** beta, 0.0)
+    H_t = np.where(positive, np.exp(beta * (log_A - log_alpha)), 0.0)
     outer = np.einsum("ni,nj->nij", a, a)
     f = H_t.copy()
-    g = (beta * H_t / A)[:, None] * a
-    weight = np.maximum(beta * H_t - d * (beta - 1.0), 0.0) / A
+    g = (beta * H_t)[:, None] * a
+    weight = np.maximum(beta * H_t - d * (beta - 1.0), 0.0)
     H = (
-        weight[:, None, None] * (S - outer / A[:, None, None])
-        + (beta**2 * H_t / A**2)[:, None, None] * outer
+        weight[:, None, None] * (S - outer)
+        + (beta**2 * H_t)[:, None, None] * outer
     )
     if np.any(d > 0):
-        f = f - d * (beta - 1.0) * np.log(A)
-        g = g - (d * (beta - 1.0) / A)[:, None] * a
+        f = f - d * (beta - 1.0) * log_A
+        g = g - (d * (beta - 1.0))[:, None] * a
         at_T = followed(safe[:, None])
         f = f - d * log_effect(at_T)[:, 0]
         for effect, _, JT in at_T:
@@ -309,33 +299,27 @@ def mode_terms(
     if upper is not None:
         rows, lo, hi = _between(t, upper)
         if rows.any():
-            width = hi - lo
-            dA, da, _ = age(lo, width)
+            log_dA, da, _ = age(lo, hi - lo)
             start = rows & (lo > 0)
-            A_lo = np.where(start, A, 1.0)
+            log_lo = np.where(start, log_A, 0.0)
             a_lo = np.where(start[:, None], a, 0.0)
-            ratio = dA / A_lo
-            grown = np.log1p(ratio)
-            delta = np.where(
-                start,
-                (A_lo / alpha) ** beta * np.expm1(beta * grown),
-                (dA / alpha) ** beta,
-            )
+            grown = np.logaddexp(0.0, log_dA - log_lo)
+            H_lo = np.exp(beta * (log_lo - log_alpha))
+            H_own = np.exp(beta * (log_dA - log_alpha))
+            delta = np.where(start, H_lo * np.expm1(beta * grown), H_own)
             delta = np.where(rows, delta, 1.0)
             # d Delta = h0(A_hi) dA_hi - h0(A_lo) dA_lo, with dA_hi =
             # dA_lo + d(dA): the difference of the two hazards taken
             # from expm1, so a narrow interval keeps its digits
-            h_hi = (beta / alpha) * (
-                np.where(start, A_lo + dA, dA) / alpha
-            ) ** (beta - 1.0)
-            h_gap = np.where(
+            by_dA = beta * np.where(
                 start,
-                (beta / alpha)
-                * (A_lo / alpha) ** (beta - 1.0)
-                * np.expm1((beta - 1.0) * grown),
-                0.0,
+                H_lo * np.exp((beta - 1.0) * grown + log_dA - log_lo),
+                H_own,
             )
-            g_delta = h_hi[:, None] * da + h_gap[:, None] * a_lo
+            by_lo = beta * np.where(
+                start, H_lo * np.expm1((beta - 1.0) * grown), 0.0
+            )
+            g_delta = by_dA[:, None] * da + by_lo[:, None] * a_lo
             g_delta = np.where(rows[:, None], g_delta, 0.0)
             small = -np.expm1(-delta)
             f = f - np.where(rows, np.log(small), 0.0)

@@ -18,11 +18,18 @@ from scipy.optimize import OptimizeResult
 from surpyval.univariate.parametric.fitters import bounds_convert
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalised_entry
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
 from ._covariate_link import CovariateLink
+from ._no_maximum import (
+    PENALISED,
+    UNPENALISED,
+    baseline_start,
+    refusal_wanted,
+    refuse_no_maximum,
+)
 from ._penalised import PenalisedObjective, penalised_fit
 from .parametric_regression_model import ParametricRegressionModel
 
@@ -42,6 +49,7 @@ def fit_parametric_penalised(
     tol: float,
     w: npt.ArrayLike | float | None = None,
     units: tuple[npt.NDArray, npt.NDArray] | None = None,
+    penalty_groups: Any = None,
 ) -> ParametricRegressionModel:
     """The penalised fit of a parametric regression ``fitter`` of family
     ``kind``, whose covariates enter through ``link`` (its
@@ -56,11 +64,13 @@ def fit_parametric_penalised(
     ``None`` takes them over the rows."""
     from ._fit_skeleton import (
         assemble_regression_model,
+        below_floats,
         canonical_order,
         check_baseline_support,
         coefficient_map,
         drop_nonfinite_covariates,
     )
+    from .proportional_hazards.cox_separation import unpenalised
 
     data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
     Z_arr = np.asarray(Z, dtype=float)
@@ -80,6 +90,21 @@ def fit_parametric_penalised(
     if data.w is not None:
         row_weights = row_weights * data.likelihood_weights
     k = fitter.k_dist
+    if refusal_wanted():
+        penalised = set(range(p)) - set(unpenalised(penalizer, p))
+        if len(penalised) < p:
+            refuse_no_maximum(
+                fitter,
+                kind,
+                data,
+                Z_arr,
+                {},
+                coefficient_map(Z_arr, fitter.param_map),
+                True,
+                None,
+                penalised,
+                UNPENALISED,
+            )
     bounds = (*fitter.bounds, *(((None, None),) * p))
     built: dict[str, Any] = {}
 
@@ -99,7 +124,9 @@ def fit_parametric_penalised(
         from surpyval.utils.weights import few_effective_said_later
 
         with np.errstate(all="ignore"), few_effective_said_later():
-            baseline = fitter.dist._fit_from_surpyval_data(data).params
+            baseline = baseline_start(
+                fitter.dist, data, refusal_wanted(), words=PENALISED
+            ).params
         init = np.array([*baseline, *np.zeros(p)], dtype=float)
         init_t = np.asarray(transform(init), dtype=float)
 
@@ -125,6 +152,7 @@ def fit_parametric_penalised(
         l1_ratio,
         standardise,
         tol,
+        penalty_groups,
     )
     res, scale = fit.result, fit.penalty.scale
     inv_trans, const = built["inv_trans"], built["const"]
@@ -152,9 +180,11 @@ def fit_parametric_penalised(
         neg_ll=neg_ll,
     )
     model.penalty = fit.penalty
-    model.maximum = "verified" if res.verified else "unverified"
-    if not res.verified:
-        warn_unverified("The penalised fit")
+    reason = below_floats(fitter, data, params)
+    passed = res.verified and reason is None
+    model.maximum = reached(passed)
+    if not passed:
+        warn_unverified("The penalised fit", reason)
     return model
 
 
@@ -224,6 +254,7 @@ class PenalisedFitMixin:
         tr: npt.ArrayLike | None = None,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit the model with a ridge, lasso or elastic-net penalty on the
@@ -244,7 +275,7 @@ class PenalisedFitMixin:
         exactly (each coefficient the difference of two non-negative
         parts, by L-BFGS-B, then Newton steps on those not at 0 with the
         optimality conditions of those at 0 checked), not smoothed.
-        ``model.maximum`` is ``"verified"`` when those conditions hold.
+        ``model.maximum`` is ``"not proven"`` when those conditions hold.
 
         Every kind of censoring and truncation of :meth:`fit` is taken:
         left, right and interval censoring, and truncation on the left,
@@ -292,6 +323,10 @@ class PenalisedFitMixin:
             (counts ``n``). As every penalised fit, a weighted one has no
             standard errors or bounds, and its ``aic`` and ``bic`` are
             refused, as for every weighted fit.
+        penalty_groups : array_like or dict, optional
+            Groups of columns that enter or leave together: see
+            ``penalty_groups`` of :meth:`fit`, and
+            :mod:`~surpyval.univariate.regression._group_penalty`.
 
         Returns
         -------
@@ -328,4 +363,5 @@ class PenalisedFitMixin:
             standardise,
             tol,
             w,
+            penalty_groups=penalty_groups,
         )

@@ -499,9 +499,10 @@ def test_regression_bca_is_the_textbook_interval_of_subject_refits():
 
 def test_a_regressions_refits_are_not_searched_for_a_higher_peak(monkeypatch):
     # A state entered later is delayed entry, truncated data, on which a fit
-    # looks for a higher peak (#2101). Only a warning comes of it, which a
-    # bootstrap holds back, and it doubled the time of the bounds.
-    from surpyval import WeibullPH
+    # looks for a higher peak (#2101), unless it is proven to be the maximum,
+    # as a WeibullPH's is here. Only a warning comes of it, which a bootstrap
+    # holds back, and it doubled the time of the bounds.
+    from surpyval import LogNormalPH
     from surpyval.multistate import ParametricMultiStateRegression
     from surpyval.univariate.regression import _fit_skeleton
 
@@ -528,7 +529,7 @@ def test_a_regressions_refits_are_not_searched_for_a_higher_peak(monkeypatch):
             tl=np.r_[np.zeros(n), ill],
             i=np.r_[np.arange(n), np.arange(n)],
             transitions=[("well", "ill"), ("ill", "dead")],
-            model=WeibullPH,
+            model=LogNormalPH,
         )
         assert looks
         looks.clear()

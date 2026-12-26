@@ -73,8 +73,8 @@ def test_only_an_edge_the_fit_cannot_hold_is_refused(monkeypatch):
     with pytest.warns(UserWarning, match="'a', 'b', 'c'.*several"):
         assert certified([[1, 0, 0], [0, 1, 0], [1, 1, 1e-4]]) == "unverified"
     # well inside the valid spreads
-    assert certified([[1, 0, 0], [0.5, 1, 0], [0.2, 0.3, 1]]) == "verified"
+    assert certified([[1, 0, 0], [0.5, 1, 0], [0.2, 0.3, 1]]) == "not proven"
     # a pair at +-1 (c = 2 b) and a spread at 0: the edges a fit holds,
     # whose handling stands
-    assert certified([[1, 0, 0], [0, 1, 0], [0, 2, 1e-4]]) == "verified"
-    assert certified([[1, 0, 0], [0, 1, 0], [0, 0, 1e-4]]) == "verified"
+    assert certified([[1, 0, 0], [0, 1, 0], [0, 2, 1e-4]]) == "not proven"
+    assert certified([[1, 0, 0], [0, 1, 0], [0, 0, 1e-4]]) == "not proven"

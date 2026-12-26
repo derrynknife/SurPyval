@@ -268,7 +268,7 @@ def test_joint_route_matches_the_likelihood_by_hand():
     assert np.any(c == -1) and np.any((c == 2) & (xx[:, 0] == 0))
     model = sp.WeibullZeroInflated.fit(xx, Z, c=c)
     assert model.fit_route == "joint"
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with pytest.raises(ValueError, match="method='two-stage' needs every"):
         sp.WeibullZeroInflated.fit(xx, Z, c=c, method="two-stage")
     theta = _as_theta(model)

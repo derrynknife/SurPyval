@@ -41,7 +41,10 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Numeric,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
+from surpyval.utils.share_window import log_share_of_window
+from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -49,8 +52,18 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters
 
-from . import _links
+from .._fit_skeleton import optimise_ph
+from .._no_maximum import (
+    COVARIATES,
+    UNPENALISED,
+    Words,
+    baseline_start,
+    refusal_wanted,
+)
+from . import _concave, _links, _one_shape, _ways_out
+from ._cure_bounds import CuredShareBounds
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
 
@@ -161,6 +174,16 @@ class CuredDistribution:
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.log(p) + self.latency.log_df(x, *lat)
 
+    def window_from_latency(
+        self,
+        alone: Boxable,
+        low: npt.NDArray,
+        high: npt.NDArray,
+        *params: Boxable,
+    ) -> Boxable:
+        """``log(F(high) - F(low))`` from ``alone``, the latency's."""
+        return log_share_of_window(alone, low, high, 0.0, params[-1])
+
     def qf(self, u: Numeric, *params: Boxable) -> Boxable:
         """The population's quantile: infinite at and above ``lfp_p``,
         the units that never fail."""
@@ -177,7 +200,18 @@ class CuredDistribution:
         *lat, p = params
         return float(self.latency.mean(*lat)) if p >= 1 else float("inf")
 
-    def _fit_from_surpyval_data(self, data: Any) -> Any:
+    def _latency_start(
+        self, data: Any, held: dict | None, words: Words
+    ) -> Any:
+        """The latency fitted as if every unit could fail, or a guess at
+        it. (``held`` and ``words``: see ``baseline_start``.)"""
+        return baseline_start(
+            self.latency, data, refusal_wanted(), held, words, cured=True
+        )
+
+    def _fit_from_surpyval_data(
+        self, data: Any, held: dict | None = None, words: Words = COVARIATES
+    ) -> Any:
         """The start of the search: the limited-failure fit without
         covariates, its proportion kept off the ends."""
         from surpyval.utils.warnings import ignoring_warnings
@@ -188,11 +222,11 @@ class CuredDistribution:
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)
             except Exception:
-                fitted = self.latency._fit_from_surpyval_data(data)
+                fitted = self._latency_start(data, held, words)
                 params = [float(v) for v in fitted.params]
                 p = 0.5
         if not onp.all(onp.isfinite(params)) or not onp.isfinite(p):
-            fitted = self.latency._fit_from_surpyval_data(data)
+            fitted = self._latency_start(data, held, words)
             params, p = [float(v) for v in fitted.params], 0.5
 
         class _Start:
@@ -249,6 +283,10 @@ def _check_latency(latency: Any) -> None:
         )
 
 
+#: A share in the search's coordinates that is 1 to rounding.
+_SURELY = 40.0
+
+
 class MixtureCureFitter(DistributionalFitter):
     """A mixture-cure regression fitter; build one with
     :func:`MixtureCure`.
@@ -264,6 +302,147 @@ class MixtureCureFitter(DistributionalFitter):
 
     fitter_kind = "mixture-cure regression fitter"
     name_suffix = ""
+
+    def _likelier(
+        self, name: str, data: SurpyvalData
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        # The share that can fail: a unit that did is one of it, late entry
+        # or not. (It cancels for a unit known of only if it failed by an
+        # age.)
+        if name != INCIDENCE:
+            return None
+        ends = onp.isfinite(onp.asarray(data.t, dtype=float)[:, 1])
+        return ~onp.asarray(data.mask_r, dtype=bool), ~ends
+
+    def _other_starts(
+        self, data: SurpyvalData, held: dict, space: Any, x: npt.NDArray
+    ) -> list[npt.NDArray]:
+        """The answer with the share turned over: most units able to fail at
+        the covariates' means, and a share that goes from few to all, or from
+        all to few, over two standard deviations of one covariate. A share
+        with covariates that are numbers can have several peaks, and one that
+        switches at some value of a covariate can be likelier than any."""
+        k = self.k_dist - 1
+        if k not in space.positions_free:
+            return []
+        Z = onp.asarray(data.Z, dtype=float)
+        first = self.k_dist + sum(
+            c.size for c in self._require_positions()[:k]
+        )
+        places = [
+            (space.positions_free[first + j], col)
+            for j, col in enumerate(self._require_positions()[k])
+            if first + j in space.positions_free
+        ]
+        out = []
+        for pos, col in places:
+            sd = float(onp.std(Z[:, col]))
+            if not sd > 0:
+                continue
+            for turn in (4.0, -4.0):
+                start = onp.array(x, dtype=float)
+                start[[p for p, _ in places]] = 0.0
+                start[space.positions_free[k]] = _links.link(
+                    self.links[k], 0.88
+                )
+                start[pos] = turn / sd
+                out.append(start)
+        return out
+
+    def _likelier_limit(
+        self, data: SurpyvalData, space: Any, res: Any
+    ) -> list[int]:
+        """The share's coefficients, where the answer ``res`` is less likely
+        than the units split by the line that its own share draws: those on
+        one side of it can all fail, with the best latency for them, and
+        those on the other never do. On the way to such a split the
+        likelihood is a slope with bends in it, where a search can stop far
+        from level (Rossi's data, 1.4 below the split)."""
+        k = self.k_dist - 1
+        columns = self._require_positions()
+        first = self.k_dist + sum(c.size for c in columns[:k])
+        numbers = [k, *range(first, first + columns[k].size)]
+        x = onp.asarray(res.x, dtype=float)
+        if (
+            self.links[k] not in _links.PROBABILITY_LINKS
+            or len(numbers) == 1
+            or any(i not in space.positions_free for i in numbers)
+            or not onp.all(onp.isfinite(x))
+        ):
+            return []
+        share = [space.positions_free[i] for i in numbers]
+        Z = onp.asarray(data.Z, dtype=float)[:, columns[k]]
+        fails = x[share[0]] + Z @ x[share[1:]] > 0
+        never = ~fails
+        closed = onp.isfinite(onp.asarray(data.t, dtype=float)[:, 1])
+        if not fails.any() or onp.any(
+            never & ((onp.asarray(data.c) != 1) | closed)
+        ):
+            # (a unit that failed, or was sure to be seen to fail, can)
+            return []
+        rows = data[onp.flatnonzero(fails)]
+        rest = [i for i in range(x.size) if i not in share]
+        if not rest:
+            return []
+        order = onp.argsort([*share, *rest])
+        # (so far out that the share is 1)
+        surely = onp.array([_SURELY] + [0.0] * (len(share) - 1))
+
+        def split(latency: Any) -> Any:
+            at = np.concatenate([surely, latency])[order]
+            return self.neg_ll(rows, *space.to_natural(at))
+
+        with onp.errstate(all="ignore"):
+            if not onp.isfinite(split(x[rest])):
+                return []
+            best = float(optimise_ph(split, x[rest], quiet=True).fun)
+        if not best < float(res.fun) - 1e-4:
+            return []
+        return [i - self.k_dist for i in numbers[1:]]
+
+    def _say_higher(self, rise: float) -> None:
+        from surpyval.utils.no_maximum import warn_local_maximum
+
+        warn_local_maximum(
+            "from other starts the search reaches a likelihood higher by "
+            "{:.3g}, with no maximum there: as a rule coefficients of the "
+            "share that can fail (lfp_p) run off, until it switches between "
+            "none and all at some value of a covariate".format(rise),
+            "The estimates are those of the peak inside, not of the highest "
+            "likelihood, which no finite estimates reach",
+            "leave a covariate off lfp_p (covariates={...}), make groups of "
+            "its values, or fit with a penalty (penalizer=0.1, say)",
+        )
+
+    def _refuse_no_maximum(
+        self,
+        data: SurpyvalData,
+        held: Any,
+        names: list[str],
+        words: Words = COVARIATES,
+    ) -> None:
+        if words is not UNPENALISED and INCIDENCE not in held:
+            _ways_out.refuse_all_failed(self, data)
+        super()._refuse_no_maximum(data, held, names, words)
+        if words is UNPENALISED:
+            # (with a penalty, only of the covariates that it leaves alone)
+            return
+        _ways_out.refuse_tightening(self, data, held, "running")
+
+    def _refuse_after_search(
+        self,
+        data: SurpyvalData,
+        held: dict,
+        params: npt.NDArray,
+        Z: npt.NDArray,
+    ) -> bool:
+        return _ways_out.refuse_short_follow_up(self, data, held, params, Z)
+
+    def _concave(self, data: SurpyvalData, held: dict) -> Any:
+        return _concave.cure(self, data, held, mixture=True)
+
+    def _shapes(self, data: Any, held: dict) -> Any:
+        return _one_shape.shapes_of(self, data, held, mixture=True)
 
     @staticmethod
     def _check_distribution(distribution: Any) -> None:
@@ -307,6 +486,8 @@ class MixtureCureFitter(DistributionalFitter):
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} latency"]
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -414,6 +595,7 @@ class MixtureCureFitter(DistributionalFitter):
             **options,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,
@@ -456,6 +638,11 @@ class MixtureCureFitter(DistributionalFitter):
     def latency(self) -> Any:
         """The distribution of the time to failure of a susceptible
         unit."""
+        return self.dist.latency
+
+    @property
+    def _failures_from(self) -> Any:
+        """The distribution whose support the failures lie in."""
         return self.dist.latency
 
     @property
@@ -506,7 +693,7 @@ class MixtureCureFitter(DistributionalFitter):
         return onp.concatenate(x), onp.vstack(Z_out)
 
 
-class MixtureCureModel(DistributionalRegressionModel):
+class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
     r"""
     A fitted mixture-cure regression (:func:`MixtureCure`).
 
@@ -679,7 +866,7 @@ class MixtureCureModel(DistributionalRegressionModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -710,6 +897,7 @@ class MixtureCureModel(DistributionalRegressionModel):
 
     param_cb.__doc__ = DistributionalRegressionModel.param_cb.__doc__
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         cov = super().covariance()
         names = list(self.parameter_names)
@@ -735,6 +923,22 @@ class MixtureCureModel(DistributionalRegressionModel):
     # -- the two parts ------------------------------------------------------
 
     _share_kind = "limit"
+    _cure_parameter = INCIDENCE
+    _cure_words = "1 - lfp_p"
+
+    def _cured_from_value(self, value: npt.NDArray) -> npt.NDArray:
+        return 1.0 - value
+
+    def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
+        # (the share at eta is 1 less than one at -eta, or falls from 1 as
+        # exp(-exp(eta)): not 1 - lfp_p, whose digits are gone next to 1)
+        link = self.incidence_link
+        if link == "cloglog":
+            return onp.exp(-onp.exp(eta))
+        return onp.asarray(_links.inverse(link, -eta), dtype=float)
+
+    def _wald_cure_problem(self) -> str | None:
+        return self._wald_problem()
 
     def _share_hazard(self, Z: Any, params: Any) -> Any:
         return -np.log1p(-self.model._dist_params_at(Z, params)[-1])

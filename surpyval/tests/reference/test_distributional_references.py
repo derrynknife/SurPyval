@@ -530,7 +530,7 @@ def test_every_censoring_matches_gamlss(dist):
     fitter = sp.Distributional(getattr(sp, dist))
     first, second = fitter.parameter_names
     model = fitter.fit(x, Z, c=c, covariates={first: [0, 1], second: [0]})
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ll, mu, sigma = GAMLSS[dist]
     np.testing.assert_allclose(-model.neg_ll(), ll, atol=1e-8)
     p = np.asarray(model.params, dtype=float)
@@ -558,7 +558,7 @@ def test_left_truncation_matches_flexsurv_weibull():
     model = sp.WeibullDistributional.fit(
         x, Z, c=c, tl=tl, covariates={"alpha": [0, 1], "beta": [0]}
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ll, est, se = FLEXSURV_WEIBULL
     np.testing.assert_allclose(-model.neg_ll(), ll, atol=1e-8)
     p = np.asarray(model.params, dtype=float)
@@ -576,7 +576,7 @@ def test_left_truncation_matches_flexsurv_gamma():
     model = sp.GammaDistributional.fit(
         x, Z, c=c, tl=tl, covariates={"alpha": [0], "beta": [0, 1]}
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ll, est = FLEXSURV_GAMMA
     np.testing.assert_allclose(-model.neg_ll(), ll, atol=1e-8)
     p = np.asarray(model.params, dtype=float)
@@ -715,7 +715,7 @@ def _printed(value, digits=4):
 def test_pet_film_matches_the_published_fits():
     assert len(PET_TIMES) == 44 and sum(PET_CENSORED) == 3
     b = _pet([0])
-    assert b.maximum == "verified"
+    assert b.maximum == "not proven"
     assert b.parameter_names == [
         "alpha",
         "beta",
@@ -730,6 +730,7 @@ def test_pet_film_matches_the_published_fits():
     np.testing.assert_array_equal(_printed(ours_se), PET_MODEL_B[1])
     np.testing.assert_array_equal(_printed(-b.neg_ll()), PET_LOGLIK["B"])
 
+    # (covariates on the life alone: the likelihood is concave)
     a = _pet([])
     assert a.maximum == "verified"
     p, se = np.asarray(a.params, dtype=float), a.standard_errors()

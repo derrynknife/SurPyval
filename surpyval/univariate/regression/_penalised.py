@@ -28,6 +28,12 @@ A weighted penalised model has no standard errors either (below, and no
 robust ones: the sandwich of a biased estimate is not its covariance),
 and its information criteria are refused, as for every weighted fit.
 
+With ``penalty_groups`` the L1 part is taken over groups of columns that
+enter or leave together, a multiple of the length of each group's
+coefficients:
+:mod:`~surpyval.univariate.regression._group_penalty` has the objective,
+its standardisation and its solver.
+
 The L1 part is not differentiable at 0. The solver writes each penalised
 coefficient as the difference of two non-negative parts, which makes the
 objective smooth, and minimises it with L-BFGS-B, whose bounds give exact
@@ -55,6 +61,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval.serialisation import Hooks
+from surpyval.utils.linalg import curves_up
 
 
 class Penalty(NamedTuple):
@@ -67,23 +74,38 @@ class Penalty(NamedTuple):
     :math:`H` the Hessian of the negative log-likelihood and :math:`P`
     the ridge part of the penalty's. It is the number of non-zero
     coefficients (plus the baseline's parameters) for the lasso, and
-    less for a ridge penalty."""
+    less for a ridge penalty.
+
+    With ``penalty_groups``, ``groups`` is the label of each column's group
+    (``None`` for a column on its own; the field is ``None`` for a fit
+    without groups), ``group_norms`` the length of each group's
+    coefficients as the penalty measures it, in the order of the groups'
+    first columns (with ``standardise``, the standard deviation over the
+    units of what the group adds to the linear predictor; 0 for a group left
+    out), and :math:`P` includes the curvature of the groups' norms, so a
+    group kept counts less than its number of columns."""
 
     penalizer: npt.NDArray
     l1_ratio: float
     standardise: bool
     scale: npt.NDArray
     effective_df: float = float("nan")
+    groups: tuple | None = None
+    group_norms: npt.NDArray | None = None
 
     def to_dict(self) -> dict:
         """The penalty as strict JSON."""
-        return {
+        out: dict[str, Any] = {
             "penalizer": [float(v) for v in self.penalizer],
             "l1_ratio": float(self.l1_ratio),
             "standardise": bool(self.standardise),
             "scale": [float(v) for v in self.scale],
             "effective_df": float(self.effective_df),
         }
+        if self.groups is not None and self.group_norms is not None:
+            out["groups"] = list(self.groups)
+            out["group_norms"] = [float(v) for v in self.group_norms]
+        return out
 
     @classmethod
     def from_dict(cls, d: dict) -> Penalty:
@@ -94,6 +116,12 @@ class Penalty(NamedTuple):
             bool(d["standardise"]),
             np.asarray(d["scale"], dtype=float),
             float(d.get("effective_df", float("nan"))),
+            tuple(d["groups"]) if "groups" in d else None,
+            (
+                np.asarray(d["group_norms"], dtype=float)
+                if "groups" in d
+                else None
+            ),
         )
 
     def weights(self) -> tuple[npt.NDArray, npt.NDArray]:
@@ -122,11 +150,19 @@ def penalty_line(penalty: Penalty) -> str:
     pen = np.unique(penalty.penalizer)
     shown = f"{pen[0]:g}" if pen.size == 1 else "per column"
     return (
-        "penalizer {}, l1_ratio {:g}{}; no standard errors or tests "
+        "penalizer {}, l1_ratio {:g}{}{}; no standard errors or tests "
         "(the estimates are penalised)".format(
             shown,
             penalty.l1_ratio,
             ", standardised" if penalty.standardise else "",
+            (
+                ""
+                if penalty.group_norms is None
+                else ", {} of {} groups of columns not 0".format(
+                    int(np.sum(penalty.group_norms > 0)),
+                    penalty.group_norms.size,
+                )
+            ),
         )
     )
 
@@ -286,8 +322,14 @@ def solve_penalised(
     l1: npt.NDArray,
     l2: npt.NDArray,
     tol: float = 1e-9,
+    groups: list[npt.NDArray] | None = None,
 ) -> PenalisedResult:
     """Minimise ``fun(theta) + sum(l2 * b**2) / 2 + sum(l1 * |b|)``.
+
+    With ``groups`` (the entries of ``b`` of each group) the last term is
+    ``sum(l1 * |b_g|)`` over the groups, the Euclidean norms, with one
+    ``l1`` weight per group, and each search is that of
+    :func:`~surpyval.univariate.regression._group_penalty.solve_grouped`.
 
     ``fun`` (with its gradient and Hessian) is the smooth part, already
     divided by ``N``; ``b = theta[penalised]`` are the penalised entries,
@@ -312,7 +354,21 @@ def solve_penalised(
     answer that passes the check is returned as it is, so the second
     search costs nothing for a fit that converged.
     """
-    first = _solve_once(fun, grad, hess, start, penalised, l1, l2, tol)
+
+    def search(start: npt.NDArray) -> PenalisedResult:
+        if groups is None:
+            return _solve_once(fun, grad, hess, start, penalised, l1, l2, tol)
+        from ._group_penalty import solve_grouped
+
+        curvature = finite_difference_hessian(grad) if hess is None else hess
+        found = solve_grouped(
+            fun, grad, curvature, start, penalised, l2, groups, l1, tol
+        )
+        return PenalisedResult(
+            *found, "finite differences" if hess is None else "exact"
+        )
+
+    first = search(start)
     if first.verified:
         return first
     with np.errstate(all="ignore"):
@@ -329,9 +385,7 @@ def solve_penalised(
     if not np.all(np.isfinite(second_start)):
         return first
     try:
-        second = _solve_once(
-            fun, grad, hess, second_start, penalised, l1, l2, tol
-        )
+        second = search(second_start)
     except (ValueError, FloatingPointError, np.linalg.LinAlgError):
         return first
     if not np.isfinite(second.fun):
@@ -434,13 +488,7 @@ def _solve_once(
         g[split] += l1_split * np.sign(theta[split])
         active = _active(theta, split, k)
         H = smooth_hess(theta)[np.ix_(active, active)]
-        # A Hessian that is not finite cannot show a maximum (and
-        # eigvalsh raises on it)
-        pd = (
-            bool(np.all(np.isfinite(H)) and np.all(np.linalg.eigvalsh(H) > 0))
-            if active.size
-            else True
-        )
+        pd = not active.size or curves_up(H)
     scale = max(1.0, abs(total(theta)))
     stationary = (
         bool(np.max(np.abs(g[active])) <= 1e3 * tol * scale)
@@ -501,6 +549,7 @@ def penalised_fit(
     l1_ratio: Any,
     standardise: Any,
     tol: float,
+    penalty_groups: Any = None,
 ) -> PenalisedFit:
     """The penalised fit every model's ``fit_penalised`` goes through.
 
@@ -514,12 +563,39 @@ def penalised_fit(
     ``coef_index`` (one per column of ``Z``) by :func:`solve_penalised`;
     and maps those coefficients back to the covariates' own scale,
     ``b = b_std / scale``.
+
+    ``penalty_groups`` groups the columns
+    (:mod:`~surpyval.univariate.regression._group_penalty`): the search is
+    then on the coefficients of the orthonormalised groups, and the
+    ``result`` gives them back as ``b_std``. Where no group of several
+    columns is penalised, the fit is the one without groups.
     """
     Z = np.asarray(Z, dtype=float)
     p = Z.shape[1]
     pen, a = check_penalty(penalizer, l1_ratio, standardise, p)
     scale = covariate_scale(Z, weights, standardise)
     N = float(np.sum(weights))
+    if penalty_groups is not None:
+        from ._aliasing import fit_columns, fit_terms
+        from ._group_penalty import resolve_groups
+
+        return _grouped_fit(
+            lambda: objective(scale, N),
+            Z,
+            weights,
+            np.asarray(coef_index, dtype=int),
+            Penalty(
+                pen,
+                a,
+                bool(standardise),
+                scale,
+                groups=resolve_groups(
+                    penalty_groups, p, fit_columns(), fit_terms()
+                ),
+            ),
+            N,
+            tol,
+        )
     obj = objective(scale, N)
     l1, l2 = Penalty(pen, a, bool(standardise), scale).weights()
     index = np.asarray(coef_index, dtype=int)
@@ -529,6 +605,73 @@ def penalised_fit(
         )
     penalty = Penalty(pen, a, bool(standardise), scale, res.effective_df)
     return PenalisedFit(res, res.x[index] / scale, penalty, N)
+
+
+def _grouped_fit(
+    build: Callable[[], PenalisedObjective],
+    Z: npt.NDArray,
+    weights: npt.NDArray,
+    index: npt.NDArray,
+    penalty: Penalty,
+    N: float,
+    tol: float,
+) -> PenalisedFit:
+    """:func:`penalised_fit` with the ``penalty.groups``: ``build()`` is the
+    model's objective in the coefficients ``b`` of the columns divided by
+    their scale, searched in ``gamma``, ``b = T gamma``."""
+    from ._group_penalty import (
+        check_grouped_penalty,
+        group_columns,
+        group_transform,
+    )
+
+    assert penalty.groups is not None
+    pen, scale = penalty.penalizer, penalty.scale
+    check_grouped_penalty(pen, penalty.l1_ratio, penalty.groups)
+    groups = group_columns(penalty.groups)
+    l1, l2 = penalty.weights()
+    T = group_transform(Z, weights, scale, penalty.groups, penalty.standardise)
+    obj = build()
+    if not any(g.size > 1 and pen[g[0]] > 0 for g in groups):
+        # Every penalised group is one column: the lasso, by its solver
+        with np.errstate(all="ignore"):
+            res = solve_penalised(
+                obj.fun, obj.grad, obj.hess, obj.start, index, l1, l2, tol=tol
+            )
+        b = res.x[index]
+    else:
+        # theta = whole @ (theta with gamma in place of b)
+        whole = np.eye(np.asarray(obj.start).size)
+        whole[np.ix_(index, index)] = T
+        inverse = np.linalg.inv(T)
+        start = np.array(obj.start, dtype=float)
+        start[index] = inverse @ start[index]
+        hess = obj.hess
+        with np.errstate(all="ignore"):
+            res = solve_penalised(
+                lambda th: obj.fun(whole @ th),
+                lambda th: whole.T @ obj.grad(whole @ th),
+                (
+                    None
+                    if hess is None
+                    else lambda th: whole.T @ hess(whole @ th) @ whole
+                ),
+                start,
+                index,
+                np.array([l1[g[0]] * np.sqrt(g.size) for g in groups]),
+                l2,
+                tol=tol,
+                groups=groups,
+            )
+        x = whole @ res.x
+        res = res._replace(x=x)
+        b = x[index]
+    gamma = np.linalg.solve(T, b)
+    norms = np.array([np.linalg.norm(gamma[g]) for g in groups])
+    penalty = penalty._replace(
+        effective_df=res.effective_df, group_norms=norms
+    )
+    return PenalisedFit(res, b / scale, penalty, N)
 
 
 def refuse_if_penalised(model: Any) -> None:

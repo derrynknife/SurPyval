@@ -185,6 +185,6 @@ def test_rp_entry_at_zero_is_no_truncation(data):
     none = quietly(
         fitter.fit, data["x"], data["Z"], c=data["c"], tl=tl, w=data["w"]
     )
-    assert at_zero.maximum == "verified"
+    assert at_zero.maximum == "not proven"
     assert_allclose(at_zero.params, none.params, rtol=1e-10)
     assert np.isfinite(at_zero.standard_errors()).all()

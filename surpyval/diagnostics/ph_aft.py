@@ -117,6 +117,15 @@ AIC screens refit each candidate with its own ``fit_tvc``.
 ``calibration`` is not made. A weighted ``fit_tvc`` model is refused, as
 its pseudo-likelihood cannot be compared between models.
 
+Penalised fits (``penalizer=``)
+-------------------------------
+The estimates of a penalised fit do not maximise the likelihood, so the
+likelihood-ratio tests (``proportional_hazards``, ``functional_form`` and
+``common_shape``) do not test it: they would test the unpenalised model.
+Nor has it the standard errors ``influence`` is measured in. The report
+leaves the four out and a note says why. ``functional_form`` and
+``common_shape`` are still drawn.
+
 A parametric regression with any other covariate link (a custom
 ``phi`` given to ``ProportionalHazardsFitter``, say) is refused, and
 that refusal is permanent: every test here is built on the
@@ -140,7 +149,12 @@ from surpyval.univariate.regression._fit_skeleton import (
 )
 from surpyval.univariate.regression._likelihood import regression_neg_ll
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import AT_A_MAXIMUM, quiet_maximum_warnings
+from surpyval.utils.errors import NotAvailable
+from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
+    PASSED_CHECKS,
+    quiet_maximum_warnings,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import (
@@ -187,6 +201,9 @@ SHAPE = {
 #: models are the same model (the Weibull family's: a power of time times
 #: a scale).
 SAME_PH_AFT = ("Weibull", "Exponential", "Rayleigh")
+#: The spline baseline, of ``RoystonParmarPH``: it has no accelerated fit, and
+#: no fit of time-varying covariates.
+SPLINE = "RoystonParmar"
 #: The number of time windows of the proportional-hazards plot.
 WINDOWS = 4
 
@@ -796,7 +813,7 @@ def _fitter_name(b: SimpleNamespace, kind: str) -> str:
     """How the advice names the fitter of ``kind`` (``"PH"`` or ``"AFT"``)
     with the model's baseline: ``WeibullPH``, or ``PH(<name>)`` for a
     baseline that has no fitter of its own."""
-    if b.name in BASELINES:
+    if b.name in BASELINES or (b.name, kind) == (SPLINE, "PH"):
         return b.name + kind
     return f"{kind}({b.name})"
 
@@ -1489,7 +1506,7 @@ def _refit(ctx: Context, fitter: Any) -> tuple[float, str, str]:
             "failed",
             text[0][:100] if text else type(error).__name__,
         )
-    if fitted.maximum != "verified" or not np.isfinite(aic):
+    if fitted.maximum not in PASSED_CHECKS or not np.isfinite(aic):
         return (
             aic,
             "set aside",
@@ -1532,7 +1549,12 @@ def _aic_candidates(ctx: Context, kind: str) -> list[dict]:
                 }
             )
         if b.name not in SAME_PH_AFT:
-            aic, status, reason = _refit(ctx, _fitter(b.name, other, b.dist))
+            if b.name == SPLINE:
+                aic, status = float("nan"), "failed"
+                reason = "there is no accelerated fit of a spline baseline"
+            else:
+                fitter = _fitter(b.name, other, b.dist)
+                aic, status, reason = _refit(ctx, fitter)
             out.append(
                 {
                     "label": _fitter_name(b, other),
@@ -2152,7 +2174,7 @@ def _validate(model: Any) -> None:
             )
     link = getattr(getattr(model, "reg_model", None), "name", None)
     if link not in (LogLinearPhi.NAME_E, LogLinearPhi.NAME_EXP):
-        raise NotImplementedError(
+        raise NotAvailable(
             "diagnose() does not check a parametric regression with the "
             "covariate link {!r}: its tests are built on the exp(beta'Z) "
             "link of WeibullPH, PH(dist), WeibullAFT and AFT(dist). Refit "
@@ -2211,21 +2233,63 @@ _TVC_AFT_NOTE = (
 )
 
 
-def _ph_notes(ctx: Context) -> list[str]:
-    b = _base(ctx)
-    return ([_TVC_PH_NOTE] if b.tvc else []) + [
-        "Proportional hazards: the likelihood-ratio test of a step in each "
-        "coefficient at t = {} (the median failure time), and in every "
-        "coefficient at once (GLOBAL); d.plot('proportional_hazards') "
-        "draws each coefficient in each quarter of the failure "
-        "times.".format(_fmt(_cut(ctx))),
+def _ph_baseline_note(b: SimpleNamespace) -> str:
+    return (
         "Baseline distribution: the AIC against each other built-in "
         "baseline ({}PH) refitted to the same data warns when one is more "
         "than {:g} lower; the Cox-Snell residuals are drawn on exponential "
         "paper (d.plot('baseline_distribution')) and, as for a Cox model, "
         "have no useful test of their own.".format(
             "PH, ".join(n for n in BASELINES if n != b.name), AIC_MARGIN
-        ),
+        )
+    )
+
+
+def _penalised(ctx: Context) -> bool:
+    return getattr(ctx.model, "penalty", None) is not None
+
+
+def _unpenalised(
+    of: Callable[[Context], list[Any]],
+) -> Callable[[Context], list[Any]]:
+    """``of`` (a check's rows or panels), with none for a penalised fit."""
+
+    def rows(ctx: Context) -> list[Any]:
+        return [] if _penalised(ctx) else of(ctx)
+
+    return rows
+
+
+def _penalised_note(ctx: Context, tests: str, refit: str) -> str:
+    """Why the report of a penalised fit leaves out ``tests``."""
+    return (
+        "Left out, because this fit is penalised (penalizer=): {}. "
+        "The penalised estimates do not maximise the "
+        "likelihood, so a likelihood-ratio statistic of this fit is not "
+        "chi-squared, and it has no standard errors. To test the model, "
+        "diagnose {} on the same data without penalizer, on covariates "
+        "chosen before seeing the data.".format(tests, refit)
+    )
+
+
+def _ph_notes(ctx: Context) -> list[str]:
+    b = _base(ctx)
+    tvc = [_TVC_PH_NOTE] if b.tvc else []
+    if _penalised(ctx):
+        left_out = _penalised_note(
+            ctx,
+            "the likelihood-ratio tests of proportional hazards and of the "
+            "functional form, and the influence screen",
+            "{}.{}".format(_fitter_name(b, "PH"), _method(b.tvc)),
+        )
+        return tvc + [left_out, _ph_baseline_note(b)]
+    return tvc + [
+        "Proportional hazards: the likelihood-ratio test of a step in each "
+        "coefficient at t = {} (the median failure time), and in every "
+        "coefficient at once (GLOBAL); d.plot('proportional_hazards') "
+        "draws each coefficient in each quarter of the failure "
+        "times.".format(_fmt(_cut(ctx))),
+        _ph_baseline_note(b),
         "Influence is the one-step change I^-1 U_i of each coefficient "
         "when a unit is dropped, not a refit without it.",
     ]
@@ -2242,7 +2306,16 @@ def _aft_notes(ctx: Context) -> list[str]:
             name=b.name, margin=AIC_MARGIN
         ),
     ]
-    if b.name in SHAPE:
+    if _penalised(ctx):
+        notes.append(
+            _penalised_note(
+                ctx,
+                "the likelihood-ratio tests of a common shape and of the "
+                "functional form",
+                "{}.{}".format(_fitter_name(b, "AFT"), _method(b.tvc)),
+            )
+        )
+    elif b.name in SHAPE:
         notes.append(
             "Common shape: the likelihood-ratio test of one {} for every "
             "level of a categorical covariate against one per "
@@ -2309,10 +2382,14 @@ def _aft_instead(name: str | None) -> str:
 def _advised(ctx: Context) -> dict:
     """How the advice names the model's own fitter (``own``, e.g.
     ``WeibullPH``, or ``PH(Rayleigh)`` for a baseline with no fitter of
-    its own) and the AFT model it suggests (``aft``)."""
+    its own), the one that takes time-varying covariates (``pieces``) and the
+    AFT model it suggests (``aft``)."""
     b = _base(ctx)
-    aft = "LogNormalAFT" if b.name in SAME_PH_AFT else _fitter_name(b, "AFT")
-    return {"own": _fitter_name(b, "PH"), "aft": aft}
+    own, aft = _fitter_name(b, "PH"), _fitter_name(b, "AFT")
+    if b.name in SAME_PH_AFT or b.name == SPLINE:
+        aft = "LogNormalAFT"
+    pieces = "WeibullPH" if b.name == SPLINE else own
+    return {"own": own, "pieces": pieces, "aft": aft}
 
 
 def _ph_rules(
@@ -2352,11 +2429,11 @@ def _ph_rules(
             "The effect of {cov} changes with time (it fails the test of a "
             "step in its coefficient at t = {tau}). Give it a time-varying "
             "effect: " + split + " and fit "
-            "{own}.fit_tvc on the pieces, with one column per period holding "
-            "{cov} in that period and 0 elsewhere, so that each period has "
-            "its own coefficient. Or fit an accelerated failure time model, "
-            "whose hazard ratios change with time, such as {aft}.{fit}, and "
-            "compare."
+            "{pieces}.fit_tvc on the pieces, with one column per period "
+            "holding {cov} in that period and 0 elsewhere, so that each "
+            "period has its own coefficient. Or fit an accelerated failure "
+            "time model, whose hazard ratios change with time, such as "
+            "{aft}.{fit}, and compare."
         ).format(cov=cov, tau=_fmt(row["_tau"]), fit=fit_name, **_advised(ctx))
         if stratify:
             var = _source(cov)
@@ -2397,8 +2474,8 @@ def _ph_rules(
                 "t = {tau} fails though no single covariate's does. The "
                 "covariates whose coefficients move most across the windows "
                 "of d.plot('proportional_hazards') are the likeliest cause: "
-                "give them a time-varying effect ({own}.fit_tvc), or fit an "
-                "accelerated failure time model ({aft}.{fit}).".format(
+                "give them a time-varying effect ({pieces}.fit_tvc), or fit "
+                "an accelerated failure time model ({aft}.{fit}).".format(
                     tau=_fmt(row["_tau"]), fit=fit_name, **_advised(ctx)
                 )
             ),
@@ -2705,20 +2782,20 @@ PH_FAMILY = register(
                 "proportional_hazards",
                 "Each covariate multiplies the hazard by a factor that does "
                 "not change with time.",
-                rows=_ph_rows,
-                panels=_ph_panels,
+                rows=_unpenalised(_ph_rows),
+                panels=_unpenalised(_ph_panels),
             ),
             Check(
                 "functional_form",
                 "Each covariate acts linearly on the log hazard.",
-                rows=_form_rows_of("the log hazard"),
+                rows=_unpenalised(_form_rows_of("the log hazard")),
                 panels=_form_panels,
             ),
             Check(
                 "influence",
                 "No single unit decides a coefficient.",
-                rows=_influence_rows,
-                panels=_influence_panels,
+                rows=_unpenalised(_influence_rows),
+                panels=_unpenalised(_influence_panels),
             ),
             Check(
                 "outliers",
@@ -2775,13 +2852,13 @@ AFT_FAMILY = register(
                 "common_shape",
                 "Every level of a categorical covariate has the same shape: "
                 "the covariates only rescale time.",
-                rows=_shape_rows,
+                rows=_unpenalised(_shape_rows),
                 panels=_shape_panels,
             ),
             Check(
                 "functional_form",
                 "Each covariate acts linearly on log time.",
-                rows=_form_rows_of("log time"),
+                rows=_unpenalised(_form_rows_of("log time")),
                 panels=_form_panels,
             ),
             calibration_check(),

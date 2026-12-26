@@ -22,12 +22,13 @@ process models (#1633), checked against their definitions.
 """
 
 import pickle
+import warnings
 
 import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize
-from scipy.special import gammaln
-from scipy.stats import chi2
+from scipy.special import erfcx, gammaln
+from scipy.stats import chi2, norm
 
 from surpyval._bootstrap import Resample, percentile_interval
 from surpyval.degradation import (
@@ -37,6 +38,7 @@ from surpyval.degradation import (
     WienerProcessModel,
 )
 from surpyval.degradation import _process_bounds as pb
+from surpyval.tests._ratio_reference import furthest
 
 CRIT = chi2.ppf(0.95, 1)
 T = np.tile(np.arange(0, 110, 10.0), 5)
@@ -317,3 +319,79 @@ def test_the_bounds_use_the_data_as_fitted():
     y *= 2.0
     back = pickle.loads(pickle.dumps(model))
     np.testing.assert_array_equal(back.param_cb("mu", method="lr"), lr)
+
+
+def test_the_search_may_try_a_spread_whose_square_is_no_float():
+    # Two noisy units: the likelihood-ratio search tried spreads near 0,
+    # where 2 mu D / sigma ** 2 was a division by zero (#1602). The bounds
+    # are the extremes of ff over the region, by a general optimiser.
+    rng = np.random.default_rng(7)
+    units, readings = int(rng.integers(2, 6)), int(rng.integers(3, 9))
+    mu, spread = rng.choice([0.05, 0.5, 5.0]), rng.choice([0.05, 0.5, 3.0])
+    t = np.tile(np.arange(readings + 1.0) * 10, units)
+    steps = [
+        rng.normal(mu * 10, spread * np.sqrt(10), readings)
+        for _ in range(units)
+    ]
+    y = np.hstack([np.r_[0.0, np.cumsum(s)] for s in steps])
+    distance = mu * readings * 16
+    model = WienerProcess.fit(
+        t, y, np.repeat(np.arange(units), readings + 1), threshold=distance
+    )
+    dy, q = np.concatenate(steps), 0.2 * float(model.qf(0.5))
+
+    def neg_ll(v):
+        return dy.size * np.log(v[1]) + np.sum((dy - 10 * v[0]) ** 2) / (
+            20 * v[1] ** 2
+        )
+
+    def log_odds(v):
+        root = v[1] * np.sqrt(q)
+        a, b = (v[0] * q - distance) / root, (v[0] * q + distance) / root
+        F = norm.cdf(a) + np.exp(-(a**2) / 2) * erfcx(b / np.sqrt(2)) / 2
+        # (moved off 0, whose size the optimiser cannot use)
+        return 20 + np.log(max(F, 1e-300) / max(1 - F, 1e-300))
+
+    got = model.cb(q, on="ff", alpha_ci=0.2, method="lr")
+    for end, side in zip(got, (-1, 1)):
+        odds = furthest(
+            neg_ll,
+            [model.mu, model.sigma],
+            [(None, None), (0, None)],
+            log_odds,
+            chi2.ppf(0.8, 1),
+            side,
+        )
+        assert end == pytest.approx(1 / (1 + np.exp(20 - odds)), rel=1e-3)
+
+
+@pytest.mark.parametrize("sigma", [1e-200, 1e-160, 1e160, 1e200])
+def test_a_spread_whose_square_is_no_float(sigma):
+    model = WienerProcessModel(0.5, sigma, threshold=100)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ff = model.ff([100.0, 300.0])
+        assert not np.any(np.isnan(model.df([100.0, 300.0])))
+    # (a line that reaches 100 at 200, or noise that is there at once)
+    np.testing.assert_allclose(ff, [0.0, 1.0] if sigma < 1 else [1.0, 1.0])
+
+
+def test_few_units_are_few_paths_to_draw():
+    rng = np.random.default_rng(3)
+    for units, warned in ((4, True), (12, False)):
+        t = np.tile(np.arange(6.0) * 10, units)
+        y = np.hstack(
+            [np.r_[0.0, np.cumsum(rng.normal(5, 1, 5))] for _ in range(units)]
+        )
+        model = WienerProcess.fit(
+            t, y, np.repeat(np.arange(units), 6), threshold=100
+        )
+        for call in (
+            lambda m: m.quantile_cb(0.1, method="bootstrap", n_boot=20),
+            lambda m: m.param_cb("mu", method="bca", n_boot=20),
+        ):
+            with warnings.catch_warnings(record=True) as said:
+                warnings.simplefilter("always")
+                call(model)
+            about = [w for w in said if f"there are {units}" in str(w.message)]
+            assert len(about) == warned

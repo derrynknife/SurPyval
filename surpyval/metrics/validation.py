@@ -253,11 +253,11 @@ def survival_probability(
     model : object
         Any fitted model exposing ``sf(x, Z)`` where ``x`` is paired
         element-wise with the rows of ``Z`` (the parametric regression
-        families, ``CoxPH``, ``AdditiveHazards``, the ``surpyval.ml``
-        ``SurvivalTree`` and ``RandomSurvivalForest``), or returning an
-        ``(n_samples, n_times)`` grid. Models whose ``sf`` takes a single
-        covariate vector (``BuckleyJames``) are not supported: build their
-        matrix row by row with ``model.sf(times, Z[i])``.
+        families, ``CoxPH``, ``AdditiveHazards``, ``BuckleyJames``, the
+        ``surpyval.ml`` ``SurvivalTree`` and ``RandomSurvivalForest``), or
+        returning an ``(n_samples, n_times)`` grid. For a model whose
+        ``sf`` takes one covariate vector only, build the matrix row by
+        row with ``model.sf(times, Z[i])``.
     Z : array_like or pandas.DataFrame
         Covariate matrix, one row per subject. A DataFrame is passed to
         ``model.sf`` as it is, so a model fitted with ``fit_from_df``
