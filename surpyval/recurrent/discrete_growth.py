@@ -78,6 +78,8 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
+from ._stage_proof import prove_line
+
 #: What a growth model's fit says when given a SurpyvalData.
 _COUNTS_NOT_ROWS = (
     "A discrete growth model takes success/fail counts by stage, which "
@@ -1755,6 +1757,12 @@ class _GrowthFitter:
         elif self._concave:
             slope = grad(lambda p: -self._nll_params(p, data))
             state, gap = concave_state(slope, params, info)
+            if gap is None:
+                # (on an edge, or too flat for the planes: its own ceiling)
+                gap = prove_line(
+                    data.failures, data.trials, data.stage, params
+                )
+                state = reached(True, proven=gap is not None)
         return params, _inverse(info, self.name), state, gap
 
     def _at_peak(self, u: np.ndarray, data: _Data) -> bool:

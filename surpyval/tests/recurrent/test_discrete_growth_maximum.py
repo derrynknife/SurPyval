@@ -91,11 +91,11 @@ def test_lloyd_lipow_is_proven_the_best():
 
 def test_no_growth_ends_on_the_edge_and_is_a_maximum_there():
     # More failures as the stages go on: alpha is 0, where the likelihood
-    # falls as it comes off, and that is no proof of the kind above
+    # falls as it comes off, and the plane there is a ceiling
     failures = np.array([3, 4, 5, 6, 8])
     fit, said = _fit(LloydLipow, failures, np.full(5, 20))
     assert fit.params[1] < 1e-6
-    assert (fit.maximum, fit.maximum_gap) == ("not proven", None)
+    assert fit.maximum == "verified" and 0 <= fit.maximum_gap <= 1e-6
     assert not any(SAID in m for m in said)
     level = 1 - np.sum(failures) / 100
     assert fit.params[0] == pytest.approx(level, rel=1e-6)
