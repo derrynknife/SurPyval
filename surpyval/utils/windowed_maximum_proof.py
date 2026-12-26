@@ -73,12 +73,10 @@ _MARGIN = 1e-10
 #: top to be a firm one.
 _LEAST_BEND, _FIRM_BEND = 1e-14, 1e-10
 #: The most that a step from there may still promise, as a share of the value.
-#: (Of 10,000 climbs none was left with more than 2e-19.)
 _LEFT = 1e-17
-#: The margins there are with covariates, at the least: for "there is a best
-#: one" at a firm top; and for that at any other, or for "there is none",
-#: which refuses data, and is only said at a firm one.
-_BLURRED, _REFUSES = 1e-8, 1e-6
+#: What a slope taken there has to be, with covariates, as a share of its
+#: terms.
+_CLEAR = 1e-6
 #: A rate this small beside the largest is at the corner of ``max(x'k, 0)``.
 _CORNER = 1e-7
 
@@ -93,15 +91,34 @@ class _Top(NamedTuple):
 
     k: Array
     #: Whether the function bends well in every direction there.
-    firm: bool
+    firm: bool = True
+    #: What a whole step from there still promises.
+    missing: float = 0.0
 
-    def told(self, slope: float, margin: float) -> tuple[bool, bool]:
-        """Whether a ``slope`` taken there, as a share of its terms, is above
-        0 for certain, and whether it is below."""
+    def told(self, slope: float, seen: Seen) -> tuple[bool, bool]:
+        """What the slope of the log-likelihood there says, as the law begins
+        to gather, given as a share of its terms: whether some law is above
+        the best flat one for certain, and whether none is.
+
+        *Some.* One law is enough that is above the top of the flat ones, so
+        above the value here by more than is ``missing``. From here on the
+        log-likelihood gains about the square of the slope over the size of
+        its terms: 1e-12 of it at the least where at most 1e-17 is missing.
+        So the slope at the top itself does not matter. (How much it bends on
+        the way is not written out.)
+
+        *None.* That needs the slope at the top, which is off from this one
+        by at most the root of what is missing times that of ``dT' B^-1 dT``,
+        ``T`` the slope and ``B`` the curvature (Cauchy and Schwarz). For
+        exact failures, all that it is said of with covariates, that is 2
+        times the terms under the flat law of a LogNormal and ``2 * 2**0.5``
+        in windows that end, for rows of one unit or more."""
         if self.k.size == 1:
-            return slope > margin, slope < -margin
-        above = max(margin, _BLURRED if self.firm else _REFUSES)
-        return slope > above, self.firm and slope < -max(margin, _REFUSES)
+            return slope > seen.margin, slope < -seen.margin
+        clear = max(seen.margin, _CLEAR)
+        least = min(1.0, float(np.min(seen.n)))
+        off = 6.0 * float(np.sqrt(max(self.missing, 0.0) / least))
+        return slope > clear, self.firm and slope < -clear - off
 
 
 class Seen(NamedTuple):
@@ -250,22 +267,20 @@ def _top(f: Concave, k: Array) -> _Top | None:
     ``_climb`` steps with ``1e-14`` of the curvature's trace added in every
     direction. Where ``f`` bends far less than that along one (two covariates
     that agree to 1e-11), its steps along it are cut to nothing and it stops,
-    though ``f`` still rises that way. So three things are looked at there:
+    though ``f`` still rises that way. So two things are looked at there:
 
     - *The bend.* It is ``_LEAST_BEND`` of its trace in each direction, as
       much as was added: a step was then half of the whole one at least.
     - *What is missing.* ``s' B^-1 s``, of the slope ``s`` and the curvature
       ``B`` without anything added, is about the square of the distance to
-      the top, measured by ``B``. A slope ``T`` taken at this point instead
-      of at the top is off by at most the root of it times that of
-      ``dT' B^-1 dT`` (Cauchy and Schwarz).
-    - *Rounding.* That of ``x'k`` grows as the bend falls. It has no bound
-      written out: with a LogNormal it grows with the weights too.
+      the top, measured by ``B``, and twice what ``f`` still rises. (That it
+      is asks that ``B`` changes little on the way, which a bound on the
+      third derivative gives when it is as small as this.)
 
-    So the margins of :class:`_Top` do not follow from an argument alone.
-    They were compared with exact slopes, on some 6,000 samples with weights
-    up to 1e6: with a firm bend none was off by more than 1e-10, and else by
-    3e-8 at the most.
+    :class:`_Top` says what follows from there. Rounding is not in it: that of
+    ``x'k`` grows as the bend falls, and has no bound written out. It was
+    compared with exact slopes, on some 6,000 samples with weights up to 1e6:
+    with a firm bend none was off by more than 1e-10.
 
     (The regressions leave out a column that the others give to 1e-7, so no
     fit is known that was answered wrongly without this.)"""
@@ -273,7 +288,7 @@ def _top(f: Concave, k: Array) -> _Top | None:
     if k_top is None or k_top.size == 1:
         # (one number: far out the terms cannot cancel, and the damping is a
         # share of the only curvature there is)
-        return None if k_top is None else _Top(k_top, True)
+        return None if k_top is None else _Top(k_top)
     value, slope, bend = f(k_top)
     if not bend.size or not np.all(np.isfinite(bend)):
         return None
@@ -283,7 +298,7 @@ def _top(f: Concave, k: Array) -> _Top | None:
     missing = float(slope @ np.linalg.solve(-bend, slope))
     if not missing <= _LEFT * (1.0 + abs(value)):
         return None
-    return _Top(k_top, least >= _FIRM_BEND)
+    return _Top(k_top, least >= _FIRM_BEND, missing)
 
 
 def _log_certain(x: Array) -> Array:
@@ -478,7 +493,7 @@ def _flat_probit(seen: Seen) -> tuple[float, _Top | None] | None:
         lost = (n * w * np.maximum(eta, 0.0))[runs]
         value = float(smooth(eta)[0].sum() - lost.sum())
         if best is None or value > best[0]:
-            best = value, _Top(V @ top.k, top.firm)
+            best = value, top._replace(k=V @ top.k)
     return best
 
 
@@ -636,7 +651,7 @@ def _flat(seen: Seen, link: str) -> _Way | None:
     if at is None:
         return _CLOSED
     slope, clear = _slope(late, link, at.k)
-    above, below = at.told(slope, late.margin)
+    above, below = at.told(slope, late)
     if above and clear:
         return _Way(value, rises=True)
     top = link == "probit" and (
@@ -717,7 +732,7 @@ def _ended(seen: Seen) -> _Way | None:
     square = _tilted(seen, X @ top.k)[2]
     slope = 0.5 * float(n @ (square - seen.s**2))
     size_of = 0.5 * float(n @ (square + seen.s**2))
-    above, below = top.told(slope / size_of, seen.margin)
+    above, below = top.told(slope / size_of, seen)
     return _Way(f(top.k)[0], above, below, why="window")
 
 

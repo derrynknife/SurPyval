@@ -16,6 +16,7 @@ from scipy.special import erfcx, log_ndtr
 import surpyval as sp
 from surpyval import AcceleratedLife, life_models
 from surpyval.univariate.regression import _no_maximum
+from surpyval.utils import windowed_maximum_proof as windowed
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fit_anyway,
@@ -27,6 +28,8 @@ from surpyval.utils.windowed_maximum_proof import (
     _early_in_every_group,
     _flat,
     _flat_probit,
+    _top,
+    _Top,
     windowed_proof,
 )
 
@@ -848,6 +851,32 @@ def test_no_answer_from_a_climb_that_stops_short(power, exists, none):
             shown = none or _early_in_every_group(seen)
             assert way.rises == (slope > 0)
             assert way.top == bool(slope < 0 and shown)
+
+
+def test_a_point_short_of_the_top_is_not_taken_for_it(monkeypatch):
+    def hill(k):
+        off = k - np.array([1.0, 2.0])
+        return -0.5 * float(off @ off), -off, -np.eye(2)
+
+    assert _top(hill, np.zeros(2)).firm
+    monkeypatch.setattr(windowed, "_climb", lambda f, k: k)
+    near = np.array([1.0, 2.0])
+    assert _top(hill, near + 1e-9) is not None
+    assert _top(hill, near + 1e-7) is None
+
+
+def test_a_refusal_allows_for_what_is_missing():
+    one, none = np.ones(2), np.full(2, INF)
+    seen = Seen(one, one, 0 * one, none, np.eye(2), one, 1e-10, 0.0)
+    slope = -2e-6
+    assert _Top(one).told(slope, seen) == (False, True)
+    assert _Top(one, missing=1e-14).told(slope, seen) == (False, True)
+    assert _Top(one, missing=1e-13).told(slope, seen) == (False, False)
+    # and for rows that count for less than a unit
+    light = seen._replace(n=np.array([1.0, 0.01]))
+    assert _Top(one, missing=1e-14).told(slope, light) == (False, False)
+    assert _Top(one, firm=False).told(slope, seen) == (False, False)
+    assert _Top(one, firm=False).told(-slope, seen) == (True, False)
 
 
 def test_a_group_with_a_failure_is_not_held_at_the_corner():
