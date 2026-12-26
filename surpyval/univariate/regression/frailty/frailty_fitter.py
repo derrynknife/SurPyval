@@ -348,12 +348,18 @@ def _held_covariance(
     return out
 
 
+def why_no_frailty(n_groups: int, than: str) -> str:
+    """Why a fit is one without a frailty."""
+    if n_groups == 1:
+        return "one group says nothing of how groups differ"
+    return f"the {n_groups} groups differ no more than {than}"
+
+
 def _warn_boundary(family: str, n_groups: int) -> None:
     """Say that ``theta`` is on its boundary 0 (no detectable frailty) and
     what that means for its inference."""
     warnings.warn(
-        "The {} frailty's theta is estimated at its boundary 0: the {} "
-        "groups differ no more than the model without frailty allows, so "
+        "The {} frailty's theta is estimated at its boundary 0: {}, so "
         "the fit is that model (every frailty 1). theta has no Wald "
         "standard error or interval there (nan), and those of the other "
         "parameters take it as known; use method='lr', whose interval "
@@ -361,7 +367,10 @@ def _warn_boundary(family: str, n_groups: int) -> None:
         "likelihood ratio against the fit without frailty, whose null "
         "distribution on the boundary is a 50:50 mixture of 0 and "
         "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
-        "p-value.".format(family.replace("_", " "), n_groups),
+        "p-value.".format(
+            family.replace("_", " "),
+            why_no_frailty(n_groups, "the model without frailty allows"),
+        ),
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -569,7 +578,9 @@ class GroupedRows:
         return _EntryIntervalData(rows=rows, **data)
 
 
-def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
+def grouped_data(
+    x: Any, Z: Any, c: Any, n: Any, groups: Any, one_group: bool = False
+) -> tuple[
     npt.NDArray,
     "npt.NDArray | None",
     npt.NDArray,
@@ -582,7 +593,9 @@ def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
     Z, c, w, labels, inv)``, with ``Z`` ``None`` when not given, ``w`` the
     counts, and ``labels`` the distinct groups and ``inv`` each row's index
     into them."""
-    rows = grouped_rows(x, Z, c, n, groups, exact_only=True)
+    rows = grouped_rows(
+        x, Z, c, n, groups, exact_only=True, one_group=one_group
+    )
     return rows.x, rows.Z, rows.c, rows.w, rows.labels, rows.inv
 
 
@@ -595,11 +608,19 @@ def grouped_rows(
     tl: Any = None,
     entry_selects: Any = None,
     exact_only: bool = False,
+    one_group: bool = False,
 ) -> GroupedRows:
     """The data of a shared-frailty fit, checked. Rows with a missing or
     infinite covariate, or a missing group label, are dropped with a
-    warning; at least one failure and two groups are required.
-    ``exact_only`` refuses left- and interval-censored rows.
+    warning; at least one failure and, but for ``one_group``, two groups are
+    required. ``exact_only`` refuses left- and interval-censored rows.
+
+    A likelihood with ``one_group`` has a maximum as any other, and without
+    late entry it is always the one without a frailty, whatever the frailty's
+    law. With the level of the hazard free, the group's ``D`` failures and
+    cumulative hazard ``H`` give ``E[(u H)^D exp(-u H)]`` times what does not
+    depend on the level, and ``z^D exp(-z)`` is at most ``D^D exp(-D)``: what
+    the fit without a frailty has, whose ``H`` is ``D``.
 
     The rows are returned sorted by every column (time, censoring,
     covariates, group and count, as ``canonical_order`` sorts, and entry),
@@ -686,10 +707,10 @@ def grouped_rows(
 
     labels, inv = np.unique(groups, return_inverse=True)
     n_groups = labels.shape[0]
-    if n_groups < 2:
+    if n_groups < 2 and not one_group:
         raise ValueError(
-            "The frailty variance is not identifiable from a single "
-            "group; at least two groups are required."
+            "One group says nothing of how groups differ: at least two are "
+            "required here."
         )
 
     # (``canonical_order``'s keys, the group by its place among the
@@ -1150,6 +1171,12 @@ class FrailtyFitter(FitterRepr):
         less likely that its group was kept, and the likelihood can have a
         maximum.
 
+        A Weibull baseline with a gamma, lognormal or positive stable
+        frailty has none either where all failures of every group come at
+        the group's last age, two or more of them together in some group,
+        and is refused: the shape and the spread of the frailty grow
+        without end.
+
         Returns
         -------
         FrailtyModel
@@ -1183,7 +1210,9 @@ class FrailtyFitter(FitterRepr):
         >>> seen.beta.round(3), round(seen.theta, 3)
         (array([0.332]), 0.487)
         """
-        rows = grouped_rows(x, Z, c, n, groups, tl, entry_selects)
+        rows = grouped_rows(
+            x, Z, c, n, groups, tl, entry_selects, one_group=True
+        )
         Zm, c, w = rows.Z, rows.c, rows.w
         labels, inv = rows.labels, rows.inv
         if self.family in LAPLACE_FAMILIES:

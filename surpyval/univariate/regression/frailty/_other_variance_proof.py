@@ -97,6 +97,8 @@ from surpyval.utils.maximum_proof import (
 
 from ._variance_proof import (
     LINEAR_BASELINES,
+    OTHER_BASELINE,
+    OTHER_KIND,
     Atoms,
     Cause,
     Ceiling,
@@ -517,8 +519,10 @@ def prove_other(
 ) -> Ceiling:
     """``_variance_proof.prove_gamma`` for a lognormal or an inverse
     Gaussian frailty and one cause of failure."""
-    if family not in FAMILIES or cause.name not in LINEAR_BASELINES:
-        return Ceiling(None, reason="not a proven kind of fit")
+    if family not in FAMILIES:
+        return Ceiling(None, reason=OTHER_KIND)
+    if cause.name not in LINEAR_BASELINES:
+        return Ceiling(None, reason=OTHER_BASELINE)
     seen = (n > 0) & ((x > 0) | failed)
     if not np.all(x[seen] > 0):
         return Ceiling(None, reason="a failure at age 0")

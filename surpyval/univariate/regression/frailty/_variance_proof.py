@@ -528,8 +528,13 @@ def _near_zero(
 
 #: Why a fit is of a kind that has no proof here, and is not compared with
 #: the best without a frailty either
-OTHER_KIND = "not a proven kind of fit"
-OTHER_BASELINE = "a baseline that is not log-linear"
+OTHER_KIND = (
+    "there is no proof for late entry, inspected units or this law of the "
+    "frailty"
+)
+OTHER_BASELINE = (
+    "there is no proof for a baseline other than the Weibull and Exponential"
+)
 NOT_COMPARED = (OTHER_KIND, OTHER_BASELINE)
 
 

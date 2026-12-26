@@ -8,7 +8,15 @@ import pytest
 from scipy.integrate import quad
 from scipy.optimize import minimize
 
-from surpyval import CoxFrailty, Exponential, Weibull, WeibullFrailty
+from surpyval import (
+    CompetingRisksFrailty,
+    CoxFrailty,
+    Exponential,
+    LogNormal,
+    Weibull,
+    WeibullFrailty,
+    from_dict,
+)
 from surpyval.univariate.regression.frailty import _other_variance_proof as op
 from surpyval.univariate.regression.frailty._on_request import (
     has_maximum,
@@ -193,3 +201,92 @@ def test_what_is_not_known_or_not_so():
         rng.weibull(2, 30), groups=np.repeat(np.arange(10), 3)
     )
     assert has_maximum(cox)[0] is True and prove(cox).gap is not None
+
+
+# -- one group, and what the models say ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "family", ["gamma", "lognormal", "inverse_gaussian", "positive_stable"]
+)
+@pytest.mark.parametrize("dist", [Weibull, LogNormal])
+def test_one_group_has_no_frailty(dist, family):
+    """It was refused, as if nothing could be fitted. The likelihood has a
+    maximum, always without a frailty."""
+    x, c = [4, 7, 9, 12, 15], [0, 0, 1, 0, 1]
+    fitter = FrailtyFitter.create(dist, family)
+    model = fitter.fit(x, c=c, groups=[1] * 5)
+    assert model.theta == 0
+    np.testing.assert_allclose(
+        model.neg_ll(), dist.fit(x, c).neg_ll(), atol=1e-7
+    )
+    nat = np.r_[model.dist_params, 0.0]
+    for theta in (0.1, 0.5, 0.9):
+        # At any level of the hazard: of the Weibull's scale, here
+        nat[-1] = theta
+        for scale in np.geomspace(0.3, 3, 15):
+            at = nat.copy()
+            if dist is Weibull:
+                at[0] = nat[0] * scale
+            assert fitter._neg_ll_of(at, model._fit_data, 0) >= model._neg_ll
+
+
+def test_one_group_elsewhere():
+    x, g = [4, 7, 9, 12, 15], [1] * 5
+    for family in ("gamma", "inverse_gaussian", "positive_stable"):
+        model = CoxFrailty.fit(x, groups=g, family=family)
+        assert model.theta == 0 and model.maximum_exists
+    with pytest.raises(ValueError, match="at least two"):
+        CoxFrailty.fit(x, groups=g, family="lognormal")
+    with pytest.raises(ValueError, match="at least two groups"):
+        WeibullFrailty.fit_bayes(x, groups=g)
+    model = WeibullFrailty.fit(x, groups=g)
+    with pytest.raises(ValueError, match="only one"):
+        model.param_cb("alpha", method="bootstrap", n_boot=20)
+
+
+def test_the_models_say_what_is_proven():
+    model, *_ = fit(601, "inverse_gaussian")
+    assert model.maximum == "not proven" and model.maximum_exists is True
+    found = model.maximum_check()
+    assert found.status == "proven" and found.gap <= PROVEN_WITHIN
+    again = from_dict(model.to_dict())
+    assert again.maximum_exists is True
+
+
+def test_a_better_point_is_in_the_models_own_order():
+    model, *_ = fit(315, "gamma")
+    # The peak that the search first stops at, 0.042 lower
+    model.theta = 0.92215
+    data, k = model._fit_data, len(model.dist_params)
+    fitter = FrailtyFitter.create(model.dist, "gamma")
+    start = np.r_[np.log(model.dist_params), model.beta]
+    res = minimize(
+        lambda v: fitter._neg_ll_of(
+            np.r_[np.exp(v[:k]), v[k:], model.theta], data, v.size - k
+        ),
+        start,
+    )
+    model.dist_params, model.beta = np.exp(res.x[:k]), res.x[k:]
+    model._neg_ll, model.maximum = res.fun, "not proven"
+    model.maximum_gap = None
+    found = model.maximum_check()
+    assert found.status == "beaten" and found.params[-1] == 0
+    assert found.params.size == len(model.parameter_names)
+    better = fitter._neg_ll_of(found.params, data, model.beta.size)
+    np.testing.assert_allclose(model._neg_ll - better, found.by, atol=1e-7)
+
+
+def test_an_early_failure_from_another_cause_is_not_enough():
+    """Cause ``b`` fails at the last age of its groups alone, after every
+    group in which ``a`` fails early has ended: its shape can run off with
+    the variance."""
+    x = [5.0, 6.5, 6, 7, 11, 11, 4]
+    e = ["a", None, "a", "b", None, "b", None]
+    g = [0, 0, 1, 2, 3, 4, 4]
+    model = CompetingRisksFrailty.fit(x, None, e, groups=g)
+    assert model.maximum_exists is None
+    x[3], x[1] = 5.5, 12
+    g[3] = 0
+    model = CompetingRisksFrailty.fit(x, None, e, groups=g)
+    assert model.maximum_exists is True

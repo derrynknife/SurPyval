@@ -8,6 +8,9 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils.maximum_check import MaximumCheck
 
 from ._variance_proof import (
     LINEAR_BASELINES,
@@ -19,6 +22,10 @@ from ._variance_proof import (
     without,
 )
 
+UNCOVERED = (
+    "there is no argument for this baseline, or for late entry and inspected "
+    "units"
+)
 _COX = "CoxFrailtyModel"
 _CAUSES = "CompetingRisksFrailty"
 _MIXED = "CoxMixedEffectsModel"
@@ -105,6 +112,80 @@ def prove(model: Any) -> Ceiling:
     return fitter._prove(nat, data, in_fit=False)
 
 
+def _cox_has_maximum(model: Any) -> "tuple[bool | None, str]":
+    """:func:`has_maximum` of a ``CoxFrailty`` fit: where the coefficients of
+    the Cox fit without a frailty are proven to have a maximum."""
+    data = getattr(model, "_fit_data", None)
+    if data is None:
+        return None, "the model has no data"
+    if data["theta"] is not None:
+        return None, "the variance was given"
+    if model.family == "lognormal" and not _groups_compared(
+        data["x"], data["c"], data["n"], data["inv"]
+    ):
+        return None, "no failure is compared with a unit of another group"
+    if not _cox_is_proven(model, data):
+        return None, "the Cox fit without a frailty is not proven"
+    return True, "the coefficients have a maximum without a frailty, " + (
+        "and then the best variance is 0 or finite, always"
+    )
+
+
+def _cox_is_proven(model: Any, data: dict) -> bool:
+    """Whether the Cox fit without a frailty is proven to be the maximum."""
+    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.warnings import ignoring_warnings
+
+    from ..proportional_hazards.cox_ph import CoxPH
+
+    kept = np.flatnonzero(np.isfinite(model.beta))
+    if not kept.size:
+        return True
+    with quiet_maximum_warnings(), ignoring_warnings():
+        cox = CoxPH.fit(
+            data["x"],
+            data["Z"][:, kept],
+            data["c"],
+            data["n"],
+            tie_method=model.tie_method,
+            center=True,
+        )
+    return cox.maximum == "verified"
+
+
+def _groups_compared(x: Any, c: Any, n: Any, inv: Any) -> bool:
+    """Whether a failure has units of two groups at risk: the first failure
+    has the most (without late entry)."""
+    seen = np.asarray(n) > 0
+    first = np.min(x[seen & (c == 0)])
+    return np.unique(inv[seen & (x >= first)]).size > 1
+
+
+def _mixed_has_maximum(model: Any) -> "tuple[bool | None, str]":
+    """:func:`has_maximum` of a ``CoxMixedEffects`` fit: known for one random
+    intercept, without strata or late entry."""
+    engine, data = model._engine, model._prep
+    if engine is None or data is None:
+        return None, "the model has no data"
+    if model._options[1] is not None:
+        return None, "the variances were given"
+    if (
+        engine.n_psi != 1
+        or not np.all(data.terms[0].V == 1.0)
+        or data.strata is not None
+        or np.any(np.isfinite(data.tl))
+    ):
+        return None, "known for one random intercept, without strata or entry"
+    if not _groups_compared(data.x, data.c, data.w, data.terms[0].inv):
+        return None, "no failure is compared with a unit of another group"
+    rows = {"x": data.x, "Z": data.Z, "c": data.c, "n": data.w}
+    if not _cox_is_proven(model, rows):
+        return None, "the Cox fit without the random effect is not proven"
+    return True, "the coefficients have a maximum without the random " + (
+        "effect, and then the best variance is 0 or finite, always"
+    )
+
+
 def has_maximum(model: Any) -> "tuple[bool | None, str]":
     """Whether the data of a fit have a maximum of its likelihood, or
     ``None`` where that is not known, and why.
@@ -124,15 +205,14 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
       to its end, but for a factor that goes to 0: ``nu``, its root, and
       ``alpha``. There is none where failures are together at the end of
       every group (:func:`tied_at_the_end`)."""
-    if type(model).__name__ == _MIXED:
-        return None, "only known for one random intercept: CoxFrailty"
-    if type(model).__name__ == _COX:
-        if model.maximum == "no finite maximum":
-            return None, "a coefficient runs off"
-        return True, "the best variance of a Cox fit is always finite"
+    kind = type(model).__name__
+    if kind == _MIXED:
+        return _mixed_has_maximum(model)
+    if kind == _COX:
+        return _cox_has_maximum(model)
     layout = _layout_of(model)
     if layout is None:
-        return None, "not a proven kind of fit"
+        return None, UNCOVERED
     family = getattr(model, "family", "gamma")
     atoms, phi = layout.atoms, layout.to_phi()
     if atoms.shape_at.size == len(layout.causes) and family != (
@@ -152,7 +232,60 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
         if not np.isfinite(without(atoms, phi).top[0]):
             return None, "the fit without a frailty is not proven"
         if family == "inverse_gaussian":
-            return True, "the best variance is always finite"
+            return True, "the best variance is 0 or finite, always"
         if not np.isfinite(_endless(atoms, phi)):
-            return None, "a variance without end"
-    return True, "a variance without end has no likelihood"
+            return (
+                None,
+                (
+                    "the shape may run off with the variance: it is not shown "
+                    "that a failure comes before its group's last age"
+                ),
+            )
+    return (
+        True,
+        "the best variance is finite: the likelihood goes to 0 as it grows",
+    )
+
+
+def exists(model: Any) -> "tuple[bool | None, str]":
+    """``maximum_exists`` (``utils.maximum_check``)."""
+    return has_maximum(model)
+
+
+def check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` (``utils.maximum_check``)."""
+    known, why = has_maximum(model)
+    found = prove(model)
+    if found.gap is not None:
+        return MaximumCheck.proven(
+            found.gap,
+            "a ceiling over every variance, and at each over all the other "
+            "parameters",
+            exists=known,
+        )
+    if found.better is not None:
+        theta, point, by = found.better
+        return MaximumCheck.beaten(
+            _in_order(model, theta, point),
+            by,
+            "a higher peak at another variance",
+            exists=known,
+        )
+    if known is False:
+        return MaximumCheck.none(why)
+    if known:
+        return MaximumCheck.exists(f"{why}; of the fit: {found.reason}")
+    return MaximumCheck.not_known(found.reason or why)
+
+
+def _in_order(model: Any, theta: float, point: Any) -> npt.NDArray:
+    """A better point's parameters in the order of the model's own, an
+    aliased coefficient ``nan``."""
+    parts = point if isinstance(point, list) else [((), point)]
+    beta = np.atleast_2d(np.asarray(model.beta, dtype=float))
+    out = []
+    for (params, found), own in zip(parts, beta):
+        full = np.full(own.size, np.nan)
+        full[np.isfinite(own)] = found
+        out += [np.asarray(params, dtype=float), full]
+    return np.concatenate([*out, [theta]])

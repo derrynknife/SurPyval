@@ -928,7 +928,10 @@ class CoxFrailtyFitter(FitterRepr):
                 "theta must be a finite, non-negative frailty variance; "
                 "got {!r}.".format(theta)
             )
-        x, Zm, c, w, labels, inv = grouped_data(x, Z, c, n, groups)
+        # (one group's Laplace likelihood is the same at every variance)
+        x, Zm, c, w, labels, inv = grouped_data(
+            x, Z, c, n, groups, one_group=family != "lognormal"
+        )
         n_obs = x.shape[0]
         n_groups = labels.shape[0]
         Zfull = np.zeros((n_obs, 0)) if Zm is None else Zm

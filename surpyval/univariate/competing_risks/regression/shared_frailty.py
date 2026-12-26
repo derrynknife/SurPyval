@@ -1831,6 +1831,7 @@ def _read(
         None if tl is None else np.asarray(t, dtype=float)[first, 0],
         selects,
         exact_only=True,
+        one_group=True,
     )
     cause = cause[first][held.given]
     # (a cause whose failures were all on rows left out is not in the data)
@@ -2066,7 +2067,7 @@ def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
     """Whether what a search ``found`` is proven to be the maximum
     (``regression.frailty._variance_proof``)."""
     if found["maximum"] not in PASSED_CHECKS or estimates_only_active():
-        return Ceiling(None)
+        return Ceiling(None, reason="the fit does not pass its own checks")
     x = None
     if lik.tl is None or lik.by_unit:
         x = watched(lik.x, lik.tl, [part.dist.name for part in lik.parts])

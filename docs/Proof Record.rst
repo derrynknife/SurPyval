@@ -40,14 +40,14 @@ The models of the conformance suite, by the two answers for the data that each i
      - Models
    * - Tested before the fit
      - 56
-     - 13
-     - 8
-     - 77
+     - 14
+     - 10
+     - 80
    * - Known where the fit is proven
      - 17
-     - 54
-     - 0
-     - 71
+     - 59
+     - 2
+     - 78
    * - The data decide it
      - 0
      - 0
@@ -56,8 +56,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 128
+     - 128
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -786,27 +786,55 @@ Frailty
      - Is the fit proven to be it?
      - Is a peak near it proven?
      - The argument
-   * - Shared frailty with a parametric baseline
+   * - Shared frailty, gamma: ``WeibullFrailty``, ``ExponentialFrailty``
+     - Failures and right censored rows; for the Exponential also late entry with entry_selects="units"
+     - Likelihood
+     - Known where the fit is proven
+     - On some data: up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more
+     -
+     - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, lognormal and inverse Gaussian, with a Weibull or an Exponential baseline
+     - Failures and right censored rows
+     - Likelihood
+     - Known where the fit is proven: and on the data that the row above names; the inverse Gaussian needs no more than a fit without a frailty does
+     - On some data: by model.maximum_check() alone; for the lognormal not where the variance is above about 3, as the fit's own integral is not close enough there
+     -
+     - ``univariate/regression/frailty/_other_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, positive stable, with a Weibull or an Exponential baseline
+     - Failures and right censored rows
+     - Likelihood
+     - Known where the fit is proven: and on the data that the row of the gamma frailty names
+     - No
+     -
+     - ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty with another baseline, and with late entry or units inspected
      - Any that it takes
      - Likelihood
      - Not known
      - No
      -
      -
-   * - ``CoxFrailty``
+   * - ``CoxFrailty``, gamma
      - Any that it takes
      - Likelihood
-     - Not known
-     - No: the Cox fit without a frailty is proven, not the fit with one
+     - Tested before the fit
+     - On some data: where no frailty (a variance of 0) is best, in the fit; at another variance by model.maximum_check()
      -
+     - ``univariate/regression/frailty/_cox_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - ``CoxFrailty``, inverse Gaussian, positive stable and lognormal
+     - Any that it takes
+     - Likelihood
+     - Tested before the fit: the lognormal's is its Laplace approximation, and needs a failure with units of two groups at risk
+     - No
      -
+     - ``univariate/regression/frailty/_cox_laplace.py``, ``univariate/regression/frailty/_mixed_cox.py``, ``univariate/regression/frailty/_on_request.py``
    * - ``CoxMixedEffects``
      - Any that it takes
      - Partial likelihood
-     - Not known
+     - Known where the fit is proven: and with one random intercept, without strata or late entry
      - No
      -
-     -
+     - ``univariate/regression/frailty/_mixed_cox.py``, ``univariate/regression/frailty/_on_request.py``
    * - Frailty models of recurrent events
      - Any that they take
      - Likelihood
@@ -814,6 +842,29 @@ Frailty
      - No
      -
      -
+
+*What the data need for a best answer to exist*
+
+- **Shared frailty, gamma: WeibullFrailty, ExponentialFrailty** (Failures and right censored rows; for the Exponential also late entry with entry_selects="units")
+
+  - *Enough:* At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept, and for the Weibull the log age, among the covariates). That is what a fit without a frailty needs, and it is enough for the Exponential. A Weibull also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0.
+  - *There is none where:* A Weibull, where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. It is refused. With one failure to a group, at its end, nothing is known.
+  - *Just enough:* ``sp.WeibullFrailty.fit([5, 8, 9], c=[0, 1, 1], groups=[0, 0, 1])``, ``sp.WeibullFrailty.fit([5, 5, 8, 8, 9], c=[0, 0, 0, 0, 1], groups=[0, 0, 1, 1, 1])``, ``sp.ExponentialFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])``
+  - *Just short:* ``sp.WeibullFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])``
+
+- **CoxFrailty, gamma** (Any that it takes)
+
+  - *Exactly when:* What the Cox fit without a frailty needs: at least one failure, and no combination of the covariates that separates the failures (none for which, at every failure time, those that fail have the largest value of all at risk, and at one of them some other unit at risk has a smaller one). The best variance is then always 0 or finite; with a single group it is always 0.
+  - *Just enough:* ``sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], groups=[0, 0, 1, 1])``
+  - *Just short:* ``sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], groups=[0, 1, 0, 1])``
+
+- **CoxFrailty, inverse Gaussian, positive stable and lognormal** (Any that it takes)
+
+  - *Exactly when:* As for the gamma: what the Cox fit without a frailty needs.
+
+- **CoxMixedEffects** (Any that it takes)
+
+  - *Enough:* With one random intercept: what the Cox fit without it needs, and a failure with units of two groups at risk.
 
 Non-parametric curves
 ---------------------
@@ -1041,7 +1092,14 @@ Competing risks and multi-state
      - Yes
      -
      - ``univariate/competing_risks/regression/_no_maximum.py``, :doc:`Parametric Estimation`
-   * - ``CompetingRisksFrailty``
+   * - ``CompetingRisksFrailty``, every cause a Weibull or an Exponential
+     - Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects="units"
+     - Likelihood
+     - Known where the fit is proven
+     - On some data: up to 400 rows times causes in the fit; model.maximum_check() for more
+     -
+     - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - ``CompetingRisksFrailty`` with another baseline, or with late entry
      - Any that it takes
      - Likelihood
      - Not known
@@ -1073,6 +1131,13 @@ Competing risks and multi-state
 - **MultiStateProportionalHazards** (Any that it takes)
 
   - *Exactly when:* What ``CoxPH`` needs, of the stacked transitions.
+
+- **CompetingRisksFrailty, every cause a Weibull or an Exponential** (Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects="units")
+
+  - *Enough:* For each cause, what its own fit without a frailty needs, the failures from other causes read as units still running; and for each cause with a Weibull baseline a group in which a unit failed from that cause before the group's last age, that no combination of the covariates moves to the end of its group. (An early failure from another cause is not enough.)
+  - *There is none where:* Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. It is refused.
+  - *Just enough:* ``sp.CompetingRisksFrailty.fit([5, 8, 9, 9], None, ['a', 'b', None, None], groups=[0, 0, 0, 1])``
+  - *Just short:* ``sp.CompetingRisksFrailty.fit([5, 5, 8, 8, 9], None, ['a', 'b', 'a', 'b', None], groups=[0, 0, 1, 1, 2])``
 
 Copulas and other multivariate models
 -------------------------------------

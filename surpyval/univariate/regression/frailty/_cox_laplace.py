@@ -87,6 +87,7 @@ from .._aliasing import expand
 from .._fit_skeleton import covariate_center
 from ..proportional_hazards.cox_likelihood import baseline_at_origin
 from .families import laplace_log_integral, posterior_mean, whole_counts
+from .frailty_fitter import why_no_frailty
 
 # The search for theta, on its log, as for the gamma frailty: from 1e-6
 # (no detectable frailty) to 100 for the inverse Gaussian's variance, and
@@ -309,16 +310,18 @@ def warn_cox_boundary(family: str, n_groups: int) -> None:
     """Say that a Cox frailty's ``theta`` is on its boundary 0, and what that
     means for its inference."""
     warnings.warn(
-        "The {} frailty's theta is estimated at its boundary 0: the {} "
-        "groups differ no more than the Cox model without frailty "
-        "allows, so the fit is that model (every frailty 1). theta has "
+        "The {} frailty's theta is estimated at its boundary 0: {}, so "
+        "the fit is that model (every frailty 1). theta has "
         "no Wald standard error or interval there (nan), and those of the "
         "coefficients take it as known; use method='lr', whose interval "
         "starts at 0. Test theta = 0 "
         "by twice log_likelihood - log_likelihood_no_frailty, whose null "
         "distribution on the boundary is a 50:50 mixture of 0 and "
         "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
-        "p-value.".format(family.replace("_", " "), n_groups),
+        "p-value.".format(
+            family.replace("_", " "),
+            why_no_frailty(n_groups, "the Cox model without frailty allows"),
+        ),
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
