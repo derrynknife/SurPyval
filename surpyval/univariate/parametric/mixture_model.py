@@ -2373,9 +2373,8 @@ class MixtureModel(
     def random(
         self,
         size: int,
-        *args: Any,
+        *,
         random_state: Any = None,
-        **kwargs: Any,
     ) -> Any:
         """
         Draw random samples from the fitted mixture.
@@ -2415,7 +2414,7 @@ class MixtureModel(
         return rvs
 
     @keeps_query_shape
-    def df(self, x: Any, *args: Any, **kwargs: Any) -> Any:
+    def df(self, x: Any) -> Any:
         """
         The probability density function of the fitted model.
 
@@ -2439,7 +2438,7 @@ class MixtureModel(
         return df
 
     @keeps_query_shape
-    def ff(self, x: Any, *args: Any, **kwargs: Any) -> Any:
+    def ff(self, x: Any) -> Any:
         """
         The cumulative density function of the fitted model.
 
@@ -2462,7 +2461,7 @@ class MixtureModel(
         return F
 
     @keeps_query_shape
-    def sf(self, x: Any, *args: Any, **kwargs: Any) -> Any:
+    def sf(self, x: Any) -> Any:
         """
         The survival function of the fitted model.
 
@@ -2550,7 +2549,7 @@ class MixtureModel(
         return H, h
 
     @keeps_query_shape
-    def Hf(self, x: Any, *args: Any, **kwargs: Any) -> Any:
+    def Hf(self, x: Any) -> Any:
         """
         The cumulative hazard function of the fitted mixture, ``-log
         sf(x)``.
@@ -2601,7 +2600,7 @@ class MixtureModel(
                 H[gone] = -logsumexp(log_w + log_s, axis=0)
         return H
 
-    def cs(self, x: Any, given: Any, *args: Any, **kwargs: Any) -> Any:
+    def cs(self, x: Any, given: Any) -> Any:
         """
         The conditional survival function of the fitted model.
 
@@ -2642,7 +2641,7 @@ class MixtureModel(
         return np.where(np.isinf(H_given), np.nan, out)[()]
 
     @keeps_query_shape
-    def hf(self, x: Any, *args: Any, **kwargs: Any) -> Any:
+    def hf(self, x: Any) -> Any:
         """
         The hazard function of the fitted mixture, ``df(x) / sf(x)``.
 
@@ -2724,7 +2723,7 @@ class MixtureModel(
         return hf
 
     @keeps_query_shape
-    def qf(self, p: Any, *args: Any, **kwargs: Any) -> Any:
+    def qf(self, p: Any) -> Any:
         """
         The quantile function of the fitted mixture: the time by which a
         fraction ``p`` has failed (the B10 life is ``qf(0.1)``).
