@@ -306,6 +306,9 @@ a Weibull or a Gumbel baseline suppose too that a unit of* :math:`B_2` *was seen
 or after the last failure of all. Then* :math:`\ell` *has a highest point, for each
 of the six baselines above and for a Gamma.*
 
+For a Weibull less is enough: a unit of :math:`B_2` seen as late as the last failure, and that unit after all
+those of :math:`B_1`. The others of :math:`B_2` can have any age (Theorem 5 of :doc:`additive_weibull`).
+
 *Proof.*
 
 **Step 1: a ceiling in the baseline alone.** Let :math:`c` stand for constants that

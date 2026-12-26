@@ -75,6 +75,11 @@ alpha)^b``, which is more than ``b log(s / alpha)``, all that each of those at
 failures at 0 lose the shape times the log of the ratio of their ages. In every
 other way off the failures at 0 lose as before.
 
+*For a Weibull* less is enough: a unit seen as late as the last failure is in a
+balance, of units of any age, and a failure is in one whose units were all seen
+before it (:func:`_by_last_unit`). The proof is that of a ceiling for large
+shapes (``docs/proofs/additive_weibull.rst``, Theorem 5).
+
 Were all the units of a group seen at one age, their baseline could be
 cancelled there. That can leave no highest point even with two failures at 0:
 failures at 4 and 5 there, and three at 20 in the group. The Weibull with
@@ -108,6 +113,15 @@ _BASELINES = {
     "Gamma_": False,
 }
 
+#: The page with the proofs, and that of the ceiling over a Weibull's shapes
+PAGE = "proofs/additive_distributional"
+SHAPES = "proofs/additive_weibull"
+
+_KEPT = (
+    "failures and later ages among units whose covariates cancel keep the "
+    "baseline from concentrating"
+)
+
 
 def balanced(Z: npt.NDArray) -> npt.NDArray:
     """Which rows of ``Z`` are in a balance: a mask of the largest set of rows
@@ -140,6 +154,16 @@ def balanced(Z: npt.NDArray) -> npt.NDArray:
     out = np.zeros(len(Z), dtype=bool)
     out[left] = True
     return out
+
+
+def _by_last_unit(x: npt.NDArray, failed: npt.NDArray, Z: npt.NDArray) -> bool:
+    # (the latest unit in a balance: the others of the first failure's have
+    # the most room before it)
+    late = x >= np.max(x[failed])
+    late[late] &= balanced(Z)[late]
+    if not late.any():
+        return False
+    return _holds(x < np.max(x[late]), failed, Z)
 
 
 def _by_balances(
@@ -190,13 +214,13 @@ def _in_groups(x: npt.NDArray, failed: npt.NDArray, Z: npt.NDArray) -> bool:
 
 def has_highest_point(
     dist: Any, data: Any, Z: npt.NDArray
-) -> "tuple[bool | None, str]":
+) -> "tuple[bool | None, str, str]":
     """Whether an additive hazards likelihood is proven to have a highest point
     on ``data``, ``Z`` the covariates whose coefficients are searched, with
-    nothing held; and why."""
+    nothing held; why; and by which theorem."""
     family = family_of(dist)
     if family not in _BASELINES:
-        return None, "not known for this baseline"
+        return None, "not known for this baseline", ""
     n = np.asarray(data._likelihood_counts(), dtype=float)
     kept = n > 0
     c = np.asarray(data.c)[kept]
@@ -206,31 +230,30 @@ def has_highest_point(
         or not np.any(c == 0)
         or np.any(np.isfinite(t) & (t != dist.support[0]))
     ):
-        return None, (
+        return (
+            None,
             "known only for failures at known times and units still running, "
-            "watched from the start"
+            "watched from the start",
+            "",
         )
     x = np.asarray(data.x, dtype=float)
     x = (x[:, 0] if x.ndim == 2 else x)[kept]
     if not np.all(x > 0) or not np.all(np.isfinite(x)):
-        return None, "known only for times above 0"
+        return None, "known only for times above 0", ""
     failed, Z = c == 0, np.asarray(Z, dtype=float)[kept]
     grows = _BASELINES[family]
     if _by_balances(x, failed, Z, grows) or (
         grows and _in_groups(x, failed, Z)
     ):
-        return True, (
-            "failures and later ages among units whose covariates cancel "
-            "keep the baseline from concentrating"
-        )
-    return None, (
+        return True, _KEPT, f"{PAGE}: Theorems A3 and A4"
+    if family == "Weibull_" and _by_last_unit(x, failed, Z):
+        return True, _KEPT, f"{SHAPES}: Theorem 5"
+    return (
+        None,
         "no failure and later age were found among units whose covariates "
-        "cancel, which would keep the baseline from concentrating"
+        "cancel, which would keep the baseline from concentrating",
+        "",
     )
-
-
-#: The page with the proofs
-PAGE = "proofs/additive_distributional"
 
 
 def exists(model: Any) -> "Existence | None":
@@ -271,9 +294,7 @@ def exists(model: Any) -> "Existence | None":
             f"{PAGE}: Theorems A1 and A2",
         )
     Z = np.asarray(model.data.Z, dtype=float)[:, [j - k for j in free[k:]]]
-    found, why = has_highest_point(model.model.dist, model.data, Z)
-    theorem = f"{PAGE}: Theorems A3 and A4" if found else ""
-    return Existence(found, why, theorem)
+    return Existence(*has_highest_point(model.model.dist, model.data, Z))
 
 
 def searched(model: Any) -> "tuple[list[int], bool] | None":

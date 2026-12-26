@@ -193,3 +193,37 @@ def test_rows_all_but_certain_leave_nothing_to_prove():
             [8, 4, 6, 6], [[1.0], [1.0], [2.0], [0.0]], c=[-1, -1, -1, 1]
         )
     assert model.maximum == "no finite maximum"
+
+
+#: Two peaks, at the shapes 0.592 and 2.310 (``docs/proofs/
+#: additive_weibull.rst``, theorem 7)
+_TWO_PEAKS = [0.1, 1, 9, 10, 10], [[1], [0], [0], [0], [1]], [4, 1, 2, 2, 1]
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("w", [None, 0.5, 3.0])
+def test_a_weibull_over_every_shape(w):
+    x, Z, n = _TWO_PEAKS
+    w = None if w is None else np.full(5, w)
+
+    def fit(init):
+        return sp.WeibullAH.fit(x, Z, n=n, w=w, init=init)
+
+    high, low = fit([4.3, 0.6, 0.1]), fit([9.0, 2.35, 0.4])
+    found = high.maximum_check()
+    assert found.status == "proven" and found.maximum_exists is True
+    assert found.gap <= 1e-6 * (1.0 if w is None else w[0])
+    assert found.theorem == "proofs/additive_weibull: Theorems 5 and 6"
+    # At the other peak the check gives the better parameters
+    assert low.params[1] > 2
+    found = low.maximum_check()
+    assert found.status == "beaten"
+    better = fit(list(found.params))
+    assert low._neg_ll - better._neg_ll >= found.by > 0
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_held_weibull_is_not_asked_over_every_shape():
+    x, Z, n = _TWO_PEAKS
+    model = sp.WeibullAH.fit(x, Z, n=n, fixed={"beta": 2.35})
+    assert model.maximum_check().status == "not known"

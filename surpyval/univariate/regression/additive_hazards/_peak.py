@@ -57,6 +57,9 @@ Gamma, whose shape is no spread, and data in which a hazard of 0 at a unit
 still running holds the fit: a group in which nobody failed, say, whose
 coefficient only that limit stops. (The support is left out here: with fewer
 limits the ceiling is no lower.)
+
+For a Weibull there can be a ceiling over every shape
+(:mod:`._shape_ceiling`), and :func:`maximum_check` asks for that first.
 """
 
 from __future__ import annotations
@@ -79,7 +82,9 @@ from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.weights import as_weighted
 
 from ..kinds import ADDITIVE_HAZARD
-from ._exists import PAGE, searched
+from ._exists import PAGE, SHAPES, searched
+from ._shape_ceiling import Rows, best_at, check_shapes, log_likelihood
+from ._shape_ceiling import rows_of as rows_from_0
 
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
 _HALF_LOG_2PI = 0.5 * float(np.log(2.0 * np.pi))
@@ -624,10 +629,49 @@ def distance_of(model: Any) -> "float | None":
     return float(found.radius)
 
 
+def _over_every_shape(model: Any) -> "MaximumCheck | None":
+    """What the ceiling over every shape of a Weibull says of a fit: that it
+    is the best, or a better one; ``None`` where it says neither."""
+    rows = rows_from_0(model)
+    fitted = searched(model)
+    if isinstance(rows, str) or fitted is None or fitted[1]:
+        return None
+    found = check_shapes(model)
+    if found.gap is not None:
+        answer = MaximumCheck.proven(
+            found.gap, "no shape, scale and coefficients are above a ceiling"
+        )
+        return replace(answer, theorem=f"{SHAPES}: Theorems 5 and 6")
+    if found.reason != "higher" or found.shape is None:
+        return None
+    return _better(model, rows, found.shape)
+
+
+def _better(model: Any, rows: Rows, s: float) -> "MaximumCheck | None":
+    """The best at the shape ``s``, where it is above the fit."""
+    best = best_at(rows, s)
+    if best is None:
+        return None
+    last, beta = float(np.max(rows.x)), best[1:]
+    alpha = float(last * np.exp(-np.log(best[0]) / s))
+    there = log_likelihood(rows, s, float((last / alpha) ** s), beta).lo
+    unit = as_weighted(1.0, model.data.n, model.data.w)
+    own = -float(model._neg_ll)
+    by = float(there) * unit - own - 1e-9 * max(abs(own), 1.0)
+    if not by > 0:
+        return None
+    return MaximumCheck.beaten(
+        np.r_[alpha, s, beta], by, "the likelihood is higher at another shape"
+    )
+
+
 def maximum_check(model: Any) -> MaximumCheck:
     """``maximum_check()`` of an additive hazards ``model``."""
     if getattr(model, "kind", None) != ADDITIVE_HAZARD:
         return MaximumCheck.not_known("")
+    everywhere = _over_every_shape(model)
+    if everywhere is not None:
+        return everywhere
     distance = distance_of(model)
     found = check_model(model)
     if distance is None:

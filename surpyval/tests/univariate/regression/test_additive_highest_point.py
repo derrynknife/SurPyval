@@ -13,6 +13,7 @@ from surpyval.univariate.regression.additive_hazards._earlier_ridge import (
 )
 from surpyval.univariate.regression.additive_hazards._exists import (
     balanced,
+    exists,
     has_highest_point,
 )
 from surpyval.univariate.regression.additive_hazards._ridge import find_ridge
@@ -265,3 +266,16 @@ def test_an_answer_names_its_theorem():
     ):
         told = repr(model.maximum_check())
         assert "proven" in told and theorem in told
+
+
+def test_a_weibull_needs_only_the_last_unit_late():
+    # The last unit cancels only with one seen first of all
+    x, z, c = [2, 3, 4, 5, 6, 9], [0, 0, -1, 1, 0, 1], [0] * 6
+    Z = np.array(z, float)[:, None]
+    assert _told("Weibull", x, c, Z) is True
+    assert _told("Gumbel", x, c, Z) is None
+    levels = [_far(x, c, z, b, "Weibull") for b in (20, 40, 80)]
+    assert levels[0] > levels[1] > levels[2]
+    model = sp.WeibullAH.fit(x, Z)
+    theorem = "proofs/additive_weibull: Theorem 5"
+    assert exists(model) == (True, exists(model).why, theorem)
