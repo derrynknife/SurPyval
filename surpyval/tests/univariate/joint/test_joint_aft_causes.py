@@ -39,7 +39,7 @@ from surpyval.tests.univariate.joint.test_joint_causes import (
 from surpyval.tests.univariate.joint.test_joint_marker_causes import (
     _data as _marker_data,
 )
-from surpyval.univariate.joint._aft_causes import _running
+from surpyval.univariate.joint._likelihood import _running
 from surpyval.univariate.joint.joint_ph import search_space
 
 ITEM = dict(markers={0: 3.0, 60: 3.4, 120: 3.9, 180: 4.3}, given=200)
