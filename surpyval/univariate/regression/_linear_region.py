@@ -1973,12 +1973,12 @@ class _Rate(_Held):
         c = v + f.base.logged * self.time - u + way
         known = _hazard_from_0(f.base.law)
 
-        def off(w: Array) -> tuple[Array, Array]:
+        def off(w: Array, i: npt.NDArray[np.intp]) -> tuple[Array, Array]:
             W = np.exp(w)
             level, slope = f.scale.of(W), f.scale.slope(W)
-            out, rise = w + level + slope - c, 1.0 + known.rise(w)
+            out, rise = w + level + slope - c[i], 1.0 + known.rise(w)
             if df:
-                H = _exp(level + u)
+                H = _exp(level + u[i])
                 out, rise = out - H, rise - H * W * np.exp(slope)
             return out, rise
 
@@ -2475,24 +2475,31 @@ def _places(n: int, rng: np.random.Generator) -> Array:
 
 
 def _newton(
-    f: Callable[[Array], tuple[Array, Array]], x: Array, a: Array, b: Array
+    f: Callable[[Array, npt.NDArray[np.intp]], tuple[Array, Array]],
+    x: Array,
+    a: Array,
+    b: Array,
 ) -> Array:
-    """Where ``f``, which gives its value and its slope as well, crosses 0
-    between ``a``, where it is below 0, and ``b``, where it is above, by
-    Newton's steps from ``x``, or by halves where they leave the interval;
-    ``nan`` where it does not."""
-    a, b = np.array(a), np.array(b)
-    there = f(b)[0] >= 0
+    """Where ``f(x, i)``, which gives its value and its slope as well for
+    each of the entries ``i``, crosses 0 between ``a``, where it is below 0,
+    and ``b``, where it is above, by Newton's steps from ``x``, or by halves
+    where they leave the interval; ``nan`` where it does not."""
+    x, a, b = np.array(x), np.array(a), np.array(b)
+    there = f(b, np.arange(len(x)))[0] >= 0
+    i = np.flatnonzero(there)
     for _ in range(80):
-        value, slope = f(x)
-        a, b = np.where(value < 0, x, a), np.where(value < 0, b, x)
-        new = x - value / slope
-        inside = (new >= np.minimum(a, b)) & (new <= np.maximum(a, b))
-        new = np.where(inside, new, 0.5 * (a + b))
-        moved = np.abs(new - x) > 1e-15 * (1.0 + np.abs(x))
-        x = new
-        if not np.any(moved & there):
+        if not i.size:
             break
+        at = x[i]
+        value, slope = f(at, i)
+        a[i] = np.where(value < 0, at, a[i])
+        b[i] = np.where(value < 0, b[i], at)
+        new = at - value / slope
+        inside = new >= np.minimum(a[i], b[i])
+        inside &= new <= np.maximum(a[i], b[i])
+        x[i] = np.where(inside, new, 0.5 * (a[i] + b[i]))
+        # (the last digits can go to and fro)
+        i = i[np.abs(x[i] - at) > 1e-14 * (1.0 + np.abs(at))]
     return np.where(there, x, np.nan)
 
 
