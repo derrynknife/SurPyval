@@ -181,7 +181,7 @@ def test_log_likelihood_against_quadrature(fleet, fitter, family):
         warnings.simplefilter("error")
         model = fitter.fit(**rows, frailty=family)
     assert isinstance(model, SharedFrailtyModel)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     assert model.log_likelihood == pytest.approx(
         _independent_log_likelihood(model, rows, Z), abs=1e-8
     )

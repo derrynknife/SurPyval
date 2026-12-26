@@ -970,7 +970,7 @@ Frailty
      - Enough, *written, not read*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
      - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
-     - At the fit; on request: any number of clusters, *written, not read*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 50 clusters)
+     - At the fit; on request: any number of clusters, *written, not read*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 25 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
    * - The same with ``frailty="inverse_gaussian"``
      - Watched from age 0 (for ``CoxLewis`` from any age)
@@ -978,7 +978,7 @@ Frailty
      - Exact condition, *proven*: :doc:`Theorem 4 </proofs/recurrent_frailty>`
      - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
-     - At the fit; on request: any number of clusters, *written, not read*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 25 clusters)
+     - At the fit; on request: any number of clusters, *written, not read*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 8 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
    * - ``CrowAMSAA`` and ``Duane`` with a gamma, log-normal or inverse Gaussian frailty
      - No system watched from age 0
@@ -986,7 +986,7 @@ Frailty
      - None on some data, *argued*
      - Open
      - Open
-     - At the fit; on request: any number of clusters, *written, not read*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100, 50 and 25 clusters)
+     - At the fit; on request: any number of clusters, *written, not read*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100, 25 and 8 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
    * - Nested gamma frailty (``nested=True``)
      - Watched from age 0 (for ``CoxLewis`` from any age)

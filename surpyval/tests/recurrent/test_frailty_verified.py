@@ -71,6 +71,16 @@ def fitted(call):
         return call()
 
 
+def proven_gap(model):
+    """The gap of a proven fit: its own, or on request, where the fit has more
+    clusters than a proof is made for at every fit."""
+    if model.maximum == "verified":
+        return model.maximum_gap
+    assert model.maximum == "not proven"
+    assert len(model.cluster_ids) > _frailty_proof._AT_A_FIT[model.family]
+    return check_shared(model).gap
+
+
 def highest(model, rng, theta):
     """The highest log-likelihood from eight starts about the fit, with the
     parameters above 0 on their logs."""
@@ -126,12 +136,11 @@ def test_a_verified_fit_is_the_highest(family):
                 else dist.fit(d["x"], d["i"], d["c"], frailty=family, **more)
             )
         )
-        assert model.maximum == "verified"
-        assert 0 <= model.maximum_gap <= 1e-6
+        assert 0 <= proven_gap(model) <= 1e-6
         assert highest(model, rng, 2) <= model.log_likelihood + 2e-6
         said.add(model.theta > 0)
         again = SharedFrailtyModel.from_dict(model.to_dict())
-        assert again.maximum == "verified"
+        assert again.maximum == model.maximum
         assert again.maximum_gap == model.maximum_gap
     assert said == {True, False}
 
@@ -163,7 +172,7 @@ def test_systems_without_an_event_leave_a_maximum(family):
     i = [1, 1, 1, 1, 2, 2, *range(3, 15)]
     c = [0, 0, 0, 1, 0, 1] + [1] * 12
     model = fitted(lambda: CrowAMSAA.fit(x, i, c, frailty=family))
-    assert model.theta > 0 and model.maximum == "verified"
+    assert model.theta > 0 and 0 <= proven_gap(model) <= 1e-6
 
 
 def test_a_shape_that_is_best_at_its_edge_is_refused():
@@ -245,7 +254,8 @@ def test_a_spline_watched_from_0_is_proven():
                 frailty=family,
             )
         )
-        assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+        gap = model.maximum_gap if family is None else proven_gap(model)
+        assert 0 <= gap <= 1e-6
         if family is not None:
             best = highest(model, rng, 3)
             assert best <= model.log_likelihood + 2e-6
