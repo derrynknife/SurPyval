@@ -323,6 +323,24 @@ def _check_left_start(x: Any, tl: Any, fitters: list) -> None:
         )
 
 
+def _refuse_truncated_counts(fitters: list, tm: TransitionMatrix) -> None:
+    """Refuse right truncation (``tr``) with a transition whose
+    distribution has its mass at instants: the likelihood of a move takes
+    a density, the hazard times the survival, which on counts is the
+    survival just before, so each move would count a factor ``1 - h`` too
+    many and the fit would be far off."""
+    for fitter, pair in zip(fitters, tm.transitions):
+        if getattr(fitter, "discrete", False) or getattr(
+            fitter, "_on_counts", False
+        ):
+            raise ValueError(
+                f"Right truncation (tr) is not fitted where a transition's "
+                f"distribution is discrete ({fitter.name}, {pair!r}). For "
+                "one transition use the distribution's own fit(x, tr=...); "
+                "otherwise use a continuous distribution."
+            )
+
+
 def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
     """``data`` with its right truncation (each row's cut-off ``tr``, the
     state ``reached`` that had to be entered by then), checked."""
@@ -416,6 +434,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             from surpyval.multistate import _truncation
 
             _truncation.check(data, np.asarray(Z, dtype=float), clock)
+            _refuse_truncated_counts(fitters, data.tm)
         if data.has_intervals or truncated:
             from surpyval.multistate import _interval, _joint
 
