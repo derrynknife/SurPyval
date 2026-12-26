@@ -35,6 +35,12 @@ autograd differentiates exactly. The fit refines the nodes at its answer
 and searches again until the answer no longer moves, so the reported
 likelihood, gradient and Hessian are those with nodes refined at the
 estimate.
+
+Where the cause's shape is near 0, a part of its failures that counts comes
+at ages too small for a floating-point number, or for the density there to
+be one (a Weibull of shape 0.005 and scale 1 has 2% of them below
+:math:`10^{-323}`). The nodes then start at a small age instead, and
+:func:`chance_before` gives the chance of the ages before it.
 """
 
 from __future__ import annotations
@@ -83,6 +89,11 @@ PANEL_TO_ZERO = 10.0 ** np.arange(-16.0, -1.0, 0.5)
 PANEL_TO_ONE = 1.0 - 10.0 ** np.arange(-2.0, -9.0, -1.0)
 PANEL_RTOL = 1e-12
 _MAX_PANELS = 400
+# The share of a window's integral that its nodes may leave out at the
+# smallest ages; past it those ages are taken by :func:`chance_before`.
+LEFT_OUT = 1e-14
+# The age above which no density is too large for a floating-point number.
+SMALL_AGE = 1e-100
 
 
 def _gl(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
@@ -92,13 +103,75 @@ def _gl(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
     return lo[:, None] + width[:, None] * GL_X, width[:, None] * GL_W
 
 
-def _panels(phi: Any, lo: float, hi: float) -> npt.NDArray:
+# The rule of :func:`chance_before`, on (0, 1).
+_HEAD_EDGES = np.unique(np.concatenate([PANEL_BASE, PANEL_TO_ZERO]))
+_HEAD_X, _HEAD_W = (v.ravel() for v in _gl(_HEAD_EDGES[:-1], _HEAD_EDGES[1:]))
+
+
+def first_age(smallest: Any, b: Any) -> Any:
+    """The age the nodes of a window ``(0, b]`` start from where they
+    cannot start from 0: above the ``smallest`` age at which every cause's
+    density is a number, as the parameters move about in a search, by a
+    factor of 1e16 (less where ``b`` is not far above it)."""
+    log_first = np.log(smallest)
+    up = np.minimum(0.5 * (np.log(b) - log_first), np.log(1e16))
+    return np.exp(log_first + up)
+
+
+def chance_before(H: Any, log_h: Any, others: list) -> Any:
+    """The chance of a failure from a cause before a small age ``u``, by
+    its own cumulative hazard ``H`` and the log of its hazard rate at ``u``
+    and those of the ``others``, a list of pairs.
+
+    Next to 0 a cumulative hazard is a power of the age, so that of another
+    cause is a power of this one's, :math:`H_j(v) = H_j(u) s^{r_j}` where
+    :math:`s = H(v) / H(u)`, with :math:`r_j` the ratio of the slopes of
+    their logs in the log of the age. The chance is then
+
+    .. math::
+        H(u) \\int_0^1 \\exp\\{-H(u) s - \\sum_j H_j(u) s^{r_j}\\}\\,ds,
+
+    which needs no age below ``u``. It is exact for Weibull lives, and for
+    any law where no other cause has failures before ``u``.
+    """
+    H, log_h = anp.reshape(H, (-1, 1)), anp.reshape(log_h, (-1, 1))
+    gone = H * _HEAD_X
+    for H_j, log_h_j in others:
+        H_j = anp.reshape(H_j, (-1, 1))
+        some = H_j > 1e-300
+        # (a cause with no failures there by then takes nothing away)
+        safe = anp.where(some, H_j, 1.0)
+        ratio = anp.exp(anp.reshape(log_h_j, (-1, 1)) - log_h) * H / safe
+        ratio = anp.where(some, ratio, 1.0)
+        gone = gone + anp.where(some, H_j, 0.0) * _HEAD_X**ratio
+    return H[:, 0] * anp.dot(anp.exp(-gone), _HEAD_W)
+
+
+def early_windows(ages: npt.NDArray) -> tuple:
+    """The windows with an age in ``ages`` (not 0), and for every window
+    its place among them, or the place after the last."""
+    early = np.flatnonzero(ages > 0)
+    place = np.full(ages.size, early.size)
+    place[early] = np.arange(early.size)
+    return early, place
+
+
+def at_every_window(values: Any, place: npt.NDArray) -> Any:
+    """``values``, one for each of the early windows, at every window by
+    its ``place`` (:func:`early_windows`): 0 at the others."""
+    return anp.concatenate([values, np.zeros(1)])[place]
+
+
+def _panels(
+    phi: Any, lo: float, hi: float, from_start: bool = False
+) -> npt.NDArray:
     """Breakpoints on ``(lo, hi)``, graded, then halved where the
     eight-point rule on a panel and on its two halves differ by more than
-    ``PANEL_RTOL`` of the whole integral of ``phi`` (a vectorised function)."""
+    ``PANEL_RTOL`` of the whole integral of ``phi`` (a vectorised function).
+    Those of a window from the start of the support are graded towards it."""
     edges = lo + (hi - lo) * PANEL_BASE
-    if lo == 0:
-        edges = np.concatenate([edges, hi * PANEL_TO_ZERO])
+    if lo == 0 or from_start:
+        edges = np.concatenate([edges, lo + (hi - lo) * PANEL_TO_ZERO])
     edges = np.concatenate(
         [edges, PANEL_TO_ONE[(PANEL_TO_ONE > lo) & (PANEL_TO_ONE < hi)]]
     )
@@ -159,6 +232,11 @@ class _CauseRows:
     # nodes, and the weights, one row per window, zero-padded
     U_at: list = field(default_factory=list)
     W: npt.NDArray = field(default_factory=lambda: np.zeros((0, 0)))
+    # the windows whose nodes start at a small age and not at 0, every
+    # window's place among them, and every cause's view of that age
+    early: npt.NDArray = field(default_factory=lambda: np.zeros(0, dtype=int))
+    place: npt.NDArray = field(default_factory=lambda: np.zeros(0, dtype=int))
+    early_at: list = field(default_factory=list)
     # which of the prepared (merged) rows each exact and window row is
     index_exact: npt.NDArray = field(
         default_factory=lambda: np.zeros(0, dtype=int)
@@ -210,11 +288,12 @@ class JointData:
         for i, rows in enumerate(self.rows):
             if not rows.n_window.size:
                 continue
-            nodes, weights = [], []
+            nodes, weights, first = [], [], []
             for a, b in zip(rows.a, rows.b):
-                U, W = _window_nodes(self, i, params, a, b)
+                U, W, age = _window_nodes(self, i, params, a, b)
                 nodes.append(U)
                 weights.append(W)
+                first.append(age)
             M = max(u.size for u in nodes)
             U = np.zeros((len(nodes), M))
             W = np.zeros((len(nodes), M))
@@ -224,13 +303,19 @@ class JointData:
                 W[r, : w.size] = w
             rows.U_at = [_Above.of(U, lo) for lo in self.los]
             rows.W = W
+            ages = np.array(first)
+            rows.early, rows.place = early_windows(ages)
+            rows.early_at = [
+                _Above.of(ages[rows.early], lo) for lo in self.los
+            ]
 
 
 def _window_nodes(
     data: JointData, i: int, params: list, a: float, b: float
 ) -> tuple:
     """Nodes in time and weights for the integral over ``(a, b]`` of
-    cause ``i``'s sub-density, on its probability scale at ``params``."""
+    cause ``i``'s sub-density, on its probability scale at ``params``, and
+    the age they start from where they cannot start from 0 (else 0)."""
     dist, p_i = data.dists[i], params[i]
     with np.errstate(all="ignore"):
         Pa = (
@@ -268,21 +353,42 @@ def _window_nodes(
             Qa, Qb = np.asarray(dist.sf(np.array([a, b]), *p_i), dtype=float)
         lost = not Qa - Qb > 1e-13 * max(Qa, 1e-300)
         Pa, Pb, at = float(Qb), float(Qa), later_than
-    if not lost:
-        edges = _panels(lambda p: others(at(p)), Pa, Pb)
+
+    def nodes(lo: float, early: bool) -> tuple:
+        """The nodes from the probability ``lo``, the share of it each
+        stands for, their densities and which can be used."""
+        edges = _panels(lambda p: others(at(p)), lo, Pb, early)
         P, Wp = _gl(edges[:-1], edges[1:])
         U = at(P).ravel()
         with np.errstate(all="ignore"):
             f = np.asarray(dist.df(U, *p_i), dtype=float)
-        ok = np.isfinite(U) & (f > 1e-300) & np.isfinite(f)
-        W = np.where(ok, Wp.ravel() / np.where(ok, f, 1.0), 0.0)
+        return U, Wp.ravel(), f, np.isfinite(U) & (f > 1e-300) & np.isfinite(f)
+
+    if not lost:
+        U, Wp, f, ok = nodes(Pa, False)
+        age = 0.0
+        if Pa == 0 and data.los[i] == 0 and U.min() < SMALL_AGE:
+            with np.errstate(all="ignore"):
+                seen = ok & np.all(
+                    [
+                        np.isfinite(d.df(U, *p))
+                        for d, p in zip(data.dists, params)
+                    ],
+                    axis=0,
+                )
+            smallest = U[seen].min() if seen.any() else b
+            if Wp[U < smallest].sum() > LEFT_OUT * Pb and smallest < b:
+                age = float(first_age(smallest, b))
+                Pu = float(np.ravel(dist.ff(np.array([age]), *p_i))[0])
+                U, Wp, f, ok = nodes(Pu, True)
+        W = np.where(ok, Wp / np.where(ok, f, 1.0), 0.0)
         U = np.where(ok, U, b)
-        return U, W
+        return U, W, age
     # A window that the cause's probability scale cannot resolve (F, or S,
     # is the same at both ends in double precision): in time.
     lo = a if np.isfinite(a) else b - 1.0
     U, W = _gl(np.array([lo]), np.array([b]))
-    return U.ravel(), W.ravel()
+    return U.ravel(), W.ravel(), 0.0
 
 
 def _support_lo(dist: Any) -> float:
@@ -467,7 +573,16 @@ def window_probability(
     for j in range(len(dists)):
         if j != i:
             H_o = H_o + _H(dists[j], rows.U_at[j], params[j])
-    return anp.sum(rows.W * f * anp.exp(-H_o), axis=1)
+    chance = anp.sum(rows.W * f * anp.exp(-H_o), axis=1)
+    if not rows.early.size:
+        return chance
+    H, log_h = [], []
+    for j, dist in enumerate(dists):
+        H.append(_H(dist, rows.early_at[j], params[j]))
+        log_h.append(dist.log_df(rows.early_at[j].safe, *params[j]) + H[j])
+    others = [(H[j], log_h[j]) for j in range(len(dists)) if j != i]
+    before = chance_before(H[i], log_h[i], others)
+    return chance + at_every_window(before, rows.place)
 
 
 # -- the fit ---------------------------------------------------------------

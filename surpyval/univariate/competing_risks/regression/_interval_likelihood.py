@@ -31,7 +31,11 @@ integral at a reference value of the parameters holds to about
 :math:`10^{-12}`, for every window at once; the nodes are then held in
 time, so the likelihood is a smooth function of the parameters that
 autograd differentiates. The fit sets the nodes again at its answer until
-the answer no longer moves.
+the answer no longer moves. Where a cause's shape is near 0 and a part of
+its failures that counts comes at ages too small for a floating-point
+number, the nodes start at a small age and
+:func:`~surpyval.univariate.competing_risks.parametric._interval_likelihood.chance_before`
+gives the chance before it, as there.
 """
 
 from __future__ import annotations
@@ -90,10 +94,16 @@ from .._alone import lacks, seen_by
 from ..parametric._interval_likelihood import (
     GL_W,
     GL_X,
+    LEFT_OUT,
     PANEL_BASE,
     PANEL_RTOL,
     PANEL_TO_ONE,
     PANEL_TO_ZERO,
+    SMALL_AGE,
+    at_every_window,
+    chance_before,
+    early_windows,
+    first_age,
 )
 from ._no_maximum import refuse_one_age, refuse_separated_cause
 
@@ -327,6 +337,11 @@ class _Windows:
     starts: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
     counts: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
     at: list = field(default_factory=list)
+    # the windows whose nodes start at a small age and not at 0, every
+    # window's place among them, and every cause's view of that age
+    early: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
+    place: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
+    early_at: list = field(default_factory=list)
 
 
 class JointRegression:
@@ -456,11 +471,60 @@ class JointRegression:
                     self._adapt_cause(i, w, values)
 
     def _adapt_cause(self, i: int, w: _Windows, params: list) -> None:
+        ages = np.zeros(w.n.size)
+        self._set_nodes(i, w, params, ages)
+        lost = ~np.isfinite(w.log_w) | (w.U < SMALL_AGE)
+        if self.causes[i].lo == 0 and lost.any():
+            ages = self._first_ages(i, w, params)
+            if ages.any():
+                self._set_nodes(i, w, params, ages)
+        w.early, w.place = early_windows(ages)
+        w.early_at = [
+            _At.of(cause, ages[w.early], w.Z[w.early]) for cause in self.causes
+        ]
+
+    def _first_ages(self, i: int, w: _Windows, params: list) -> npt.NDArray:
+        """The age the nodes of each of cause ``i``'s windows are to start
+        from, 0 where they can start from 0: where too much of the window's
+        integral is at ages at which a cause's hazard is no number."""
+        win = np.repeat(np.arange(w.n.size), w.counts)
+        seen = np.isfinite(w.log_w)
+        for cause, at, p in zip(self.causes, w.at, params):
+            rate = np.exp(np.asarray(cause.log_df(at.safe, at.Z, p), float))
+            # (H is computed from x / scale, which may be 0 where x is not)
+            H = np.asarray(at.H(cause, p), dtype=float)
+            known = np.isfinite(rate) & ((H > 0) | (rate * w.U < 1e-300))
+            # (a cause that starts at a later age has no hazard there)
+            seen &= known | ~at.mask
+        smallest = np.full(w.n.size, np.inf)
+        np.minimum.at(smallest, win[seen], w.U[seen])
+        smallest = np.minimum(smallest, w.b)
+        own = self.causes[i]
+        Z = own.rows(w.Z)
+        before = -np.expm1(-_numeric_H(own, smallest, Z, params[i]))
+        whole = -np.expm1(-_numeric_H(own, w.b, Z, params[i]))
+        early = (
+            ~(w.a > own.lo)
+            & (smallest < w.b)
+            & (before > LEFT_OUT * whole)
+            & (np.bincount(win[~seen], minlength=w.n.size) > 0)
+        )
+        return np.where(early, first_age(smallest, w.b), 0.0)
+
+    def _set_nodes(
+        self, i: int, w: _Windows, params: list, ages: npt.NDArray
+    ) -> None:
+        """The nodes of cause ``i``'s windows, those with an age in
+        ``ages`` from there and not from 0."""
         own, mine = self.causes[i], params[i]
         Z_own = own.rows(w.Z)
         start = ~(w.a > own.lo)
+        lower_end = np.where(ages > 0, ages, w.a)
+        none = start & ~(ages > 0)
         H_a = np.where(
-            start, 0.0, _numeric_H(own, np.where(start, w.b, w.a), Z_own, mine)
+            none,
+            0.0,
+            _numeric_H(own, np.where(none, w.b, lower_end), Z_own, mine),
         )
         H_b = _numeric_H(own, w.b, Z_own, mine)
         share = -np.expm1(H_a - H_b)  # D of the module docstring
@@ -472,7 +536,7 @@ class JointRegression:
                 H_a[k] - np.log1p(-v * share[k]),
                 Z_own[k],
                 mine,
-                w.a[k],
+                lower_end[k],
                 w.b[k],
             )
 
@@ -507,7 +571,8 @@ class JointRegression:
         if k.size:
             # A window too short, or too far in the tail, for the cause's
             # own probability to tell its ends apart: in time.
-            lower = np.where(np.isfinite(w.a[k]), w.a[k], w.b[k] - 1.0)
+            lower = lower_end[k]
+            lower = np.where(np.isfinite(lower), lower, w.b[k] - 1.0)
             width = w.b[k] - lower
             U = np.concatenate(
                 [U, (lower[:, None] + width[:, None] * GL_X).ravel()]
@@ -542,7 +607,18 @@ class JointRegression:
         top = np.maximum.reduceat(raw, w.starts)
         top = np.where(np.isfinite(top), top, 0.0)
         scaled = anp.exp(log_f - np.repeat(top, w.counts))
-        return top + anp.log(_segment_sum(scaled, w.starts, w.counts))
+        chance = _segment_sum(scaled, w.starts, w.counts)
+        if w.early.size:
+            H, log_h = [], []
+            for j, cause in enumerate(self.causes):
+                at = w.early_at[j]
+                H.append(at.H(cause, params[j]))
+                log_h.append(cause.log_df(at.safe, at.Z, params[j]) + H[j])
+            others = [(H[j], log_h[j]) for j in range(len(H)) if j != i]
+            before = chance_before(H[i], log_h[i], others)
+            before = before * np.exp(-top[w.early])
+            chance = chance + at_every_window(before, w.place)
+        return top + anp.log(chance)
 
     def neg_ll(self, params: list) -> Any:
         """The negative log-likelihood at each cause's ``params``, with
@@ -617,6 +693,7 @@ class JointRegression:
         for w in self.windows:
             w = copy.copy(w)
             w.at = [moved(at, i) for i, at in enumerate(w.at)]
+            w.early_at = [moved(at, i) for i, at in enumerate(w.early_at)]
             out.windows.append(w)
         return out
 

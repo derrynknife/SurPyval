@@ -223,6 +223,64 @@ def test_window_probability_adds_over_a_split(spec):
         assert left == pytest.approx(below + above, rel=1e-10)
 
 
+# Windows (0, 3] of causes with shapes near 0, many of whose failures are at
+# ages below 1e-300. The chances are from mpmath 1.4 at 40 digits: the
+# integral over z = log H_i(u) of exp(z - exp(z) - H_j(u(z))).
+NEAR_ZERO = [
+    ([10, 0.01, 5, 2.0], [0.6270845446760802, 0.1131646268455873]),
+    ([10, 0.03, 5, 0.02], [0.37976181887213, 0.47858319164928337]),
+    ([10, 0.001, 5, 0.003], [0.5422018237063064, 0.322092305284044]),
+    ([1e40, 0.005, 10, 0.02], [0.41193258122510923, 0.3883078735377725]),
+]
+
+
+@pytest.mark.parametrize("theta, chances", NEAR_ZERO, ids=str)
+def test_failures_at_ages_too_small_for_a_number_are_counted(theta, chances):
+    # They were left out: up to two thirds of the chance.
+    spec = {k: (sp.Weibull, p) for k, p in zip("ab", (theta[:2], theta[2:]))}
+    for k, right in zip("ab", chances):
+        got = _probabilities(spec, k, [(-np.inf, 3.0), (0.0, 3.0)])
+        np.testing.assert_allclose(got, right, rtol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"a": (sp.LogLogistic, [10, 0.01]), "b": (sp.Weibull, [5, 0.01])},
+        {"a": (sp.LogNormal, [1, 300.0]), "b": (sp.LogNormal, [2, 400.0])},
+        {"a": (sp.Gamma, [0.003, 0.1]), "b": (sp.Gamma, [0.01, 1.0])},
+        {"a": (sp.Normal, [1, 1.0]), "b": (sp.Weibull, [5, 0.005])},
+    ],
+    ids=lambda s: "-".join(d.name for d, _ in s.values()),
+)
+def test_the_causes_chances_add_up_where_ages_are_too_small(spec):
+    # Of a failure of any cause by 3: 1 - S(3), which needs no integral.
+    # (The hazards of these laws are powers of the age only in the limit.)
+    got = sum(_probabilities(spec, k, [(-np.inf, 3.0)])[0] for k in spec)
+    gone = 1.0 - np.prod(
+        [d.sf(np.array([3.0]), *p)[0] for d, p in spec.values()]
+    )
+    assert got == pytest.approx(gone, rel=1e-6)
+
+
+def test_neg_ll_of_a_fit_with_shapes_near_0():
+    # Issue 2382. Both causes have the same law, so each has half of the
+    # failures in any window.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            [[0, 1], [0, 1], [2, 2], [2, 2]],
+            ["a", "b", None, None],
+            c=[2, 2, 1, 1],
+            dist=Weibull,
+        )
+    np.testing.assert_allclose(model.params[:2], model.params[2:], rtol=1e-9)
+    assert model.params[1] < 0.02
+    H1, H2 = Weibull.Hf(np.array([1.0, 2.0]), *model.params[:2])
+    right = -2 * np.log(-np.expm1(-2 * H1) / 2) + 4 * H2
+    assert model.neg_ll() == pytest.approx(right, rel=1e-10)
+
+
 def test_window_probability_at_a_point_is_the_sub_density():
     # An exact failure at t is the limit of the window (t - eps, t]
     # scaled by 1 / eps: the sub-density h_k(t) S(t), iif.
