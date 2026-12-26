@@ -81,4 +81,7 @@ the rounding of their own sums (about 1e-13 against 5e-7 to spare).
 
 *A refusal's margin:* `rises_to_infinity` asks for `max(_BELOW, _TIMES_ROUNDING * slack)`, at least 1e-7 and at
 least 1000 times the allowance. The other refusals above are decided in fractions, or by which readings are 0.
-The older test for one effective age at some rate, in service ageing, works in doubles (relative margin 1e-9).
+One effective age at some rate, in service ageing: `_lines`, `_tie` (the page's "One effective age").
+
+*An edge not in the model is compared by a ceiling:* `at_most` in `cover` (`far`) and `judge_p`; `_second_alone`;
+`LateEntry.at_the_end`; in `settle` a shape of 0, by its value and `slack`.
