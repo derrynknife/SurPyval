@@ -13,6 +13,7 @@ Working notes; the arguments are in the docstrings of the modules named here.
 | Visits, healthy, ill, dead without recovery (or no way past ill) | with the proof | on request, 0.02 to 0.4 s | `multistate/_illness_proof.py` |
 | Any chain at equal gaps that can give the shares seen | with the proof | at every fit | `multistate/_constant_rates.py` |
 | Spells with moves between two times, Exponential, up to three states tied | yes if every state was lived in for a time | at every fit, 4 ms | `multistate/_unknown_times_proof.py` |
+| Spells of units seen only because they reached a state by a cut-off, exact times, Exponential, one way there | with the proof (the best value can be at a rate of 0) | at every fit | `multistate/_truncated_times_proof.py` |
 
 ## Several peaks
 
@@ -29,7 +30,8 @@ Working notes; the arguments are in the docstrings of the modules named here.
 - Panel models with recovery and death, or more states, unless the shares seen
   prove them; with covariates, unless every move is into a state never left.
 - Misclassified states: no ceiling. The starts are what is done.
-- Right truncation of a multi-state path.
+- Right truncation with shapes, covariates, several ways to the state, or
+  moves at unknown times.
 
 ## Scripts
 
