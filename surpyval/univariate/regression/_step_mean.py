@@ -16,7 +16,7 @@ import numpy.typing as npt
 
 from surpyval.utils.shapes import covariate_rows
 
-from .life_at import _covariate_width
+from .life_at import covariate_width
 
 
 class StepRestrictedMeanMixin:
@@ -92,7 +92,7 @@ class StepRestrictedMeanMixin:
                 "Call rmst once per horizon."
             )
         end = float(np.ravel(end)[0])
-        rows = covariate_rows(model._prepare_Z(Z), _covariate_width(model))
+        rows = covariate_rows(model._prepare_Z(Z), covariate_width(model))
         if end > last:
             at_last = np.atleast_2d(
                 model.sf([last, end], rows, grid=True, **given)

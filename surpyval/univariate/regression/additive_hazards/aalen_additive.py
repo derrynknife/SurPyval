@@ -810,6 +810,10 @@ class AalenAdditiveModel(
         H_star = np.where(x <= 0, 0.0, H_star)
         return H_star, H, rows, x
 
+    def _covariate_width(self) -> int:
+        """The number of covariate columns the predictions take."""
+        return int(self.B.shape[1]) - 1
+
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """
@@ -1789,6 +1793,7 @@ class AalenAdditive_(FitterRepr):
         )
         if w_arr is not None:
             model.weighted = True
+            model._fit_weights = w_arr
             model.effective_n = effective_sample_size(n, w_arr)
             warn_if_few_effective(n, w_arr)
         return model

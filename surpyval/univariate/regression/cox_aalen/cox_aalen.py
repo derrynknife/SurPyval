@@ -1376,6 +1376,10 @@ class CoxAalenModel(
         H_star = np.where(bad, np.nan, np.where(x <= 0, 0.0, H_star))
         return H_star, H, X, Zm, x, risk
 
+    def _covariate_width(self) -> int:
+        """The number of covariate columns the predictions take."""
+        return int(self.additive.size + self.multiplicative.size)
+
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """
