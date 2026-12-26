@@ -924,7 +924,8 @@ class FrailtyFitter(FitterRepr):
           population. Each group's likelihood is divided by the probability
           that all its rows were at risk at entry. Used for data of the
           other kind, it puts the baseline hazard too high and ``theta``
-          too low.
+          too low. Where every group entered late, the fit can run off to
+          hazards without end, and it warns where it did.
         - ``"units"``: the groups are in the data however many of their
           units had failed (every hospital of a region), and each row is
           a unit picked among those alive at its ``tl``. The groups'
