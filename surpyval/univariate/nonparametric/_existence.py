@@ -2,39 +2,82 @@
 of ``docs/proofs/nonparametric.rst`` says so, for ``model.maximum_exists``
 and ``model.maximum_check()`` (``utils.maximum_check.PROOFS``).
 
-Each function takes a fitted model and reads what the fit kept."""
+Each function takes a fitted model and reads what the fit kept. They are asked
+of a model fitted by its likelihood alone: a Nelson-Aalen or Fleming-Harrington
+curve maximises none. The theorems hold for any counts or weights above 0, and
+the verdicts are from the data, not from where a search stopped."""
 
 from typing import Any
+
+import numpy as np
+
+from surpyval.utils.maximum_check import Existence
 
 from ._turnbull_npmle import DOES_NOT_EXIST, EXISTS, NOT_UNIQUE
 
 _PAGE = "proofs/nonparametric"
-
-#: The answer of a function of ``exists``: whether, and why.
-Answer = tuple["bool | None", str]
 
 
 def _named(*numbers: int) -> str:
     return "; ".join(f"{_PAGE}: Theorem {k}" for k in numbers)
 
 
-def curve_exists(model: Any) -> Answer:
+def _truncated(model: Any) -> "tuple[bool, bool]":
+    """Whether some unit of a ``Turnbull`` fit entered late, and whether
+    some could not have been seen beyond a time."""
+    t = model.data["t"]
+    return bool((t[:, 0] > -np.inf).any()), bool((t[:, 1] < np.inf).any())
+
+
+def curve_exists(model: Any) -> Existence:
     """Of a ``NonParametric`` curve that maximises a likelihood."""
-    if model.maximum == "no finite maximum":
-        return False, (
-            "the likelihood keeps rising as the survival at some units' entry "
-            "goes to 0, where they could not have been seen at all"
+    if model.model != "Turnbull":
+        if model.maximum == "no finite maximum":
+            return Existence(
+                False,
+                "every unit being watched failed at some time before others "
+                "entered, whose chance of having been seen would be 0",
+                _named(6),
+            )
+        return Existence(
+            True, "the curve is above 0 at every entry", _named(6)
         )
-    npmle = getattr(model, "npmle", None)
-    if npmle == EXISTS:
-        return True, "no unit's window can lose all its probability"
-    if npmle == NOT_UNIQUE:
-        return True, "though not the only one"
-    if npmle == DOES_NOT_EXIST:  # pragma: no cover - its maximum says so
-        return False, "some units' windows lose all their probability"
-    return None, (
+    late, soon = _truncated(model)
+    if not (late or soon):
+        by = _named(1)
+    elif not (late and soon):
+        by = _named(10)
+    elif not np.any(model.data["c"]):
+        by = _named(11)
+    else:
+        # (what is left when the rows that decide nothing are left out)
+        by = _named(9, 10, 11, 12, 27, 28)
+    if model.npmle == EXISTS:
+        return Existence(
+            True, "no unit's window can lose all its probability", by
+        )
+    if model.npmle == NOT_UNIQUE:
+        return Existence(True, "though not the only one", by)
+    if model.npmle == DOES_NOT_EXIST:
+        goes = (
+            "survival at some units' entry goes to 0"
+            if not soon
+            else (
+                "chance of failing before some units' limit goes to 0"
+                if not late
+                else "probability of some units' windows goes to 0"
+            )
+        )
+        return Existence(
+            False,
+            f"the likelihood keeps rising as the {goes}, where they could "
+            "not have been seen at all",
+            by,
+        )
+    return Existence(
+        None,
         "units truncated on both sides, some of them censored: no condition "
-        "that decides it for all such data is known"
+        "that decides it for all such data is known",
     )
 
 
@@ -42,25 +85,30 @@ def curve_theorem(model: Any) -> str:
     """The theorem behind a proven ``NonParametric`` curve."""
     if model.model != "Turnbull":
         return _named(6)
-    t = model.data["t"]
-    late, soon = (t[:, 0] > -float("inf")).any(), (
-        t[:, 1] < float("inf")
-    ).any()
+    late, soon = _truncated(model)
     if not (late or soon):
         return _named(3)
     return _named(14) if not (late and soon) else _named(12, 14, 15)
 
 
-def incidence_exists(model: Any) -> Answer:
+def incidence_exists(model: Any) -> Existence:
     """Of ``CompetingRisks``, by formula or by search."""
     if model.estimator == "NPMLE":
-        return True, "the masses are a closed and bounded set"
-    if model.maximum == "no finite maximum":
-        return False, (
-            "every unit at risk failed at some time before others entered, "
-            "whose chance of having been seen would be 0"
+        return Existence(
+            True, "the masses are a closed and bounded set", _named(1)
         )
-    return None, "what the fit reached was not kept"
+    if model.maximum == "no finite maximum":
+        return Existence(
+            False,
+            "every unit at risk failed at some time before others entered, "
+            "whose chance of having been seen would be 0",
+            _named(7),
+        )
+    if model.maximum == "verified":
+        return Existence(
+            True, "the event-free curve is above 0 at every entry", _named(7)
+        )
+    return Existence(None, "what the fit reached was not kept")
 
 
 def incidence_theorem(model: Any) -> str:
@@ -68,9 +116,12 @@ def incidence_theorem(model: Any) -> str:
     return _named(3 if model.estimator == "NPMLE" else 7)
 
 
-def always(model: Any) -> Answer:
-    """Of the models with a best answer on any data that they take."""
-    return True, "there is one on any data that the model takes"
+_ALWAYS = "there is one on any data that the model takes"
+
+
+def states_exist(model: Any) -> Existence:
+    """Of ``MultiState``."""
+    return Existence(True, _ALWAYS, _named(8))
 
 
 def states_theorem(model: Any) -> str:
@@ -78,9 +129,19 @@ def states_theorem(model: Any) -> str:
     return _named(8)
 
 
+def pair_exists(model: Any) -> Existence:
+    """Of ``BivariateTurnbull``."""
+    return Existence(True, _ALWAYS, _named(1))
+
+
 def pair_theorem(model: Any) -> str:
     """The theorem behind a proven ``BivariateTurnbull``."""
     return _named(3)
+
+
+def panel_mean_exists(model: Any) -> Existence:
+    """Of ``PanelCountMCF``."""
+    return Existence(True, _ALWAYS, _named(18))
 
 
 def panel_mean_theorem(model: Any) -> str:
@@ -88,14 +149,29 @@ def panel_mean_theorem(model: Any) -> str:
     return _named(19)
 
 
-def panel_regression_exists(model: Any) -> Answer:
+def panel_regression_exists(model: Any) -> Existence:
     """Of ``PanelCountRegression``."""
-    if model.maximum == "no finite maximum":
-        return False, (
-            "a combination of the covariates puts every unit that had counted "
-            "an event at or above all those inspected with it or later"
+    from surpyval.recurrent._panel_proof import no_best_answer
+
+    if model.maximum == "verified":
+        return Existence(
+            True, "the likelihood falls in every direction", _named(25)
         )
-    return None, "neither is proven"
+    if model.maximum != "no finite maximum":
+        return Existence(None, "neither is proven")
+    if no_best_answer(model._panel):
+        return Existence(
+            False,
+            "a combination of the covariates puts every unit that had counted "
+            "an event at or above all those inspected with it or later, and "
+            "some unit without events below",
+            _named(22),
+        )
+    return Existence(
+        None,
+        "the coefficients can run off at no cost: there is no single best "
+        "answer, and there may be none",
+    )
 
 
 def panel_regression_theorem(model: Any) -> str:

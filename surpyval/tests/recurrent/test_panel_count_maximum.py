@@ -258,6 +258,24 @@ def test_whether_there_is_a_maximum():
         assert proof.has_maximum(both, how)[0] is True
         one = pc.panel_data(x, i, [1, 1, 0, 0], [0.0, 0, 1, 1])
         assert proof.has_maximum(one, how)[0] is False
+        # No single best answer, but a ray of them (unit 1 has a mean of 3 at
+        # 1 and unit 2 one of 5 at 2 for any beta of log(3 / 5) or more)
+        ray = pc.panel_data([1.0, 2], [1, 2], [3, 5], [1.0, 0])
+        assert proof.has_maximum(ray, how)[0] is None
+        none = pc.panel_data(x, i, [0] * 4, [0.0, 0, 1, 1])
+        assert proof.has_maximum(none, how)[0] is True
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_a_refused_fit_says_there_is_none_only_where_there_is_none(how):
+    for x, n, Z, exists in (
+        ([5.0, 5], [0, 1], [0.0, 1], False),
+        ([1.0, 2], [3, 5], [1.0, 0], None),
+    ):
+        with fit_anyway(), pytest.warns(UserWarning, match="No "):
+            model = PanelCountRegression.fit(x, Z, n, i=[1, 2], how=how)
+        assert model.maximum == "no finite maximum"
+        assert model.maximum_exists is exists
 
 
 def test_a_model_of_several_causes_is_as_proven_as_each():

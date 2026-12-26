@@ -11,6 +11,7 @@ import pytest
 import surpyval as sp
 from surpyval.univariate.nonparametric import _npmle_proof as proof
 from surpyval.univariate.nonparametric._turnbull_npmle import npmle_existence
+from surpyval.utils.maximum_check import existence
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 
@@ -417,3 +418,70 @@ def test_the_two_peaks_as_fractions():
     other = [Fraction(k, 36) for k in (0, 8, 1, 27)]
     assert of(peak, slopes=True) == [0, Fraction(-4, 3), 0, 0]
     assert of(other) > of(peak)
+
+
+LATE = {"x": [1, 3, 5, 6], "tl": [0, 0, 3, 4]}
+KM = {"turnbull_estimator": "Kaplan-Meier"}
+
+
+def _said(model):
+    found = existence(model)
+    assert model.maximum_exists is found.exists
+    return found.exists, found.theorem.removeprefix("proofs/nonparametric: ")
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_what_the_data_say_is_said_with_its_theorem():
+    """Of the likelihood that was maximised, with any weights above 0."""
+    for w in ({}, {"w": [0.3, 0.1, 0.7, 0.2]}):
+        assert _said(sp.KaplanMeier.fit(**LATE, **w)) == (False, "Theorem 6")
+        assert _said(sp.Turnbull.fit(**LATE, **KM, **w)) == (
+            False,
+            "Theorem 10",
+        )
+        # (these maximise no likelihood, so there is nothing to say)
+        for formula in (sp.NelsonAalen, sp.FlemingHarrington):
+            assert _said(formula.fit(**LATE, **w)) == (None, "")
+    early = sp.Turnbull.fit([1, 3, 5, 6], tr=[2, 3.5, 9, 9], **KM)
+    assert _said(early) == (False, "Theorem 10")
+    assert "failing before some units' limit" in existence(early).why
+    both = sp.Turnbull.fit([1, 2, 3], tl=[0, 1, 1], tr=[2, 3, 3], **KM)
+    assert _said(both) == (False, "Theorem 11")
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_search_that_is_stopped_denies_no_maximum():
+    """Whether there is one is asked of the data, not of the search."""
+    x, c = [2, 3, 3, 4, 5, 6], [0, 1, -1, 0, 1, 0]
+    for tl in (None, [0, 0, 0, 3, 0, 0]):
+        for more in ({"max_iter": 1}, {"tol": 0.5}):
+            model = sp.Turnbull.fit(x, c=c, tl=tl, **KM, **more)
+            assert model.npmle == "exists"
+            assert model.maximum_exists is True
+
+
+def test_a_piece_that_costs_nothing_leaves_no_maximum():
+    """Theorem 27: rows in windows closed on both sides, with censoring."""
+    rng = np.random.default_rng(80)
+    seen = 0
+    for _ in range(3000):
+        K, m = int(rng.integers(3, 6)), int(rng.integers(3, 6))
+        ends = np.sort(rng.integers(0, K, (m, 4)), axis=1)
+        wl, lo, hi, wh = ends.T
+        n = rng.integers(1, 4, m).astype(float)
+        verdict, at, why = npmle_existence(lo, hi, wl, wh, n, K)
+        if why != "free":
+            continue
+        seen += 1
+        assert verdict == "does not exist"
+        k = np.arange(K)
+        S = (lo[:, None] <= k) & (k <= hi[:, None])
+        W = (wl[:, None] <= k) & (k <= wh[:, None])
+        # any masses are bettered by more at the piece named
+        p = rng.dirichlet(np.ones(K)) * S.any(0)
+        more = p + 0.1 * (k == at)
+        before = np.log(S @ p) - np.log(W @ p)
+        after = np.log(S @ more) - np.log(W @ more)
+        assert np.all(after >= before - 1e-12)
+        assert n @ after > n @ before
+    assert seen > 50

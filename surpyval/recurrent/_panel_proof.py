@@ -96,16 +96,17 @@ that rise over the ball's radius less :math:`\eta` of the fit's: about :math:`d
 \rho` standard errors with :math:`d` covariates. (The theorems and their proofs
 are in ``docs/proofs/nonparametric.rst``.)
 
-*Whether there is one* is then known in three ways (:func:`has_maximum`): there
-is none where the coefficients are proven to run off with the mean function
-(``univariate.regression._baseline_runoff``, from the data alone, before the
-search: the fit refuses); there is one where the planes above bound :math:`P`;
-and else it is not known. The first two leave nothing out for the
-pseudo-likelihood but what rounding hides: its terms :math:`N t - e^t`, linear
-in what :math:`t = \alpha + \beta' z` is made of, stay up along a line without
-end only where :math:`t` is held with :math:`N > 0` and does not rise with
-:math:`N = 0`, which is the condition of the first; and a concave function that
-falls along every line has bounded level sets, so a maximum.
+*Whether there is one* is then known in three ways (:func:`has_maximum`). There
+is where the planes above bound :math:`P`. There is none where the coefficients
+can run off with the mean function at no cost (:mod:`univariate.regression.
+_baseline_runoff`, from the data alone, before the search) and a unit without
+events is left behind (:func:`no_best_answer`); in the other cases of such a
+run-off there is no single best answer, and there may be ones without end. The fit
+refuses both. Else it is not known. Without a run-off there is always one: the
+pseudo-likelihood's terms :math:`N t - e^t`, linear in what :math:`t = \alpha +
+\beta' z` is made of, stay up along a line without end only where :math:`t` is
+held with :math:`N > 0` and does not rise with :math:`N = 0`, which is the
+condition of a run-off (Theorem 22 has both likelihoods).
 
 What stays open: the allowance for the rounding of the sums grows with the
 number of events, and hides the slopes from about :math:`10^5` events on (of 40
@@ -273,6 +274,36 @@ def mean_proof(
     return lam, not_below_rounding(gap, counts.events)
 
 
+def no_best_answer(panel: Panel) -> bool:
+    """Whether the ``panel`` with covariates is proven to have no best answer
+    at all, for either likelihood: along some direction ``d`` of the
+    coefficients neither likelihood ever falls, and a unit that never counted
+    an event has ``d'z`` below every unit that had counted one by its last
+    inspection. Without the second part there may be best answers, though
+    never a single one."""
+    from surpyval.recurrent import panel_count
+
+    if panel.Z is None or not panel.total.sum():
+        return False
+    d = panel_count._runoff_direction(panel)
+    if d is None:
+        return False
+    v = panel.Z @ d
+    units = len(v)
+    last, first = np.full(units, -1), np.full(units, panel.grid.size)
+    np.maximum.at(last, panel.unit, panel.hi)
+    counted = panel.N > 0
+    np.minimum.at(first, panel.unit[counted], panel.hi[counted])
+    never = panel.total == 0
+    # (of the units in the order of their first event, the least so far)
+    order = np.argsort(first[~never], kind="stable")
+    times = first[~never][order]
+    least = np.minimum.accumulate(v[~never][order])
+    by = np.searchsorted(times, last[never], side="right") - 1
+    below = v[never] < least[by] - 1e-9 * np.max(np.abs(v))
+    return bool(np.any(below & (by >= 0)))
+
+
 def has_maximum(panel: Panel, how: str) -> "tuple[bool | None, str]":
     """Whether the working likelihood ``how`` of the ``panel`` has a maximum
     in the coefficients of its covariates (if it has any) and the mean
@@ -282,9 +313,14 @@ def has_maximum(panel: Panel, how: str) -> "tuple[bool | None, str]":
     from surpyval.recurrent import panel_count
 
     if not panel.total.sum():
-        return False, "no events were counted"
-    if panel_count._runoff_direction(panel) is not None:
+        return True, "a mean of 0 is the best, whatever the coefficients"
+    if no_best_answer(panel):
         return False, "the coefficients run off with the mean function"
+    if panel_count._runoff_direction(panel) is not None:
+        return None, (
+            "the coefficients can run off with the mean function at no cost: "
+            "there is no single best answer, and there may be none"
+        )
     beta, lam0, _ = panel_count._regression_fit(panel, how)
     if regression_proof(panel, how, beta, lam0)[2] is not None:
         return True, "the likelihood falls in every direction from the fit"

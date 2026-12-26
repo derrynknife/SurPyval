@@ -465,6 +465,42 @@ is a highest. :math:`\blacksquare`
 So no condition on which piece lies in which support and window can be both enough
 and necessary for such data.
 
+**Theorem 27.** (A piece that costs nothing.) *There is no best answer if a piece*
+:math:`a` *lies in the support of every row whose window holds it, and in the
+support of a row* :math:`r` *whose window, less its support, holds the whole
+support of some row* :math:`j`.
+
+*Proof.* Take allowed masses with :math:`\ell > -\infty`. Then :math:`p(S_j) > 0`,
+so :math:`p(S_r) < p(W_r)`. Add a mass :math:`\epsilon > 0` to :math:`a`, and
+divide by the new sum, which changes no ratio. A row whose window does not hold
+:math:`a` keeps its ratio. Any other has :math:`\epsilon` added to :math:`p(S_i)`
+and to :math:`p(W_i)`, so its ratio does not fall, and that of :math:`r`, which was
+below 1, rises. So no masses are the best. :math:`\blacksquare`
+
+**Theorem 28.** (How the condition of Theorem 9 is tested.) *Call a run of pieces*
+stable *if it is not all of them, holds some support, and holds the window of every
+row whose support it holds. (i) Every closed set that is not empty meets every
+window exactly when there is no stable run. (ii) Join two pieces if some window
+holds both, and call the pieces joined, directly or through others, a* block. *There
+is a best answer exactly when each block, with its own rows, has one. With two
+blocks or more it is then not the only one.*
+
+*Proof.* *(i)* Let :math:`T` be a stable run, that holds :math:`S_j`. The pieces
+outside :math:`T` are a set that is not empty and misses :math:`W_j`. It is closed:
+a window that meets it is not inside :math:`T`, so its support is not either. The
+other way round, let :math:`A` be closed, not empty, and miss :math:`W_j`. Begin
+with :math:`T = W_j`, and as long as a support is inside :math:`T` and its window
+is not, add the window. It overlaps :math:`T`, so :math:`T` stays a run. It stays
+clear of :math:`A`: the support misses :math:`A`, so the window does, as :math:`A`
+is closed. This ends, with a stable run.
+
+*(ii)* Allowed masses have some in every block, as each block holds the window of a
+row. A row's ratio stays the same if all the masses of its block are multiplied by
+one number. So :math:`\ell` is a sum of one function for each block, of the masses
+in it divided by their sum, and any such choice in each block, with any shares
+above 0 for the blocks, gives allowed masses. The sum is highest exactly where each
+is, whatever the shares. :math:`\blacksquare`
+
 How many peaks, and the fit in hand
 -----------------------------------
 
