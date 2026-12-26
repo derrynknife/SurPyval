@@ -372,6 +372,13 @@ def has_maximum(panel: Panel, how: str) -> "tuple[bool | None, str]":
     return None, "neither is proven"
 
 
+def _doubt(Z: npt.NDArray, b: npt.NDArray) -> float:
+    """The share by which ``exp(Z b)`` can be wrong: of the exponent, a sum of
+    products, and of the exponential."""
+    size = float(np.max(np.abs(Z) @ np.abs(b), initial=0.0))
+    return _EPS * (2.0 + (len(b) + 1.0) * size)
+
+
 class _Profile(NamedTuple):
     """The likelihood at the best mean function of a coefficient."""
 
@@ -381,8 +388,9 @@ class _Profile(NamedTuple):
     #: The slope, and minus the second derivative
     slope: npt.NDArray
     bend: npt.NDArray
-    #: Each unit's mean
+    #: Each unit's mean, and the share that its weight can be wrong by
     mean: npt.NDArray
+    doubt: float
 
 
 def _profile(
@@ -425,15 +433,14 @@ def _profile(
                 bend = bend - cross.T @ np.stack(
                     [m for m in moved if m is not None], axis=1
                 )
-    # (of the exponent, a sum of products, and of the exponential)
-    size = float(np.max(np.abs(Z) @ np.abs(b), initial=0.0))
-    doubt = _EPS * (2.0 + (len(b) + 1.0) * size)
+    doubt = _doubt(Z, b)
     return _Profile(
         delta,
         mean_shortfall(counts, w, delta, doubt),
         Z.T @ (total - mean),
         0.5 * (bend + bend.T),
         mean,
+        doubt,
     )
 
 
@@ -451,7 +458,10 @@ def _slope_error(p: _Profile, X: npt.NDArray, total: npt.NDArray) -> float:
     Q = float(np.linalg.eigvalsh((X * p.mean[:, None]).T @ X)[-1])
     V = float(np.max(size))
     e = p.short
-    rounding = 4.0 * (len(size) + 8.0) * _EPS * float((total + p.mean) @ size)
+    # (the means are sums over the cells, and the slope one over the units)
+    many = 4.0 * (len(size) + len(p.delta) + 8.0) * _EPS
+    rounding = many * float((total + p.mean) @ size)
+    rounding += p.doubt * float(p.mean @ size)
     return float(np.sqrt(2.0 * e * Q)) + 2.0 / 3.0 * e * V + rounding
 
 
@@ -520,7 +530,7 @@ def regression_proof(
         return beta, lam0, None
     near = np.diff(np.r_[0.0, lam0[cells] * np.exp(float(middle @ beta))])
     # What is reported, and the same with the best mean function
-    own = mean_shortfall(counts, np.exp(Z @ b), near)
+    own = mean_shortfall(counts, np.exp(Z @ b), near, _doubt(Z, b))
     here = at(b, near, True)
     moved = not own <= 0.1 * PROVEN_WITHIN
     last = np.inf

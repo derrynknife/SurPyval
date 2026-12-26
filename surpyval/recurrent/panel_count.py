@@ -1330,10 +1330,10 @@ class PanelCountMCF(SerialisableMixin):
     #: that none has a working log-likelihood (that of ``how``) more than
     #: ``maximum_gap`` above it. There is always a maximum, and it is the only
     #: one at the times that the likelihood reads.
-    maximum: str
+    maximum: str = "unknown"
     #: The most that any mean function's working log-likelihood can be above
     #: the estimate's, at most 1e-6, where that is proven; else ``None``.
-    maximum_gap: float | None
+    maximum_gap: float | None = None
     _panel: Panel
     _raw: dict
     _boot: dict
@@ -1688,10 +1688,10 @@ class PanelCountRegression(SerialisableMixin):
     #: ``utils.no_maximum.MAXIMUM_STATES``: ``"verified"`` where it is proven
     #: that none has a working log-likelihood (that of ``how``) more than
     #: ``maximum_gap`` above it.
-    maximum: str
+    maximum: str = "unknown"
     #: The most that any others' working log-likelihood can be above the
     #: fit's, at most 1e-6, where that is proven; else ``None``.
-    maximum_gap: float | None
+    maximum_gap: float | None = None
     #: The columns of ``Z`` that cannot be estimated (their coefficient is
     #: ``nan``; see the regression models' aliasing).
     aliased: npt.NDArray

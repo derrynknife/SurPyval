@@ -32,6 +32,23 @@ def _truncated(model: Any) -> "tuple[bool, bool]":
     return bool((t[:, 0] > -np.inf).any()), bool((t[:, 1] < np.inf).any())
 
 
+def _verdict(model: Any) -> "str | None":
+    """``npmle_existence``'s of a ``Turnbull`` fit. A dictionary does not keep
+    it: of a restored model it is what the fit reached, or what was saved of
+    whether there is a maximum (``True`` for both of those that have one)."""
+    npmle = getattr(model, "npmle", None)
+    if npmle is not None:
+        return str(npmle)
+    if model.maximum in ("verified", "no finite maximum"):
+        exists = model.maximum == "verified"
+    else:
+        saved = getattr(model, "_saved_existence", None)
+        if saved is None or saved[0] is None:
+            return None
+        exists = bool(saved[0])
+    return EXISTS if exists else DOES_NOT_EXIST
+
+
 def curve_exists(model: Any) -> Existence:
     """Of a ``NonParametric`` curve that maximises a likelihood."""
     if model.model != "Turnbull":
@@ -55,13 +72,14 @@ def curve_exists(model: Any) -> Existence:
     else:
         # (what is left when the rows that decide nothing are left out)
         by = _named(9, 10, 11, 12, 27, 28)
-    if model.npmle == EXISTS:
+    npmle = _verdict(model)
+    if npmle == EXISTS:
         return Existence(
             True, "no unit's window can lose all its probability", by
         )
-    if model.npmle == NOT_UNIQUE:
+    if npmle == NOT_UNIQUE:
         return Existence(True, "though not the only one", by)
-    if model.npmle == DOES_NOT_EXIST:
+    if npmle == DOES_NOT_EXIST:
         goes = (
             "survival at some units' entry goes to 0"
             if not soon

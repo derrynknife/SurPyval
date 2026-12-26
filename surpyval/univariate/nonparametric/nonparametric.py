@@ -245,6 +245,12 @@ def warn_bounds_past_data(
     )
 
 
+def _maximum_unsaid(curve: Any) -> str:
+    """The ``maximum`` of a saved ``curve`` that does not say it: only that of
+    Kaplan and Meier maximises a likelihood."""
+    return "unknown" if curve == "Kaplan-Meier" else "not applicable"
+
+
 @names_its_missing_bounds
 class NonParametric(
     BandsMixin,
@@ -3644,6 +3650,14 @@ class NonParametric(
         # it was fitted by (KaplanMeier, NelsonAalen, ...).
         return str(self.model).replace("-", "")
 
+    def __setstate__(self, state: dict) -> None:
+        """A model pickled before ``maximum`` was kept does not say what its
+        fit reached."""
+        self.__dict__.update(state)
+        if "maximum" not in state:
+            curve = state.get("turnbull_estimator", state.get("model"))
+            self.__dict__["maximum"] = _maximum_unsaid(curve)
+
     def to_dict(self, with_data: bool = False) -> dict:
         r"""
         Serialize the fitted non-parametric model to a plain dictionary,
@@ -3843,10 +3857,7 @@ class NonParametric(
             out._band_excluded = (int(counts[0]), int(counts[1]))
         out._data_summary = model_dict.get("data_summary")
         curve = model_dict.get("estimator", out.model)
-        out.maximum = restored_maximum(
-            model_dict,
-            "unknown" if curve == "Kaplan-Meier" else "not applicable",
-        )
+        out.maximum = restored_maximum(model_dict, _maximum_unsaid(curve))
         out.maximum_gap = restored_gap(model_dict)
         if model_dict.get("weighted") is True:
             out.weighted = True
