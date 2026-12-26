@@ -184,7 +184,7 @@ Two readings in different proportions fix :math:`(u, v)`. :math:`\blacksquare`
 
 **Theorem 4a.** (All in one proportion.) *Let all those readings and widths be multiples of one*
 :math:`(h_0, s_0)`, *and let* :math:`(H, \Sigma)` *be the total by weight of the readings of the failures and the
-units running and of the starts of the intervals, less those at entry. Both* :math:`h_0, s_0 > 0`. *If*
+units running and of the starts of the intervals, less those at entry. Let* :math:`h_0, s_0 > 0`. *If*
 :math:`\Sigma h_0 > H s_0` *the best is at* :math:`k = 0` *(if there is one). If* :math:`\Sigma h_0 < H s_0`
 *there is none:* :math:`k` *goes to infinity. If they are equal every* :math:`k` *is equally good, and the
 fit refuses the data.*
@@ -193,6 +193,10 @@ fit refuses the data.*
 :math:`c` the points are the segment from :math:`(c / h_0, 0)` to :math:`(0, c / s_0)`, on which the linear part
 goes from :math:`c H / h_0` to :math:`c \Sigma / s_0`. The less of the two is at the best end, and :math:`k` is 0 at
 the first and infinite, not in the model, at the second. :math:`\blacksquare`
+
+*With one of* :math:`h_0, s_0` *equal to 0* the statement holds as it stands. If :math:`s_0 = 0`, :math:`v` is only in :math:`-v
+\Sigma`, so :math:`k = 0` is best where :math:`\Sigma > 0`. If :math:`h_0 = 0`, :math:`u` is only in :math:`-u H`, so there is
+no best where :math:`H > 0`.
 
 **Theorem 5.** (Gamma, failures alone.) *The best* :math:`k` *is that of the Exponential, and
 there is no lower peak.*
@@ -208,7 +212,7 @@ being :math:`1 / \alpha - \psi'(\alpha) < 0`. (The failures use the clocks at di
 :math:`\blacksquare`
 
 **Theorem 4b.** (Weibull, LogNormal, LogLogistic: not one.) *Take 20 failures at* :math:`(1, 1)`, *one at*
-:math:`(0, 1000)` *and one at* :math:`(1000, 0)`. *For each of the three families there are two best answers, at
+:math:`(0, 1000)` *and one at* :math:`(1000, 0)`. *For each of the three families there are at least two best answers, at
 some* :math:`k^* \neq 1` *and at* :math:`1 / k^*`.
 
 *Proof.* There is a best answer: the Corollary gives 3 of Theorem 1, no :math:`k` gives the three one age, and 2
@@ -234,10 +238,16 @@ changes the highest by :math:`-22 \log c`.
   The first is at least :math:`-22 \log L + 13.74`, its value at :math:`x = 2.6`. The second is concave in :math:`x`. At
   :math:`x = 2.35` it is :math:`-22 \log l + 9.817`, with the slope 0.101, and at 2.4 its slope is below 0. So it is at most
   :math:`-22 \log l + 9.83`. As :math:`22 \log(L / l) = 2.33` at most, the first is higher by more than 1.5.
-- *LogLogistic.* By computation: higher by 11.39. (At each :math:`k` the likelihood is concave, by the first page's
-  Theorem 1, so that the highest at :math:`k = 1` is bounded by its Theorem 5.) :math:`\blacksquare`
+- *LogLogistic.* Write :math:`\lambda(w) = -w - 2 \log(1 + e^{-w})` for the log density, and :math:`x` as before. At :math:`k = 1`,
+  :math:`\lambda(x - a) \le -(x - a)` for the two far units, so the highest is at most :math:`-22 \log l + \max_x (22 \log x - 2x) +
+  \max_a (20 \lambda(-a) + 2a)`. The first is at :math:`x = 11`, 30.754, and the second at :math:`\tanh(a / 2) = 1/10`,
+  :math:`-27.525`: together at most :math:`-22 \log l + 3.23`. At :math:`k = 1 / 999`, :math:`x = 22` and :math:`\tanh(a / 2) = 1/21` give
+  :math:`22 \log 22 + 21 \lambda(-a) + \lambda(22 - a) = 16.938`, so the highest is at least :math:`-22 \log L + 16.93`. That is higher by more
+  than 11.3. :math:`\blacksquare`
 
-So with these families a climb can stop on either side, and no climb is sure of the best of two peaks in general.
+So with these families a climb can stop on either side. Change the weight of one of the two far units a little, and
+one of the two peaks is lower than the other and still a peak, as the highest at each :math:`k` moves continuously with the weights:
+no climb is sure of the best of two peaks in general.
 
 Ageing since a service
 ----------------------
