@@ -11,6 +11,7 @@ import warnings
 
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 from scipy.special import erfcx, log_ndtr
 
 import surpyval as sp
@@ -873,6 +874,8 @@ def test_a_refusal_allows_for_what_is_missing():
     seen = Seen(one, one, 0 * one, none, np.eye(2), one, 1e-10, 0.0)
     top, slope = _Top(one, bend=np.eye(2)), -2e-6
     assert top.none(slope, seen)
+    # with nothing missing there is still room for rounding
+    assert not top.none(-5e-7, seen)
     assert top._replace(missing=1e-14).none(slope, seen)
     assert not top._replace(missing=1e-13).none(slope, seen)
     # and for rows that count for less than a unit
@@ -953,7 +956,7 @@ def test_nothing_is_told_where_the_top_may_be_far(monkeypatch):
                     assert way(*asked) is None
 
 
-def test_whether_units_are_rightly_held_at_the_corner():
+def test_whether_units_are_rightly_held_at_the_corner(monkeypatch):
     """Two failures, at z = 0 and 1, and a unit still running at z = -1 that
     pulls between. By hand: with ``x'k = (a, 2 a, 0)`` the slopes are 0 for
     a share ``c`` of its 0.6 where ``1/a - 0.5 + 1/(2 a) - 0.9 = 0.6 c``
@@ -967,6 +970,12 @@ def test_whether_units_are_rightly_held_at_the_corner():
     share = (0.9 - 0.5 / a) / 0.6
     assert 0 < share < 1
     assert _held_right(seen, np.array([a, a]), corner)
+    # the search finds it, and tells nothing where it is not right
+    with np.errstate(all="ignore"):
+        assert_allclose(_flat_probit(seen)[1].k, [a, a], rtol=1e-6)
+        with monkeypatch.context() as held:
+            held.setattr(windowed, "_held_right", lambda *asked: False)
+            assert _flat_probit(seen) is None
     # another rate, or a unit that runs for too short a time to balance it
     assert not _held_right(seen, np.array([a, a]) * 1.001, corner)
     s[2] = 0.3
