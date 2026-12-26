@@ -1401,7 +1401,10 @@ not tell how fast: the hazards then grow without end, and the likelihood
 rises less and less. The search is stopped there, and so is the grid,
 after far more steps and points than data that settle the hazards need.
 The fit's ``maximum`` is then ``"unverified"`` or ``"no finite maximum"``,
-with a warning that says what was left. With exponential
+with a warning that says what was left. (``"not proven"`` says that the fit
+passed every check, not that no other is likelier: of 92 such fits to simulated
+visits, 3 had a likelier one that a search from other shapes found, by 0.1, 2.1
+and 4.1 in log-likelihood.) With exponential
 distributions it matches ``PanelMultiState`` and R ``msm`` to
 :math:`10^{-7}`; with Weibull hazards on the forward clock it matches R
 ``nhm`` (Titman 2011); on the reset clock it is checked against
