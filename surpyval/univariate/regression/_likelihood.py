@@ -22,6 +22,12 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval.univariate.parametric._since_entry import (
+    is_huge,
+    is_steep,
+    ll_since_entry,
+    without,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     ParametricFitter,
@@ -613,9 +619,52 @@ def regression_neg_ll(
         )
         ll = ll + (data.n_i * inside).sum()
 
-    ll = ll - truncation_correction(model, data, *params)
+    windows = truncation_correction(model, data, *params)
+    if is_huge(windows):
+        late = _steep_entries(model, data, params)
+        if late is not None:
+            return _neg_ll_from_entry(model, data, late, params)
+    ll = ll - windows
 
     return -ll
+
+
+def _steep_entries(
+    model: Any, data: Any, params: tuple[Boxable, ...]
+) -> npt.NDArray | None:
+    """The rows of ``data`` that entered late at so steep a hazard that they
+    are read from there on (``parametric._since_entry``), or ``None``."""
+    late = onp.isfinite(data.x_tl) & (data.x_tl > support_start(model))
+    if model.dist.discrete or not late.any():
+        return None
+    own = [unboxed(v) for v in params]
+    at = model.log_sf(data.x_tl[late], data.Z_t[late], *own)
+    late[late] = is_steep(at)
+    if not late.any():
+        return None
+    # (the rows' own positions; with none, the data are what is left)
+    out = onp.zeros(len(data.truncated_mask), dtype=bool)
+    out[onp.flatnonzero(data.truncated_mask)[late]] = True
+    return out
+
+
+def _neg_ll_from_entry(
+    model: Any,
+    data: SurpyvalData,
+    late: npt.NDArray,
+    params: tuple[Boxable, ...],
+) -> Boxable:
+    """:func:`regression_neg_ll` with the rows ``late`` read from their
+    entry on."""
+    Z = onp.empty((len(late), *data.Z_t.shape[1:]), dtype=data.Z_t.dtype)
+    Z[data.truncated_mask] = data.Z_t
+    of = _at_rows(model, Z, params)
+    ll = ll_since_entry(data, late, of("log_df"), of("log_sf"), of("hf"))
+    if late.all():
+        return -ll
+    rest: Any = without(data, late)
+    rest.truncated_mask = onp.ones(len(rest.x_tl), dtype=bool)
+    return regression_neg_ll(model, rest, *params) - ll
 
 
 def regression_row_ll(model: Any, data: SurpyvalData, *params: Boxable) -> Any:

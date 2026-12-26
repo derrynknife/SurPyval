@@ -37,6 +37,7 @@ from ._fit_inputs import (  # noqa: F401
 )
 from ._moments import central_variance, shifted_moment
 from ._residual_life import continuous_mrl, discrete_mrl
+from ._since_entry import is_huge, is_steep, ll_since_entry, without
 from .optimised_fit import METHOD_FUNC_DICT, OptimisedFitMixin  # noqa: F401
 from .parametric import Parametric, uniform_draws
 
@@ -1548,6 +1549,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         (:meth:`_log_likelihood_hr`)."""
         if hr != 1:
             return self._log_likelihood_hr(data, params, hr)
+        windows = self.ll_interval_or_truncated(
+            data.tl_unique, data.tr_unique, data.n_t_unique, *params
+        )
+        if is_huge(windows):
+            late = self._steep_entries(data, params, hr)
+            if late is not None:
+                return self._ll_from_entry(data, late, params, hr)
         return (
             self.ll_observed(data.x_o, data.n_o, *params)
             + self.ll_right_censored(data.x_r, data.n_r, *params)
@@ -1555,10 +1563,58 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             + self.ll_interval_or_truncated(
                 data.x_il, data.x_ir, data.n_i, *params
             )
-            - self.ll_interval_or_truncated(
-                data.tl_unique, data.tr_unique, data.n_t_unique, *params
-            )
+            - windows
         )
+
+    def _steep_entries(
+        self, data: SurpyvalData, params: tuple, hr: float
+    ) -> npt.NDArray | None:
+        """The rows of units that entered late at so steep a hazard that they
+        are read from there on (``_since_entry``), or ``None``. With a limited
+        share a unit is alive at its entry with at least the share that never
+        fails, and none is."""
+        *dist_params, gamma, f0, p = params
+        if self.discrete or isinstance(p, ArrayBox) or p != 1:
+            return None
+
+        def steep(entry: npt.NDArray) -> npt.NDArray:
+            out = onp.zeros(len(entry), dtype=bool)
+            late = onp.isfinite(entry) & (entry > unboxed(gamma))
+            if unboxed(f0) != 0:
+                # (the zeros are still ahead of one that entered before 0)
+                late = late & (entry > 0)
+            if late.any():
+                own = [unboxed(v) for v in dist_params]
+                at = self.log_sf(entry[late] - unboxed(gamma), *own)
+                out[late] = is_steep(hr * unboxed(at))
+            return out
+
+        if not steep(onp.asarray(data.tl_unique, dtype=float)).any():
+            return None
+        return steep(onp.asarray(data.t[:, 0], dtype=float))
+
+    def _ll_from_entry(
+        self, data: SurpyvalData, late: npt.NDArray, params: tuple, hr: float
+    ) -> Any:
+        """:meth:`_log_likelihood` with the rows ``late`` read from their
+        entry on, which the zeros are behind."""
+        *own, gamma, _, _ = params
+
+        def log_sf(x: Any, rows: npt.NDArray) -> Any:
+            return hr * self.log_sf(x - gamma, *own)
+
+        def log_df(x: Any, rows: npt.NDArray) -> Any:
+            power = (hr - 1.0) * self.log_sf(x - gamma, *own) if hr != 1 else 0
+            return np.log(hr) + self.log_df(x - gamma, *own) + power
+
+        def hf(x: Any, rows: npt.NDArray) -> Any:
+            return hr * self.hf(x - gamma, *own)
+
+        ll = ll_since_entry(data, late, log_df, log_sf, hf)
+        if late.all():
+            return ll
+        rest: Any = without(data, late)
+        return ll + self._log_likelihood(rest, *params, hr=hr)
 
     def _neg_ll_func(
         self, data: SurpyvalData, *params: Any, hr: float = 1.0
@@ -1718,12 +1774,17 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 )
             )
         if len(data.n_t_unique):
-            ll = ll - np.sum(
+            windows = np.sum(
                 data.n_t_unique
                 * self._log_windows_hr(
                     data.tl_unique, data.tr_unique, dist_params, extra, hr
                 )
             )
+            if is_huge(windows):
+                late = self._steep_entries(data, params, hr)
+                if late is not None:
+                    return self._ll_from_entry(data, late, params, hr)
+            ll = ll - windows
         return ll
 
     def _moment(self, n: Any, *params: Any, offset: bool = False) -> Any:
