@@ -1820,7 +1820,7 @@ proven = "some"
 on = "up to 20 rows (Kijima) or 40 (``ARA``)"
 on_request = "any number of rows"
 peaks = "more than one"
-proofs = { existence = ["proofs/repair: Theorem 3", "proofs/repair: Theorem 4", "proofs/repair: Theorem 5"], peaks = ["proofs/repair: Theorem 6"], fit = ["proofs/repair: Theorem 8", "proofs/repair: Theorem 9", "proofs/repair: Theorem 10", "proofs/repair: Theorem 11", "proofs/repair: Theorem 14", "proofs/repair: Theorem 15"] }
+proofs = { existence = ["proofs/repair: Theorem 3", "proofs/repair: Theorem 4", "proofs/repair: Theorem 5", "proofs/repair: Theorem 18"], peaks = ["proofs/repair: Theorem 6"], fit = ["proofs/repair: Theorem 8", "proofs/repair: Theorem 9", "proofs/repair: Theorem 10", "proofs/repair: Theorem 11", "proofs/repair: Theorem 14", "proofs/repair: Theorem 15", "proofs/repair: Theorem 18"] }
 where = ["recurrent/renewal/_repair_ceiling.py", "recurrent/renewal/_repair_proof.py"]
 cases = ["GeneralizedRenewal", "GeneralizedRenewal[kijima ii]", "ARA"]
 needs = "No item failed twice at one time, and no repair would put every failure at one age with no item watched to a higher one. For Kijima I and II also: some values of the parameters are at least as likely as the best law of constant rates, one for the first time to failure and another after a repair (Kijima I), or one multiplied by the same number at every repair (Kijima II); where no item failed twice, a renewal process with a hazard that does not fall has to be as likely as the first times to failure can be under one that does not rise. For a Rayleigh life with no two failures at one time nothing is needed."

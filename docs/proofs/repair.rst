@@ -497,8 +497,10 @@ covariates it is* :math:`N \log(N / \sum x_r) - N`, *at* :math:`k = N / \sum x_r
 *Proof.* :math:`b = 1`, so :math:`J_r = u_r - v_r = x_r` and :math:`(b - 1) \log u_r =
 0`: :math:`L = \sum_F \eta_r - \sum_r e^{\eta_r} x_r`. If the covariates separate no
 point is the highest, as in Theorem 3. If they do not, the case of :math:`b` between
-0 and :math:`\infty` in the proof of that theorem gives a highest point. Lemma 2 gives
-the value. :math:`\blacksquare`
+0 and :math:`\infty` in the proof of that theorem gives a highest point. (A tied
+failure has :math:`J_r = 0`, and :math:`\eta_r` alone has no upper limit. But the
+item's first gap has the same :math:`X_r`, is above 0 and ended in a failure, so
+that its :math:`-e^{\eta_r} x_r` outweighs both.) Lemma 2 gives the value. :math:`\blacksquare`
 
 **Other lives.** Say that a life *gathers* if for every time :math:`\tau` some
 members of it have a density at :math:`\tau` that grows without limit, a chance of
@@ -869,9 +871,11 @@ e^{-\Gamma(q)} \bar d(q)`, and at :math:`Q` the slope is below 0. For a larger
    (Theorem 4).*
 3. *If* :math:`p` *falls in the tail, there is one.*
 
-*Proof.* The two ranges cover :math:`q \ge 0`. In the second case every value is
+*Proof.* (Where :math:`b` is known it is its own best, :math:`b_1 = b_2 = b` in
+Theorem 8, and part 2 there is not asked.) The two ranges cover :math:`q \ge 0`. In the second case every value is
 below :math:`B`. In the third :math:`p` is continuous on :math:`[0, Q]`, as a
-function that may be :math:`-\infty` at 0, so it has a highest value there, and
+function that may be :math:`-\infty` at 0 (and is :math:`\infty` nowhere, as
+:math:`V` is finite), so it has a highest value there, and
 beyond :math:`Q` it is lower than at :math:`Q`. :math:`\blacksquare`
 
 *What is not proven.* That the cells come to an end with a bound this close, for

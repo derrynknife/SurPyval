@@ -1002,3 +1002,11 @@ def test_a_hair_from_one_stretched_life_g1_is_not_refused(size, hair):
         # (closer than rounding can tell: not known, and so not refused)
         assert found is exists or (exists and abs(hair) < 1e-12 and not found)
         assert found is not False or not exists
+
+
+@pytest.mark.parametrize("fitter", [GeneralizedRenewal, ARA])
+def test_an_exponential_life_is_proven_with_failures_at_one_instant(fitter):
+    x, item, c = [2, 2, 5, 9, 3, 8], [1, 1, 1, 1, 2, 2], [0, 0, 0, 1, 0, 1]
+    model = fitter.fit(x, item, c, dist=Exponential)
+    assert model.maximum == "verified" and model.maximum_exists is True
+    assert model.log_likelihood == pytest.approx(4 * np.log(4 / 17) - 4)

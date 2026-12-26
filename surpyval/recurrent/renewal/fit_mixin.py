@@ -502,7 +502,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     )
                 )
             return params, "no finite maximum", answer
-        if known and none and known[0].running(params):
+        if known and answer and none and known[0].running(params):
             # No upper limit, and the search went after it: an ordinary peak
             # by a repair of the usual size is the estimate, if there is one
             near = [

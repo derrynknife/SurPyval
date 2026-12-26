@@ -19,10 +19,7 @@ _REPAIR = "proofs/repair"
 READ = frozenset(
     {
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
-        *(
-            f"{_REPAIR}: Theorem {k}"
-            for k in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15, 16, 17)
-        ),
+        *(f"{_REPAIR}: Theorem {k}" for k in range(1, 19)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
     }
 )

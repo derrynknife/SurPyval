@@ -327,10 +327,12 @@ class RepairProblem:
             if self.name == "Exponential" or (
                 self.pull == 0 and not self.bounded
             ):
-                # at q = 0 (an Exponential's anywhere)
-                value, most, b = self.p.best_at([-np.inf])
+                # at q = 0 (an Exponential's anywhere: at q = 1, where two
+                # failures at one instant are at no age of 0)
+                log_q = 0.0 if self.name == "Exponential" else -np.inf
+                value, most, b = self.p.best_at([log_q])
                 top = float(most[0])
-                best = (float(value[0]), -np.inf, float(b[0]))
+                best = (float(value[0]), log_q, float(b[0]))
             else:
                 if self.shape is not None and not self.bounded:
                     self.top = self._rayleigh_top()
@@ -625,7 +627,7 @@ def check_fit(model: Any) -> tuple[Answer, float | None, tuple | None]:
             return _by_boxes(model, data, Z[:, 0], ages)
         return Answer(None), None, None
     answer = problem.has_maximum()
-    if answer.exists is not True:
+    if answer.exists is not True or isinstance(problem, OtherLife):
         return answer, None, None
     return answer, *problem.shortfall(float(model.log_likelihood))
 

@@ -211,13 +211,13 @@ def check(model: Any) -> MaximumCheck:
     if family == "GeneralizedOneRenewal":
         gap, _ = problem.settle(np.asarray(model._mle, dtype=float), value)
         if gap is not None:
-            known = MaximumCheck.proven(
+            concave = MaximumCheck.proven(
                 gap,
                 "the likelihood is concave",
                 True if answer.exists is True else None,
             )
             return replace(
-                known, theorem=_on_page("2"), exists_theorem=there_is or None
+                concave, theorem=_on_page("2"), exists_theorem=there_is or None
             )
         why = "the likelihood is not known to be concave with this life"
         return _left(answer, why, there_is)
