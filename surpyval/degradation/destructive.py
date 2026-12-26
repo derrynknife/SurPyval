@@ -206,7 +206,14 @@ def _refusal(
         return None
     path = f"beta0 + beta1*{_TRANSFORMS[transform][1]}"
     wrong = "has no maximum"
-    if why == "law":
+    if why == "law" and np.sum(c == 0) == 1:
+        said = (
+            f"a path, {path}, goes through the one exact measurement and has "
+            "every censored one on its side, so the likelihood keeps rising "
+            "as the scale sigma tends to its limit"
+        )
+        advice = "Provide more exact measurements (c = 0)"
+    elif why == "law":
         said = (
             f"every exact measurement lies on one path, {path} (noise-free "
             "readings), and no censored one speaks against it, so the "
@@ -234,6 +241,23 @@ def _refusal(
             "Provide exact measurements (c = 0) at more times, or check that "
             "c = 1 marks the measurements that are above y and c = -1 those "
             "that are below it"
+        )
+    elif why == "turn":
+        said = (
+            "every exact measurement was made at one time, and the path "
+            f"{path} can turn about its value there: ever steeper paths lower "
+            "no measurement's probability and raise some"
+        )
+        advice = "Provide exact measurements (c = 0) at a second time"
+    elif why == "below":
+        said = (
+            "every measurement at the first or the last time is known only to "
+            f"be below a level, and the path {path} that fits the others best "
+            f"is at 0 there or below, where a {dist.name} response has no law"
+        )
+        advice = (
+            "Provide exact measurements (c = 0) at that time, or use a "
+            "response whose location can be any number, such as a LogNormal"
         )
     elif why == "level":
         wrong = "has no single best answer"
@@ -1223,7 +1247,9 @@ class DestructiveDegradation_(FitterRepr):
             (A ``ValueError``.) The measurements are proven to leave the
             likelihood without a maximum: they all lie on one path
             (noise-free readings), or were all made at one time, or the
-            censored ones let the path run off.
+            censored ones let the path run off; or, with a Weibull or
+            LogLogistic response, the best path is at 0 at the first or
+            the last time, where every reading is below a level.
 
         Warns
         -----

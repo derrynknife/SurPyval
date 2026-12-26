@@ -149,10 +149,10 @@ def test_a_law_whose_alpha_follows_the_path(name):
     model = DestructiveDegradation.fit(x, y, 20.0, distribution=dist)
     assert model.maximum == "not proven"
     assert model._maximum_exists() == (True, "")
-    # one known only to be below a level, outside the times of the others
+    # those at the last time known only to be below a level: the others
+    # let the path stay above 0 there
     c = np.where(x == 40.0, -1, 0)
-    phi = x
-    assert exists(dist, "linear", phi, x, y, c)[0] is None
+    assert exists(dist, "linear", x, x, y, c) == (True, "")
     # and on one path there is none
     with pytest.raises(NoFiniteMaximumError, match="noise-free"):
         DestructiveDegradation.fit(x, 60 - 0.5 * x, 20.0, distribution=dist)
@@ -313,3 +313,251 @@ def test_times_that_a_double_cannot_hold_are_not_judged():
     with np.errstate(all="ignore"):
         found, why = exists(Weibull, "reciprocal", phi, x, y, c)
     assert found is None and "too large" in why
+
+
+# -- a Weibull or LogLogistic whose path may be at 0 at an end of the times ---
+# (docs/proofs/degradation_joint.rst, Theorem 26)
+
+_ALPHA = ["Weibull", "LogLogistic"]
+
+
+def _of_alpha(name, x, y, c, transform="linear"):
+    x, y, c = np.array(x, float), np.array(y, float), np.array(c)
+    phi = {"linear": x, "log": np.log(x), "reciprocal": 1 / x}[transform]
+    return exists(getattr(sp, name), transform, phi, x, y, c)
+
+
+@pytest.mark.parametrize("transform", ["linear", "log", "reciprocal"])
+@pytest.mark.parametrize("name", _ALPHA)
+def test_exact_readings_at_one_time_let_the_path_turn(name, transform):
+    x, y = [1, 1, 1, 2, 3], [10, 9, 11, 8, 7]
+    for side in (-1, 1):
+        c = [0, 0, 0, side, side]
+        assert _of_alpha(name, x, y, c, transform) == (False, "turn")
+        with pytest.raises(NoFiniteMaximumError, match="at a second time"):
+            DestructiveDegradation.fit(
+                x, y, 2, c=c, distribution=name, transform=transform
+            )
+    # the time of the exact ones in the middle
+    middle = [2, 2, 2, 1, 3]
+    for c in ([0, 0, 0, 1, -1], [0, 0, 0, -1, 1]):
+        assert _of_alpha(name, middle, y, c, transform) == (False, "turn")
+    # and one reading that speaks against every turn
+    assert _of_alpha(name, x, y, [0, 0, 0, -1, 1], transform) == (True, "")
+    assert _of_alpha(name, middle, y, [0, 0, 0, 1, 1], transform)[0]
+
+
+@pytest.mark.parametrize("name", _ALPHA)
+def test_a_path_that_is_at_0_where_nothing_is_above_a_level(name):
+    # through 2 and 1 to 0 at time 3, where the one reading is below a level
+    assert _of_alpha(name, [1, 2, 3], [2, 1, 0.5], [0, 0, -1]) == (
+        False,
+        "law",
+    )
+    # to less than 0: no path
+    assert _of_alpha(name, [1, 2, 4], [2, 1, 0.5], [0, 0, -1])[1] != "law"
+    # and to 0 where a reading is above a level
+    assert _of_alpha(name, [1, 2, 3], [2, 1, 0.5], [0, 0, 1]) == (True, "")
+
+
+def _best_above_the_end(name, x, y, c, end):
+    """By a search: the highest log-likelihood of any path, less that of any
+    path at 0 at ``end``."""
+    law = {"Weibull": st.gumbel_l, "LogLogistic": st.logistic}[name]
+
+    def total(alpha, b, rows):
+        with np.errstate(all="ignore"):
+            z = b * (np.log(y[rows]) - np.log(alpha[rows]))
+        each = np.where(
+            c[rows] == 0,
+            law.logpdf(z) + np.log(b),
+            np.where(c[rows] == 1, law.logsf(z), law.logcdf(z)),
+        )
+        value = float(np.sum(each))
+        return -value if np.isfinite(value) else 1e10
+
+    every, others = np.full(x.size, True), x != end
+    part = (x - x.min()) / np.ptp(x)
+    options = {"xatol": 1e-9, "fatol": 1e-11, "maxiter": 4000}
+
+    def least(fun, starts):
+        out = np.inf
+        for start in starts:
+            at = np.array(start, float)
+            for _ in range(2):
+                found = minimize(
+                    fun, at, method="Nelder-Mead", options=options
+                )
+                at = found.x
+            out = min(out, found.fun)
+        return out
+
+    def path(v):
+        v = np.clip(v, -50, 50)
+        alpha = np.exp(v[0]) * (1 - part) + np.exp(v[1]) * part
+        return total(alpha, np.exp(v[2]), every)
+
+    def at_zero(v):
+        v = np.clip(v, -50, 50)
+        return total(np.exp(v[0]) * abs(x - end), np.exp(v[1]), others)
+
+    level = np.log(np.mean(y))
+    starts = itertools.product((level, level - 1), (level, level - 4), (0, 2))
+    near = np.log(np.mean(y[others] / abs(x - end)[others]))
+    return least(at_zero, [(near, 0), (near, 2)]) - least(path, starts)
+
+
+@pytest.mark.parametrize("name", _ALPHA)
+def test_the_end_that_is_below_a_level_against_a_search(name):
+    rng = np.random.default_rng(26)
+    seen = {True: 0, False: 0}
+    for _ in range(12):
+        x = np.array([1.0, 1, 2, 2, 3])
+        y = np.r_[10, 10, 5, 5, 3] * np.exp(rng.normal(0, 0.3, 5))
+        c = np.array([0, 0, 0, 0, -1])
+        found, why = _of_alpha(name, x, y, c)
+        gain = _best_above_the_end(name, x, y, c, 3.0)
+        assert found is not None and why == ("" if found else "below")
+        assert (gain > 1e-7) == found
+        seen[found] += 1
+        if not found:
+            with pytest.raises(NoFiniteMaximumError, match="at 0 there"):
+                DestructiveDegradation.fit(x, y, 2, c=c, distribution=name)
+    assert min(seen.values()) >= 3
+
+
+@pytest.mark.parametrize("name", _ALPHA)
+def test_too_near_the_edge_is_not_known(name):
+    # the reading at which the best path of the others is at 0 at time 3
+    x, c = [1, 1, 2, 2, 3], [0, 0, 0, 0, -1]
+
+    def of(low):
+        return _of_alpha(name, x, [10, 11, low, 5.5, 3], c)[0]
+
+    none, some = 3.0, 9.0
+    assert of(none) is False and of(some) is True
+    for _ in range(60):
+        middle = (none + some) / 2
+        if of(middle) is None:
+            break
+        none, some = (middle, some) if of(middle) is False else (none, middle)
+    else:
+        pytest.fail("no reading was near enough to the edge")
+    # and it is a narrow band
+    assert of(middle * (1 - 1e-4)) is False
+    assert of(middle * (1 + 1e-4)) is True
+
+
+def test_four_times_are_settled_one_way_alone():
+    x = np.array([1.0, 1, 1.5, 2, 2, 3])
+    c = np.array([0, 0, 0, 0, 0, -1])
+    falls = np.array([10, 9, 6, 4.2, 3.6, 1.0])
+    stays = np.array([10, 9, 9, 7.0, 6.5, 4.0])
+    assert _of_alpha("Weibull", x, falls, c)[0] is None
+    assert _of_alpha("Weibull", x, stays, c) == (True, "")
+
+
+@pytest.mark.parametrize("name", _ALPHA)
+def test_both_ends_below_a_level_have_a_best_path(name):
+    x, y = [1, 2, 2, 2, 3], [4, 5, 6, 9, 3]
+    c = [-1, 0, 0, 0, -1]
+    assert _of_alpha(name, x, y, c)[0] is True
+
+
+@pytest.mark.parametrize("name", _ALPHA)
+@pytest.mark.parametrize("units", [1e-7, 1e7])
+def test_the_answer_does_not_hang_on_the_units(name, units):
+    x, c = np.array([1.0, 1, 2, 2, 3]), [0, 0, 0, 0, -1]
+    for y in ([10, 9, 4.2, 3.6, 1], [10, 9, 6, 7, 4], [2, 2, 1, 1, 0.5]):
+        want = _of_alpha(name, x, y, c)
+        assert _of_alpha(name, x * units, y, c) == want
+        assert _of_alpha(name, x, np.multiply(y, units), c) == want
+
+
+def test_what_the_model_says_where_the_path_is_at_0():
+    from surpyval.utils.no_maximum import fit_anyway
+
+    x, c = [1, 1, 2, 2, 3], [0, 0, 0, 0, -1]
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = DestructiveDegradation.fit(
+            x, [10, 9, 4.2, 3.6, 1], 2, c=c, distribution="Weibull"
+        )
+    check = model.maximum_check()
+    assert model.maximum_exists is False
+    assert "Theorem 26" in check.theorem and "at 0 there" in check.why
+
+
+@pytest.mark.parametrize(
+    "x, y, c",
+    [
+        (
+            [1, 2, 2, 2, 2, 3, 3, 3, 10, 10, 10],
+            [1.25, 30.82, 2.61, 6.38, 2.18, 3.22, 3.06, 0.5, 0.01, 9.42, 0.01],
+            [-1, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1],
+        ),
+        (
+            [1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 10],
+            [1.97, 0.37, 0.07, 18.34, 7.01, 2.75, 0.26, 4.21, 3.03]
+            + [3.78, 0.27, 0.05, 0.09],
+            [-1, -1, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1, -1],
+        ),
+        (
+            [3, 3, 3, 3, 4, 4, 9, 9, 11],
+            [0.38, 2.62, 1.33, 0.35, 5.66, 2.31, 3.89, 5.4, 0.06],
+            [-1, -1, -1, -1, 0, 0, -1, -1, -1],
+        ),
+    ],
+)
+def test_of_two_ends_the_better_one_decides(x, y, c):
+    # the path rises off 0 at one end, whose best is the lower: a search
+    # finds nothing above the best of the other
+    from surpyval.degradation._destructive_proof import _LAWS, _lifted
+
+    x, y, c = np.array(x, float), np.array(y), np.array(c)
+    assert _of_alpha("Weibull", x, y, c)[0] is None
+    law = _LAWS["Weibull_"]
+    first, last = (_lifted(law, x, y, c, e) for e in (x[0], x[-1]))
+    better, end = max((first, x[0]), (last, x[-1]))
+    assert better[2] < 0 < min(first, last)[2]
+    assert _best_above_the_end("Weibull", x, y, c, end) < 1e-7
+
+
+def test_a_shape_next_to_1_is_not_known():
+    # LogLogistic: two exact readings a side of a shape of 1. The reading at
+    # the last time is lost as (level of the path) ** shape, the others gain
+    # as the level: which wins is not seen by its sign alone below 1
+    x, c = np.array([1.0, 1, 2, 2, 3]), np.array([0, 0, 0, 0, -1])
+    middle = np.array([10.0, 10, 7, 7, 4])
+
+    def of(width):
+        spread = np.exp(width * np.array([-1, 1, -1, 1, 0]))
+        return _of_alpha("LogLogistic", x, middle * spread, c)[0]
+
+    assert of(0.5) is True and of(2.5) is None
+    low, high = 0.5, 2.5
+    for _ in range(50):
+        width = (low + high) / 2
+        low, high = (width, high) if of(width) else (low, width)
+    from surpyval.degradation._destructive_proof import _LAWS, _lifted
+
+    y = middle * np.exp(low * np.array([-1, 1, -1, 1, 0]))
+    _, b, slope = _lifted(_LAWS["LogLogistic_"], x, y, c, 3.0)
+    assert slope > 1e-3 and 1 < b < 1 + 1e-5
+
+
+@pytest.mark.parametrize("units", [1.0, 1e16, 1e-16])
+def test_a_path_is_seen_at_times_of_any_size(units):
+    # (at 1e16 the line's own level was lost to rounding, and "there is a
+    # best answer" said of readings on a line)
+    x = units * np.array([1.0, 2, 3, 4])
+    for name in _ALPHA:
+        assert _of_alpha(name, x, [9, 8, 7, 6], [0] * 4) == (False, "law")
+        assert _of_alpha(name, x, [9, 8, 7, 5], [0] * 4) == (True, "")
+
+
+def test_one_exact_reading_is_not_called_noise_free():
+    x, y, c = [1, 2, 3], [9, 5, 9], [0, 1, 1]
+    with pytest.raises(NoFiniteMaximumError, match="the one exact") as err:
+        DestructiveDegradation.fit(x, y, 2, c=c, distribution="Weibull")
+    assert "noise-free" not in str(err.value)
