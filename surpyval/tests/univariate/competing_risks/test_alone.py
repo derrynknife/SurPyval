@@ -121,7 +121,9 @@ def test_few_ages_of_a_family_with_more_parameters():
     not prove that there is no best answer; and the search finds none."""
     rows = [[1, 2], [3, 4], [5, 6], [8, 8]]
     args = rows, ["a", "a", "b", None], [2, 2, 2, 1], surv.ExpoWeibull
-    with pytest.raises(NoFiniteMaximumError, match="is not known.*cause 'b'") as err:
+    with pytest.raises(
+        NoFiniteMaximumError, match="is not known.*cause 'b'"
+    ) as err:
         _fit(*args)
     assert type(err.value) is NoFiniteMaximumError
 
@@ -284,7 +286,9 @@ def test_a_search_on_its_way_to_a_limit_is_refused():
     for other in ([1, 4], [1, np.inf]):
         rows_ = np.vstack([x[:3], other])
         assert not _alone.at_a_limit(rows_, c, n, e, since, 0.0, 0.0)
-    with pytest.raises(NoFiniteMaximumError, match="whether there is one is not known"):
+    with pytest.raises(
+        NoFiniteMaximumError, match="whether there is one is not known"
+    ):
         # (of three causes, for which nothing is proven)
         _fit([*rows, [1, 5]], list("abbdd"), None, L)
 
