@@ -1393,6 +1393,20 @@ class FitInputsMixin:
         default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
         return None
 
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """How far a fit whose search looked like running off to a limit is
+        below the maximum, at most, where the family can prove that it is at
+        it all the same; ``None`` by default. A slower proof than that of
+        every fit (:meth:`_ceiling_above_fit`) can serve, for the few."""
+        return None
+
+    def _surely_has_a_maximum(self, surv_data: SurpyvalData) -> bool:
+        """Whether the family knows, of a plain fit whose search ran off all
+        the same, that the likelihood has a maximum; not by default."""
+        return False
+
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
     ) -> float | None:
