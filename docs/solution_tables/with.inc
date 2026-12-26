@@ -27,7 +27,7 @@
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
    * - Gompertz
-     - Condition mostly checked (argued); fit shown to be the best on failures and running units (argued)
+     - *Failures only:* Condition mostly checked (argued); fit shown to be the best (argued). *Failures and running units:* Condition mostly checked (argued); fit shown to be the best (argued). *Any mix with an exact failure or an interval:* Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`). *Only units found failed or still running:* Condition mostly checked (argued)
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
    * - Uniform (failures only)

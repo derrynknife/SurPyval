@@ -482,7 +482,7 @@ def test_a_formula_and_a_fit_with_nothing_to_estimate_are_exact():
 @pytest.mark.parametrize(
     "fit",
     [
-        lambda x, c: surv.Gamma.fit(x, c=c),
+        lambda x, c: surv.Gamma.fit(x, c=c, tl=1.0),
         lambda x, c: surv.Weibull.fit(x, c=c, lfp=True, tl=1.0),
         lambda x, c: surv.Weibull.fit(x, c=c, offset=True),
         lambda x, c: surv.Weibull.fit(x, c=c, tr=99.0),

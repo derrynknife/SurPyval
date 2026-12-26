@@ -209,9 +209,10 @@ def half_fail_at_once(rows: Ranges) -> Edge:
     return edge._replace(log_likelihood=float(edge[0] - jacobian))
 
 
-def infinite_mean(rows: Ranges) -> Edge:
+def infinite_mean(rows: Ranges, h: "float | None" = None) -> Edge:
     """The InverseGaussian with an infinite mean, ``F(x) = 2 Phi(-h /
-    sqrt(x))``; ``value`` is ``h``, the root of ``lam``."""
+    sqrt(x))``; ``value`` is ``h``, the root of ``lam``: the best one, or
+    the one given."""
     r = _by_kind(rows)
     log_2 = np.log(2.0)
 
@@ -246,25 +247,54 @@ def infinite_mean(rows: Ranges) -> Edge:
                 )
             )
 
-    h = _peak(slope, _middle(rows) ** 0.5)
-    with np.errstate(all="ignore"):
-        ll = (
-            np.sum(
-                r.n_exact
-                * (
-                    np.log(h)
-                    - h * h / (2 * r.exact)
-                    - 0.5 * _LOG_2PI
-                    - 1.5 * np.log(r.exact)
+    def height(h: float) -> float:
+        with np.errstate(all="ignore"):
+            return float(
+                np.sum(
+                    r.n_exact
+                    * (
+                        np.log(h)
+                        - h * h / (2 * r.exact)
+                        - 0.5 * _LOG_2PI
+                        - 1.5 * np.log(r.exact)
+                    )
+                )
+                + np.sum(r.n_left * log_ff(r.left, h))
+                + np.sum(r.n_right * log_sf(r.right, h))
+                + np.sum(
+                    r.n_between * _log_diff(log_ff(r.hi, h), log_ff(r.lo, h))
                 )
             )
-            + np.sum(r.n_left * log_ff(r.left, h))
-            + np.sum(r.n_right * log_sf(r.right, h))
-            + np.sum(r.n_between * _log_diff(log_ff(r.hi, h), log_ff(r.lo, h)))
-        )
+
+    if h is None:
+        h = _peak(slope, _middle(rows) ** 0.5)
+        ll = _concave_top(height, slope, h)
+    else:
+        ll = height(h)
+    with np.errstate(all="ignore"):
         failed = np.concatenate([r.n_exact, r.n_left, r.n_between])
         running = r.n_right * np.exp(log_ff(r.right, h) - log_sf(r.right, h))
-    return Edge(float(ll), _rises(np.concatenate([failed, -running])), h)
+    return Edge(ll, _rises(np.concatenate([failed, -running])), h)
+
+
+def _concave_top(
+    height: Callable[[float], float], slope: Callable[[float], float], h: float
+) -> float:
+    """The most that ``height``, concave in ``log h``, can be, by where its
+    tangents on the two sides of its peak at ``h`` cross; ``height(h)`` where
+    those do not enclose one. (An age of the law is ``h^2 / Z^2``, and
+    ``log Z^2`` has a log-concave density:
+    docs/proofs/gamma_beta_gompertz.rst, Theorem 4.)"""
+    best = height(h)
+    for step in (1e-6, 1e-4, 1e-2):
+        low, high = h * np.exp(-step), h * np.exp(step)
+        up, down = low * slope(low), -high * slope(high)
+        if up > 0 and down > 0:
+            # (the higher end of either tangent, over the 2 steps between)
+            left, right = height(low), height(high)
+            share = (right - left + 2 * step * down) / (up + down)
+            return float(max(best, left + up * min(max(share, 0), 2 * step)))
+    return best
 
 
 def _middle(rows: Ranges) -> float:

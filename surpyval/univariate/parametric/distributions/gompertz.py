@@ -190,6 +190,50 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return []
         return [onp.array([0.0, float(fit.params[0])])]
 
+    def _starts_without_a_share(
+        self, surv_data: SurpyvalData
+    ) -> list[npt.NDArray]:
+        """The peaks of the likelihood at its best rate, over 60 shapes, the
+        three highest: a steep falling hazard leaves a share that never fails,
+        as a limited share does, and there can be a peak there and another at
+        a rising one."""
+        ages = onp.asarray(surv_data.x, dtype=float)
+        last = float(onp.max(ages[onp.isfinite(ages)]))
+        falling = -onp.geomspace(0.25, 100.0, 30)[::-1]
+        shapes = onp.append(falling, onp.geomspace(0.25, 100.0, 30)) / last
+
+        def at(shape: float) -> tuple[float, float]:
+            # (the cumulative hazard at the last age is that of ``u``)
+            unit = shape / onp.expm1(shape * last)
+            found = minimize_scalar(
+                lambda u: float(
+                    self._neg_ll_func(
+                        surv_data, shape, unit * onp.exp(u), 0.0, 0.0, 1.0
+                    )
+                ),
+                bounds=(-7.0, 7.0),
+                method="bounded",
+                options={"xatol": 1e-3},
+            )
+            return float(found.fun), float(unit * onp.exp(found.x))
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            values, rates = onp.array([at(shape) for shape in shapes]).T
+        inner = values[1:-1]
+        peaks = 1 + onp.flatnonzero(
+            (inner < values[:-2]) & (inner < values[2:])
+        )
+        best = peaks[onp.argsort(values[peaks])][:3]
+        return [onp.array([shapes[i], rates[i]]) for i in best]
+
+    def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:
+        """The highest of :meth:`_starts_without_a_share`, with a share next
+        to 1: the fit without one can crawl for seconds, towards a law."""
+        if onp.any(onp.asarray(surv_data.c) == 0):
+            return None
+        starts = self._starts_without_a_share(surv_data)
+        return onp.append(starts[0], 0.999) if starts else None
+
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
@@ -370,6 +414,34 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         """
         with onp.errstate(over="ignore"):
             return rate * np.exp(shape * x)
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, on any
+        rows without windows that end, where a ceiling over the shape shows
+        it to be within ``PROVEN_WITHIN`` of it for little work
+        (``fitters.gompertz_proof``). Another peak that is higher, if the
+        ceiling meets it, is left in ``memo`` for the fit to go on from."""
+        from surpyval.univariate.parametric.fitters.gompertz_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        return gap(surv_data, params, AT_A_FIT, memo)
+
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """The same with the rate held (``fitters.gompertz_proof``)."""
+        from surpyval.univariate.parametric.fitters.gompertz_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        if held != [1]:
+            return None
+        return gap(surv_data, params, AT_A_FIT, rate_held=True)
 
     def sf(self, x: Numeric, shape: Boxable, rate: Boxable) -> Boxable:
         r"""

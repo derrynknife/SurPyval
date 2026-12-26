@@ -157,7 +157,7 @@ def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(name, fixed):
     "fit",
     [
         lambda x, Z, c: surv.WeibullPO.fit(x, Z, c=c),
-        lambda x, Z, c: surv.GammaAFT.fit(x, Z, c=c),
+        lambda x, Z, c: surv.GammaAFT.fit(x, Z, c=c, tl=0.1 * x),
         lambda x, Z, c: surv.LogNormalPH.fit(x, Z, c=c),
         lambda x, Z, c: surv.LogNormalAFT.fit(x, Z, c=c, tl=0.1 * x),
         lambda x, Z, c: surv.WeibullPH.fit(x, Z, c=c, tr=500.0),

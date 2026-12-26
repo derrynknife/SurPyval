@@ -12,6 +12,7 @@ from autograd import hessian, jacobian
 from autograd.numpy.linalg import inv
 from scipy.optimize import OptimizeResult
 
+from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.univariate.parametric.fitters import (
     OPTIMUM_GTOL,
     Gradient,
@@ -57,6 +58,7 @@ from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.weights import mean_weight
 
 # The optimiser ladder: gradient methods first, then the derivative-free
 # fallbacks. ``None`` stands for "no derivative"; "jac" and "hess" for the
@@ -1421,6 +1423,7 @@ def _search(
             break
         limit, value = judge._laws_at(best_result.x)
         below = limit is not None and not limit.beaten_by(value)
+        below = below or _crawls_with_a_share(model, best_result)
 
     if best_result is not None and not (verified or runaway or by_limit):
         best_result, best_method, verified = _where_none_verified(
@@ -2382,9 +2385,10 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     """How far below the maximum the answer of ``search`` is at most, by
     the family's own proof (``dist._ceiling_above_fit``: the
     GeneralizedGamma's on failures at known ages), where it is no more than
-    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit, with every
-    parameter free and the hazard ratio 1, and not in a bootstrap's or a
-    jackknife's refits (``estimates_only``), whose label nobody reads."""
+    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit (a parameter held:
+    ``dist._ceiling_with_held``) with the hazard ratio 1, and not in a
+    bootstrap's or a jackknife's refits (``estimates_only``), whose label
+    nobody reads."""
     info = model.fitting_info
     x = np.asarray(search.res.x, dtype=float)
     if (
@@ -2392,7 +2396,6 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
         or model.offset
         or model.lfp
         or model.zi
-        or len(info["fixed_idx"])
         or search.runaway
         or getattr(model, "hr", 1.0) != 1.0
         or not len(x)
@@ -2400,10 +2403,53 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     ):
         return None
     params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
-    gap = model.dist._ceiling_above_fit(
-        model.surv_data, params, _ONE_FIT.get()
-    )
+    held = [int(i) for i in info["fixed_idx"]]
+    if held:
+        gap = model.dist._ceiling_with_held(model.surv_data, params, held)
+    else:
+        gap = model.dist._ceiling_above_fit(
+            model.surv_data, params, _ONE_FIT.get()
+        )
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
+
+
+def _crawls_with_a_share(model: "Parametric", best: OptimizeResult) -> bool:
+    """Whether Newton's method would crawl from ``best``, of a limited share
+    whose rows name the law that the fit has to beat (``Answer.peak_stays``):
+    where it is no better than that law, or its share is so near to 1 that
+    the likelihood is level in it."""
+    if not model.lfp or model.fitting_info["fixed_idx"]:
+        return False
+    options = bool(model.offset), True, bool(model.zi), None, model.hr
+    answer = read_data(model.dist, model.surv_data, *options)
+    if answer is None or answer.limit is None or not answer.peak_stays:
+        return False
+    at_1 = not model.zi and float(best.x[-1]) > 30.0
+    return at_1 or not answer.limit.beaten_by(-float(best.fun))
+
+
+def _over_the_valley(model: "Parametric") -> npt.NDArray | None:
+    """The parameters of a more likely member that the family's own proof met
+    on its way to another peak (a Gompertz's, found failed by some ages and
+    running at others, can have two), to search again from; else ``None``.
+
+    Only where there is a best member, by the rows or because this one is
+    more likely than every simpler law that the family can run to: else it
+    can be on the way to such a law, and an ordinary peak would be left for
+    a search that runs off."""
+    memo = _ONE_FIT.get()
+    above = None if memo is None else memo.pop("higher", None)
+    if above is None:
+        return None
+    data = model.surv_data
+    answer = read_data(model.dist, data, False, False, False, None, 1.0)
+    if answer is None or answer.refusal is not None:
+        return None
+    if answer.limit is not None:
+        value = -float(model.dist._neg_ll_func(data, *above, 0.0, 0.0, 1.0))
+        if not answer.limit.beaten_by(value / mean_weight(data.n, data.w)):
+            return None
+    return above
 
 
 def _over_an_entry(
@@ -2562,12 +2608,15 @@ def mle(model: "Parametric") -> Any:
         results["maximum_gap"] = 0.0 if len(init) == 0 else gap
         results["_proven"] = proven
         # (whether there would be a proof if this were a maximum)
-        results["_unproven"] = known is not None and not proven
-        results["_higher_peak"] = (
-            None
-            if proven
-            else _over_an_entry(model, search, fun, args, u_full, neg_ll_val)
+        results["_unproven"] = (
+            known is not None and not known.quiet and not proven
         )
+        above = _over_the_valley(model)
+        if above is None and not proven:
+            above = _over_an_entry(
+                model, search, fun, args, u_full, neg_ll_val
+            )
+        results["_higher_peak"] = above
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)

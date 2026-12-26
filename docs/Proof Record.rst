@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 53
+     - 58
      - 0
-     - 127
+     - 122
      - 116
    * - How many peaks?
-     - 25
+     - 29
      - 0
      - 10
-     - 261
+     - 257
    * - Does a climb with halved steps reach it?
-     - 13
+     - 17
      - 0
      - 6
-     - 277
+     - 273
    * - Is the fit in hand it?
      - 39
      - 0
-     - 123
-     - 134
+     - 124
+     - 133
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -110,35 +110,51 @@ One sample, by maximum likelihood
    * - InverseGaussian
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *argued*
-     - Open
-     - Open
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`
+     - One, with a failure at a known age, *proven*: :doc:`Theorem 7 </proofs/gamma_beta_gompertz>`
+     - Yes, from a start above every law with an infinite mean, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`
      - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - InverseGaussian
      - Without windows, any other censoring
      - Likelihood
-     - Enough, *argued*
+     - Enough, *proven*: :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`
      - Open
      - Open
-     - Open
-     - ``univariate/parametric/_maximum_exists.py``
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 13 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 14 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>` (lives that vary by more than a few per cent (with less, rounding or the limit of work mostly stops it))
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/inverse_gaussian_proof.py``
    * - Gamma, Beta
-     - Without windows, any censoring
+     - Without windows: for a Gamma, failures that weigh at least as much as the other rows; for a Beta, failures alone
      - Likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
+     - One, *proven*: :doc:`Theorem 7 </proofs/gamma_beta_gompertz>`
+     - Yes, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`
+     - At the fit, *argued*
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - Gamma, Beta
+     - Without windows, any other rows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
      - Open
      - Open
-     - At the fit, *argued* (failures)
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 15 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>` (for a Gamma any; for a Beta beside failures at two different ages. Within a limit of work (from some hundreds of censored rows for a Beta, from thousands for a Gamma; model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/gamma_proof.py``, ``univariate/parametric/fitters/beta_proof.py``, :doc:`Parametric Estimation`
+   * - Gompertz
+     - Failures and right censored rows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`
+     - One, *proven*: :doc:`Theorem 7 </proofs/gamma_beta_gompertz>`
+     - Yes, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`
+     - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gompertz
-     - Without windows, any censoring
+     - Without windows, any other censoring
      - Likelihood
-     - Enough, *argued*
+     - Enough, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 8 </proofs/gamma_beta_gompertz>`
      - Open
-     - Open
-     - At the fit, *argued* (failures and right censored rows)
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/gompertz_proof.py``, :doc:`Parametric Estimation`
    * - GeneralizedGamma
      - Failures, with or without weights
      - Likelihood
@@ -244,12 +260,12 @@ One sample, by maximum likelihood
      - At the fit; on request: any, *proven*: :doc:`Theorem 12 </proofs/truncated>` (Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gompertz
-     - With truncation
+     - Failures and right censored rows, with left truncation
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 16 </proofs/truncated>`
      - More than one, the most not known, One at most: failures and units still running, with left truncation, *proven*: :doc:`Theorem 9a </proofs/truncated>`
      - Open
-     - At the fit; on request: any, *proven*: :doc:`Theorem 18 </proofs/truncated>` (failures and right censored rows, with left truncation)
+     - At the fit; on request: any, *proven*: :doc:`Theorem 18 </proofs/truncated>`, :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>` (with left truncation, failures and right censored rows; any other rows with a failure at a known age or an interval among them)
      - ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/windowed_gompertz.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta
      - With truncation
@@ -308,28 +324,40 @@ One sample, by maximum likelihood
 
 - **InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* (*argued*) No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`) No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running.
   - *Just enough:* ``sp.InverseGaussian.fit([4, 5])``
   - *Just short:* ``sp.InverseGaussian.fit([5, 5])``, ``sp.InverseGaussian.fit([4, 5, 100, 100, 100], c=[0, 0, 1, 1, 1])``
 
 - **InverseGaussian** (Without windows, any other censoring)
 
-  - *Enough:* (*argued*) As for failures and right censored rows.
-  - *There is none where:* (*argued*) One failure time explains every row.
+  - *Enough:* (*proven*: :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`) As for failures and right censored rows. (So with no unit still running, only that no single failure time explains every row.)
+  - *There is none where:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`) One failure time explains every row.
   - *Just short:* ``sp.InverseGaussian.fit([5, 8], c=[0, -1])``
 
-- **Gamma, Beta** (Without windows, any censoring)
+- **Gamma, Beta** (Without windows: for a Gamma, failures that weigh at least as much as the other rows; for a Beta, failures alone)
 
-  - *Exactly when:* (*argued*) No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`) Failures at two different ages; or, for a Gamma, a row that a failure at the one age does not explain.
   - *Just enough:* ``sp.Gamma.fit([4, 5])``, ``sp.Beta.fit([0.4, 0.5])``
-  - *Just short:* ``sp.Gamma.fit([5, 5])``, ``sp.Gamma.fit([10, 20], c=[-1, 1])``, ``sp.Beta.fit([0.4, 0.5], c=[-1, 1])``
+  - *Just short:* ``sp.Gamma.fit([5, 5])``, ``sp.Beta.fit([0.5, 0.5])``
 
-- **Gompertz** (Without windows, any censoring)
+- **Gamma, Beta** (Without windows, any other rows)
 
-  - *Enough:* (*argued*) No single failure time explains every row, and some row is an exact failure or an interval. With neither, it is enough that the share found failed at the youngest age is below the share over all ages.
-  - *There is none where:* (*argued*) One failure time explains every row; or no row is an exact failure or an interval, and the share found failed among the units inspected up to an age is never below the share over all ages.
-  - *Just enough:* ``sp.Gompertz.fit([4, 5])``, ``sp.Gompertz.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
-  - *Just short:* ``sp.Gompertz.fit([5, 5])``, ``sp.Gompertz.fit([10, 20], c=[-1, 1])``
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`) No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
+  - *Just enough:* ``sp.Gamma.fit([5, 8, 9], c=[0, 1, 1])``
+  - *Just short:* ``sp.Gamma.fit([10, 20], c=[-1, 1])``, ``sp.Beta.fit([0.4, 0.5], c=[-1, 1])``
+
+- **Gompertz** (Failures and right censored rows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`) Failures at two different ages, or one and a unit that outlasted it.
+  - *Just enough:* ``sp.Gompertz.fit([4, 5])``, ``sp.Gompertz.fit([5, 8], c=[0, 1])``
+  - *Just short:* ``sp.Gompertz.fit([5, 5])``, ``sp.Gompertz.fit([5, 3], c=[0, 1])``
+
+- **Gompertz** (Without windows, any other censoring)
+
+  - *Enough:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`) No single failure time explains every row, and some row is an exact failure or an interval. With neither, it is enough that the share found failed at the youngest age is below the share over all ages.
+  - *There is none where:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`) One failure time explains every row; or no row is an exact failure or an interval, and the share found failed among the units inspected up to an age is never below the share over all ages.
+  - *Just enough:* ``sp.Gompertz.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
+  - *Just short:* ``sp.Gompertz.fit([10, 20], c=[-1, 1])``
 
 - **GeneralizedGamma** (Failures, with or without weights)
 
@@ -394,7 +422,7 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``, ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
   - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])``
 
-- **Gompertz** (With truncation)
+- **Gompertz** (Failures and right censored rows, with left truncation)
 
   - *Enough:* (*proven*: :doc:`Theorem 16 </proofs/truncated>`) Two things: some unit with no right truncation failed at a known age, or is known to have been running at an age after its entry and to have failed by a later one; and no single failure time explains every row. Where the first is not so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
   - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it; or every row is explained by units that fail at their entry or never: each unit known to have been running after its entry is still running and has no right truncation, and it entered later than every unit found failed that has none.
@@ -483,7 +511,7 @@ One sample, with an option
    * - With a limited share: Gamma, Beta
      - Failures at known ages and units still running, without windows
      - Likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
@@ -499,12 +527,20 @@ One sample, with an option
    * - With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals
      - Any other mix with a failure at a known age, without windows
      - Likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
      - Open
      - Open
      - Open
      - ``univariate/parametric/_maximum_exists.py``
-   * - With a limited share: any other family; and the Gamma, Beta and Gompertz with no failure at a known age
+   * - With a limited share: Gamma, Beta, Gompertz
+     - No failure at a known age, without windows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``
+   * - With a limited share: any other family
      - Any that they take
      - Likelihood
      - Open
@@ -560,6 +596,14 @@ One sample, with an option
      - Open
      - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - With a parameter ``fixed``: Gamma, Beta, Gompertz, InverseGaussian, without an offset
+     - Without windows, any censoring
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 6 </proofs/gamma_beta_gompertz>`
+     - One, but for a shape of a Beta held below 1, the rate of a Gompertz and the mean of an InverseGaussian, *proven*: :doc:`Theorem 7a </proofs/gamma_beta_gompertz>`
+     - Open
+     - At the fit, *argued* (all but a shape of a Beta held below 1 beside censored rows)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/gompertz_proof.py``, ``univariate/parametric/fitters/inverse_gaussian_proof.py``
    * - With a parameter ``fixed``: any other family, or with an offset too
      - Any that it takes
      - Likelihood
@@ -635,7 +679,7 @@ One sample, with an option
 
 - **With a limited share: Gamma, Beta** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* (*argued*) Failures at two different ages.
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Failures at two different ages.
   - *Just enough:* ``sp.Gamma.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Gamma.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
@@ -645,11 +689,18 @@ One sample, with an option
 
 - **With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals** (Any other mix with a failure at a known age, without windows)
 
-  - *Exactly when:* (*argued*) No single failure time explains every unit that failed.
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) No single failure time explains every unit that failed.
   - *Just enough:* ``sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Gompertz.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
-- **With a limited share: any other family; and the Gamma, Beta and Gompertz with no failure at a known age** (Any that they take)
+- **With a limited share: Gamma, Beta, Gompertz** (No failure at a known age, without windows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. A fit at an ordinary peak below that law is kept, and says "local maximum". One at no such peak is refused where it can be shown that no law of any kind is more likely than that one, and else says "no finite maximum". (Not for a Beta where some unit is only known to have failed after an age.)
+  - *There is none where:* (*argued*) No law of any kind, of the family or not, is more likely than the best one whose units all fail at one age or never, on data of three ages or more.
+  - *Just enough:* ``sp.Gamma.fit([[1, 3], [4, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
+  - *Just short:* ``sp.Gamma.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
+
+- **With a limited share: any other family** (Any that they take)
 
   - *Still refused by a count:* all
 
@@ -692,9 +743,15 @@ One sample, with an option
   - *Just enough:* ``sp.Weibull.fit([5], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 7})``
   - *Just short:* ``sp.Weibull.fit([5, 8], c=[1, 1], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 5})``
 
+- **With a parameter fixed: Gamma, Beta, Gompertz, InverseGaussian, without an offset** (Without windows, any censoring)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 6 </proofs/gamma_beta_gompertz>`) For the first three some unit is known to have failed, and some to have been running at some age. For an InverseGaussian some unit was running at some age, and: with its mean fixed, a failure at just that age does not explain every row; with lam fixed, the number of units that failed is above the sum of F / (1 - F) over those still running, F(x) = 2 Phi(-sqrt(lam / x)).
+  - *Just enough:* ``sp.Gamma.fit([5], fixed={"alpha": 2})``, ``sp.InverseGaussian.fit([5, 8], c=[1, 1], fixed={"mu": 4})``
+  - *Just short:* ``sp.Gamma.fit([5, 8], c=[1, 1], fixed={"alpha": 2})``, ``sp.InverseGaussian.fit([5, 8], c=[1, 1], fixed={"mu": 9})``
+
 - **With a parameter fixed: any other family, or with an offset too** (Any that it takes)
 
-  - *Still refused by a count:* all
+  - *Still refused by a count:* all but the Gamma, Beta, Gompertz and InverseGaussian without an offset
 
 - **With a limited share, zeros or both, and truncation: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 
@@ -749,8 +806,8 @@ Parametric regression
      - None on some data, *argued*
      - Open
      - Open
-     - At the fit, *argued* (failures; with the shape ``fixed``, any censoring)
-     - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+     - At the fit, *argued* (any censoring, within a limit of work (some two thousand censored rows, and less where they say little of the shape, as a few inspections do), and with a coefficient or the shape ``fixed``)
+     - ``univariate/regression/_fit_skeleton.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and of a Gumbel with one of those two
      - Any censoring; or failures and right censored rows with left truncation
      - Likelihood
@@ -781,8 +838,8 @@ Parametric regression
      - Open
      - Open
      - Open
-     - At the fit, *argued* (failures; with the shape ``fixed``, any censoring)
-     - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+     - At the fit, *argued* (any censoring, within a limit of work (some two thousand censored rows, and less where they say little of the shape, as a few inspections do), and with the shape ``fixed``)
+     - ``univariate/regression/_fit_skeleton.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress
      - Any censoring but intervals, without windows
      - Likelihood
@@ -837,7 +894,7 @@ Parametric regression
      - Enough, *proven*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`
      - Open
      - Open
-     - At the fit, *argued* (with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma. With covariates that give each group a law, or a regression, of its own: as those. With one covariate on the spread or shape and at most 250 failures and units still running (1,000 failures for a Normal or LogNormal), or 60 where some were found failed by an age. By ``maximum_check()``: any number, and up to three covariates on the spread)
+     - At the fit, *argued* (with covariates on the parameter that sets the life and no other: any censoring, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; for a Gamma any censoring, within a limit of work (some two thousand censored rows). With covariates that give each group a law, or a regression, of its own: as those. With one covariate on the spread or shape and at most 250 failures and units still running (1,000 failures for a Normal or LogNormal), or 60 where some were found failed by an age. By ``maximum_check()``: any number, and up to three covariates on the spread)
      - ``univariate/regression/distributional/_concave.py``, ``univariate/regression/distributional/_by_groups.py``, ``univariate/regression/distributional/_normal_spread.py``, ``univariate/regression/distributional/_spread_lines.py``, :doc:`Parametric Estimation`
    * - ``WeibullPromotionTimeCure``, and that of a LogNormal, Gamma or Exponential
      - Failures and right censored rows
@@ -872,13 +929,13 @@ Parametric regression
      - At the fit, *argued* (with covariates on ``f0`` and the life)
      - ``univariate/regression/distributional/_concave.py``, :doc:`Parametric Estimation`
    * - ``GammaZeroInflated``
-     - Any
+     - Any censoring that leaves it said which units failed at 0
      - Likelihood
      - Open
      - Open
      - Open
-     - Open
-     -
+     - At the fit, *argued* (with covariates on ``f0`` and the life, within a limit of work (some two thousand censored rows); without weights where the failures are fewer than the censored rows)
+     - ``univariate/regression/distributional/_concave.py``, ``univariate/parametric/fitters/gamma_proof.py``
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
      - Likelihood
