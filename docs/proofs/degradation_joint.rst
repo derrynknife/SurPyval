@@ -714,7 +714,7 @@ This is the statement that the code uses. It asks for a little more: two reading
 varying parameters.
 
 **Existence over all parameters.** Theorem 20 leaves the lifetime's parameters. As :math:`\zeta` and :math:`\beta` grow together the hazard tends to a
-threshold, at which an item fails for sure when its marker gets there. Theorem 22 finds data for which that leaves no best answer, and Theorem 24 says why
+threshold, at which an item fails for sure when its marker gets there. Theorems 22, 23 and 25 find data for which that leaves no best answer, and Theorem 24 says why
 no such argument can show that there is one. The paths here are :math:`a + b t`, with :math:`a` and :math:`b` normal over the items; there is one failure
 mode, with a Weibull law; and the link holds the marker's value, without a lag, with a free coefficient :math:`\zeta`. Covariates, further markers and links, and more varying
 parameters of the path are allowed: their coefficients, and the means and variances of the further ones, can be 0, or as near 0 as one likes, as
@@ -758,7 +758,8 @@ and :math:`-\sqrt \nu \le V \le 0`, as in (i).
 
 Together :math:`L \ge c \, \nu^{n / 4 - k / 2}`, without an upper limit. With late entry or truncation :math:`L` is divided by the chance of being in the data, at most 1. :math:`\blacksquare`
 
-*In plain words.* Where every item failed at a known age, or the last one seen did, this model has no best answer, whatever the readings
+*In plain words.* The model is the default joint one: a Weibull life with a proportional hazard, a straight path whose start and slope both vary and are correlated, and the link on
+the marker's value without a lag. Where every item failed at a known age, or the last one seen did, it has no best answer, whatever the readings
 say; and none where one item outlived the last failure. With two or more it says nothing if no two items share the last age.
 What runs off is of no use: a threshold that the paths all reach at the age of the last failure, and that failure as likely there as one likes. It is also
 very far from the data. In an example of 8 items that all failed (a computation, with the other parameters held) the log-likelihood on that way was -155.5
@@ -792,22 +793,48 @@ Together :math:`L \ge c \, \nu^{(m - k) / 2}`. :math:`\blacksquare`
 exponent rises up to an age :math:`T` at least at the rate :math:`\zeta / T`. *Failed at* :math:`T`: the :math:`a` with :math:`-1 \le \zeta (\log T + a + b T) \le 0` have the width :math:`1 / \zeta`, are bounded, :math:`h(T) \ge \zeta / e`
 and :math:`H(T) \le \beta T / \zeta \le 2 T`. So :math:`L_i \ge c`. *In an interval:* the integral over a closed part of it. *Running at* :math:`s`: by :math:`- \log s - 2 - s \le a \le - \log s - 1 - s`, where :math:`H(s) \le 2 s`. :math:`\blacksquare`
 
-So the sets of parameters with at least a given likelihood are not all bounded, on any data, and Lemma 1 can give a best answer only by way of the likelihoods at the threshold: that some
+**Theorem 25.** (None: one age of failure.) *Let the hazard be proportional and the correlation be free. If* :math:`k \ge 1` *items failed at a known age, all at the same* :math:`T_0`, *and no item is known to have failed
+before* :math:`T_0` *or in an interval that starts at* :math:`T_0` *or later,* :math:`L` *has no upper limit, however many outlived* :math:`T_0`. *So too with late entry and right truncation.*
+
+*Proof.* The paths now gather also about the one slope that suits the items that outlive :math:`T_0`. Let :math:`v \to 0`, :math:`\zeta = v^{-2}`, :math:`\beta = 1 + \zeta`, :math:`\sigma = 1`, and :math:`V` and :math:`b` independent, normal with the means 0 and
+:math:`-1 / T_0` and the standard deviations :math:`v` and :math:`\sqrt v`. The hazard and :math:`g_b` are those of Theorem 22, :math:`b = -1 / T_0 + \eta`, and :math:`c` is as there.
+
+*Failed at* :math:`T_0`: :math:`L_i \ge c \, v^{-1/2}`. Take :math:`\sqrt v \le \eta \le 2 \sqrt v`, whose chance does not depend on :math:`v`. The slope of :math:`g_b` at :math:`T_0` is :math:`\eta`, and :math:`g_b` is concave, so :math:`g_b(t) \le - \eta (T_0 - t)` before
+:math:`T_0`, and :math:`H(T_0) \le \beta e^{\zeta V} / (\zeta \eta)`. Take the :math:`V` with :math:`-1 \le \zeta V - \log \eta \le 0`. There :math:`H(T_0) \le \beta / \zeta \le 2` and :math:`h(T_0) \ge \beta \eta / e \ge c \, v^{-2} v^{1/2}`. They have the
+width :math:`v^2`, and are within a multiple of :math:`v^2 (1 + |\log v|)` of 0, so the density of :math:`V` there is at least :math:`c / v`. The product is :math:`v^2 \cdot v^{-1} \cdot v^{-2} \cdot v^{1/2}`.
+
+*Last seen running, at any age* :math:`s`: :math:`\ge c`. With the :math:`q` of (iv) of Theorem 22, for :math:`0 < t \le \max(s, T_0)`, take :math:`|\eta| \le (2 q v)^{1/2}` and :math:`-2 v \le V \le -v`, whose chances do not depend on :math:`v`. Then :math:`g_b(t) \le \eta^2 / 4 q \le v / 2`,
+and the hazard is at most :math:`\beta e^{-1 / 2 v}`, so :math:`H(s) \to 0`.
+
+*Failed in an interval that starts at* :math:`l < T_0` *and ends at* :math:`T_0` *or later, or by such an age* (:math:`l = 0`): :math:`\ge c`. Take :math:`\sqrt v \le \eta \le 2 \sqrt v` and :math:`v \le V \le 2 v`. Up to :math:`l` the exponent :math:`\zeta (V + g_b)` is at most
+:math:`\zeta (2 v - (T_0 - l) \sqrt v)`, so :math:`H(l) \to 0`. On the last stretch before :math:`T_0`, of the length :math:`v`, :math:`g_b` is above :math:`- 3 v^{3/2}` for small :math:`v`, so the hazard is at least :math:`\beta e^{1 / 2 v}`, and :math:`H(T_0) \to \infty`. So the chance to fail after :math:`l` and by
+:math:`T_0` tends to 1.
+
+Together :math:`L \ge c \, v^{-k / 2}`. :math:`\blacksquare`
+
+*In plain words.* With one failure at a known age, or all of them at one age, and all other items still running, this model (that of Theorem 22) has no best answer.
+
+*Which options.* Theorems 22 and 25 are of ``WeibullJointPH`` as it is by default, which is ``JointPH(Weibull, LinearPath)``, Theorem 23 of ``WeibullJointAFT`` too. None of the three is of ``random_effects="diagonal"``, a link on the slope or the area alone, a lag, a path with one varying parameter, several failure modes,
+an exponential path, or ``how="two-stage"``.
+
+By Theorem 24 the sets of parameters with at least a given likelihood are not all bounded, on any data, and Lemma 1 can give a best answer only by way of the likelihoods at the threshold: that some
 member of the model is above every one of them.
 
-**What is not closed.** *That there is a best answer is proven for no data.* By hand, the ways out over which the likelihood does not go to 0, with a proportional hazard:
+**What is not closed.** *That there is a best answer is proven for no data.* These are the ways out that were found by hand, over which the likelihood does not go to 0, or is not known to, with a proportional hazard. The list is
+not shown to be complete.
 
-1. *The threshold,* :math:`\zeta \to \pm \infty` *with* :math:`\beta / |\zeta| \to \rho \ge 0`. Its likelihood is finite and above 0 while the law of the paths stays regular. Whether a member is higher
+1. *The threshold,* :math:`\zeta \to \pm \infty` *with* :math:`\beta / |\zeta| \to \rho \ge 0`. For one law of the paths Theorem 24 shows that the likelihood stays above 0. That it has a finite limit while that law stays regular is *not proven* here. Whether a member is higher
    depends on the data, and is a comparison of two integrals: no rule in terms of the records was found.
-2. *The threshold, with paths that gather in one point* (Theorems 22 and 23). *Open* for :math:`2 k \le n`. The bounds above go to 0 then (for :math:`2 k = n` they do not grow), but they are bounds from below.
-3. *The marker's scatter goes to 0 as* :math:`\zeta` *grows, their product held.* The marker then tells nothing, and the hazard has a random level and slope of its own. Finite and above 0, or as in 2.
+2. *The threshold, with paths that gather in one point* (Theorems 22, 23 and 25). *Open* where :math:`2 k \le n` and some item failed before :math:`T_0` as well. The bound of Theorem 22 goes to 0 then
+   (for :math:`2 k = n` it does not grow), but it is a bound from below.
+3. *The marker's scatter goes to 0 as* :math:`\zeta` *grows, their product held.* The marker then tells nothing, and the hazard has a random level and slope of its own. Its likelihood was not worked out.
 4. :math:`\beta \to \infty` *faster than* :math:`\zeta`: every failure at one age (Theorem 19 b). With failures at two ages or more a noise :math:`\sigma \to 0` or a :math:`\mathcal D` that becomes singular at the same time was not
    ruled out.
 5. :math:`\sigma \to 0`, *or* :math:`\sigma \to \infty`, *or* :math:`\mathcal D \to \infty`, *with the lifetime's parameters bounded:* closed, for the data of Theorem 20. *Together with* 1 to 4: *open*, as Lemma 7 has no form in which :math:`\zeta` and
    :math:`\beta` are free. That is the missing step: a bound on a failure's density, over the paths that the readings allow, which holds for every :math:`\zeta` and :math:`\beta`.
 6. *The level of the hazard, or its covariates' coefficients, alone:* the two ways of Theorem 19 (a).
 
-With :math:`a` and :math:`b` not correlated the paths can gather in one point at :math:`T_0 > 0` only if they hardly vary at all, and the proofs of Theorems 22 and 23 do not hold. A clock that the marker speeds up has no term :math:`\log t`, and the proof of Theorem 22 does
+With :math:`a` and :math:`b` not correlated the paths can gather in one point at :math:`T_0 > 0` only if they hardly vary at all, and the proofs of Theorems 22, 23 and 25 do not hold. A clock that the marker speeds up has no term :math:`\log t`, and the proofs of Theorems 22 and 25 do
 not hold for it.
 
 **Peaks, convergence:** *not known.* No bound is proven, and no data are shown to have two.
@@ -835,5 +862,5 @@ What is open
   ones' times; its peaks with three times or more; every other response.
 - Paths: Gompertz; whether two peaks do happen for Michaelis-Menten and the offset exponential.
 - The population of paths: peaks, convergence, the fit in hand; all four with paths that are not linear, a stress on some of their parameters only, or on the clock.
-- Joint models: existence over all parameters but for the data of Theorems 18, 19, 22 and 23, which have no best answer; peaks, convergence and the fit in hand.
+- Joint models: existence over all parameters but for the data of Theorems 18, 19, 22, 23 and 25, which have no best answer; peaks, convergence and the fit in hand.
 - That the covers always end, and that the library's functions are as exact as is assumed.
