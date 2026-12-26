@@ -93,7 +93,10 @@ units are left by the first failure.
 **How far to trust the bounds.** The bounds are large-sample. Late in
 follow-up, with only a handful of units at risk, the pointwise bounds on
 the curves and the cumulative coefficients cover less often than stated
-(about 92% for a nominal 95% with 4 units at risk, in one simulation).
+(about 92% for a nominal 95% with 4 units at risk, in one simulation, those
+of the curves with ``bound_type="log-log"``). The default scale of ``cb`` and
+``quantile_cb``, ``"mixed"``, is the additive models' own, and wider: see
+:doc:`additive_band_scale`.
 Where the additive estimate falls and the prediction is held at its
 running maximum, ``cb`` places the raw estimate's standard error about
 the held value; it does not allow for the holding.
@@ -112,7 +115,8 @@ are in the module docstring below.
 **How it was checked.** No other package was used as a reference. With
 the baseline alone additive the fit equals ``CoxPH`` with Breslow ties
 (coefficients, model-based and robust standard errors, predicted
-cumulative hazards and their bounds) to rounding, with tied times and
+cumulative hazards and their bounds on the same ``bound_type``) to
+rounding, with tied times and
 with delayed entry; with every covariate additive it equals
 ``AalenAdditive`` (cumulative coefficients and their variances); the
 score written out again from the paper with explicit matrices is zero at
