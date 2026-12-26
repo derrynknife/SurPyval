@@ -384,7 +384,7 @@ def test_the_rounding_of_a_row_is_within_its_bound(shape):
 
 @pytest.mark.parametrize("shape", [0.1, 0.6, 2.5, 30.0, 400.0])
 def test_groups_of_ages_are_within_their_bound(shape):
-    """The sums over hundreds of ages from a hundred tails, and their slopes,
+    """The sums over hundreds of ages from fewer tails, and their slopes,
     differ from those over the ages by no more than they say."""
     rng = np.random.default_rng([20261226, 9, int(10 * shape)])
     size = 1500
@@ -392,8 +392,8 @@ def test_groups_of_ages_are_within_their_bound(shape):
     x = np.exp(rng.normal(0, spread, size))
     c = np.where(rng.random(size) < 0.5, 1, -1)
     rows = rows_of(sp.SurpyvalData(x, c))
-    groups = rows.grouped()
-    assert groups.tails < 400 < rows.tails
+    groups = rows.grouped(shape)
+    assert groups.tails < 0.7 * rows.tails
     k = shape * np.exp(rng.normal(0, 0.7, 150))
     v = rng.normal(0, 1.2, (150, 1)) * spread
     with np.errstate(all="ignore"):
@@ -424,7 +424,7 @@ def test_groups_with_ages_far_from_the_rest(shape):
         rows = rows_of(data)
         kind = "n_right" if code == 1 else "n_left"
         rows = rows._replace(**{kind: n})
-        groups = rows.grouped()
+        groups = rows.grouped(shape)
         assert groups.tails < rows.tails / 2
         with np.errstate(all="ignore"):
             one, other = _evaluate(rows, k, v), _evaluate(groups, k, v)
@@ -438,10 +438,11 @@ def test_groups_with_ages_far_from_the_rest(shape):
             assert np.all((off <= room)[known])
 
 
+@pytest.mark.parametrize("shape", [2.5, 60.0])
 @pytest.mark.parametrize("size", [600, 6000])
-def test_field_data_with_an_age_for_each_unit(size):
+def test_field_data_with_an_age_for_each_unit(size, shape):
     rng = np.random.default_rng([20261226, 10, size])
-    x, q = rng.gamma(2.5, 10, size), rng.uniform(2, 25, size)
+    x, q = rng.gamma(shape, 25 / shape, size), rng.uniform(2, 25, size)
     model = fitted(sp.Gamma, np.minimum(x, q), (x > q).astype(int))
     assert np.sum(model.surv_data.c == 1) > size / 2
     assert model.maximum == "verified"

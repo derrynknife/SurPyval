@@ -106,6 +106,8 @@ line takes the place of the highest value at each ``w``.
 The sums carry a bound on their rounding, which is added to every ceiling.
 
 *Not covered:* rows seen through windows.
+
+The theorems and their proofs are in ``docs/proofs/gamma_beta_gompertz.rst``.
 """
 
 from __future__ import annotations

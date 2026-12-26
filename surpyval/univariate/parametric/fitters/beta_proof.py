@@ -49,6 +49,8 @@ to every ceiling.
 bounds the region (inspections and intervals alone), and rows seen through
 windows. Whether there can be two peaks is not known: the proof does not need
 to know.
+
+The theorems and their proofs are in ``docs/proofs/gamma_beta_gompertz.rst``.
 """
 
 from __future__ import annotations

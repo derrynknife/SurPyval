@@ -65,6 +65,8 @@ hazard falls with the shape at every age; a unit running adds at most 0.
 The sums carry a bound on their rounding, which is added to every ceiling.
 
 *Not covered:* windows that end.
+
+The theorems and their proofs are in ``docs/proofs/gamma_beta_gompertz.rst``.
 """
 
 from __future__ import annotations

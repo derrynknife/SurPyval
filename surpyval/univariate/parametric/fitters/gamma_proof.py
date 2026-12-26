@@ -83,7 +83,7 @@ the first between the two.
 
 The sums carry a bound on their rounding (:data:`_ROUNDING` of each term),
 which is added to every ceiling and taken from every value it is compared with.
-Many different ages are summed in about a hundred groups, each by a Taylor sum
+Many different ages are summed in a few hundred groups, each by a Taylor sum
 with a bound on what it leaves out (:func:`_add_grouped`).
 
 *Where it stops.* A fit makes the proof within a limit of work, about a fifth
@@ -94,6 +94,8 @@ their age, and at shapes above some 1e6.
 
 *Not covered:* rows seen through windows, whose probabilities divide the
 likelihood, and a known hazard ratio.
+
+The theorems and their proofs are in ``docs/proofs/gamma_beta_gompertz.rst``.
 """
 
 from __future__ import annotations
@@ -223,21 +225,24 @@ class Rows(NamedTuple):
     late: "Grouped | None" = None
     early: "Grouped | None" = None
     #: The rows before that, for the shapes at which the groups leave out too
-    #: much, by how high the log-likelihood is at the fit
+    #: much, by how high the log-likelihood is at the fit (until that is
+    #: known, as at the fit)
     whole: "Rows | None" = None
-    level: float = np.inf
+    level: float = -np.inf
 
-    def grouped(self) -> "Rows":
-        """The same rows with many different ages grouped (no covariates)."""
+    def grouped(self, shape: float) -> "Rows":
+        """The same rows with many different ages grouped (no covariates),
+        in groups narrow beside the spread of a law of the ``shape``."""
+        widest = 0.04 * max(shape, 1.0) ** -0.5
         rows = self._replace(whole=self)
         none, lines = np.zeros(0), np.zeros((0, 1))
         if rows.right.size > _GROUPED_FROM:
-            late = _group(rows.right, rows.n_right)
+            late = _group(rows.right, rows.n_right, widest)
             rows = rows._replace(
                 right=none, n_right=none, X_right=lines, late=late
             )
         if rows.left.size > _GROUPED_FROM:
-            early = _group(rows.left, rows.n_left)
+            early = _group(rows.left, rows.n_left, widest)
             rows = rows._replace(
                 left=none, n_left=none, X_left=lines, early=early
             )
@@ -375,11 +380,11 @@ class Grouped(NamedTuple):
     last: _Array
 
 
-def _group(y: _Array, n: _Array) -> Grouped:
-    """The ages ``y`` in about a hundred groups of one width, but for the far
-    ones."""
+def _group(y: _Array, n: _Array, widest: float) -> Grouped:
+    """The ages ``y`` in a hundred groups of one width or more, none wider
+    than ``widest``, and more for the far ones."""
     low, high = np.quantile(y, [0.02, 0.98])
-    width = max(float(high - low) / 100.0, 1e-12)
+    width = max(min(float(high - low) / 100.0, widest), 1e-12)
     where = np.unique(np.floor((y - low) / width), return_inverse=True)[1]
     count = int(np.max(where)) + 1
     least, most = np.full(count, np.inf), np.full(count, -np.inf)
@@ -456,16 +461,29 @@ def _add_grouped(total: Any, group: Grouped, c: _Array, upper: bool) -> None:
     # derivative and one power less, an even one, and so is that term)
     wide = group.powers[_TERMS - 1] / factorial[_TERMS - 1]
     slope_out = 2.0 * (tops[-1] @ wide)
+    # What rounding has in the terms: the size of each as a sum of products
+    # that are all taken as positive, times the share by which a product of up
+    # to m of the slopes ``a`` can be off, with ``z`` and ``rho`` a few last
+    # places and the distance of ``v + y`` off
     off = _LAST * (total.size_c + total.farthest)
     logs = np.maximum(np.abs(chance), 1.0)
-    rounding = (4.0 * _ROUNDING * logs + a * off) @ n + left_out
-    loose = (
-        a
-        * (
-            4.0 * _ROUNDING * (logs + np.maximum(np.abs(density), 1.0))
-            + (np.abs(k - z) + a) * off
-        )
-    ) @ n + slope_out
+    share = _ROUNDING * (logs + np.maximum(np.abs(density), 1.0))
+    share = share + (k + z + a) * off
+    sizes = [a]
+    for m in range(_TERMS - 1):
+        grown = 0.0
+        for j in range(m + 1):
+            other = sizes[m - j] + (k + z if m == j else z)
+            grown = grown + special.comb(m, j, exact=True) * sizes[j] * other
+        sizes.append(grown)
+    noise = noise_of_slope = 0.0
+    for m in range(_TERMS):
+        power = group.half**m / factorial[m]
+        if m:
+            noise = noise + (m + 1) * sizes[m - 1] * power
+        noise_of_slope = noise_of_slope + (m + 2) * sizes[m] * power
+    rounding = (_ROUNDING * logs + a * off + share * noise) @ n + left_out
+    loose = (share * noise_of_slope) @ n + slope_out
     total.value += value
     total.rounding += rounding
     total.slope[:, 0] += slope
@@ -1090,7 +1108,8 @@ def _ceilings(
         first = high[0]
     if curved[-1] and q_high[-1] <= q_low[-2]:
         last = high[-1]
-    elif flat[-1] and high[-1] <= low[-2]:
+    elif turn == np.inf and high[-1] <= low[-2]:
+        # (beyond a k* that there is, only a falling q bounds P)
         last = high[-1]
     return out, (float(first), float(last))
 
@@ -1120,7 +1139,7 @@ def gap(
         return None
     rows = rows_of(data)
     c = [np.log(beta / alpha)]
-    short = above_the_fit(rows.grouped(), alpha, c, most)
+    short = above_the_fit(rows.grouped(alpha), alpha, c, most)
     return None if short is None else not_below_rounding(short, 0.0)
 
 
