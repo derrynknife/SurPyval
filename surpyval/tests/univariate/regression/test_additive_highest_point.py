@@ -270,7 +270,7 @@ def test_an_answer_names_its_theorem():
 
 def test_a_weibull_needs_only_the_last_unit_late():
     # The last unit cancels only with one seen first of all
-    x, z, c = [2, 3, 4, 5, 6, 9], [0, 0, -1, 1, 0, 1], [0] * 6
+    x, z, c = [2, 5, 7, 9], [-1, 0, 1, 1], [0] * 4
     Z = np.array(z, float)[:, None]
     assert _told("Weibull", x, c, Z) is True
     assert _told("Gumbel", x, c, Z) is None
