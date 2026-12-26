@@ -145,3 +145,29 @@ def loglogistic_fit(k):
 for start in ((-3.0, 3.0), (15.0, -3.0)):
     o = best(loglogistic_fit, [start])
     print("LogLogistic peak", o.x.round(4), "height", round(-o.fun, 5))
+
+
+# Theorem 5a: the heights and the bound that makes the points bounded
+def three(b, u, g):
+    q = np.exp(-4 * b)
+
+    def phi(s):
+        return s - q * np.exp(s) - np.log(-np.expm1(-np.exp(s)))
+
+    fixed = 3 * np.log(b) - 8 * b + 8 + u - np.exp(u)
+    return fixed + phi(u + g) + phi(u - g)
+
+
+def hump(c):
+    w = np.linspace(1e-3, 12, 2_000_001)
+    h = 3 * np.log(w) - 2 * np.log(-np.expm1(-w)) - c * w
+    return float(h.max()), float(w[np.argmax(h)])
+
+
+print("Theorem 5a, at (3/4, 0, 3):", three(0.75, 0.0, 3.0), "humps:")
+print([hump(c) for c in (1.0, 1.18)])
+b = np.exp(rng.uniform(-4, 3, 100_000))
+u, g = rng.uniform(-9, 5, 100_000), rng.uniform(0, 12, 100_000)
+with np.errstate(all="ignore"):
+    most = 3 * np.log(b) - 4 * b + 8 + np.log(2) + u + np.maximum(u, 0)
+    print("over its bound:", np.nanmax(three(b, u, g) - (most - np.exp(u))))
