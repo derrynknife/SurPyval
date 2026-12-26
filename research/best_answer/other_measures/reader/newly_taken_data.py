@@ -36,4 +36,4 @@ while time.time()-t0<50:
         b=min((minimize(lambda t:(lambda v:v if np.isfinite(v) else 1e300)(g(un(t))),st+sc*rng.normal(size=st.size)*h,method="Nelder-Mead",options=dict(xatol=1e-9,fatol=1e-14,maxiter=500)) for h in(.2,1,2)),key=lambda r:r.fun)
         if own>b.fun+1e-6: bad.append(("not best",nm,how,X.tolist(),c.tolist(),n.tolist(),own,b.fun,f.status,[str(v.message)[:60] for v in w]))
         if w: bad.append(("warns",nm,how,X.tolist(),c.tolist(),n.tolist(),f.status,str(w[0].message)[:100]))
-print(i,dict(C)); print(len(bad)); [print(b) for b in bad[:6]]
+print(i,dict(C)); print(len(bad)); [print(b) for b in sorted(bad,key=lambda b:b[0]=="warns")[:8]]
