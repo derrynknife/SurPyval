@@ -35,6 +35,7 @@ from surpyval.recurrent import (
     RayleighDefects,
     YamadaDelayedS,
 )
+from surpyval.recurrent.regression._growth_limit import settled
 from surpyval.recurrent.regression._separation import no_maximum, watched_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
@@ -230,6 +231,11 @@ def test_two_groups_of_a_growth_model(baseline, p, m):
     ties = 0
     for systems in SMALL:
         slope = growth_slope(systems, p, m)
+        if slope is not None:
+            # (what is refused, and what is only not refused, told apart)
+            data = handle_xicn(**arrays(systems), as_recurrent_data=True)
+            want = "best" if slope > 0 else "limit" if slope else None
+            assert settled(baseline, watched_of(data)) == want, systems
         if slope == 0:
             # No maximum, and too near to one for floats to tell
             ties += 1
