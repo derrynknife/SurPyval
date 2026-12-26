@@ -20,6 +20,7 @@ from surpyval.utils.maximum_check import (
     MaximumCheck,
     ProofEntry,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 HERE = __name__
 X = [4, 7, 9, 12, 15]
@@ -703,3 +704,69 @@ def test_a_proof_is_not_asked_of_another_likelihood(
 
 def names_one(model):
     return "a: Theorem 1"
+
+
+class Halved(type(sp.Weibull)):
+    """A law of the user's own that is still called a Weibull: a mixture
+    that never gathers at one time."""
+
+    def sf(self, x, *params):
+        return 0.5 * (super().sf(x, *params) + anp.exp(-anp.array(x) / 9.0))
+
+    def ff(self, x, *params):
+        return 1.0 - self.sf(x, *params)
+
+    def df(self, x, *params):
+        other = anp.exp(-anp.array(x) / 9.0) / 9.0
+        return 0.5 * (super().df(x, *params) + other)
+
+    def hf(self, x, *params):
+        return self.df(x, *params) / self.sf(x, *params)
+
+    def Hf(self, x, *params):
+        return -anp.log(self.sf(x, *params))
+
+    def log_sf(self, x, *params):
+        return anp.log(self.sf(x, *params))
+
+    def log_ff(self, x, *params):
+        return anp.log(self.ff(x, *params))
+
+    def log_df(self, x, *params):
+        return anp.log(self.df(x, *params))
+
+
+Halved.__name__ = "Weibull_"  # (as the package's own class is)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("options", [{}, {"tl": 1.0}, {"lfp": True}])
+def test_a_law_of_the_users_own_gets_no_theorem(options):
+    x, c = [*X, 20, 20], [0, 0, 0, 0, 0, 1, 1]
+    model = Halved("Weibull").fit(x, c=c, **options)
+    assert mc.options_of(model) == {"distribution"}
+    assert model.maximum != "verified"
+    answer = model.maximum_check()
+    assert (answer.status, model.maximum_exists) == ("not known", None)
+    assert "a distribution of the user's own" in answer.why
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("options", [{}, {"tl": 1.0}, {"lfp": True}])
+def test_a_law_of_the_users_own_is_not_refused_by_its_name(options):
+    """One failure time explains these rows, which is a Weibull's reason."""
+    data = dict(x=[5, 8, 9, 20], c=[0, -1, -1, -1], **options)
+    with pytest.raises(NoFiniteMaximumError, match="single failure time"):
+        sp.Weibull.fit(**data)
+    model = Halved("Weibull").fit(**data)
+    assert model.maximum != "verified" and model.maximum_exists is None
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_label_alone_does_not_say_that_there_is_none():
+    model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is None
+    # an offset's comes from comparing the ages
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
+    assert sp.Weibull.fit(x, offset=True).maximum_exists is False

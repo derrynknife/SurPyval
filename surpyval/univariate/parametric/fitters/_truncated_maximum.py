@@ -40,6 +40,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     spread_of_any_share,
     spread_parameter,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     late_entry_advice,
     no_maximum_refusal,
@@ -814,6 +815,8 @@ def _law_behind(dist: Any) -> str:
     """The key of ``_FAMILIES`` for ``dist``: its own, or that of the law
     whose failures a discrete one counts in whole steps; ``""`` for any other
     distribution."""
+    if not is_own(dist):
+        return ""
     name = type(dist).__name__
     if name == "DiscreteWeibull_":
         return "Weibull_"
@@ -1176,7 +1179,7 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     All hold with a known hazard ratio ``hr`` too: it only raises the survival
     function of every law to a power."""
     rows = truncated_rows(dist, data)
-    if rows is None:
+    if rows is None or not is_own(dist):
         return None
     refusal = _why_level(dist, rows)
     if refusal is not None:
@@ -1302,7 +1305,7 @@ def windows_decide(
     if offset or fixed:
         return False
     rows = truncated_rows(dist, data)
-    if rows is None:
+    if rows is None or not is_own(dist):
         return False
     behind, name = _law_behind(dist), type(dist).__name__
     if behind and (lfp or zi):

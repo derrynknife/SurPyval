@@ -179,6 +179,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     edge_law_refusal,
     few_ages_refusal,
@@ -1386,6 +1387,8 @@ def covered(
     once (an offset, a limited failure population, zero inflation, a fixed
     parameter; but a limited share with zeros is where the zeros split off),
     or with one that no rule is proven for."""
+    if not is_own(dist):
+        return None
     base = getattr(dist, "dist", dist)
     name = type(base).__name__
     low, high = base.support
