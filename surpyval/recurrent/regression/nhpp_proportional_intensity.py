@@ -21,6 +21,7 @@ from surpyval.recurrent.parametric.spline_nhpp import (
     event_times,
     event_times_of_rows,
 )
+from surpyval.recurrent.regression._growth_limit import stopped_at_a_limit
 from surpyval.recurrent.regression._separation import (
     Watched,
     coefficient_names,
@@ -464,6 +465,13 @@ class ProportionalIntensityNHPP(
         if not ran_off:
             ran_off = dist._ran_to_its_limit(
                 full(to_natural(res.x))[:n_dist], verified
+            ) or stopped_at_a_limit(
+                dist,
+                neg_ll,
+                full(to_natural(res.x)),
+                args[0],
+                "proportional intensity fit",
+                watched,
             )
         out.maximum, beyond = reached(verified), False
         if not ran_off and not (verified and estimates_only_active()):

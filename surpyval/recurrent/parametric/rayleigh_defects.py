@@ -78,6 +78,12 @@ class RayleighDefects(GrowthNHPPFitter):
         self.bounds = ((0, None), (0, None))
         self.support = (0.0, np.inf)
 
+    def _near_limits(
+        self, params: npt.NDArray, start: float, end: float
+    ) -> list[tuple[str, npt.NDArray]]:
+        near = self._level_with(params, np.array([1.0, 3e4 * end]), end)
+        return [(self._limit_name, near)]
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         K, c = params
         return -K * np.expm1(-0.5 * (x / c) ** 2)
