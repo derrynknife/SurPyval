@@ -3,7 +3,6 @@ on complete data (``fitters.offset_formula``)."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import brentq
@@ -92,6 +91,7 @@ def test_the_bounds_on_a_cell_hold_inside_it(gamma):
 
 def test_the_gammas_sign_in_fifty_digits():
     """``J`` has the sign of the likelihood's own slope in the offset."""
+    mp = pytest.importorskip("mpmath")
     x = [mp.mpf(v) for v in (3, 4, 4.5, 5, 7, 11)]
     ages, mean, unit = formula._ages_of(
         surv.Gamma, surv.SurpyvalData([3, 4, 4.5, 5, 7, 11])
@@ -118,6 +118,7 @@ def test_the_gammas_sign_in_fifty_digits():
 
 def test_the_slope_of_the_shape_gap():
     """``L'`` is between ``1/12 - t^2 / 40`` and ``1/12``."""
+    mp = pytest.importorskip("mpmath")
     with mp.workdps(30):
         for t in (0.001, 0.1, 0.4, 0.7, 0.99):
             slope = mp.diff(
