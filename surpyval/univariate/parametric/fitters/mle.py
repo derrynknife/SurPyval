@@ -12,6 +12,7 @@ from autograd import hessian, jacobian
 from autograd.numpy.linalg import inv
 from scipy.optimize import OptimizeResult
 
+from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.univariate.parametric.fitters import (
     OPTIMUM_GTOL,
     Gradient,
@@ -57,6 +58,7 @@ from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.weights import mean_weight
 
 # The optimiser ladder: gradient methods first, then the derivative-free
 # fallbacks. ``None`` stands for "no derivative"; "jac" and "hess" for the
@@ -2394,12 +2396,28 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
 
 
-def _over_the_valley() -> npt.NDArray | None:
+def _over_the_valley(model: "Parametric") -> npt.NDArray | None:
     """The parameters of a more likely member that the family's own proof met
     on its way to another peak (a Gompertz's, found failed by some ages and
-    running at others, can have two), to search again from; else ``None``."""
+    running at others, can have two), to search again from; else ``None``.
+
+    Only where there is a best member, by the rows or because this one is
+    more likely than every simpler law that the family can run to: else it
+    can be on the way to such a law, and an ordinary peak would be left for
+    a search that runs off."""
     memo = _ONE_FIT.get()
-    return None if memo is None else memo.pop("higher", None)
+    above = None if memo is None else memo.pop("higher", None)
+    if above is None:
+        return None
+    data = model.surv_data
+    answer = read_data(model.dist, data, False, False, False, None, 1.0)
+    if answer is None or answer.refusal is not None:
+        return None
+    if answer.limit is not None:
+        value = -float(model.dist._neg_ll_func(data, *above, 0.0, 0.0, 1.0))
+        if not answer.limit.beaten_by(value / mean_weight(data.n, data.w)):
+            return None
+    return above
 
 
 def _over_an_entry(
@@ -2561,7 +2579,7 @@ def mle(model: "Parametric") -> Any:
         results["_unproven"] = (
             known is not None and not known.quiet and not proven
         )
-        above = _over_the_valley()
+        above = _over_the_valley(model)
         if above is None and not proven:
             above = _over_an_entry(
                 model, search, fun, args, u_full, neg_ll_val

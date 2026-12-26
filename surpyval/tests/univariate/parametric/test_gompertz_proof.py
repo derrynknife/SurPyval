@@ -283,3 +283,24 @@ def test_what_is_not_proven():
     assert gap(data, params, 100) is None
     assert gap(sp.SurpyvalData(x, c, tr=9.0), params) is None
     assert gap(data, [np.nan, 1.0]) is None
+
+
+def test_an_ordinary_peak_is_kept_where_no_best_member_is_known():
+    """Units that entered late, found failed or running: nothing says that
+    there is a best member. The proof meets more likely ones at shapes far
+    below 0, whose likelihood rises to that of a limit; a fit that went on
+    to them ended at a shape of -147, with every chance 1."""
+    x = [6.4, 8.3, 4.4, 4.4, 7.1, 1.1, 4.9, 1.9]
+    c = [1, -1, -1, 1, -1, 1, 1, 1]
+    entry = [4.4, -np.inf, -np.inf, 0.3, -np.inf, 0.8, 0.6, 0.7]
+    model = sp.Gompertz.fit(x, c, tl=entry)
+    assert model.maximum_exists is None
+    assert model.maximum == "not proven"
+    assert model.params == pytest.approx([0.4615, 0.0254], abs=1e-3)
+    # The peak: lower on every side
+    data = model.surv_data
+    rate = model.params[1]
+    for shape in model.params[0] + np.array([-0.05, 0.05]):
+        for other in rate * np.exp(np.linspace(-0.5, 0.5, 21)):
+            value = sp.Gompertz._neg_ll_func(data, shape, other, 0, 0, 1)
+            assert value > model.neg_ll()
