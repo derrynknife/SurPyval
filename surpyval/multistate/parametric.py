@@ -43,6 +43,7 @@ from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
     refused_in,
 )
@@ -618,15 +619,14 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
 
         this = np.arange(data.tm.n_transitions) == h
         pair = data.tm.transitions[h]
-        refused = None
         for spread in (False, True):
             placed = placed_data(data, lik.succ, spread)
             try:
                 return cls._fit_transitions(
                     placed, Z, fitters, clock, this, found
                 )[pair]
-            except NoFiniteMaximumError as err:
-                refused = refused or err
+            except NoFiniteMaximumError:
+                pass
         rows = np.tile(np.flatnonzero(data.g == lik.frm[h]), 3)
         length = _durations(placed) if clock == "reset" else placed.x
         usual = float(np.median(length[rows]))
@@ -641,13 +641,11 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             carry=None,
         )
         rows_of = Z.iloc if hasattr(Z, "iloc") else Z
-        try:
+        # (rows made up to start from: nothing to refuse the data by)
+        with fit_anyway():
             return cls._fit_transitions(
                 rough, rows_of[rows], fitters, clock, this, found
             )[pair]
-        except NoFiniteMaximumError:
-            assert refused is not None
-            raise refused from None
 
     @classmethod
     def _fit_together(

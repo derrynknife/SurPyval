@@ -48,11 +48,14 @@ import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
+from surpyval.univariate.competing_risks import _alone
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
     reached,
     warn_unverified,
@@ -638,7 +641,9 @@ def start(
     as they are, another cause's window right censored at its lower end
     (a left-censored row of another cause, which says only that the unit
     reached its entry, left out), as if the causes did not compete inside
-    the windows."""
+    the windows. A cause that alone has no best law is refused where it is
+    proven that the causes together have none either
+    (:mod:`~surpyval.univariate.competing_risks._alone`)."""
     x = np.asarray(x, dtype=float)
     X = np.column_stack([x, x]) if x.ndim == 1 else x
     c = np.asarray(c)
@@ -651,9 +656,18 @@ def start(
         X_k[other & (c == 2), 1] = X_k[other & (c == 2), 0]
         # (one starting at the unit's entry says nothing either)
         keep = ~(other & ((c == -1) | (X[:, 0] <= t[:, 0])))
+        n_k, t_k = np.asarray(n)[keep], t[keep]
         with ignoring_warnings(), quiet_maximum_warnings():
-            model = dist.fit(
-                x=X_k[keep], c=c_k[keep], n=np.asarray(n)[keep], t=t[keep]
-            )
+            try:
+                model = dist.fit(x=X_k[keep], c=c_k[keep], n=n_k, t=t_k)
+            except NoFiniteMaximumError:
+                low = float(dist.support[0])
+                seen = _alone.seen_by(k, causes, low, x, c, n, e, t[:, 0])
+                if _alone.proven_none(dist, seen, low):
+                    raise
+                own = c_k[keep] != 1
+                x_k, flags = _alone.spread_out(X_k[keep], c_k[keep], own, low)
+                with fit_anyway():
+                    model = dist.fit(x=x_k, c=flags, n=np.tile(n_k, 3))
         out.append(np.ravel(np.asarray(model.params, dtype=float)))
     return np.concatenate(out)

@@ -81,6 +81,7 @@ from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 from surpyval.utils.warnings import ignoring_warnings
@@ -778,7 +779,9 @@ def starts(
         lower = np.maximum(np.where(c == -1, entry, xl), lo)
         middle = np.where(np.isfinite(lower), 0.5 * (lower + xr), xr)
         own = label_mask(e, k) & (c != 1)
-        refuse_one_age(k, fitters[k].dist, *_from_cause(own, xl, xr, c), n)
+        refuse_one_age(
+            k, fitters[k].dist, *_from_cause(own, nameless, xl, xr, c), n
+        )
         since = np.maximum(entry, lo)
         _refuse_separated(
             k,
@@ -824,19 +827,28 @@ def starts(
             late = np.tile(entry, 3)
             spread = np.concatenate(about)
             spread = np.where(spread > late, spread, np.tile(times, 3))
-            model = fitted(spread, np.tile(flags, 3), 3)
+            # (rows made up to start from: nothing to refuse the data by)
+            with fit_anyway():
+                model = fitted(spread, np.tile(flags, 3), 3)
         out.append(Cause.of(k, model))
     return out
 
 
 def _from_cause(
-    own: npt.NDArray, xl: npt.NDArray, xr: npt.NDArray, c: npt.NDArray
+    own: npt.NDArray,
+    nameless: npt.NDArray,
+    xl: npt.NDArray,
+    xr: npt.NDArray,
+    c: npt.NDArray,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """The ages between which each unit failed from one cause (``own`` its
     failures'): a unit that failed from another in a window, or from a cause
     not known, is one known to have been running at its start. (What is said
-    of one age needs no more; see :func:`_as_ordered`.)"""
+    of one age needs no more; see :func:`_as_ordered`.) In another's window it
+    ran on for a while after that: a law that gathers at its very start leaves
+    it next to no chance."""
     low = np.where(c == -1, -np.inf, xl)
+    low = np.where((c == 2) & ~own & ~nameless, np.nextafter(xl, np.inf), low)
     return low, np.where(own, xr, np.inf)
 
 
