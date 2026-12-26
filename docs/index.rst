@@ -98,7 +98,8 @@ The pages are in six groups, in the menu on the left:
   Each theory page links to its how-to page and the other way round.
 - **SurPyval**: the API reference (:doc:`surpyval`), with every class,
   function and argument, :doc:`Speed`, which data give a fit a solution
-  (:doc:`When a Fit Has a Solution`), how far to trust a confidence bound
+  (:doc:`When a Fit Has a Solution`) and why
+  (:doc:`Proofs That a Fit Has a Solution`), how far to trust a confidence bound
   and how to check one (:doc:`Trusting a Bound`), the measured
   :doc:`Coverage` of the bounds, the :doc:`changelog` and the
   :doc:`Deprecation Policy`.
@@ -431,6 +432,7 @@ Contents:
    surpyval
    Speed
    When a Fit Has a Solution
+   Proofs That a Fit Has a Solution
    Trusting a Bound
    Coverage
    Bounds Matrix
