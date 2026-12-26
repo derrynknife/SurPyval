@@ -3,13 +3,17 @@ known only to fail at some time after it, changes neither what a fit reached,
 nor its warnings, nor (but for the search's own rounding) its estimates
 (#2346). What a model counts still has it."""
 
+import copy
 import pickle
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate import regression
+from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.regression.accelerated_life import (
     AcceleratedLife,
     InversePower,
@@ -329,8 +333,6 @@ def _own_value(model, x, c):
 @pytest.mark.parametrize("kind", ["PH", "AH"])
 def test_a_regression_on_a_law_of_ones_own(kind):
     kinds = {"PH": "ProportionalHazardsFitter", "AH": "AdditiveHazardsFitter"}
-    from surpyval.univariate import regression
-
     fitter = getattr(regression, kinds[kind]).create(_with_a_mass_at_0())
     data = sp.SurpyvalData([1.0, 2.0, 0.0], c=[0, 0, 1])
     assert not silent_rows(data, fitter).any()
@@ -341,7 +343,8 @@ def test_every_law_that_is_taken_to_start_with_nothing_does():
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
-    from surpyval.utils.silent_rows import _start_of, of_the_package
+    from surpyval.utils.aliases import is_own
+    from surpyval.utils.silent_rows import _start_of
 
     rng = np.random.default_rng([2346, 11])
     seen = []
@@ -350,7 +353,7 @@ def test_every_law_that_is_taken_to_start_with_nothing_does():
         if (
             not isinstance(law, ParametricFitter)
             or getattr(law, "discrete", False)
-            or not of_the_package(law)
+            or not is_own(law)
             or not np.isfinite(_start_of(law))
         ):
             continue
@@ -391,3 +394,71 @@ def test_a_row_that_rules_a_path_out():
         assert model.params[-1] <= 1e-9
         without, _ = _fit(getattr(sp, name).fit, x=x[:-1], Z=Z[:-1], c=c[:-1])
         assert without.maximum == "local maximum"
+
+
+class _Shifted(Weibull_):
+    """A user's law, named like ours, with a mass at 0."""
+
+    def Hf(self, x, alpha, beta):
+        return 0.2 + super().Hf(x, alpha, beta)
+
+
+def test_whose_law_it_is():
+    """A subclass, one that has the name of ours, a law read back from saved
+    data, and a law made of a user's."""
+    from surpyval.univariate.parametric.parametric_fitter import (
+        _held_at_start,
+    )
+
+    data = sp.SurpyvalData([0, 2, 5], c=[1, 0, 1])
+    _Shifted.__module__, was = "mine", _Shifted.__module__
+    try:
+        named = type("Weibull_", (_Shifted,), {"__module__": "mine"})
+        for law in (_Shifted("Weibull"), named("Weibull")):
+            assert not silent_rows(data, law).any()
+            made_of = regression.ProportionalHazardsFitter.create(law)
+            assert not silent_rows(data, made_of).any()
+    finally:
+        _Shifted.__module__ = was
+    model, _ = _fit(sp.Weibull.fit, x=[1.0, 2, 3, 5], c=[0, 0, 0, 1])
+    back = sp.from_dict(model.to_dict())
+    assert silent_rows(data, back.dist).tolist() == [True, False, False]
+    assert not _held_at_start("Hf", _with_a_mass_at_0(), (1.0, 1.0))
+
+
+def test_a_regression_of_ones_own():
+    """Of which it is not known what it is at 0, with a baseline of ours."""
+    data = sp.SurpyvalData([0, 2, 5], c=[1, 0, 1])
+    ours = type(sp.WeibullPH)
+    assert silent_rows(data, sp.WeibullPH).any()
+    mine = copy.copy(sp.WeibullPH)
+    mine.__class__ = type("Mine", (ours,), {"__module__": "mine"})
+    assert not silent_rows(data, mine).any()
+
+
+def _own_multiplier(Z, *params):
+    return 1 + anp.exp(anp.dot(Z, anp.array(params)))
+
+
+@pytest.mark.parametrize("phi", [_own_multiplier, sp.WeibullPH.phi])
+def test_a_multiplier_of_ones_own(phi):
+    """A PH model that the user puts together, with a function of the
+    covariates of their own or of ours: at 0 its cumulative hazard is 0."""
+    x, c, rng = _lives(12)
+    Z = rng.normal(size=(60, 1))
+    fitter = regression.ProportionalHazardsFitter(
+        "Mine",
+        sp.Weibull,
+        phi,
+        "a multiplier",
+        lambda Z: ((None, None),),
+        phi_param_map=lambda Z: {"b": 0},
+        phi_init=lambda Z: np.zeros(1),
+    )
+    without, said = _fit(fitter.fit, x=x, Z=Z, c=c)
+    model, also = _fit(
+        fitter.fit, x=np.r_[x, 0.0], Z=np.r_[Z, [[0.3]]], c=np.r_[c, 1]
+    )
+    np.testing.assert_allclose(model.params, without.params, rtol=1e-4)
+    assert model.neg_ll() == pytest.approx(without.neg_ll(), abs=1e-6)
+    assert model.maximum == without.maximum and also == said

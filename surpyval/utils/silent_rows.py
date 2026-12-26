@@ -42,6 +42,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import is_own
 from surpyval.utils.numeric import unique_pairs
 
 
@@ -50,24 +51,6 @@ def _start_of(dist: Any) -> float:
     moves with the parameters."""
     start = float(getattr(dist, "support", (-np.inf, np.inf))[0])
     return -np.inf if np.isnan(start) else start
-
-
-def of_the_package(dist: Any) -> bool:
-    """Whether a law is one of the package's own, of which it is known what
-    it is at the start of its support, and not one that the user wrote (a
-    ``CustomDistribution``, or a class outside the package).
-
-    Examples
-    --------
-    >>> import surpyval as sp
-    >>> from surpyval.utils.silent_rows import of_the_package
-    >>> of_the_package(sp.Weibull)
-    True
-    """
-    kinds = type(dist).__mro__
-    return kinds[0].__module__.startswith("surpyval.") and not any(
-        kind.__name__ == "CustomDistribution" for kind in kinds
-    )
 
 
 def silent_rows(
@@ -102,7 +85,9 @@ def silent_rows(
     high = np.where(c == 1, np.inf, np.where(c == -1, lead, trail))
     # (a regression's is its baseline's)
     law = getattr(dist, "dist", dist)
-    known = of_the_package(law) and not offset
+    # (all of it the package's own: a regression that a user wrote can have a
+    # hazard of its own making at the start)
+    known = is_own(dist) and not offset
     start = _start_of(dist) if known else -np.inf
     if getattr(law, "discrete", False):
         from_start = (low < start) | (low == -np.inf)
