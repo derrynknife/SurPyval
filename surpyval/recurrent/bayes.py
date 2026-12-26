@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import warnings
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -42,6 +42,7 @@ from surpyval.bayes.regression import (
 from surpyval.bayes.result import (
     _COLLINEAR,
     BayesianResult,
+    _refuse_collinear,
     fit_target,
     interval_levels,
 )
@@ -1783,8 +1784,10 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         to covariates less ``center``, and the parameters ``names`` are
         not those at 0. They are kept in the posterior as
         ``<name>_at_means``, and have no number under their own names
-        (``why``: ``"precision"``, past double precision at 0, or
-        ``"grid"``, too spread out at 0 for the grid's accuracy)."""
+        (``why``: ``"precision"``, past double precision at 0;
+        ``"grid"``, too spread out at 0 for the grid's accuracy; or
+        ``"reach"``, in double precision, but the fit made at 0 did not
+        reach it from there)."""
         self.center = np.asarray(center, dtype=float)
         self._lost = list(names)
         self._why_lost = why
@@ -1833,11 +1836,13 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         if self.center is None or name not in self._lost:
             return None
         at = ", ".join(f"{v:.6g}" for v in np.atleast_1d(self.center))
-        cause = (
-            "which is past double precision"
-            if self._why_lost == "precision"
-            else "whose posterior is too spread out for the grid to "
-            "summarise to its accuracy"
+        cause = {
+            "precision": "which is past double precision",
+            "grid": "whose posterior is too spread out for the grid to "
+            "summarise to its accuracy",
+        }.get(
+            self._why_lost,
+            "which the fit could not reach from there",
         )
         return (
             f"{name} is the baseline's at covariates of 0, {cause}, these "
@@ -2085,6 +2090,12 @@ def fit_proportional_intensity(
     engines: dict[str, Any] = dict(
         method=method, importance=importance, points=points
     )
+    far = target.Z_items.size and (target._systems_collinearity() < _COLLINEAR)
+    if far and _pi_centring(target.baseline) is None:
+        # (no form at the means: whatever the engine, the sentence the
+        # normal approximation refuses such a covariate with; this
+        # target's collinearity reads no bound)
+        _refuse_collinear(target, cast(Any, None))
     failed: ValueError
     try:
         model: BayesianProportionalIntensity = fit_target(
@@ -2092,20 +2103,74 @@ def fit_proportional_intensity(
         )
         _refuse_lost_baseline(model)
     except BaselineAtOriginError as error:
+        if not far:
+            raise _past_precision(error) from None
         why, failed = "precision", error
     except ValueError as error:
-        # (the grid's summaries of a baseline at covariates of 0 that
-        # spans hundreds of orders of magnitude cannot reach its accuracy,
-        # where those at the means can)
-        if target.centre is None or "reach its accuracy" not in str(error):
+        # Far from 0 the fit at covariates of 0 can fail where the one at
+        # the means does not: the grid cannot summarise a baseline there
+        # that spans hundreds of orders of magnitude, or the engines
+        # cannot start from a maximum-likelihood fit that cannot hold it
+        # (a covariate near 2000).
+        if not far:
             raise
-        why, failed = "grid", error
+        why = "grid" if "reach its accuracy" in str(error) else "engines"
+        failed = error
     else:
         return model
     data = dict(x=x, i=i, c=c, n=n, t=t, tl=tl, tr=tr)
     return _pi_at_the_means(
         fitter, target, data, Z, fit_options, priors, engines, failed, why
     )
+
+
+def _past_precision(error: ValueError) -> ValueError:
+    """The refusal of a posterior with points past double precision where
+    the covariates are not far from 0 (or have been centred): the data
+    say too little of the baseline's parameters, not where the baseline
+    is held."""
+    count = str(error).split(":")[0]
+    return ValueError(
+        f"{count}, though the covariates are not far from 0 (or have been "
+        "centred): the data say too little of the baseline's parameters "
+        "for this model. Give them priors (for example "
+        "prior.around(value, between=(low, high))), or choose a baseline "
+        "the data fit."
+    )
+
+
+def _far_refusal(error: ValueError) -> ValueError:
+    """``error``, or, where it is numpy's ``LinAlgError`` (a matrix that
+    is not positive definite, from a fit far from 0), the sentence of a
+    baseline at covariates of 0 that cannot be held."""
+    if not isinstance(error, np.linalg.LinAlgError):
+        return error
+    return BaselineAtOriginError(
+        "The baseline at covariates of 0, far from the data's, cannot be "
+        "held, and the fit at the covariates' means did not succeed either "
+        f"({error}). Centre the covariates (subtract their means, or "
+        "values near them) and refit; the coefficients' posterior is the "
+        "same, and the baseline is then the one at those values."
+    )
+
+
+def _held_at_0(model: Any, center: npt.NDArray) -> bool:
+    """Whether the baseline of a fit made at the covariates ``center`` is
+    in double precision at covariates of 0, at every posterior point
+    with weight."""
+    k = model.target.k_base
+    points = np.asarray(model.posterior.points, dtype=float)
+    mapping = _pi_centring(model.target.baseline)
+    assert mapping is not None
+    with np.errstate(all="ignore"):
+        at_0 = mapping[1](points[:, :k], points[:, k:] @ center)
+    positive = [
+        j for j, (low, _) in enumerate(model.target.bounds[:k]) if low == 0
+    ]
+    bad = ~np.all(np.isfinite(at_0), axis=1)
+    if positive:
+        bad |= np.any(at_0[:, positive] < np.finfo(float).tiny, axis=1)
+    return not bool(np.any(bad & (np.asarray(model.posterior.weights) > 0)))
 
 
 def _pi_at_the_means(
@@ -2131,19 +2196,22 @@ def _pi_at_the_means(
 
     mapping = _pi_centring(target.baseline)
     if mapping is None:
-        raise error
+        raise _far_refusal(error)
     names = [target.names[j] for j in mapping[3]]
     given = _named_by(priors) | {
         str(k) for k in (fit_options.get("fixed") or {})
     }
     if given & set(names) or _holds_earlier_data(priors):
-        raise error
+        raise _far_refusal(error)
     center = np.mean(target.Z_items, axis=0)
     # (a DataFrame keeps its columns, which name the coefficients)
     Zc = Z - center if hasattr(Z, "columns") else np.asarray(Z, float) - center
     try:
         with quiet_maximum_warnings(), np.errstate(all="ignore"):
             kept = fitter.fit(data.pop("x"), Zc, **data, **fit_options)
+    except ValueError:
+        raise _far_refusal(error) from None
+    try:
         model: BayesianProportionalIntensity = fit_target(
             ProportionalIntensityTarget(kept),
             priors,
@@ -2151,8 +2219,16 @@ def _pi_at_the_means(
             **engines,
         )
         _refuse_lost_baseline(model)
-    except ValueError:
-        raise error from None
+    except BaselineAtOriginError as own:
+        raise _past_precision(own) from None
+    except np.linalg.LinAlgError:
+        raise _far_refusal(error) from None
+    # (otherwise its own refusal: it is about the data, not how far from
+    # 0 their covariates are, and says what to do there)
+    if why == "engines" and _held_at_0(model, center):
+        why = "reach"
+    elif why == "engines":
+        why = "precision"
     model._keep_at(center, names, why)
     warnings.warn(
         f"{model._not_held(names[0])} Every prediction is unchanged.",
