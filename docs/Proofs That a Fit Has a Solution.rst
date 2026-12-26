@@ -459,3 +459,14 @@ What is not proven here
 How many peaks can there be? :doc:`proofs/number_of_peaks` proves that for most
 models the number is limited for data of a given size, whatever the data, and
 names a model for which three units can give infinitely many.
+
+The proofs for other models
+---------------------------
+
+Each page has the theorems of one group of models, and says what is not proven.
+
+.. toctree::
+   :maxdepth: 1
+   :glob:
+
+   proofs/*
