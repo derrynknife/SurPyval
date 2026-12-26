@@ -1473,6 +1473,17 @@ described below.
   differ no more than chance. This covers ``WeibullFrailty`` and the others, ``CoxFrailty``
   and the frailties of repeated events. The bound was [0, inf], [0, 0] or ``nan``, with
   nothing said. Use ``method="lr"``, whose interval starts at 0.
+- **Multi-state predictions on the reset clock, past an age that every unit moves at.** Where
+  a move comes at nearly the same time in the state for everyone (a ``Weibull`` shape of 300,
+  say), the occupancy and the length of stay were ``nan`` at later times. They are now
+  calculated, and a result that is not good to 1e-7 says how good it is. On the forward clock
+  they stay ``nan`` there, now with a warning that says why. A bootstrap refit that has such a
+  move is left out of the bound and counted; it made the whole bound ``nan``.
+- ``ParametricPanelMultiState`` starts its search better where a move is hardly seen: on 20
+  units with 2 such moves the log-likelihood is 0.2 higher for a ``Weibull`` and a
+  ``Gompertz``, and "No finite maximum", which was wrong there, is not said.
+- ``JelinskiMoranda.next_failure_sf`` at an infinite time is 1 where no fault is left (it was
+  ``nan``).
 - ``PanelMultiState.with_params`` kept the fit's log-likelihood and ``maximum``. It now
   has the log-likelihood of the parameters given, and ``maximum`` is
   ``"not applicable"``.
