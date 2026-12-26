@@ -33,8 +33,8 @@ The model and the data
 ----------------------
 
 Unit :math:`i` was seen until the age :math:`x_i > 0`, from 0 on. It failed there (:math:`i \in F`), or was still running. It has the
-weight :math:`n_i > 0` and the covariates :math:`Z_i \in \mathbb{R}^p`. At least one unit failed. Units found failed, intervals, late entries
-and windows are not covered. A unit that was still running at 0 adds nothing and is left out: the limits below are then fewer, and a ceiling
+weight :math:`n_i > 0` and the covariates :math:`Z_i \in \mathbb{R}^p`. At least one unit failed. Units found failed, intervals
+and windows that end are not covered; late entry has a section of its own. A unit that was still running at 0 adds nothing and is left out: the limits below are then fewer, and a ceiling
 is no lower for it.
 
 Let :math:`\bar x` be the last of all ages, :math:`y_i = \log(x_i / \bar x) \le 0`, :math:`s > 0` the shape and
@@ -357,7 +357,7 @@ closed interval. There :math:`h_0(x) \le C t` at all ages of the data, and :math
 Late entry
 ----------
 
-*This section is mathematics; the code does not cover late entry yet.* Unit :math:`i` is now watched from the age :math:`e_i \ge 0` to :math:`x_i > e_i`, a time of
+Unit :math:`i` is now watched from the age :math:`e_i \ge 0` to :math:`x_i > e_i`, a time of
 :math:`\Delta_i = x_i - e_i`. It counts as known to have been alive at :math:`e_i`. With :math:`h_0` and :math:`H_0` the baseline's, of either kind, let
 
 .. math::
@@ -496,6 +496,23 @@ that on :math:`\ell^*`, name the last ages, the covariates, and :math:`e_i = 0`.
 
 In the example above the entry at 1/2 matters. With :math:`e` in its place :math:`D(s) = 2 (1 - e^s) / s + 2 (10^s - 1) / s`, whose slope at 0 is :math:`(\log 10)^2 - (\log e)^2`. For :math:`e = 0.01` it is below 0, so that some members are above :math:`\ell^*`, and there is
 a highest point.
+
+**Theorem 17.** (the fit in hand) *Theorem 6 holds with late entry, for a Weibull and for a Gompertz baseline.*
+
+*Proof.* The code covers every shape again. *A Gompertz:* the two half lines from 0 as before, by Theorem 11, and beyond them Theorems 12 and 13. *A Weibull, some unit watched from 0:* the shapes from :math:`\epsilon` to :math:`S` by Theorem 11, those from :math:`S` on by Theorem 12, and those up to
+:math:`\epsilon` by Theorem 4, whose first condition now has :math:`\sum n_i [e^{s y_i} - (e_i / \bar x)^s]` on the right and whose second has :math:`\sum n_i \Delta_i Z_i`; its proof is Theorem 11 with every :math:`r_i = 0`. *A Weibull, every unit late:* the shapes from 1 to :math:`S` and from :math:`S` on in the same way. Those from 0 to 1 are
+taken in :math:`v = s t` in the place of :math:`t`. Then the functions of Theorem 11 are :math:`e^{s y_i} / x_i` for the hazard and
+
+.. math::
+
+    \frac{1}{s} \left[ \left( \frac{x_i}{\bar x} \right)^s - \left( \frac{e_i}{\bar x} \right)^s \right]
+    = e^{s y_i} \, \lambda_i \, r(s \lambda_i) , \qquad \lambda_i = \log \frac{x_i}{e_i} ,
+
+for the loss, with :math:`r` as for the Gompertz. They have two derivatives at every :math:`s \ge 0`, and at 0 they are those of :math:`\ell_0`. Only the limits :math:`h_i \ge 0` are used; that leaves out limits, and a ceiling is no lower for it. So the ranges start at :math:`s = 0`. The two pieces share the shape 1. :math:`\blacksquare`
+
+A ceiling below the fit at the shape 0 is one for :math:`\ell^*` too. So where the code ends with a gap for data on which every unit entered late, no member and no limit is more than the gap above the fit. Where :math:`\ell^*` is above every member the code says "higher" of any fit that is short of it by more than :math:`10^{-6}`.
+
+*In a falling Gompertz* the scale is counted from the first entry, as what is left of a steeply falling hazard at the last age is too small for a double. And a cumulative hazard at :math:`e_i > 0` is the limit used for a rising one, that at :math:`x_i` where :math:`e_i = 0`: by Lemma 2 those imply the others.
 
 What is not proven here
 -----------------------
