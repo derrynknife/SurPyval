@@ -138,5 +138,5 @@ def test_the_likelihood_is_the_laws_own(kind, factor):
 )
 def test_it_is_not_replaced_by_ours(model):
     """These build their model from the name: they took our Weibull."""
-    with pytest.raises(ValueError, match="Weibull .of your own."):
+    with pytest.raises(ValueError, match="Weibull .changed."):
         getattr(surv, model)(_mine("Weibull"))

@@ -89,23 +89,6 @@ def name_of_ours(dist: Any) -> str:
     return name_of_the_family(dist) or canonical_name(dist) or ""
 
 
-def shown_name(dist: Any) -> str:
-    """The name of ``dist`` for a message, told apart from SurPyval's where
-    the user made it.
-
-    Examples
-    --------
-    >>> import surpyval as surv
-    >>> from surpyval.univariate.regression._log_age import shown_name
-    >>> class Mine(type(surv.Weibull)):
-    ...     __module__ = "mine"
-    >>> shown_name(surv.Weibull), shown_name(Mine("Weibull"))
-    ('Weibull', 'Weibull (of your own)')
-    """
-    name = str(getattr(dist, "name", dist))
-    return name if is_own(dist) else f"{name} (of your own)"
-
-
 def takes_logs(dist: Any, dist_params: Any) -> bool:
     """Whether :func:`by_the_log_age` has a law for ``dist``, at a scale that
     is well inside the range of a double.
