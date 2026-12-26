@@ -35,6 +35,16 @@ def test_a_fit_is_shown_to_be_the_best_on_request(name):
     assert check.maximum_exists is True
 
 
+def test_what_a_fit_with_late_entry_rests_on():
+    """That there is a best answer is a theorem; that a Weibull's fit is it is
+    an argument of its own (``one_peak``)."""
+    model = quietly(sp.Weibull, x=LATE["x"], tl=1)
+    assert model.maximum == "verified"
+    check = model.maximum_check()
+    assert check.exists_theorem == "proofs/truncated: Theorem 7"
+    assert not check.theorem
+
+
 def test_a_beta_too():
     x = np.array(LATE["x"]) / 20.0
     model = quietly(sp.Beta, x=x, tl=np.array(LATE["tl"]) / 20.0)

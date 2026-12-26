@@ -28,7 +28,7 @@ READ = frozenset(
 
 #: One page with its theorems, as in "proofs/gamma: Theorems 5 and 6"
 _NAMED = re.compile(
-    r"(?:of [^,;]+, )?(?P<page>[^;,:]+): "
+    r"(?:of (?:\([^();]*\)|[^,;]+), )?(?P<page>[^;,:]+): "
     r"(?P<kind>Theorem|Lemma|Proposition|Corollary)s? "
     r"(?P<numbers>[0-9A-Z]+[a-z]?(?:(?:, | and )[0-9A-Z]+[a-z]?)*)"
 )
@@ -45,6 +45,8 @@ def theorems_in(text: str) -> "set[str]":
     ['proofs/gamma: Theorem 5', 'proofs/gamma: Theorem 6']
     >>> sorted(theorems_in("of 'a', p/q: Theorem 1; of 'b', r: Lemma C"))
     ['p/q: Theorem 1', 'r: Lemma C']
+    >>> theorems_in("of ('well', 'ill'), p/q: Theorem 1")
+    {'p/q: Theorem 1'}
     """
     found = set()
     for part in text.split("; ") if text else ():
