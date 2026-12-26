@@ -193,6 +193,11 @@ def _middle(x: Any) -> float:
     return float(np.mean(ages[np.isfinite(ages)]))
 
 
+def _no_effect(Z: Any) -> npt.NDArray:
+    """A coefficient of 0 for each covariate."""
+    return np.zeros(np.shape(Z)[1] if np.ndim(Z) == 2 else 1)
+
+
 def _typical_time(data: SurpyvalData) -> float:
     """The median of the data's finite positive times (interval ends
     included), 1 where there are none: the unit of time a rate's
@@ -910,9 +915,7 @@ class AdditiveHazardsFitter(
         Data that a theorem about ours refuses are fitted by a user's own
         class, with a warning."""
         x, Z, t = given
-        # (a level hazard and no coefficients: always a member)
-        level = np.zeros(2 + (np.shape(Z)[1] if np.ndim(Z) == 2 else 1))
-        level[:2] = _middle(x), 1.0
+        # (nothing is read of them before ``prepare`` has checked them)
         try:
             return prepare(init=init)
         except NoFiniteMaximumError as known:
@@ -924,7 +927,7 @@ class AdditiveHazardsFitter(
                 middle + 0.2 * (abs(middle) or 1.0) * np.arange(-1.0, 2.0)
             )
             start = self.dist._fit_from_surpyval_data(ages).params
-            return prepare(init=np.r_[start, level[2:]])
+            return prepare(init=np.r_[start, _no_effect(Z)])
         except ValueError as error:
             if not (
                 "not finite at the initial" in str(error)
@@ -938,6 +941,8 @@ class AdditiveHazardsFitter(
             ):
                 raise
             refusal = f"{error} {_ONLY_A_LIMIT}"
+        # (a level hazard and no coefficients: always a member)
+        level = np.r_[_middle(x), 1.0, _no_effect(Z)]
         data, prep = prepare(init=level)
         looked = _other_shapes.rows_from(self, data, prep[6], prep[2])
         there = None
