@@ -6,11 +6,24 @@ import warnings
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy.optimize import OptimizeResult
 
 import surpyval as sp
 from surpyval.tests.utils.test_maximum_check import Halved
+from surpyval.univariate.parametric._maximum_exists import (
+    limit_to_beat,
+    read_data,
+)
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
+from surpyval.univariate.parametric.fitters import mle
 from surpyval.univariate.parametric.fitters import windowed_check as wc
+from surpyval.univariate.parametric.fitters.share_proof import (
+    split_zeros,
+    zero_share,
+)
+from surpyval.univariate.parametric.fitters.windowed_proof import (
+    check_fit_with_zeros,
+)
 
 INF = np.inf
 LATE = {"x": [4, 7, 9, 12, 15], "tl": [0, 2, 2, 3, 5]}
@@ -214,3 +227,65 @@ def test_nothing_is_said_of_a_share_elsewhere(more):
         warnings.filterwarnings("error", message=".*equally likely")
         warnings.filterwarnings("ignore", message="(?!.*equally likely)")
         sp.Weibull.fit([1, 2, 2.5, 3, 5], **more)
+
+
+# Rules that nothing else holds
+# -----------------------------
+
+
+@pytest.mark.parametrize("gain, moves", [(1e-5, True), (1e-8, False)])
+def test_a_truncated_fit_short_of_the_top_is_taken_there(
+    monkeypatch, gain, moves
+):
+    """By a gain that is worth it only, from a verified answer set as far
+    from the top as gives it."""
+    given = []
+    real = mle._to_the_top
+
+    def seen(*asked):
+        given.append(asked)
+        return real(*asked)
+
+    monkeypatch.setattr(mle, "_to_the_top", seen)
+    # (windows that end: no proof is made at the fit)
+    sp.Weibull.fit([4, 7, 9, 12, 15, 8], tr=[9, 12, 15, 16, 17, 12])
+    model, fun, derivatives, args, search = given[-1]
+    top = real(model, fun, derivatives, args, search).res
+    H = np.asarray(derivatives[1](top.x, *args), dtype=float)
+    way = np.array([1.0, 0.5])
+    off = top.x + way * np.sqrt(2 * gain / (way @ H @ way))
+    res = OptimizeResult(top)
+    res.x, res.fun = off, float(fun(off, *args))
+    assert res.fun - top.fun == pytest.approx(gain, rel=0.05)
+    short = search._replace(res=res, verified=True)
+    found = real(model, fun, derivatives, args, short).res
+    if moves:
+        assert found.fun == pytest.approx(top.fun, abs=1e-11)
+        np.testing.assert_allclose(found.x, top.x, rtol=1e-5)
+    else:
+        assert found.x is off
+
+
+def test_a_level_likelihood_is_no_limit_to_beat():
+    """Every sigma has the same chance at mu: the best value is reached."""
+    data, held = sp.SurpyvalData([5, 5], c=[-1, 1]), {"mu": 5.0}
+    answer = read_data(sp.Normal, data, False, False, False, held, 1.0)
+    assert answer.level and answer.limit is not None
+    assert limit_to_beat(sp.Normal, data, fixed=held) is None
+    # beside mu it is not level, and no Normal reaches the limit
+    data = sp.SurpyvalData([5, 5], c=[-1, 1])
+    assert limit_to_beat(sp.Normal, data, fixed={"mu": 4.0}) is not None
+
+
+def test_a_share_of_zeros_a_little_off_is_not_proven():
+    """By more than 1e-6 in the log-likelihood and less than 1e-3."""
+    data = sp.SurpyvalData(
+        [0, 3, 5, 6, 9, 8], c=[0, 0, 0, 0, 1, 0], n=[2, 1, 2, 1, 1, 1],
+        tl=[-INF, 0, 2, 3, 0, 1], tr=[INF, INF, 9, INF, INF, 12],
+    )  # fmt: skip
+    model = sp.LogLogistic.fit(data, zi=True)
+    for off in (0.001, 0.003):
+        f0 = 0.5 + off
+        assert 1e-5 < zero_share(split_zeros(data), f0)[1] < 2e-4
+        found = check_fit_with_zeros(sp.LogLogistic, data, model.params, f0)
+        assert found.gap is None and "share of zeros" in found.why
