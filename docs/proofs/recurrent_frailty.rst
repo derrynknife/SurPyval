@@ -41,7 +41,9 @@ the log-likelihood is, but for a constant,
 
     L(\phi, \theta) = S \cdot \phi + \sum_g \psi(n_g, A_g(\phi), \theta) .
 
-(An item is not in the data because of its events, so late entry adds no term.)
+A system watched late is not selected: it is in the data whatever happened before its
+watch, and late entry adds no term. (Where it is there because it had no event
+before, this is not its likelihood. Give its record from age 0 instead.)
 Two points :math:`\phi` that give the same intensity everywhere watched are the
 same point: a covariate that is a combination of the others has been left out.
 
