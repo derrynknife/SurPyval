@@ -52,6 +52,7 @@ from surpyval.recurrent.renewal._repair_ceiling import (
     tail_way,
 )
 from surpyval.recurrent.renewal._repair_proof import (
+    EndsOfRepair,
     OtherLife,
     RepairProblem,
     check_fit,
@@ -1014,7 +1015,7 @@ def test_an_exponential_life_is_proven_with_failures_at_one_instant(fitter):
     assert model.log_likelihood == pytest.approx(4 * np.log(4 / 17) - 4)
 
 
-class _OwnPowerLaw(type(CrowAMSAA)):
+class _OwnPowerLaw(type(CrowAMSAA)):  # type: ignore[misc]
     """A user's own rate, that is still called a Crow-AMSAA."""
 
 
@@ -1077,3 +1078,62 @@ def test_a_count_refuses_no_regression_with_another_life():
     Z = [[0.0]] * 3 + [[1.0]] * 2
     model = ProportionalIntensityARA.fit(x, Z, item, c, dist=Gamma)
     assert model.maximum_exists is None and np.isfinite(model.log_likelihood)
+
+
+# -- a move to a higher point ------------------------------------------------
+
+AT_THE_END = {
+    # every event at its item's last age, and a repair seen by a second
+    # failure at that instant
+    "own": ([10, 10, 10, 6, 6, 6, 13, 13, 13], [1] * 3 + [2] * 3 + [3] * 3),
+    "common": ([10.0] * 9, [1] * 3 + [2] * 3 + [3] * 3),
+}
+
+
+@pytest.mark.parametrize("data", AT_THE_END)
+@pytest.mark.parametrize("name", [*MODELS, "ari"])
+@pytest.mark.parametrize("covariate", [False, True])
+def test_events_at_the_end_of_the_watch_lead_a_fit_nowhere(
+    name, data, covariate
+):
+    x, item = AT_THE_END[data]
+    c = [0, 0, 1] * 3
+    fitter, options = MODELS.get(name, (ARI, {}))
+    args = [item, c]
+    if covariate:
+        fitter = {
+            GeneralizedRenewal: ProportionalIntensityRenewal,
+            ARA: ProportionalIntensityARA,
+            ARI: ProportionalIntensityARI,
+        }[fitter]
+        args = [np.repeat([[0.3], [2.0], [1.1]], 3, axis=0), *args]
+    try:
+        model = fitter.fit(x, *args, **options)
+    except NoFiniteMaximumError:
+        return
+    # kept at an ordinary peak, and said to be one; or a best answer (ARI)
+    assert model.q < 1e6 if "kijima" in name else 0 <= model.rho <= 1
+    assert np.all(np.isfinite(model._mle)) and np.max(model._mle) < 1e6
+    if name != "ari":
+        assert model.maximum == "local maximum"
+        assert model.maximum_exists is False
+    elif data == "common":
+        pytest.fail("a baseline that gathers at the end was fitted")
+
+
+@pytest.mark.parametrize(
+    "fitter", [ProportionalIntensityARA, ProportionalIntensityRenewal]
+)
+def test_a_fit_moves_to_a_peak_and_not_along_a_run_off(fitter, monkeypatch):
+    # A higher point from which the way leads nowhere is not taken
+    x, item, c = HISTORY
+    x, item = np.r_[x, np.add(x[:4], 1)], [*item, 3, 3, 3, 3]
+    Z = np.repeat([[0.3], [2.0], [1.1]], 4, axis=0)
+    plain = fitter.fit(x, Z, item, [*c, 0, 0, 0, 1])
+    far = np.array(plain._mle) * [1, 1, 1e5, 1]
+    monkeypatch.setattr(EndsOfRepair, "higher", lambda *a: far)
+    monkeypatch.setattr(
+        fitter, "_polish_unverified", staticmethod(lambda n, at, *a: at)
+    )
+    again = fitter.fit(x, Z, item, [*c, 0, 0, 0, 1])
+    assert again._mle[2] < 1e3

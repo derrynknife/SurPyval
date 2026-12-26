@@ -97,6 +97,12 @@ def _answer(model: Any) -> tuple[Answer, Any]:
     if found is not None:
         return found.has_maximum(), found
     Z = _covariates(model, data)
+    if Z is not None and family != "ARI":
+        ends = _repair_proof.EndsOfRepair(
+            data, model.model.dist, _ages(model), Z
+        )
+        if ends.has_maximum().exists is False:
+            return ends.has_maximum(), ends
     if Z is not None and _exists_by_covariates(model, data, Z):
         return Answer(True), None
     return Answer(None), None
@@ -140,6 +146,8 @@ def _theorem(model: Any, problem: Any) -> str:
         return _on_page("18")
     if family == "ARA":
         return _on_page("3")
+    if isinstance(problem, _repair_proof.EndsOfRepair):
+        return _on_page("4")
     if not isinstance(problem, RepairProblem):
         return ""
     if problem.shape is not None:

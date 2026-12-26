@@ -159,7 +159,14 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         if known is not None and hasattr(known[0], "higher"):
             better = known[0].higher(params, neg_ll)
             if better is not None:
-                params = self._polish_unverified(neg_ll, better, bounds, n_obs)
+                # (Whether there is a maximum is not known here: from a higher
+                # point the way can lead out along a run-off, and only a peak
+                # is worth moving to.)
+                peak = self._polish_unverified(neg_ll, better, bounds, n_obs)
+                if peak[0] <= 1e6 and self._verified_maximum(
+                    neg_ll, peak, bounds, n_obs
+                ):
+                    params = peak
             return params, None
         if known is None or known[1].exists is not True:
             return params, None
@@ -311,7 +318,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         if dist_params is None:
             with quiet_maximum_warnings():
                 dist_params = dist.fit(
-                    data.interarrival_times, data.c, data.n
+                    *RenewalFitMixin._gaps_with_a_length(data)
                 ).params
         return dist_params
 
@@ -348,9 +355,18 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         return params if np.all(np.isfinite(params)) else None
 
     @staticmethod
+    def _gaps_with_a_length(data: Any) -> tuple:
+        """``(x, c, n)`` of the times between failures for a start, less those
+        of 0 (two failures at one instant), at which many a life has no
+        density."""
+        gap = np.asarray(data.interarrival_times, dtype=float)
+        keep = gap > 0
+        return gap[keep], np.asarray(data.c)[keep], np.asarray(data.n)[keep]
+
+    @staticmethod
     def _seed(data: Any, dist: Any) -> np.ndarray:
         """The lifetime's own initial guess for the interarrival times."""
-        given = SurpyvalData(data.interarrival_times, data.c, data.n)
+        given = SurpyvalData(*RenewalFitMixin._gaps_with_a_length(data))
         return np.asarray(dist._parameter_initialiser(given), dtype=float)
 
     @staticmethod
@@ -500,14 +516,22 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     )
                 )
             return params, "no finite maximum", answer
-        if known and answer and none and known[0].running(params):
+        if (
+            known
+            and answer
+            and none
+            and (
+                known[0].running(params)
+                or not self._verified_maximum(neg_ll, params, bounds, n_obs)
+            )
+        ):
             # No upper limit, and the search went after it: an ordinary peak
             # by a repair of the usual size is the estimate, if there is one
+            most = np.inf if bounds[0][1] is None else bounds[0][1]
+            usual = tuple(r for r in (1e-4, 0.5, 1.0, 2.0) if r <= most)
             near = [
                 self._polish_unverified(neg_ll, np.array(at), bounds, n_obs)
-                for at in self._aged_starts(
-                    data, dist, neg_ll, (1e-4, 0.5, 1.0, 2.0)
-                )
+                for at in self._aged_starts(data, dist, neg_ll, usual)
             ]
             near = [
                 at

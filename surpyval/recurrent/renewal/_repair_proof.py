@@ -92,6 +92,19 @@ class Answer(NamedTuple):
     law: str = ""
 
 
+#: That there is none for a Weibull life, whatever the covariates, as an item
+#: failed twice at one instant (the first condition of Theorems 3 and 4)
+_TIED = Answer(
+    False,
+    "it has no upper limit as a repair leaves an item as good as "
+    "new under a falling hazard (some item failed again at the "
+    "same instant, and that hazard is infinite at age 0)",
+    "Make the failures of one instant one row",
+    spike=True,
+    tied=True,
+)
+
+
 def _one_age(kind: str, q: float, within: str) -> Answer:
     """That there is none, as the repair ``q`` puts every failure at one
     age."""
@@ -160,14 +173,8 @@ class RepairProblem:
         if self.name == "Exponential":
             return Answer(True)
         if self.shape is None and np.any(h.gap[h.kept] == 0):
-            return Answer(
-                False,
-                "it has no upper limit as a repair leaves an item as good as "
-                "new under a falling hazard (some item failed again at the "
-                "same instant, and that hazard is infinite at age 0)",
-                "Make the failures of one instant one row",
-                spike=self.pull <= self.reach or self.bounded,
-                tied=True,
+            return _TIED._replace(
+                spike=self.pull <= self.reach or self.bounded
             )
         if self.shape is None:
             q = one_age_at(h, 1.0 if self.bounded else np.inf)
@@ -680,7 +687,16 @@ class EndsOfRepair:
         self.bounded = ages[0] == "ara"
 
     def has_maximum(self) -> Answer:
-        return Answer(None)
+        """``False`` for a Weibull life where an item failed twice at one
+        instant, and else not known."""
+        gap = np.asarray(self.data.get_interarrival_times(), dtype=float)
+        tied = np.any((np.asarray(self.data.c) == 0) & (gap == 0))
+        weibull = life_of(self.dist) == "Weibull"
+        return _TIED if tied and weibull else Answer(None)
+
+    def running(self, params: Array) -> bool:
+        """Whether a fit is on its way to no peak."""
+        return not self.bounded and bool(params[0] > 1e6)
 
     def higher(self, params: Array, neg_ll: Any) -> Array | None:
         """The parameters at an end that are better than the fit's."""
