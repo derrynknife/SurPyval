@@ -299,3 +299,14 @@ def test_a_response_of_the_users_own_is_not_judged():
     c = np.zeros(3, dtype=int)
     assert exists(Normal, "linear", x, x, y, c) == (False, "law")
     assert exists(mine, "linear", x, x, y, c)[0] is None
+
+
+def test_times_that_a_double_cannot_hold_are_not_judged():
+    from surpyval import Weibull
+    from surpyval.degradation._destructive_proof import exists
+
+    x, y = np.array([1.0, 2.0, 3.0]), np.array([9.0, 7.0, 8.0])
+    phi, c = np.array([np.inf, 0.5, 1 / 3]), np.zeros(3, dtype=int)
+    with np.errstate(all="ignore"):
+        found, why = exists(Weibull, "reciprocal", phi, x, y, c)
+    assert found is None and "too large" in why

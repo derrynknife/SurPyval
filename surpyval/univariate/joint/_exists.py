@@ -106,6 +106,7 @@ from surpyval.degradation.path_models import (
     QuadraticPath_,
     SplinePath,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import exactly
 
@@ -116,6 +117,9 @@ Array = npt.NDArray
 #: How far from a path, as a share of their size, readings may be for the
 #: exact arithmetic to be asked.
 _NEAR = 1e-9
+
+#: Why nothing is said of a path that a double cannot hold.
+_TOO_LARGE = "ages or covariates too large to work with"
 
 
 def _powers(model: PathModel) -> "list[Callable] | None":
@@ -199,7 +203,11 @@ def _near_a_path(ages: Array, values: Array, model: PathModel) -> bool:
     design = model.jacobian(ages, *np.ones(len(names)))
     size = np.linalg.norm(design, axis=0)
     design = design / np.where(size > 0, size, 1.0)
-    theta = np.linalg.lstsq(design, values, rcond=None)[0]
+    try:
+        theta = finite_lstsq(design, values, rcond=None)[0]
+    except np.linalg.LinAlgError:
+        # (ages too large to square: nothing is said of them)
+        return False
     off = np.max(np.abs(values - design @ theta))
     return bool(off <= _NEAR * np.max(np.abs(values), initial=0.0))
 
@@ -303,6 +311,8 @@ def marker_held(model: Any) -> "tuple[bool, str]":
             basis = own_model.jacobian(
                 ages[on], *np.ones(place.stop - place.start)
             )
+            if not np.all(np.isfinite(basis)):
+                return False, _TOO_LARGE
             V = basis[:, [j - place.start for j in inside]]
             rank = np.linalg.matrix_rank(V) if inside else 0
             least = 2 if layout.n_markers == 1 else len(inside) + 1
@@ -320,17 +330,21 @@ def marker_held(model: Any) -> "tuple[bool, str]":
                     if on_it
                 ]
             block = np.column_stack([*rest, values[on]])
+            if not np.all(np.isfinite(block)):
+                return False, _TOO_LARGE
             if inside:
-                block = block - V @ np.linalg.lstsq(V, block, rcond=None)[0]
+                block = block - V @ finite_lstsq(V, block, rcond=None)[0]
             stacked.append(block[:, :-1])
             right.append(block[:, -1])
         A, y = np.vstack(stacked), np.concatenate(right)
         if A.shape[1]:
             size = np.linalg.norm(A, axis=0)
+            if not np.all(np.isfinite(size)):
+                return False, _TOO_LARGE
             A = A / np.where(size > 0, size, 1.0)
             if np.linalg.matrix_rank(A) < A.shape[1]:
                 return False, "path parameters that the readings do not fix"
-            y = y - A @ np.linalg.lstsq(A, y, rcond=None)[0]
+            y = y - A @ finite_lstsq(A, y, rcond=None)[0]
         level = np.max(np.abs(arrays.values[:, columns][mask]))
         if not np.max(np.abs(y)) > _NEAR * level:
             return False, "readings all but on their paths"

@@ -14,7 +14,12 @@ from surpyval.degradation import (
     QuadraticPath,
     SplinePath,
 )
-from surpyval.univariate.joint._exists import _powers, exists, marker_held
+from surpyval.univariate.joint._exists import (
+    _near_a_path,
+    _powers,
+    exists,
+    marker_held,
+)
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
@@ -250,3 +255,9 @@ def test_one_failure_age_is_refused_by_either_way(how, whose):
     noisy = _read(x, lambda i, t: a[i] + b[i] * t + rng.normal(0, 0.1))
     with pytest.raises(NoFiniteMaximumError, match=f"the {whose} likelihood"):
         WeibullJointPH.fit(x=x, markers=noisy, how=how)
+
+
+def test_ages_that_a_double_cannot_square_are_not_judged():
+    ages, values = np.array([1e200, 2e200, 3e200]), np.array([1.0, 2.0, 3.0])
+    with np.errstate(all="ignore"):
+        assert not _near_a_path(ages, values, QuadraticPath)

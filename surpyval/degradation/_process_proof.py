@@ -137,6 +137,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import gammaln, polygamma, psi
 
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum_proof import (
     Model,
@@ -901,6 +902,18 @@ def exact_increments(x: Any, y: Any, i: Any) -> Exact:
     return Exact(dt, dy)
 
 
+#: Why nothing is said of increments whose rates a double cannot hold.
+_TOO_LARGE = "rates too large or small to work with"
+
+
+def _rates_are_finite(dt: Array, dy: Array) -> bool:
+    """Whether every rate ``dy / dt`` is a finite number, and 0 only where
+    ``dy`` is."""
+    with np.errstate(all="ignore"):
+        rate = dy / dt
+    return bool(np.all(np.isfinite(rate) & ((rate != 0) | (dy == 0))))
+
+
 def nearly_noise_free(dt: Array, dy: Array, Z: "Array | None") -> bool:
     """Whether the increments above 0 are proportional to their steps, on
     some stress clock, to :data:`_NO_NOISE`: a look, not a proof, before the
@@ -911,7 +924,10 @@ def nearly_noise_free(dt: Array, dy: Array, Z: "Array | None") -> bool:
         design = Z - Z.mean(axis=0)
         scale = np.max(np.abs(design), axis=0)
         design = design / np.where(scale > 0, scale, 1.0)
-        rate = rate - design @ np.linalg.lstsq(design, rate, rcond=None)[0]
+        try:
+            rate = rate - design @ finite_lstsq(design, rate, rcond=None)[0]
+        except np.linalg.LinAlgError:
+            return False
     return bool(np.max(np.abs(rate)) <= _NO_NOISE)
 
 
@@ -944,7 +960,11 @@ def _noise_free(
         Z,
         times=np.array(above, dtype=object),
     )
-    return tightens(rows, Model())
+    try:
+        return tightens(rows, Model())
+    except np.linalg.LinAlgError:
+        # (rates that a double cannot hold: nothing is proven)
+        return False
 
 
 def gamma_exists(
@@ -963,6 +983,8 @@ def gamma_exists(
     proven in exact arithmetic (``"noise-free"``, or ``"still"``: the clock
     stops at the stresses of some zero increments); or ``(None, why)``."""
     pos = ~zero
+    if not _rates_are_finite(dt[pos], dy[pos]):
+        return None, _TOO_LARGE
     if Z is not None and zero.any():
         # a direction in which only zero increments' clocks slow down
         rows = rows_of(np.ones(len(dt)), np.where(zero, np.inf, 1.0), Z)
@@ -993,6 +1015,8 @@ def noise_free_exists(
 ) -> "tuple[bool | None, str]":
     """Whether the Wiener process without stress has a maximum, on
     increments whose sum is above 0: as :func:`gamma_exists`."""
+    if not _rates_are_finite(dt, dy):
+        return None, _TOO_LARGE
     if not (np.all(dy > 0) and nearly_noise_free(dt, dy, None)):
         return True, ""
     if _noise_free(exact(), None, np.zeros(len(dy), dtype=bool), 1.0):
@@ -1010,6 +1034,8 @@ def wiener_exists(
     increments, whose sum is above 0 (else the fit refuses them for that):
     as :func:`gamma_exists`."""
     still = dy == 0
+    if not _rates_are_finite(dt, dy):
+        return None, _TOO_LARGE
     settled: "bool | None" = True
     if still.any():
         settled = _stops(Z, still)
