@@ -168,11 +168,11 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
     name = type(model.dist).__name__
-    rows = failure_ranges(model.dist, model.surv_data)
     if name in _LARGER and _without_options(model):
         return theorem_of(model, exists)
     if not _share_alone(model):
         return ""
+    rows = failure_ranges(model.dist, model.surv_data)
     if name in ("Exponential_", "Rayleigh_"):
         both = bool(np.any(rows.failed) and not np.all(rows.failed))
         number = "4" if rows.one_sided and both else "3"

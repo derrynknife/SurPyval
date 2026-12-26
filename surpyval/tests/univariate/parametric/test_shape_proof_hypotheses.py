@@ -12,6 +12,7 @@ import surpyval as sp
 from surpyval.univariate.parametric._maximum_on_request import (
     better_start,
     has_one,
+    one_sample_check,
     shown,
 )
 
@@ -129,3 +130,12 @@ def test_no_maximum_is_claimed_only_on_a_proof():
     assert text.startswith("No finite maximum found: ")
     assert "whether these data have a maximum is not known" in text
     assert model.maximum_check().status == "not known"
+
+
+def test_a_model_without_its_data_is_not_known():
+    model = fitted("ExpoWeibull", c=[0] * 10 + [1] * 2)
+    again = sp.from_dict(model.to_dict(with_data=False))
+    assert one_sample_check(again).status == "not known"
+    # (what was known when it was saved stays)
+    assert again.maximum_check().maximum_exists is True
+    assert one_sample_check(sp.Bernoulli.fit([0, 1, 1])).status == "not known"

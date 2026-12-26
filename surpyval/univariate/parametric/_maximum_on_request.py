@@ -16,6 +16,8 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import as_weighted
 
+#: The families that :func:`shown` knows
+_FAMILIES = ("GeneralizedGamma_", "GeneralizedF_", "ExpoWeibull_", "Beta4_")
 #: Where the theorems are
 PAGE = "proofs/larger_families"
 
@@ -239,13 +241,19 @@ def one_sample_check(model: Any) -> MaximumCheck:
             "SurPyval has no slower proof for a fit with an option or a "
             "fixed parameter"
         )
-    model._ensure_surv_data()
+    none = MaximumCheck.not_known(
+        "SurPyval has no slower proof for this family and these data"
+    )
+    if type(model.dist).__name__ not in _FAMILIES:
+        return none
+    try:
+        model._ensure_surv_data()
+    except ValueError:
+        return MaximumCheck.not_known("the model does not have its data")
     data = model.surv_data
     said = shown(model.dist, data, model.params)
     if said is None:
-        return MaximumCheck.not_known(
-            "SurPyval has no slower proof for this family and these data"
-        )
+        return none
     if said.gap is not None:
         gap = as_weighted(said.gap, data.n, data.w)
         check = MaximumCheck.proven(float(gap or 0.0), said.reason)
