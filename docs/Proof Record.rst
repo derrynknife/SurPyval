@@ -9,7 +9,7 @@ A fit looks for the parameter values that are the best by some measure, the like
 
 A model says the same of its own fit. ``model.maximum`` is ``'verified'`` where the fit is proven to be the best, and ``model.maximum_exists`` is ``True`` where some values are proven to be, ``False`` where none are, and ``None`` where neither is known. ``model.maximum_check()`` tries a proof that is too slow for every fit, where the model has one, and says what it found.
 
-Whether there is one depends on the data. Under each table is what they need, where that is known: a condition that decides it (*exactly when*), or one that is proven to be *enough*, with the data that are proven to have none. Data that fall short are refused, and the fits beside each condition are on the two sides of it.
+Whether there is one depends on the data. Under each table is what they need, where that is known: a condition that decides it (*exactly when*), or one that is proven to be *enough*, with the data that are proven to have none. Data that fall short are refused, and the fits beside each condition are on the two sides of it. *Still refused by a count* names the fits that are refused where they have fewer distinct failures than parameters to fit. That is a rule of thumb and no proof.
 
 *Is there a best answer?*
 
@@ -157,6 +157,13 @@ One sample, by maximum likelihood
      - No
      -
      - ``univariate/parametric/_maximum_exists.py``
+   * - Hypoexponential, any other
+     - More stages, or left censored rows or intervals
+     - Likelihood
+     - Not known
+     - No
+     -
+     -
    * - Discretize of a family above
      - Without windows, any censoring
      - Likelihood
@@ -214,6 +221,10 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Exponential.fit([5])``, ``sp.Exponential.fit([5, 8], c=[-1, 1])``
   - *Just short:* ``sp.Exponential.fit([5, 8], c=[1, 1])``, ``sp.Exponential.fit([5, 8], c=[-1, -1])``
 
+- **Exponential, Rayleigh** (With truncation, any censoring)
+
+  - *Still refused by a count:* all
+
 - **Poisson, Geometric** (Without windows, any censoring)
 
   - *Exactly when:* Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric).
@@ -251,6 +262,10 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.GeneralizedGamma.fit([4, 7, 9, 12, 15, 21, 8, 10])``
   - *Just short:* ``sp.GeneralizedGamma.fit([1, 2, 3])``, ``sp.GeneralizedGamma.fit([4, 5, 6, 7])``
 
+- **GeneralizedGamma** (Any other)
+
+  - *Still refused by a count:* all
+
 - **NegativeBinomial, BetaGeometric** (Without windows, any censoring)
 
   - *Enough:* The likelihood rises from the simpler law that the family tends to (a Poisson of x - 1, a Geometric), and, where no unit is known to have failed after 1, from a law whose units fail at 1 or never. For a NegativeBinomial on failures alone the first is that the variance of x (divided by n) is above the mean of x - 1.
@@ -264,11 +279,23 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Hypoexponential.fit([5], stages=2)``, ``sp.Hypoexponential.fit([5, 8], c=[0, 1], stages=2)``
   - *Just short:* ``sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=2)``
 
+- **Hypoexponential, any other** (More stages, or left censored rows or intervals)
+
+  - *Still refused by a count:* all
+
 - **Discretize of a family above** (Without windows, any censoring)
 
   - *Exactly when:* What the family behind it needs, with a failure at the count k read as one between k - 1 and k. So failures at 4 and 5 are not enough, as they touch at 4, and failures at 4 and 6 are.
   - *Just enough:* ``sp.Discretize(sp.Weibull).fit([4, 6])``
   - *Just short:* ``sp.Discretize(sp.Weibull).fit([4, 5])``, ``sp.Discretize(sp.Weibull).fit([5, 5])``
+
+- **ExpoWeibull, GeneralizedF, Beta4, a CustomDistribution, a PromotionTime** (Without windows, any censoring)
+
+  - *Still refused by a count:* ExpoWeibull, GeneralizedF, Beta4
+
+- **Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime** (Any that they take)
+
+  - *Still refused by a count:* Uniform
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 
@@ -276,6 +303,14 @@ One sample, by maximum likelihood
   - *There is none where:* One failure time explains every row; or no unit is known to have failed between two ages; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
   - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
   - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``
+
+- **Gompertz** (With truncation)
+
+  - *Still refused by a count:* with a right truncation, unless some unit without one, running after its entry, is known to have failed by a later age
+
+- **Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families** (With truncation)
+
+  - *Still refused by a count:* every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian
 
 One sample, with an option
 --------------------------
@@ -340,6 +375,13 @@ One sample, with an option
      - Yes
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - With a parameter ``fixed``: any other family, or with an offset too
+     - Any that it takes
+     - Likelihood
+     - Known where the fit is proven
+     - On some data: without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is
+     -
+     - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - MixtureModel
      - Any
      - Likelihood
@@ -360,24 +402,28 @@ One sample, with an option
 - **With a limited share (lfp=True): Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh, Gamma, Beta, InverseGaussian, Gompertz** (Without windows, any censoring)
 
   - *Exactly when:* With an exact failure: no single failure time explains every unit that failed. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need only a failure, and a unit that lasted past age 0.) Without an exact failure, for the first seven, some member has to be more likely than the best law whose units fail at one age or never.
+  - *Still refused by a count:* BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families; without an exact failure also the Gamma, Beta and Gompertz
   - *Just enough:* ``sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)``, ``sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
 - **With zeros (zi=True)** (Without windows, any censoring)
 
   - *Exactly when:* Where no row but the zeros can be a zero: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a left censored row or an interval from 0 can be one too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single failure time explains the rows that cannot.
+  - *Still refused by a count:* the discrete families, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4 and Uniform; with a left censored row every family but the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5], zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 5], zi=True)``
 
 - **With both** (No left censored row and no interval from 0)
 
   - *Exactly when:* The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start.
+  - *Still refused by a count:* BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)``
 
 - **With an offset: Weibull, Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF** (Without windows, any censoring)
 
   - *There is none where:* The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is proven.
+  - *Still refused by a count:* all, and a Hypoexponential
   - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
 
 - **With an offset: Exponential, Rayleigh, Gompertz** (Failures and right censored rows)
@@ -398,6 +444,10 @@ One sample, with an option
   - *Exactly when:* With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it.
   - *Just enough:* ``sp.Weibull.fit([5], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 7})``
   - *Just short:* ``sp.Weibull.fit([5, 8], c=[1, 1], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 5})``
+
+- **With a parameter fixed: any other family, or with an offset too** (Any that it takes)
+
+  - *Still refused by a count:* all
 
 - **MixtureModel** (Any)
 
@@ -1157,6 +1207,20 @@ Other measures
      - No
      -
      -
+
+*What the data need for a best answer to exist*
+
+- **Every family with how="MPS"** (Any that it takes)
+
+  - *Still refused by a count:* all
+
+- **Every family with how="MSE"** (Any that it takes)
+
+  - *Still refused by a count:* all
+
+- **Every family with how="MOM"** (Failures)
+
+  - *Still refused by a count:* all
 
 Models that maximise nothing
 ----------------------------

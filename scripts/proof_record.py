@@ -87,7 +87,9 @@ NEEDS = {"exact": "Exactly when", "enough": "Enough"}
 
 def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
     """What the data need, a row of the table at a time."""
-    known = [row for row in rows if "needs" in row or "none_where" in row]
+    known = [
+        row for row in rows if {"needs", "none_where", "counted"} & row.keys()
+    ]
     if not known:
         return
     add("*What the data need for a best answer to exist*")
@@ -99,6 +101,8 @@ def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
             add(f"  - *{NEEDS[row['needs_is']]}:* {row['needs']}")
         if "none_where" in row:
             add(f"  - *There is none where:* {row['none_where']}")
+        if "counted" in row:
+            add(f"  - *Still refused by a count:* {row['counted']}")
         for key, words in (
             ("just_enough", "Just enough"),
             ("just_short", "Just short"),
@@ -160,7 +164,9 @@ def render() -> str:
         "(*exactly when*), or one that is proven to be *enough*, with the "
         "data that are proven to have none. Data that fall short are "
         "refused, and the fits beside each condition are on the two sides of "
-        "it."
+        "it. *Still refused by a count* names the fits that are refused where "
+        "they have fewer distinct failures than parameters to fit. That is a "
+        "rule of thumb and no proof."
     )
     add("")
     add("*Is there a best answer?*")

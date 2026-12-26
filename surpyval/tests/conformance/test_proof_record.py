@@ -18,6 +18,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
+from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
 from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -59,6 +60,7 @@ KEYS = {
     *("proven", "on", "peak", "peak_on", "where"),
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
+    *("counted", "counted_fits"),
 }
 
 
@@ -189,6 +191,50 @@ def test_data_that_fall_just_short_have_none(text, row):
     assert model.maximum_exists is False, model.maximum
 
 
+@pytest.fixture
+def counts(monkeypatch):
+    """The fits, by name, that go through the count of distinct failures."""
+    found = []
+    count = FitInputsMixin._check_identifiable
+
+    def seen(self, *args, **kwargs):
+        found.append(self.name)
+        return count(self, *args, **kwargs)
+
+    monkeypatch.setattr(FitInputsMixin, "_check_identifiable", seen)
+    return found
+
+
+@pytest.mark.parametrize(
+    "text, row",
+    [
+        pytest.param(text, row, id=text)
+        for row in ROWS
+        for text in row.get("counted_fits", [])
+    ],
+)
+def test_what_is_refused_by_counting_is_said_to_be(text, row, counts):
+    _fitted_to(text)
+    assert counts, "no longer counted: change the row's counted"
+
+
+@pytest.mark.parametrize(
+    "text, row",
+    [
+        pytest.param(text, row, id=text)
+        for row in ROWS
+        if row["section"].startswith("One sample") and "counted" not in row
+        for key in ("examples", "just_enough")
+        for text in row.get(key, [])
+    ],
+)
+def test_what_is_not_said_to_be_counted_is_not(text, row, counts):
+    _fitted_to(text)
+    # (a fit can start from one of another family)
+    fitter = text.split(".")[1]
+    assert not [name for name in counts if name.startswith(fitter)]
+
+
 def test_every_case_is_in_one_row():
     listed = [name for row in ROWS for name in row.get("cases", [])]
     assert len(listed) == len(set(listed)), "a case is in two rows"
@@ -212,6 +258,7 @@ def test_a_row_is_whole(row):
     exact = row.get("needs_is") == "exact"
     assert "just_short" not in row or exact or "none_where" in row
     assert ("just_enough" in row) == ("just_short" in row) or not exact
+    assert ("counted" in row) == ("counted_fits" in row)
     # a peak is asked of where there can be no best answer
     assert ("peak" in row) == (row["exists"] in ("depends", "no"))
     assert row.get("peak", "no") in PROVEN
