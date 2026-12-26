@@ -793,6 +793,8 @@ FIRST = "Proofs That a Fit Has a Solution"
         f"{FIRST}: Theorem 5 and more",
         f"{FIRST}: Theorems 5 and 60",
         f"see {FIRST}: Theorem 5",
+        f"{FIRST}: Theorem 5; ",
+        f"{FIRST}: Theorem 5; and more",
         "",
     ],
 )
@@ -803,7 +805,8 @@ def test_a_text_taken_up_in_part_is_not_read(text):
 def test_what_is_read_is_named_whole():
     for text in (f"{FIRST}: Theorem 5", f"{FIRST}: Theorems 1, 2 and 3"):
         assert theorems.is_read(text)
-        assert theorems.is_read(f"of 'a', {text}; of 'b', {text}")
+        for name in ("a", ("healthy", "ill (1)"), "a; b, c", "it's", 3):
+            assert theorems.is_read(f"of {name!r}, {text}; of 'b', {text}")
     for name in theorems.READ:
         assert theorems.theorems_in(name) == {name}
 

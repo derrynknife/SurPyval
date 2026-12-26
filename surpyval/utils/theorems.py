@@ -28,7 +28,11 @@ READ = frozenset(
 
 #: One page with its theorems, as in "proofs/gamma: Theorems 5 and 6"
 _NAMED = re.compile(
-    r"(?:of (?:\([^();]*\)|[^,;]+), )?(?P<page>[^;,:]+): "
+    # (of a part of the model, whose name can be any text, or a pair)
+    r"(?:of (?:"
+    r"'[^']*'|\"[^\"]*\"|\((?:'[^']*'|\"[^\"]*\"|[^()'\"])*\)|[^,;]+"
+    r"), )?"
+    r"(?P<page>[^;,:]+): "
     r"(?P<kind>Theorem|Lemma|Proposition|Corollary)s? "
     r"(?P<numbers>[0-9A-Z]+[a-z]?(?:(?:, | and )[0-9A-Z]+[a-z]?)*)"
 )
@@ -43,22 +47,25 @@ def theorems_in(text: str) -> "set[str]":
     >>> from surpyval.utils.theorems import theorems_in
     >>> sorted(theorems_in("proofs/gamma: Theorems 5 and 6"))
     ['proofs/gamma: Theorem 5', 'proofs/gamma: Theorem 6']
-    >>> sorted(theorems_in("of 'a', p/q: Theorem 1; of 'b', r: Lemma C"))
+    >>> text = "of 'a', p/q: Theorem 1; of ('b', 'c'), r: Lemma C"
+    >>> sorted(theorems_in(text))
     ['p/q: Theorem 1', 'r: Lemma C']
-    >>> theorems_in("of ('well', 'ill'), p/q: Theorem 1")
-    {'p/q: Theorem 1'}
     """
-    found = set()
-    for part in text.split("; ") if text else ():
-        named = _NAMED.fullmatch(part)
-        if named is None:
+    found, at = set(), 0
+    while at < len(text):
+        named = _NAMED.match(text, at)
+        end = -1 if named is None else named.end()
+        if named is None or not (
+            end == len(text) or text[end:].startswith("; ") and text[end + 2 :]
+        ):
             raise ValueError(
-                f"{part!r} is not the name of a theorem: write "
-                "'page: Theorem 2', or 'page: Theorems 2, 3 and 4a', and a "
-                "semicolon between pages."
+                f"{text[at:]!r} does not begin with the name of a theorem: "
+                "write 'page: Theorem 2', or 'page: Theorems 2, 3 and 4a', "
+                "and a semicolon between pages."
             )
         for number in re.split(", | and ", named["numbers"]):
             found.add(f"{named['page']}: {named['kind']} {number}")
+        at = end + 2
     return found
 
 
