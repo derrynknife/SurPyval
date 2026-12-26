@@ -75,10 +75,10 @@ A unit that failed between two ages is one still running at the first and
 one failed by the second, and a term free of the coefficients
 (:meth:`Problem._joined`). At least one failure is at a known age.
 
-What is not proven: truncated units; covariates that take in a constant, or are next to doing so (coded 30 and 31),
-and data in which no unit with every covariate at 0 failed, for which the
-likelihood need not fall far out; and data of some thousands of different
-rows.
+What is not proven: truncated units; covariates that take in a constant, or
+are next to doing so (coded 30 and 31), and data in which no unit with every
+covariate at 0 failed, for which the likelihood need not fall far out; and
+data of some thousands of different rows.
 """
 
 from __future__ import annotations
@@ -283,8 +283,8 @@ class _Ranges(NamedTuple):
     is off its value in the middle by at most ``psi``'s fourth derivative
     times the range times ``V1``, and its third times ``G``."""
 
-    #: ``omega`` in the middle, its slope there, and the least of minus its second
-    #: derivative in the cell.
+    #: ``omega`` in the middle, its slope there, and the least of minus its
+    #: second derivative in the cell.
     omega: _Array
     slope: _Array
     curve: _Array
