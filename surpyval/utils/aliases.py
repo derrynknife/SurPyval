@@ -217,7 +217,9 @@ def own_name(dist: Any) -> str:
     >>> from surpyval.utils.aliases import own_name
     >>> class Mine(type(surv.Weibull)):
     ...     __module__ = "mine"
-    >>> own_name(surv.Weibull), own_name(Mine("Weibull"))
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
+    >>> own_name(surv.Weibull), own_name(Mine("Mine"))
     ('Weibull', '')
     """
     if dist is None or not is_own(dist):

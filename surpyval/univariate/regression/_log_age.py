@@ -81,7 +81,9 @@ def name_of_ours(dist: Any) -> str:
     >>> from surpyval.univariate.regression._log_age import name_of_ours
     >>> class Mine(type(surv.Weibull)):
     ...     __module__ = "mine"
-    >>> name_of_ours(surv.Weibull), name_of_ours(Mine("Weibull"))
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
+    >>> name_of_ours(surv.Weibull), name_of_ours(Mine("Mine"))
     ('Weibull', '')
     """
     if not is_own(dist):
