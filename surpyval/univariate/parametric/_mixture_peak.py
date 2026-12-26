@@ -194,6 +194,7 @@ def peak_beside(
     with np.errstate(all="ignore"):
         places = np.array([rows.to(*(float(v) for v in p)) for p in given])
         t = np.concatenate([np.log(w), places[:, 0], places[:, 1]])
+        found: "tuple[float, float] | None" = None
         for step in range(_STEPS + 1):
             found, newton = _short_by(rows, t, w.size)
             if found is not None and found[0] <= PROVEN_WITHIN:
@@ -210,7 +211,10 @@ def peak_beside(
         given = np.array(
             [rows.back(*p) for p in zip(t[m : 2 * m], t[2 * m :])]
         )
-    return Peak(w, given, *found)
+    if found is None:
+        return None
+    short_by, within = found
+    return Peak(np.asarray(w, dtype=float), given, short_by, within)
 
 
 def _short_by(
