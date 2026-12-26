@@ -1208,7 +1208,11 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         """What the transitions' fits reached, one of ``MAXIMUM_STATES``
         (``surpyval.utils.no_maximum``): the worst of their own
         ``maximum``, since the likelihood is maximised a transition at a
-        time."""
+        time. A fit to a panel (states seen only at visits) is one of all
+        transitions together, whose likelihood can have more than one peak:
+        of trial fits that ended ``"not proven"`` about 1 in 80 was below a
+        better answer, which ``maximum_check()`` finds by starting the
+        search from other values."""
         if self._joint is not None:
             return self._joint.maximum
         from surpyval.utils.no_maximum import combined_maximum

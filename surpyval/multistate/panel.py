@@ -1038,7 +1038,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     start: float
     #: The last visit.
     last: float
-    #: What the fit reached (see ``surpyval.utils.no_maximum``).
+    #: What the fit reached (see ``surpyval.utils.no_maximum``). A panel
+    #: likelihood can have more than one peak. Of trial fits with states
+    #: recorded wrongly, or with a distribution for each transition, that
+    #: ended ``"not proven"``, about 1 in 80 was below a better answer, which
+    #: ``maximum_check()`` finds by starting the search from other values.
     maximum: str
     #: The most the log-likelihood can be below its maximum, where that is
     #: proven (``maximum`` ``"verified"``); else ``None``.
