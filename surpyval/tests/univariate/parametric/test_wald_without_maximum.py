@@ -37,7 +37,10 @@ def fitted(which):
             ),
         }[which]
     )
-    assert model.maximum == "no finite maximum"
+    # (the best Poisson of 30 zeros is at the end of the range, mu = 0, where
+    # there is no curvature either)
+    at_an_end = which == "to 0"
+    assert model.maximum == ("verified" if at_an_end else "no finite maximum")
     return model
 
 
@@ -69,7 +72,8 @@ def test_nan_with_one_warning(which, bound):
         shape = np.shape(quietly(lambda: BOUNDS[bound](model)))
     assert found.shape == shape and np.isnan(found).all()
     assert len(said) == 1
-    assert "no finite maximum" in said[0]
+    why = {"to 0": "at mu = 0, the end of its range"}
+    assert why.get(which, "no finite maximum") in said[0]
 
 
 def test_the_warning_names_the_simpler_family():
@@ -81,6 +85,11 @@ def test_the_warning_names_the_simpler_family():
 def test_the_likelihood_ratio_bound_is_named_where_it_answers(which):
     model = fitted(which)
     for name, ask in BOUNDS.items():
+        if which == "to 0" and name in ("mrl", "cs"):
+            # (of a unit past 1, which at mu = 0 there is none)
+            assert "By any other method" in told(lambda: ask(model))[1][0]
+            assert np.isnan(quietly(lambda: ask(model, method="lr"))).all()
+            continue
         assert "Use method='lr'" in told(lambda: ask(model))[1][0], name
         found = quietly(lambda: ask(model, method="lr"))
         assert np.isfinite(found).any(), name
@@ -107,12 +116,12 @@ def test_the_likelihood_ratio_bound_is_as_it_was():
     assert found[0] == pytest.approx(chi2.ppf(0.9, 1) / 60, rel=1e-4)
 
 
-def test_no_other_bound_sends_the_reader_to_the_wald_one():
+def test_the_lower_likelihood_ratio_bound_is_the_end_of_the_range():
+    """Every mean from 0 up to the upper bound is in the region."""
     found, said = told(
         lambda: fitted("to 0").param_cb("mu", method="lr", bound="lower")
     )
-    assert np.isnan(found).all() and len(said) == 1
-    assert "could not be found" in said[0] and "wald" not in said[0]
+    assert found.tolist() == [0.0] and said == []
 
 
 def test_the_share_of_zeros_stays():
@@ -168,8 +177,11 @@ def test_a_refused_argument_is_still_refused():
 
 
 def test_the_warning_points_at_the_caller():
-    with pytest.warns(UserWarning, match="no finite maximum") as caught:
+    with pytest.warns(UserWarning, match="end of its range") as caught:
         fitted("to 0").cb([1])
+    assert [w.filename for w in caught] == [__file__]
+    with pytest.warns(UserWarning, match="no finite maximum") as caught:
+        fitted("to a Poisson").cb([1])
     assert [w.filename for w in caught] == [__file__]
 
     # So do those of a bound that is worked out, behind the rule's wrapper

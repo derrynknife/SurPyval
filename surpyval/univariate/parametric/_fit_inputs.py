@@ -11,6 +11,7 @@ initial guesses the searches start from
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -30,12 +31,13 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
 from ._maximum_exists import (
     covered,
+    failure_ranges,
     limit_to_beat,
     position_is_fixed,
     read_data,
@@ -287,6 +289,50 @@ class FitInputsMixin:
         def _parameter_initialiser(
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
+
+    #: The end of the range of a family's one parameter at which it still has
+    #: a law of its own, under which every unit has the first possible value;
+    #: ``None`` for a family with no such law (an Exponential's units never
+    #: fail as its rate falls to 0).
+    _law_at_end: float | None = None
+
+    def _mle_at_an_end(self, data: SurpyvalData) -> npt.NDArray | None:
+        """The parameter at that end, where every row allows the first
+        possible value; else ``None``. The data are then certain, and under
+        any other value they are not, so it is the maximum, and the only one:
+        no law of any kind gives data more than a probability of 1."""
+        if self._law_at_end is None:
+            return None
+        if np.any(np.isfinite(data.tr)) or np.any(data.tl > self.support[0]):
+            return None
+        rows = failure_ranges(self, data)
+        if not rows.start.size or np.any(np.isfinite(rows.start)):
+            return None
+        return np.array([self._law_at_end])
+
+    #: Whether a maximum-likelihood fit is refused for fewer distinct
+    #: failures than free parameters. The count proves nothing, so a family
+    #: that says ``False`` is fitted all the same, and refused only on a
+    #: proof; the fit warns where it is not proven (:meth:`_warn_of_few`).
+    _count_refuses = True
+
+    def _warn_of_few(self, surv_data: SurpyvalData, free: int) -> None:
+        """Warn of a fit not proven to be the maximum, to data with fewer
+        distinct failures than its ``free`` parameters."""
+        distinct = too_few_distinct(surv_data, free, plain=False)
+        if distinct is None or maximum_warnings_quiet():
+            return
+        warnings.warn(
+            f"This {self.name} fit has {free} free parameters and the data "
+            f"only {distinct} distinct failure time(s) or interval(s). "
+            "Such data often leave the likelihood without a best answer, "
+            "and this fit is not proven to be one (model.maximum is 'not "
+            "proven'): it can be one of many as good. Compare a "
+            "distribution with fewer parameters, provide more distinct "
+            "failures, or fix a parameter with `fixed=`.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _check_identifiable(
         self,
@@ -752,14 +798,20 @@ class FitInputsMixin:
         # It is also how several distributions seed themselves, and that
         # internal call does not carry the caller's ``fixed``, so checking
         # it would reject well posed fits.
-        if how != "MPP" and not read:
+        # (and maximum likelihood, for a family that is fitted whatever the
+        # count, with a warning where nothing is proven of the fit)
+        counted = how != "MLE" or self._count_refuses
+        if how != "MPP" and not read and counted:
             self._check_identifiable(surv_data, offset, lfp, zi, fixed, how)
         if how == "MLE" and not read:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         # (rows that are all left, or all right, censored are read too
         # where the position alone is fixed)
-        if not (read and position_is_fixed(self, fixed)):
+        # (or their answer is known, at the end of a parameter's range)
+        plain = how == "MLE" and not (offset or lfp or zi or fixed)
+        known = plain and self._mle_at_an_end(surv_data) is not None
+        if not (known or (read and position_is_fixed(self, fixed))):
             self._check_censoring_for_method(surv_data, how, heuristic)
 
         if (
@@ -1295,7 +1347,12 @@ class FitInputsMixin:
             # f0's bounds, which the optimiser's arctanh transform maps to
             # -inf: every evaluation then warned (35 RuntimeWarnings for a
             # small lfp + zi fit). Start just inside instead.
-            init = np.concatenate([init, [np.clip(f_0_init, 1e-3, 0.999)]])
+            f0 = np.clip(f_0_init, 1e-3, 0.999)
+            if lfp and init[-1] <= f0:
+                # (p is the share of all of the units that ever fail, the
+                # zeros among them: at or below f0 there is no likelihood)
+                init[-1] = 0.5 * (1.0 + f0)
+            init = np.concatenate([init, [f0]])
 
         return init
 

@@ -2594,8 +2594,9 @@ class Parametric(
         else:
             cov = self._covariance
         # (a probability's comes from its counts, and is nan on purpose
-        # where every outcome is the same)
-        if self._event_counts is None:
+        # where every outcome is the same, as it is for a parameter at the
+        # end of its range)
+        if self._event_counts is None and not self._at_an_end:
             checks.refuse_unusable(cov)
             checks.warn_of_the_fit(self)
         return cov
@@ -3247,6 +3248,23 @@ class Parametric(
         except ValueError:
             return ""
         return "method='lr'"
+
+    @property
+    def _at_an_end(self) -> str:
+        """The parameter whose best value is the end of its range, with that
+        (``"p = 1"``), of a family that has a law there
+        (``_law_at_end``); ``""`` for any other fit."""
+        if (
+            self.maximum != "verified"
+            or getattr(self.dist, "_law_at_end", None) is None
+        ):
+            return ""
+        for name, value, ends in zip(
+            self.dist.parameter_names, self.params, self.dist.bounds
+        ):
+            if value in ends and value == self.dist._law_at_end:
+                return f"{name} = {value:g}"
+        return ""
 
     def _zeros_apart(self) -> bool:
         """Whether the likelihood of a zero-inflated fit is

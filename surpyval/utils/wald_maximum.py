@@ -20,8 +20,13 @@ methods:
 - ``_ways_without_wald(name, given)``: the bounds that answer on such a fit,
   in words (``"method='lr'"``); empty, the default, for none.
 
-Only ``"no finite maximum"`` is acted on. Every other fit's bounds are the
-method's own, called as if the rule were not there.
+A fit whose maximum is at the end of a parameter's range (a Geometric with
+``p`` at 1, which its ``_at_an_end`` says) has no curvature there either: its
+likelihood is still rising where the range ends. Its Wald bounds are ``nan``
+too, with that reason.
+
+Only those two are acted on. Every other fit's bounds are the method's own,
+called as if the rule were not there.
 """
 
 import contextlib
@@ -38,6 +43,9 @@ from surpyval.utils.validation import not_a_caller
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
 F = TypeVar("F", bound=Callable[..., Any])
+
+#: The bounds on a unit that has outlived some age
+_GIVEN_SURVIVAL = ("mrl_cb", "cs_cb")
 
 #: Whether the bounds are to be given as computed (:func:`wald_as_computed`)
 _AS_COMPUTED: contextvars.ContextVar[bool] = contextvars.ContextVar(
@@ -102,11 +110,13 @@ def wald_as_computed() -> Iterator[None]:
 
 def has_no_maximum(model: Any) -> bool:
     """Whether the rule acts on ``model``'s Wald bounds: its fit has no
-    finite maximum, and nobody asked for them as computed."""
+    finite maximum, or one at the end of a range, and nobody asked for them
+    as computed."""
+    fit = _fit_of(model)
     return (
-        getattr(_fit_of(model), "maximum", None) == "no finite maximum"
-        and not _AS_COMPUTED.get()
-    )
+        getattr(fit, "maximum", None) == "no finite maximum"
+        or bool(getattr(fit, "_at_an_end", ""))
+    ) and not _AS_COMPUTED.get()
 
 
 def _fit_of(model: Any) -> Any:
@@ -342,10 +352,21 @@ def _warn(
     advice = f" Use {ways} for this bound." if ways else ""
     if said is not None:
         advice += f" The advice of the fit: {said}."
+    end = getattr(_fit_of(model), "_at_an_end", "")
+    why = (
+        f"the maximum of the likelihood is at {end}, the end of its range, "
+        "where it has no curvature for a Wald bound to come from."
+        if end
+        else "the likelihood of this fit has no finite maximum (as its fit "
+        "warned), and a Wald bound comes from the curvature at one."
+    )
+    if end and name in _GIVEN_SURVIVAL:
+        advice = (
+            f" By any other method it is nan too: at {end} no unit outlives "
+            "the first possible value, and this is a bound on one that did."
+        )
     warnings.warn(
-        f"The Wald bound of {name} is nan{where}: the likelihood of this fit "
-        "has no finite maximum (as its fit warned), and a Wald bound comes "
-        f"from the curvature at one.{advice}",
+        f"The Wald bound of {name} is nan{where}: {why}{advice}",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

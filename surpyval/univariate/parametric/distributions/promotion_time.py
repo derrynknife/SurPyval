@@ -48,6 +48,9 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
     exp(-theta)`` are infinite, and so is the mean.
     """
 
+    #: (refused only on a proof: ``_fit_inputs``)
+    _count_refuses = False
+
     def __init__(self, distribution: ParametricFitter) -> None:
         name = str(getattr(distribution, "canonical_name", None))
         if name == "Exponential":
@@ -107,6 +110,16 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
                 p = 0.5
         theta = -onp.log1p(-min(max(float(p), _START[0]), _START[1]))
         return onp.array([*onp.asarray(start, dtype=float), theta])
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` with a
+        Weibull F0 is, where that is proven to be within ``PROVEN_WITHIN``,
+        on failures and running units (``fitters.promotion_time_proof``)."""
+        from ..fitters.promotion_time_proof import weibull_shortfall
+
+        return weibull_shortfall(self, surv_data, params)
 
     # -- its functions ------------------------------------------------------
 
@@ -229,9 +242,15 @@ def PromotionTime(distribution: ParametricFitter) -> PromotionTimeFitter:
     3,000 units with a Rayleigh :math:`F_0`, 10,000 with a Weibull and over
     a million with a LogLogistic.
 
-    The fit is not proven to be the highest point of the likelihood
-    (``maximum`` is ``"not proven"``), and says so by a warning only where
-    :math:`\theta` runs off without end. With a BirnbaumSaunders
+    On failures and units still running, a fit with a Weibull, Gamma,
+    LogNormal, Rayleigh or InverseGaussian :math:`F_0` is proven to be the
+    highest point of the likelihood (``maximum`` is ``"verified"``; but for
+    the Weibull, with late entry too). Data that do not show the failures
+    slowing down have none: the likelihood keeps rising as :math:`\theta`
+    grows without end, and the fit is refused, with the law it tends to. With
+    the other :math:`F_0`, and other censoring, ``maximum`` is ``"not
+    proven"``, and a warning says where :math:`\theta` runs off. With a
+    BirnbaumSaunders
     :math:`F_0` the likelihood is now and then a little higher (0.02 to 0.2
     in the logarithm) as ``alpha`` and ``beta`` both grow without bound.
 

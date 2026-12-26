@@ -38,10 +38,11 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._maximum_exists import covered
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
-from .fitters.closed_form import closed_form_results
+from .fitters.closed_form import at_an_end_results, closed_form_results
 from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
@@ -950,13 +951,8 @@ turnbull_estimator, hr
         # machinery below -- both of which exist only to seed and run the
         # optimiser. Returns None whenever the closed form does not apply,
         # and the numerical path proceeds untouched.
-        # A closed form is the likelihood's without a hazard ratio
-        results = (
-            None
-            if hr != 1
-            else self._try_closed_form_mle(
-                surv_data, how, offset, lfp, zi, fixed
-            )
+        results = self._try_closed_form_mle(
+            surv_data, how, offset, lfp, zi, fixed, hr
         )
 
         # (what a family's proof keeps across the starts of this fit, and
@@ -1180,6 +1176,12 @@ turnbull_estimator, hr
             self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
+        counted = self._count_refuses or covered(
+            self, surv_data, bool(offset), lfp, zi, fixed, hr
+        )
+        if model.maximum == "not proven" and not counted:
+            free = self.k + sum(map(bool, (offset, zi, lfp)))
+            self._warn_of_few(surv_data, free - len(fixed or {}))
         # (nothing is proven of an answer that is not the maximum)
         gap = results.get("maximum_gap")
         results["maximum_gap"] = gap if model.maximum == "verified" else None
@@ -1777,6 +1779,7 @@ turnbull_estimator, hr
         lfp: bool,
         zi: bool,
         fixed: dict[str, float] | None,
+        hr: float = 1.0,
     ) -> dict | None:
         """An exact analytic MLE, or ``None`` to use the optimiser.
 
@@ -1798,6 +1801,13 @@ turnbull_estimator, hr
         if how != "MLE":
             return None
         if offset or lfp or zi or fixed:
+            return None
+        end = self._mle_at_an_end(surv_data)
+        if end is not None:
+            # (certain data stay certain at any hazard ratio)
+            return at_an_end_results(self, surv_data, end)
+        # The others are the likelihood's without a hazard ratio
+        if hr != 1:
             return None
         # A closed form reads the counts of the data, not its weights
         if getattr(surv_data, "w", None) is not None:

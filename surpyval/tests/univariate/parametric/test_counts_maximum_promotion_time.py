@@ -1,0 +1,263 @@
+"""The proof that a PromotionTime fit is the maximum, or that there is none
+(``fitters.promotion_time_proof``), against scipy's distributions and a
+separate search."""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy import stats
+from scipy.optimize import minimize
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters.promotion_time_proof import (
+    edge_of,
+    promotion_coordinates,
+)
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mp = pytest.importorskip("mpmath")
+
+#: F0 by its parameters, from scipy
+F0 = {
+    "Weibull": lambda a, b: stats.weibull_min(b, scale=a),
+    "Rayleigh": lambda s: stats.rayleigh(scale=s),
+    "Gamma": lambda a, b: stats.gamma(a, scale=1.0 / b),
+    "LogNormal": lambda m, s: stats.lognorm(s, scale=np.exp(m)),
+    "InverseGaussian": lambda m, k: stats.invgauss(m / k, scale=k),
+}
+LINEAR = [name for name in F0 if name != "Weibull"]
+
+
+def sample(rng, size, late=False):
+    """Ages, whether each unit was still running, and entry ages."""
+    t = 3.0 * rng.weibull(rng.uniform(0.7, 3.0), size)
+    end = rng.uniform(1.5, 8.0)
+    never = rng.random(size) < rng.uniform(0.0, 0.6)
+    x = np.where(never, end, np.minimum(t, end))
+    entry = np.where(rng.random(size) < 0.5, 0.5 * x, 0.0) * late
+    return x, (never | (t > end)).astype(int), entry
+
+
+def by_scipy(name, x, c, entry, params):
+    *law, theta = params
+    F = F0[name](*law)
+    with np.errstate(all="ignore"):
+        out = np.sum(np.where(c == 0, np.log(theta) + F.logpdf(x), 0.0))
+        out -= theta * np.sum(F.cdf(x) - F.cdf(entry))
+    return float(out) if np.isfinite(out) else -np.inf
+
+
+def highest(name, x, c, entry, starts):
+    """The highest log-likelihood found from the ``starts``, in the logs of
+    the parameters (but for a LogNormal's ``mu``)."""
+
+    def natural(v):
+        out = np.exp(np.clip(v, -40, 40))
+        if name == "LogNormal":
+            out[0] = v[0]
+        return out
+
+    best = -np.inf
+    for start in starts:
+        res = minimize(
+            lambda v: -by_scipy(name, x, c, entry, natural(v)),
+            start,
+            method="Nelder-Mead",
+            options=dict(xatol=1e-7, fatol=1e-10, maxiter=1500),
+        )
+        best = max(best, -res.fun)
+    return best
+
+
+def quiet_fit(name, *args, **options):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.PromotionTime(getattr(sp, name)).fit(*args, **options)
+
+
+@pytest.mark.parametrize("name", F0)
+def test_every_sample_is_proven_one_way_or_the_other(name):
+    rng = np.random.default_rng([20301, list(F0).index(name)])
+    seen = {True: 0, False: 0}
+    k = 2 if name == "Rayleigh" else 3
+    for size in rng.integers(4, 30, 16):
+        x, c, entry = sample(rng, int(size))
+        if np.unique(x[c == 0]).size < 2:
+            continue
+        edge = edge_of(
+            sp.PromotionTime(getattr(sp, name)), x, c == 0, np.ones(x.size)
+        )
+        try:
+            model = quiet_fit(name, x, c)
+        except NoFiniteMaximumError:
+            # nothing found is above the law that it tends to
+            starts = rng.normal(0.5, 1.0, (4, k))
+            found = highest(name, x, c, entry, starts)
+            assert found <= edge.log_likelihood + 1e-7
+            seen[False] += 1
+            continue
+        assert model.maximum == "verified"
+        assert model.maximum_gap <= PROVEN_WITHIN
+        at = by_scipy(name, x, c, entry, model.params)
+        assert at == pytest.approx(-model.neg_ll(), abs=1e-6)
+        assert at > edge.log_likelihood
+        near = np.log(np.abs(model.params))
+        if name == "LogNormal":
+            near[0] = model.params[0]
+        starts = near + rng.normal(0, 0.7, (3, k))
+        assert highest(name, x, c, entry, starts) <= at + PROVEN_WITHIN
+        seen[True] += 1
+    # (every one of the Weibull's here has a maximum: its refusals are next)
+    assert seen[True] and (seen[False] or name == "Weibull")
+
+
+@pytest.mark.parametrize("beta", [0.8, 1.5, 3.0])
+def test_a_weibull_with_no_ceiling_in_sight_is_refused(beta):
+    """Ages at the quantiles of a power law, whose hazard rises to its end,
+    watched until near the last."""
+    x = 5.0 * ((np.arange(1, 13) - 0.5) / 12) ** (1.0 / beta)
+    c = (np.arange(12) > 10).astype(int)
+    dist = sp.PromotionTime(sp.Weibull)
+    with pytest.raises(NoFiniteMaximumError, match="a Weibull with alpha"):
+        dist.fit(x, c)
+    edge = edge_of(dist, x, c == 0, np.ones(12))
+    assert edge.slope < 0
+    rng = np.random.default_rng(20305)
+    starts = rng.normal(0.5, 1.0, (6, 3))
+    found = highest("Weibull", x, c, np.zeros(12), starts)
+    assert found <= edge.log_likelihood + 1e-7
+
+
+@pytest.mark.parametrize("name", F0)
+def test_the_edge_is_the_law_the_members_tend_to(name):
+    """Its log-likelihood is that of members next to it, and its slope the
+    rise from them."""
+    rng = np.random.default_rng([20302, list(F0).index(name)])
+    x, c, entry = sample(rng, 25)
+    dist = sp.PromotionTime(getattr(sp, name))
+    edge = edge_of(dist, x, c == 0, np.ones(x.size))
+    if name == "InverseGaussian":
+        lam = float(edge.what.split("lam = ")[1].rstrip(")"))
+        levy = stats.levy(scale=lam)
+        d = np.sum(c == 0)
+        theta = d / np.sum(levy.cdf(x))
+        value = np.sum(levy.logpdf(x[c == 0])) + d * np.log(theta) - d
+    else:
+        plain = sp.Rayleigh if name == "Rayleigh" else sp.Weibull
+        value = -plain.fit(x, c).neg_ll()
+    assert edge.log_likelihood == pytest.approx(value, abs=1e-5)
+
+
+@pytest.mark.parametrize("name", LINEAR)
+def test_the_likelihood_is_concave_in_the_coordinates(name):
+    """Along lines through random members, on failures and running units
+    with late entry; and the coordinates go there and back."""
+    rng = np.random.default_rng([20303, LINEAR.index(name)])
+    dist = sp.PromotionTime(getattr(sp, name))
+    known = promotion_coordinates(dist)
+    x, c, entry = sample(rng, 30, late=True)
+    for _ in range(25):
+        ends = []
+        for _ in range(2):
+            p = np.exp(rng.normal(0.3, 0.5, dist.k))
+            t = np.asarray(known.to(p))
+            assert np.asarray(known.back(t)) == pytest.approx(p, rel=1e-9)
+            ends.append(t)
+        line = np.linspace(0, 1, 21)[:, None]
+        points = ends[0] + line * (ends[1] - ends[0])
+        value = np.array(
+            [by_scipy(name, x, c, entry, known.back(t)) for t in points]
+        )
+        bend = np.diff(value, 2)
+        assert np.all(bend <= 1e-9 * (1 + np.max(np.abs(value))))
+
+
+@pytest.mark.parametrize("name", LINEAR)
+def test_late_entry_is_proven_too(name):
+    rng = np.random.default_rng([20304, LINEAR.index(name)])
+    x, c, entry = sample(rng, 60, late=True)
+    c[x == np.max(x)] = 1
+    model = quiet_fit(name, x, c, tl=entry)
+    at = by_scipy(name, x, c, entry, model.params)
+    assert at == pytest.approx(-model.neg_ll(), abs=1e-6)
+    if model.maximum == "verified":
+        near = np.log(np.abs(model.params))
+        if name == "LogNormal":
+            near[0] = model.params[0]
+        starts = near + rng.normal(0, 0.5, (3, near.size))
+        assert highest(name, x, c, entry, starts) <= at + PROVEN_WITHIN
+    else:
+        assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("spread", [0.3, 1e-2, 1e-4])
+def test_the_infinite_mean_edge_with_ages_close_together(spread):
+    """Its integrals are too small for a double: against 60 digits."""
+    x = 5.0 * (1.0 + spread * np.array([0.0, 0.3, 0.5, 1.0, 1.0]))
+    failed = np.array([True, True, True, True, False])
+    dist = sp.PromotionTime(sp.InverseGaussian)
+    edge = edge_of(dist, x, failed, np.ones(5))
+    with mp.workdps(60):
+        ages = [mp.mpf(v) for v in x]
+
+        def total(p):
+            return sum(
+                mp.sqrt(mp.pi / p) * mp.erfc(mp.sqrt(p / v)) for v in ages
+            )
+
+        def value(p):
+            c = 4 / total(p)
+            return (
+                4 * mp.log(c)
+                - 4
+                - sum(p / v + mp.mpf(1.5) * mp.log(v) for v in ages[:4])
+            )
+
+        lam = mp.mpf(edge.what.split("lam = ")[1].rstrip(")"))
+        p = mp.findroot(lambda p: mp.diff(value, p), lam / 2)
+        c = 4 / total(p)
+        up = [
+            c * (2 * mp.sqrt(v) * mp.exp(-p / v))
+            - c * 2 * mp.sqrt(mp.pi * p) * mp.erfc(mp.sqrt(p / v))
+            for v in ages
+        ]
+        slope = (sum(up) - sum(ages[:4])) / (sum(up) + sum(ages[:4]))
+        assert edge.log_likelihood == pytest.approx(float(value(p)), abs=1e-6)
+    assert edge.slope == pytest.approx(float(slope), rel=1e-5, abs=1e-11)
+
+
+def test_two_failures_are_enough():
+    """A count of the different ages took them for too few for three
+    parameters."""
+    x, c = [2.0, 2.5, 9.0, 9.0], [0, 0, 1, 1]
+    for name in ("Weibull", "Gamma", "LogNormal", "InverseGaussian"):
+        assert quiet_fit(name, x, c).maximum == "verified"
+
+
+def test_zeros_split_off():
+    x, c = [2, 2.5, 3, 4, 9, 9, 9], [0, 0, 0, 0, 1, 1, 1]
+    for name in F0:
+        plain = quiet_fit(name, x, c)
+        zeros = quiet_fit(name, [0, 0, *x], [0, 0, *c], zi=True)
+        assert plain.maximum == zeros.maximum == "verified"
+        assert zeros.f0 == pytest.approx(2 / 9, rel=1e-6)
+
+
+def test_the_refusal_names_the_law():
+    x, c = [1, 2, 3, 4, 5, 5], [0, 0, 0, 0, 0, 1]
+    with pytest.raises(NoFiniteMaximumError, match="a Weibull with alpha"):
+        sp.PromotionTime(sp.Gamma).fit(x, c)
+    with pytest.raises(NoFiniteMaximumError, match="a Rayleigh with sigma"):
+        sp.PromotionTime(sp.Rayleigh).fit(x, c)
+
+
+def test_what_is_not_proven_is_said_to_be_so():
+    x, c = [2, 2.5, 3, 4, 6, 9, 9, 9], [0, 0, 0, 0, 0, 1, 1, 1]
+    for name in ("LogLogistic", "GeneralizedGamma", "ExpoWeibull"):
+        assert quiet_fit(name, x, c).maximum != "verified"
+    left = [0, -1, 0, 0, 0, 1, 1, 1]
+    assert quiet_fit("Gamma", x, left).maximum == "not proven"
+    fixed = {"alpha": 2.0}
+    assert quiet_fit("Gamma", x, c, fixed=fixed).maximum == "not proven"

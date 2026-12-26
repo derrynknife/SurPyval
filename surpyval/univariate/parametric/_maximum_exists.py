@@ -86,9 +86,9 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   where some row's range ends and some row's starts after the first
   possible value: their one parameter only moves the mass later. A
   Poisson of counts that are all 0, and a Geometric of values that are
-  all 1, are fitted all the same, and held to their limit: the estimate
-  stands for it (a mean of 0), and a bound on the other side is right (no
-  events in ten units bound the mean from above).
+  all 1, have theirs at the end of the range, a law of the family under
+  which the data are certain (``_mle_at_an_end``). With zeros or a limited
+  share, or held at another law, they are held to that limit.
 - NegativeBinomial and BetaGeometric: as the Geometric, and a rise from
   the simpler law (the Poisson, the Geometric), and from a law whose
   units fail at 1 or never, where none is known to have failed after 1.
@@ -105,10 +105,23 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   it proves that there is none are refused, and the refusal names the best
   of the Weibull, LogNormal and Gamma to fit in its place. With censored
   rows, or where it can't tell, the fit is made as before.
-- Hypoexponential with two stages, exact failures and running units: one
-  failure is enough. The density is at most the smaller rate, so that
+- Hypoexponential with two stages: with exact failures and running units
+  one failure is enough. The density is at most the smaller rate, so that
   rate cannot run off, and every unit gains as the larger one comes back
-  from infinity.
+  from infinity. With other rows there is a maximum where two rates are
+  above the best Exponential, the one law it runs to
+  (``_hypoexponential_maximum``), and else the fit has to beat that. With
+  more stages, the best law with one fewer (:func:`_more_stages`): a peak of
+  three can be below it.
+
+A ``Discretize`` of a family is that family on interval data
+(``fitters.count_rows``), and is read as it: each count is a range.
+
+- PromotionTime of a Rayleigh, Gamma, LogNormal or InverseGaussian, on
+  failures and running units: exact, by the slope at the law whose hazard
+  never levels off (``fitters.promotion_time_proof``). Of a Weibull a rise
+  from it proves a maximum, and no rise with a search over the shapes that
+  there is none.
 
 **One option at a time** (or a limited share with zeros) changes what the
 rows ask of the law, with the rest of the argument as above:
@@ -150,6 +163,9 @@ rows ask of the law, with the rest of the argument as above:
   finite at the first failure, and rises from there where ``sum(u) *
   sum(1 / u) < N^2 / 2``, ``u`` the other times less the first: a rise
   from both proves a maximum. Else the fit has to beat the limits.
+- A NegativeBinomial or a BetaGeometric with either parameter fixed: the
+  other moves all of the mass to 1 at one end of its range and past every
+  count at the other, so some row's range must end and some must start.
 - The spread fixed (Weibull's beta, a sigma): some row's range must end
   and some must start, as only the position is left to move.
 - The shape or the rate of a Gamma or a Gompertz fixed, or either shape of a
@@ -182,6 +198,7 @@ import numpy.typing as npt
 from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     edge_law_refusal,
+    estimates_only_active,
     few_ages_refusal,
     flat_law_refusal,
     maximum_warnings_quiet,
@@ -192,6 +209,7 @@ from surpyval.utils.no_maximum import (
 )
 
 from . import _edge_laws
+from .fitters.count_rows import continuous_law
 from .fitters.share_proof import Split, split_zeros, zero_share
 
 if TYPE_CHECKING:
@@ -241,6 +259,9 @@ class LimitLaw(NamedTuple):
         ", the standard errors and the bounds are where the search stopped "
         "and are meaningless"
     )
+    #: Whether no law of its kind is more likely. Where that is not proven a
+    #: fit above it proves nothing.
+    proven: bool = True
 
     def beaten_by(self, log_likelihood: float) -> bool:
         """Whether a fit's log-likelihood is above the law's by more than
@@ -404,6 +425,12 @@ def chance_rises(scale: str, rows: Ranges) -> bool:
     return failed - working > rounding
 
 
+def _ages_of(rows: Ranges) -> int:
+    """How many different ages left and right censored rows have."""
+    failed = np.isneginf(rows.start)
+    return np.unique(np.where(failed, rows.end, rows.start)).size
+
+
 def fewest_first(rows: Ranges) -> bool:
     """Whether the share found failed at the youngest age is below the
     share over all ages, on left and right censored rows."""
@@ -418,11 +445,57 @@ def fewest_first(rows: Ranges) -> bool:
     return bool(below < -1e-14 * units**2)
 
 
+#: How near 0 a sum can be, as a share of its terms, for rounding to have
+#: decided its sign
+_NEAR_0 = 1e-12
+
+
+def _whole(weight: npt.NDArray) -> bool:
+    """Whether the weights are whole numbers, whose sums a double holds."""
+    return bool(
+        np.all(weight == np.floor(weight)) and np.sum(weight) < 2.0**53
+    )
+
+
+def more_dispersed(rows: Ranges) -> bool | None:
+    """Whether the counts, each known, have a variance (divided by their
+    number) above the mean of ``k - 1``. Near a tie it is decided in whole
+    numbers, and ``None`` where the weights are not whole.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._maximum_exists import (
+    ...     Ranges,
+    ...     more_dispersed,
+    ... )
+    >>> k, some = np.array([1.0, 2.0, 3.0]), np.ones(3, dtype=bool)
+    >>> for first in (2002002.0, 2002001.0):
+    ...     n = np.array([first, 2000.0, 2000001.0])
+    ...     more_dispersed(Ranges(k - 1, k, n, some))
+    True
+    False
+    """
+    y, n = rows.end - 1.0, rows.weight
+    mean = float(np.average(y, weights=n))
+    squares, means = float(n @ (y - mean) ** 2), float(n @ y)
+    if abs(squares - means) > 1e-9 * (squares + means):
+        return squares > means
+    if not (_whole(n) and _whole(y)):
+        return None
+    pairs = [(int(a), int(b)) for a, b in zip(y.tolist(), n.tolist())]
+    units = sum(b for _, b in pairs)
+    first = sum(a * b for a, b in pairs)
+    second = sum(a * a * b for a, b in pairs)
+    return units * second - first * first > units * first
+
+
 def is_flat(rows: Ranges) -> bool:
     """Whether left and right censored rows are flat: at no age is the
     share found failed, among the units inspected up to it, below the
     share over all ages. No law then does better than the same chance of
-    failure at every age."""
+    failure at every age. (``False`` too where rounding could have decided
+    it: weights that are not whole, and shares next to equal.)"""
     failed = np.isneginf(rows.start)
     age = np.where(failed, rows.end, rows.start)
     order = np.argsort(age, kind="stable")
@@ -431,9 +504,19 @@ def is_flat(rows: Ranges) -> bool:
     last = np.append(np.diff(age) > ROUNDING * np.abs(age[1:]), True)
     failures = np.cumsum(weight * failed)
     units = np.cumsum(weight)
-    # Counts are whole numbers, whose products are exact here
     below = failures[last] * units[-1] - failures[-1] * units[last]
-    return bool(np.all(below >= -1e-14 * units[-1] ** 2))
+    # (at the last age the two are the same product)
+    below, up_to = below[:-1], np.flatnonzero(last)[:-1]
+    near = np.abs(below) <= _NEAR_0 * units[-1] ** 2
+    if np.any(below[~near] < 0):
+        return False
+    if np.any(near) and not _whole(rows.weight):
+        return False
+    whole = (int(failures[-1]), int(units[-1]))
+    return all(
+        int(failures[i]) * whole[1] >= whole[0] * int(units[i])
+        for i in up_to[near].tolist()
+    )
 
 
 def flat_law(rows: Ranges) -> LimitLaw:
@@ -663,6 +746,126 @@ def _moves_only(dist: Any, rows: Ranges) -> Answer:
     return _bounded_on_one_side(dist, rows) or Answer()
 
 
+def _two_stages(dist: Any, rows: Ranges) -> Answer:
+    """The Hypoexponential with two stages."""
+    from ._hypoexponential_maximum import beats_an_exponential
+
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None:
+        return beyond
+    if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
+        return Answer()
+    found, best, rate = beats_an_exponential(*rows[:3])
+    if found:
+        return Answer()
+    return Answer(
+        limit=LimitLaw(
+            best,
+            f"an Exponential with failure_rate = {rate:.4g} (one rate "
+            "growing without bound: a stage that takes no time)",
+            "fit with fewer stages (stages=1) and compare the AIC",
+        )
+    )
+
+
+def _more_stages(surv_data: SurpyvalData, dist: Any, rows: Ranges) -> Answer:
+    """The Hypoexponential with three stages or more: as a rate grows without
+    end its stage takes no time, and a rate can fall to 0 only where no unit
+    is known to have failed. So the laws of fewer stages are all that the
+    family runs to, and there is a maximum exactly where some member is above
+    the best of them. Slower to fit than to read, so it is worked out once."""
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None or estimates_only_active():
+        return beyond or Answer()
+    # (the data are asked before the fit and after it)
+    kept = surv_data.__dict__.setdefault("_fewer_stages", {})
+    if dist.k not in kept:
+        kept[dist.k] = _fewer_stages(surv_data, dist)
+    return Answer(limit=kept[dist.k])
+
+
+def _fewer_stages(surv_data: SurpyvalData, dist: Any) -> LimitLaw | None:
+    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.warnings import ignoring_warnings
+
+    fewer = dist._for_stages(dist.k - 1)
+    with ignoring_warnings(), quiet_maximum_warnings():
+        model = fewer._fit_from_surpyval_data(surv_data, how="MLE")
+    best, gap = -float(model._neg_ll), model.maximum_gap
+    rates = ", ".join(f"{rate:.4g}" for rate in model.params)
+    return LimitLaw(
+        # (as high as it can be)
+        best + (0.0 if gap is None else float(gap)),
+        f"a Hypoexponential with {dist.k - 1} stages (rates {rates}), as "
+        "one more stage takes no time",
+        f"fit with fewer stages (stages={dist.k - 1})",
+        # (a better one can have been missed)
+        proven=model.maximum == "verified",
+    )
+
+
+def _promotion_time(dist: Any, rows: Ranges) -> Answer:
+    """A PromotionTime on failures and running units, by its slope at the law
+    whose hazard has no ceiling (``fitters.promotion_time_proof``)."""
+    from .fitters.promotion_time_proof import edge_of, weibull_has_none
+
+    failed = np.isfinite(rows.end)
+    ages = np.where(failed, rows.end, rows.start)
+    edge = edge_of(dist, ages, failed, rows.weight)
+    if edge is None or edge.slope > ROUNDING:
+        # (none is known only where :func:`_promotion_reader` says that it
+        # is not read)
+        return Answer()
+    advice = (
+        "watch more of the units for longer, or fit the law it tends to "
+        "(a Weibull, or a Rayleigh)"
+        if "theta" in edge.what
+        else "watch more of the units until they fail, or use another F0"
+    )
+    limit = LimitLaw(edge.log_likelihood, edge.what, advice)
+    settled = edge.slope <= -ROUNDING
+    if settled and type(dist.latency).__name__ == "Weibull_":
+        # (another shape can have one all the same)
+        settled = weibull_has_none(ages, failed, rows.weight)
+    if not settled:
+        return Answer(limit=limit)
+    return Answer(
+        edge_law_refusal(
+            dist.name,
+            edge.what,
+            "the failures do not slow down enough before the units still "
+            "running were last seen to show that some never fail",
+            advice[0].upper() + advice[1:],
+        ),
+        limit,
+    )
+
+
+def _promotion_reader(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a PromotionTime's data are read, or ``None``: another F0, rows
+    other than failures and running units, or failures all at one age."""
+    from .fitters.promotion_time_proof import has_an_edge
+
+    rows = failure_ranges(dist, surv_data, False)
+    exact = (rows.start == rows.end) & (rows.end > 0)
+    failed = np.isfinite(rows.end) & (rows.end > 0)
+    if not np.any(exact) or np.any(failed & ~exact):
+        return None
+    if has_an_edge(dist, rows.end[exact]):
+        return _promotion_time
+    # An F0 that gathers at the one time at which every failure can be (those
+    # still running may never fail) raises an exact one's density without end
+    if type(dist.latency).__name__ == "Rayleigh_":
+        return None
+    gathers = _one_time(
+        dist,
+        Ranges(*(v[failed] for v in rows)),
+        _Family("log", dist.parameter_names[1]),
+        "every unit that failed",
+    )
+    return None if gathers is None else lambda dist, rows: gathers
+
+
 def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
     """The Poisson and the Geometric, fitted where every row allows the
     first possible value."""
@@ -717,13 +920,16 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
             "without bound)"
         )
         advice = "use Geometric"
-    if edge.rises and (
+    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
+    more: bool | None = edge.rises
+    if poisson and np.all(counts == 1.0):
+        more = more_dispersed(rows)
+    if more and (
         not rows.one_sided or _edge_laws.rises_from_one_or_never(rows)
     ):
         return Answer()
     limit = LimitLaw(edge.log_likelihood, law, advice)
-    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
-    if poisson and np.all(counts == 1.0):
+    if poisson and np.all(counts == 1.0) and more is not None:
         return Answer(
             limit=limit,
             refusal=edge_law_refusal(
@@ -958,6 +1164,7 @@ def _position_fixed(
     advice = f"Fix another value, or leave {family.position} free"
     log_ff, log_sf = np.log(family.chance), np.log1p(-family.chance)
     if np.all((rows.start <= age + near) & (rows.end >= age - near)):
+        ends, starts = rows.end <= age + near, rows.start >= age - near
         law = f"one with all of its mass at {fixed}"
         why = edge_law_refusal(
             dist.name,
@@ -967,7 +1174,6 @@ def _position_fixed(
         )
         # A range that only reaches the age has the chance on that side
         # of it; an exact failure there has no upper limit
-        ends, starts = rows.end <= age + near, rows.start >= age - near
         if np.any(ends & starts):
             return Answer(refusal=why)
         level = False
@@ -1160,7 +1366,7 @@ _READERS: dict[str, _Reader] = {
     "Geometric_": partial(_count, "p"),
     "BirnbaumSaunders_": _birnbaum_saunders,
     "InverseGaussian_": _inverse_gaussian,
-    "Hypoexponential_": _moves_only,
+    "Hypoexponential_": _two_stages,
     "NegativeBinomial_": partial(_dispersed_counts, True),
     "BetaGeometric_": partial(_dispersed_counts, False),
 }
@@ -1183,6 +1389,11 @@ _NO_HAZARD_RATIO = {
     "NegativeBinomial_",
     "BetaGeometric_",
 }
+
+
+#: The families of two parameters that, either of them held, only move the
+#: mass earlier or later with the other.
+_SLIDES_WITH_ONE = {"NegativeBinomial_", "BetaGeometric_"}
 
 
 def _share_reader(name: str, exact: bool) -> _Reader | None:
@@ -1208,6 +1419,38 @@ def _split_reader(
     if not failure_ranges(dist, surv_data, True).start.size:
         return None
     return partial(_with_zeros, split, reader)
+
+
+def _split_stages(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a Hypoexponential's data with zeros are read: the rows that are
+    not zeros as they are without them, by the number of stages."""
+    split = split_zeros(surv_data)
+    if split is None:
+        return None
+    reader: _Reader = _moves_only if dist.k == 1 else _two_stages
+    if dist.k > 2:
+        reader = partial(_more_stages, split.rest)
+    return _split_reader(reader, dist, surv_data)
+
+
+def _split_counts(
+    name: str, dist: Any, surv_data: SurpyvalData, lfp: bool
+) -> _Reader | None:
+    """How the counts of a discrete family (``name``, or that behind a
+    ``Discretize``) with zeros are read: those that are not zeros by
+    themselves, where the zeros split off. (A count of 1 is no zero, though
+    its range ``(0, 1]`` would be read as one that may be.)"""
+    split = split_zeros(surv_data)
+    if split is None:
+        return None
+    if lfp and continuous_law(dist) is None:
+        return None
+    reader = _share_reader(name, False) if lfp else _READERS.get(name)
+    rows = failure_ranges(dist, split.rest)
+    if reader is None or not rows.start.size:
+        return None
+    counts = partial(_with_zeros, split, reader)
+    return lambda dist, _: counts(dist, rows)
 
 
 _GENERALIZED_GAMMA = _Family("log", "sigma")
@@ -1314,12 +1557,18 @@ def _option_reader(
     fixed: dict[str, float] | None,
 ) -> _Reader | None:
     """How a fit of ``dist`` with one option is read, if it is."""
-    name = type(dist).__name__
+    behind = continuous_law(dist)
+    name = type(dist if behind is None else behind).__name__
     c, x = np.asarray(surv_data.c), np.asarray(surv_data.x, dtype=float)
     exact = c == 0
     first = x if x.ndim == 1 else x[:, 0]
-    if zi and (dist.discrete or not np.any(~exact | (first > 0))):
+    if zi and not np.any(~exact | (first > 0)):
         return None
+    if zi and dist.discrete:
+        return _split_counts(name, dist, surv_data, lfp)
+    if behind is not None:
+        # (each count is a range, and none an exact failure)
+        exact = np.zeros_like(exact)
     if lfp and zi:
         reader = _share_reader(name, bool(np.any(exact & (first > 0))))
         return _split_reader(reader, dist, surv_data)
@@ -1331,6 +1580,12 @@ def _option_reader(
     if lfp:
         return _share_reader(name, bool(np.any(exact)))
     family = _POSITION_SPREAD.get(name)
+    if zi and name == "PromotionTimeFitter":
+        return _split_reader(
+            _promotion_reader(dist, surv_data), dist, surv_data
+        )
+    if zi and name == "Hypoexponential_":
+        return _split_stages(dist, surv_data)
     if zi:
         if family is None or not np.any(first[exact] > 0):
             return _split_reader(_READERS.get(name), dist, surv_data)
@@ -1341,6 +1596,11 @@ def _option_reader(
         return partial(_spread_fixed, _GAMMA._replace(spread=held))
     if name == "InverseGaussian_" and 0 < value < np.inf:
         return partial(_inverse_gaussian_held, held, float(value))
+    if name in _SLIDES_WITH_ONE:
+        # (all of the rows at 1 is left to the fit)
+        if np.all(np.isneginf(failure_ranges(dist, surv_data).start)):
+            return None
+        return _moves_only
     if family is None:
         return None
     if held == family.spread:
@@ -1356,7 +1616,7 @@ def _option_reader(
 def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
     """Whether the position alone is fixed, where left censored rows
     alone, or right censored ones, can leave a maximum."""
-    name = type(dist).__name__
+    name = type(continuous_law(dist) or dist).__name__
     family = _POSITION_SPREAD.get(name)
     position = "mu" if name == "InverseGaussian_" else None
     if family is not None:
@@ -1398,18 +1658,22 @@ def covered(
         return _option_reader(dist, surv_data, offset, lfp, zi, fixed)
     if hr != 1 and name in _NO_HAZARD_RATIO:
         return None
-    if name == "Hypoexponential_" and not (
-        base is dist
-        and dist.k == 2
-        and np.all(np.isin(np.asarray(surv_data.c), (0, 1)))
-    ):
-        # (the rule was not tried on more stages or other rows)
-        return None
+    if name == "Hypoexponential_" and base is dist and dist.k > 2:
+        return partial(_more_stages, surv_data)
+    if name == "Hypoexponential_":
+        if base is not dist or dist.k != 2:
+            return None
+        rows = failure_ranges(dist, surv_data)
+        if rows.one_sided and _ages_of(rows) == 1:
+            # (a whole curve of rates is as good as any)
+            return None
     if base is not dist and not np.isposinf(high):
         # (a Discretize of a Beta has the one value 1)
         return None
     if name == "GeneralizedGamma_":
         return _generalized_gamma(dist, surv_data)
+    if name == "PromotionTimeFitter":
+        return _promotion_reader(dist, surv_data) if hr == 1 else None
     reader = _READERS.get(name)
     if hr != 1 and name in ("Gamma_", "Beta_"):
         # No rise does not settle these with a hazard ratio

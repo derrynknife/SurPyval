@@ -21,6 +21,7 @@ _CURVES = "proofs/nonparametric"
 _OTHER = "proofs/other_measures"
 _ADDITIVE = "proofs/additive_distributional"
 _ADDITIVE_WEIBULL = "proofs/additive_weibull"
+_COUNTS = "proofs/counts"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -68,6 +69,14 @@ READ = frozenset(
         *(f"{_ADDITIVE}: Theorem D{k}" for k in range(1, 7)),
         *(f"{_ADDITIVE}: Theorem L{k}" for k in range(1, 5)),
         *(f"{_ADDITIVE_WEIBULL}: Theorem {k}" for k in range(1, 8)),
+        *(f"{_COUNTS}: Lemma {k}" for k in (1, 2, 3, 4, 5)),
+        *(
+            f"{_COUNTS}: Theorem {k}"
+            for k in (
+                *(1, 2, 3, 4, 5, "5a", 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+                *("15a", "15b", "15c"),
+            )
+        ),
     }
 )
 
