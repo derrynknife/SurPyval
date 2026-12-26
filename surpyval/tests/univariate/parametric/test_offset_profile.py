@@ -102,11 +102,11 @@ def test_bounds_on_a_cell_hold_inside_it(name):
                 for part in np.linspace(0.0, 1.0, 7):
                     s = low + part * width
                     at = profile._solved(rows, chart, t, s)
-                    F, M, slope, cross, size = profile._point(
-                        rows, chart, at, s
-                    )
-                    ok = found.ok & np.all(np.abs(F) < 1e-7, axis=1)
-                    slack = 1e-6 * (1.0 + size[:, 2])
+                    point = profile._point(rows, chart, at, s)
+                    slope = point.slope.mid
+                    ok = found.ok & (point.F[0].size < 1e-7)
+                    ok &= point.F[1].size < 1e-7
+                    slack = 1e-6 * (1.0 + np.abs(slope))
                     assert np.all((slope >= found.slope[0] - slack)[ok])
                     assert np.all((slope <= found.slope[1] + slack)[ok])
                     checked += int(np.sum(ok))
@@ -126,9 +126,9 @@ def test_slopes_are_those_of_the_likelihood():
                 with np.errstate(all="ignore"):
                     start = np.tile([0.0, 1.0], (3, 1))
                     t = profile._solved(rows, chart, start, at)
-                    slope = profile._point(rows, chart, t, at)[2][1]
+                    slope = profile._point(rows, chart, t, at).slope.mid[1]
                     heights = [
-                        profile._height(rows, chart, *one)
+                        float(profile._height(rows, chart, *one).mid)
                         for one in zip(at, t)
                     ]
                 by_step = (heights[2] - heights[0]) / 2e-4
@@ -197,3 +197,150 @@ def test_what_is_not_covered():
     running = surv.SurpyvalData([1, 2, 3, 4.0], c=[0, 0, 1, 0])
     assert highest_peak(surv.LogNormal, running, hr=0.5) is None
     assert highest_peak(surv.Weibull, running, hr=0.5) is not None
+
+
+def test_three_peaks_of_a_loglogistic():
+    """Each is just before the age of a unit still running, and the
+    log-likelihood rises to it from both sides."""
+    running = [10.181100268, 10.13252981, 10.103915733, 7.40014956725]
+    failed = [13.8021217391, 15.9687957282, 10.5709704519, 18.2533957684]
+    x = running + failed + failed
+    c, n = [1] * 4 + [0] * 4 + [1] * 4, [6] * 4 + [1] * 4 + [5] * 4
+    data = surv.SurpyvalData(x, c=c, n=n)
+    found = highest_peak(surv.LogLogistic, data)
+    assert found.peaks == 3
+    assert found.gamma == pytest.approx(7.274978, abs=1e-5)
+    known = profile._read(surv.LogLogistic, data, 1.0)
+    with np.errstate(all="ignore"):
+        turns, _ = profile._cover(known.rows)
+    tops = []
+    for turn in (one for one in turns if one.peak):
+        s, t = profile._at_the_top(known.rows, turn)
+        gap, a, b = profile._from_chart(turn.chart, s, t)
+        gamma = known.first - known.unit * gap
+        params = known.back(a - b * np.log(known.unit), b)
+        # (the best law for offsets a little to either side)
+        there, *beside = (
+            minimize(
+                lambda p, g=g: float(
+                    surv.LogLogistic._neg_ll_func(
+                        data, *(np.abs(p) * params), g, 0.0, 1.0
+                    )
+                ),
+                [1.0, 1.0],
+                method="Nelder-Mead",
+                options={"xatol": 1e-10, "fatol": 1e-13},
+            ).fun
+            for g in (gamma, gamma - 5e-3, gamma + 5e-3)
+        )
+        assert there < min(beside)
+        tops.append(gamma)
+        # Only a fit at the highest is said to be next to it
+        fitted = highest_peak(surv.LogLogistic, data, (gamma, params))
+        assert (fitted.short_by is not None) == (len(tops) == 1) or (
+            gamma != pytest.approx(found.gamma)
+        )
+    np.testing.assert_allclose(
+        sorted(tops), [7.275, 10.132, 10.172], atol=6e-4
+    )
+
+
+def _exact(mp, name, kind, w, b, z):
+    """A row's log-likelihood, but for its age."""
+    if name == "Weibull":
+        S = mp.exp(-mp.exp(z))
+        density = mp.log(b) + z - mp.exp(z)
+    elif name == "LogLogistic":
+        S = 1 / (1 + mp.exp(z))
+        density = mp.log(b) + z - 2 * mp.log(1 + mp.exp(z))
+    else:
+        S = mp.erfc(z / mp.sqrt(2)) / 2
+        density = mp.log(b) - z**2 / 2 - mp.log(2 * mp.pi) / 2
+    if kind == 0:
+        return density - mp.log(w)
+    return mp.log(S if kind == 1 else 1 - S)
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("origin", [0.0, 100.0, 1e6])
+def test_the_ranges_hold_the_exact_numbers(name, origin):
+    """In 60 digits: of ages next to the first failure's, and of a unit that
+    was still running next to the offset."""
+    mp = pytest.importorskip("mpmath")
+    x = origin + np.array([5.0, 5 + 1e-7, 6.0, 9.0, 4.0, 7.0, 8.0])
+    kinds = [0, 0, 0, 0, 1, 1, -1]
+    data = surv.SurpyvalData(x, c=kinds, group_and_sort=False)
+    known = profile._read(getattr(surv, name), data, 1.0)
+    rows = known.rows
+    unit = float(known.unit)
+    ages = known.x
+    # (offsets just short of the running unit's age, and nearer the failure)
+    gap = (known.first - (origin + 4.0)) / unit
+    points = [
+        (profile._Far, 0.5 / gap),
+        (profile._Far, (1 - 1e-7) / gap if gap > 1 else 0.7),
+        (profile._Near, 0.3),
+        (profile._Near, -np.log(gap * (1 + 1e-7)) if gap < 1 else 0.6),
+        (profile._Near, 12.0),
+    ]
+    with mp.workdps(60):
+
+        def log_likelihood(chart, s, a, b):
+            v = 1 / s if chart is profile._Far else mp.exp(-s)
+            total = mp.mpf(0)
+            for age, kind in zip(ages, rows.kind):
+                d = (mp.mpf(float(age)) - mp.mpf(known.first)) / mp.mpf(unit)
+                w = d + v
+                if w <= 0:
+                    continue
+                if chart is profile._Far:
+                    y, w = mp.log(1 + s * d) / s, 1 + s * d
+                else:
+                    y = mp.log(w)
+                total += _exact(mp, name, kind, w, b, a + b * y)
+            return total
+
+        for chart, s in points:
+            t = np.array([-0.4, 1.7])
+            with np.errstate(all="ignore"):
+                at = profile._point(rows, chart, t[None], np.array([s]))
+                height = profile._height(rows, chart, float(s), t)
+            here = [mp.mpf(float(v)) for v in (s, *t)]
+            value = log_likelihood(chart, *here)
+            assert height.lo <= value <= height.hi
+            slopes = [
+                mp.diff(lambda *p, c=chart: log_likelihood(c, *p), here, order)
+                for order in ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+            ]
+            for found, exact in zip((at.slope, *at.F), slopes):
+                assert found.lo[0] <= exact <= found.hi[0]
+                assert found.hi[0] - found.lo[0] <= 1e-5 * (1 + abs(exact))
+
+
+def test_a_lognormal_with_three_peaks_on_exact_failures():
+    """Some ages 1e-39 and 1e-9 after the first: at an origin of 0 they are
+    told apart, and from 1 on the first two are one age."""
+    x = np.array([0.0, np.exp(-90), np.exp(-20), np.exp(-2.0), np.exp(2.0)])
+    n = [1, 3, 16, 190, 190]
+    found = highest_peak(surv.LogNormal, surv.SurpyvalData(x, n=n))
+    assert found is None or found.peaks == 3
+    found = highest_peak(surv.LogNormal, surv.SurpyvalData(x + 1.0, n=n))
+    assert found is None or found.peaks == 2
+
+
+def test_the_ceiling_is_above_every_fit_on_the_stretch():
+    """However many units: what the fit is said to be short of the peak is
+    not below what it is."""
+    rng = np.random.default_rng(12)
+    for name in NAMES:
+        dist = getattr(surv, name)
+        x = 10 + rng.weibull(2.2, 400) * 7
+        data = surv.SurpyvalData(x)
+        found = highest_peak(dist, data)
+        top = -dist._neg_ll_func(data, *found.params, found.gamma, 0.0, 1.0)
+        for off in (1.0, 1 + 1e-5, 1 + 1e-3):
+            given = found.gamma, np.asarray(found.params) * [1.0, off]
+            at = -dist._neg_ll_func(data, *given[1], given[0], 0.0, 1.0)
+            short = highest_peak(dist, data, given).short_by
+            assert short >= top - at - 1e-10
+            assert short <= top - at + 1e-6

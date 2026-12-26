@@ -1,0 +1,204 @@
+"""What a second reader found in the first ``box_proof`` and ``enclosures``:
+each of these said "proven", or gave a range the wrong way round, where it
+should not have. Then the faults of the same kinds found on looking for them.
+"""
+
+from fractions import Fraction
+
+import numpy as np
+import pytest
+
+from surpyval.utils import box_proof as bp
+from surpyval.utils import enclosures as en
+from surpyval.utils.enclosures import Iv, Jet
+
+mp = pytest.importorskip("mpmath")
+
+
+def test_1_slope_of_log1p_ratio_across_its_domain():
+    y = Jet(Iv(np.array([-3.0]), np.array([1.0])), {0: Iv(1.0)})
+    slope = en.log1p_ratio(y).g[0]
+    assert slope.lo[0] <= 4 * np.log(2) - 4  # the slope at y = -1/2
+
+
+@pytest.mark.parametrize("ends", [(-3, 3), (-3, 4), (-4, 2), (-1.5, 2)])
+def test_1_a_whole_proof_on_the_lower_peak(ends):
+    """25.485 at -0.9694, and the fit's 10.007 at 0.9526."""
+
+    def terms(p):
+        bump = 40.0 * en.exp((p[0] - 1.0).square() * -8.0)
+        return -en.log1p_ratio(p[0]) - 30.0 * p[0] + bump
+
+    at = bp.climb(terms, [0.95])
+    found = bp.prove_maximum(terms, at, [ends[0]], [ends[1]], -np.inf)
+    assert found.status != "proven"
+
+
+def test_2_a_level_below_the_peak_that_is_left_out():
+    def terms(p):
+        return -p[0].square()
+
+    top = bp.peak(terms, [0.0])
+    found = bp.nowhere_above(terms, [-10], [10], -8.0, top)
+    assert found.status != "proven"  # -4.6 just outside the peak's box
+
+
+def test_3_no_maximum_at_an_upper_end():
+    def terms(p):  # highest at 1e9 - 1
+        return -3e6 * (p[0] - 1e9 + 1.0).square()
+
+    assert bp.local_maximum(terms, [1e9], upper=[1e9]) is None
+
+
+@pytest.mark.parametrize("level", [3.0, 50.0])
+def test_4_a_pole(level):
+    found = bp.nowhere_above(lambda p: p[0].inverse(), [-1], [1], level)
+    assert found.status != "proven"
+
+
+def test_5_a_sum_that_overflows_on_the_way():
+    x = np.array([-1.7e308, -1.7e308, 1.7e308, 1.7e308])
+    total = Iv(x).sum()
+    assert total.lo <= float(sum(map(Fraction, x.tolist()))) <= total.hi
+
+
+def test_6_nan_is_not_0():
+    x = np.array([1.0, 2.0, np.nan, 6.0])
+    found = None
+    try:
+        found = bp.prove_maximum(
+            lambda p: en.log(p[0]) - p[0] * x, [4 / 9], [0.01], [10.0], -13.8
+        )
+    except ValueError:
+        pass
+    assert found is None or found.status != "proven"
+
+
+def test_7_within_is_kept():
+    found = bp.prove_maximum(
+        lambda p: -p[0].square(), [7e-4], [-2], [2], -4.0, within=1e-9
+    )
+    assert found.status != "proven" or found.gap <= 1e-9
+
+
+# -- of the same kinds --------------------------------------------------------
+
+
+@pytest.mark.parametrize("level", [0.9, 0.99])
+def test_a_jump_that_is_hidden_in_a_bounded_function(level):
+    """The slope of ``p + 1 / (1 + exp(1 / p))`` is above 1 but at 0, where it
+    falls from 1 to 0: near 0 it is 1 from the left."""
+
+    def terms(p):
+        return p[0] + (1.0 + en.exp(p[0].inverse())).inverse()
+
+    found = bp.nowhere_above(terms, [-1.0], [0.5], level, boxes=3000)
+    assert found.status != "proven"
+
+
+def test_minus_a_log_is_not_a_better_point():
+    """Nothing outside the domain is one."""
+
+    def terms(p):
+        return -en.log(p[0]) - p[0].square()
+
+    found = bp.nowhere_above(terms, [-2.0], [-1.0], 5.0, boxes=300)
+    assert found.status == "unfinished"
+    # and minus infinity is not reached by rising to 0 from the right
+    found = bp.nowhere_above(terms, [-1.0], [3.0], 5.0, boxes=3000)
+    assert found.status != "proven"
+
+
+def test_a_power_has_no_bound_below_0():
+    x = Jet(Iv(np.array([-1.0]), np.array([2.0])), {0: Iv(1.0)})
+    out = en.power(x, 2.5)
+    for part in (out.v, out.g[0], out.h[0, 0]):
+        assert part.lo[0] == -np.inf and part.hi[0] == np.inf
+
+
+def test_a_sum_of_rows_that_cannot_happen_stays_out():
+    lost = -np.finfo(float).max
+    total = Iv(np.full(5000, lost), np.full(5000, lost)).sum()
+    assert total.hi <= -1e300
+
+
+def test_a_range_with_no_slope_given_has_none():
+    """Not a slope of 0."""
+
+    def terms(p):
+        return [-(p[0] + 1.0).square(), Jet(p[0].v * 9.0)]
+
+    out = bp.evaluate(terms, [[0.0]], [[1.0]], 2)
+    assert out.slope.hi[0, 0] == np.inf
+    assert bp.local_maximum(terms, [-1.0]) is None
+
+
+def test_what_is_refused():
+    def terms(p):
+        return -p[0].square()
+
+    prove, at = bp.prove_maximum, [0.0]
+    for args, more in [
+        (([np.nan], [-1], [1], -1.0), {}),
+        ((at, [1], [-1], -1.0), {}),
+        ((at, [-1], [np.nan], -1.0), {}),
+        ((at, [-1], [1], np.nan), {}),
+        ((at, [0.5], [1], -1.0), {}),
+        ((at, [-1], [1], -1.0), {"lower": [0.5]}),
+        ((at, [-1], [1], -1.0), {"lower": [-0.5]}),
+    ]:
+        with pytest.raises(ValueError):
+            prove(terms, *args, **more)
+    with pytest.raises(ValueError):
+        bp.local_maximum(terms, [2.0], upper=[1.0])
+    with pytest.raises(ValueError):
+        en.log(en.constant([1.0, np.inf]))
+
+
+def test_nothing_is_proven_where_numpy_is_off(monkeypatch):
+    """``exp`` off by a part in 10^13: the stored exact values show it."""
+    assert en.trusted()
+    exp = np.exp
+    monkeypatch.setattr(np, "exp", lambda x: exp(x) * (1.0 + 1e-13))
+    en.trusted.cache_clear()
+    try:
+        assert not en.trusted()
+
+        def terms(p):
+            return -p[0].square()
+
+        assert bp.local_maximum(terms, [0.0]) is None
+        found = bp.prove_maximum(terms, [0.0], [-1], [1], -1.0)
+        assert found.status == "unfinished"
+    finally:
+        monkeypatch.undo()
+        en.trusted.cache_clear()
+    assert en.trusted()
+
+
+def test_the_stored_values_are_exact():
+    from surpyval.utils._exact_values import EXACT
+
+    with mp.workdps(60):
+        for name, table in EXACT.items():
+            for x, value, rest in table:
+                exact = getattr(mp, name)(mp.mpf(x))
+                off = mp.fabs(exact - mp.mpf(value) - mp.mpf(rest))
+                assert off <= mp.fabs(exact) * mp.mpf(2) ** -100
+
+
+def test_the_top_of_the_part_left_out():
+    """A level between the fit and the peak's edge is told as it is."""
+
+    def terms(p):
+        return -p[0].square()
+
+    top = bp.peak(terms, [0.0])
+    assert 0.0 <= top.top < 1e-300 or top.top < 1e-12
+    found = bp.nowhere_above(terms, [-10], [10], -8.0, top)
+    assert found.status == "higher"
+    assert terms_value(found.point[0]) > -8.0
+
+
+def terms_value(p):
+    return -p * p

@@ -83,37 +83,80 @@ def test_the_bounds_on_a_cell_hold_inside_it(gamma):
         bend = f.bend(low, high)
         for part in np.linspace(0.01, 0.99, 6):
             s, step = low + part * (high - low), 1e-3 * (high - low)
-            slope = (f.at(s + step)[0] - f.at(s - step)[0]) / (2.0 * step)
+            slope = (f.at(s + step).mid - f.at(s - step).mid) / (2.0 * step)
             slack = 1e-6 * (1.0 + np.abs(slope))
-            assert np.all(slope >= bend[0] - slack)
-            assert np.all(slope <= bend[1] + slack)
+            assert np.all(slope >= bend.lo - slack)
+            assert np.all(slope <= bend.hi + slack)
 
 
-def test_the_gammas_sign_in_fifty_digits():
-    """``J`` has the sign of the likelihood's own slope in the offset."""
+#: Ages of ordinary sizes, and others a small share of their mean apart
+_CLOSE = [
+    [3.0, 4.0, 4.5, 5.0, 7.0, 11.0],
+    [100.0, 100.0 + 1e-9, 100.0 + 3e-7, 101.0, 105.0, 130.0],
+    [1e6, 1e6 + 1e-6, 1e6 + 2e-3, 1e6 + 1.0, 1e6 + 2.0, 1e6 + 9.0],
+    [1.0, 1.0 + 2.0**-52, 1.0 + 2.0**-40, 2.0, 3.0, 7.0],
+]
+
+
+@pytest.mark.parametrize("x", _CLOSE)
+def test_the_ranges_hold_the_exact_numbers(x):
+    """In 80 digits, up to next to the first age. The Gamma's ``J`` has the
+    sign of the likelihood's own slope in the offset."""
     mp = pytest.importorskip("mpmath")
-    x = [mp.mpf(v) for v in (3, 4, 4.5, 5, 7, 11)]
-    ages, mean, unit = formula._ages_of(
-        surv.Gamma, surv.SurpyvalData([3, 4, 4.5, 5, 7, 11])
-    )
-    f = formula._Slope(ages, True)
-    with mp.workdps(50):
-        for s in (0.05, 0.3, 0.6, 0.9, 0.99):
-            offset = mp.mpf(mean) - mp.mpf(unit) / mp.mpf(s)
-            w = [v - offset for v in x]
-            A = sum(w) / 6
-            H = 6 / sum(1 / v for v in w)
-            D = mp.log(A) - sum(mp.log(v) for v in w) / 6
+    data = surv.SurpyvalData(x)
+    gamma = formula._Slope(formula._ages_of(surv.Gamma, data)[0], True)
+    other = formula._Slope(gamma.ages, False)
+    with mp.workdps(80):
+        exact = [mp.mpf(v) - mp.mpf(x[0]) for v in x]
+        unit = sum(exact) / 6
+        d = [v / unit - 1 for v in exact]
+        for s_ in (0.05, 0.3, 0.6, 0.9, 0.99, 1 - 2.0**-20, 1 - 2.0**-44):
+            s = mp.mpf(s_)
+            w = [1 + s * v for v in d]
+            C = sum(v * v / u for v, u in zip(d, w)) / 6
+            C1 = -sum(v**3 / u**2 for v, u in zip(d, w)) / 6
+            D = -sum(mp.log(u) for u in w) / 6
+            t = s * s * C / (1 + s * s * C)
+            J = (D - mp.log(1 / t) + mp.digamma(1 / t)) / s**2
+            K = 3 * s * C / 2 - C1 / (2 * C)
+            for f, value in ((gamma, J), (other, K)):
+                found = f.at(np.array([s_]))
+                assert found.lo[0] <= value <= found.hi[0]
+                width = found.hi[0] - found.lo[0]
+                assert width <= 1e-8 * (1.0 + abs(value))
+            # The height of the InverseGaussian's profile
+            height = formula._height_at(gamma.ages, s_, False)
+            P = 3 * D / 2 - mp.log(C) / 2
+            assert height.lo[0] <= P <= height.hi[0]
+            # The slope in the offset, at the best rate and shape
+            ages = [u / s for u in w]
+            A, H = sum(ages) / 6, 6 / sum(1 / v for v in ages)
             k = mp.findroot(
-                lambda k: mp.log(k) - mp.digamma(k) - D, 0.7 / float(D)
+                lambda k, D=D: mp.log(k) - mp.digamma(k) - D,
+                (0.5 / D, 1 / D),
+                solver="anderson",
             )
-            slope = k / A - (k - 1) / H
-            J = f.at(np.array([s]))[0][0]
-            assert np.sign(J) == int(mp.sign(slope))
-            t = 1 - H / A
-            u = mp.mpf(unit) / unit * s
-            exact = (D - (mp.log(1 / t) - mp.digamma(1 / t))) / u**2
-            assert J == pytest.approx(float(exact), abs=1e-12)
+            height = formula._height_at(gamma.ages, s_, True)
+            P = k * mp.log(k) - k - mp.loggamma(k) - (k - 1) * D + mp.log(s)
+            assert height.lo[0] <= P <= height.hi[0]
+            assert height.hi[0] - height.lo[0] <= 1e-9 * (1 + abs(P))
+            assert mp.sign(k / A - (k - 1) / H) == mp.sign(J)
+
+
+def test_a_first_age_shared_but_for_the_last_digits():
+    """The count of peaks holds for ages as near as can be told apart, or
+    nothing is said."""
+    rng = np.random.default_rng(6)
+    for gap in (1e-3, 1e-6, 1e-9, 1e-12):
+        x = np.r_[10.0, 10.0 * (1 + gap), 10 + rng.weibull(1.5, 12) * 6]
+        for name in ("Gamma", "InverseGaussian"):
+            found = formula_peak(getattr(surv, name), surv.SurpyvalData(x))
+            if found is None or found.gamma is None:
+                continue
+            best = _profile(name, x, found.gamma)
+            for step in (0.999, 1.001):
+                beside = 10.0 - (10.0 - found.gamma) * step
+                assert _profile(name, x, beside) <= best + 1e-9
 
 
 def test_the_slope_of_the_shape_gap():
@@ -168,3 +211,25 @@ def test_what_is_not_covered():
     # Half of the failures at the first age: no upper limit there
     many = surv.SurpyvalData([1, 1, 2, 4.0])
     assert formula_peak(surv.InverseGaussian, many) is None
+
+
+@pytest.mark.parametrize("name", ["Gamma", "InverseGaussian"])
+def test_how_far_a_fit_is_from_the_peak(name):
+    dist = getattr(surv, name)
+    x = 10 + np.random.default_rng(2).weibull(1.8, 300) * 7
+    data = surv.SurpyvalData(x)
+    found = formula_peak(dist, data)
+
+    def value(params):
+        return -dist._neg_ll_func(data, *params, found.gamma, 0.0, 1.0)
+
+    top = value(found.params)
+    assert top <= found.ceiling <= top + 1e-7
+    for off in (1.0, 1 + 1e-5, 1 + 1e-3):
+        given = np.asarray(found.params) * [1.0, off]
+        short = formula.short_of_the_peak(dist, data, found.gamma, given)
+        assert top - value(given) - 1e-9 <= short
+        assert short <= top - value(given) + 1e-6
+    # Not next to the first failure, where a Gamma's is higher
+    near = float(x.min()) - 1e-12
+    assert formula.short_of_the_peak(dist, data, near, found.params) is None

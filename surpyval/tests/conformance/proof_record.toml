@@ -714,7 +714,7 @@ data = "Any censoring (of a Poisson, failures alone)"
 measure = "likelihood"
 exists = "when proven"
 proven = "some"
-on = "where no further component would make it more likely"
+on = "where no further component would make it more likely, and none can run to a rate of 0 or without end"
 where = ["univariate/parametric/_mixture_proof.py"]
 cases = []
 examples = ["sp.MixtureModel.fit([1, 1.2, 1.9, 2.5, 3, 40, 55, 90, 160], dist=sp.Exponential, m=2)"]

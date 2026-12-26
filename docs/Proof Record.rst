@@ -400,7 +400,7 @@ One sample, with an option
      - Any censoring (of a Poisson, failures alone)
      - Likelihood
      - Known where the fit is proven
-     - On some data: where no further component would make it more likely
+     - On some data: where no further component would make it more likely, and none can run to a rate of 0 or without end
      -
      - ``univariate/parametric/_mixture_proof.py``
    * - RoystonParmar
