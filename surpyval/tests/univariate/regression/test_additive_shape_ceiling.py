@@ -372,3 +372,46 @@ def test_a_worse_gompertz_is_told():
     at = sc.best_at(mine, abs(found.shape))
     value = sc.log_likelihood(mine, abs(found.shape), at[0], at[1:])
     assert value.lo > level
+
+
+def test_both_half_lines_are_searched():
+    """Each law from 0 to its own far end."""
+    model, _ = _gompertz(1)
+    rows, last = sc.rows_of(model), sc.rows_of(model).x.max()
+    level = -float(model.neg_ll())
+    ends = sc._gompertz_ends(rows, model.params[0] * last, level)
+    assert [one.rows.law for one in ends] == [sc.RISING, sc.FALLING]
+    for one in ends:
+        assert one.grid[0] == 0 and one.grid[-1] >= 2
+        assert np.all(np.diff(one.grid) > 0) and one.top <= level
+
+
+@pytest.mark.parametrize("falls", [True, False])
+def test_the_best_on_the_other_half_line(falls):
+    """A constant hazard is the best of the half line that does not hold the
+    best answer: asked of from there, the other one has to be seen."""
+    rng = np.random.default_rng([97, falls])
+    x = 5.0 * rng.weibull(0.6 if falls else 2.5, 60) + 0.01
+    # (of either sign, so that any unit is balanced)
+    Z = 2.0 * rng.integers(0, 2, 60) - 1
+    rows = _rows(x, Z, np.ones(60))
+    mine, other = (sc.RISING, sc.FALLING) if falls else (sc.FALLING, sc.RISING)
+
+    def best(law, s):
+        row = rows._replace(law=law)
+        p = sc.best_at(row, s)
+        return float(sc.log_likelihood(row, s, p[0], p[1:]).lo)
+
+    level = best(mine, 0.0)
+    for s in (0.01, 0.1, 0.5, 2.0):
+        assert best(mine, s) < level
+    assert best(other, 0.5) > level + 0.1
+    found = sc.ceiling(rows._replace(law=mine), 0.0, level)
+    assert found.gap is None and found.reason == "higher"
+    assert (found.shape < 0) == falls
+
+
+def test_a_model_without_its_data():
+    model, _ = _gompertz(1)
+    model.data = None
+    assert "data" in sc.check_shapes(model).reason

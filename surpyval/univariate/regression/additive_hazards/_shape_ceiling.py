@@ -938,7 +938,9 @@ def rows_of(model: Any) -> "Rows | str":
     center = getattr(model, "center", None)
     if center is not None and np.any(np.asarray(center, dtype=float)):
         return "the covariates are measured from their means"
-    data = model.data
+    data = getattr(model, "data", None)
+    if data is None:
+        return "the model was restored without its data"
     n = np.asarray(data._likelihood_counts(), dtype=float)
     x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
     x = x[:, 0] if x.ndim == 2 else x

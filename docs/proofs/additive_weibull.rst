@@ -313,7 +313,8 @@ ends.
 
 (a) As in Theorem 3, for :math:`f \in J`: :math:`v_f h_f \le \sum_{B_f} v_i h_0(x_i) \le v_f V_f \, T a C e^{-a \varrho_f} = v_f (V_f / x_k) \, u \, e^{-a \varrho_f}`.
 
-(b) For another failure let :math:`c = h_0(x_i) - H_0(x_i) / x_i`, so that :math:`H_i = x_i (h_i - c)`. As :math:`H_0` is convex and 0 at 0, :math:`c \ge 0`. And
+(b) For another failure let :math:`c = h_0(x_i) - H_0(x_i) / x_i`, so that :math:`H_i = x_i (h_i - c)`. As :math:`H_0` is convex and 0 at 0, :math:`c \ge 0`. (For :math:`c = 0`, at
+:math:`a = 0`, the first of the two cases that follow is the one that holds.) And
 :math:`c \le h_0(x_k) = u / x_k`. By the same two cases :math:`\log h_i - \theta_i H_i` is at most :math:`-\log(\theta_i x_i)` or :math:`\log c`. The second is at most
 :math:`-\log(\theta_i x_i) + \log(\theta_i x_i u / x_k)`, where :math:`\theta_i x_i \le x_k`. So both are at most :math:`-\log(\theta_i x_i) + \max(0, \log u)`.
 
@@ -340,8 +341,8 @@ and for :math:`u > 1` it is :math:`N \log u - \kappa T`, at most :math:`N \log(a
 *Proof.* Let :math:`\alpha = -a \ge S` and :math:`t = H_0(\bar x)`. Then :math:`h_0(x) = t \alpha e^{- \alpha x} / (1 - e^{- \alpha \bar x}) \le C t \alpha e^{- \alpha x}` falls with
 :math:`x`, and :math:`H_0(x) = t (1 - e^{- \alpha x}) / (1 - e^{- \alpha \bar x}) \ge t (1 - e^{- S x})`.
 
-(a) For :math:`f \in J`, :math:`h_f \le V_f \, C t \alpha \, e^{- \alpha m_f}`. (b) For another failure :math:`c \le 0`, as :math:`H_0` is concave, and :math:`\log h - \theta x (h - c)` is at most
-:math:`-\log(\theta x)`, its value at :math:`h = 1 / (\theta x)` for :math:`c = 0`. (c) :math:`\sum_B n_i' H_i \ge \min_B (n_i' x_i / w_i) \sum_B (w_i / x_i) H_0(x_i) \ge \kappa t`.
+(a) For :math:`f \in J`, :math:`h_f \le V_f \, C t \alpha \, e^{- \alpha m_f}`. (b) For another failure :math:`c \le 0`, as :math:`H_0` is concave, and :math:`\log h - \theta x (h - c)` is highest at :math:`h = 1 / (\theta x)`, where it is
+:math:`-\log(\theta x) - 1 + \theta x c \le -\log(\theta x)`. (c) :math:`\sum_B n_i' H_i \ge \min_B (n_i' x_i / w_i) \sum_B (w_i / x_i) H_0(x_i) \ge \kappa t`.
 
 Together :math:`\ell` is at most :math:`\sum_J n_f [\log(V_f C) - \alpha m_f] - \sum_{F \setminus J} n_i \log(\theta_i x_i) + N_J \log(\alpha t) - \kappa t`. The last two terms are highest at
 :math:`t = N_J / \kappa`. What is left falls with :math:`\alpha` from :math:`N_J / R` on. :math:`\blacksquare`
