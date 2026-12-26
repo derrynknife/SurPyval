@@ -250,7 +250,9 @@ def theorems(model: Any) -> str:
     copula's, and those of the margins that were fitted."""
     named = {"the copula": _theorem_of(model)} if np.size(model.params) else {}
     for d, margin in _existence.own_margins(model):
-        named[f"margin {d + 1}"] = shared._theorem(margin, measure_of(margin))
+        # (own_margins leaves out those with no measure)
+        measure = str(measure_of(margin))
+        named[f"margin {d + 1}"] = shared._theorem(margin, measure)
     return shared._of_every_part(named) if named else ""
 
 
