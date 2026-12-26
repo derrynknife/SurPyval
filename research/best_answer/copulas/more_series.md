@@ -367,3 +367,32 @@ most in one order but for one row, each from three starts.
 3. Section 11: `W/b <= R <= W/a` used for the blocks, and the bound `(prod m_j/a^D)
    ^(1/2)` on the density.
 4. The rounding of the signed sums (`_proof_nd._lost`): measured, not derived.
+
+## 16. What the data need
+
+Fit the margins first and turn each age into its fitted probability. For a family
+with one number whose only end that is no copula is perfect dependence (Clayton,
+Gumbel, Joe; two series or more), rows without windows:
+
+- *Enough:* one row that perfect dependence rules out, that is, whose ranges in
+  the series share no probability. **Lemma 6.** Its likelihood falls as
+  `e^(-theta d)`. *Integrate the bounds of sections 3 and 9.3 over the row's
+  ranges, for two series that share none, or for the observed ones and one that
+  they do not agree with; the terms without `theta` are bounded there, as the
+  ranges are apart.* Every other row rises as `(k - 1) log theta` at most. So
+  the sum tends to minus infinity.
+- *Needed*, where some row sees two series: if none is ruled out (with room),
+  section 9.4 or section 1 gives a likelihood without bound.
+- *Where no row sees two series* and none is ruled out: none exists if all point
+  one way (each at most its limit); with rows of both ways (one series below, the
+  other above), or intervals, the likelihood has a finite limit, and a maximum
+  exists exactly when some parameter reaches it: the values decide.
+
+The Frank and the Gaussian have two such ends for two series, `u = v` and `u + v =
+1`: the same of each. A row that only touches (two probabilities that differ by
+less than 1e-12, a corner on the diagonal) is not decided. A window that leaves
+nothing of the diagonal divides by a mass that falls too: not decided either.
+
+With parametric margins fitted to the data the condition holds but for data in
+which one series is an exact function of the other of the margins' own kind.
+With Kaplan-Meier margins it fails exactly when the ranks agree in every row.
