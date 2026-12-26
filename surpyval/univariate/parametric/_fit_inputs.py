@@ -302,34 +302,38 @@ def _why_ours_has_none(
 def _what_ours_says(
     ours: Any,
     surv_data: SurpyvalData,
+    results: dict,
     offset: bool,
     lfp: bool,
     zi: bool,
     fixed: dict[str, float] | None,
     hr: float,
 ) -> str:
-    """What the fit of ``ours``, a distribution of SurPyval's, to the data
-    says of a maximum that it did not find; ``""`` where it found one."""
-    try:
-        with collecting_warnings() as caught:
-            fit = ours._fit_from_surpyval_data(
-                surv_data,
-                how="MLE",
-                offset=offset,
-                lfp=lfp,
-                zi=zi,
-                fixed=fixed,
-                hr=hr,
-            )
-    except (ValueError, ArithmeticError):
-        return ""
+    """What else ``ours``, a distribution of SurPyval's, would say of a
+    maximum that is not found, of the fit in ``results``; ``""`` for nothing.
+    It is fitted only with a limited share seen through windows, whose limits
+    nothing but its own search knows."""
+    with collecting_warnings() as caught:
+        if not fixed:
+            asked = {**results, "hr": hr, "offset": offset, "fixed": {}}
+            if not ours._warn_if_at_limit(surv_data, asked, zi, lfp):
+                ours._warn_if_abutting(surv_data, asked, offset, zi, lfp)
+        if lfp and not caught and np.any(np.isfinite(surv_data.t)):
+            try:
+                ours._fit_from_surpyval_data(
+                    surv_data,
+                    how="MLE",
+                    offset=offset,
+                    lfp=lfp,
+                    zi=zi,
+                    fixed=fixed,
+                    hr=hr,
+                )
+            except (ValueError, ArithmeticError):
+                pass
     said = [str(w.message) for w in caught]
     said = [text for text in said if text.startswith("No finite maximum")]
-    return (
-        reason_of(said[0])
-        if said and fit.maximum == "no finite maximum"
-        else ""
-    )
+    return reason_of(said[0]) if said else ""
 
 
 class FitInputsMixin:
@@ -832,9 +836,8 @@ class FitInputsMixin:
                 f"{limit.log_likelihood:.7g}, and {ll:.7g} here)"
             )
         else:
-            # (what else its own search would find: only making it tells)
             known = _what_ours_says(
-                ours, surv_data, offset, lfp, zi, fixed, hr
+                ours, surv_data, results, offset, lfp, zi, fixed, hr
             )
         if known:
             warn_as_of_ours(ours.name, known, self.name)
