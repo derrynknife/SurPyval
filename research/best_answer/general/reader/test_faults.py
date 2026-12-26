@@ -15,7 +15,7 @@ from surpyval.utils.enclosures import Iv, Jet
 def test_1_slope_of_log1p_ratio_across_its_domain():
     y = Jet(Iv(np.array([-3.0]), np.array([1.0])), {0: Iv(1.0)})
     slope = en.log1p_ratio(y).g[0]
-    assert slope.lo[0] <= 2 * np.log(2) - 4  # at y = -1/2: 2 (value - 2)
+    assert slope.lo[0] <= 4 * np.log(2) - 4  # the slope at y = -1/2
 
 
 @pytest.mark.parametrize("ends", [(-3, 3), (-3, 4), (-4, 2), (-1.5, 2)])
