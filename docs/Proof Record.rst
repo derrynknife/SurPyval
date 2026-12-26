@@ -13,7 +13,9 @@ Whether there is one depends on the data. Under each table is what they need, wh
 
 Four things are asked of each model, kind of data and measure. *Is there a best answer?* A condition on the data that decides it (*exact*), one that is *enough*, or the data on which there is *none*. *How many peaks* can there be, on any data? *Does a climb reach it*, from any start? (A climb goes uphill, and halves a step until it gains enough. SurPyval's own searches are not shown to be of that kind, and nothing rests on it: the last answer is about the fit, however it was found.) And *is the fit in hand it*: an argument from the numbers that were returned, *at the fit* or *on request*, by ``maximum_check()``. A fit so shown shows that there is a best answer too, whatever is known of the condition.
 
-Each answer is *proven*; *written, not read*; *argued*; or *open*. It is **proven** only by the written theorems that it names, whose proofs can be read with pencil and paper, and have been, by somebody who did not write them. Until then it is **written, not read**. It is **argued** where the reasoning is in the code's documentation or a chapter of the guide and has not been written out so. No number of samples makes any of them. *Open* is no sign of a fault in the fit. A known hazard ratio (``hr=``) is left out of every row.
+Each answer is *proven*; *written, not read*; *argued*; or *open*. It is **proven** only by the written theorems that it names, whose proofs can be read with pencil and paper, and have been, by somebody who did not write them. Until then it is **written, not read**. It is **argued** where the reasoning is in the code's documentation or a chapter of the guide and has not been written out so. A few proofs rest on a theorem quoted from elsewhere that has not been compared with its source, and say so. No number of samples makes any of them. *Open* is no sign of a fault in the fit. A known hazard ratio (``hr=``) is left out of every row.
+
+The theorems are about exact numbers, and a computer rounds. What a fit is told by, its ceiling, leaves room for that, and how much is an estimate of the rounding and no bound on it, but where the text under a table says that the numbers are enclosed.
 
 Totals
 ------
@@ -30,23 +32,23 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 11
-     - 23
+     - 34
+     - 0
      - 144
      - 118
    * - How many peaks?
-     - 11
-     - 7
+     - 18
+     - 0
      - 0
      - 278
    * - Does a climb with halved steps reach it?
-     - 12
-     - 1
+     - 13
+     - 0
      - 0
      - 283
    * - Is the fit in hand it?
-     - 0
      - 19
+     - 0
      - 125
      - 152
 
@@ -71,7 +73,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`
      - Yes, from any start, or, with only units found failed or still running, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
-     - At the fit, *written, not read*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Exponential, Rayleigh
      - Without windows, any censoring
@@ -238,9 +240,9 @@ One sample, by maximum likelihood
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (Without windows, any censoring)
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. A failure at the count 1, and an interval from the start of the support (0, or for the Normal, Logistic, Gumbel and GumbelLEV minus infinity), only say that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
   - *Just enough:* ``sp.Weibull.fit([4, 5])``, ``sp.Weibull.fit([5, 8], c=[0, 1])``, ``sp.Weibull.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
-  - *Just short:* ``sp.Weibull.fit([5, 5])``, ``sp.Weibull.fit([5, 3], c=[0, 1])``, ``sp.Weibull.fit([10, 20], c=[-1, 1])``, ``sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])``
+  - *Just short:* ``sp.Weibull.fit([5, 5])``, ``sp.Weibull.fit([5, 3], c=[0, 1])``, ``sp.Weibull.fit([10, 20], c=[-1, 1])``, ``sp.Weibull.fit([[0, 1], [3, 3]], c=[2, 1])``, ``sp.DiscreteWeibull.fit([1, 3], c=[0, 1])``, ``sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])``
 
 - **Exponential, Rayleigh** (Without windows, any censoring)
 
@@ -328,16 +330,16 @@ One sample, by maximum likelihood
 
 - **Uniform** (Failures (it takes no other rows), with or without truncation)
 
-  - *Exactly when:* (*argued*) Failures at two different ages. With right truncation, also no first failure exactly at its own limit.
+  - *Exactly when:* (*argued*) Failures at two different ages. With right truncation, also no first failure exactly at its own tr.
   - *Just enough:* ``sp.Uniform.fit([4, 5])``
   - *Just short:* ``sp.Uniform.fit([5, 5])``, ``sp.Uniform.fit([4, 5], tr=[4, 6])``
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 
-  - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
-  - *There is none where:* (*argued*) One failure time explains every row; or no unit is known to have failed between two ages; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
-  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
-  - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``
+  - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
+  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``, ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
+  - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])``
 
 - **Gompertz** (With truncation)
 
@@ -345,7 +347,7 @@ One sample, by maximum likelihood
 
 - **Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families** (With truncation)
 
-  - *Still refused by a count:* every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian
+  - *Still refused by a count:* every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer
 
 One sample, with an option
 --------------------------
@@ -365,50 +367,66 @@ One sample, with an option
    * - With a limited share (``lfp=True``): Normal, LogNormal
      - Failures at known ages and units still running, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/limited_share>`
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Exponential, Rayleigh
      - Failures at known ages and units still running, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 3 </proofs/limited_share>`
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals
-     - Any other censoring, without windows
+     - Any other censoring with a failure at a known age, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/limited_share>`
      - Open
      - Open
-     - At the fit, *argued* (most data; the cover of the parameters by triangles can give up, more often with no failure at a known age)
+     - At the fit, *argued* (most data; the cover of the parameters by triangles can give up)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
+   * - With a limited share: the same seven families
+     - No failure at a known age, without windows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`
+     - Open
+     - Open
+     - At the fit, *argued* (data with an interval, where the cover of the parameters by triangles does not give up)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With a limited share: Exponential, Rayleigh, with units found failed or intervals
-     - Any other censoring, without windows
+     - Any other with a failure at a known age, or an interval that starts after 0, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 3 </proofs/limited_share>`, :doc:`Theorem 4 </proofs/limited_share>`
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/limited_share>`
      - Open
      - Open
      - At the fit, *argued* (most data; the search over the scale can give up, more often with no failure at a known age)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
+   * - With a limited share: Exponential, Rayleigh
+     - Units found failed and units still running alone, without windows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/limited_share>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With a limited share: Gamma, Beta
      - Failures at known ages and units still running, without windows
      - Likelihood
      - Exact condition, *argued*
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: InverseGaussian
      - Failures at known ages and units still running, without windows
      - Likelihood
      - Open
-     - One, *written, not read*: :doc:`Theorem 5 </proofs/limited_share>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
      - ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals
      - Any other mix with a failure at a known age, without windows
@@ -432,7 +450,7 @@ One sample, with an option
      - Exact condition, *argued*
      - Open
      - Open
-     - At the fit, *argued* (any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; any censoring for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh)
+     - At the fit, *argued* (any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; with those the Exponential and Rayleigh, and the Weibull, LogNormal and LogLogistic with an exact failure above 0)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With both
      - No left censored row and no interval from 0
@@ -503,25 +521,39 @@ One sample, with an option
 
 - **With a limited share (lfp=True): Normal, LogNormal** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/limited_share>`) Failures at two different ages. The units still running have no say, as they may never fail.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/limited_share>`) Failures at two different ages. The units still running have no say, as they may never fail.
   - *Just enough:* ``sp.LogNormal.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.LogNormal.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
 - **With a limited share: Exponential, Rayleigh** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 3 </proofs/limited_share>`) One failure. The units still running have no say, as they may never fail.
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/limited_share>`) One failure. The units still running have no say, as they may never fail.
   - *Just enough:* ``sp.Exponential.fit([5, 20], c=[0, 1], lfp=True)``
   - *Just short:* ``sp.Exponential.fit([5, 20], c=[1, 1], lfp=True)``
 
-- **With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals** (Any other censoring, without windows)
+- **With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals** (Any other censoring with a failure at a known age, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`) With a failure at a known age: no single failure time explains every unit that failed. Those still running have no say, as they may never fail. With none, and also no single failure time that explains them: the same. With none, and one that does: some member is at least as likely as the best law whose units all fail at one age or never.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/limited_share>`) No single failure time explains every unit that failed. Those still running have no say, as they may never fail.
   - *Just enough:* ``sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)``, ``sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
-- **With a limited share: Exponential, Rayleigh, with units found failed or intervals** (Any other censoring, without windows)
+- **With a limited share: the same seven families** (No failure at a known age, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 3 </proofs/limited_share>`, :doc:`Theorem 4 </proofs/limited_share>`) A failure at a known age or in an interval that starts after 0; or, with units found failed and units still running alone, some member at least as likely as the same chance of failure at every age, as there is where the share found failed at the youngest age is below the share over all.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. An interval that starts after the start of the support is enough for it, where no single failure time explains every unit that failed. SurPyval refuses the data where it can be shown beforehand that no law of any kind is more likely than that one, and else asks it of the fit, which can fall short of it and say "no finite maximum".
+  - *There is none where:* (*proven*: :doc:`Theorem 9 </proofs/limited_share>`) No law of any kind, of the family or not, is more likely than the best one whose units all fail at one age or never, on data of three ages or more.
+  - *Just enough:* ``sp.Weibull.fit([[1, 3], [4, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
+  - *Just short:* ``sp.Weibull.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
+
+- **With a limited share: Exponential, Rayleigh, with units found failed or intervals** (Any other with a failure at a known age, or an interval that starts after 0, without windows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/limited_share>`) Nothing more: one such failure is enough.
+  - *Just enough:* ``sp.Exponential.fit([[4, 5], [20, 20]], c=[2, 1], lfp=True)``
+  - *Just short:* ``sp.Exponential.fit([[0, 5], [20, 20]], c=[2, 1], lfp=True)``
+
+- **With a limited share: Exponential, Rayleigh** (Units found failed and units still running alone, without windows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/limited_share>`) Some member is at least as likely as the same chance of failure at every age. There is one where the share found failed at the youngest age is below the share over all.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/limited_share>`) At every age, the share found failed among the units looked at up to it is at least the share over all; at two ages or more.
   - *Just enough:* ``sp.Exponential.fit([5, 10], c=[1, -1], lfp=True)``
   - *Just short:* ``sp.Exponential.fit([5, 10], c=[-1, 1], lfp=True)``
 
@@ -548,14 +580,14 @@ One sample, with an option
 - **With zeros (zi=True)** (Without windows, any censoring)
 
   - *Exactly when:* (*argued*) Where no row but the zeros can be a zero: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a left censored row or an interval from 0 can be one too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single failure time explains the rows that cannot.
-  - *Still refused by a count:* the discrete families, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4 and Uniform; with a left censored row every family but the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV
+  - *Still refused by a count:* the discrete families, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4 and Uniform; with a left censored row every family, but a Weibull, LogNormal or LogLogistic with an exact failure above 0
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5], zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 5], zi=True)``
 
 - **With both** (No left censored row and no interval from 0)
 
   - *Exactly when:* (*argued*) The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start.
-  - *Still refused by a count:* BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families
+  - *Still refused by a count:* InverseGaussian, BirnbaumSaunders, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)``
 
@@ -839,8 +871,7 @@ Parametric regression
 
 - **The other parametric additive hazards models** (Any)
 
-  - *There is none where:* (*argued*) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen.
-  - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``
+  - *There is none where:* (*argued*) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0.
 
 - **WeibullPromotionTimeCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
@@ -913,9 +944,9 @@ Semi-parametric regression
 
 - **CoxPH, with any ties, strata, late entry and weights** (Any that it takes)
 
-  - *Exactly when:* (*argued*) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail have the largest value of all at risk (all the same value, with Breslow's or Efron's ties), and at one of them some other unit at risk has a smaller one. A group in which nobody failed is such a combination.
-  - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``
-  - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``
+  - *Exactly when:* (*argued*) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination.
+  - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1])``
+  - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1], tie_method='exact')``
 
 Frailty
 -------
@@ -1143,7 +1174,7 @@ Recurrent events
 
 - **JelinskiMoranda** (Any that it takes)
 
-  - *Exactly when:* (*argued*) The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test.
+  - *Exactly when:* (*argued*) The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test. (One failure alone is refused by a count, though it can meet this.)
   - *Just enough:* ``sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])``
   - *Just short:* ``sp.recurrent.JelinskiMoranda.fit([1, 8, 9, 10])``
 
@@ -1321,26 +1352,26 @@ Degradation and joint models
    * - ``GammaProcess``
      - Without stresses, no increment of 0
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/degradation_joint>`
-     - One, *written, not read*: :doc:`Theorem 2 </proofs/degradation_joint>`
-     - Yes, *written, not read*: :doc:`Theorem 3 </proofs/degradation_joint>`
-     - At the fit, *written, not read*: :doc:`Theorem 4 </proofs/degradation_joint>` (readings with less than about 1e-5 of noise leave too few digits)
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/degradation_joint>`
+     - One, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
+     - Yes, *proven*: :doc:`Theorem 3 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 4 </proofs/degradation_joint>` (readings with less than about 1e-5 of noise leave too few digits)
      - ``degradation/_process_proof.py``
    * - ``GammaProcess``
      - Without stresses, some increments of 0
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/degradation_joint>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/degradation_joint>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 7 </proofs/degradation_joint>` (with maximum_check())
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/degradation_joint>` (with maximum_check())
      - ``degradation/_process_proof.py``, ``degradation/_zero_proof.py``
    * - ``GammaProcess``
      - With stresses
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 1 </proofs/degradation_joint>`
-     - More than one, the most not known, *written, not read*: :doc:`Theorem 2 </proofs/degradation_joint>`
-     - No, *written, not read*: :doc:`Theorem 2 </proofs/degradation_joint>`
-     - At the fit, *written, not read*: :doc:`Theorem 5 </proofs/degradation_joint>`, :doc:`Theorem 6 </proofs/degradation_joint>` (with maximum_check(), without increments of 0; one or two covariates, and most data with three)
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/degradation_joint>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
+     - No, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/degradation_joint>`, :doc:`Theorem 6 </proofs/degradation_joint>` (with maximum_check(), without increments of 0; one or two covariates, and most data with three)
      - ``degradation/_process_proof.py``
    * - ``GammaProcess``
      - Read off a gauge (``gauge=``)
@@ -1353,34 +1384,34 @@ Degradation and joint models
    * - ``WienerProcess``
      - Without stresses
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 8 </proofs/degradation_joint>`
-     - One, *written, not read*: :doc:`Theorem 9 </proofs/degradation_joint>`
+     - Exact condition, *proven*: :doc:`Theorem 8 </proofs/degradation_joint>`
+     - One, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 8 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 8 </proofs/degradation_joint>`
      - ``degradation/process_models.py``, ``degradation/_process_proof.py``
    * - ``WienerProcess``
      - With stresses
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 8 </proofs/degradation_joint>`
-     - More than one, the most not known, *written, not read*: :doc:`Theorem 9 </proofs/degradation_joint>`
-     - No, *written, not read*: :doc:`Theorem 9 </proofs/degradation_joint>`
-     - At the fit, *written, not read*: :doc:`Theorem 10 </proofs/degradation_joint>` (one covariate; more with maximum_check())
+     - Exact condition, *proven*: :doc:`Theorem 8 </proofs/degradation_joint>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
+     - No, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/degradation_joint>` (one covariate; more with maximum_check())
      - ``degradation/_process_proof.py``
    * - ``DestructiveDegradation``
      - A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 11 </proofs/degradation_joint>`
-     - One, for data that are fitted, *written, not read*: :doc:`Theorem 11 </proofs/degradation_joint>`
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/degradation_joint>`
+     - One, for data that are fitted, *proven*: :doc:`Theorem 11 </proofs/degradation_joint>`
      - Yes, from any start, or, with only censored readings, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
-     - At the fit, *written, not read*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``degradation/_destructive_proof.py``
    * - ``DestructiveDegradation``
      - A Weibull or LogLogistic response
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 12 </proofs/degradation_joint>`
-     - One, for readings at just two times, *written, not read*: :doc:`Theorem 12 </proofs/degradation_joint>`
+     - Enough, *proven*: :doc:`Theorem 12 </proofs/degradation_joint>`
+     - One, for readings at just two times, *proven*: :doc:`Theorem 12 </proofs/degradation_joint>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (readings at just two times)
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (readings at just two times)
      - ``degradation/_destructive_proof.py``
    * - ``DestructiveDegradation``
      - Any other response, such as a Gamma
@@ -1393,7 +1424,7 @@ Degradation and joint models
    * - Joint models of a marker and a life
      - Any that they take
      - Likelihood
-     - None on some data, *written, not read*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`
+     - None on some data, *proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`
      - Open
      - Open
      - Open
@@ -1403,51 +1434,51 @@ Degradation and joint models
 
 - **GammaProcess** (Without stresses, no increment of 0)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/degradation_joint>`) At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/degradation_joint>`) At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
   - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 0, 2], [0, 1, 0, 3], [1, 1, 2, 2], 20)``
   - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1], [0, 1], [1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)``
 
 - **GammaProcess** (Without stresses, some increments of 0)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/degradation_joint>`) Two increments that are not 0 with different rates; or, where those all have one rate, some increment of 0 over a time in which that rate gives more than the resolution.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/degradation_joint>`) Two increments that are not 0 with different rates; or, where those all have one rate, some increment of 0 over a time in which that rate gives more than the resolution.
   - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 4], [0, 1, 1, 4], [1, 1, 1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 3], [0, 1, 1], [1, 1, 1], 20)``
   - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 1], [1, 1, 1], 20)``
 
 - **GammaProcess** (With stresses)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 1 </proofs/degradation_joint>`) Increments at more different stresses than there are covariates, none of these a mix of the others. No coefficients that give every increment one rate on the stress clock: with one covariate and two stresses, some stress has increments of two rates. And of increments of 0 (one covariate): the others are at two stresses or more, or those of 0 are at stresses on both sides of the others' one.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/degradation_joint>`) Increments at more different stresses than there are covariates, none of these a mix of the others. No coefficients that give every increment one rate on the stress clock: with one covariate and two stresses, some stress has increments of two rates. And of increments of 0 (one covariate): the others are at two stresses or more, or those of 0 are at stresses on both sides of the others' one.
   - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
   - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``, ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
 
 - **WienerProcess** (Without stresses)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 8 </proofs/degradation_joint>`) At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
+  - *Exactly when:* (*proven*: :doc:`Theorem 8 </proofs/degradation_joint>`) At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
   - *There is none where:* (*argued*) A path that does not rise overall has a best answer too, a drift of 0 or below, and is refused as it need not reach the threshold.
   - *Just enough:* ``sp.degradation.WienerProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)``
   - *Just short:* ``sp.degradation.WienerProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)``
 
 - **WienerProcess** (With stresses)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 8 </proofs/degradation_joint>`) Increments at more different stresses than there are covariates, none of these a mix of the others, and no coefficients that give every increment one rate on the stress clock. Where some increments are exactly 0 (one covariate): the mean stress of all increments is neither below the least stress at which something moved nor above the greatest.
+  - *Exactly when:* (*proven*: :doc:`Theorem 8 </proofs/degradation_joint>`) Increments at more different stresses than there are covariates, none of these a mix of the others, and no coefficients that give every increment one rate on the stress clock. Where some increments are exactly 0 (one covariate): the mean stress of all increments is neither below the least stress at which something moved nor above the greatest.
   - *Just enough:* ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
   - *Just short:* ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``, ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
 
 - **DestructiveDegradation** (A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 11 </proofs/degradation_joint>`) For one best answer: three units or more with exact readings, measured at two times or more, that do not all lie on one path. (At a single time a whole line of paths is equally good, and the fit refuses to pick one.) With fewer exact readings, the censored readings must hold the path: moved in any direction for ever, its slope and spread included, it makes some reading less likely.
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/degradation_joint>`) For one best answer: three units or more with exact readings, measured at two times or more, that do not all lie on one path. (At a single time a whole line of paths is equally good, and the fit refuses to pick one.) With fewer exact readings, the censored readings must hold the path: moved in any direction for ever, its slope and spread included, it makes some reading less likely.
   - *Just enough:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Normal')``
   - *Just short:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 1], [9, 7, 8], 2, distribution='Normal')``, ``sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Normal')``
 
 - **DestructiveDegradation** (A Weibull or LogLogistic response)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 12 </proofs/degradation_joint>`) Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs.
+  - *Enough:* (*proven*: :doc:`Theorem 12 </proofs/degradation_joint>`) Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs.
   - *There is none where:* (*argued*) Every exact reading lies on one path, and no censored one speaks against it.
   - *Just enough:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Weibull')``
   - *Just short:* ``sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Weibull')``
 
 - **Joint models of a marker and a life** (Any that they take)
 
-  - *There is none where:* (*written, not read*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`) Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path.
+  - *There is none where:* (*proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`) Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path.
 
 Other measures
 --------------
@@ -1523,31 +1554,31 @@ Other measures
    * - ``DegradationAnalysis``: the paths
      - ``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``
      - MSE
-     - Exact condition, *written, not read*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - Exact condition, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
      - ``degradation/_path_proof.py``
    * - ``DegradationAnalysis``: the paths
      - A spline
      - MSE
-     - Enough, *written, not read*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - Enough, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 13 </proofs/degradation_joint>`
+     - At the fit, *proven*: :doc:`Theorem 13 </proofs/degradation_joint>`
      - ``degradation/_path_proof.py``
    * - ``DegradationAnalysis``: the paths
      - ``exponential``, ``power``
      - MSE
-     - Enough, *written, not read*: :doc:`Theorem 14 </proofs/degradation_joint>`
-     - More than one, the most not known, *written, not read*: :doc:`Theorem 14 </proofs/degradation_joint>`
+     - Enough, *proven*: :doc:`Theorem 14 </proofs/degradation_joint>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 14 </proofs/degradation_joint>`
      - Open
      - Open
      - ``degradation/_path_proof.py``
    * - ``DegradationAnalysis``: the paths
      - ``michaelis-menten``, ``offset-exponential``, ``gompertz``
      - MSE
-     - None on some data, *written, not read*: :doc:`Theorem 15 </proofs/degradation_joint>`
+     - None on some data, *proven*: :doc:`Theorem 15 </proofs/degradation_joint>`
      - Open
      - Open
      - Open
@@ -1569,19 +1600,19 @@ Other measures
 
 - **DegradationAnalysis: the paths** (``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 13 </proofs/degradation_joint>`) Each unit is read at as many different times as its path has parameters: two for a line, three for a quadratic. With fewer, any number of paths fit it equally well.
+  - *Exactly when:* (*proven*: :doc:`Theorem 13 </proofs/degradation_joint>`) Each unit is read at as many different times as its path has parameters: two for a line, three for a quadratic. With fewer, any number of paths fit it equally well.
 
 - **DegradationAnalysis: the paths** (A spline)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 13 </proofs/degradation_joint>`) One best path, and no other: readings at as many different times as it has parameters, and spread among its knots. (Bunched, they leave a bend free, and the path of the smallest parameters is given.)
+  - *Enough:* (*proven*: :doc:`Theorem 13 </proofs/degradation_joint>`) One best path, and no other: readings at as many different times as it has parameters, and spread among its knots. (Bunched, they leave a bend free, and the path of the smallest parameters is given.)
 
 - **DegradationAnalysis: the paths** (``exponential``, ``power``)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 14 </proofs/degradation_joint>`) Each unit is read at two different times or more, every reading above 0.
+  - *Enough:* (*proven*: :doc:`Theorem 14 </proofs/degradation_joint>`) Each unit is read at two different times or more, every reading above 0.
 
 - **DegradationAnalysis: the paths** (``michaelis-menten``, ``offset-exponential``, ``gompertz``)
 
-  - *There is none where:* (*written, not read*: :doc:`Theorem 15 </proofs/degradation_joint>`) An offset exponential, of a unit read at three times whose middle reading is the highest or the lowest.
+  - *There is none where:* (*proven*: :doc:`Theorem 15 </proofs/degradation_joint>`) An offset exponential, of a unit read at three times whose middle reading is the highest or the lowest.
 
 Models that maximise nothing
 ----------------------------

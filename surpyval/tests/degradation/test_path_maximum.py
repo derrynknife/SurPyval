@@ -216,3 +216,27 @@ def test_times_that_a_double_cannot_square_are_not_judged():
     with np.errstate(all="ignore"):
         found = path_answer(dg.QuadraticPath, x, y, np.array([1.0, 0.0, 0.0]))
     assert (found.exists, found.why) == (None, "times too large to work with")
+
+
+def test_the_law_of_the_life_has_no_part_in_the_paths_likelihood():
+    from surpyval import Weibull
+
+    class Mine(type(Weibull)):
+        """The package's, of which nothing else is known."""
+
+    mine = Mine.__new__(Mine)
+    mine.__dict__.update(vars(Weibull))
+    rng = np.random.default_rng(1)
+    x, i = np.tile([1.0, 2.0, 3.0, 4.0], 6), np.repeat(range(6), 4)
+    slopes = np.repeat(rng.normal(1.0, 0.2, 6), 4)
+    for law in (Weibull, mine):
+        model = dg.DegradationAnalysis.fit(
+            x,
+            slopes * x + rng.normal(0, 0.1, 24),
+            i,
+            threshold=20.0,
+            path="linear",
+            distribution=law,
+            population_method="reml",
+        )
+        assert model.maximum_exists is True
