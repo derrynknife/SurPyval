@@ -39,6 +39,9 @@ PANEL_TOL = 1e-9
 SEARCH_STEPS = 200
 _LAST_STEPS = 40
 _LEFT = 1e-6
+#: The most grids that a fit is searched on, each planned at the answer of the
+#: search before (most take two).
+_GRIDS = 6
 #: On the reset clock in a model with cycles: the most moves counted
 #: between two visits, and the share of a gap's chance that may be left
 #: out of it without a warning.
@@ -365,6 +368,23 @@ def _warn_unbounded(what: str, stopped: bool, left: float) -> None:
     )
 
 
+def _same(one: float, other: float) -> bool:
+    """Whether two values of a log-likelihood on two grids are the same to the
+    accuracy of a grid."""
+    return abs(one - other) <= 10.0 * PANEL_TOL * (1.0 + abs(other))
+
+
+def _off_its_grid(lik: Any, joint: Any) -> float:
+    """What the log-likelihood of the fit ``joint`` is off by on the grid that
+    it was found on, against one planned at its estimates; 0 within the
+    accuracy of a grid, and where it is not a number (the fit says so)."""
+    lik.plan(joint.models)
+    own = float(lik.neg_ll(joint.models))
+    if not np.isfinite(own) or _same(own, joint.neg_ll):
+        return 0.0
+    return abs(own - joint.neg_ll)
+
+
 class _PanelFit:
     """The fit to states seen at visits that the parametric panel models
     share (with or without covariates): the likelihood on either clock,
@@ -502,23 +522,7 @@ class _PanelFit:
         steps = SEARCH_STEPS
         if clock == "forward":
             lik.plan(models)
-            nodes = lik.nodes
-            joint = _joint.fit(
-                models,
-                lik.neg_ll,
-                what,
-                covariance=False,
-                central=True,
-                units=units,
-                steps=steps,
-            )
-            # (what is left of them, for the searches from its answer)
-            steps = max(steps - joint.steps, _LAST_STEPS)
-            models = joint.models
-            # (the grid again at the estimate, and the search from there
-            # where it moved)
-            lik.plan(models)
-            if not np.array_equal(nodes, lik.nodes):
+            for _ in range(_GRIDS):
                 joint = _joint.fit(
                     models,
                     lik.neg_ll,
@@ -528,8 +532,15 @@ class _PanelFit:
                     units=units,
                     steps=steps,
                 )
+                # (what is left of them, for the searches from its answer)
                 steps = max(steps - joint.steps, _LAST_STEPS)
                 models = joint.models
+                # A grid is right where it was planned, and the search can go
+                # far from there: planned again at its answer, until the
+                # likelihood there is the one that it was found by.
+                lik.plan(models)
+                if _same(lik.neg_ll(models), joint.neg_ll):
+                    break
         joint = _joint.fit(
             models,
             lik.neg_ll,
@@ -542,6 +553,10 @@ class _PanelFit:
         stopped = joint.steps >= steps
         joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
         left = getattr(lik, "left", 0.0)
+        if clock == "forward":
+            # (by a likelihood of its own: this one keeps its grid)
+            fresh = cls._likelihood(pdata, fitters, clock, max_moves)
+            left = max(left, _off_its_grid(fresh, joint))
         if joint.maximum != "no finite maximum" and left > _LEFT:
             joint = replace(joint, maximum="unverified")
         if joint.maximum == "unverified":
