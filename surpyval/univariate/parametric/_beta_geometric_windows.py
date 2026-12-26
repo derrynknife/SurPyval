@@ -80,8 +80,9 @@ NONE = -200.0
 nan = np.nan
 _EPS = float(np.finfo(float).eps)
 _MOST_BOXES = 20000
-#: The most boxes times trials looked at in a fit: 0.2 s, about
-_MOST_TRIALS = 500_000
+#: The most boxes times trials looked at in a fit: 0.7 s, for a fit so near an
+#: edge that they run out; most take a tenth of it
+_MOST_TRIALS = 700_000
 _AT_ONCE = 512
 #: The log of the least ratio that a search looks at
 _FAR = -18.0

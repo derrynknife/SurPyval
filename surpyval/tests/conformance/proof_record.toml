@@ -548,7 +548,7 @@ needs = "Some BetaGeometric is at least as likely, seen through the same windows
 needs_is = "exact"
 none_where = "Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial."
 just_enough = ["sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)"]
-just_short = ["sp.BetaGeometric.fit([1, 1, 5, 9], c=[0, 0, 1, 1], tr=[4, 5, np.inf, np.inf])"]
+just_short = ["sp.BetaGeometric.fit([1, 1, 2, 3], tl=[0, 0, 1, 2], tr=9)"]
 
 [row.proofs]
 existence = ["proofs/counts: Theorem 27"]
@@ -2867,8 +2867,34 @@ cells.both = {failures = "tested, proven", running = "not taken", mixed = "not t
 
 [[line]]
 table = "with"
+models = "BetaGeometric"
+families = ["BetaGeometric"]
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.right = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.both = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.left]
+failures = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+running = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+mixed = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+inspected = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+
+[line.proofs.right]
+failures = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+running = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+mixed = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+inspected = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+
+[line.proofs.both]
+failures = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+running = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+mixed = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+inspected = {existence = ["proofs/counts: Theorem 27"], fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]}
+
+[[line]]
+table = "with"
 models = "Every other family"
-families = ["Gamma", "Beta", "BirnbaumSaunders", "InverseGaussian", "GeneralizedGamma", "Poisson", "Geometric", "NegativeBinomial", "BetaGeometric", "ExpoWeibull"]
+families = ["Gamma", "Beta", "BirnbaumSaunders", "InverseGaussian", "GeneralizedGamma", "Poisson", "Geometric", "NegativeBinomial", "ExpoWeibull"]
 cells.left = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}

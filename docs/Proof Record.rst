@@ -195,6 +195,14 @@ One sample, by maximum likelihood
      - Open
      - At the fit, *proven*: :doc:`Theorem 15b </proofs/counts>` (where some unit seen from the start outlived its first trial; with weights and zeros too; not for counts above 3,000, nor with ``a`` or ``b`` fixed)
      - ``univariate/parametric/_beta_geometric_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
+   * - BetaGeometric
+     - With right truncation, with or without left; any censoring
+     - Likelihood
+     - Exact condition, *written, not read*: :doc:`Theorem 27 </proofs/counts>`
+     - Open
+     - Open
+     - At the fit, *written, not read*: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>` (with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``))
+     - :doc:`proofs/counts`, ``univariate/parametric/_beta_geometric_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, two stages
      - Without windows, any censoring
      - Likelihood
@@ -411,6 +419,13 @@ One sample, by maximum likelihood
   - *There is none where:* (*proven*: :doc:`Theorem 2 </proofs/counts>`) No exact failure and no interval, and a share found failed that is never below its value over all ages.
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 9])``
   - *Just short:* ``sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])``
+
+- **BetaGeometric** (With right truncation, with or without left; any censoring)
+
+  - *Exactly when:* (*written, not read*: :doc:`Theorem 27 </proofs/counts>`) Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never.
+  - *There is none where:* (*written, not read*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial.
+  - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)``
+  - *Just short:* ``sp.BetaGeometric.fit([1, 1, 2, 3], tl=[0, 0, 1, 2], tr=9)``
 
 - **Hypoexponential, two stages** (Without windows, any censoring)
 

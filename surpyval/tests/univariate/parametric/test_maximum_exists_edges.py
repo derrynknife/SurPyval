@@ -444,7 +444,6 @@ def test_no_hypoexponential_is_refused_for_a_count_of_its_failures():
         "Poisson",
         "Geometric",
         "Hypoexponential",
-        "BetaGeometric",
     ],
 )
 def test_truncated_rows_are_not_read_by_these_proofs(family):
