@@ -356,8 +356,12 @@ class MixtureModel(
         :meth:`standard_errors`, :meth:`param_cb`, :meth:`cb` and
         :meth:`quantile_cb` are the fitted model's too.
         """
-        from .parametric import is_custom_distribution
+        from .parametric import (
+            check_name_reads_back_as_itself,
+            is_custom_distribution,
+        )
 
+        check_name_reads_back_as_itself(self.dist)
         out = {
             "model": "MixtureModel",
             "dist": self.dist.name,
