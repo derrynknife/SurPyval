@@ -1596,6 +1596,11 @@ def _proves_none(family: Family, phi: NDArray) -> bool:
     values = family.value(family.h.at(at_0), knots[:, None])
     k = int(np.argmax(values))
     level = float(values[k])
+    # Most data show at once that nothing is to be proven: at this variance
+    # the best of all has the coordinate above 0
+    best = family.ceilings(at_0[[k]], knots[[k]])
+    if best is None or (best.phi[0, edge] > 0 and best.value[0] > level):
+        return False
     end = side.furthest(taken.taken(np.array([k])), level)
     if end is None:
         return False
