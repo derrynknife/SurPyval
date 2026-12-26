@@ -179,3 +179,15 @@ def test_the_size_of_the_weights_decides_nothing(size):
     model._neg_ll += 0.01 * size
     model.params = model.params * [1.02, 1.0, 1.0]
     assert _peak.check_model(model).gap is None
+
+
+def test_rows_all_but_certain_leave_nothing_to_prove():
+    # Looked at once, failed at 4, 6 and 8 and running at 6: with the
+    # baseline and the coefficient without end every row is certain, where
+    # the likelihood has no curvature. (The proof divided by 0.)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.AH(sp.Rayleigh).fit(
+            [8, 4, 6, 6], [[1.0], [1.0], [2.0], [0.0]], c=[-1, -1, -1, 1]
+        )
+    assert model.maximum == "no finite maximum"

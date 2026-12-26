@@ -56,7 +56,7 @@ from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from .._no_maximum import LIFE_MODELS_HERE
-from ..distributional._spread_lines import _FAMILIES
+from ..distributional._spread_lines import FAMILIES
 
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
 #: The most ranges looked at before giving up.
@@ -99,7 +99,7 @@ class Line:
     ) -> None:
         self.spread, _ = _LAWS[family]
         law = "Weibull_" if family == "Exponential_" else family
-        self.law = _FAMILIES[law][0]
+        self.law = FAMILIES[law][0]
         self.n, self.R = n, float(n[kind == 0].sum())
         self.shift = float(n @ y / n.sum())
         self.y = y - self.shift

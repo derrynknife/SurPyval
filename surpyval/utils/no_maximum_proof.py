@@ -1075,3 +1075,7 @@ def _level(model: Model, rows: Rows) -> npt.NDArray | None:
         return None
     d = np.insert(mix, 1, 1.0)
     return _exact_direction(model, rows, programme, d, level=True)
+
+
+#: For the proofs that other packages make of their own numbers
+add_to, sign_of = _plus, _sign

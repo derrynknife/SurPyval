@@ -56,15 +56,20 @@ from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     SIZES,
     Proof,
-    _corners,
-    _root,
     ceiling,
+    corners_of,
     not_below_rounding,
+    root_of,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, one_age, prove
 
-from .._no_maximum import DISTRIBUTION, _at_one_age, _message, read_rows
+from .._no_maximum import (
+    DISTRIBUTION,
+    one_age_message,
+    read_rows,
+    run_off_message,
+)
 from ..kinds import DISTRIBUTIONAL
 from . import _links
 from ._concave import _LIFE, _LOCATION, Concave, _full_rank, groups_of
@@ -332,7 +337,7 @@ def prove_blocks(
                 for e in onp.diag(step)
             ]
         )
-        root = _root(J @ spread[place, place] @ J.T)
+        root = root_of(J @ spread[place, place] @ J.T)
         if root is None:
             return None
         roots.append(root)
@@ -359,7 +364,7 @@ def _ceiling_over(
 ) -> "float | None":
     """The sum of ``maximum_proof.ceiling`` of each block, the points of the
     same number of each block taken together."""
-    corners = [_corners(len(root)) for root in roots]
+    corners = [corners_of(len(root)) for root in roots]
     steps = [root.T @ here[at_] for root, at_ in zip(roots, blocks.places)]
     parts = list(zip(roots, blocks.places, steps, corners))
     kept: dict = {}
@@ -416,7 +421,7 @@ def existence(bound: Any, data: Any, held: dict) -> Existence:
         Z = (found.Z[group.rows] - group.middle) @ group.into
         rows = read_rows(units, Z, bound.dist.support)
         if one_age(rows):
-            words = _at_one_age(name, rows, DISTRIBUTION)
+            words = one_age_message(name, rows, DISTRIBUTION)
             return Existence(False, _of_group(words, bound, found, group))
         once = not onp.any(rows.has_low & rows.has_high)
         concave = name in _ONE_NUMBER and (link is not None or not once)
@@ -424,7 +429,7 @@ def existence(bound: Any, data: Any, held: dict) -> Existence:
         spread = name in _ONE_NUMBER or bool(rows.exact.any())
         proof = prove(rows, Model(True, spread, log, True, concave, link))
         if proof.why and proof.why != "level":
-            words = _message([], name, rows, proof.why, DISTRIBUTION)
+            words = run_off_message([], name, rows, proof.why, DISTRIBUTION)
             return Existence(False, _of_group(words, bound, found, group))
         sure = sure and proof.exists
     return Existence(True if sure else None)

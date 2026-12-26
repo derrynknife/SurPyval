@@ -76,7 +76,7 @@ def _highest(name, y, z, c, starts, seed):
 @pytest.mark.parametrize("name", LAWS)
 def test_the_tangents_of_each_law(name):
     law, _ = LAWS[name]
-    parts = _spread_lines._FAMILIES[f"{name}_"][0]
+    parts = _spread_lines.FAMILIES[f"{name}_"][0]
     grid = np.linspace(-9, 9, 200_001)
     for part, value in zip(parts, (law.logpdf, law.logsf, law.logcdf)):
         ell, psi, low, high = part
@@ -101,7 +101,7 @@ def test_the_ceiling_is_above_the_likelihood_over_the_whole_box(name, columns):
     c = rng.choice([0, 0, 0, 1, -1], n)
     c[:6] = 0
     X = np.column_stack([np.ones(n), Z[:, :1]])
-    parts = _spread_lines._FAMILIES[f"{name}_"][0]
+    parts = _spread_lines.FAMILIES[f"{name}_"][0]
     f = _spread_lines.Lines(parts, y, c, np.ones(n), X, Z)
     inside = 0
     for half in (0.001, 0.03, 0.3):

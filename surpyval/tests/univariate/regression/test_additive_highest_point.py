@@ -4,7 +4,6 @@ off, worked out here in many digits."""
 
 import warnings
 
-import mpmath
 import numpy as np
 import pytest
 
@@ -62,6 +61,7 @@ def _far(x, c, z, b, name):
     """The highest log-likelihood over the coefficient of one covariate, and
     over the places of a baseline with the shape (or one over the scale)
     ``b``, in 700 digits: at each end of the support and within it."""
+    mpmath = pytest.importorskip("mpmath")
     mp = mpmath.mp
     ages = sorted(set(x))
     places = [t for t in ages] + [

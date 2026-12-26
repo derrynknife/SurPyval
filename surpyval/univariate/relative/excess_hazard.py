@@ -83,9 +83,9 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.univariate.regression._no_maximum import (
     NO_PENALTY,
+    refusal_wanted,
+    refuse_proven,
 )
-from surpyval.univariate.regression._no_maximum import _refuse as refuse_proven
-from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import fit_from_columns

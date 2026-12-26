@@ -254,7 +254,7 @@ _LOGISTIC = (
 #: Each family's law of a failure, a unit running and one found failed;
 #: whether ``y`` is the log age; and whether its second parameter is ``b``
 #: (else one over it).
-_FAMILIES = {
+FAMILIES = {
     "Weibull_": (_GUMBEL, True, True),
     "LogNormal_": (_NORMAL, True, False),
     "LogLogistic_": (_LOGISTIC, True, True),
@@ -564,7 +564,7 @@ def _covered(
 def lines_of(bound: Any, data: Any, held: dict) -> "Lines | None":
     """The data of a fit of ``bound``, where it is one of those covered."""
     family = family_of(bound.dist)
-    if family not in _FAMILIES or any(
+    if family not in FAMILIES or any(
         name in bound.parameter_names or value != 0
         for name, value in held.items()
     ):
@@ -574,7 +574,7 @@ def lines_of(bound: Any, data: Any, held: dict) -> "Lines | None":
         for name, bounds in zip(bound.links, bound.bounds)
     ):
         return None
-    law, log, _ = _FAMILIES[family]
+    law, log, _ = FAMILIES[family]
     n = np.asarray(data._likelihood_counts(), dtype=float)
     kept = n > 0
     t = np.asarray(data.t, dtype=float)[kept]
@@ -699,7 +699,7 @@ def form_of(bound: Any, data: Any, held: dict) -> "Form | None":
     lines = lines_of(bound, data, held)
     if lines is None:
         return None
-    _, log, shape = _FAMILIES[family_of(bound.dist)]
+    _, log, shape = FAMILIES[family_of(bound.dist)]
     return Form(
         lines,
         check,

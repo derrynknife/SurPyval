@@ -57,11 +57,11 @@ import numpy.typing as npt
 
 from surpyval.utils.no_maximum_proof import (
     Model,
-    _plus,
-    _sign,
+    add_to,
     exactly,
     prove,
     rows_of,
+    sign_of,
     solve_exactly,
 )
 
@@ -130,11 +130,11 @@ def _pays(
     ):
         times = exactly(count)
         if _PAID[kind]:
-            _plus(total, {exactly(age): Fraction(1)}, times)
-            _plus(total, {exactly(A): Fraction(1)}, -times)
+            add_to(total, {exactly(age): Fraction(1)}, times)
+            add_to(total, {exactly(A): Fraction(1)}, -times)
         else:
-            _plus(total, {None: exactly(age) - exactly(A)}, times)
-    sign = _sign(total)
+            add_to(total, {None: exactly(age) - exactly(A)}, times)
+    sign = sign_of(total)
     return sign is not None and sign >= 0
 
 
