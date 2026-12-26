@@ -20,15 +20,18 @@ multipliers (theorem 4). All in ranges
 
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import linprog
 
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils import enclosures as en
 from surpyval.utils.box_proof import evaluate
 from surpyval.utils.enclosures import Iv
+from surpyval.utils.weights import as_weighted
 
 from ..kinds import ADDITIVE_HAZARD
 
@@ -39,6 +42,10 @@ _COST = 1e-7
 #: Ranges of shapes looked at before giving up
 RANGES = 20_000
 _AT_ONCE = 64
+#: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
+_FLOOR = 1e-8
+#: The width, as a share, at which a range is tried without it
+_NARROW = 1e-2
 
 
 class Rows(NamedTuple):
@@ -74,21 +81,25 @@ class Ceiling(NamedTuple):
 # -- the best scale and coefficients at a shape -------------------------------
 
 
-def _slopes(rows: Rows, s: float) -> "tuple[Array, Array]":
-    """What ``h`` and ``H`` read of ``(t, beta)``."""
-    e = np.exp(s * np.log(rows.x / rows.x.max()))
+def _slopes(rows: Rows, s: float, floor: float = 0.0) -> "tuple[Array, Array]":
+    """What ``h`` and ``H`` read of ``(t, beta)``. ``floor`` is added to
+    ``e^{s y}`` in the limits, not in what ``H`` costs: the first balance of
+    theorem 1 then holds with an inequality, and the ceiling is higher; but
+    numbers of 1e-50 need not cancel."""
+    e = np.exp(s * np.log(rows.x / rows.x.max())) + floor
     h = np.column_stack([s * e / rows.x, rows.Z])
     H = np.column_stack([e, rows.x[:, None] * rows.Z])
     return h, H
 
 
-def best_at(rows: Rows, s: float, start: "Array | None" = None) -> Any:
+def best_at(rows: Rows, s: float, floor: float = 0.0) -> Any:
     """``(t, beta)`` close to the best at the shape ``s``, by Newton's steps
     on the log-likelihood with a small multiple of the logs of the limits
     added; ``None`` where none is found."""
-    A, B = _slopes(rows, s)
+    A, B = _slopes(rows, s, floor)
     d, N = A.shape[1], rows.x.size
     gain, loss = rows.n * rows.failed, rows.n @ B
+    loss[0] = rows.n @ np.exp(s * np.log(rows.x / rows.x.max()))
     # (each column in units of its size)
     unit = 1.0 / np.maximum(
         np.maximum(np.max(np.abs(A), axis=0), np.max(np.abs(B), axis=0)),
@@ -97,11 +108,6 @@ def best_at(rows: Rows, s: float, start: "Array | None" = None) -> Any:
     A, B, loss = A * unit, B * unit, loss * unit
     p = np.zeros(d)
     p[0] = np.sum(gain) / max(rows.n @ B[:, 0], 1e-300)
-    if start is not None:
-        p = start / unit
-        if np.any(A @ p <= 0) or np.any(B @ p <= 0):
-            p = np.zeros(d)
-            p[0] = np.sum(gain) / max(rows.n @ B[:, 0], 1e-300)
     cost = 1e-2 * np.sum(gain)
     last = _COST / (2.0 * N)
 
@@ -167,17 +173,24 @@ class _Set(NamedTuple):
     #: ``H >= 0``
     on_h: Array
     on_H: Array
+    #: (ranges,): what was added to ``e^{s y}`` in the limits
+    floor: "Array | float" = 0.0
 
 
-def _multipliers(rows: Rows, p: Array, s: float) -> "tuple[Array, Array]":
-    A, B = _slopes(rows, s)
+def _multipliers(
+    rows: Rows, p: Array, s: float, floor: float = 0.0
+) -> "tuple[Array, Array]":
+    A, B = _slopes(rows, s, floor)
     cost = _COST / (2.0 * rows.x.size)
     return (rows.n * rows.failed + cost) / (A @ p), cost / (B @ p)
 
 
-def _parts(rows: Rows, y: Iv, s: Any) -> "tuple[Any, Any]":
-    """``s e^{s y} / x`` and ``e^{s y}``."""
+def _parts(rows: Rows, y: Iv, s: Any, floor: Any = None) -> "tuple[Any, Any]":
+    """``s e^{s y} / x`` and ``e^{s y}``, with ``floor`` added to the
+    exponential."""
     e = en.exp(s * y)
+    if floor is not None:
+        e = e + Iv(floor)
     return e * s / en.constant(rows.x), e
 
 
@@ -191,9 +204,10 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
     with np.errstate(all="ignore"):
         # Numbers, not yet a proof: how the multipliers have to move with s
         e = np.exp(c[:, None] * np.log(x / x.max()))
+        floor = np.broadcast_to(q.floor, (k,))[:, None]
         G = np.empty((k, d, 2 * x.size))
-        G[:, 0, : x.size] = c[:, None] * e / x
-        G[:, 0, x.size :] = e
+        G[:, 0, : x.size] = c[:, None] * (e + floor) / x
+        G[:, 0, x.size :] = e + floor
         G[:, 1:, : x.size] = rows.Z.T
         G[:, 1:, x.size :] = (x[:, None] * rows.Z).T
         w = np.concatenate([q.on_h, q.on_H], axis=1)
@@ -214,7 +228,7 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
         at = np.einsum("kij,kj->ki", M, want - np.einsum("kij,kj->ki", G, w))
         ly = np.log(x / x.max())
         dG = np.zeros((k, 2 * x.size))
-        dG[:, : x.size] = e / x * (1.0 + c[:, None] * ly)
+        dG[:, : x.size] = (e * (1.0 + c[:, None] * ly) + floor) / x
         dG[:, x.size :] = e * ly
         moved = w + np.einsum("kij,kj->ki", D, at)
         slope = np.zeros((k, d))
@@ -245,8 +259,9 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
             s = p[0]
             on_h, on_H = multipliers(s)
             if j == 0:
-                a, b = _parts(rows, y, s)
-                return [b * n, -(on_h * a), -(on_H * b)]
+                a, b = _parts(rows, y, s, floor)
+                e = _parts(rows, y, s)[1]
+                return [e * n, -(on_h * a), -(on_H * b)]
             z = rows.Z[:, j - 1]
             xz = Iv(x) * z
             return [
@@ -276,7 +291,7 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
     # The rest is made up by a further move D l with (G(s) D) l = lack: l is
     # M lack to within |1 - M G(s) D| of itself
     S = Iv(L, U)
-    a, b = _parts(rows, y, S)
+    a, b = _parts(rows, y, S, floor)
     first_guess = [
         sum(
             (Iv(M[:, i, j]) * lack[j] for j in range(1, d)),
@@ -350,22 +365,45 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
 def next_to_0(rows: Rows, end: float, q: "tuple[Array, Array]") -> float:
     """The ceiling of theorem 4 over the shapes from 0 to ``end``, by the
     multipliers ``q`` of a larger shape, those of ``H >= 0`` left out."""
-    x, n = rows.x, rows.n
-    on_h = q[0].copy()
-    # The covariates' balances are made exact by ranges for d - 1 of them:
-    # one covariate, one multiplier
-    if rows.Z.shape[1] != 1:
+    x, n, Z = rows.x, rows.n, rows.Z
+    p = Z.shape[1]
+    on_h = q[0]
+    # The covariates' balances are made exact by a move D l of the
+    # multipliers, as in theorem 2
+    D = on_h[:, None] ** 2 * Z / np.where(rows.failed, n, 1.0)[:, None]
+    with np.errstate(all="ignore"):
+        unit = 1.0 / np.sqrt(np.sum(Z * D, axis=0))
+        D = D * unit
+        M = np.linalg.pinv((Z * unit).T @ D)
+    if not (np.all(np.isfinite(D)) and np.all(np.isfinite(M))):
         return np.inf
-    z = rows.Z[:, 0]
-    k = int(np.argmax(on_h * np.abs(z)))
-    if z[k] == 0:
+    lack = [
+        ((Iv(x) * Z[:, j] * n).sum() - (Iv(on_h) * Z[:, j]).sum()) * unit[j]
+        for j in range(p)
+    ]
+    off = 0.0
+    for i in range(p):
+        row = Iv(0.0)
+        for j in range(p):
+            cell = Iv(0.0)
+            for m in range(p):
+                part = (Iv(Z[:, m]) * D[:, j]).sum() * unit[m]
+                cell = cell + Iv(M[i, m]) * part
+            row = row + Iv((cell - float(i == j)).size)
+        off = max(off, float(row.hi))
+    if not off < 0.5:
         return np.inf
-    others = np.arange(x.size) != k
-    rest = (Iv(x) * z * n).sum() - (Iv(on_h[others]) * z[others]).sum()
-    own = rest / float(z[k])
-    if not own.lo > 0:
+    first = [
+        sum((Iv(M[i, j]) * lack[j] for j in range(p)), Iv(0.0))
+        for i in range(p)
+    ]
+    size = max(float(g.size) for g in first)
+    more = float((Iv(off) * size / (1.0 - Iv(off))).hi)
+    all_h = Iv(on_h)
+    for i in range(p):
+        all_h = all_h + Iv(D[:, i]) * (first[i] + Iv(-more, more))
+    if not (np.all(all_h.lo >= 0) and np.all(all_h.lo[rows.failed] > 0)):
         return np.inf
-    all_h = Iv(np.where(others, on_h, own.lo), np.where(others, on_h, own.hi))
     s = Iv(np.zeros(1), np.full(1, end))
     y = rows.y
     a, b = _parts(rows, y, Iv(s.lo[:, None], s.hi[:, None]))
@@ -377,73 +415,157 @@ def next_to_0(rows: Rows, end: float, q: "tuple[Array, Array]") -> float:
     return float((-((en.log(all_h[f] / en.constant(nf)) + 1.0) * nf)).sum().hi)
 
 
-class Late(NamedTuple):
-    """Theorem 3's balance that the last unit is in, with one covariate: the
-    unit, and another of the other sign (``None`` if its covariate is 0)."""
+class Balance(NamedTuple):
+    """Units with weights above 0 whose covariates, so weighted, add to
+    exactly 0. The first is the one it was looked for."""
 
-    k: int
-    m: "int | None"
+    units: "list[int]"
+    #: Exact, the first 1
+    weights: "list[Fraction]"
 
 
-def late_balances(rows: Rows) -> "list[Late]":
-    x, z = rows.x, rows.Z[:, 0]
+def _exact(Z: Array, units: "list[int]") -> "list[Fraction] | None":
+    """The weights of ``units`` that balance, the first 1, worked out in
+    fractions; ``None`` where there are none above 0."""
+    rows = [[Fraction(float(v)) for v in Z[u]] for u in units]
+    k, p = len(units) - 1, Z.shape[1]
+    # p equations in the weights of the others
+    table = [
+        [rows[i + 1][j] for i in range(k)] + [-rows[0][j]] for j in range(p)
+    ]
+    at = 0
+    for i in range(k):
+        pick = next((j for j in range(at, p) if table[j][i] != 0), None)
+        if pick is None:
+            return None
+        table[at], table[pick] = table[pick], table[at]
+        head = table[at][i]
+        table[at] = [v / head for v in table[at]]
+        for j in range(p):
+            if j != at and table[j][i] != 0:
+                by = table[j][i]
+                table[j] = [v - by * w for v, w in zip(table[j], table[at])]
+        at += 1
+    if any(table[j][k] != 0 for j in range(at, p)):
+        return None
+    found = [Fraction(1)] + [table[i][k] for i in range(k)]
+    return found if all(w > 0 for w in found) else None
+
+
+def balance_of(
+    rows: Rows, unit: int, among: Array, cost: Array
+) -> "Balance | None":
+    """A balance that holds ``unit`` and some of ``among``, with the least
+    ``cost`` in all; ``None`` where none is found."""
+    Z = rows.Z
+    if not np.any(Z[unit]):
+        return Balance([unit], [Fraction(1)])
+    among = among[among != unit]
+    if not among.size:
+        return None
+    if Z.shape[1] == 1:
+        z = Z[among, 0]
+        other = among[z * np.sign(Z[unit, 0]) < 0]
+        if not other.size:
+            return None
+        k = int(other[np.argmin(cost[other] / np.abs(Z[other, 0]))])
+        return Balance(
+            [unit, k],
+            [Fraction(1), Fraction(-Z[unit, 0]) / Fraction(Z[k, 0])],
+        )
+    size = np.max(np.abs(Z), axis=0)
+    size = np.where(size > 0, size, 1.0)
+    scale = np.max(cost[among])
+    found = linprog(
+        cost[among] / scale,
+        A_eq=(Z[among] / size).T,
+        b_eq=-Z[unit] / size,
+        method="highs-ds",
+    )
+    if found.status != 0:
+        return None
+    kept = among[found.x > 1e-9 * np.max(found.x)]
+    units = [unit, *(int(k) for k in kept)]
+    weights = _exact(Z, units)
+    return None if weights is None else Balance(units, weights)
+
+
+def _above(w: Fraction) -> Iv:
+    """The range of a fraction above 0."""
+    v = float(w)
+    return Iv(np.nextafter(v, 0.0), np.nextafter(v, np.inf))
+
+
+def late_balances(rows: Rows, most: int = 5) -> "list[Balance]":
+    """Theorem 3's ``B``: of units seen no earlier than the last failure."""
+    x = rows.x
+    last = np.flatnonzero(x >= np.max(x[rows.failed]))
+    last = last[np.argsort(-x[last], kind="stable")]
+    found: list[Balance] = []
+    for k in last:
+        one = balance_of(rows, int(k), np.arange(x.size), 1.0 / (rows.n * x))
+        if one is not None:
+            found.append(one)
+        if len(found) == most:
+            break
+    return found
+
+
+def early_balances(rows: Rows, most: int = 200) -> "list[Balance]":
+    """Theorem 3's ``B_f``, for the failures that are in a balance: each with
+    its last age as early as it can be."""
+    x = rows.x
+    order = np.argsort(x, kind="stable")
     found = []
-    for k in np.flatnonzero(x >= np.max(x[rows.failed])):
-        if z[k] == 0:
-            found.append(Late(int(k), None))
-            continue
-        other = np.flatnonzero(z * np.sign(z[k]) < 0)
-        if other.size:
-            size = rows.n[other] * x[other] / 1.0
-            found.append(Late(int(k), int(other[np.argmax(size)])))
+    for f in np.flatnonzero(rows.failed)[:most]:
+        first = int(np.searchsorted(x[order], x[f], side="right"))
+        low, high, best = first, x.size, None
+        while low <= high:
+            middle = (
+                low if best is None and low == first else (low + high) // 2
+            )
+            one = balance_of(rows, int(f), order[:middle], 1.0 / x)
+            if one is None:
+                low = middle + 1
+            else:
+                best, high = one, middle - 1
+        if best is not None:
+            found.append(best)
     return found
 
 
-def partners(rows: Rows) -> "list[tuple[int, int | None]]":
-    """The failures in a balance, with the first seen of the other sign."""
-    x, z = rows.x, rows.Z[:, 0]
-    found: list[tuple[int, Any]] = []
-    for f in np.flatnonzero(rows.failed):
-        if z[f] == 0:
-            found.append((int(f), None))
-            continue
-        other = np.flatnonzero(z * np.sign(z[f]) < 0)
-        if other.size:
-            found.append((int(f), int(other[np.argmin(x[other])])))
-    return found
-
-
-def far_up(rows: Rows, S: float, late: Late) -> float:
+def far_up(
+    rows: Rows, S: float, late: Balance, early: "list[Balance]"
+) -> float:
     """The ceiling of theorem 3 for every shape of ``S`` and more."""
-    x, n, z = rows.x, rows.n, rows.Z[:, 0]
+    x, n = rows.x, rows.n
     X = en.constant(x)
-    k, m = late
+    k = late.units[0]
     # The failures whose hazard falls with the shape
     small, rate = Iv(0.0), Iv(0.0)
     alone = rows.failed.copy()
-    for f, g in partners(rows):
-        b = f if g is None or x[f] >= x[g] else g
+    for units, weights in early:
+        b = units[int(np.argmax(x[units]))]
         if not x[b] < x[k]:
             continue
-        A = X[f].inverse()
-        if g is not None:
-            A = A + Iv(abs(z[f])) / Iv(abs(z[g])) / X[g]
+        f = units[0]
+        A = Iv(0.0)
+        for i, w in zip(units, weights):
+            A = A + _above(w) / X[i]
         alone[f] = False
         small = small + en.log(A) * float(n[f])
         rate = rate + en.log(X[k] / X[b]) * float(n[f])
     share = np.ones(x.size)
-    for i in [k] if m is None else [k, m]:
+    for i in late.units:
         if alone[i]:
             share[i] = 0.5
-    # What of n H the two of the late balance keep
+    # What of n H the units of the late balance keep
     keep = np.where(alone, 1.0 - share, 1.0)
-    kappa = Iv(n[k] * keep[k])
-    if m is not None:
-        # sum n H >= c (w_k H_k / x_k + w_m H_m / x_m), with w_k = |z_m|
-        # and w_m = |z_k|
-        one = kappa * X[k] / Iv(abs(z[m]))
-        two = Iv(n[m] * keep[m]) * X[m] / Iv(abs(z[k]))
-        kappa = Iv(min(one.lo, two.lo)) * Iv(abs(z[m])) / X[k]
+    least = [
+        (Iv(n[i] * keep[i]) * X[i] / _above(w)).lo
+        for i, w in zip(late.units, late.weights)
+    ]
+    kappa = Iv(float(min(least))) / X[k]
     N = Iv(n[rows.failed]).sum()
     if not (rate.lo > 0 and S >= max(1.0, float((N / rate).hi))):
         return np.inf
@@ -475,14 +597,15 @@ def ceiling(
     """Whether nothing is more than ``within`` above ``level``, the
     log-likelihood of a fit with the shape ``s``."""
     K = level + 0.999 * within
-    if rows.Z.shape[1] != 1:
-        return Ceiling(None, "more than one covariate", None, 0)
     by = late_balances(rows)
     if not by:
         return Ceiling(None, "the last unit is in no balance", None, 0)
+    early = early_balances(rows)
+    if not early:
+        return Ceiling(None, "no failure is in a balance", None, 0)
     S = 1.25 * max(s, 1.0)
     while True:
-        top = min(far_up(rows, S, one) for one in by)
+        top = min(far_up(rows, S, one, early) for one in by)
         if top <= level:
             break
         S *= 1.1
@@ -506,10 +629,14 @@ def ceiling(
     edge = 0.5 * small
     grid = np.unique(np.r_[np.geomspace(edge, S, 40), s * 0.999, s * 1.001])
     grid = np.unique(np.r_[edge, grid[(grid > edge) & (grid < S)], S])
-    waiting = list(zip(grid[:-1], grid[1:]))
+    # (with the floor far above the fit's shape, where all is much lower)
+    waiting = [
+        (a, b, _FLOOR if a > 1.5 * s else 0.0)
+        for a, b in zip(grid[:-1], grid[1:])
+    ]
     while waiting:
         now, waiting = waiting[-_AT_ONCE:], waiting[:-_AT_ONCE]
-        lo, hi = np.array(now).T
+        lo, hi, floor = (np.array([w[j] for w in now]) for j in range(3))
         looked += lo.size
         if looked > RANGES:
             return Ceiling(None, "out of steps", float(lo[0]), looked, S)
@@ -518,21 +645,25 @@ def ceiling(
         known = np.zeros(lo.size, dtype=bool)
         for i in range(lo.size):
             c = 0.5 * (lo[i] + hi[i])
-            p = best_at(rows, c)
+            p = best_at(rows, c, floor[i])
             if p is None:
                 continue
             known[i] = True
-            on_h[i], on_H[i] = _multipliers(rows, p, c)
+            on_h[i], on_H[i] = _multipliers(rows, p, c, floor[i])
             if log_likelihood(rows, c, p[0], p[1:]).lo > K:
                 return Ceiling(None, "higher", float(c), looked, S)
-        tops = over_ranges(rows, lo, hi, _Set(on_h, on_H))
+        tops = over_ranges(rows, lo, hi, _Set(on_h, on_H, floor))
         done = known & (tops <= K)
         best = max(best, float(np.max(tops[done], initial=-np.inf)))
-        for a, b in zip(lo[~done], hi[~done]):
+        for k in np.flatnonzero(~done):
+            a, b, with_floor = now[k]
+            if with_floor and b - a < _NARROW * b:
+                waiting.append((a, b, 0.0))
+                continue
             c = 0.5 * (a + b)
             if not a < c < b or b - a < 1e-9 * b:
                 return Ceiling(None, "not settled", float(c), looked, S)
-            waiting += [(a, c), (c, b)]
+            waiting += [(a, c, with_floor), (c, b, with_floor)]
     gap = float(np.nextafter(best - level, np.inf))
     return Ceiling(max(gap, 0.0), "", None, looked, S)
 
@@ -565,8 +696,8 @@ def rows_of(model: Any) -> "Rows | str":
             "are not covered"
         )
     Z = np.asarray(data.Z, dtype=float)[kept]
-    if Z.shape[1] != 1:
-        return "there is more than one covariate"
+    if np.linalg.matrix_rank(Z) < Z.shape[1]:
+        return "one covariate is made of the others"
     rows = Rows(x[kept], c[kept] == 0, n[kept], Z)
     if not (
         np.any(rows.failed)
@@ -580,7 +711,8 @@ def rows_of(model: Any) -> "Rows | str":
 
 def check_shapes(model: Any, within: float = 1e-6) -> Ceiling:
     """The ceiling of an additive hazards fit with a Weibull baseline, over
-    every shape, scale and coefficient.
+    every shape, scale and coefficient. ``within`` is in units of a mean
+    weight of 1, and the gap in the model's own, as its ``maximum_gap``.
 
     Examples
     --------
@@ -605,7 +737,7 @@ def check_shapes(model: Any, within: float = 1e-6) -> Ceiling:
         return Ceiling(None, "the fit has no finite parameters", None, 0)
     t = float(np.exp(shape * np.log(np.max(rows.x) / alpha)))
     here = log_likelihood(rows, shape, t, np.array(beta))
-    short = 0.0
+    unit, short = as_weighted(1.0, model.data.n, model.data.w), 0.0
     if not np.isfinite(here.lo):
         # A fit held where a hazard is 0 can be past it by a rounding: a
         # point inside, and by how much the fit as reported is short of it
@@ -614,11 +746,13 @@ def check_shapes(model: Any, within: float = 1e-6) -> Ceiling:
             here = log_likelihood(rows, shape, near[0], near[1:])
         if not np.isfinite(here.lo):
             return Ceiling(None, "the fit is outside the model", None, 0)
-        own = -float(model.neg_ll())
+        # (reported with the weights as given; here they have a mean of 1)
+        own = -float(model.neg_ll()) / unit
         short = max(float(here.hi) - own, 0.0) + 1e-9 * max(abs(own), 1.0)
         if not short < 0.5 * within:
             return Ceiling(None, "higher", shape, 0)
     found = ceiling(rows, shape, float(here.lo), within - short)
     if found.gap is None:
         return found
-    return found._replace(gap=float(np.nextafter(found.gap + short, np.inf)))
+    gap = float((Iv(found.gap) + short).hi)
+    return found._replace(gap=float((Iv(gap) * unit).hi))

@@ -21,11 +21,11 @@ has to be searched.
    * - There is a highest point
      - Proven where the last unit and some earlier failure are balanced (Theorem 5). Else not known here.
    * - How many peaks
-     - *Not known.* At a given shape there is one (Lemma 1). That there can be only one in the shape is not shown.
+     - At a given shape one (Lemma 1). Over the shapes there can be more: Theorem 7 has two, on five rows. The most that there can be is not known.
    * - A climb gets there
      - *Not proven.*
    * - The fit in hand
-     - Proven for one covariate, by Theorems 1 to 4, where the code ends with a gap: nothing is higher by more than that.
+     - Proven by Theorems 1 to 4, where the code ends with a gap: nothing is higher by more than that.
 
 The model and the data
 ----------------------
@@ -91,6 +91,10 @@ that is not needed: any that balance give a ceiling. The code gets them from New
 :math:`c \sum (\log h_i + \log H_i)` added, :math:`c` small. Where the slope of that is 0, :math:`q_i = (n_i 1_F + c) / h_i` and
 :math:`r_i = c / H_i` balance, and are above 0. They cost at most :math:`10^{-7}` in :math:`K`. If the steps end somewhere else, the ceiling
 is higher, and still one.
+
+*Numbers next to 0.* At a large shape :math:`e^{s y_i}` can be :math:`10^{-50}` for an early unit, and sums with it cannot be worked out in doubles. The code
+then adds :math:`10^{-8}` to every :math:`e^{s y_i}` on the left of the first of :eq:`balance`, and not on the right. Numbers that balance so
+have the left side as it is below the right one, which the theorem allows. The ceiling is higher for it.
 
 A range of shapes
 -----------------
@@ -190,8 +194,9 @@ If :math:`s T \le 1` the terms with :math:`T` add to no more than 0. If not, the
 :math:`T = N / \kappa`, with the value :math:`N \log(s N / \kappa) - N`. So the formula holds with :math:`s` for :math:`S`. Its slope in :math:`s` is
 :math:`-R`, or :math:`-R + N / s \le 0` for :math:`s \ge N / R`. So it is highest at :math:`S`. :math:`\blacksquare`
 
-The code tries each unit seen no earlier than the last failure for :math:`k`, takes for :math:`J` all failures that have a partner early enough, and
-raises :math:`S` until the ceiling is below the fit.
+The code tries units seen no earlier than the last failure for :math:`k`, takes for :math:`J` the failures that are in a balance early enough, and
+raises :math:`S` until the ceiling is below the fit. With one covariate a balance is read off. With more, a linear program says which units could be
+in one. *Their weights are then solved for in fractions*, of the covariates as they are stored, and are taken only if they are all above 0. So a balance is exact.
 
 Shapes next to 0
 ----------------
@@ -207,7 +212,8 @@ Shapes next to 0
 *Proof.* Theorem 1 with :math:`r = 0`. :math:`\blacksquare`
 
 The code takes the :math:`q` that is best at :math:`2 \epsilon`. As :math:`s` goes to 0 the left side does, and the right side does not. The second
-sum is made exact by one of the :math:`q_i`, which is then a range that holds the right number, and has to be above 0.
+equation is made exact by moving the :math:`q_i` as in Theorem 2, with :math:`M` and :math:`D` for its :math:`p` equations alone. They are then ranges that hold the right numbers, and have to be
+above 0 for the failures.
 
 There is a highest point
 ------------------------
@@ -239,11 +245,26 @@ This asks less than Theorem A3 of the page on additive hazards does for a Weibul
 *Where the conditions fail* nothing is claimed here. There are such data without a highest point: a last unit that no other balances can have a
 hazard near 0 after the baseline has gathered at the last failure before it.
 
+Two peaks
+---------
+
+**Theorem 7.** *The log-likelihood can have more than one peak.*
+
+*Proof.* Five failures: at the ages 0.1, 1, 9, 10 and 10, with :math:`Z = 1, 0, 0, 0, 1` and the weights 4, 1, 2, 2 and 1. The unit at 10 with :math:`Z = 0` is a
+balance, and so is the one at 1. So there is a highest point (Theorem 5), and by its proof the points with :math:`\ell \ge -23.39` are in a closed and bounded set.
+At the shape 0.6 some point has :math:`\ell > -23.39`, and at 2.35 another. At the shape 1.2 every point has :math:`\ell < -23.8`, by Theorem 1. (Worked out in ranges.)
+Take the highest point of :math:`\ell` over the shapes up to 1.2. It is above :math:`-23.39`, so its shape is below 1.2, and it is a peak of :math:`\ell`. The highest over the shapes
+from 1.2 on is another. :math:`\blacksquare`
+
+The peaks are at the shapes 0.60 and 2.35, and are as high as each other to within 0.002. In the first the baseline explains the early failures, and in the second the
+coefficient does, with a baseline for the late ones. So a climb can stop at the lower one: that a fit is at a peak is not enough.
+
 The fit in hand
 ---------------
 
 **Theorem 6.** *If the code reports a gap* :math:`g`, *no shape, scale and coefficient of the model is more than* :math:`g` *above the
-fit's log-likelihood, and* :math:`g \le 10^{-6}`.
+fit's log-likelihood, and* :math:`g \le 10^{-6}`, *in units of a mean weight of 1.* (Sampling weights are scaled to that mean, and the gap is given back in
+their own units.)
 
 *Proof.* The code compares each ceiling with the lower end :math:`\underline{L}` of the range of :math:`\ell` at the fit. (On the edge of the support a fit
 cannot be told from one that is past it by a rounding. Then :math:`\underline{L}` is of a point inside, at the fit's shape, and what the log-likelihood that the
@@ -259,5 +280,4 @@ What is not proven here
 - That the code ends with a gap. Where another shape is higher it says "higher"; where the steps run out, "not settled".
 - That the best answer is near the fit in its parameters, and that there is only one. The range of shapes whose ceiling is not below :math:`\underline{L}`
   says where another could be.
-- More than one covariate. Theorems 1, 2, 3 and 5 are for any number. The code finds balances, and makes the sum in Theorem 4 exact, for one only.
 - What is trusted of the machine is as in :doc:`general_prover`.

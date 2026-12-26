@@ -2,6 +2,7 @@
 scale and coefficient (``docs/proofs/additive_weibull.rst``)."""
 
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -34,10 +35,10 @@ def _data(seed):
     return np.minimum(x, cut), Z, c, counts, rng
 
 
-def _fit(x, Z, c=None, n=None):
+def _fit(x, Z, c=None, n=None, w=None):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return sp.WeibullAH.fit(x, np.reshape(Z, (len(x), -1)), c=c, n=n)
+        return sp.WeibullAH.fit(x, np.reshape(Z, (len(x), -1)), c=c, n=n, w=w)
 
 
 def _rows(x, Z, failed, n=None):
@@ -143,9 +144,10 @@ def test_the_two_ends():
     for seed in range(12):
         x, Z, c, n, _ = _data(seed)
         rows = _rows(x, Z, c == 0, n)
+        early = sc.early_balances(rows)
         for late in sc.late_balances(rows)[:2]:
             for S in (2.0, 5.0, 15.0):
-                top = sc.far_up(rows, S, late)
+                top = sc.far_up(rows, S, late, early)
                 for s in (S, 1.1 * S, 2.0 * S):
                     p = sc.best_at(rows, s)
                     if p is None or not np.isfinite(top):
@@ -171,8 +173,6 @@ def test_a_last_unit_that_nothing_balances():
 
 def test_what_is_not_covered():
     x, Z, c, n, _ = _data(0)
-    more = _fit(x, np.c_[Z, x[::-1]], c, n)
-    assert "more than one" in sc.check_shapes(more).reason
     left = np.where(np.arange(x.size) == 2, -1, c)
     assert "found failed" in sc.check_shapes(_fit(x, Z, left, n)).reason
     with warnings.catch_warnings():
@@ -187,3 +187,96 @@ def test_the_log_likelihood_is_unknown_off_the_support():
     rows = _rows([1.0, 2.0], [0.0, 1.0], [True, True])
     assert sc.log_likelihood(rows, 1.0, 1.0, [-5.0]).lo == -np.inf
     assert isinstance(rows.y, Iv)
+
+
+@pytest.mark.parametrize("weight", [None, 0.5, 3.0])
+@pytest.mark.parametrize("short", [0.0, 0.01])
+def test_a_fit_past_the_edge_by_a_rounding(weight, short):
+    """The log-likelihood that is reported has the weights as given."""
+    x = [1.2, 2, 2.9, 3.1, 4.4, 5, 1, 1.7, 2.2, 6]
+    Z = [0.0] * 6 + [1.0] * 3 + [0.0]
+    w = None if weight is None else np.full(10, weight)
+    model = _fit(x, Z, [0] * 6 + [1] * 4, w=w)
+    assert model.held_at is not None
+    model.params[2] *= 1 + 1e-8
+    model._neg_ll += short * (weight or 1.0)
+    found = sc.check_shapes(model)
+    if short:
+        assert found.gap is None and found.reason == "higher"
+    else:
+        assert found.gap is not None and found.gap < 1e-6 * (weight or 1.0)
+
+
+@pytest.mark.parametrize("p", [2, 4])
+@pytest.mark.parametrize("seed", range(4))
+def test_more_than_one_covariate(p, seed):
+    rng = np.random.default_rng([94, seed])
+    n = int(rng.integers(15, 90))
+    Z = [
+        rng.normal(size=(n, p)),
+        rng.integers(0, 2, (n, p)).astype(float),
+        np.eye(p + 1)[rng.integers(0, p + 1, n)][:, 1:],
+    ][seed % 3]
+    x = np.minimum(
+        rng.weibull(rng.uniform(0.6, 4), n) * 5,
+        rng.exponential(size=n) / (0.01 + 0.1 * np.abs(Z).sum(axis=1)),
+    )
+    cut = np.quantile(x, rng.uniform(0.6, 1))
+    model = _fit(np.minimum(x, cut), Z, (x > cut).astype(int))
+    found = sc.check_shapes(model)
+    assert found.gap is not None or "balance" in found.reason
+    if found.gap is None:
+        return
+    rows, level = sc.rows_of(model), -model.neg_ll()
+    for _ in range(40):
+        s = model.params[1] * np.exp(rng.normal() * rng.choice([0.01, 0.5]))
+        at = sc.best_at(rows, s)
+        if at is not None:
+            value = sc.log_likelihood(rows, s, at[0], at[1:]).lo
+            assert value <= level + found.gap + 1e-9
+
+
+def test_a_balance_is_exact():
+    rng = np.random.default_rng(95)
+    seen = 0
+    for p in (1, 2, 3):
+        for _ in range(10):
+            Z = rng.normal(size=(20, p)) * 10.0 ** rng.integers(-3, 3, p)
+            rows = _rows(np.arange(1.0, 21), Z, np.ones(20))
+            found = sc.balance_of(rows, 4, np.arange(20), np.ones(20))
+            if found is None:
+                continue
+            seen += 1
+            assert found.units[0] == 4 and found.weights[0] == 1
+            assert all(w > 0 for w in found.weights)
+            for j in range(p):
+                assert (
+                    sum(
+                        w * Fraction(float(Z[u, j]))
+                        for u, w in zip(found.units, found.weights)
+                    )
+                    == 0
+                )
+    assert seen > 20
+
+
+def test_two_peaks_over_the_shapes():
+    """The example of the page: the best at a shape of 1.2 is lower than at
+    0.6 and at 2.35, by ranges, and nothing is above the higher of those
+    beyond what the code reports."""
+    rows = _rows(
+        [0.1, 1, 9, 10, 10], [1, 0, 0, 0, 1], np.ones(5), [4, 1, 2, 2, 1]
+    )
+
+    def at_least(s):
+        p = sc.best_at(rows, s)
+        return sc.log_likelihood(rows, s, p[0], p[1:]).lo
+
+    p = sc.best_at(rows, 1.2)
+    q = sc._multipliers(rows, p, 1.2)
+    middle = np.array([1.2])
+    top = sc.over_ranges(
+        rows, middle, middle, sc._Set(q[0][None], q[1][None])
+    )[0]
+    assert at_least(0.6) > -23.39 and at_least(2.35) > -23.39
+    assert top < -23.8
