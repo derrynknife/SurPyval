@@ -7,7 +7,6 @@ separate search.
 The seeds were fixed before any result was seen.
 """
 
-import mpmath as mp
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -25,6 +24,9 @@ from surpyval.univariate.parametric.fitters import (
 from surpyval.univariate.parametric.fitters import windowed_natural as wn
 from surpyval.univariate.parametric.fitters import windowed_proof as wp
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+# (one of the ``tests`` extra, which a plain install does not have)
+mp = pytest.importorskip("mpmath")
 
 INF = np.inf
 NAMES = ("Gamma", "Beta", "InverseGaussian")

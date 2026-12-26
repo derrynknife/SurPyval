@@ -7,7 +7,6 @@ The seeds were fixed before any result was seen.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -26,6 +25,9 @@ from surpyval.univariate.parametric.fitters._windowed_laws import (
     shares,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+# (one of the ``tests`` extra, which a plain install does not have)
+mp = pytest.importorskip("mpmath")
 
 INF = np.inf
 SEVEN = (
