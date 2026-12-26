@@ -1,0 +1,16 @@
+diff --git a/surpyval/univariate/regression/_baseline_cover.py b/surpyval/univariate/regression/_baseline_cover.py
+index 9203cd585..75a8b9454 100644
+--- a/surpyval/univariate/regression/_baseline_cover.py
++++ b/surpyval/univariate/regression/_baseline_cover.py
+@@ -934,9 +934,9 @@ class Problem:
+                     )
+                     steep_rest = np.where(own, exact * cover, 0.0)
+                     steep_line = np.sum(np.where(good, 0, exact) * far, axis=1)
+-                    weight = np.where(own, 0.5 * weight, weight)
++                    left = np.where(own, 0.5 * weight, weight)
+                     helps.append(
+-                        np.where(good & (near > 0), weight, 0.0) * near
++                        np.where(good & (near > 0), left, 0.0) * near
+                     )
+                     harms.append(np.where(there & ~good, weight, 0.0) * far)
+                     helps.append(near)

@@ -18,3 +18,9 @@ and runs in about a minute.
 | `regressions_moved.py`, `regressions_search.py` | the regressions, moved off their best and against a search |
 | `quick_offset_test.py SEED` | `beats_the_limit` never said yes where the measure falls from the limit law (1, 2) |
 | `newly_taken_data.py SEED` | data the count of failure ages refused and that are now fitted, against a search (1, 2) |
+
+`slope_at_the_very_best.py SEED`: the bound on the slope at the best limit law,
+by itself, against that slope in 40 digits.
+
+`least_squares_first_running.py`: units withdrawn first, the condition on the
+ages against `best_exists`, and a member no worse than the step.
