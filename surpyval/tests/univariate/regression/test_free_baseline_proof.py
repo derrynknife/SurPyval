@@ -678,3 +678,38 @@ def test_counts_are_part_of_the_likelihood_proven():
     each = IntervalCoxPH.fit(np.array(x)[rows], np.array(Z)[rows], c=c[rows])
     assert whole.maximum == each.maximum == "verified"
     assert abs(whole.log_likelihood - each.log_likelihood) < 2e-6
+
+
+def test_an_answer_names_its_theorem():
+    x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
+    c = [2, 2, 2, 2, 2, 0]
+    page = "proofs/semiparametric: Theorem"
+    late = dict(tl=[0, 0, 1, 1, 1])
+    windows = [[1, 4], [2, 6], [3, 3], [5, 5], [2, 7], [6, 6], [7, 7], [4, 5]]
+    inside = IntervalCoxPH.fit(
+        windows,
+        [0, 1, 0, 1, 0, 0, 1, 1],
+        c=[2, 2, 0, 0, 2, 0, 1, 2],
+        tl=[0, 0, 2, 3, 0, 4, 2, 0],
+    )
+    for model, fit, best in (
+        (IntervalCoxPH.fit(x, TWO, c=c), "s 3, 3a and 7", " 1"),
+        (CoxPH.fit(x, TWO, c=c), "s 3, 3a and 7", " 1"),
+        (
+            IntervalCoxPH.fit([1, 2, 3, 2, 3], [1, 0, 2, 2, 0], **late),
+            "s 3, 3b and 7",
+            " 2",
+        ),
+        (ProportionalOdds.fit(TIMES, TWO), " 8", " 4"),
+        (inside, "s 5 and 9", None),
+        (
+            ProportionalOdds.fit(TIMES, TWO, tl=[0, 0, 2, 1, 0, 3]),
+            " 6",
+            None,
+        ),
+    ):
+        answer = model.maximum_check()
+        assert answer.theorem == page + fit
+        by = answer.exists_theorem
+        assert by == (None if best is None else page + best)
+        assert answer.maximum_exists is True

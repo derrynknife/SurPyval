@@ -350,12 +350,12 @@ from the start of step :math:`j`'s run to the end of step :math:`j`, and
 
 **Theorem 3.** *Suppose that every failure is of one of these kinds:*
 
-- *(i) of a known cause, or of the only cause there can be, in steps of one run
-  in which no other cause may strike;*
-- *(ii) of a known cause* :math:`c`, *where of the steps in its interval cause*
-  :math:`c` *may strike only in one, at which a run of every cause that may strike
-  in it starts;*
-- *(iii) as (ii), in a step with an infinite hazard.*
+  - *(i) of a known cause, or of the only cause there can be, in steps of one run
+    in which no other cause may strike;*
+  - *(ii) of a known cause* :math:`c`, *where of the steps in its interval cause*
+    :math:`c` *may strike only in one, at which a run of every cause that may strike
+    in it starts;*
+  - *(iii) as (ii), in a step with an infinite hazard.*
 
 *Then the log-likelihood is concave in* :math:`(\beta, \theta)`, *so it has no
 lower peak.*
@@ -715,7 +715,7 @@ places.
 The fit in hand
 ---------------
 
-**Theorem 7** (tangent planes, with increments held at 0). *Let* :math:`\ell` *be
+**Theorem 7.** (Tangent planes, with increments held at 0.) *Let* :math:`\ell` *be
 concave on a convex set, in parameters* :math:`(y, w)` *with* :math:`w \ge 0`.
 *Let points* :math:`(y_j, 0)`, :math:`j = 0, \ldots, n`, *have values*
 :math:`\ell_j` *and slopes* :math:`(g_j, h_j)`, *and let* :math:`c_j > 0` *add up
@@ -780,7 +780,7 @@ differ from one another as the second derivative says, to within
 more than 64 places of its terms. **That these tests bound every error of
 rounding is not proven.** In exact arithmetic the theorem is complete.
 
-**Theorem 8** (proportional odds, from one point). *In the setting of Theorem 4,
+**Theorem 8.** (Proportional odds, from one point.) *In the setting of Theorem 4,
 let* :math:`H` *be minus the second derivative at the fit, positive definite. Let*
 :math:`\lambda` *be the length of the Newton step,* :math:`\lambda^2 = g'
 H^{-1} g` *for the slope* :math:`g`; :math:`R` *the largest* :math:`|s_i'|` *or*
@@ -827,8 +827,8 @@ terms of the slope, each times its standard error, and more for the arguments, a
 gives no proof where the same allowance for :math:`H` is above a hundredth. The
 allowance is taken as enough. **That it bounds every operation is not proven.**
 
-**Theorem 9** (a cover of the coefficients, for one cause without right
-truncation). *Fix* :math:`\beta`, *and let* :math:`r_i = e^{\beta' z_i}` *and*
+**Theorem 9.** (A cover of the coefficients, for one cause without right
+truncation.) *Fix* :math:`\beta`, *and let* :math:`r_i = e^{\beta' z_i}` *and*
 :math:`y_i = r_i \sum_{j \in I_i} d_j` *be the hazard of failure* :math:`i` *over
 its interval* :math:`I_i`. *For any* :math:`k_i > 0` *with*
 

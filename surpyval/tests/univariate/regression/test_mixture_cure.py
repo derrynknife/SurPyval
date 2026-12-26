@@ -5,6 +5,7 @@ The comparison with R's ``flexsurvcure`` is in
 ``tests/reference/test_mixture_cure.py``.
 """
 
+import copy
 import warnings
 from fractions import Fraction
 
@@ -598,6 +599,55 @@ def test_rossi_cure_at_its_limit_warns_and_refuses_wald_bounds(family):
     assert lr.shape == (2, 2)
     both = np.all(np.isfinite(lr), axis=-1)
     assert np.all(np.diff(lr[both], axis=-1) > 0)
+
+
+def _stopped_at(monkeypatch, x=None):
+    """Have the search of a fit stop, unproven, at ``x`` (or where it does)."""
+    from surpyval.univariate.regression.distributional import fitter
+
+    def stops(fun, verdict, starts, judge):
+        res = copy.copy(verdict.res)
+        res.x = res.x if x is None else np.array(x)
+        res.fun = float(fun(res.x))
+        return (
+            verdict._replace(
+                res=res, maximum="unverified", runaway=[], baseline=()
+            ),
+            None,
+        )
+
+    monkeypatch.setattr(fitter, "_prove", lambda b, f, verdict, *_: verdict)
+    monkeypatch.setattr(fitter, "_other_peaks", stops)
+
+
+def test_a_search_that_stops_below_a_split_has_no_maximum(monkeypatch):
+    # Where the log-logistic's search stops on some processors, on a slope,
+    # 0.31 above where it does on others: "unverified" said only that. The
+    # units split by that share, into those that can fail and those that
+    # never do, are 1.4 likelier, and no finite coefficients reach that.
+    at = [4.64786, 0.42323, 19.52905, -0.22539, -0.03428, 0.0908]
+    _stopped_at(monkeypatch, [*at, -16.41947, -0.8073, -1.21026])
+    with pytest.warns(UserWarning, match="No finite maximum.*lfp_p_prio"):
+        model = sp.LogLogisticMixtureCure.fit_from_df(
+            _rossi(), x_col="week", c_col="c", Z_cols=["fin", "age", "prio"]
+        )
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(679.828, abs=1e-3)
+
+
+def test_a_search_that_stops_above_every_split_is_unverified(monkeypatch):
+    rng = np.random.default_rng(20261226)
+    z = rng.normal(size=300)
+    fails = rng.random(300) < 1 / (1 + np.exp(-0.5 - z))
+    life = np.where(fails, 10 * rng.weibull(2.0, 300), np.inf)
+    x, c = np.minimum(life, 40.0), (life > 40.0).astype(int)
+    peak = sp.WeibullMixtureCure.fit(x=x, c=c, Z=z)
+    assert peak.maximum in ("verified", "not proven")
+    _stopped_at(monkeypatch)
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = sp.WeibullMixtureCure.fit(x=x, c=c, Z=z)
+    assert model.maximum == "unverified"
+    assert model.neg_ll() == pytest.approx(peak.neg_ll(), abs=1e-6)
 
 
 def test_a_well_posed_cure_fit_keeps_its_wald_bounds():

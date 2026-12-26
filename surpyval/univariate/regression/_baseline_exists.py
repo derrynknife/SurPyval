@@ -100,10 +100,15 @@ _EPS = float(np.finfo(float).eps)
 
 
 class Answer(NamedTuple):
-    """Whether there is a best fit (``None``: not known), and why."""
+    """Whether there is a best fit (``None``: not known), why, and the written
+    theorem that says so (``""``: none)."""
 
     exists: "bool | None"
     why: str
+    theorem: str = ""
+
+
+_PAGE = "proofs/semiparametric"
 
 
 SEPARATED = "the coefficients run off with the baseline"
@@ -326,6 +331,7 @@ def interval_rows_exist(data: Any) -> "Answer":
         lambda: hazards_exist(s, data.n, data.Z[:, kept]),
         # Theorem 1: of one covariate both ways are looked at, exactly
         decided=kept.size < 2 and not np.any(atoms.w > 0),
+        theorem=lambda how: _theorem_of_hazards(s, data.n.size, how),
     )
 
 
@@ -382,6 +388,7 @@ def cox_rows_exist(rows: Any, causes: list, single: bool) -> "Answer":
         lambda: fit._refuse_runoff(rows, causes, single, kept),
         lambda: hazards_exist(s, rows.n, rows.Z[:, kept]),
         decided=kept.size < 2 and len(causes) == 1 and s.a.size == rows.n.size,
+        theorem=lambda how: _theorem_of_hazards(s, rows.n.size, how),
     )
     if answer.why == OPEN and np.any(np.isfinite(rows.tr)):
         return Answer(None, f"{OPEN} (or {WINDOW})")
@@ -426,15 +433,65 @@ def odds_rows_exist(
         EXISTS,
         lambda: fit._refuse_runoff((x, Z, c, n, tl), kept, ""),
         lambda: odds_exist(x, c, n, tl, Z[:, kept]),
+        theorem=lambda how: _theorem_of_odds(bool(np.any(entered > 0)), how),
     )
 
 
-def _answer(verdict, refuse, exists, decided=False) -> Answer:  # type: ignore
+def _theorem_of_hazards(s: "Structure", N: int, how: str) -> str:
+    """The theorem behind an answer on ``N`` rows with proportional hazards,
+    or ``""`` where none is written: that there is none, with late entry and
+    intervals, with several causes or with right truncation."""
+    single = s.allowed.shape[0] == 1
+    if single and s.a.size == N:
+        return f"{_PAGE}: Theorem 1"
+    failed = np.asarray(s.cause[:N]) != -1
+    entries_alone = np.all(s.b[N:] == s.left.size - 1)
+    known = np.all(s.a[:N][failed] == s.b[:N][failed])
+    if single and entries_alone and known:
+        return f"{_PAGE}: Theorem 2"
+    return f"{_PAGE}: Theorem 5" if how == BOUNDED else ""
+
+
+def _theorem_of_odds(late: bool, how: str) -> str:
+    """The theorem behind an answer on proportional odds, or ``""``."""
+    if not late:
+        return f"{_PAGE}: Theorem 4"
+    return f"{_PAGE}: Theorem 6" if how == BOUNDED else ""
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorems by which a ``"verified"`` fit with a free baseline is the
+    best (``""`` where that cannot be looked up).
+
+    Examples
+    --------
+    >>> from surpyval import ProportionalOdds
+    >>> from surpyval.univariate.regression import _baseline_exists
+    >>> model = ProportionalOdds.fit([1, 2, 3, 4], [0, 1, 0, 1])
+    >>> _baseline_exists.theorem_of_fit(model)
+    'proofs/semiparametric: Theorem 8'
+    """
+    data = model._fit_data
+    if data is None:
+        return ""
+    if isinstance(data, dict):
+        return f"{_PAGE}: Theorem 8"
+    # The likelihood is concave, over baselines that no other beats, and the
+    # tangent planes hold it down
+    late = np.any(np.isfinite(data.tl) & (data.tl > 0))
+    steps = "3b" if late else "3a"
+    return f"{_PAGE}: Theorems 3, {steps} and 7"
+
+
+def _answer(  # type: ignore
+    verdict, refuse, exists, decided=False, theorem=lambda how: ""
+) -> Answer:
     """The answer from the baseline's own ``verdict``, the refusal of a fit
     and the proof that there is a maximum. Where the data are ``decided`` by
-    the refusal alone, there is one unless it proves that there is none."""
+    the refusal alone, there is one unless it proves that there is none.
+    ``theorem`` names the theorem behind each reason."""
     if verdict == DOES_NOT_EXIST:
-        return Answer(False, GAP)
+        return Answer(False, GAP, theorem(GAP))
     if verdict != EXISTS:
         return Answer(None, GAP)
     try:
@@ -442,8 +499,12 @@ def _answer(verdict, refuse, exists, decided=False) -> Answer:  # type: ignore
     except NoFiniteMaximumError as error:
         runoff = getattr(error, "runoff", None)
         if runoff is not None and runoff.level:
-            return Answer(True, SEGMENT) if decided else Answer(None, LEVEL)
-        return Answer(False, SEPARATED)
+            if decided:
+                return Answer(True, SEGMENT, theorem(SEGMENT))
+            return Answer(None, LEVEL)
+        return Answer(False, SEPARATED, theorem(SEPARATED))
     if exists():
-        return Answer(True, BOUNDED)
-    return Answer(True, SEGMENT) if decided else Answer(None, OPEN)
+        return Answer(True, BOUNDED, theorem(BOUNDED))
+    if decided:
+        return Answer(True, SEGMENT, theorem(SEGMENT))
+    return Answer(None, OPEN)

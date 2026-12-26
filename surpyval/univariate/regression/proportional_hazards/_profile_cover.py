@@ -53,6 +53,7 @@ point known makes that the best.
 from __future__ import annotations
 
 import heapq
+from dataclasses import replace
 from itertools import product
 from typing import Any, NamedTuple
 
@@ -536,9 +537,11 @@ def maximum_check(model: Any) -> MaximumCheck:
             f"nothing is higher than the fit by more than {gap:.2g}, which "
             f"is above the {PROVEN_WITHIN:.0e} that counts as proven"
         )
-    return MaximumCheck.proven(
+    answer = MaximumCheck.proven(
         gap, "a ceiling on the likelihood over every value of the coefficients"
     )
+    # (the pairs that bound the coefficients are those of Theorem 5)
+    return replace(answer, theorem="proofs/semiparametric: Theorems 5 and 9")
 
 
 def check(model: Any) -> Cover:
