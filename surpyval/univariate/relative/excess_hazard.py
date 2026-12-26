@@ -42,7 +42,8 @@ Pohar, M. and Stare, J. (2006). Relative survival analysis in R.
 
 from __future__ import annotations
 
-from typing import Any
+import copy
+from typing import Any, NamedTuple
 
 import autograd.numpy as anp
 import numpy as np
@@ -82,15 +83,22 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.univariate.regression._no_maximum import (
     NO_PENALTY,
-    refusal_wanted,
-    refuse_separated,
 )
+from surpyval.univariate.regression._no_maximum import _refuse as refuse_proven
+from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
-from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
-from surpyval.utils.no_maximum_proof import rows_of
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    edge_line,
+    reached,
+    warn_at_an_end,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -111,7 +119,7 @@ from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds
 
-from . import _excess_bounds
+from . import _excess_bounds, _excess_proof
 from ._data import REFUSAL, RelativeData, check_data
 from .rate_table import RateTable
 
@@ -128,6 +136,13 @@ _NO_EXCESS = 1e-6
 #: per unit of log excess hazard has run off (an excess hazard ratio of
 #: e^30 between units a standard deviation apart).
 _RUNAWAY = 30.0
+
+#: How data whose covariates separate the units are refused.
+_WORDS = NO_PENALTY._replace(
+    because="a covariate separates the units with more events than the "
+    "population's rates explain from the others, as a group with no more "
+    "than those does"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -240,6 +255,25 @@ class _Problem:
         self.expected = self.n @ (H_up - H_low)
         self.at_risk = self.n @ self.D
 
+    def without(self, gone: npt.NDArray) -> _Problem:
+        """The likelihood with the excess hazard of the intervals ``gone`` (a
+        mask) held at 0: the others' alone, with the population's hazard at
+        the events of those (in the constant)."""
+        out = copy.copy(self)
+        there = gone[self.k] & (self.event > 0)
+        out.event = np.where(there, 0.0, self.event)
+        with np.errstate(divide="ignore"):
+            out.H_P = self.H_P - np.where(
+                there, np.log(np.where(there, self.lam_P, 1.0)), 0.0
+            )
+        # (an event of those that are gone is in none of the others, and adds
+        # nothing: any place will do)
+        out.k = np.where(gone[self.k], 0, (np.cumsum(~gone) - 1)[self.k])
+        out.D, out.K = self.D[:, ~gone], int(np.sum(~gone))
+        out.events, out.expected = self.events[~gone], self.expected[~gone]
+        out.at_risk = self.at_risk[~gone]
+        return out
+
     def nll(self, v: Any) -> Any:
         theta = v[: self.K]
         eta = anp.dot(self.Zs, v[self.K :])
@@ -251,6 +285,15 @@ class _Problem:
             - anp.sum(self.n * self.H_P)
         )
         return -logl
+
+    def nll_at(self, rates: npt.NDArray, beta: npt.NDArray) -> float:
+        """The negative log-likelihood at the rates, any of them 0, and the
+        coefficients of the columns kept."""
+        risk = np.exp(self.Z @ beta)
+        event = self.event > 0
+        h = self.lam_P[event] + (rates[self.k] * risk)[event]
+        spent = risk * (self.D @ rates) + self.H_P
+        return float(self.n @ spent - self.n[event] @ np.log(h))
 
     def start(self) -> npt.NDArray:
         excess = np.maximum(self.events - self.expected, 0.1 * self.events)
@@ -308,6 +351,269 @@ def _minimise(problem: _Problem, starts: list[npt.NDArray]) -> Any:
             "the units' population, and give 'init' if you have a start."
         )
     return best, jac, hess
+
+
+class _Fit(NamedTuple):
+    """What :func:`_search` found."""
+
+    #: Which intervals' excess hazards are best at 0, the log rates of the
+    #: others, and the coefficients of the columns kept.
+    gone: npt.NDArray
+    log_rates: npt.NDArray
+    beta: npt.NDArray
+    neg_ll: float
+    maximum: str
+    gap: float | None
+    #: The covariance of the log rates and the coefficients, ``nan`` for a
+    #: rate at 0.
+    cov: npt.NDArray | None
+
+
+def _refuse_no_maximum(
+    problem: _Problem, gone: npt.NDArray, names: list[str]
+) -> None:
+    """Refuse units whose covariates separate those with more events than the
+    population's rates explain from the others, where that is proven to leave
+    the likelihood without a highest point (``_excess_proof.separated``).
+    ``gone`` are the intervals whose excess hazard is best at 0 whatever the
+    coefficients, which take no part."""
+    found = _excess_proof.separated(problem, gone)
+    if found is not None:
+        refuse_proven(
+            found.proof, [""] * found.intervals + names, "", found.rows, _WORDS
+        )
+
+
+def _search(
+    problem: _Problem,
+    gone: npt.NDArray,
+    apart: _excess_proof.Separate | None,
+    start: tuple[npt.NDArray, npt.NDArray] | None,
+    cuts: npt.NDArray,
+) -> _Fit:
+    """The likelihood's highest point, with the intervals ``gone`` at an
+    excess hazard of 0, and any others that the search takes there; what is
+    known of it; and the one warning where it is not an ordinary maximum."""
+    proven = gone.copy()
+    ran = None
+    while True:
+        if gone.all():
+            return _none_at_all(problem, gone, proven, cuts)
+        rest = problem.without(gone) if gone.any() else problem
+        starts = [rest.start()]
+        if start is not None:
+            starts.append(rest.to_search(start[0][~gone], start[1]))
+        if ran is not None:
+            starts.append(ran)
+        res, jac, hess = _minimise(rest, starts)
+        res.start = starts[0]
+        with ignoring_warnings():
+            runaway = runaway_coefficients(
+                rest.nll, res.x, list(range(res.x.size)), res.start
+            )
+        more = _at_0(problem, gone, rest, res, runaway)
+        if more is None:
+            break
+        ran = np.concatenate(
+            (
+                res.x[: rest.K][~more[~gone]],
+                res.x[rest.K :],
+            )
+        )
+        gone = gone | more
+    best = _own_rates(rest, res, gone, apart)
+    log_rates, beta = rest.to_natural(res.x)
+    maximum, gap = _judge(rest, res, jac, hess, runaway, gone, cuts)
+    if maximum in PASSED_CHECKS:
+        if best is not None:
+            gap = not_below_rounding(best, res.fun)
+        elif _excess_proof.concave(rest):
+            gap = _excess_proof.ceiling_of(rest.nll, jac, hess, res.x)
+        if gap is not None and gap <= PROVEN_WITHIN:
+            maximum = reached(True, proven=True)
+        else:
+            gap = None
+        if gone.any():
+            _say_at_0(gone, cuts)
+    return _Fit(
+        gone,
+        log_rates,
+        beta,
+        float(res.fun),
+        maximum,
+        gap,
+        _covariance_of(problem, rest, res, hess, gone, maximum),
+    )
+
+
+def _at_0(
+    problem: _Problem,
+    gone: npt.NDArray,
+    rest: _Problem,
+    res: Any,
+    runaway: list,
+) -> npt.NDArray | None:
+    """The intervals besides ``gone`` whose excess hazard the search took to
+    0, where it is best there: at the coefficients found the likelihood falls
+    as it rises from 0, and is no lower with all of them at 0. ``None`` for
+    none."""
+    theta, gamma = res.x[: rest.K], res.x[rest.K :]
+    risk = np.exp(rest.Zs @ gamma)
+    expected = np.exp(theta) * ((rest.n * risk) @ rest.D)
+    to_0 = expected < _NO_EXCESS
+    to_0[[k for k in runaway if k < rest.K]] = True
+    if not to_0.any():
+        return None
+    more = np.zeros(gone.size, dtype=bool)
+    more[np.flatnonzero(~gone)[to_0]] = True
+    there = to_0[rest.k] & (rest.event > 0)
+    if np.any(rest.lam_P[there] <= 0) or np.any(np.abs(gamma) > _RUNAWAY):
+        return None
+    up = np.bincount(
+        rest.k[there],
+        weights=(rest.n * risk)[there] / rest.lam_P[there],
+        minlength=rest.K,
+    )
+    if np.any((up > (rest.n * risk) @ rest.D)[to_0]):
+        return None
+    without = problem.without(gone | more)
+    level = float(rest.n @ without.H_P)
+    if without.K:
+        at = np.concatenate((theta[~to_0], gamma))
+        level = float(without.nll(at))
+    return more if level <= float(res.fun) + PROVEN_WITHIN else None
+
+
+def _own_rates(
+    rest: _Problem,
+    res: Any,
+    gone: npt.NDArray,
+    apart: _excess_proof.Separate | None,
+) -> float | None:
+    """The most that the search's answer ``res`` can be below the highest
+    log-likelihood, where the rates share nothing (``_excess_proof.separate``)
+    and there is one; it is taken there where it is short of it."""
+    if apart is None or not apart.exists:
+        return None
+    rates = apart.found.rates
+    if apart.groups is None:
+        natural = np.log(rates[~gone])
+    else:
+        natural = _excess_proof.parameters(rates, apart.groups)
+    best = rest.to_search(natural[: rest.K], natural[rest.K :])
+    level = float(rest.nll(best))
+    if float(res.fun) - level > PROVEN_WITHIN:
+        res.x, res.fun = best, level
+    return apart.found.short + max(0.0, float(res.fun) - level)
+
+
+def _none_at_all(
+    problem: _Problem,
+    gone: npt.NDArray,
+    proven: npt.NDArray,
+    cuts: npt.NDArray,
+) -> _Fit:
+    """The fit with no excess hazard anywhere: the population's rates alone,
+    whatever the coefficients. It is the maximum where each interval is
+    ``proven`` to be best without."""
+    neg_ll = float(problem.n @ problem.without(gone).H_P)
+    _say_at_0(gone, cuts, bool(problem.Z.shape[1]))
+    sure = bool(proven.all())
+    return _Fit(
+        gone,
+        np.zeros(0),
+        np.zeros(0),
+        neg_ll,
+        reached(True, proven=sure),
+        not_below_rounding(0.0, neg_ll) if sure else None,
+        np.full((problem.K, problem.K), np.nan),
+    )
+
+
+def _say_at_0(
+    gone: npt.NDArray, cuts: npt.NDArray, coefficients: bool = False
+) -> None:
+    """The one warning of a fit with excess hazards of 0."""
+    which = ", ".join(_describe(cuts, int(k)) for k in np.flatnonzero(gone))
+    why = (
+        f"in the interval(s) {which} the units had no more events than the "
+        "population's rates explain (check that the rate table is that of "
+        "the units' own population)"
+    )
+    if coefficients:
+        why += (
+            ", so no covariate has an excess hazard to act on, and every "
+            "coefficient is nan"
+        )
+    warn_at_an_end({f"rate_{k}": 0.0 for k in np.flatnonzero(gone)}, why)
+
+
+def _judge(
+    rest: _Problem,
+    res: Any,
+    jac: Any,
+    hess: Any,
+    runaway: list,
+    gone: npt.NDArray,
+    cuts: npt.NDArray,
+) -> tuple[str, None]:
+    """What the search reached, warning where it is not a maximum."""
+    if np.any(np.abs(res.x[rest.K :]) > _RUNAWAY) or any(
+        k >= rest.K for k in runaway
+    ):
+        warn_no_maximum(
+            "a coefficient runs off to infinity: a covariate separates "
+            "the units with excess events from those without",
+            "Its coefficient, standard error and bounds are meaningless",
+            "remove or regroup that covariate",
+        )
+        return "no finite maximum", None
+    if len(runaway):
+        which = ", ".join(
+            _describe(cuts, int(np.flatnonzero(~gone)[k])) for k in runaway
+        )
+        warn_no_maximum(
+            f"the baseline excess hazard of the interval(s) {which} runs to 0",
+            "Those rates, their standard errors and bounds are meaningless",
+            "merge the interval(s) with a neighbour (fewer or other "
+            "breaks), or check that the rate table is that of the "
+            "units' own population",
+        )
+        return "no finite maximum", None
+    if is_local_minimum(rest.nll, jac, hess, res.x, obj_scale=rest.n_obs):
+        return reached(True), None
+    warn_unverified("The excess hazard fit", advice="try another 'init'")
+    return "unverified", None
+
+
+def _covariance_of(
+    problem: _Problem,
+    rest: _Problem,
+    res: Any,
+    hess: Any,
+    gone: npt.NDArray,
+    maximum: str,
+) -> npt.NDArray | None:
+    """The covariance of the natural log-rates and the coefficients of the
+    kept columns, or None."""
+    with np.errstate(all="ignore"):
+        try:
+            H = np.asarray(hess(res.x), dtype=float)
+            np.linalg.cholesky(0.5 * (H + H.T))
+            cov = np.linalg.inv(H)
+        except (np.linalg.LinAlgError, ValueError):
+            if maximum != "no finite maximum":
+                warn_no_covariance()
+            return None
+    J = rest.jacobian()
+    found = J @ cov @ J.T
+    if not gone.any():
+        return found
+    p = problem.Zs.shape[1]
+    out = np.full((problem.K + p,) * 2, np.nan)
+    free = np.flatnonzero(np.r_[~gone, np.ones(p, dtype=bool)])
+    out[np.ix_(free, free)] = found
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -375,6 +681,9 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
     feature_names: list | None
     rate_table: RateTable | None
     maximum: str
+    #: The most that the log-likelihood can be above the fit's, anywhere, where
+    #: that is proven.
+    maximum_gap: float | None = None
     _cov_log: npt.NDArray | None
     _names: list
     _data: RelativeData
@@ -506,60 +815,37 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         rate_names = [f"rate_{k}" for k in range(cuts.size + 1)]
         coefs = coefficient_names(p, feature_names, taken=rate_names)
         problem = _Problem(rate_table, data, cuts, kept)
+        # The intervals whose excess hazard is best at 0, whatever the
+        # coefficients: they are left out of the search
+        gone = _excess_proof.no_excess(problem)
+        apart = _excess_proof.separate(problem)
         if refusal_wanted():
-            cls._refuse_no_maximum(problem, [coefs[j] for j in kept])
-        starts = [problem.start()]
+            _refuse_no_maximum(problem, gone, [coefs[j] for j in kept])
+        start = None
         if init is not None:
-            starts.append(cls._init_start(problem, init, kept, p))
-        res, jac, hess = _minimise(problem, starts)
-        res.start = starts[0]
+            start = cls._init_start(problem, init, kept, p)
         out = cls.__new__(cls)
         out.breaks = cuts
         out.rate_table = rate_table
-        out.aliased = np.setdiff1d(np.arange(p), kept)
         out.feature_names = feature_names
         out._names = rate_names + coefs
-        log_rate, beta_kept = problem.to_natural(res.x)
-        beta = np.full(p, np.nan)
-        beta[kept] = beta_kept
-        out.params = np.concatenate((np.exp(log_rate), beta))
         out.k = int(problem.K + kept.size)
-        out._neg_ll = float(res.fun)
         out._ic_n = problem.n_obs
-        out.maximum = cls._judge(problem, res, jac, hess, cuts)
-        out._cov_log = cls._covariance_of(problem, res, hess, out.maximum)
+        fit = _search(problem, gone, apart, start, cuts)
+        rates = np.zeros(problem.K)
+        rates[~fit.gone] = np.exp(fit.log_rates)
+        beta = np.full(p, np.nan)
+        if not fit.gone.all():
+            beta[kept] = fit.beta
+        out.aliased = np.flatnonzero(np.isnan(beta))
+        out.params = np.concatenate((rates, beta))
+        out._neg_ll = fit.neg_ll
+        out.maximum, out.maximum_gap = fit.maximum, fit.gap
+        out._cov_log = fit.cov
         # The data, for the likelihood-ratio and bootstrap bounds (not
         # saved by to_dict)
         out._data = data
         return out
-
-    @staticmethod
-    def _refuse_no_maximum(problem: _Problem, names: list[str]) -> None:
-        """Refuse units whose covariates separate those with an event from
-        the others (``regression/_no_maximum.py``).
-
-        The population's rate is known and does not move. A unit's
-        likelihood falls with its excess hazard in each interval it was
-        watched in, and rises with that at its event. So a direction that
-        leaves the excess hazard at every event still, and moves none that a
-        unit was watched at up, never lowers the likelihood: each unit and
-        interval is a row, exact where its event is. (An excess hazard may
-        have to run to 0 without one, where the population's rate explains
-        the events. The data alone do not tell, and the fit says so.)"""
-        i, j = np.nonzero(problem.D > 0)
-        event = (problem.event[i] > 0) & (problem.k[i] == j)
-        intervals = (j[:, None] == np.arange(1, problem.K)).astype(float)
-        refuse_separated(
-            rows_of(
-                np.ones(i.size),
-                np.where(event, 1.0, np.inf),
-                np.column_stack([intervals, problem.Z[i]]),
-                problem.n[i],
-            ),
-            True,
-            [""] * (problem.K - 1) + names,
-            NO_PENALTY,
-        )
 
     @staticmethod
     def _kept_columns(data: RelativeData) -> npt.NDArray:
@@ -584,7 +870,9 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
     @staticmethod
     def _init_start(
         problem: _Problem, init: Any, kept: npt.NDArray, p: int
-    ) -> npt.NDArray:
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The log rates and the coefficients of the columns kept that a
+        user's ``init`` gives."""
         try:
             v = np.asarray(init, dtype=float).reshape(-1)
         except (TypeError, ValueError):
@@ -601,74 +889,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
             raise ValueError(
                 "'init' must be finite, with the baseline rates above 0."
             )
-        return problem.to_search(np.log(v[: problem.K]), v[problem.K :][kept])
-
-    @staticmethod
-    def _judge(
-        problem: _Problem, res: Any, jac: Any, hess: Any, cuts: npt.NDArray
-    ) -> str:
-        """What the fit reached, warning where it is not a verified
-        maximum."""
-        theta, gamma = res.x[: problem.K], res.x[problem.K :]
-        expected = np.exp(theta) * (
-            (problem.n * np.exp(problem.Zs @ gamma)) @ problem.D
-        )
-        with ignoring_warnings():
-            runaway = runaway_coefficients(
-                problem.nll, res.x, list(range(res.x.size)), res.start
-            )
-        gone = np.union1d(
-            np.flatnonzero(expected < _NO_EXCESS),
-            [k for k in runaway if k < problem.K],
-        ).astype(int)
-        if gone.size:
-            which = ", ".join(_describe(cuts, int(k)) for k in gone)
-            warn_no_maximum(
-                f"the baseline excess hazard of the interval(s) {which} "
-                "runs to 0: there are no more events there than the "
-                "population rates expect",
-                "Those rates, their standard errors and bounds are "
-                "meaningless",
-                "merge the interval(s) with a neighbour (fewer or other "
-                "breaks), or check that the rate table is that of the "
-                "units' own population",
-            )
-            return "no finite maximum"
-        if np.any(np.abs(gamma) > _RUNAWAY) or any(
-            k >= problem.K for k in runaway
-        ):
-            warn_no_maximum(
-                "a coefficient runs off to infinity: a covariate separates "
-                "the units with excess events from those without",
-                "Its coefficient, standard error and bounds are "
-                "meaningless",
-                "remove or regroup that covariate",
-            )
-            return "no finite maximum"
-        if is_local_minimum(
-            problem.nll, jac, hess, res.x, obj_scale=problem.n_obs
-        ):
-            return reached(True)
-        warn_unverified("The excess hazard fit", advice="try another 'init'")
-        return "unverified"
-
-    @staticmethod
-    def _covariance_of(
-        problem: _Problem, res: Any, hess: Any, maximum: str
-    ) -> npt.NDArray | None:
-        """The covariance of the natural log-rates and the coefficients
-        of the kept columns, or None."""
-        with np.errstate(all="ignore"):
-            try:
-                H = np.asarray(hess(res.x), dtype=float)
-                np.linalg.cholesky(0.5 * (H + H.T))
-                cov = np.linalg.inv(H)
-            except (np.linalg.LinAlgError, ValueError):
-                if maximum != "no finite maximum":
-                    warn_no_covariance()
-                return None
-        J = problem.jacobian()
-        return J @ cov @ J.T
+        return np.log(v[: problem.K]), v[problem.K :][kept]
 
     @classmethod
     @takes_unit
@@ -745,6 +966,16 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         return [(0, None)] * self.n_intervals + [(None, None)] * (
             self.coef.size
         )
+
+    @property
+    def _at_edge(self) -> dict | None:
+        """The baseline rates estimated at 0, the end of their range."""
+        at = {
+            name: 0.0
+            for name, rate in zip(self._names, self.rates)
+            if rate == 0
+        }
+        return at or None
 
     # -- the functions ----------
     def _rows(self, Z: Any) -> npt.NDArray:
@@ -1065,7 +1296,8 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         and the kept columns."""
         cov = self._require_covariance()
         kept = np.flatnonzero(np.isfinite(self.coef))
-        est = np.concatenate((np.log(self.rates), self.coef[kept]))
+        with np.errstate(divide="ignore"):
+            est = np.concatenate((np.log(self.rates), self.coef[kept]))
         return est, cov, kept
 
     def _check_param_cb(
@@ -1227,12 +1459,20 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         with np.errstate(divide="ignore", invalid="ignore"):
             g_rate = part / part.sum(axis=1, keepdims=True)
         g = np.concatenate((g_rate, rows[:, kept]), axis=1)
+        # (a rate at 0 is taken as known, and nothing is known of a curve
+        # that no other rate moves)
+        at_0 = np.r_[self.rates == 0, np.zeros(kept.size, dtype=bool)]
+        cov = np.where(at_0[:, None] | at_0, 0.0, cov)
         se = np.sqrt(np.einsum("ij,jk,ik->i", g, cov, g))
         alpha = alpha_ci / 2 if bound == "two-sided" else alpha_ci
         z = norm.ppf(1 - alpha)
         with np.errstate(over="ignore", invalid="ignore"):
+            none = (safe > 0) & at_0.any() & (H == 0)
             H_low = np.where(H > 0, H * np.exp(-z * se), H)
             H_high = np.where(H > 0, H * np.exp(z * se), H)
+            H_low, H_high = (
+                np.where(none, np.nan, v) for v in (H_low, H_high)
+            )
         if on == "Hf":
             low, high = H_low, H_high
         elif on == "sf":
@@ -1355,6 +1595,8 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         lines.append("Parameters   :")
         for name, value in zip(self._names, self.params):
             lines.append(f"{name:>12}: {value:.6g}")
+        if self._at_edge:
+            lines.append(edge_line(self._at_edge))
         return "\n".join(lines)
 
     # -- saving ----------

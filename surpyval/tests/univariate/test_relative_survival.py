@@ -408,7 +408,7 @@ def test_no_background_hazard_is_the_exponential_ph_model():
     np.testing.assert_allclose(
         model.params, [rate[0], np.log(rate[1] / rate[0])], rtol=1e-7
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_excess_hazard_reaches_an_independent_maximum():
