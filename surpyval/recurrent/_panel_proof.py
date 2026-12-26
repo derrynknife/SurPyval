@@ -98,15 +98,12 @@ are in ``docs/proofs/nonparametric.rst``.)
 
 *Whether there is one* is then known in three ways (:func:`has_maximum`). There
 is where the planes above bound :math:`P`. There is none where the coefficients
-can run off with the mean function at no cost (:mod:`univariate.regression.
-_baseline_runoff`, from the data alone, before the search) and a unit without
-events is left behind (:func:`no_best_answer`); in the other cases of such a
-run-off there is no single best answer, and there may be ones without end. The fit
-refuses both. Else it is not known. Without a run-off there is always one: the
-pseudo-likelihood's terms :math:`N t - e^t`, linear in what :math:`t = \alpha +
-\beta' z` is made of, stay up along a line without end only where :math:`t` is
-held with :math:`N > 0` and does not rise with :math:`N = 0`, which is the
-condition of a run-off (Theorem 22 has both likelihoods).
+can run off with the mean function at no cost (``_baseline_runoff`` of
+``univariate.regression``, from the data alone, before the search) and a unit
+without events is left behind (:func:`no_best_answer`); in the other cases of
+such a run-off there is no single best answer, and there may be ones without
+end. The fit refuses both. Else it is not known. (Without a run-off there is
+always one, by Theorem 22: it is only not known that rounding hides none.)
 
 What stays open: the allowance for the rounding of the sums grows with the
 number of events, and hides the slopes from about :math:`10^5` events on (of 40
