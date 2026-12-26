@@ -612,6 +612,9 @@ described below.
     coefficient ``"verified"``. Groups inspected only at different ages are refused as
     having no single best fit. ``ProportionalOdds.fit`` no longer stops with an
     ``OverflowError`` when its search goes far out.
+  - **Penalised fits** whose search ends where the likelihood is flat, as with a
+    ``penalizer`` of 0, are ``"unverified"`` and warn. Whether they did depended on the
+    sign of a rounding error, and so on the processor.
   - ``RankAFT`` refuses data with no single best coefficient and names the covariates,
     where it stopped with "Singular matrix". Where the data give a coefficient and no
     standard error, it returns the coefficient with ``nan`` and a warning.
