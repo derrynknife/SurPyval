@@ -542,7 +542,7 @@ def _in_cells(
         law = scaled.law
         shift = scaled.shift + share.value
         here = float(law.value(scaled.at)[0]) + shift
-    neg_ll = float(model.neg_ll())
+    neg_ll, share_gap = float(model.neg_ll()), share.gap or 0.0
     if not abs(here + neg_ll) < 1e-6 * (1 + abs(neg_ll)):
         # (the two likelihoods are one, or nothing here is about the model)
         return _unknown("the likelihood could not be worked out again")
@@ -570,9 +570,9 @@ def _in_cells(
         why = "the work ran out"
         if gap is not None:
             why = "it comes as near to the fit's value far out"
-            gap = float(gap + by + share.gap)
+            gap = float(gap + by + share_gap)
         return Maximum(None, verified, gap, params, by, why)
-    gap = float((found.gap or 0.0) + max(higher, 0.0) + share.gap)
+    gap = float((found.gap or 0.0) + max(higher, 0.0) + share_gap)
     if found.higher or gap > 1e-6:
         return Maximum(True, False, gap, params, float(max(higher, 0.0)))
     return Maximum(True, True, gap)
