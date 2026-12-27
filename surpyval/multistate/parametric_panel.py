@@ -12,11 +12,13 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.multistate import _answers, _constant_rates
 from surpyval.multistate._entry import (
     refuses_misclassification,
     refuses_surpyval_data,
 )
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._starts import every_start_active
 from surpyval.multistate.parametric import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -27,7 +29,16 @@ from surpyval.multistate.parametric import (
 )
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    estimates_only_active,
+    fit_anyway,
+    quiet_maximum_warnings,
+    reached,
+    warn_local_maximum,
+)
 from surpyval.utils.units import takes_unit
+from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 #: The accuracy of each row of the transition probabilities on the
 #: forward clock's grid (see ``surpyval.multistate._forward``).
@@ -105,7 +116,7 @@ def _exponential_starts(pdata: Any, fitters: list) -> list:
     from surpyval.multistate.panel import PanelMultiState
     from surpyval.utils.warnings import ignoring_warnings
 
-    with ignoring_warnings():
+    with ignoring_warnings(), _constant_rates.starts_for(fitters):
         markov = PanelMultiState._fit(pdata, [], None)
         q = np.ravel(markov.params)[: pdata.tm.n_transitions]
     span = float(pdata.x.max() - pdata.x.min()) or 1.0
@@ -137,7 +148,7 @@ def _regression_starts(pdata: Any, fitters: list, names: list) -> list:
     from surpyval.utils.warnings import ignoring_warnings
 
     H = pdata.tm.n_transitions
-    with ignoring_warnings():
+    with ignoring_warnings(), _constant_rates.starts_for(fitters):
         markov = PanelMultiStateRegression._fit(pdata, list(names), None)
         q = np.ravel(markov.params)[:H]
         B = np.nan_to_num(np.asarray(markov.betas, dtype=float))
@@ -369,23 +380,88 @@ def _warn_unbounded(what: str, stopped: bool, left: float) -> None:
     )
 
 
+def _warn_beside(higher: float) -> None:
+    """The warning of a fit beside which a search ran off to something
+    ``higher``."""
+    warn_local_maximum(
+        "from another start the search ran off, or did not end at a peak, "
+        f"with a log-likelihood {higher:.3g} higher where it ended",
+        "The estimates are those of the ordinary peak, and the likelihood "
+        "may have no highest point",
+        "take more visits, or closer together, or use a simpler "
+        "distribution (Exponential)",
+    )
+
+
 def _same(one: float, other: float) -> bool:
     """Whether two values of a log-likelihood on two grids are the same to the
     accuracy of a grid."""
     return abs(one - other) <= 10.0 * PANEL_TOL * (1.0 + abs(other))
 
 
-def _off_its_grid(lik: Any, joint: Any) -> float:
-    """What the log-likelihood of the fit ``joint`` is off by on the grid that
-    it was found on, against one planned at its estimates: 0 within the
-    accuracy of a grid, and infinite where it is not a number there."""
+def _on_its_grid(
+    lik: Any, models: list, what: str, units: "npt.NDArray | None"
+) -> tuple[list, int]:
+    """The answer of a search of the likelihood ``lik`` from ``models``, on a
+    grid planned at that answer, and the steps left for a last search.
+
+    A grid is right where it was planned, and a search can go far from there:
+    so the grid is planned again at its answer, and the search goes on, until
+    the likelihood there is the one that it was found by. Where that does not
+    come to an end (a law that runs off to ever steeper steps) the best of
+    the answers is taken, each by a grid of its own."""
+    from surpyval.multistate import _joint
+
+    steps = SEARCH_STEPS
+    best, least = models, np.inf
+    before = models
+    lik.plan(models)
+    # (the second grid is searched twice: a search that stops at a step of the
+    # likelihood can get on from there)
+    for search in range(_GRIDS + 1):
+        if search == 2:
+            lik.plan(before)
+        before = models
+        joint = _joint.fit(
+            models,
+            lik.neg_ll,
+            what,
+            covariance=False,
+            central=True,
+            units=units,
+            steps=steps,
+        )
+        stopped = joint.steps >= steps
+        # (what is left of them, for the searches from its answer)
+        steps = max(steps - joint.steps, _LAST_STEPS)
+        models = joint.models
+        lik.plan(models)
+        value = float(lik.neg_ll(models))
+        if value < least:
+            best, least = models, value
+        if _same(value, joint.neg_ll):
+            break
+        # (nor for ever after an answer that runs off)
+        if search >= 2 and stopped:
+            break
+    if least < value - 1e-6:
+        models = best
+        lik.plan(models)
+    return models, steps
+
+
+def _off_its_grid(lik: Any, joint: Any) -> tuple[float, float]:
+    """What the negative log-likelihood of the fit ``joint`` is off by on the
+    grid that it was found on, against one planned at its estimates, and its
+    value there: 0 within the accuracy of a grid, and infinite where it is not
+    a number there."""
     lik.plan(joint.models)
     own = float(lik.neg_ll(joint.models))
     if not np.isfinite(own):
-        return np.inf
+        return np.inf, np.inf
     if _same(own, joint.neg_ll):
-        return 0.0
-    return abs(own - joint.neg_ll)
+        return 0.0, own
+    return abs(own - joint.neg_ll), own
 
 
 class _PanelFit:
@@ -511,8 +587,10 @@ class _PanelFit:
         clock: str,
         models: list,
         max_moves: int = MAX_MOVES,
+        alone: "list | None" = None,
     ) -> Any:
-        """The joint fit from the starting ``models``."""
+        """The joint fit from the starting ``models``. ``alone`` are the
+        transitions' own fits, where the likelihood is their product."""
         from surpyval.multistate import _joint
 
         lik = cls._likelihood(pdata, fitters, clock, max_moves)
@@ -524,42 +602,37 @@ class _PanelFit:
             )
         steps = SEARCH_STEPS
         if clock == "forward":
-            lik.plan(models)
-            for _ in range(_GRIDS):
-                joint = _joint.fit(
-                    models,
-                    lik.neg_ll,
-                    what,
-                    covariance=False,
-                    central=True,
-                    units=units,
-                    steps=steps,
-                )
-                # (what is left of them, for the searches from its answer)
-                steps = max(steps - joint.steps, _LAST_STEPS)
-                models = joint.models
-                # A grid is right where it was planned, and the search can go
-                # far from there: planned again at its answer, until the
-                # likelihood there is the one that it was found by.
-                lik.plan(models)
-                if _same(lik.neg_ll(models), joint.neg_ll):
-                    break
-        joint = _joint.fit(
-            models,
-            lik.neg_ll,
-            what,
-            float(pdata.intervals().size),
-            central=True,
-            units=units,
-            steps=steps,
-        )
+            models, steps = _on_its_grid(lik, models, what, units)
+
+        def last(steps: int) -> Any:
+            return _joint.fit(
+                models,
+                lik.neg_ll,
+                what,
+                float(pdata.intervals().size),
+                central=True,
+                units=units,
+                steps=steps,
+            )
+
+        joint = last(steps)
         stopped = joint.steps >= steps
         joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
         left = getattr(lik, "left", 0.0)
         if clock == "forward":
             # (by a likelihood of its own: this one keeps its grid)
             fresh = cls._likelihood(pdata, fitters, clock, max_moves)
-            left = max(left, _off_its_grid(fresh, joint))
+            off, value = _off_its_grid(fresh, joint)
+            if off > 0.0 and lik.neg_ll(models) < value:
+                # (it left the grid for something worse than it began at)
+                run_off = joint.maximum == "no finite maximum"
+                joint = last(0)
+                off, value = _off_its_grid(fresh, joint)
+                if run_off:
+                    joint = replace(joint, maximum="unverified")
+            if off > 0.0 and np.isfinite(value):
+                joint = replace(joint, neg_ll=value)
+            left = max(left, off)
         if joint.maximum != "no finite maximum" and left > _LEFT:
             joint = replace(joint, maximum="unverified")
         if joint.maximum == "unverified":
@@ -573,6 +646,13 @@ class _PanelFit:
             joint = flag_ridge(
                 joint, visit_moves(pdata, clock), lambda h, last: [lik.neg_ll]
             )
+        # (the proofs are of our hazards: ``_Hf``)
+        ours = f"{cls.__module__}.".startswith("surpyval.")
+        if joint.maximum == reached(True) and ours:
+            gap = _constant_rates.panel_gap(
+                pdata, joint.models, -joint.neg_ll, alone
+            )
+            joint = _constant_rates.prove_joint(joint, gap)
         return joint
 
     def _refit_panel(self, pdata: Any) -> Any:
@@ -1197,13 +1277,47 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
         spells = pl.midpoint_spells(pdata)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
-        joint = cls._search(
-            pdata,
-            fitters,
-            clock,
-            _exponential_starts(pdata, fitters),
-            max_moves,
+        _answers.refuse_lives(cls, pdata.tm, clock, fitters, pdata, None)
+        alone = _constant_rates.one_way_fits(pdata, fitters, clock)
+        found: list = []
+
+        def search(start: list) -> str:
+            with collecting_warnings() as said:
+                joint = cls._search(
+                    pdata, fitters, clock, start, max_moves, alone
+                )
+            found.append((joint, said))
+            return joint.maximum
+
+        doubt = (
+            search(alone or _exponential_starts(pdata, fitters))
+            not in PASSED_CHECKS
         )
+        # (a clean stop is seldom beaten: maximum_check() asks)
+        if alone is None and not estimates_only_active():
+            if doubt or every_start_active():
+                for start in cls._middle_starts(spells, fitters, clock):
+                    search(start)
+        # (the first, but for one that is higher: and an ordinary answer, where
+        # the first is one, as a fit that runs off says nothing of the hazards)
+        joint, said = found[0]
+        above = joint.neg_ll  # (of an end that is higher, and passed over)
+        for other in found[1:]:
+            if not other[0].neg_ll < joint.neg_ll - 1e-6:
+                continue
+            if (
+                other[0].maximum in PASSED_CHECKS
+                or joint.maximum not in PASSED_CHECKS
+            ):
+                joint, said = other
+            else:
+                above = min(above, other[0].neg_ll)
+        higher = joint.neg_ll - above
+        if higher > 1e-6 and joint.maximum == reached(True):
+            joint = replace(joint, maximum="local maximum")
+            _warn_beside(higher)
+        for w in said:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
         out = cls()
         out.transitions = pdata.tm
         out.models = dict(zip(pdata.tm.transitions, joint.models))
@@ -1221,6 +1335,27 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         out._check_truncation()
         out._check_moves()
         return out
+
+    @classmethod
+    def _middle_starts(cls, spells: Any, fitters: list, clock: str) -> list:
+        """Another start of the search, in a list: each distribution fitted
+        to the moves put half way between the visits (``spells``), whose
+        shapes are nearer the answer's than an exponential's; empty where
+        there is no such fit (a move never seen, one time of all the moves),
+        or the distributions have no shape."""
+        if _constant_rates.constant_fitters(fitters):
+            return []
+        try:
+            with (
+                fit_anyway(),
+                quiet_maximum_warnings(),
+                ignoring_warnings(),
+            ):
+                Z = np.zeros((spells.x.size, 0))
+                models = cls._fit_transitions(spells, Z, fitters, clock)
+        except (ValueError, ArithmeticError):
+            return []
+        return [[models[pair] for pair in spells.tm.transitions]]
 
     # -- serialisation ------------------------------------------------------
 
@@ -1734,8 +1869,9 @@ class ParametricPanelMultiStateRegression(
 
         spells = pl.midpoint_spells(pdata)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
+        alone = _constant_rates.one_way_fits(pdata, fitters, clock, names)
         starts = _regression_starts(pdata, fitters, names)
-        joint = cls._search(pdata, fitters, clock, starts, max_moves)
+        joint = cls._search(pdata, fitters, clock, starts, max_moves, alone)
         out = cls()
         out.transitions = pdata.tm
         out.models = dict(zip(pdata.tm.transitions, joint.models))
