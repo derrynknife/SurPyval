@@ -301,3 +301,33 @@ def test_the_directions_are_a_linear_programmes():
             assert np.all((z @ u + late)[~alive] >= -1e-9), i
             np.testing.assert_array_equal(np.delete(u, free), 0.0)
     assert 60 < found < 300
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Logistic"])
+@pytest.mark.parametrize("first", [0, 1])
+def test_a_unit_seen_at_0_keeps_its_hazard(name, first):
+    # The unit alive at 8 is cancelled only by a direction that takes the
+    # hazard of the one seen at 0 below 0
+    x, c = [0, 1, 2, 3, 5, 5, 4, 8], [first, 0, 0, 0, 0, 0, 1, 1]
+    Z = np.array([[1, 1], *[[0, 1]] * 4, [0, 2], [0, 1], [1, 0]], float)
+    fitter = getattr(sp, f"{name}AH")
+    model = fitter.fit(x, Z, c=c)
+    assert model.maximum != "local maximum"
+    assert model.maximum_exists is None
+    # Where it adds to that one's instead, there is a ridge as before
+    Z[0, 0] = -1
+    model = fitter.fit(x, Z, c=c)
+    assert model.maximum_exists is False
+    assert find_ridge(fitter, model.data, np.r_[5, 1, 0, 0.1], set())
+
+
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Logistic"])
+def test_no_ridge_with_a_unit_dead_by_0(name):
+    # (its chance is the baseline's alone, which falls to 0)
+    x, Z = [0, 1, 2, 3, 5], np.ones((5, 1))
+    for c, ridge in (([-1, 0, 0, 0, 0], False), ([1, 0, 0, 0, 0], True)):
+        data = sp.SurpyvalData(x, c, Z=Z)
+        fitter = getattr(sp, f"{name}AH")
+        found = find_ridge(fitter, data, np.r_[5, 1, 0.1], set())
+        assert (found is not None) is ridge

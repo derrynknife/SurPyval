@@ -422,9 +422,9 @@ def _pooled(x, T, **how):
 def test_the_mle_says_whether_it_is_a_maximum(kind):
     x, T = [2, 5, 9, 4, 0, 30], [1000, 1200, 900, 1500, 800, 1100]
     pooled, said = _pooled(x, T, kind=kind, method="MLE", n_boot=20)
-    assert pooled.maximum == "not proven" and not said
+    assert pooled.maximum == "verified" and not said
     saved = pooled.to_dict()
-    assert PooledRate.from_dict(saved).maximum == "not proven"
+    assert PooledRate.from_dict(saved).maximum == "verified"
     del saved["maximum"]
     assert PooledRate.from_dict(saved).maximum == "unknown"
     bayes, _ = _pooled(x, T, kind=kind)
@@ -453,4 +453,4 @@ def test_sources_with_no_spread_have_none_to_rounding():
     assert np.isinf(pooled.population_params["a"])
     assert pooled.population_params["cv"] == 0.0
     assert pooled.population_params["mean"] == pytest.approx(9 / 179)
-    assert pooled.maximum == "not proven" and not said
+    assert pooled.maximum == "verified" and not said

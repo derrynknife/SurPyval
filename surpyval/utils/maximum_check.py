@@ -147,6 +147,36 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 
 # -- regression, parametric and semi-parametric
 _REGRESSION: tuple[ProofEntry, ...] = (
+    # (a family's own proof before the general covers)
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.additive_hazards._exists"
+        ":exists",
+        check="surpyval.univariate.regression.additive_hazards._peak"
+        ":maximum_check",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.accelerated_life._linear_life"
+        ":maximum_exists",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "DistributionalRegressionModel",
+        exists="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_exists",
+        check="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_check",
+        theorem="surpyval.univariate.regression.distributional._spread_lines"
+        ":theorem_of_fit",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ExcessHazard",
+        exists="surpyval.univariate.relative._excess_proof:maximum_exists",
+        check="surpyval.univariate.relative._excess_proof:maximum_check",
+    ),
     ProofEntry(
         "ParametricRegressionModel",
         exists="surpyval.univariate.regression._covered:baseline_exists",
@@ -199,10 +229,95 @@ _REGRESSION: tuple[ProofEntry, ...] = (
 )
 
 # -- frailty, of lives and of recurrent events
-_FRAILTY: tuple[ProofEntry, ...] = ()
+_RECORD = "surpyval.recurrent._frailty_record"
+_SHARED = "surpyval.univariate.regression.frailty._on_request"
+_FRAILTY: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "SharedFrailtyModel",
+        exists=f"{_RECORD}:shared_exists",
+        check=f"{_RECORD}:check_shared_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificFrailty",
+        exists=f"{_RECORD}:causes_exist",
+        check=f"{_RECORD}:check_causes_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry(
+        "RecurrentCoxFrailtyModel",
+        exists=f"{_RECORD}:cox_exists",
+        check=f"{_RECORD}:check_cox_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry("JointFrailtyModel", exists=f"{_RECORD}:joint_exists"),
+    ProofEntry(
+        "FrailtyModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxFrailtyModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxMixedEffectsModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        ("partial likelihood",),
+    ),
+)
 
 # -- non-parametric
-_NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
+_CURVES = "surpyval.univariate.nonparametric._existence"
+_NON_PARAMETRIC: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "NonParametric",
+        exists=f"{_CURVES}:curve_exists",
+        check=f"{_CURVES}:curve_check",
+        theorem=f"{_CURVES}:curve_theorem",
+    ),
+    ProofEntry(
+        "CompetingRisks",
+        exists=f"{_CURVES}:incidence_exists",
+        theorem=f"{_CURVES}:incidence_theorem",
+    ),
+    ProofEntry(
+        "MultiState",
+        exists=f"{_CURVES}:states_exist",
+        theorem=f"{_CURVES}:states_theorem",
+    ),
+    ProofEntry(
+        "BivariateTurnbullModel",
+        exists=f"{_CURVES}:pair_exists",
+        theorem=f"{_CURVES}:pair_theorem",
+    ),
+    ProofEntry(
+        "PanelCountMCF",
+        exists=f"{_CURVES}:panel_mean_exists",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "PanelCountRegression",
+        exists=f"{_CURVES}:panel_regression_exists",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountMCF",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountRegression",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+)
 
 # -- recurrent events
 _RECURRENT: tuple[ProofEntry, ...] = (
@@ -255,6 +370,14 @@ _MULTI_STATE: tuple[ProofEntry, ...] = tuple(
         ("ParametricMultiState", "spells_exist", "check_states"),
         ("ParametricMultiStateRegression", "spells_exist", "check_states"),
     )
+)
+_MULTI_STATE += (
+    ProofEntry(
+        "CompetingRisksFrailty",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
 )
 
 # -- copulas and other multivariate models
@@ -937,9 +1060,10 @@ def same_parameters(one: Any, other: Any) -> bool:
 
 def _without_data(model: Any) -> bool:
     """Whether ``model`` was restored without the data it was fitted to."""
-    return bool(getattr(model, "_read_back", False)) and (
-        getattr(model, "data", None) is None
-    )
+    data = getattr(model, "data", None)
+    # (a curve keeps its options in ``data``, and only the rows are gone)
+    gone = data is None or (isinstance(data, dict) and "x" not in data)
+    return bool(getattr(model, "_read_back", False)) and gone
 
 
 #: The models whose ``"local maximum"`` was found in doubles, where a line of
