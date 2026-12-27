@@ -37,8 +37,8 @@ simple, and none of it is claimed to be new.
    * - 4
      - Which rows say nothing, for a family of laws.
    * - 5
-     - They change nothing if and only if no computation uses them; for which measures
-       that is so by itself, and for which it is not.
+     - They change nothing if and only if each result is that of the other rows alone; for
+       which measures the formula sees to that, and for which it does not.
    * - 6
      - The covariates follow their rows: Theorem 1 for a regression.
 
@@ -184,9 +184,10 @@ chances worked out by hand, for a Weibull and for a Poisson, to ten digits.
 ``SurpyvalData`` takes one in a one-column ``x``, with any flag, where the same row typed
 as ``[inf, inf]`` is refused. A unit running at :math:`\infty` is one that never fails:
 Kaplan-Meier's estimate reads it so on purpose, and counts it at risk at every age. A
-unit failed by :math:`\infty`, or running at :math:`-\infty`, says nothing; a
-parametric fit takes it, gives the right estimate, and warns without need. The others
-have the chance 0, and the fits refuse them.
+unit failed by :math:`\infty`, or running at :math:`-\infty`, says nothing. A Weibull
+takes the first and refuses the second, a Normal the other way round; where it is taken
+the estimate is right, with a needless warning. The others have the chance 0, and the
+fits refuse them.
 
 Theorem 2: what may be done to the rows
 ---------------------------------------
@@ -412,10 +413,14 @@ The family decides, and not the number 0. With zero inflation a unit running at 
 among those that failed at 0, and says so. With an offset that can be below 0, some laws
 of the family give a chance to the ages before 0. With only a share of the units that can
 fail nothing changes: the unit outlived 0 with the chance 1. An estimate without a law
-(Kaplan-Meier, Turnbull) is read here as one for lifetimes: all laws of the ages above 0.
+has no family to go by. For Kaplan-Meier's and the others that count units at risk, a
+unit running at 0 says nothing where no unit failed at 0 or before: it is in the count at
+those ages. Turnbull's puts a chance on the ages up to 0 where some row lets it (a unit
+found failed by 5, with no ``tl``, may have failed before 0), and there a unit running
+at 0 says something. It says nothing where every row lies above 0.
 
-Theorem 5: no computation uses them
------------------------------------
+Theorem 5: the result of the other rows alone
+---------------------------------------------
 
 A row that says nothing stays in the data, as it was given. What it may do to a result is
 another question. Let :math:`D` be the data and :math:`D_0` the rows of it that say
@@ -430,8 +435,9 @@ score.
 the other: :math:`T(D) = T(D_0)`. If :math:`T(D) = T(D_0)` for all data, two data sets
 that differ in such rows only have the same :math:`D_0`. :math:`\square`
 
-So there is one way for these rows to change nothing, which is that no computation uses
-them. For some measures the formula sees to it.
+So what a result has to be is settled: that of the rows that say something. A computation
+can leave the others out, which always gives it. Or it can use them, where its formula
+gives the same with them as without. For each measure:
 
 **(a) The likelihood.** The terms are 0, so with and without them it is the same function
 of the parameters, and so are its best answer, its regions and its curvature. In the
@@ -440,19 +446,24 @@ computer the derivative of a term that is 0 need not be, at the start of a suppo
 same, and leaves the row out. With weights the scale :math:`k` of Theorem 2 has the row in
 it: the log-likelihood is another multiple of itself, with the same best answer.
 
-**(b) The numbers at risk.** A unit running at 0 is at risk at no age above 0. So at each
-age of a failure :math:`r_j` and :math:`d_j` are the same, and with them Kaplan-Meier's,
+**(b) The numbers at risk.** Let every failure be above 0. A unit running at 0 is at risk
+at no age above 0. So at each age of a failure :math:`r_j` and :math:`d_j` are the same, and with them Kaplan-Meier's,
 Nelson-Aalen's, Fleming-Harrington's and Aalen-Johansen's estimates, their variances,
 the log-rank statistics, and the partial likelihood of a Cox model. The table has an age
 more, 0, where nothing happened.
 
-**(c) Turnbull's estimate** gives each row's units to the ages in the row, in proportion
+**(c) Turnbull's estimate.** Let every row lie above 0, but for those running at 0. The
+estimate gives each row's units to the ages in the row, in proportion
 to the estimate :math:`p` itself, and takes the new :math:`p` in proportion to the
 counts. A row that says nothing is given to all ages in proportion to :math:`p` (with a
 window, together with the units that the window kept out). Let :math:`D_j(p)` be the
 counts of the other rows, and :math:`\lambda` what the silent ones add. At rest
 :math:`p_j` is in proportion to :math:`D_j(p) + \lambda p_j`, which it is if and only if
-it is in proportion to :math:`D_j(p)`. So the masses at rest are the same. Let there
+it is in proportion to :math:`D_j(p)`. So the masses at rest on the same pieces are the
+same. (A silent row with a window can bring new ages, the ends of the window. A new age
+inside a piece cuts it in two, and the mass of the piece is then split evenly, as nothing
+tells the parts apart. The curve is the same at the old ages, and can be another one at
+the new age and up to the end of the piece.) Let there
 :math:`D_j = \nu p_j`. The numbers reported are
 
 .. math::
@@ -479,6 +490,13 @@ which depends on the size of :math:`d_j` and :math:`r_j` and not on their share 
 with many silent rows Fleming-Harrington's estimate becomes Kaplan-Meier's. For failures
 at 3, 5, 8 and 9 and one between 4 and 7, :math:`S(8)` is 0.277; with 300 units running at
 0 it is 0.201; Kaplan-Meier's is 0.2. Fleming-Harrington is the default there.
+
+*The bounds see* :math:`\lambda` *for every one of the three.* The variance adds up
+:math:`d_j / (r_j (r_j - d_j))`, or :math:`d_j / r_j^2`, and each of these is in
+proportion to :math:`1 / (\nu + \lambda)`: the silent units are counted as if they had
+told of the failures. In the example Kaplan-Meier's :math:`S(5.5)` is 0.4 throughout,
+with 95% bounds of 0.052 and 0.753; with 40 units running at 0 they are 0.258 and 0.538,
+and with 3,000 of them 0.382 and 0.417.
 
 This is the step of the likelihood, which the fit takes by its default algorithm, and for
 data with windows by both. With ``turnbull_algorithm="EM"`` and no windows it repeats
@@ -725,7 +743,8 @@ no others.
      - Why
    * - ``nonparametric/turnbull.py``
      - ``_em``, ``turnbull``
-     - (c): Fleming-Harrington's estimate, the default; with
+     - (c): the variance and ``cb`` for every estimator; Fleming-Harrington's estimate,
+       the default; the split of a piece at a new age; with
        ``turnbull_algorithm="EM"`` and no windows Nelson-Aalen's too
    * - ``nonparametric/plotting_positions.py``, ``rank_adjust.py``, ``filliben.py``
      - ``plotting_positions``, ``rank_adjust``, ``filliben``
