@@ -428,13 +428,15 @@ def _refuse_without_a_best_answer(
         )
 
 
-def _solve(lik: WeightedCox, tol: float, what: str, rows: dict) -> tuple:
+def _solve(
+    lik: WeightedCox, tol: float, what: str, rows: "dict | None" = None
+) -> tuple:
     """``(beta, information, its inverse, converged, gap)``: ``gap`` the
     most that the log-likelihood can be below its maximum, where that is
     proven, and ``None`` where it is not
     (:meth:`~surpyval.univariate.regression.proportional_hazards._weighted_cox.WeightedCox.prove`).
 
-    Refused where the ``rows`` are proven to have no best answer, and where
+    Refused where the ``rows``, if given, are proven to have no best answer, and where
     the information there is singular."""  # noqa: E501
     beta, converged, iters = newton(lik, lik.Z.shape[1], tol)
     _, score, info = lik.derivatives(beta)
@@ -442,7 +444,8 @@ def _solve(lik: WeightedCox, tol: float, what: str, rows: dict) -> tuple:
     if np.all(np.isfinite(beta)):
         beta, _, info, gap = lik.prove(beta, score, info)
         converged = bool(converged) or gap is not None
-    _refuse_without_a_best_answer(rows, beta, gap)
+    if rows is not None:
+        _refuse_without_a_best_answer(rows, beta, gap)
     try:
         bread = np.linalg.inv(info)
     except np.linalg.LinAlgError:
