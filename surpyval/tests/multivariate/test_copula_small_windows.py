@@ -23,6 +23,7 @@ from surpyval.multivariate.parametric.copula._regression_engine import (
     Series,
 )
 from surpyval.multivariate.parametric.copula._small_windows import SMALL
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 mp = pytest.importorskip("mpmath")
 
@@ -609,3 +610,46 @@ def test_a_regressions_margin_reads_its_tails_as_a_plain_one():
     np.testing.assert_allclose(
         got["windows"]["z"][:2], plain["windows"]["z"][:2], rtol=1e-13
     )
+
+
+#: Rows on which a Clayton's likelihood has no highest point, and which hold
+#: values far in a margin's tail, or a window next to nothing: each seen in
+#: one series, the other running past an earlier age; and both on one line
+RUN_OFF = {
+    "limit": ([[2, 1e-12], [3, 1e-9], [1e-12, 2], [1e-9, 3]], True, None),
+    "unbounded": ([[0.5, 0.5], [2, 2], [22, 22]], False, None),
+    "late entry": ([[0.5, 0.5], [2, 2], [22, 22.0]], False, 11.0),
+}
+
+
+@pytest.mark.parametrize("start", [None, [0.01], [1.0], [50.0]])
+@pytest.mark.parametrize("rows", RUN_OFF)
+def test_values_far_in_the_tails_keep_a_proof_of_no_maximum(rows, start):
+    # The proof asks which of a row's two is the larger, not how likely it is
+    x, censored, entry = RUN_OFF[rows]
+    x = np.array(x, dtype=float)
+    c = (x < 0.1).astype(int) if censored else np.zeros(x.shape, int)
+    unit = sp.Weibull.from_params([1.0, 1.0])
+    t = np.full((*x.shape, 2), [0.0, np.inf])
+    if entry is not None:
+        t[-1, :, 0] = entry
+    with pytest.raises(NoFiniteMaximumError, match="same (order|probability)"):
+        Clayton.fit(x, c=c, t=t, margins=[unit, unit], init=start)
+
+
+def test_a_value_cut_off_is_not_proven_by_its_number():
+    # (the proof of the highest point reads the numbers; from 1e-10 on they
+    # are not the row's)
+    for far, covered in ((32.0, True), (45.0, False)):
+        x = np.array([0.8, 1.7, far])
+        none = np.full(3, np.inf)
+        dims = [
+            Clayton._prepare_dim(
+                MARGINS[1], y, np.zeros(3, dtype=int), y, y, -none, none
+            )
+            for y in (x, x[[1, 0, 2]])
+        ]
+        assert dims[0]["small"][2]
+        found = rows_of(dims, np.ones(3), False, False)
+        assert (found is not None) == covered
+        assert rows_of(dims, np.ones(3), False, False, order=True)
