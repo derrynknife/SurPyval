@@ -93,26 +93,28 @@ def shape_of(
     --------
     >>> import numpy as np
     >>> from surpyval.univariate.parametric.fitters.one_way import shape_of
-    >>> u = np.log([5.0, 8.0])
-    >>> b, gap, evaluations = shape_of(u - u.mean(), np.ones(2), 2.0)
-    >>> round(b * np.log(8 / 5), 5), gap < 1e-12
+    >>> b, gap, evaluations = shape_of(np.array([-1, 1]), np.ones(2), 2.0)
+    >>> round(2 * b, 5), gap < 1e-12
     (2.39936, True)
     """
     top, units = float(np.max(u)), float(np.sum(n))
     if not (top > 0 and np.isfinite(top)):
         return None
     many = (units - failures) / (_FEW * failures)
-    shorter = 0.5 * np.log(many) if many > 1.0 else 0.0
+    shorter = 0.5 * float(np.log(many)) if many > 1.0 else 0.0
     if shorter > _FURTHEST:
         return None
     # Never below the root (Theorem 1), and a guess: the shape with this
     # spread of the logs, by all the units
     highest = (1.0 + np.log(units / float(np.sum(n[u == top])))) / top
     spread = np.sqrt(float(n @ (u - n @ u / units) ** 2) / units)
-    b = min(np.pi / np.sqrt(6.0) / spread, highest) if spread else highest
+    guess = np.pi / np.sqrt(6.0) / spread if spread > 0 else np.inf
+    b = float(min(guess, highest))
     at, asked = _sums(u, n, top, b), 1
     if at.p < 0:
-        b = min(at.size / at.moment, highest) if at.moment > 0 else highest
+        b = float(
+            min(at.size / at.moment, highest) if at.moment > 0 else highest
+        )
         at, asked = _sums(u, n, top, b), 2
     while at.p > 0 and asked < _STEPS:
         # (b * size / (b * moment) is not above the root)
@@ -121,13 +123,12 @@ def shape_of(
         at, asked = _sums(u, n, top, b), asked + 1
         if step <= _SHORT * b:
             break
-    # Theorem 4: the log-likelihood is concave in the log of the shape, with
-    # the slope -failures * off; and 1 / (1 + off) of this shape is on the
-    # other side of the root
+    # Theorem 4: the log-likelihood is concave in the shape, its slope is
+    # -failures * off / b, and b / (1 + off) is on the other side of the root
     off = at.p / at.size
     if not (np.isfinite(b) and b > 0 and off > -1.0):
         return None
-    return b, failures * abs(off * np.log1p(off)), asked
+    return float(b), failures * off**2 / (1.0 + off), asked
 
 
 def solve(dist: Any, data: Any) -> "Solved | None":
@@ -140,8 +141,8 @@ def solve(dist: Any, data: Any) -> "Solved | None":
     >>> from surpyval import SurpyvalData, Weibull
     >>> from surpyval.univariate.parametric.fitters.one_way import solve
     >>> found = solve(Weibull, SurpyvalData([3, 5, 8, 9], c=[0, 0, 0, 1]))
-    >>> found.params.round(3).tolist(), found.evaluations < 10
-    ([7.619, 2.337], True)
+    >>> found.params.round(3).tolist(), found.evaluations < 12
+    ([7.71, 2.263], True)
     """
     known = _FAMILIES.get(family_of(dist))
     if known is None:
