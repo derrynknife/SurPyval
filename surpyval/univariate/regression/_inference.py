@@ -109,7 +109,9 @@ class InferenceMixin:
         _bootstrap_refits: dict | None
         is_tvc: bool
         _ran_off: frozenset
-        _by_moments: bool
+
+        @property
+        def _by_moments(self) -> bool: ...
 
         def _columns_of(self, coefficients: list[int]) -> set[int]: ...
 
