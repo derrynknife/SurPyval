@@ -540,3 +540,58 @@ def test_two_windows_of_every_width(copula, name, theta, width):
                 _exact(name, theta, codes, points, windows), abs=1e-8
             )
         )
+
+
+#: Values far in a margin's tail, no window about them
+FAR_VALUES = {"late": 30.0, "later": 90.0, "early": 1e-13, "body": 0.8}
+
+
+@pytest.mark.parametrize("second", FAR_VALUES)
+@pytest.mark.parametrize("first", ["late", "later", "early"])
+@pytest.mark.parametrize(
+    "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
+)
+def test_values_far_in_the_tails_against_the_cdf(
+    copula, name, theta, first, second
+):
+    # Each margin was read as if no fewer than one in 1e10 went that far
+    points = [(FAR_VALUES[k],) * 3 for k in (first, second)]
+    windows = [WINDOWS["none"]] * 2
+    params = [] if theta is None else [theta]
+    for a in (0, 1, -1):
+        for b in (0, 1, -1):
+            assert _taken(copula, params, (a, b), points, windows) == (
+                pytest.approx(
+                    _exact(name, theta, (a, b), points, windows),
+                    rel=1e-10,
+                    abs=1e-9,
+                )
+            ), (a, b)
+
+
+@pytest.mark.parametrize(
+    "codes, value", [((1, 1), 70.0), ((0, 1), 70.0), ((0, 0), 70.0)]
+)
+def test_pairs_still_running_long_after_the_others(codes, value):
+    # By hand: S(30) S(40) of two unit exponentials, and their densities the
+    # same. It was 46.05 for a pair censored there, twice the log of 1e10
+    unit = sp.Weibull.from_params([1.0, 1.0])
+    model = Independence.fit(
+        np.array([[30.0, 40.0]] * 3),
+        c=np.array([codes] * 3),
+        margins=[unit, unit],
+    )
+    assert model.neg_ll() == pytest.approx(3 * value, rel=1e-13)
+
+
+def test_a_time_at_the_start_of_the_lives_is_as_it_was():
+    unit = sp.Exponential.from_params([1.0])
+    dim = Clayton._prepare_dim(
+        unit,
+        np.zeros(1),
+        np.zeros(1, dtype=int),
+        *[np.zeros(1)] * 2,
+        np.array([-np.inf]),
+        np.array([np.inf]),
+    )
+    assert "windows" not in dim

@@ -14,6 +14,10 @@ scores of its values and of the ends (exact in both tails), and the log of
 the chance of the window itself. The copula's part is then the mean, over
 the window, of the density or of the conditional distribution, which is a
 number of ordinary size however little the window holds.
+
+So is a row with no window whose own value lies far in a margin's tail. The
+probabilities are kept 1e-10 from 0 and from 1, and a pair still running at
+an age that one in 1e50 reaches counted as if one in 1e10 did.
 """
 
 from __future__ import annotations
@@ -43,6 +47,11 @@ from ._scores import (
 #: taken here: the mass of two of them, less than 1e-8, is a difference of
 #: numbers near 1, each off by 1e-16, and keeps fewer than eight digits
 SMALL = 1e-4
+
+#: A value with less than this of its margin beyond it, or before it, is
+#: taken here too (the probabilities stop at 1e-10, and next to 1 they have
+#: half of their digits here)
+FAR = 1e-8
 
 #: A window with less than this of the units still running at its start, or
 #: failed by its end, has its chance from the hazard across it
@@ -85,10 +94,12 @@ def with_small_windows(
     are) at the dimension's ``times``, ``(x, xl, xr, tl, tr)``; ``dim`` as
     it is where none has one. ``start`` is the start of the support."""
     interval, window = small_parts(dim)
-    rows = interval | window
+    x, xl, xr, tl, tr = (onp.asarray(t, dtype=float) for t in times)
+    # (a value at the start itself has no score)
+    far = (dim["u"] < FAR) & (x > start) | (dim["u"] > 1.0 - FAR)
+    rows = interval | window | (far & (dim["c"] != 2))
     if not rows.any():
         return dim
-    x, xl, xr, tl, tr = (onp.asarray(t, dtype=float) for t in times)
     ranged = rows & (dim["c"] == 2)
 
     def score(t: npt.NDArray, at: npt.NDArray, without: float) -> npt.NDArray:
