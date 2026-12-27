@@ -30,9 +30,10 @@ LogLogistic, Normal, Logistic, Gumbel, GumbelLEV):
   late entry and some unit was watched from the start (its corollaries).
 - Where every unit entered late there is an exact condition for failures and
   running units, for four of the seven (Theorem 7), and for the Normal and the
-  LogNormal one for failures through any windows (Theorem 8).
+  LogNormal one for failures through any windows (Theorem 8). For the Logistic and the
+  LogLogistic there is one where all entered at the same age (Theorem 7a).
 - What is left open is named after Theorem 9.
-- There is one peak at most for some kinds of data (Theorems 7, 8 and 8a), and there can
+- There is one peak at most for some kinds of data (Theorems 7, 7a, 8 and 8a), and there can
   be two for every family on others (Theorem 9a). The Logistic can have any number (Theorem 10).
 
 - With zeros or a limited share the four things are enough too, once the rows that those can
@@ -640,8 +641,159 @@ row" then has to be: *the mean of the failures is later than the earliest time*
 :math:`v_*` *watched*, which is the sign of :math:`G'` as :math:`a \to \infty`.
 
 For the Logistic, the LogLogistic and the GumbelLEV with late entry,
-:math:`D_+ > 0` is enough (Theorem 6), and whether it is necessary is **open**.
-Their hazard is not convex.
+:math:`D_+ > 0` is enough (Theorem 6). Their hazard is not convex. With one entry
+age it is necessary as well for the Logistic and the LogLogistic (Theorem 7a), and
+with more it is not (Theorem 7b). For the GumbelLEV that is **open**.
+
+One entry age, for the Logistic and the LogLogistic
+---------------------------------------------------
+
+Let every row be an exact failure or a unit still running, in the same window, from a
+finite :math:`l` on without an end. Let :math:`N` be the weight of all units,
+:math:`d_i = 1` for a failure and 0 for a running unit, :math:`D = \sum n_i d_i > 0`,
+and :math:`t_i > 0` the time from :math:`l` to the failure or to where the unit was
+last seen. Let :math:`W(a) = \sum_i n_i (1 + d_i) e^{-a t_i}`. It falls strictly
+from :math:`N + D` to 0, so there is one :math:`a_0 > 0` with :math:`W(a_0) = N`.
+And let :math:`H = D / \sum_i n_i t_i`, the rate of the best exponential law.
+
+**Theorem 7a.** *For the Logistic (on the age) and the LogLogistic (on the log of the
+age)* :math:`\ell` *has at most one point with a slope of zero, and such a point is
+its only highest one. There is one if and only if* :math:`H > a_0` *and no single time
+explains every row. The first is* :math:`D_+ > 0`.
+
+For exact failures alone Kreer, Kızılersü, Guscott, Schmitz and Thomas (2022,
+arXiv:2210.15155) proved that there is a highest point if :math:`H > a_0`. They state
+the converse too (their Corollary 1), but what they prove for it is that the limit law
+is then better than the members next to it, and they leave open whether there can be
+more than one point with a slope of zero.
+
+*Proof.* Take :math:`a` and :math:`c = a l + b` for the parameters, so that
+:math:`z_i = a t_i + c`. Write :math:`q = 1 - \Phi(c)`, between 0 and 1, and
+:math:`S_i = (1 - \Phi(z_i)) / q`, the chance to live on to :math:`t_i` after the
+entry. Sums are over the rows, with the weights :math:`m_i = n_i (1 + d_i)` where
+they are named. As :math:`h' = 1 - 2 \Phi` and :math:`\Phi' = \Phi (1 - \Phi)`,
+
+.. math::
+
+    \ell_c = q \left[ \sum m_i S_i - N \right] , \qquad
+    \ell_a = \frac{D}{a} + \sum n_i t_i \left[ d_i - (1 + d_i) \Phi(z_i) \right] .
+
+*Step 1: one place for each spread.* :math:`S_i = 1 / (1 - Q + Q e^{a t_i})` with
+:math:`Q = \Phi(c) = 1 - q`. It falls strictly in :math:`Q`, from 1 at :math:`Q = 0`
+to :math:`e^{-a t_i}` at :math:`Q = 1`. So :math:`\sum m_i S_i - N` falls from
+:math:`D > 0` to :math:`W(a) - N`. For :math:`a \le a_0` this is not below 0, and
+:math:`\ell_c > 0` for every :math:`c`: there is no point with a slope of zero. For
+:math:`a > a_0` there is one :math:`c(a)` with :math:`\ell_c = 0`, the highest at
+that :math:`a`. Every point with a slope of zero is on this path.
+
+*Step 2: the second slopes on the path.* There
+
+.. math::
+
+    \sum m_i S_i = N , \qquad \text{so} \qquad \sum m_i (1 - S_i) = N + D - N = D , \qquad (*)
+
+and with :math:`(1 - \Phi(z_i)) \Phi(z_i) = q S_i (1 - q S_i)`
+
+.. math::
+
+    \ell_{cc} &= N q (1 - q) - \sum m_i q S_i (1 - q S_i) = - q^2 \sum m_i S_i (1 - S_i) < 0 , \\
+    \ell_{ac} &= - q \sum m_i t_i S_i (1 - q S_i) , \\
+    \ell_{aa} &= - \frac{D}{a^2} - q \sum m_i t_i^2 S_i (1 - q S_i) .
+
+As :math:`\ell_{cc} < 0` the path is smooth, and :math:`G(a) = \ell(a, c(a))` has
+:math:`G' = \ell_a` and :math:`G'' = \ell_{aa} - \ell_{ac}^2 / \ell_{cc}`.
+
+*Step 3:* :math:`G'' < 0`. Put :math:`D` from :math:`(*)` into :math:`\ell_{aa}`, and
+write :math:`x_i = a t_i`. Then :math:`G'' < 0` says
+
+.. math::
+
+    \left[ \sum m_i x_i S_i (1 - q S_i) \right]^2 < \sum m_i S_i (1 - S_i) \; \cdot \;
+    \sum m_i \left[ 1 - S_i + q x_i^2 S_i (1 - q S_i) \right] .
+
+By the inequality of Cauchy and Schwarz it is enough that for every row
+
+.. math::
+
+    x^2 S^2 (1 - q S)^2 < S (1 - S) \left[ 1 - S + q x^2 S (1 - q S) \right] .
+
+Divide by :math:`S` and take the last term to the left. As :math:`(1 - q S) - q (1 - S)
+= 1 - q`, that is
+
+.. math::
+
+    x^2 \, S (1 - q) (1 - q S) < (1 - S)^2 .
+
+Put :math:`A = 1 - q S` and :math:`C = S (1 - q)`. Then :math:`A - C = 1 - S > 0`.
+And :math:`1 / S = q + (1 - q) e^x` gives :math:`e^x = (1 - q S) / (S (1 - q)) = A / C`.
+So it reads
+
+.. math::
+
+    A \, C \, (\log A - \log C)^2 < (A - C)^2 :
+
+the geometric mean of two different numbers is below their logarithmic mean. With
+:math:`u = x / 2 > 0` it is :math:`u < \sinh u`.
+
+*Step 4: at most one, and when.* :math:`G` is strictly concave on :math:`(a_0, \infty)`,
+so :math:`G' = 0` at one point at most. As :math:`a` falls to :math:`a_0`, :math:`Q`
+tends to 1, by step 1, so :math:`\Phi(z_i) \to 1`, and
+
+.. math::
+
+    G' \to \frac{D}{a_0} - \sum n_i t_i = D \left( \frac{1}{a_0} - \frac{1}{H} \right) .
+
+*Let there be a point with a slope of zero*, at :math:`a_1`. Then :math:`G' > 0` before
+it, so :math:`H > a_0`. It is the highest on the path. At :math:`a \le a_0`
+:math:`\ell` rises in :math:`c` towards that of the exponential law,
+:math:`P(a) = D \log a - a \sum n_i t_i`, which rises up to :math:`a = H`. And
+:math:`G \to P(a_0)` at :math:`a_0`. So there :math:`\ell < P(a) \le P(a_0) < G(a_1)`:
+the point is the only highest one. By Theorem 3 no single time explains every row.
+
+*Let* :math:`H > a_0` *and no single time explain every row.* An exact failure in a
+window that is open on one side rules :math:`T`, :math:`A` and :math:`X_-` out, and
+:math:`B = X_+(H)`. Under :math:`e^{-H y}` cut to :math:`[v, \infty)` the mean of
+:math:`e^{-H y}` is :math:`e^{-H v} / 2`, so
+
+.. math::
+
+    D_+ = e^{-H l} \sum n_i \left[ \tfrac{1}{2} - \tfrac{1}{2} (1 + d_i) e^{-H t_i} \right]
+    = \tfrac{1}{2} e^{-H l} \left[ N - W(H) \right] ,
+
+which is above 0 exactly if :math:`H > a_0`. By Theorem 6 (a) there is a highest point,
+and its slope is zero. :math:`\blacksquare`
+
+**The mirror image.** The Logistic is its own mirror image. So the same holds for it, and
+for the LogLogistic, where every row is an exact failure or a unit found failed, in the
+same window, up to a finite :math:`r` without a start.
+
+**Theorem 7b.** *With two entry ages both halves of Theorem 7a are false, for exact
+failures already. For the LogLogistic:*
+
+*(a) ten units that entered at 10 and failed at 15, and one that entered at 1 and failed
+at 4, have two peaks at least;*
+
+*(b) ten units that entered at 15 and failed at 26, and one that entered at 4 and failed
+at 5, have a highest point, though* :math:`D_+ < 0`.
+
+*Proof.* *(a)* **This step rests on a computation**, of the kind of that in Theorem 9a. Take
+the shape and the scale for the parameters, and :math:`\ell` for the log of the age. With
+the shape from 2 to 3.6 and the scale from 2 to 8.8, :math:`\ell` is above -1.048 at (2.77,
+5.63) and below -1.089 on the whole border. With the shape from 4.1 to 10 and the scale from
+11.3 to 17 it is above -0.845 at (6.27, 14.03) and below -1.011 on the border. So the
+highest value on each rectangle is inside it, and is a peak. The rectangles do not meet.
+
+*(b)* No single time explains the two failures. The best limit is that of :math:`H = 11 /
+(10 \log (26 / 15) + \log (5 / 4)) = 1.92187`, with :math:`B = 11 \log H - 11 < -3.81`,
+and :math:`D_+ = 10 \, (\frac{1}{2} \, 15^{-H} - 26^{-H}) + \frac{1}{2} \, 4^{-H} -
+5^{-H} = -0.00216`. The member with the shape 5.5 and the scale 24.5 has :math:`\ell >
+-3.47`. That is above :math:`B`, and Theorem 2 applies. :math:`\blacksquare`
+
+(The computations are in ``research/best_answer/loglogistic_one_entry/entry_ages.py``.)
+
+With units found failed, or failed in a range, the proof of Theorem 7a does not hold:
+:math:`G` need not be concave then. Whether there can be two peaks with one entry age is
+**open** for them.
 
 Failures through any windows, for the Normal
 --------------------------------------------
@@ -748,7 +900,7 @@ those with a finite :math:`B` for which all of these hold:
 - no member with :math:`\ell \ge B` is known;
 - the number :math:`D` of Theorem 6 for the best limit is not above 0, or the best
   limit is :math:`T`;
-- the data are not of the kinds in Theorems 4, 4a, 7 and 8.
+- the data are not of the kinds in Theorems 4, 4a, 7, 7a and 8.
 
 If :math:`D < 0`, or the best limit is :math:`T`, a computation can settle the data
 in hand: it finds a member above :math:`B`, or Theorem 12 shows that there is none.
@@ -756,7 +908,8 @@ No condition on the data is known that says beforehand which of the two it will
 be. If :math:`D = 0`, for the flat law in (c) as well as in (b), or two limits are
 equally good, that computation does not end, and the next term of the expansion
 would be needed. **Not proven.** (For the Normal with failures only, and for the
-Weibull and the Gumbel with late entry, :math:`D = 0` is settled: there is none.)
+Weibull and the Gumbel with late entry, and for the Logistic and the LogLogistic with one
+entry age, :math:`D = 0` is settled: there is none.)
 
 How many peaks
 --------------
@@ -780,6 +933,9 @@ How many peaks
    * - Gompertz
      - exact failures and running units, no upper limits
      - one (Theorem 16)
+   * - Logistic, LogLogistic
+     - exact failures and running units, one entry age for all, no upper limits
+     - one (Theorem 7a); with two entry ages there can be two (Theorem 7b)
    * - all
      - exact failures with late entry, running units and units found failed (Gompertz: also
        with some windows that have an end)
