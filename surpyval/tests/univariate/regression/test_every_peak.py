@@ -323,6 +323,29 @@ def test_a_higher_peak_too_far_out_to_be_reported_refuses_no_fit():
     assert model.other_peaks[0].below < 0
 
 
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT"])
+@pytest.mark.parametrize("center", [False, True])
+def test_a_first_search_that_ran_off_refuses_no_best_answer(name, center):
+    # 0.36 refused these: its one search ran off, towards a limit that is
+    # 0.013 lower than the best answer
+    model = _quietly(
+        getattr(sp, name).fit,
+        [[32, 32], [16, 16], [8, 32]],
+        Z=[[0.0], [1.0], [2.0]],
+        c=[1, -1, 2],
+        n=[7, 1, 4],
+        tl=[8, 0, 2],
+        center=center,
+    )
+    assert model.maximum == "not proven"
+    assert -model.neg_ll() == pytest.approx(-3.391711, abs=1e-6)
+    assert model.params[1] == pytest.approx(2.96911, abs=1e-4)
+    if name == "WeibullPH":
+        assert model.params[2] == pytest.approx(2.35415, abs=1e-4)
+        if not center:
+            assert model.params[0] == pytest.approx(78.637, abs=1e-2)
+
+
 def test_what_is_said():
     data = _two_groups(THREE)
     with pytest.warns(UserWarning, match="nearly as well") as said:
