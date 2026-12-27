@@ -215,3 +215,15 @@ def test_a_model_without_a_search_gives_one_answer():
         assert said.n_optima == 1 == count.number == len(said.optima)
         assert str(count) == "at least 1 found, not known whether more"
         assert "Optima             : 1 found, not known" in str(said)
+
+
+@pytest.mark.parametrize("how", ["MOM", "MPS"])
+@pytest.mark.parametrize("fitter", ["WeibullPH", "WeibullAFT", "LogNormalAFT"])
+def test_no_theorem_of_the_likelihood_is_used_for_another_measure(fitter, how):
+    fitter = getattr(sp, fitter)
+    assert _optima.one_at_most(_quietly(fitter.fit, X, Z)) == TEN
+    model = _quietly(fitter.fit, X, Z, how=how)
+    assert _optima.one_at_most(model) == ""
+    # (whatever its state is called)
+    model.maximum = "verified"
+    assert not model.solution.count_optima().theorem

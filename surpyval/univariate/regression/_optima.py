@@ -25,6 +25,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_check import (
     asked,
     existence,
+    measure_of,
     only_own_laws,
     options_of,
 )
@@ -87,6 +88,9 @@ def one_at_most(model: Any) -> str:
     ''
     """
     if getattr(model, "data", None) is None or model.data.w is not None:
+        return ""
+    if measure_of(model) != "likelihood":
+        # (the theorems are of its peaks)
         return ""
     if options_of(model) or not only_own_laws(model) or _bounded(model):
         return ""
