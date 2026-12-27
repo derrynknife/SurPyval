@@ -186,7 +186,8 @@ class TwoWay:
             a, b = s0[ended, None], s1[ended, None]
             middle = 0.5 * (a + b)
             y = middle * t
-            f, slope = _log1mexp(y), t / np.expm1(y)
+            # (t / (e^y - 1), which e^y can be too large for)
+            f, slope = _log1mexp(y), t * np.exp(-y) / -np.expm1(-y)
             tops = []
             for end in (a, b):
                 level = (f + slope * (end - middle)) @ self.moves
