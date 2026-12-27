@@ -1193,7 +1193,7 @@ climb = "no"
 existence = ["proofs/truncated_regressions: Theorem 8"]
 none = ["proofs/truncated_regressions: Theorem 6"]
 peaks = ["proofs/ph_one_curve: Theorem 5"]
-fit = ["proofs/ph_one_curve: Theorem 4", "proofs/ph_one_curve: Theorem 6", "proofs/truncated_regressions: Theorem 4"]
+fit = ["proofs/ph_one_curve: Theorem 2", "proofs/ph_one_curve: Theorem 4", "proofs/ph_one_curve: Theorem 6", "proofs/truncated_regressions: Theorem 4"]
 
 [[row]]
 section = "Parametric regression"
@@ -1211,6 +1211,9 @@ examples = [
     'sp.PH(sp.Rayleigh).fit(X, Z=Z, c=C)',
     'sp.AFT(sp.Rayleigh).fit(X, Z=Z, c=C, tl=1)',
 ]
+
+[row.proofs]
+fit = ["proofs/ph_one_curve: Theorem 2", "proofs/ph_one_curve: Theorem 4", "proofs/ph_one_curve: Theorem 6", "proofs/ph_one_curve: Theorem 9"]
 
 
 [[row]]

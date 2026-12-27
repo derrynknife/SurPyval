@@ -98,8 +98,9 @@ from ._every_peak import (
     Top,
     goes_on,
     held_shape_coordinates,
-    higher_than,
+    higher_place,
     keep_other_peaks,
+    knows_the_ends,
     only_near,
     peaks_of,
     to_go_on_to,
@@ -3039,8 +3040,16 @@ def held_to_a_limit(
     alone, and some baselines run off to laws of their own: ``groups`` gives
     the best such law (:mod:`~surpyval.univariate.regression._rare_groups`),
     and the fit is held to it where it is the higher. It is asked for only
-    where nothing is held and no coefficient has bounds."""
-    if verdict.maximum not in PASSED_CHECKS or verdict.gap is not None:
+    where nothing is held and no coefficient has bounds.
+
+    A fit that passed the checks but for a proof of one peak
+    (:func:`prove_verdict`) is held to the laws too, as level ground on the
+    way to one is where such a proof fails; well below them it is at no peak,
+    and stays ``"unverified"``."""
+    unproven = verdict.maximum == "unverified" and verdict.reason == UNPROVEN
+    if not (verdict.maximum in PASSED_CHECKS or unproven):
+        return verdict
+    if verdict.gap is not None:
         return verdict
     if any(value != 0 for value in fixed.values()) or any(
         name in fixed for name in fitter.param_map
@@ -3073,6 +3082,8 @@ def held_to_a_limit(
     name = getattr(fitter.dist, "name", "")
     below = limit.log_likelihood - value
     if below > _ON_THE_WAY * max(1.0, abs(value)):
+        if unproven:
+            return verdict
         in_groups = some is not None and bool(some.coefficients)
         words = _BELOW_A_LAW_OF_GROUPS if in_groups else _BELOW_A_LAW
         reason = words.format(name, as_weighted(below, data.n, data.w))
@@ -3567,8 +3578,9 @@ def _say_higher_peak(
     return ``True``. The estimates stay: the other peak can describe the data
     only inside the window they were seen in. Not looked for where no one is
     told (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
-    refits), nor where all the ``peaks`` are known and the fit is at the
-    highest. A fit that a law its baseline tends to is above is at a peak too
+    refits), nor where the ``peaks`` are known, the fit is at the highest and
+    another search has nothing to add (``Peaks.look_too``). A fit that a law
+    its baseline tends to is above is at a peak too
     (:func:`held_to_a_limit`)."""
     below_a_law = verdict.maximum == "local maximum"
     if (
@@ -3577,19 +3589,31 @@ def _say_higher_peak(
         or maximum_warnings_quiet()
         or estimates_only_active()
         or not is_truncated(model.data, model.distribution.support)
-        or (peaks and not higher_than(peaks, verdict.res.fun, True, HIGHER))
     ):
         return False
-    if peaks:
+    neg_ll = float(verdict.res.fun)
+    place = higher_place(peaks, neg_ll, HIGHER)
+    if below_a_law and peaks and place is peaks.beyond:
+        # (on the way to that law, or as good as)
+        return False
+    if place is not None:
         # (one that the search from it did not arrive at)
-        gain = float(verdict.res.fun) + peaks[0].log_likelihood
-        return say_local(model, peaks[0].params, gain, data, centring)
+        gain = neg_ll + place.log_likelihood
+        return say_local(model, place.params, gain, data, centring)
+    if peaks and not peaks.look_too:
+        return False
     found = look()
     if found is None:
         return False
+    values, gain = found
     with np.errstate(all="ignore"):
-        values = np.asarray(natural(found[0]), dtype=float)
-    return say_local(model, values, found[1], data, centring)
+        values = np.asarray(natural(values), dtype=float)
+        if peaks and peaks.value_at is not None:
+            # (far out the search's own can be of chances lost to rounding)
+            gain = neg_ll + peaks.value_at(values)
+    if not gain > HIGHER:
+        return False
+    return say_local(model, values, gain, data, centring)
 
 
 def say_local(
@@ -4259,7 +4283,7 @@ def fit_log_linear(
             free = tuple(name for _, name in free_baseline(fitter, fixed))
             answer = getattr(data, "_answer", None)
             if (
-                peaks is None
+                not knows_the_ends(peaks)
                 and verdict.no_maximum
                 and verdict.reason is None
                 and (verdict.runaway or verdict.baseline)
@@ -4294,7 +4318,7 @@ def fit_log_linear(
                 fixed,
                 bounds[fitter.k_dist :],
                 # (a curve that has every peak has its ends too)
-                near_limits if peaks is None else None,
+                None if knows_the_ends(peaks) else near_limits,
             )
         if (
             ridge

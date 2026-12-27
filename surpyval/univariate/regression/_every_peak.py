@@ -68,6 +68,7 @@ from ._along_a_coefficient import (
     held_rows,
     one_peak_by,
     peaks_along,
+    value_at,
 )
 from ._covering import _ENTERS, _bounded, _life, _log_linear, _Terms, _times
 from ._no_maximum import read_rows
@@ -654,6 +655,16 @@ class Peaks(list):
     #: Whether a fit at a lower one may go on to a higher: along coefficients
     #: only where a best answer is proven to exist, and else it is told of it.
     to_go_to: bool = True
+    #: Whether what the likelihood comes to at the ends of the curve is known
+    #: too: not along coefficients.
+    ends: bool = True
+    #: A place that is no peak where the likelihood is higher than at any of
+    #: them, on its way up to a limit.
+    beyond: "Top | None" = None
+    #: Whether another search may find what this one did not, and the
+    #: log-likelihood at some parameters, for what that finds to be checked by.
+    look_too: bool = False
+    value_at: "Callable[[Any], float] | None" = None
 
 
 #: The log of what the hazard of a baseline of ``SHAPES`` adds up to by the
@@ -780,6 +791,23 @@ def _along_coefficients(
         return None
     found = Peaks(seen.tops)
     found.highest, found.to_go_to = seen.highest, seen.exists
+    found.ends, found.beyond = False, seen.beyond
+    found.look_too = not (seen.one or seen.exists)
+    if view.kind in _ON_THE_LEVEL:
+        level, by = _LEVELS[name][0], _worth(name, view.kind)
+        held = held_rows(rows, X, SHAPES[name])
+        assert held is not None
+        columns = view.k_dist + np.setdiff1d(
+            np.arange(view.params.size - view.k_dist), view.aliased
+        )
+
+        def value(params: Any) -> float:
+            params = np.asarray(params, dtype=float)
+            g = by * params[columns]
+            first = float(level(params[0])) + float(middle @ g)
+            return value_at(held, np.append(first, g * unit))
+
+        found.value_at = value
     return found
 
 
@@ -988,6 +1016,29 @@ def higher_than(
     if not arrived:
         least = max(least, peaks.highest - within)
     return [top for top in peaks if top.log_likelihood > least]
+
+
+def knows_the_ends(peaks: "Peaks | None") -> bool:
+    """Whether the search for ``peaks`` says what the likelihood comes to as
+    the parameters run off, so that no other check of that is to be asked."""
+    return peaks is not None and peaks.ends
+
+
+def higher_place(
+    peaks: "Peaks | None", neg_ll: float, within: float
+) -> "Top | None":
+    """Where the likelihood is higher, by more than ``within``, than at the
+    peak that a fit with ``neg_ll`` is at: a peak, or else a place on the way
+    to a limit."""
+    if not peaks:
+        return None
+    higher = higher_than(peaks, neg_ll, True, within)
+    if higher:
+        return higher[0]
+    beyond = peaks.beyond
+    if beyond is None or not beyond.log_likelihood > within - neg_ll:
+        return None
+    return beyond
 
 
 def to_go_on_to(

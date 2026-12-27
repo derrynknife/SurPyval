@@ -69,6 +69,8 @@ _REACH, _FAR = 5.0, 60.0
 #: The least that a peak bends down by in any direction, as a share of the
 #: log-likelihood's size.
 _LEVEL = 1e-8
+#: The share of what a place far out is higher by that a nearer one must have.
+_MOST = 0.95
 #: What two sums that are equal may differ by from rounding.
 _ROUNDED = 1e-12
 
@@ -138,12 +140,10 @@ def one_peak_by(rows: _Held) -> "str | None":
     )
     # (inequality (3), row by row and then for the rows of a group)
     over = beyond - 2.0 * before
-    slack = _ROUNDED * (beyond + 2.0 * before)
-    if np.all(over <= slack):
+    if np.all(over <= 0):
         return "levels"
     seen, group = groups_of(rows.X)
-    total = np.bincount(group, weights=rows.n * over)
-    if np.all(total <= np.bincount(group, weights=rows.n * slack)):
+    if np.all(np.bincount(group, weights=rows.n * over) <= 0):
         return "levels"
     return "groups" if len(seen) == rows.X.shape[1] else None
 
@@ -171,8 +171,9 @@ class _Walk:
             False,
             "",
         )
-        #: The highest value at any place looked at.
+        #: The highest value at any place looked at, and that place.
         self.highest = -np.inf
+        self.place = np.zeros(2)
 
     def __call__(self, curve: Curve, g: npt.ArrayLike) -> Along:
         at = np.atleast_1d(np.asarray(g, dtype=float))[:, None]
@@ -189,7 +190,10 @@ class _Walk:
         found = np.where(np.isposinf(c), np.nan, c)[:, None]
         value = one._value(curve, at, found, less, by)
         value = np.where(np.isnan(value), -np.inf, value)
-        self.highest = max(self.highest, float(np.max(value)))
+        i = int(np.argmax(value))
+        if value[i] > self.highest:
+            self.highest = float(value[i])
+            self.place = np.array([c[i] - by[i, 0], at[i, 0]])
         return Along(c - by[:, 0], value)
 
     def grid(self) -> Array:
@@ -355,12 +359,16 @@ def _some(rows: _Held) -> _Held:
 
 class Found(NamedTuple):
     """The peaks, the highest first; the ``highest`` value that was seen, which
-    can be where the likelihood rises on its way to a limit; and whether a best
-    answer is proven to exist (:func:`has_a_best`)."""
+    can be where the likelihood rises on its way to a limit; whether a best
+    answer is proven to exist (:func:`has_a_best`), and whether there is one
+    peak at most (:func:`one_peak_by`); and a place ``beyond`` them, no peak,
+    where the likelihood is higher than at any."""
 
     tops: "list[Top]"
     highest: float
     exists: bool
+    one: bool = False
+    beyond: "Top | None" = None
 
 
 def has_a_best(rows: _Held) -> bool:
@@ -396,23 +404,27 @@ def peaks_along(
         return None
     if one_peak_by(held) is not None:
         known = has_a_best(held)
-        return Found([Top(params(k), here)], here, known) if arrived else None
+        if not arrived:
+            return None
+        return Found([Top(params(k), here)], here, known, True)
     many = len(held.n) > _MANY
     some = _some(held) if many else held
     if np.linalg.matrix_rank(some.X) < X.shape[1]:
         return None
-    highest = here
+    highest, place = here, k
     if X.shape[1] == 2:
         walk = _Walk(some)
         places = np.array(walk.tops()).reshape(-1, 2)
-        if not many:
-            highest = max(highest, walk.highest)
+        if not many and walk.highest > highest:
+            highest, place = walk.highest, walk.place
     else:
         places = _places(some)
         places = places[_which_differ(held, places)]
     # (the fit first, to the last digits, to be told from the others by)
     ends, value, peak = _climb(held, np.vstack([k, places]), _NEAREST)
-    highest = max(highest, float(np.max(value[np.isfinite(value)])))
+    best = int(np.argmax(np.where(np.isfinite(value), value, -np.inf)))
+    if value[best] > highest:
+        highest, place = float(value[best]), ends[best]
     peak[0] |= arrived
     ends, value = ends[peak], value[peak]
     order = np.argsort(-value, kind="stable")
@@ -421,7 +433,30 @@ def peaks_along(
         for end, at in zip(ends[order], value[order])
     ]
     different = _which_differ(held, ends[order])
-    return Found([tops[i] for i in different], highest, has_a_best(held))
+    tops = [tops[i] for i in different]
+    beyond = None
+    if tops and highest > tops[0].log_likelihood:
+        at, height = _nearer(held, ends[order[0]], place)
+        beyond = Top(params(at), height)
+    return Found(tops, highest, has_a_best(held), False, beyond)
+
+
+def value_at(rows: _Held, k: Array) -> float:
+    """The log-likelihood at the one line ``k``."""
+    return float(_slopes(rows, np.asarray(k, dtype=float)[None])[0][0])
+
+
+def _nearer(rows: _Held, top: Array, place: Array) -> "tuple[Array, float]":
+    """The first place on the way from the ``top`` of a peak to a higher
+    ``place``, which can be far out, that is higher by most of as much; and the
+    value there."""
+    share = np.append(0.0, np.geomspace(1e-3, 1.0, 100))[:, None]
+    way = top + share * (place - top)
+    value = _slopes(rows, way)[0]
+    enough = value >= value[0] + _MOST * (value[-1] - value[0])
+    enough[-1] = True
+    i = int(np.argmax(enough[1:])) + 1
+    return way[i], float(value[i])
 
 
 def _which_differ(rows: _Held, k: Array) -> "list[int]":

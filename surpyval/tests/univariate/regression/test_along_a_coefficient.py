@@ -390,3 +390,92 @@ def test_a_coefficient_that_the_data_cannot_determine():
     assert model.params[1] == pytest.approx(-3.5106033, abs=1e-5)
     (other,) = model.other_peaks
     assert np.isnan(other.params[2])
+
+
+#: Higher far out than at the one peak there is, with no best answer: where
+#: the climbs saw it, and where only a search from another start does
+FAR_OUT = {
+    "seen": (
+        sp.AFT(sp.Rayleigh),
+        {
+            "Z": [[0.91, 0.55], [-1.08, 1.2], [0.08, -1.98], [0.27, -1.91]],
+            "n": [2, 1, 1, 4],
+            "x": [1.492, 1.968, 28.574, 10.313],
+            "tr": [33.588, 5.222, 29.623, 228.804],
+        },
+        1.4,
+    ),
+    "from another start": (
+        sp.AFT(sp.Rayleigh),
+        {
+            "Z": [
+                [-0.2, -3.62],
+                [2.18, -4.2],
+                [-2.36, -3.63],
+                [-0.14, 2.0],
+                [3.95, 1.99],
+                [-5.06, -1.58],
+            ],
+            "n": [4, 3, 1, 4, 3, 3],
+            "x": [0.055, 0.219, 0.008, 262.789, 447.154, 0.014],
+            "tr": [0.06, 0.237, 0.035, 444.157, 642.652, inf],
+            "tl": [0.0418, 0.0448, 0.0046, 0.0, 386.1935, 0.0],
+        },
+        0.23,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", FAR_OUT)
+def test_a_fit_is_told_of_a_higher_place_that_is_no_peak(name):
+    fitter, data, least = FAR_OUT[name]
+    with pytest.warns(UserWarning, match="from another start it is") as said:
+        model = fitter.fit(**data)
+    assert len(said) == 1 and model.maximum == "local maximum"
+    assert model.other_peaks == []
+    # it is higher at the init named, by what is said
+    text = str(said[0].message)
+    init = [float(v) for v in text.split("init=[")[1].split("]")[0].split(",")]
+    gain = model.neg_ll() - model.model.neg_ll(model.data, *init)
+    assert gain > least
+    assert f"log-likelihood is {gain:.3g} higher" in text
+
+
+def test_nothing_is_told_of_a_place_that_only_rounding_has_higher():
+    # (the search from another start has this 12.5 higher, at a certainty of
+    # every row that is of chances lost far out)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = RAYLEIGH_PH.fit(
+            [4.374, 0.736, 205.057, 0.31],
+            Z=[[1.11, -0.91], [-2.27, 0.75], [2.1, 8.57], [-6.91, -2.03]],
+            c=[0, 0, 0, -1],
+            n=[2, 1, 2, 2],
+            tl=[3.4207, 0.0, 92.4677, 0.1873],
+            tr=[29.797, 2.549, 5475.457, 1.272],
+        )
+    assert model.maximum == "not proven"
+
+
+def test_a_law_that_the_fit_is_below_is_told_of():
+    # (the climbs were on their way to it, and its message says more)
+    with pytest.warns(UserWarning, match="A local maximum: a law") as said:
+        model = sp.ExponentialAFT.fit(
+            [1.753, 1.058, 1.37, 11.365],
+            Z=[[0.03, 0.47], [-1.3, -0.32], [0.48, 0.18], [-0.71, -0.87]],
+            c=[0, 0, -1, 0],
+            n=[1, 3, 4, 2],
+            tr=[3.998, 10.221, 5.568, 15.281],
+        )
+    assert len(said) == 1 and model.maximum == "local maximum"
+
+
+def test_a_fit_on_the_way_to_a_law_says_so_where_one_peak_is_proven():
+    # one peak at most, and none: the proof fails on the level ground there
+    x, Z = [1.601, 58.278, 1.278], np.array([[1.0], [2.0], [2.0]])
+    tr = [2.683, 101.174, 2.937]
+    held = _held({"x": x, "Z": Z, "tr": tr, "n": [3, 3, 3]})
+    assert al.one_peak_by(held) is not None and not al.has_a_best(held)
+    with pytest.warns(UserWarning, match="No finite maximum: the search ran"):
+        model = sp.ExponentialAFT.fit(x, Z=Z, n=[3, 3, 3], tr=tr)
+    assert model.maximum == "no finite maximum"

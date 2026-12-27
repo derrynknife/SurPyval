@@ -55,7 +55,7 @@ from .._aliasing import (
 )
 from .._every_peak import (
     goes_on,
-    higher_than,
+    higher_place,
     keep_other_peaks,
     peaks_of,
     to_go_on_to,
@@ -1409,11 +1409,11 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             model.maximum = verdict.maximum
             model.maximum_gap = verdict.gap
             passed = verdict.maximum in PASSED_CHECKS
-            higher = higher_than(peaks, float(res.fun), True, HIGHER)
-            if passed and higher:
+            higher = higher_place(peaks, float(res.fun), HIGHER)
+            if passed and higher is not None:
                 # (one that the search from it did not arrive at)
-                gain = float(res.fun) + higher[0].log_likelihood
-                say_local(model, higher[0].params, gain, data, None)
+                gain = float(res.fun) + higher.log_likelihood
+                say_local(model, higher.params, gain, data, None)
             keep_other_peaks(
                 model,
                 peaks,
