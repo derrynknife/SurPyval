@@ -76,9 +76,9 @@ def _margin(d, x):
     )
 
 
-def _exact(name, theta, codes, points, windows):
+def _exact(name, theta, codes, points, windows, digits=DIGITS):
     """The row's log-likelihood from the copula's CDF alone."""
-    with mp.workdps(DIGITS):
+    with mp.workdps(digits):
         copula = _cdf(name, theta)
 
         def C(u, v):
@@ -159,7 +159,7 @@ CODES = [(0, 0), (0, 2), (1, 0), (-1, 1), (2, 2), (2, -1)]
 @pytest.mark.parametrize(
     "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
 )
-def test_a_truncated_row_against_the_cdf_in_800_digits(
+def test_a_truncated_row_against_the_cdf_in_exact_arithmetic(
     copula, name, theta, first, second
 ):
     windows = WINDOWS[first], WINDOWS[second]
@@ -175,11 +175,21 @@ def test_a_truncated_row_against_the_cdf_in_800_digits(
         ), codes
 
 
+def test_a_window_whose_chance_is_below_every_float():
+    # (S(300) of the first margin is e^-1662)
+    windows = [(300.0, 310.0)] * 2
+    points = [_points(w) for w in windows]
+    for codes in ((0, 0), (2, 1)):
+        assert _taken(Clayton, [2.0], codes, points, windows) == pytest.approx(
+            _exact("Clayton", 2.0, codes, points, windows, 3200), rel=1e-10
+        )
+
+
 @pytest.mark.parametrize("window", ["middle", "late", "early"])
 @pytest.mark.parametrize(
     "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
 )
-def test_an_interval_against_the_cdf_in_800_digits(
+def test_an_interval_against_the_cdf_in_exact_arithmetic(
     copula, name, theta, window
 ):
     # The interval is the narrow window itself, and nothing is truncated

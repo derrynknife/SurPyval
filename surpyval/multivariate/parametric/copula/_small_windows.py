@@ -136,8 +136,8 @@ def with_small_windows(
             out[both] = _chance_between(
                 low[both], high[both], functions(both), start
             )
-        # (a floor is no likelihood)
-        return onp.where(out > _FLOOR, out, onp.nan)
+        # (``log_window``'s floor is no likelihood)
+        return onp.where(out == _FLOOR, onp.nan, out)
 
     with onp.errstate(all="ignore"):
         found = {
@@ -297,10 +297,10 @@ def _mean_over(
         starts = onp.arange(pieces)[:, None]
         share = ((starts + 0.5 * (_NODES + 1.0)) / pieces).ravel()
         a, width = low[left, None], (high - low)[left, None]
-        z = a + width * share
         # (the density against the low end's, from the difference: the
         # square of a score of 1e5 has no digit of it)
         step = width * share
+        z = a + step
         log_w = onp.log(onp.tile(_WEIGHTS, pieces)) - step * (a + 0.5 * step)
         value = evaluate(onp.repeat(left, share.size), z.ravel())
         value = onp.asarray(value, dtype=float).reshape(z.shape)
