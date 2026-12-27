@@ -102,6 +102,83 @@ def test_a_range_as_wide_as_its_window(estimator, row):
     _same(more, _fit(estimator, x=x, c=c, tl=tl, tr=tr))
 
 
+#: Rows, one that says nothing and has a window, and the options of the fit
+BESIDE = {
+    "the algorithm is chosen by the others' windows": (
+        dict(
+            x=[3, 5, 8, 9, 12, 14], c=[0, 0, 0, 1, 0, 0], n=[1, 2, 1, 1, 1, 1]
+        ),
+        ([2, 6], 2, 3, 2, 6),
+        {},
+    ),
+    "and so is what says nothing": (
+        dict(
+            x=[[0, 4], [4, 4], [6, 12], [11, 11], [8, 8]]
+            + [[8, 8], [12, 12], [5, 5], [5, 5], [3, 3]],
+            c=[2, 0, 2, -1, 0, 1, 0, -1, 0, 1],
+            n=[3, 2, 2, 1, 3, 2, 1, 1, 1, 3],
+        ),
+        ([4, 4], -1, 37, -INF, 4),
+        dict(turnbull_estimator="Nelson-Aalen", turnbull_algorithm="EM"),
+    ),
+    "one that reaches where nobody else could be seen to fail": (
+        dict(
+            x=[6, 8, 12, 12, 12],
+            c=[1, 0, 0, 1, -1],
+            tl=[0, 0, 9, 3, 2],
+            n=[1, 1, 1, 1, 2],
+        ),
+        ([8, 8], -1, 18, -INF, 8),
+        {},
+    ),
+    "one after whose entry some of the curve lies": (
+        dict(
+            x=[[1, 1], [2, 2], [8, 8], [9, 11], [12, 12], [12, 12]],
+            c=[1, -1, 0, 2, -1, 0],
+            n=[3, 3, 1, 1, 1, 1],
+        ),
+        ([7, 12], 2, 14, 7, 12),
+        {},
+    ),
+}
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("which", BESIDE)
+def test_the_window_of_a_row_that_says_nothing_says_nothing(which, weighted):
+    rows, (x, c, n, tl, tr), how = BESIDE[which]
+    k = len(rows["c"])
+    ends = np.array([np.broadcast_to(each, 2) for each in rows["x"]], float)
+    entry = np.array(rows.get("tl", [-INF] * k), dtype=float)
+    others = dict(x=ends, c=rows["c"], n=rows["n"], **how)
+    if "tl" in rows:
+        others["tl"] = entry
+    more = dict(
+        x=np.vstack([ends, [x]]),
+        c=[*rows["c"], c],
+        n=[*rows["n"], n],
+        tl=np.append(entry, tl),
+        tr=np.append(np.full(k, INF), tr),
+        **how,
+    )
+    if weighted:
+        w = np.linspace(1.0, 2.0, k)
+        others["w"], more["w"] = w, np.append(w, 9.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model, without = sp.Turnbull.fit(**more), sp.Turnbull.fit(**others)
+    # (weights are scaled to sum to the units, which moves the last digit)
+    close = dict(rtol=1e-6) if weighted else dict(rtol=1e-12)
+    np.testing.assert_allclose(model.sf(AT), without.sf(AT), **close)
+    assert model.turnbull_algorithm == without.turnbull_algorithm
+    assert model.npmle == without.npmle
+    # and a resample is fitted, with the row or without it
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        bounds = model.cb(AT, method="bootstrap", n_boot=20, random_state=1)
+    assert np.isfinite(bounds).all()
+
+
 @pytest.mark.parametrize(
     "rows, kept",
     [
@@ -120,9 +197,10 @@ def test_a_range_as_wide_as_its_window(estimator, row):
             dict(x=[[1, 9], [2, 4], [5, 6], [2, 7]], c=[2, 2, 2, 2]),
             [False, True, True, False],
         ),
-        # where nobody else could be seen to fail, how much fails is free
-        (dict(x=[1, 7], c=[0, -1], tr=[2, INF]), [True] * 2),
-        (dict(x=[1, 6], c=[1, 0], tl=[0, 5]), [True] * 2),
+        # where nobody else could be seen to fail, how much fails is free,
+        # with the row and without it
+        (dict(x=[1, 7], c=[0, -1], tr=[2, INF]), [True, False]),
+        (dict(x=[1, 6], c=[1, 0], tl=[0, 5]), [False, True]),
         # late entry: running before any that is seen there fails
         (
             dict(x=[4, 6, 7, 5], c=[0, 0, 0, 1], tl=[0, 0, 0, 4.5]),

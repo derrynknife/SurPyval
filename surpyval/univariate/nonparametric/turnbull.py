@@ -1098,10 +1098,9 @@ def _telling(read: _Read, anywhere: bool) -> npt.NDArray[np.bool_]:
     each say nothing beside the other, the one with the shorter range is
     kept: with a unit found failed by 5 and one still running at 3, a second
     one still running at 2 says nothing, and the one at 3 that the failure
-    was after 3. A unit whose failure was seen always says something, and so
-    does a row whose range alone reaches where no other could have been seen
-    to fail: how much of the curve is there is free, and the data have more
-    than one estimate."""
+    was after 3. A unit whose failure was seen always says something. (A row
+    whose range alone reaches where no other could have been seen to fail says
+    nothing either: how much of the curve is there is free with it too.)"""
     lo, hi, M = read.lo, read.hi, read.bounds.size
 
     def within(pieces: npt.NDArray, a: Any, b: Any) -> npt.NDArray:
@@ -1131,9 +1130,7 @@ def _telling(read: _Read, anywhere: bool) -> npt.NDArray[np.bool_]:
     size = hi - lo
     for k in range(kept.size):
         pieces, covers = beside(kept)
-        seen = _coverage(read.w_lo[kept], read.w_hi[kept], M) > 0
         silent = covers & (wide | (within(pieces, lo, hi) > 0))
-        silent &= within(~pieces & ~seen, lo, hi) == 0
         back = ~kept & ~silent
         if not back.any():
             break
@@ -1260,8 +1257,12 @@ def turnbull(
             "truncation (tl or tr) use 'EM' or the default, 'auto'."
         )
     read = _read(x, c, t)
-    # (one window for all is none: each chance is of what is inside it)
-    windows = bool(np.ptp(read.w_lo) or np.ptp(read.w_hi))
+    # (one window for all is none: each chance is of what is inside it. The
+    # window of a row that fills it says as little as the row)
+    tell = (read.lo != read.w_lo) | (read.hi != read.w_hi) | read.exact
+    windows = bool(
+        np.any(tell) and (np.ptp(read.w_lo[tell]) or np.ptp(read.w_hi[tell]))
+    )
     estimate = functools.partial(
         _estimate,
         estimator=estimator,
@@ -1275,16 +1276,16 @@ def turnbull(
     # The iterations of the estimators that are not the NPMLE can leave some
     # of the curve off the innermost intervals, before the age that a unit
     # that was left out was still running at, say: it then says something
-    if not any_truncated and estimator != "Kaplan-Meier":
-        fallen = np.append(1.0 - out["R"], 1.0)
-        before = np.where(read.lo > 0, fallen[read.lo - 1], 0.0)
+    if not windows and estimator != "Kaplan-Meier":
+        fallen = np.r_[0.0, 1.0 - out["R"], 1.0]
+        before = fallen[read.lo] - fallen[read.w_lo]
         if np.any(before[~_telling(read, False)] > _LEFT_BEFORE):
             kept = _telling(read, True)
             out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
     return out
 
 
-#: How much of a curve is taken for none, before a row's range
+#: How much of a curve is taken for none, in a row's window before its range
 _LEFT_BEFORE = 1e-6
 
 

@@ -218,10 +218,18 @@ def test_right_truncated_intervals_npmle_does_not_exist():
     assert any("does not exist" in m for m in messages)
 
 
-def test_right_truncated_exact_and_left_censored_is_not_unique():
+def test_right_truncated_exact_and_left_censored():
     # A failure at 1 seen only up to 2 and a failure by 7: any split of
-    # the mass between 1 and (2, 7] has likelihood 1.
+    # the mass between 1 and (2, 7] has likelihood 1, so the failure by 7
+    # says nothing, and the estimate is that of the other (#2447).
     model, messages = _fit(x=[1, 7], c=[0, -1], tr=[2, np.inf])
+    assert model.npmle == "exists"
+    assert not any("not unique" in m for m in messages)
+    at = [0.5, 1, 3, 7]
+    np.testing.assert_array_equal(model.sf(at), _fit(x=[1])[0].sf(at))
+    # two failures, each of which could only be seen where it was, both say
+    # something, and any split between 1 and 5 has likelihood 1
+    model, messages = _fit(x=[1, 5], tl=[0, 4], tr=[2, np.inf])
     assert model.npmle == "not unique"
     assert any("not unique" in m for m in messages)
 
@@ -243,14 +251,14 @@ def test_double_truncation_reproducer_no_longer_raises():
 
 
 def test_delayed_entry_gap_keeps_the_kaplan_meier():
-    # Censored at 1 before the second unit enters at 5: the censored
-    # unit's support now includes (1, 5], where nothing fixes the mass
-    # ("not unique"). The Kaplan-Meier with delayed entry is the maximiser
-    # with none there, and the fit returns it.
+    # Censored at 1 before the second unit enters at 5: nothing fixes the
+    # mass in (1, 5], and the censored unit says nothing (#2447). The
+    # Kaplan-Meier with delayed entry is the maximiser with none there, and
+    # the fit returns it.
     data = dict(x=[1, 6], c=[1, 0], tl=[0, 5])
     model, messages = _fit(**data)
-    assert model.npmle == "not unique"
-    assert any("not unique" in m for m in messages)
+    assert model.npmle == "exists"
+    assert not any("not unique" in m for m in messages)
     t = np.array([1.0, 3.0, 5.0, 5.5, 6.0])
     np.testing.assert_allclose(
         model.sf(t), KaplanMeier.fit(**data).sf(t), atol=1e-9
