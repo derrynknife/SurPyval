@@ -14,10 +14,10 @@ for c in (Weibull_,Exponential_):
     k,_=data(35 if c is Weibull_ else 1760)
     from surpyval.univariate.regression import _rare_groups as G
     sd=sp.SurpyvalData(x=k["x"],c=k["c"],n=k["n"],tr=k["tr"]); sd.add_covariates(k["Z"])
-    calls=[]; o=G.ways_back; import surpyval.univariate.regression._fit_skeleton as F
-    F.ways_back=lambda *a,**q:(calls.append(len(o(*a,**q))),o(*a,**q))[1]
+    calls=[]; o=G.better_answer; import surpyval.univariate.regression._fit_skeleton as F
+    F.better_answer=lambda *a,**q:(calls.append(o(*a,**q) is not None),o(*a,**q))[1]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try: m=sp.PH(own).fit(**k); print("own",c.__name__,m.maximum,-m.neg_ll(),"ways asked, found:",calls)
         except Exception as e: print("own",c.__name__,type(e).__name__,str(e)[:200],calls)
-    F.ways_back=o
+    F.better_answer=o
