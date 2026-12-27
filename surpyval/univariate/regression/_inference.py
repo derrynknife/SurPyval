@@ -379,6 +379,9 @@ class InferenceMixin:
         if exact:
             H = self._exact_information(p_hat, center, free)
         elif info is not None and _same_point(info[0], point):
+            if len(info) == 3:
+                # (a fit solved without a search has the inverse as well)
+                return info[2].copy()
             H = info[1]
         if H is None:
             H = self._numerical_information(p_hat, center, free, step)

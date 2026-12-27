@@ -50,14 +50,16 @@ _DISTINCT = 1e-9
 class Solved(NamedTuple):
     """The best parameters, scale, shape and coefficients; minus the
     log-likelihood there; the most that it can be lower anywhere; how many
-    times the data were looked at; and the observed information, the second
-    slopes in the parameters (without those of coefficients held at 0)."""
+    times the data were looked at; the observed information, the second
+    slopes in the parameters (without those of coefficients held at 0); and
+    its inverse, the covariance, worked out in the unknowns of the steps."""
 
     params: npt.NDArray
     neg_ll: float
     gap: float
     evaluations: int
     information: npt.NDArray
+    covariance: npt.NDArray
 
 
 class _Units(NamedTuple):
@@ -400,6 +402,20 @@ def _solved(kind: str, data: Any, kept: "list[int] | None") -> "Solved | None":
     if accelerated:
         moves[1, 1] += coefs @ Z_mid
         moves[2:, 1] = back @ (Z_by * coefs)
+    # The covariance is taken over in the same way, and not by turning the
+    # information round: where covariates are nearly equal, or of very
+    # different sizes, that has lost the digits it takes
+    half = _half(H)
+    assert half is not None
+    L, size_of = half
+    out = solve_triangular(L, np.diag(1.0 / size_of), lower=True).T
+    own = solve_triangular(back, out[2:]) / Z_by[:, None]
+    shape = out[0] / y_by
+    level = (y_mid - np.log(scale)) * shape + Z_mid @ own - out[1]
+    if accelerated:
+        own = (own - np.outer(coefs, shape)) / b
+    out = np.vstack([scale / b * level, shape, own])
+    covariance = out @ out.T
     H = moves.T @ H @ moves
     # (the moves bend themselves: nothing where the slope is 0, and it is that
     # but for the last steps' rest)
@@ -421,4 +437,6 @@ def _solved(kind: str, data: Any, kept: "list[int] | None") -> "Solved | None":
         np.all(np.isfinite(params)) and scale > 0 and short_by <= PROVEN_WITHIN
     ):
         return None
-    return Solved(params, float(value), short_by, looks, 0.5 * (H + H.T))
+    return Solved(
+        params, float(value), short_by, looks, 0.5 * (H + H.T), covariance
+    )

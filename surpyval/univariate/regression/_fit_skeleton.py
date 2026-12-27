@@ -3325,7 +3325,7 @@ def keep_information(
     const: Callable,
     t: npt.ArrayLike,
     centring: "Centring | None",
-    information: "npt.NDArray | None" = None,
+    solved: "tuple[npt.NDArray, npt.NDArray] | None" = None,
 ) -> None:
     """Give ``model`` the exact observed information of its fit: the
     natural-space Hessian of the free parameters (:func:`natural_information`)
@@ -3337,8 +3337,9 @@ def keep_information(
     of the fit. Not for a fit whose likelihood has no maximum
     (``no_maximum``), whose covariance stays as it was, nor where those
     parameters are not exactly the ones the model computes its covariance
-    at. A fit solved without a search has the ``information`` itself."""
-    if no_maximum or (derivatives is None and information is None):
+    at. A fit ``solved`` without a search has the information itself, and
+    its inverse."""
+    if no_maximum or (derivatives is None and solved is None):
         return
     names = model.parameter_names
     held = model._held()
@@ -3351,14 +3352,15 @@ def keep_information(
         at = np.asarray(inv_trans(const(t)), dtype=float)
     if not np.array_equal(at, np.asarray(p_hat, dtype=float)):
         return
-    H_p = information
-    if H_p is None:
-        H_p = natural_information(
-            derivatives, lambda u: inv_trans(const(u))[free], t
-        )
+    center = None if centring is None else centring.center
+    if solved is not None:
+        model._information = (model._covariance_point(p_hat, center), *solved)
+        return
+    H_p = natural_information(
+        derivatives, lambda u: inv_trans(const(u))[free], t
+    )
     if H_p is None:
         return
-    center = None if centring is None else centring.center
     model._information = (model._covariance_point(p_hat, center), H_p)
 
 
@@ -3918,6 +3920,7 @@ def _without_a_search(
         nfev=found.evaluations,
         optimizer=DIRECT,
         information=found.information,
+        covariance=found.covariance,
     )
     return SearchVerdict(res, "verified", None, [], (), found.gap)
 
@@ -4263,6 +4266,6 @@ def fit_log_linear(
         const,
         res.x,
         centring,
-        getattr(res, "information", None),
+        None if direct is None else (res.information, res.covariance),
     )
     return model

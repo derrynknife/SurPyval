@@ -60,18 +60,26 @@ def test_a_fit_is_what_the_search_found(model, rows, monkeypatch):
 
 
 def by_autograd(monkeypatch, fit):
-    """The same fit with the second derivatives of the search's scale."""
-    solved = skeleton._without_a_search
+    """The same fit with the information from autograd."""
+    keep = skeleton.keep_information
 
-    def without(kind, fitter, data, fixed, maps, free):
-        verdict = solved(kind, fitter, data, fixed, maps, free)
-        verdict.res.information = None
-        fun = skeleton.make_objective(fitter, data, *maps[1:])
-        derivatives = skeleton.search_derivatives(fun, verdict.res.x)
-        return verdict._replace(derivatives=derivatives)
+    def without(model, no_maximum, _, inv_trans, const, t, centring, solved):
+        fun = skeleton.make_objective(
+            model.model,
+            (
+                model.data
+                if centring is None
+                else skeleton.centred_copy(model.data, centring.center)
+            ),
+            inv_trans,
+            const,
+        )
+        derivatives = skeleton.search_derivatives(fun, t)
+        assert solved is not None
+        keep(model, no_maximum, derivatives, inv_trans, const, t, centring)
 
     with monkeypatch.context() as patch:
-        patch.setattr(skeleton, "_without_a_search", without)
+        patch.setattr(skeleton, "keep_information", without)
         return fit()
 
 
@@ -108,6 +116,24 @@ def test_the_information_is_that_of_the_likelihood(
     saved = type(own).from_dict(own.to_dict())
     np.testing.assert_allclose(saved.covariance(), own.covariance(), rtol=1e-9)
     assert str(own.summary()) == str(auto.summary())
+
+
+def test_standard_errors_of_covariates_that_are_nearly_equal():
+    """The covariance is worked out in the unknowns that the steps are taken
+    in. Turning the information round loses these: a covariate that is
+    another and 1e-6 of a third has, times 1e-6, the third's coefficient."""
+    x, Z, c, n = sample(3)
+    # (whole numbers, so that their differences are exact)
+    Z = np.round(Z * 1024) / 1024
+    plain = sp.WeibullPH.fit(x, Z, c=c, n=n)
+    near = np.column_stack([Z[:, 0], Z[:, 0] + 2.0**-20 * Z[:, 1]])
+    near = sp.WeibullPH.fit(x, near, c=c, n=n)
+    assert near.optimizer == "direct"
+    found = near.standard_errors()
+    np.testing.assert_allclose(found[:2], plain.standard_errors()[:2], 1e-6)
+    np.testing.assert_allclose(
+        found[3] * 2.0**-20, plain.standard_errors()[3], rtol=1e-6
+    )
 
 
 def _pieces(seed, rows="mixed"):
