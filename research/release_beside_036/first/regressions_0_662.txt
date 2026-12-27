@@ -1,0 +1,38 @@
+both raise: 169
+fitted now: 1
+higher: 8
+late dev: 1
+local maximum -> local maximum: 9
+no finite maximum -> no finite maximum: 60
+no finite maximum -> unverified: 2
+not applicable -> not applicable: 12
+not proven -> no finite maximum: 1
+not proven -> not proven: 237
+not proven -> unverified: 1
+not proven -> verified: 35
+pairs: 680
+refused now: 8
+seconds 0.36: 643
+seconds dev: 722
+unverified -> no finite maximum: 4
+unverified -> not proven: 3
+unverified -> unverified: 34
+verified -> verified: 103
+== 1b refused, was not proven 1
+     (('reg', 5, 'Weibull', 'Distributional'), 'not proven', -2.5555581247706822, "No finite maximum: every failure can have been at one age, between 1.99e-06 and 2.72e-06, and no unit is known to have been running after it, so the likelihood keeps increasing as the Weibull baseline's beta grows without bound: the law tightens around that age. Take failures at other ages, or give ")
+== 2 LOWER, told 4
+     (('reg', 189, 'Logistic', 'Distributional'), 1.35495415424937, -64.5179080045827, -65.87286215883206, 'no finite maximum', 'no finite maximum', [-490000.00000290107, 0.7441278052126646, -550004.144003777, 1530002.0719800044], [-490000.0000119733, 2.4698559193151706, -550001.3944028781, 1530000.6970654055])
+     (('reg', 203, 'LogNormal', 'PO'), 0.016247912363894557, -2.1530015430060416, -2.169249455369936, 'no finite maximum', 'unverified', [2.8669866736300538, 1.211693281832889, -51.982774954328384, 16.278845461751853], [-691.2869387511894, 20.68971679640587, -584.6538254462608, 402.6915366646651])
+     (('reg', 265, 'Gompertz', 'PO'), 2082.345461273666, -14726.618092164981, -16808.963553438647, 'not proven', 'unverified', [3.719809456638587e-07, 3.271296124144094e-07, -9.763564360052758, 2.196174394020057], [5.397859987273558e-07, 1.2907460207975352e-08, 0.0, 0.0])
+     (('reg', 424, 'LogNormal', 'PO'), 30.01032529953107, 35.28370528221092, 5.273379982679847, 'unverified', 'unverified', [2.5651447846819764, 0.0024858893886737696, -744.035067397027, 371.90385568224906], [2.5658926791445014, 0.00246520634593843, -745.1332156538195, 370.41237413466354])
+== 3 WARNING GONE: unverified -> not proven 2
+     (('reg', 421, 'Exponential', 'Frailty'), -15437.89803865412, -12906.763336550488, 'UserWarning: The maximum-likelihood search did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves ', [8.09904771172637, 1.9629123033404696, -0.18734331757546682, -1.8570800887146999])
+     (('reg', 501, 'Gompertz', 'AFT'), -1201.0176761498967, -1201.017676149897, 'UserWarning: The maximum-likelihood search did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves ', [5.649636808041605e-08, 2.3969746436588906e-08, 0.39228899847303733])
+== 4 LATE NOW 1
+     (('reg', 147, 'Weibull', 'RoystonParmarPH'), 38.92, 'unverified')
+== 4 SLOW 1
+     (('reg', 282, 'LogNormal', 'PO'), 2.74, 12.03, 'no finite maximum')
+== _refused: #v#ry failur# can hav# b#n at on# ag#, b#tw#n # and #, and no unit is known to hav# b#n ru 2
+== _refused: #v#ry failur# is at th# ag# #, and no unit is known to hav# b#n running aft#r it, so th# l 3
+== _refused: #v#ry unit #nt#r#d lat#, and th# failur#s cam# no lat#r than at a rat# that falls as on# o 1
+== _refused: counting a rang# as op#n at an #nd that it shar#s with its window (tl, tr), no unit is kno 2
