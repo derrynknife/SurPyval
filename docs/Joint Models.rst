@@ -2595,7 +2595,8 @@ Checked by:
   own mode clear of 0 (p below 0.001);
 - a recovery study of 200 fleets of 250 items
   (``calibration/test_coverage_joint_marker_causes.py``, its design and
-  seeds fixed beforehand) is committed and not yet run in full. A
+  seeds fixed beforehand) is committed and not yet run in full: the
+  weekly run stopped it at 345 minutes, so it is run by hand. A
   reduced run of 12 fleets of 200 (seeds 46000 to 46011; about 76
   bearing and 53 seal failures a fleet; two minutes a fit) reached a
   verified maximum every time. The four effects averaged 0.865 (Monte

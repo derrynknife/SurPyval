@@ -30,6 +30,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._cut_off_laws import best_cut_off_law
 from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
 from ._laplace_limit import best_laplace, laplace_regions
@@ -761,7 +762,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         out: list = []
         gamma = self._gg_fit(data)
         if gamma is not None and float(gamma._neg_ll) < most:
-            out.append(GammaEdge(neg_ll, gamma.params, most))
+            limit = best_cut_off_law(data, logs=True)
+            out.append(GammaEdge(neg_ll, gamma.params, most, limit))
 
         def member(mu: float, a: float, b: float) -> npt.NDArray:
             return self._ridge_params(mu, a, b, self._RIDGE_C / max(1.0, a, b))
@@ -898,6 +900,11 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     #: coordinate it is searched in does not tell the fit's from 0
     #: (``ParametricSearches._lr_of_functions``)
     _LR_FROM_THE_EDGE = {3: 1e-8}
+    #: ... and the P that they start from where the fit's is below it and
+    #: about as likely as this one. From a P of 1e-5 or less the searches
+    #: stayed beside 0 and could end short of an end at a larger P (a
+    #: survival of 0.0620 for 0.0592); from 1e-4 or more they found it.
+    _LR_INSIDE_THE_EDGE = {3: 1e-3}
 
     def _gg_limit(self, neg_ll: Any, params: Any, data: Any) -> dict:
         """The family's limit as P falls to 0, the generalised gamma with
