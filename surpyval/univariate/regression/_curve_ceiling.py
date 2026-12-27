@@ -38,9 +38,12 @@ from surpyval.univariate.parametric.fitters import _curve_ceiling as sample
 from surpyval.univariate.parametric.fitters._curve_ceiling import Side
 from surpyval.univariate.parametric.fitters._one_curve import Curve
 from surpyval.utils.enclosures import Iv, iv_log, trusted
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.theorems import is_read
 
-from ._covering import _Terms
-from ._every_peak import _Climb, climb_of
+from ._covering import _bounded, _life, _log_linear, _Terms
+from ._every_peak import _Climb, _view, climb_of
+from .kinds import ACCELERATED_LIFE
 
 Array = npt.NDArray
 
@@ -495,3 +498,47 @@ def ceiling_above(
             return proof._replace(params=params, value=value)
         except (ArithmeticError, ValueError):
             return Proof(None, False, "the ceiling could not be worked out", 0)
+
+
+#: The most work, in strips times rows, that a fit does for a proof, and the
+#: strips that the shortest take: up to about a second, for 200 rows at most.
+#: More is for ``maximum_check()``.
+_WORK_AT_FIT = 20_000
+_LEAST_STRIPS = 90
+
+
+def gap_at_a_fit(
+    kind: str,
+    fitter: Any,
+    data: Any,
+    params: Array,
+    aliased: "list[int]",
+    neg_ll: float,
+) -> "float | None":
+    """How far any member can be above a fit at most, where that is within
+    ``PROVEN_WITHIN`` and a best answer is shown to exist, and ``None``
+    elsewhere, or where it takes longer than a fit may. ``params`` are the
+    ``fitter``'s, in the coordinates of ``data.Z``, ``aliased`` the numbers of
+    the coefficients that the data cannot determine, and ``neg_ll`` the fit's
+    own value."""
+    rows = len(np.asarray(data.n))
+    if rows * _LEAST_STRIPS > _WORK_AT_FIT or not is_read(_BY_STEPS):
+        return None
+    view = _view(kind, fitter, data, params, aliased)
+    try:
+        with np.errstate(all="ignore"):
+            life = kind == ACCELERATED_LIFE
+            terms = _life(view) if life else _log_linear(view)
+    except (ArithmeticError, ValueError):
+        return None
+    if terms is None or _bounded(view):
+        return None
+    proof = ceiling_above(kind, view, terms, _WORK_AT_FIT)
+    if proof.gap is None or not proof.exists or not is_read(proof.theorem):
+        return None
+    # (the two likelihoods are one, or nothing here is about the fit)
+    if not abs(proof.level + neg_ll) < 1e-6 * (1.0 + abs(neg_ll)):
+        return None
+    # (the fit's own value may be the lower of the two, by the rounding)
+    gap = float(proof.gap + max(proof.level + neg_ll, 0.0))
+    return gap if gap <= PROVEN_WITHIN else None

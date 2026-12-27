@@ -362,6 +362,17 @@ RENEWAL = {
 }
 
 
+# A known miss (the maintainer, 26 Dec 2026; DECISIONS.md)
+RENEWAL_RECORDED = {
+    "ARA1 (rho = 0.5) se / sd [0]": (
+        1.3040,
+        "With 15 systems the standard error of rho is too wide on average: "
+        "it is large in the few fits that put rho low (0.38 where it is "
+        "below 0.2). The median one is 1.05 times the spread",
+    )
+}
+
+
 @pytest.mark.parametrize("name", list(RENEWAL))
 def test_renewal_recovery(name):
     fit, next_failure, truth, seed = RENEWAL[name]
@@ -377,4 +388,10 @@ def test_renewal_recovery(name):
         order = [model.parameter_names.index(p) for p in names]
         est[r] = np.asarray(model._mle)[order]
         se[r] = np.asarray(model.standard_errors())[order]
-    check_bias(est, [truth[p] for p in names], name, standard_errors=se)
+    check_bias(
+        est,
+        [truth[p] for p in names],
+        name,
+        standard_errors=se,
+        recorded=RENEWAL_RECORDED if name.startswith("ARA1") else None,
+    )

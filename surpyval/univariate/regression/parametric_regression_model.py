@@ -2881,7 +2881,8 @@ class ParametricRegressionModel(
         that no other is known, not that there is none. The search can fail,
         leaves out a peak more than 30 lower in log-likelihood, and of more
         than 1,000 rows follows only about 1,000, and looks with all of them
-        where those have a peak. For every other fit nothing is looked for.
+        where those have a peak. For every other fit the list has at most the
+        one peak that the fit was first at, and left for a higher.
 
         Examples
         --------

@@ -206,3 +206,25 @@ def test_what_one_group_gains_another_loses():
     assert most <= whole[0] < parts[0]
     assert whole[0] - most < 0.1 * (parts[0] - most)
     assert ceiling.prove(along).work < 100 * 60
+
+
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("ends", [False, True])
+def test_a_fit_proves_itself_where_that_is_quick(model, ends):
+    fit = fitted(model, 2, 40, 2, ends)
+    name = ceiling._BY_GROUP if ends else ceiling._BY_STEPS
+    # (once somebody has read what it rests on)
+    if is_read(name) and is_read(ceiling._BY_STEPS):
+        assert fit.maximum == "verified" and fit.maximum_exists
+        assert fit.maximum_gap <= 1e-6
+    else:
+        assert fit.maximum == "not proven" and fit.maximum_gap is None
+
+
+def test_a_fit_of_many_rows_is_left_to_the_check(monkeypatch):
+    fit = fitted(sp.WeibullPH, 2, 30, 1)
+    asked = []
+    monkeypatch.setattr(ceiling, "climb_of", lambda *args: asked.append(1))
+    ask = (fit.kind, fit.model, fit.data, fit.params, [], fit.neg_ll())
+    monkeypatch.setattr(ceiling, "_WORK_AT_FIT", 29 * ceiling._LEAST_STRIPS)
+    assert ceiling.gap_at_a_fit(*ask) is None and not asked

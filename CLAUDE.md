@@ -39,9 +39,9 @@ this summary, and fix them, not this file, when they are wrong.
     calibration smoke run.
   - **release** (the pull request is not a draft; when in doubt the
     workflow runs this): all of push
-    with 3.11 and 3.13 in the four-part sample instead of two parts, and
+    with 3.11 and 3.13 in the larger sample instead of two parts, and
     the calibration smoke run, started after the test parts finish.
-  - **nightly** (11:47 UTC, `dev`): the four-part 3.11 and 3.13 sample and
+  - **nightly** (11:47 UTC, `dev`): the larger 3.11 and 3.13 sample and
     the calibration smoke run. A schedule runs `main`'s copy of the
     workflow, so it starts only after the next release.
   - **weekly** (`calibration-weekly.yml`): the full studies on `main`,
@@ -101,10 +101,10 @@ mypy surpyval
 ```
 
 On CI a push to `dev` takes about 50 to 55 minutes and the release run
-about 2 hours or more (both estimated): it adds the four-part samples
+about 2 hours or more (both estimated): it adds the larger samples
 and, after the tests, the calibration smoke run.
 
-The calibration studies take about 20 runner-hours in all (the smoke
+The calibration studies take about 70 runner-hours in all (the smoke
 run, nightly and on the release, takes minutes a job); run the studies a
 change touches, not all of them. For a change,
 run the tests for what it touches (`-k` on the conformance suite), its
