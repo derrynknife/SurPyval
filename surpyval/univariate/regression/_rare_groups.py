@@ -49,6 +49,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     truncated_rows,
 )
 from surpyval.utils.aliases import is_own
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -123,7 +124,7 @@ def _free(vectors: npt.NDArray, size: int) -> npt.NDArray:
     """The directions, as columns, along which none of ``vectors`` moves."""
     if not len(vectors):
         return np.eye(size)
-    _, sizes, along = np.linalg.svd(vectors)
+    _, sizes, along = finite_svd(vectors)
     return along[int(np.sum(sizes > _ZERO * sizes[0])) :].T
 
 
@@ -151,7 +152,7 @@ def _corners(asked: _Asked) -> npt.NDArray:
         some = np.array(list(combinations(range(len(others)), left - 1)))
         if not len(some):
             return none
-        _, sizes, along = np.linalg.svd(others[some])
+        _, sizes, along = finite_svd(others[some])
         lines = along[sizes[:, -1] > _ZERO * sizes[:, 0], -1]
     lines = np.vstack([lines, -lines]) @ free.T
     moves = _flat(lines @ at.T)
@@ -217,7 +218,7 @@ class _LimitOf:
         rows = self.rows
         ends = np.where(np.isfinite(rows.tr), rows.tr, rows.start)
         ends = np.where(np.isfinite(ends), ends, rows.end)
-        return np.linalg.lstsq(self.on, _SOME - b * ends, rcond=None)[0]
+        return finite_lstsq(self.on, _SOME - b * ends, rcond=None)[0]
 
     def __call__(self, u: npt.NDArray) -> tuple[float, npt.NDArray]:
         slope = np.zeros(len(u))
@@ -338,6 +339,8 @@ def _frame(kind: str, dist: Any, data: Any) -> _Frame | None:
         return None
     at, back = np.linalg.qr(columns)
     at, back = at * np.sqrt(len(Z)), back / np.sqrt(len(Z))
+    if not np.all(np.isfinite(at)):
+        return None
     scaled, spans, middle, wide, density = scaled_rows(rows, logs)
     if not wide > 0:
         return None
@@ -582,7 +585,7 @@ def _back_among_the_data(
         return None
     # (how far each unit's predictor is to go)
     ahead = np.where(rare, _SOME - last, np.where(early, -_SOME - first, 0.0))
-    step = np.linalg.lstsq(frame.at, ahead, rcond=None)[0]
+    step = finite_lstsq(frame.at, ahead, rcond=None)[0]
     return here + np.append(step, 0.0)
 
 
