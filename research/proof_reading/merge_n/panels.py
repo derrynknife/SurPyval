@@ -35,6 +35,6 @@ for s in range(80):
     if s%2: kw["tl"]=np.where(r.random(m)<.6,np.maximum(lo-r.integers(1,4,m),0),0.)
     if s%4==3: kw["tr"]=np.where(r.random(m)<.6,hi+r.integers(1,5,m),np.inf)
     try:
-        q=sp.Turnbull.fit(X,c=c,**kw); w=q.maximum_check()
+        q=sp.Turnbull.fit(X,c=c,turnbull_estimator="Kaplan-Meier",**kw); w=q.maximum_check()
         print(json.dumps([f"T {s}",str(getattr(q,"maximum",None))+"/"+str(getattr(q,"maximum_exists",None))[:80]+"/"+str(w.status),None,[float(z) for z in q.R],0]),flush=True)
     except Exception as E: print(json.dumps([f"T {s}",type(E).__name__,None,str(E)[:160],0]),flush=True)
