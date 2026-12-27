@@ -612,6 +612,16 @@ class ProcessTarget(Target):
     def estimates(self) -> npt.NDArray:
         return np.asarray(self.mle._estimates(), dtype=float)
 
+    def start(self) -> npt.NDArray:
+        """The estimates, a gamma process's shape no larger than its own
+        search starts from (``capped_start``)."""
+        from surpyval.degradation.process_models import capped_start
+
+        out = self.estimates()
+        if self.kind == "gamma":
+            out[:2] = capped_start(out[0], out[1], self.dt)
+        return out
+
     def unit_log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         theta = np.atleast_2d(np.asarray(theta, dtype=float))
         if self.gauge is not None:

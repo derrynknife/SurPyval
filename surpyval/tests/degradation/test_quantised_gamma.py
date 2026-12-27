@@ -301,3 +301,30 @@ def test_units_of_different_lengths_and_single_readings() -> None:
         for u in np.unique(ids)
     )
     assert joint == pytest.approx(parts, rel=1e-12)
+
+
+def test_a_gauge_fit_where_the_readings_as_exact_have_no_maximum():
+    # every increment is 0 or the gauge's step: taken as exact, the fit that
+    # the gauge's begins from runs off to 1e308, and was refused as infinite
+    dy = np.array([[0, 2, 2, 2, 0, 2], [2, 2, 2, 0, 2, 0]], dtype=float)
+    y = np.column_stack([np.zeros(2), np.cumsum(dy, axis=1)]).ravel()
+    x, i = np.tile(np.arange(7.0), 2), np.repeat([0, 1], 7)
+    model = GammaProcess.fit(
+        x, y, i, 100.0, y0=0.0, gauge=2.0, rounding="floor"
+    )
+    assert model.maximum in ("verified", "not proven")
+    assert model.neg_ll() == pytest.approx(6.2473976, abs=1e-6)
+    assert model.alpha == pytest.approx(19.594, rel=1e-3)
+    assert model.beta == pytest.approx(14.120, rel=1e-3)
+
+
+def test_a_gauge_fit_with_a_shape_above_where_its_search_starts():
+    # a fine gauge and a steady process: a shape of 2,000 a step
+    r = np.random.default_rng(11)
+    dy = r.gamma(2e3, 1 / 2e3, (4, 12))
+    y = 1e-4 * np.round(np.column_stack([np.zeros(4), dy.cumsum(1)]) / 1e-4)
+    x, i = np.tile(np.arange(13.0), 4), np.repeat(np.arange(4), 13)
+    exact = GammaProcess.fit(x, y.ravel(), i, 100.0, y0=0.0)
+    model = GammaProcess.fit(x, y.ravel(), i, 100.0, y0=0.0, gauge=1e-4)
+    assert exact.alpha > 2e3
+    assert model.alpha == pytest.approx(exact.alpha, rel=1e-3)

@@ -954,3 +954,56 @@ def test_the_likelihood_far_from_the_readings_does_not_cancel():
             assert found == pytest.approx(own(np.log(theta)), rel=1e-12)
             # (rounding out there can only take a point for a worse one)
             assert found > -2000
+
+
+#: Readings off a gauge of step 2 without a maximum: the increments, their
+#: steps, and the centre of a prior on beta.
+COARSE = {
+    "three units": (
+        [[0, 0, 2, 0, 2], [0, 2, 0, 2, 0], [0, 2, 0, 2, 0]],
+        [3] * 5,
+        5.443385,
+    ),
+    "one unit": ([[0, 2, 0]], [2, 2, 1], 5.813994),
+    "two units": (
+        [[0, 2, 2, 2, 0, 2], [2, 2, 2, 0, 2, 0]],
+        [1] * 6,
+        1.301124,
+    ),
+}
+
+
+def _coarse(name):
+    dy, dt, beta = COARSE[name]
+    y = np.column_stack([np.zeros(len(dy)), np.cumsum(dy, axis=1)])
+    x = np.tile(np.r_[0.0, np.cumsum(dt)], len(dy))
+    i = np.repeat(np.arange(len(dy)), len(dt) + 1)
+    return (x, y.ravel(), i, 100.0), beta
+
+
+@pytest.mark.parametrize(
+    "name, right",
+    [
+        # (0.36's, by grids with an error below 0.07%)
+        ("three units", [[2.620836, 46.638689], [4.796366, 73.682452]]),
+        ("one unit", [[0.636847, 21.417470], [1.497014, 22.782166]]),
+    ],
+)
+def test_a_prior_on_beta_alone_gives_a_posterior(name, right):
+    """The likelihood has no maximum, and rises to one for each beta. The
+    search began where the fit had run to, at 1e305, and found no mass."""
+    readings, beta = _coarse(name)
+    priors = {"beta": sp.LogNormal.from_params([np.log(beta), 0.7])}
+    model = GammaProcess.fit_bayes(*readings, y0=0.0, priors=priors)
+    for p, ends in zip(model.parameter_names, right):
+        np.testing.assert_allclose(
+            np.ravel(model.param_cri(p)), ends, atol=1e-3 * np.ptp(ends)
+        )
+
+
+@pytest.mark.parametrize("name", list(COARSE))
+def test_no_prior_and_no_maximum_is_refused(name):
+    """Not a posterior with alpha between 6e262 and infinity."""
+    readings, _ = _coarse(name)
+    with pytest.raises(ValueError, match="no finite mass|did not reach its"):
+        GammaProcess.fit_bayes(*readings, y0=0.0)

@@ -492,6 +492,25 @@ def _log_below(log_k: npt.NDArray, log_b: Any) -> npt.NDArray:
     return out
 
 
+#: The largest shape of a step of average length that a search starts from.
+MOST_SHAPE = 1e6
+#: And that a gauge's search starts from: its likelihood is flat, or noise,
+#: beyond, where every reading is the mean's own.
+MOST_GAUGE_SHAPE = 1e3
+
+
+def capped_start(
+    alpha: float, beta: float, dt: npt.NDArray, most: float = MOST_SHAPE
+) -> tuple[float, float]:
+    """``(alpha, beta)`` for a search to start at: with a shape of no more
+    than ``most`` a step, and the same mean rate. A fit to readings without a
+    maximum ends anywhere up to 1e308, where every likelihood is lost."""
+    top = most / float(np.mean(dt))
+    if not alpha > top:
+        return alpha, beta
+    return top, top * (beta / alpha)
+
+
 def _refuse_no_maximum(
     name: str,
     exists: Callable[[], tuple["bool | None", str]],
@@ -4701,7 +4720,11 @@ class GammaProcess(ToldApart):
         v, maximum = np.asarray(res.x, dtype=float), "unverified"
         if verify:
             v, maximum = verified_search(neg_ll, res, len(dt), cls._WHAT)
-        return float(np.exp(v[0])), float(np.exp(v[1])), v[2:], maximum
+        alpha, beta = float(np.exp(v[0])), float(np.exp(v[1]))
+        if not np.isfinite([alpha, beta]).all():
+            # (run off beyond the largest double, without a maximum)
+            alpha, beta = alpha0, beta0
+        return alpha, beta, v[2:], maximum
 
     @classmethod
     def _verified_profile(
@@ -4841,6 +4864,7 @@ class GammaProcess(ToldApart):
         alpha0, beta0, g0, _ = cls._censored_fit(
             dt, delta, zero, gauge, s, verify=False
         )
+        alpha0, beta0 = capped_start(alpha0, beta0, dt, MOST_GAUGE_SHAPE)
         v0 = np.concatenate([[np.log(alpha0), np.log(beta0)], g0])
         # The recursion sums many second differences, so the log-likelihood
         # carries round-off noise (around 1e-13 for a few hundred
@@ -4946,7 +4970,7 @@ class GammaProcess(ToldApart):
     def _start(cls, dt: npt.NDArray, dy: npt.NDArray) -> tuple[float, float]:
         """:meth:`_profile_fit`'s ``(alpha, beta)`` for a search to start
         at, with a shape of no more than a million a step."""
-        alpha = min(gamma_rate(dt, dy)[0], 1e6 / float(np.mean(dt)))
+        alpha = min(gamma_rate(dt, dy)[0], MOST_SHAPE / float(np.mean(dt)))
         return alpha, alpha * float(dt.sum() / dy.sum())
 
     @staticmethod
