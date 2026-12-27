@@ -6697,6 +6697,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Regressions, joint models, renewal processes, spacings and Bayesian fits still start from a searched one-sample fit. | proposed | Where a likelihood runs off, the last digits of the start decide what the fit says. | done |
 | A fit moves from an ordinary peak only to a higher ordinary peak, or where a best answer is proven to exist. The peak that is left is listed and, where it is close, told of. | proposed | A higher place on the way to a limit is not an answer. | done |
 | Every peak is looked for at each fit and each bootstrap refit; that nothing is higher is proven at a fit up to about 100 different rows, and on request above that. | proposed | The search costs about a fifth of a fit, the proof more with each row. | done |
+| A further start of a multi-state or competing-risks fit moves the fit only to an ordinary peak, or where a best answer is proven to exist. One run-off is never exchanged for another. | proposed | A higher place on the way to a limit is not an answer. | done |
+| The second search has a limit on its work. A fit whose second search is cut short keeps what its first search earned. | proposed | It could take many times as long as the fit. | done |
+| Competing-risks data that were refused with "whether there is one is not known" are fitted, with a warning that names the cause and the distribution to fit instead. | proposed | Data are refused only on a proof. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
