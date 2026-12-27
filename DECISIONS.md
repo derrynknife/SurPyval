@@ -20,7 +20,7 @@ Design decisions made while working on the open issues, with the reason for each
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| The lower bounds are the first versions that work together: `autograd>=1.9`, `pint>=0.24.4`, `pandas>=2.2.2`, `formulaic>=1.2.1`. pandas 2 stays supported: what it and 3.0 do differently is handled in the code (`utils/pandas_string_compat.py`, #2446). | proposed | Found by running tests at the lowest versions, which no CI job does. `numpy` 2.0.0 and `scipy` 1.13.0 work and stay. `pandas>=3` would shut out everyone on pandas 2. | done |
+| The lower bounds are the first versions that work together: `autograd>=1.9`, `pint>=0.24.4`, `pandas>=2.2.2`, `formulaic>=1.2.1`. pandas 2 stays supported: what it and 3.0 do differently is handled in the code (`utils/pandas_string_compat.py`, #2446). | proposed | Found by running tests at the lowest versions, which no CI job does. `numpy` 2.0.0 and `scipy` 1.13.0 work and stay, but for an extreme case: older `scipy` stops Student's t quantile at -1e100, so that a `StudentT` copula of three or more series with `nu` near 0.1 is wrong for a value that far out (two cases of `test_issue_2043_an_interval_beside_a_far_value` fail there). `pandas>=3` would shut out everyone on pandas 2. | done |
 
 ### The weekly calibration run with v0.36's studies (26 Dec 2026)
 
