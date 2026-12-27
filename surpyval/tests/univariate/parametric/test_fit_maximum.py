@@ -546,11 +546,15 @@ def test_the_flag_agrees_with_the_warnings_when_they_are_held_back():
 
 @pytest.mark.parametrize("how", ["MPS", "MSE", "MPP", "MOM"])
 def test_other_estimators_do_not_maximise_the_likelihood(how):
-    model, _ = _fit(sp.Exponential.fit, WEIBULL_50, how=how)
-    assert model.maximum == "not applicable"
-    # (a product of spacings that is proven the highest says that of itself)
-    model, _ = _fit(sp.Weibull.fit, WEIBULL_50, how=how)
-    assert model.maximum == ("verified" if how == "MPS" else "not applicable")
+    # (a product of spacings that is proven the highest says that of itself,
+    # searched for, as an Exponential's is, or not)
+    for law in (sp.Exponential, sp.Weibull):
+        model, _ = _fit(law.fit, WEIBULL_50, how=how)
+        says = "verified" if how == "MPS" else "not applicable"
+        assert model.maximum == says
+    if how == "MPS":  # (nothing is proven of a Gamma's)
+        gamma = sp.Gamma.fit(WEIBULL_50, how=how)
+        assert gamma.maximum == "not applicable"
 
 
 def test_models_not_fitted_by_maximum_likelihood():
