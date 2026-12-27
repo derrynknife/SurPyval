@@ -2473,7 +2473,9 @@ the bootstrap, which refits by the same method:
 ``model.maximum`` is ``"not applicable"``, a word about the likelihood.
 ``model.maximum_check()`` answers for the method itself: by moments, that the model
 is the one with the moments of the data; by spacings, that with its coefficients no
-other baseline has a higher product of spacings. Other coefficients can have one:
+other baseline has a higher product of spacings. Other coefficients can have one,
+and whether some coefficients are the best of all is not known, so
+``maximum_exists`` is ``None`` there:
 
 .. jupyter-execute::
 

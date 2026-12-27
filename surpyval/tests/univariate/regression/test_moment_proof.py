@@ -46,7 +46,9 @@ def test_every_fit_is_proven(name, how, seed):
     found = model.maximum_check()
     assert (found.status, found.measure) == ("proven", how), found
     assert found.gap <= (1e-16 if how == "MOM" else 1e-6)
-    assert model.maximum_exists is found.maximum_exists is True
+    # (by spacings, only of baselines with the same coefficients)
+    known = True if how == "MOM" else None
+    assert model.maximum_exists is found.maximum_exists is known
     # (a word about the likelihood, which it does not maximise)
     assert (model.maximum, model.maximum_gap) == ("not applicable", None)
 
@@ -59,11 +61,15 @@ def test_the_measure_and_the_theorems_are_named(name, how):
     assert "ikelihood" not in said
     # by spacings only baselines are compared, and it says so
     assert bool(found.region) == (how == "MPS")
-    assert ("Compared with    : every baseline" in said) == (how == "MPS")
+    of_some = "the fit is the best of every baseline with these coefficients"
+    assert (of_some in said) == (how == "MPS")
+    assert ("A best one exists: not known" in said) == (how == "MPS")
     assert ("other coefficients can have" in said) == (how == "MPS")
+    # (least squares on the logs: a formula, with no page of its own)
+    named = (name, how) != ("LogNormalAFT", "MOM")
+    assert bool(found.theorem) == named
+    assert bool(found.exists_theorem) == (named and how == "MOM")
     for theorem in (found.theorem, found.exists_theorem):
-        # (least squares on the logs: a formula, with no page of its own)
-        assert bool(theorem) == ((name, how) != ("LogNormalAFT", "MOM"))
         assert theorems_in(theorem) <= READ
 
 
@@ -111,14 +117,15 @@ def test_a_model_that_was_changed_is_not_proven(name, how, in_place):
             moved.params = moved.params * np.where(np.arange(3) == i, 1.001, 1)
         assert np.ravel(moved.sf(3.0, [[1.0]]))[0] != before
         assert moved.maximum_check().status != "proven"
-        assert proof.check_moment_fit(moved).status == "exists"
+        short = "exists" if how == "MOM" else "not known"
+        assert proof.check_moment_fit(moved).status == short
     assert model.maximum_check().status == "proven"
 
 
 @EVERY
 def test_the_theorems_of_the_laws(name, how):
     found = FITTERS[name].fit(X, Z, how=how).maximum_check()
-    for by in (found.theorem, found.exists_theorem):
+    for by in (found.theorem, found.exists_theorem)[: 1 + (how == "MOM")]:
         # a Weibull's hazards are proportional where its lives are
         # accelerated: the one fit is the other's
         same = "proofs/regressions_by_moments: Theorem 7"
@@ -158,9 +165,13 @@ def test_where_there_is_no_answer(how):
     model.data = copy.copy(model.data)
     # (the model keeps its rows in an order of its own)
     model.data.x = np.exp(1.0 + 0.5 * np.asarray(model.data.Z)[:, 0])
-    assert proof.moment_fit_exists(model).exists is False
+    exists = proof.moment_fit_exists(model).exists
     found = proof.check_moment_fit(model)
-    assert (found.status, found.maximum_exists) == ("none", False)
+    if how == "MOM":
+        assert exists is found.maximum_exists is False
+        assert found.status == "none"
+    else:
+        assert exists is None and found.status == "not known"
 
 
 @pytest.mark.parametrize("how", ["MOM", "MPS"])
@@ -192,10 +203,11 @@ def test_kept_and_restored(name, how):
     model = FITTERS[name].fit(X, Z, how=how)
     assert pickle.loads(pickle.dumps(model)).maximum_check().gap is not None
     back = type(model).from_dict(model.to_dict())
-    assert back.maximum_exists is True
+    assert back.maximum_exists is (True if how == "MOM" else None)
     found = back.maximum_check()
     # (the proof is made again from the data, and a saved model has none)
-    assert (found.status, found.measure) == ("exists", how)
+    short = "exists" if how == "MOM" else "not known"
+    assert (found.status, found.measure) == (short, how)
     assert "saved without the data" in found.why
 
 

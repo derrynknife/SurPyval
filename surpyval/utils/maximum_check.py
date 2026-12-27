@@ -460,7 +460,9 @@ class MaximumCheck:
         that follow "the highest": ``"with the shape between 0.5 and 5"``.
         Empty where that is not known of any region. With ``"proven"``, the
         values that the fit was compared with, where they are not all:
-        ``"every baseline with these coefficients"``.
+        ``"every baseline with these coefficients"``. Then
+        ``maximum_exists`` is ``None``, unless there is known to be a best
+        of all.
     theorem : str
         The written theorem that the answer rests on, with its page in the
         documentation; empty where there is only an argument, not written
@@ -601,7 +603,9 @@ class MaximumCheck:
     def __repr__(self) -> str:
         header = "Maximum Check"
         answer = STATUSES.get(self.status, self.status)
-        if self.status == "proven" and self.maximum_exists is None:
+        if self.status == "proven" and self.region:
+            answer = f"{answer} of {self.region}"
+        elif self.status == "proven" and self.maximum_exists is None:
             # (short of the best by no more than that, if there is one)
             answer = "no other values are better by more than the gap"
         unnamed = self.status == "beaten" and self.params is None
@@ -639,10 +643,8 @@ class MaximumCheck:
             f"Answer           : {answer}",
             f"{a_best}: {there_is}",
         ]
-        if self.region:
-            of_some = self.status == "proven"
-            says = "Compared with    " if of_some else "The highest      "
-            lines.insert(4, f"{says}: {self.region}")
+        if self.region and self.status != "proven":
+            lines.insert(4, f"The highest      : {self.region}")
         if self.theorem:
             lines.append(f"Theorem          : {self.theorem}")
         if self.params is not None:
@@ -1225,6 +1227,9 @@ def _contradiction(exists: bool, other: str) -> RuntimeError:
 def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
     """``answer`` with what ``maximum_exists`` knows already."""
     if known.exists is None:
+        if answer.status == "proven" and answer.region:
+            # (what it says is of those alone)
+            return answer
         if answer.status == "proven":
             before = f"the data alone did not tell beforehand: {known.why}"
             return replace(answer, why=_both(answer.why, before))
@@ -1343,14 +1348,6 @@ def check_parts(model: Any) -> MaximumCheck:
     )
 
 
-def _regions(checks: "dict[Any, MaximumCheck]") -> str:
-    return "; ".join(
-        f"of {name!r}, {check.region}"
-        for name, check in checks.items()
-        if check.region
-    )
-
-
 def _checked_parts(checks: "dict[Any, MaximumCheck]") -> MaximumCheck:
     """What the answers of the parts come to."""
 
@@ -1388,13 +1385,18 @@ def _checked_parts(checks: "dict[Any, MaximumCheck]") -> MaximumCheck:
             "each part is the best, and what they can be short by adds up",
             exists=every,
         )
-        return replace(proof, region=_regions(checks))
+        some = dict.fromkeys(c.region for c in checks.values() if c.region)
+        return replace(proof, region="; ".join(some))
     if found == {"peak"} or found == {"peak", "proven"}:
         peaks = {k: c for k, c in checks.items() if c.status == "peak"}
         return MaximumCheck.peak(
             max(float(check.distance or 0.0) for check in peaks.values()),
             _both(named("peak"), named("proven")),
-            region=_regions(peaks),
+            region="; ".join(
+                f"of {name!r}, {check.region}"
+                for name, check in peaks.items()
+                if check.region
+            ),
             exists=every,
         )
     if every:

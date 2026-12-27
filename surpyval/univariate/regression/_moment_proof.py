@@ -46,28 +46,29 @@ _TWO = "proofs/regressions_by_moments_two_laws"
 _ONE_SAMPLE = "proofs/direct_moments_and_spacings"
 _SPACINGS = "proofs/other_measures: Theorem 6"
 
-#: By family and method, the theorems that say that there is one answer, and
-#: those that say that a fit is it. (``""``: argued. The LogNormal's moments
-#: are least squares on the logs, which has a formula)
+#: By family and method, the theorems that say that there is a best answer,
+#: and those that say that a fit is it. (``""``: argued. The LogNormal's
+#: moments are least squares on the logs, which has a formula.) By spacings
+#: none says that there is one over the coefficients too.
 _THEOREMS = {
     ("Weibull_", "MOM"): (
         f"{_WEIBULL}: Theorems 1 and 4",
         f"{_WEIBULL}: Theorems 2 and 4; {_ONE_SAMPLE}: Theorem 2",
     ),
     ("Weibull_", "MPS"): (
-        f"{_WEIBULL}: Theorems 1 and 5",
-        f"{_WEIBULL}: Theorems 2 and 5; {_SPACINGS}",
+        "",
+        f"{_WEIBULL}: Theorems 1, 2 and 5; {_SPACINGS}",
     ),
     ("LogLogistic_", "MOM"): (
         f"{_WEIBULL}: Theorems 1 and 4; {_TWO}: Theorem 1",
         f"{_WEIBULL}: Theorem 2; {_TWO}: Theorem 1; {_ONE_SAMPLE}: Theorem 4",
     ),
     ("LogLogistic_", "MPS"): (
-        f"{_TWO}: Theorem 3",
+        "",
         f"{_TWO}: Theorem 3; {_SPACINGS}",
     ),
     ("LogNormal_", "MPS"): (
-        f"{_TWO}: Theorem 3",
+        "",
         f"{_TWO}: Theorem 3; {_SPACINGS}",
     ),
     ("LogNormal_", "MOM"): ("", ""),
@@ -76,6 +77,13 @@ _THEOREMS = {
 #: That a Weibull by proportional hazards is the same model as one by
 #: accelerated lives, and so is its answer
 _SAME_MODEL = f"{_WEIBULL}: Theorem 7"
+
+#: Why ``maximum_exists`` is not known of a fit by spacings
+_BASELINE_ALONE = (
+    "by spacings one is shown for the baseline alone, with the coefficients "
+    "held: whether there is one over the coefficients too is not known"
+)
+_NOT_THE_ANSWER = "the model is not shown to be this method's own answer"
 
 #: How far the model's log middle ages can be from those of the solution and
 #: be said to be them, and so the moments. They come out at 1e-15 to 1e-12
@@ -115,8 +123,9 @@ def _again(model: Any) -> "_Again | str":
 
 
 def moment_fit_exists(model: Any) -> Existence:
-    """Whether the data of a regression by moments or by spacings have an
-    answer.
+    """Whether the data of a regression by moments have an answer; for one by
+    spacings that is not known, of the coefficients and the baseline
+    together.
 
     Examples
     --------
@@ -131,6 +140,8 @@ def moment_fit_exists(model: Any) -> Existence:
     again = _again(model)
     if isinstance(again, str):
         return Existence(None, again)
+    if model.how == "MPS":
+        return Existence(None, _BASELINE_ALONE)
     by = _theorems(model)[0]
     if again.found.explained:
         return Existence(False, "the covariates explain every age", by)
@@ -155,21 +166,22 @@ def check_moment_fit(model: Any) -> MaximumCheck:
     >>> check_moment_fit(sp.WeibullPH.fit(x, Z, how="MPS")).status
     'proven'
     """
-    known = moment_fit_exists(model)
-    if not known.exists:
-        said = (
-            MaximumCheck.not_known(known.why)
-            if known.exists is None
-            else MaximumCheck.none(known.why)
-        )
-        return replace(said, theorem=known.theorem)
     again = _again(model)
-    assert not isinstance(again, str)
+    if isinstance(again, str):
+        return MaximumCheck.not_known(again)
+    known = moment_fit_exists(model)
+    if known.exists is False:
+        return replace(MaximumCheck.none(known.why), theorem=known.theorem)
+    if known.exists:
+        short = replace(MaximumCheck.exists(known.why), theorem=known.theorem)
+    else:
+        short = MaximumCheck.not_known(_NOT_THE_ANSWER)
+    if again.found.explained:
+        return short
     slopes = _slopes(model, again)
     away = _away(slopes, again)
-    exists = replace(MaximumCheck.exists(known.why), theorem=known.theorem)
     if not away <= _AT_THE_SOLUTION:
-        return exists
+        return short
     # The baseline of the ages over the solution's middles, by the model's own
     # coefficients: they carry it from its place to the mean covariates
     found = again.found
@@ -179,7 +191,7 @@ def check_moment_fit(model: Any) -> MaximumCheck:
     if model.how == "MOM":
         gap = away**2 + _moments_apart(model.dist, own, again)
         if not gap <= _AT_THE_SOLUTION**2:
-            return exists
+            return short
         why = (
             "every fitted mean is that of the one solution, and the spread is "
             f"that of the data, to {np.sqrt(2.0 * gap):.1g} of themselves"
@@ -187,7 +199,7 @@ def check_moment_fit(model: Any) -> MaximumCheck:
     else:
         by = _short_by(model.dist, own, again)
         if by is None:
-            return exists
+            return short
         gap, region = by, "every baseline with these coefficients"
         why = (
             f"the coefficients are those by {again.law.words}, and with them "
@@ -195,7 +207,7 @@ def check_moment_fit(model: Any) -> MaximumCheck:
             "coefficients can have)"
         )
     return replace(
-        MaximumCheck.proven(gap, why),
+        MaximumCheck.proven(gap, why, exists=known.exists),
         theorem=_theorems(model)[1],
         region=region,
         exists_theorem=known.theorem,
@@ -206,7 +218,8 @@ def _theorems(model: Any) -> "tuple[str, str]":
     """The theorems of :data:`_THEOREMS` for ``model``."""
     exists, fit = _THEOREMS[family_of(model.dist), model.how]
     if model.kind == PROPORTIONAL_HAZARD:
-        exists, fit = f"{exists}; {_SAME_MODEL}", f"{fit}; {_SAME_MODEL}"
+        exists = f"{exists}; {_SAME_MODEL}" if exists else ""
+        fit = f"{fit}; {_SAME_MODEL}"
     return exists, fit
 
 
