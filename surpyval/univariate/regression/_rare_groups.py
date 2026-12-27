@@ -48,6 +48,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     rows_that_say,
     truncated_rows,
 )
+from surpyval.utils.aliases import is_own
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -285,6 +286,9 @@ def rare_groups(
     ``thorough``, from among the data). ``None`` where
     there is no such limit, or none that is known here: for another law, or
     covariates that act in another way."""
+    if not is_own(dist):
+        # (a law of the user's can have any density under any name)
+        return None
     # (an Exponential is a Weibull whose shape is held at 1)
     held = type(dist).__name__ == "Exponential_"
     behind = "Weibull_" if held else _law_behind(dist)
@@ -419,7 +423,7 @@ def all_rare(
     covariates stretch the age: with ``AFT`` each row's rate is its own, and
     the best is climbed to from the fit's ``params``."""
     name = type(dist).__name__
-    known = _RARE_LAWS.get(name)
+    known = _RARE_LAWS.get(name) if is_own(dist) else None
     stretched = kind == ACCELERATED_FAILURE_TIME
     if known is None or (name in _FAMILIES and not stretched):
         return None
@@ -515,7 +519,7 @@ def back_among_the_data(
     where no unit's failures are rare, or for a law not known here."""
     held = type(dist).__name__ == "Exponential_"
     behind = "Weibull_" if held else _law_behind(dist)
-    if not behind or getattr(dist, "discrete", False):
+    if not (behind and is_own(dist)) or getattr(dist, "discrete", False):
         return None
     law, logs = _FAMILIES[behind][:2]
     needs_logs = _MOVES.get((kind, law))
@@ -583,7 +587,7 @@ def rarer_hazards(
     law is not climbed to its best: the fit that ran off is close to it.)"""
     runs = _ANY_SHARE.get(type(fitter.dist).__name__)
     rows = truncated_rows(fitter.dist, data)
-    if runs is None or rows is None:
+    if runs is None or rows is None or not is_own(fitter.dist):
         return None
     windows = np.isfinite(rows.tr)
     if not windows.any() or np.any(

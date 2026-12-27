@@ -1051,6 +1051,8 @@ def test_issue_2400_a_search_goes_back_from_level_ground(
 ):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # (the peak that one of them leaves is only 0.89 lower)
+        warnings.filterwarnings("ignore", "The data fit two sets of")
         model = fitter.fit(x, Z=Z, tr=tr, n=n)
     assert model.maximum == "not proven"
     assert -model.neg_ll() == pytest.approx(best, abs=1e-6)
@@ -1064,3 +1066,66 @@ def test_no_start_among_the_data_where_no_failure_is_rare():
     back = _rare_groups.back_among_the_data(*asked, [4.0, 2.0, -20.0])
     assert back[:2] == pytest.approx([4.0, 2.0])
     assert -2.0 < back[2] < 2.0
+
+
+def test_issue_2400_a_peak_left_for_a_higher_one_is_kept():
+    # (the AFT(LogLogistic) above: its search stopped at a peak at -16.457)
+    fitter, x, tr, Z, n, best = _PAST_LEVEL_GROUND[5]
+    with pytest.warns(UserWarning, match="fit two sets of LogLogistic"):
+        model = fitter.fit(x, Z=Z, tr=tr, n=n)
+    (lower,) = model.other_peaks
+    assert best - lower.below == pytest.approx(-16.456932, abs=1e-5)
+
+
+def _verdict(fun, maximum):
+    level = SimpleNamespace(fun=fun)
+    return _fit_skeleton.SearchVerdict(level, maximum, None, [])
+
+
+@pytest.mark.parametrize(
+    "came_from, found, judged, moves",
+    [
+        ("no finite maximum", 4.0, "not proven", True),
+        ("local maximum", 4.0, "not proven", True),
+        # another way off, or a peak below a limit, is no answer
+        ("no finite maximum", 4.0, "no finite maximum", False),
+        ("local maximum", 4.0, "local maximum", False),
+        ("not proven", 4.0, "not proven", False),
+        # no higher, or only by creeping on: it is not even judged
+        ("no finite maximum", 5.0, None, False),
+        ("no finite maximum", 5.0 - 5e-5, None, False),
+    ],
+)
+def test_issue_2400_a_fit_moves_only_to_an_answer(
+    came_from, found, judged, moves
+):
+    def whole(res, start):
+        assert judged is not None
+        return _verdict(res.fun, judged)
+
+    first = _verdict(5.0, came_from)
+    there, verdict = _fit_skeleton._back_from_a_limit(
+        first,
+        lambda: [np.zeros(1)],
+        lambda start: SimpleNamespace(fun=found),
+        whole,
+    )
+    assert (there is not None) == moves
+    assert (verdict.res.fun == found) if moves else (verdict is first)
+
+
+def test_a_law_of_the_users_own_is_held_to_no_limit_of_ours():
+    class Exponential_(type(surv.Exponential)):
+        __module__ = "mine"
+
+    x, tr, Z, _ = _RARE[2]
+    data = _covariate_data(Z, x=x, tr=tr)
+    kind, params = "Proportional Hazard", [1e-9, 0.4]
+    asked = [
+        (kind, dist, data, params)
+        for dist in (surv.Exponential, Exponential_("Exponential"))
+    ]
+    for law in (_rare_groups.rare_groups, _rare_groups.all_rare):
+        assert law(*asked[0]) is not None and law(*asked[1]) is None
+    assert _rare_groups.back_among_the_data(*asked[0]) is not None
+    assert _rare_groups.back_among_the_data(*asked[1]) is None

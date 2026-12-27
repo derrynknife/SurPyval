@@ -3105,26 +3105,42 @@ def held_to_a_limit(
     )
 
 
+#: How much higher than a fit that ran off, or is below a limit, an answer has
+#: to be to be taken for it: a search that creeps on over level ground gains
+#: up to 2.5e-5, and comes to no other answer.
+_WORTH_A_MOVE = 1e-4
+
+
 def _back_from_a_limit(
     verdict: SearchVerdict,
-    ways: "Callable[[], list[npt.NDArray]]",
-    start: Callable[[npt.NDArray], npt.NDArray],
-    arrived_from: "Callable[[npt.NDArray], SearchVerdict | None]",
+    starts: "Callable[[], list[npt.NDArray]]",
+    climb: Callable[[npt.NDArray], Any],
+    settled: "Callable[[Any, npt.NDArray], SearchVerdict | None]",
 ) -> "tuple[npt.NDArray | None, SearchVerdict]":
-    """The highest answer of a search from each of the ``ways`` back from
-    where one ran off or came to a peak below a limit, and where it began;
+    """The highest answer of a ``climb`` from each of the ``starts``, for a
+    fit that ran off or came to a peak below a limit, and where it began;
     ``None`` and ``verdict`` where none is higher (#2400). Where failures are
     rare the likelihood is all but level: it can rise back among the data as
-    well, out of sight of a search that came there."""
+    well, out of sight of a search that came there.
+
+    ``settled`` is the whole judgement of what a climb came to, the limits
+    included, and only an answer that passes it is taken: a fit does not move
+    from one way off to another. It takes seconds, so what is no higher is
+    not judged."""
     there = None
     if verdict.no_maximum or verdict.maximum == "local maximum":
-        for params in ways():
-            begins = start(params)
-            higher = arrived_from(begins)
-            if higher is not None and goes_on(
-                None, higher.res.fun, verdict.res.fun
+        for start in starts():
+            found = climb(start)
+            least = float(verdict.res.fun) - _WORTH_A_MOVE
+            if not float(found.fun) < least:
+                continue
+            higher = settled(found, start)
+            if (
+                higher is not None
+                and higher.maximum in PASSED_CHECKS
+                and float(higher.res.fun) < least
             ):
-                there, verdict = begins, higher
+                there, verdict = start, higher
     return there, verdict
 
 
@@ -4080,9 +4096,13 @@ def fit_log_linear(
         )
 
         def searched(start: npt.NDArray) -> SearchVerdict:
+            return arrived_at(
+                optimiser(fun, start, quiet=True, floor=floor), start
+            )
+
+        def arrived_at(res: Any, start: npt.NDArray) -> SearchVerdict:
             # What the search reached (#392), its answer polished where it
             # was not a verified maximum; said once the model is built.
-            res = optimiser(fun, start, quiet=True, floor=floor)
             verdict = judged(res, start)
             on = _by_newton(fun, res.x, floor) if ridge else None
             if on is None or not on.fun < verdict.res.fun:
@@ -4214,14 +4234,26 @@ def fit_log_linear(
         def arrived_from(there: npt.NDArray) -> "SearchVerdict | None":
             """The answer of a search from ``there``, where it passes the
             checks and can be reported."""
-            higher = searched(there)
+            return reportable(searched(there))
+
+        def reportable(higher: SearchVerdict) -> "SearchVerdict | None":
+            """``higher`` where it passes the checks and can be reported."""
             if higher.maximum not in PASSED_CHECKS or not _can_be_moved(
                 centring, fitter, inv_trans(const(higher.res.x)), higher
             ):
                 return None
             return higher
 
-        peaks = None
+        def two_peaks(*of: SearchVerdict) -> Peaks:
+            return Peaks(
+                Top(
+                    np.asarray(inv_trans(const(one.res.x)), float),
+                    -float(one.res.fun),
+                )
+                for one in of
+            )
+
+        peaks, left = None, None
         if log_linear:
             verdict = proven(verdict)
             if verdict.gap is None:
@@ -4272,13 +4304,7 @@ def fit_log_linear(
                 ):
                     lower = verdict
                     verdict = higher._replace(exists=True)
-                    peaks = Peaks(
-                        Top(
-                            np.asarray(inv_trans(const(one.res.x)), float),
-                            -float(one.res.fun),
-                        )
-                        for one in (higher, lower)
-                    )
+                    peaks = two_peaks(higher, lower)
             free = tuple(name for _, name in free_baseline(fitter, fixed))
             answer = getattr(data, "_answer", None)
             if (
@@ -4334,25 +4360,39 @@ def fit_log_linear(
                 and not fixed
                 and _no_bounds(bounds[fitter.k_dist :])
             ):
-                there, higher = _back_from_a_limit(
+
+                def judged_whole(
+                    found: Any, start: npt.NDArray
+                ) -> "SearchVerdict | None":
+                    higher = reportable(arrived_at(found, start))
+                    if higher is None:
+                        return None
+                    higher = with_the_answer(fun, higher, data, fitter, fixed)
+                    return held(proven(higher))
+
+                lower = verdict
+                there, verdict = _back_from_a_limit(
                     verdict,
-                    lambda: ways_back(
-                        kind,
-                        fitter.dist,
-                        data,
-                        np.asarray(inv_trans(const(verdict.res.x)), float),
-                        -float(verdict.res.fun),
+                    lambda: [
+                        np.asarray(transform(params), dtype=float)
+                        for params in ways_back(
+                            kind,
+                            fitter.dist,
+                            data,
+                            np.asarray(inv_trans(const(lower.res.x)), float),
+                            -float(lower.res.fun),
+                        )
+                    ],
+                    lambda start: optimiser(
+                        fun, start, quiet=True, floor=floor
                     ),
-                    lambda params: np.asarray(transform(params), dtype=float),
-                    arrived_from,
+                    judged_whole,
                 )
                 if there is not None:
                     init_t = there
-                    verdict = held(
-                        proven(
-                            with_the_answer(fun, higher, data, fitter, fixed)
-                        )
-                    )
+                    if not lower.no_maximum:
+                        # (a peak of its own, if not the highest)
+                        left = two_peaks(verdict, lower)
         if (
             ridge
             and verdict.gap is None
@@ -4424,7 +4464,7 @@ def fit_log_linear(
 
     keep_other_peaks(
         model,
-        peaks,
+        peaks if left is None else left,
         np.asarray(params, dtype=float),
         float(verdict.res.fun),
         (
