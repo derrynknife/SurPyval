@@ -24,7 +24,7 @@ import numpy.typing as npt
 from autograd import grad as ag_grad
 from autograd import hessian as ag_hessian
 
-from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.covariates import coefficient_names, in_age_units
 from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -82,11 +82,17 @@ def fit_frailty_penalised(
             [coefs[j] for j in free],
             UNPENALISED,
         )
-    to_unc, to_nat = _make_transforms(fitter.dist, k)
+    to_search, from_search = _make_transforms(fitter.dist, k)
+    # A Gompertz's shape is searched in the ages' unit (#2374)
+    unit = in_age_units(np.ones(k + p + 1), fitter.dist, range(k), rows.x)
+
+    def to_nat(u: Any, p: int, ops: Any = None) -> Any:
+        return from_search(u * unit, p, ops)
+
     alone = SurpyvalData(rows.x, c, w, rows.truncation(), group_and_sort=True)
     found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
     base = np.asarray(found.params, dtype=float)
-    start = to_unc(np.concatenate([base, np.zeros(p), [0.5]]), p)
+    start = to_search(np.concatenate([base, np.zeros(p), [0.5]]), p) / unit
     index = np.arange(k, k + p)
 
     def neg_ll(Zs: npt.NDArray, nat: Any) -> Any:
@@ -161,7 +167,7 @@ def fit_frailty_penalised(
                 edge.penalty.effective_df + 1.0,
             )
     scale = penalty.scale
-    nat = np.asarray(to_nat(u_hat[:-1].tolist() + [0.0], p), dtype=float)
+    nat = np.asarray(to_nat(np.r_[u_hat[:-1], 0.0], p), dtype=float)
     dist_params = nat[:k]
     beta = nat[k : k + p] / scale
     params = np.concatenate([dist_params, beta, [theta]])

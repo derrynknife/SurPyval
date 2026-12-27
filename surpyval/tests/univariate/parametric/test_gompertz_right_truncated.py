@@ -18,7 +18,7 @@ import pytest
 from numpy.testing import assert_allclose
 from scipy.optimize import minimize, minimize_scalar
 
-from surpyval import Exponential, Gompertz, SurpyvalData
+from surpyval import PH, Exponential, Gompertz, SurpyvalData
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: Fourteen lives with a maximum, 0.49 above the limit
@@ -206,3 +206,68 @@ def test_a_member_as_likely_as_the_limit_is_kept(lower):
     assert Gompertz._better_fit(Model, member, edge, "edge") is member
     worse = {**member, "_neg_ll": 30.001}
     assert Gompertz._better_fit(Model, edge, worse, "worse") is edge
+
+
+@pytest.mark.parametrize("unit", [1e-3, 0.01, 1.0, 7.0, 1e3])
+@pytest.mark.parametrize(
+    "x, higher, lower",
+    [
+        # the peak with a falling hazard is the higher one, and not
+        ([1, 2, 2, 6, 19, 21, 28, 50], (-30.1722, -0.0515), -30.2426),
+        ([2, 3, 3, 4, 6, 17, 26, 30, 32], (-32.3875, 0.0200), -32.5346),
+        ([1, 1, 2, 4, 5, 7, 14, 19, 24], (-28.2828, 0.0140), -28.3120),
+    ],
+)
+def test_the_higher_of_two_peaks(x, higher, lower, unit):
+    """#2385: which one was found depended on the unit. (Both found by a
+    search from 36 places in the likelihood written out.)"""
+    model = Gompertz.fit(np.array(x, dtype=float) * unit, tr=200 * unit)
+    level = -model.neg_ll() + len(x) * np.log(unit)
+    assert level == pytest.approx(higher[0], abs=1e-3) and level > lower
+    assert model.params[0] * unit == pytest.approx(higher[1], abs=1e-3)
+    assert model.maximum == "not proven"
+
+
+INTERVALS = dict(
+    x=[[1, 2], [2, 4], [3, 3], [5, 7], [6, 9], [8, 8]],
+    tr=[12, 14, 13, 15, 11, 20],
+)
+
+
+@pytest.mark.parametrize(
+    "options, level, shape",
+    [
+        ({}, 11.08167, 0.3544),
+        ({"lfp": True}, 11.08167, 0.3544),
+        ({"tl": 0.5}, 10.89451, 0.3219),
+        ({"n": [3, 1, 2, 1, 4, 1]}, 21.82533, 0.3176),
+    ],
+)
+def test_intervals_have_their_starts_too(options, level, shape):
+    """The start with a falling hazard read an interval's two ends as two
+    ages, and the fit ended in an error."""
+    model = Gompertz.fit(**INTERVALS, **options)
+    assert model.maximum in PASSED_CHECKS
+    assert model.neg_ll() == pytest.approx(level, abs=1e-4)
+    assert model.params[0] == pytest.approx(shape, abs=1e-3)
+
+
+def test_a_regression_starts_from_intervals():
+    Z = [[0], [1], [0], [1], [0], [1]]
+    model = PH(Gompertz).fit(Z=Z, **INTERVALS)
+    assert model.maximum in PASSED_CHECKS
+    assert model.neg_ll() == pytest.approx(10.84109, abs=1e-4)
+
+
+def test_a_search_that_runs_off_does_not_take_an_ordinary_peak():
+    """One unit still runs, in a window without an end. The likelihood is
+    higher at the limit as the rate falls to 0, where a search in the ages'
+    own unit ended; the ordinary peak is what is reported."""
+    x, tr = np.array([2.0, 36.0, 15.0, 32.4]), np.array([20, 48, np.inf, 38])
+    with pytest.warns(UserWarning, match="limit"):
+        model = Gompertz.fit(x * 1000, c=[0, 0, 1, 0], tr=tr * 1000)
+    assert model.maximum == "local maximum"
+    assert model.params[0] * 1000 == pytest.approx(0.1186, abs=1e-3)
+    assert -model.neg_ll() + 3 * np.log(1000) == pytest.approx(
+        -10.11565, abs=1e-3
+    )
