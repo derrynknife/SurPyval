@@ -386,6 +386,8 @@ def _solved_together(
     it."""
     if (
         getattr(model, "optimizer", None) != DIRECT
+        # (it is the likelihood that is solved)
+        or model.method != "MLE"
         or getattr(model, "weighted", False)
         or model.zi
         or not np.array_equal(rows["x"][:, 0], rows["x"][:, 1])

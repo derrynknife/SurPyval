@@ -188,6 +188,19 @@ def test_late_entry_too(law, monkeypatch):
                 assert also == said
 
 
+def test_a_fit_by_another_method_is_refitted_by_it():
+    """However it says that it was found."""
+    x, _ = sample("Weibull", 20, 0.0, 4)
+    model = sp.Weibull.fit(x, how="MPS")
+    by_spacings = copy.deepcopy(model).bootstrap(5, random_state=1)
+    model.optimizer = "direct"
+    boot = model.bootstrap(5, random_state=1)
+    assert {m.method for m in boot.models} == {"MPS"}
+    np.testing.assert_array_equal(boot.params, by_spacings.params)
+    likely = sp.Weibull.fit(x).bootstrap(5, random_state=1)
+    assert np.all(np.abs(boot.params - likely.params) > 1e-6)
+
+
 def test_a_unit_running_at_age_0_is_no_hindrance(monkeypatch):
     x, c = sample("Weibull", 20, 0.3, 5)
     model = sp.Weibull.fit(np.r_[0.0, x], c=np.r_[1, c])
