@@ -113,6 +113,7 @@ from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
     combined_gap,
     combined_maximum,
+    likelihood_maximum,
     refused_in,
 )
 from surpyval.utils.rng import as_generator
@@ -2448,7 +2449,7 @@ class ParametricCompetingRisks(
         'verified'
         """
         return combined_maximum(
-            getattr(self.models[k], "maximum", "unknown") for k in self.causes
+            likelihood_maximum(self.models[k]) for k in self.causes
         )
 
     @property

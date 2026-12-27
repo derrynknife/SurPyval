@@ -29,7 +29,11 @@ from scipy import stats
 
 from surpyval.bayes.transforms import Transform
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import AT_A_MAXIMUM, ordinary_maximum
+from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
+    likelihood_maximum,
+    ordinary_maximum,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 __all__ = [
@@ -1617,7 +1621,7 @@ def from_model(
             "from_model takes a fitted SurPyval model (Weibull.fit(...)) "
             f"or a Bayesian fit; got {type(model).__name__}."
         )
-    maximum = getattr(model, "maximum", None)
+    maximum = likelihood_maximum(model)
     if maximum in AT_A_MAXIMUM and not ordinary_maximum(model):
         raise ValueError(
             "The earlier fit is on the boundary of its support (an "

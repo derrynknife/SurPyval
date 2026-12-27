@@ -430,3 +430,21 @@ def test_what_is_said_of_it_is_kept():
     again = sp.from_dict(model.to_dict())
     assert again.maximum == "verified"
     assert again.maximum_gap == model.maximum_gap
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("other", ["Weibull", "Gamma"])
+def test_a_model_of_such_fits_says_nothing_of_its_likelihood(other):
+    """Of two causes fitted by spacings one is proven to have the highest
+    product, and the other not: the model said "verified"."""
+    x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
+    dist = {"a": sp.Weibull, "b": getattr(sp, other)}
+    model = sp.ParametricCompetingRisks.fit(x, e, dist=dist, how="MPS")
+    assert model.models["a"].maximum == "verified"
+    assert (model.maximum, model.maximum_gap) == ("not applicable", None)
+
+
+def test_such_a_fit_is_no_prior():
+    model = sp.Weibull.fit([4.0, 7.0, 9.0, 12.0, 15.0], how="MPS")
+    with pytest.raises(ValueError, match="maximum is 'not applicable'"):
+        sp.prior.from_model(model)
