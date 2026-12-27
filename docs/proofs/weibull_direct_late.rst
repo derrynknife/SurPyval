@@ -9,7 +9,7 @@ and such a place is found in a number of looks known beforehand (Theorems 4 and 
 
 The same holds for a Gompertz and for some processes of repairable systems (Theorem 6). Zeros split off (Theorem 7), and with all running units at one age it can be read from the plain fit, for seven families, whether a limited share says anything (Theorem 8). For a Weibull it can not: the plain fit can be a peak and another with a share below 1 be better (Theorem 9 and the example after it).
 
-"The first page" is ``weibull_direct_looks``.
+"The first page" is ``weibull_direct_looks``. What was known before is under "Earlier work" there and here.
 
 The equation
 ------------
@@ -129,8 +129,14 @@ Let :math:`\delta = |b - b^*|`. If :math:`k(b) \, \delta \le \log \frac54`, (3) 
 :math:`\blacksquare`
 
 *Good proposals.* As for data without late entry, with :math:`S = b I`, :math:`1 + b F = b S' / S`. If :math:`n_0 > 0` and this is above 0, take Halley's step for :math:`h = \log (1 + b F)` in :math:`\log b`, the factor of the first page with :math:`m = F + 1/b`, :math:`K'' = F' - 1 / b^2` and :math:`K''' = F'' + 2 / b^3`.
-If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, so nothing can be read from it there: take Halley's step for :math:`F` in :math:`b`, which is :math:`2 F F' / (2 F'^2 - F F'')`. :math:`F''` is the third central moment, from the same look. The same steps can be taken after :math:`q \le \frac14`, as Theorem 2 tells after each look how far off the answer is; only
-for Newton's is it proven here how fast it gets better.
+If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, so nothing can be read from it there: take Halley's step for :math:`F` in :math:`b`, which is :math:`2 F F' / (2 F'^2 - F F'')`. :math:`F''` is the third central moment, from the same look. The same steps can be taken after :math:`q \le \frac14`, as Theorem 2 tells after each look how far off the answer is.
+
+*How fast Halley's step for* :math:`F` *gets better if all entered late.* From :math:`q \le \frac14` the next :math:`q` is at most :math:`1.72 \, q^2`: by the bound below 0.108, 0.0144, 2.2e-4, 4.5e-8 and 2e-15 after one to five steps. Let :math:`k = R` and :math:`a = F F'' / (2 F'^2)`. By Lemma 1 :math:`|a| \le q / 2`. The step is :math:`\delta = - (F / F') / (1 - a)`, so :math:`k |\delta| \le q' := q / (1 - q / 2)`. As
+:math:`|F''| \le k F'`, :math:`F'` changes by a factor between :math:`e^{-q'}` and :math:`e^{q'}` on the way, and :math:`F` after the step differs from :math:`F + F' \delta = - F a / (1 - a)` by at most :math:`F' (e^{q'} - 1 - q') / k`. So the next :math:`q` is at most
+
+.. math:: e^{q'} \left( e^{q'} - 1 - q' + \frac{q^2 / 2}{1 - q / 2} \right) ,
+
+which is a power series in :math:`q` that begins with :math:`q^2` and has no term below 0; divided by :math:`q^2` it is largest at :math:`q = \frac14`, where it is 1.719. This is a bound for the worst case: near the answer the step triples the digits, as Halley's does. For the step in :math:`\log b` with units from the start no such number is given here.
 
 *In numbers.* A thousand failures from the start with :math:`R = 8` and :math:`c = 3`, :math:`l = 1/8` have :math:`h = 9`: at most 20 looks, and then five steps at the most. Such a bound is for the worst of all data. By computation, on 4,400 samples of 2 to 400 units, with late entry for none, some or all of them, with two groups, and with one failure a
 thousand times later or a million times earlier, from the middle of the range, :math:`q \le \frac14` came after 2 to 4 looks in the median and 11 at most with Theorem 4. With Theorem 5, :math:`J = 10` and the proposals named, from the plain start :math:`\min \{ 1.28255 / \text{sd}(u), (1 + \log (N / n_M)) / M \}` moved into the range, 3 to 4 looks in the median and 6 at most were enough on 3,500 other such samples for :math:`|b F| \le 10^{-12}`
@@ -230,6 +236,22 @@ infinity, with :math:`p = 1` on the curve for :math:`b \le b_0` and :math:`p < 1
 *What to do for a Weibull,* unless :math:`r / N \ge 0.9503` (a little above :math:`1 - e^{-3}`): look for both. The plain fit counts if (6) is false; the failures alone, with a right truncation at :math:`T`, give the others, those of their peaks with :math:`F(T) > r / N`, each with :math:`p = \frac rN / F(T)`. The highest is the best answer, by the proof above.
 
 *By computation,* on 20,000 made-up samples with failures at two to four ages for each of 47 shares :math:`r / N`: the two peaks came up in under 1 in 100 of them, at shares up to 0.90, and in most of those the one with :math:`p < 1` was the better. **Not proven:** that there are never two peaks with :math:`p < 1`; none was found.
+
+Earlier work
+------------
+
+For data without late entry see "Earlier work" in ``weibull_direct_looks``: an error limit from one look, and halving from any start, are known there. For late entry this is what we have read ourselves:
+
+- *Condition (2) is known for failures alone with one entry age* :math:`a` *for all.* Malevergne, Pisarenko and Sornette (2003, `arXiv:physics/0305089 <https://arxiv.org/abs/physics/0305089>`__, appendix A, (56)) give it as necessary and sufficient, and Kizilersü, Kreer and Thomas (*Austrian Journal of Statistics* 45(3), 2016, (10)) as needed: with :math:`y_i = \log (x_i / a)`,
+
+  .. math:: 2 \, \bar y^2 > \overline{y^2} .
+
+  That is (2) when all :math:`\lambda_i` are the same: then :math:`\lambda = - \bar y`, :math:`u_i = y_i - \bar y` and :math:`\overline{u^2} - \lambda^2 = \overline{y^2} - 2 \bar y^2`. In (2) the entry ages may differ, and units may still be running. The rule in :math:`y` is not to be used then, nor do they say that it is: failures at 12, 11, 21 and 14 with entries at 10, 10, 1 and 10 have a best Weibull,
+  with the shape 2.8945 and the scale 14.282, where it says that there is none; and 30, 3, 3 and 3 with entries at 10, 2, 2 and 2 have none, where it says that there is one.
+- *The equation (1) with any entry ages and units still running.* Kundu, Mitra and Ganguly (2020, `arXiv:2008.07966 <https://arxiv.org/abs/2008.07966>`__) have it for failures of two causes with one shape. With :math:`w(b) = b \, I(b)` they prove one peak if :math:`w w'' - w'^2 \ge 0` at every shape, and leave the other data open. Theorem 1 (b) needs no condition, as it is :math:`I` and not :math:`w` that is a sum of :math:`e^{b t}`
+  over the time under watch. If all units entered late theirs never holds: :math:`w(b)` is then close to :math:`b \, I(0)` for a small :math:`b`, and :math:`w w'' - w'^2` to :math:`- I(0)^2`.
+
+*Several causes with one shape.* If the cause of each failure is known, the log-likelihood with the best rate for each cause is that of Theorem 1 (a) and a number without :math:`b`, as the rates share out :math:`r / I(b)` by the numbers of failures. So Theorems 1 to 5 hold for them as they stand, for any number of causes with a failure each.
 
 What is not here
 ----------------

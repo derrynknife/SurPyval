@@ -325,6 +325,19 @@ For a thousand complete failures at different ages the number is 31, and 37 for 
 
 *Weibull data without scatter.* If the sums are means over the law of a Weibull itself, with the shape :math:`\beta`, :math:`b m = T(b / \beta)` with :math:`T(z) = z \, (\psi(1 + z) + \gamma)`, :math:`\psi` the digamma function and :math:`\gamma` Euler's number, and :math:`T(1) = 1`. So one factor, :math:`1 / T^{-1}(b m)`, is enough for them from any :math:`b`.
 
+Earlier work
+------------
+
+This is what we have read ourselves. It is not a survey, and much more has been written about this equation.
+
+- *An error limit from one look, and a way that ends from any start, are known for complete data.* Mao and Li (2009, `arXiv:0906.4823 <https://arxiv.org/abs/0906.4823>`__) show that the slope of :math:`G` is between :math:`1 / b^2` and :math:`1 / b^2 + \log^2 (x_{\max} / x_{\min})` (their Theorem A). So one look at any shape gives two ends with the best shape between them, and going to
+  the middle at least halves the distance each time (their Theorem B). Lemma 1 (b) and Theorem 7 are of this kind. What they add is units still running, a limit in parts of :math:`b` without the range of the ages in it, and a number of looks that is known beforehand.
+- *The step* :math:`b \to 1 / m(b)`. Kernane and Raizah (2009, `arXiv:0902.0117 <https://arxiv.org/abs/0902.0117>`__) use it for complete data, for units still running at one age, and for units taken away at failures. They prove that it stands still at one place only, the best shape, and not that it gets there. It need not: with failures at 1, 1.05, 1.1 and 10, and 52 units taken away at 1.1, the best shape is 1.790799, the slope of the step there is -3.91, and from a
+  start 0.1 % above or below it a few steps lead to a shape below 0.
+- *Steps that go one way from any start* are known for complete data. Li, Zhou, Lange and Tian (2022, `arXiv:2212.00797 <https://arxiv.org/abs/2212.00797>`__, 1.2.2 of the supplement) put in the place of the slope a bound that it never passes, and solve a quadratic equation at each step.
+
+For late entry see "Earlier work" in ``weibull_direct_late``.
+
 Rounding
 --------
 
