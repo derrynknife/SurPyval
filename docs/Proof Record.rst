@@ -1175,10 +1175,10 @@ Semi-parametric regression
      - Any that it takes
      - Partial likelihood
      - Exact condition, *proven*: :doc:`Theorem 6 </proofs/cox>`
-     - One, with some ridge on every penalised column, and no combination of the others that tells nothing; with a lasso alone there can be a whole segment of values that are equally good, as for a column given twice, *proven*: :doc:`Theorem 6 </proofs/cox>`
+     - One, with some ridge on every penalised column, and no combination of the others that tells nothing; with a lasso alone there can be a whole segment of values that are equally good, as for a column given twice, and without such a combination there is one with a lasso too, *proven*: :doc:`Theorem 6 </proofs/cox>`
      - Open
      - Open
-     - ``univariate/regression/proportional_hazards/cox_ph.py``, :doc:`proofs/cox`
+     - ``univariate/regression/proportional_hazards/cox_penalised.py``, :doc:`proofs/cox`
    * - ``CoxPH.fit_case_cohort``, with any of its methods, and ``fit_nested_case_control``
      - Any that they take
      - Partial likelihood
@@ -1186,7 +1186,7 @@ Semi-parametric regression
      - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`
-     - ``utils/maximum_proof.py``, :doc:`Parametric Estimation`
+     - ``univariate/regression/proportional_hazards/case_cohort.py``, ``univariate/regression/proportional_hazards/_case_cohort_exists.py``, ``utils/maximum_proof.py``, :doc:`proofs/cox`, :doc:`Parametric Estimation`
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
      - One cause, any censoring, without truncation
      - Likelihood
