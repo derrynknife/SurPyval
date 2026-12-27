@@ -167,7 +167,7 @@ How many steps
 --------------
 
 Not proven: how many steps are needed at most. The start is the shape whose Weibull has the spread of the log ages, :math:`\pi / \sqrt 6` over their standard deviation, or the bound of Theorem 1 (c) if that is
-less, and one step by Theorem 1 (d) if it is below the root. Counted are the times that the sums over the data are taken, 5,000 random data sets each:
+less, and one step by Theorem 1 (d) if it is below the root. Counted are the times that the sums over the data are taken, 5,000 random data sets each, and 20,000 of the last two kinds:
 
 .. list-table::
    :header-rows: 1
@@ -193,6 +193,14 @@ less, and one step by Theorem 1 (d) if it is below the root. Counted are the tim
      - 11
      - 21
      - 24
+   * - 3 to 6 ages built to be hard, up to 10 million units at one of them, all failed
+     - 7
+     - 11
+     - 12
+   * - the same, some of the ages of running units
+     - 9
+     - 73
+     - 127
 
 Against 50 digits the shape was right to :math:`3 \cdot 10^{-13}` of itself or better, in 600 data sets of all these kinds.
 

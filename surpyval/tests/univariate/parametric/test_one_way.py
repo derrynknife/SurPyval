@@ -164,6 +164,21 @@ def test_many_samples_at_once():
         np.testing.assert_allclose(one.shape[0], together.shape[i], rtol=1e-12)
 
 
+@pytest.mark.parametrize(
+    "y, n, best",
+    [
+        ([-10.0, 0.0, 0.1], [1, 9998, 1], [1.0018688, 72.856072]),
+        ([-1.0, 0.0, 0.05], [1, 398, 1], [1.0021367, 89.017067]),
+    ],
+)
+def test_nearly_all_failures_at_one_age(y, n, best):
+    """Samples on which a quicker formula jumps between two shapes for
+    ever."""
+    model = sp.Weibull.fit(np.exp(y), n=n)
+    np.testing.assert_allclose(model.params, best, rtol=1e-7)
+    assert model.maximum == "verified" and model.res.nfev <= 12
+
+
 def test_two_failures_have_a_formula():
     model = sp.Weibull.fit([5.0, 8.0])
     # (the root of tanh v = 1 / v is 1.19968)
