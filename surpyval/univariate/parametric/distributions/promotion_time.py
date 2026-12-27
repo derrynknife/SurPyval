@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
     log1mexp,
 )
+from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -47,6 +48,8 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
     survival function levels off there, the quantiles past ``1 -
     exp(-theta)`` are infinite, and so is the mean.
     """
+
+    _counted_after = "all"
 
     def __init__(self, distribution: ParametricFitter) -> None:
         name = str(getattr(distribution, "canonical_name", None))
@@ -108,7 +111,82 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         theta = -onp.log1p(-min(max(float(p), _START[0]), _START[1]))
         return onp.array([*onp.asarray(start, dtype=float), theta])
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` with a
+        Weibull F0 is, where that is proven to be within ``PROVEN_WITHIN``,
+        on failures and running units (``fitters.promotion_time_proof``)."""
+        from ..fitters.promotion_time_proof import weibull_shortfall
+
+        return weibull_shortfall(self, surv_data, params)
+
     # -- its functions ------------------------------------------------------
+
+    def _start_above_fit(
+        self, surv_data: SurpyvalData, results: dict, options: tuple
+    ) -> npt.NDArray | None:
+        """A member above the law whose hazard has no ceiling, where the
+        slope there says that there is one and the search stopped next to
+        that law: the likelihood is then level for a long way."""
+        from ..fitters.promotion_time_proof import member_above
+
+        offset, zi, lfp, fixed = options
+        if offset or zi or lfp or fixed or results.get("hr", 1.0) != 1.0:
+            return None
+        edge = self._edge_below(surv_data)
+        reached = -float(results["_neg_ll"])
+        if edge is None or reached > edge.log_likelihood + 1e-4:
+            return None
+        return member_above(self, surv_data, edge)
+
+    def _edge_below(self, surv_data: SurpyvalData) -> Any:
+        """The law whose hazard has no ceiling (``edge_of``), for a plain fit
+        whose likelihood is proven to rise from it."""
+        from .._maximum_exists import ROUNDING, failure_ranges, read_data
+        from ..fitters.promotion_time_proof import edge_of
+
+        if read_data(self, surv_data) is None:
+            return None
+        rows = failure_ranges(self, surv_data, False)
+        failed = np.isfinite(rows.end)
+        ages = np.where(failed, rows.end, rows.start)
+        edge = edge_of(self, ages, failed, rows.weight)
+        return edge if edge is not None and edge.slope > ROUNDING else None
+
+    def _surely_has_a_maximum(self, surv_data: SurpyvalData) -> bool:
+        return self._edge_below(surv_data) is not None
+
+    def _warn_of_search(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        unverified: bool,
+        reason: str | None,
+        plain: bool,
+    ) -> None:
+        """As every family's, and what the slope at the law whose hazard has
+        no ceiling proves."""
+        edge = self._edge_below(surv_data) if unverified and plain else None
+        if edge is None:
+            super()._warn_of_search(
+                surv_data, results, unverified, reason, plain
+            )
+            return
+        warn_unverified(
+            "The maximum-likelihood search",
+            reason,
+            advice=(
+                "read theta as a large number and no more, or fit that "
+                "law, a Weibull or a Rayleigh"
+                if "theta" in edge.what
+                else "read mu as a large number and no more"
+            ),
+            known=f"There is a best answer, and this fit stopped short of it: "
+            f"it is above {edge.what} (log-likelihood "
+            f"{edge.log_likelihood:.6g}), and can have parameters too large "
+            "for a number to hold",
+        )
 
     def Hf(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""Cumulative hazard, :math:`H(x) = \theta F_0(x)`, which rises
@@ -229,9 +307,15 @@ def PromotionTime(distribution: ParametricFitter) -> PromotionTimeFitter:
     3,000 units with a Rayleigh :math:`F_0`, 10,000 with a Weibull and over
     a million with a LogLogistic.
 
-    The fit is not proven to be the highest point of the likelihood
-    (``maximum`` is ``"not proven"``), and says so by a warning only where
-    :math:`\theta` runs off without end. With a BirnbaumSaunders
+    On failures and units still running, a fit with a Weibull, Gamma,
+    LogNormal, Rayleigh or InverseGaussian :math:`F_0` is proven to be the
+    highest point of the likelihood (``maximum`` is ``"verified"``; but for
+    the Weibull, with late entry too). Data that do not show the failures
+    slowing down have none: the likelihood keeps rising as :math:`\theta`
+    grows without end, and the fit is refused, with the law it tends to. With
+    the other :math:`F_0`, and other censoring, ``maximum`` is ``"not
+    proven"``, and a warning says where :math:`\theta` runs off. With a
+    BirnbaumSaunders
     :math:`F_0` the likelihood is now and then a little higher (0.02 to 0.2
     in the logarithm) as ``alpha`` and ``beta`` both grow without bound.
 

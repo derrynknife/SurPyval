@@ -90,6 +90,10 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
         from surpyval import NegativeBinomial
     """
 
+    #: A verified fit is taken the rest of the way to its maximum: the
+    #: search can stop 1e-6 short, too far for the proof of it
+    _can_be_level = True
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,
@@ -187,6 +191,16 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             "use Poisson on x - 1",
         )
         return True
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` is, where
+        that is proven to be within ``PROVEN_WITHIN``, for any censoring
+        without windows (``_negative_binomial_maximum``)."""
+        from .._negative_binomial_maximum import shortfall
+
+        return shortfall(surv_data, params)
 
     def _lr_limit_fits(self, model: Any) -> list:
         """The likelihood-ratio searches' limit of the family

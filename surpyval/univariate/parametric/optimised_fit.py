@@ -48,7 +48,7 @@ from ._other_peaks import other_peaks_of, warn_of_a_near_one
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
-from .fitters.closed_form import closed_form_results
+from .fitters.closed_form import at_an_end_results, closed_form_results
 from .fitters.mle import (
     asked_for,
     better_offset_limit,
@@ -1029,13 +1029,8 @@ turnbull_estimator, hr
         # machinery below -- both of which exist only to seed and run the
         # optimiser. Returns None whenever the closed form does not apply,
         # and the numerical path proceeds untouched.
-        # A closed form is the likelihood's without a hazard ratio
-        results = (
-            None
-            if hr != 1
-            else self._try_closed_form_mle(
-                surv_data, how, offset, lfp, zi, fixed
-            )
+        results = self._try_closed_form_mle(
+            surv_data, how, offset, lfp, zi, fixed, hr
         )
 
         # (what a family's proof keeps across the starts of this fit, and
@@ -1210,6 +1205,10 @@ turnbull_estimator, hr
         )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
+        plain = seeks and not (offset or zi or lfp or fixed or hr != 1)
+        runaway, warning, unverified, maximum = self._unless_proven(
+            surv_data, results, plain, (runaway, warning, unverified, maximum)
+        )
         if runaway and maximum != "no finite maximum":
             # (nothing is said in a bootstrap's refits, nor worked out)
             fits = not maximum_warnings_quiet() and (
@@ -1283,6 +1282,9 @@ turnbull_estimator, hr
             and offset_has_no_ceiling(self, surv_data, fixed, zi)
         )
         maximum = "local maximum" if model._no_highest_point else maximum
+        self._refuse_few_without_a_peak(
+            surv_data, how, maximum, (offset, lfp, zi, fixed)
+        )
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
         plain = seeks and not (offset or zi or lfp or fixed)
@@ -1548,6 +1550,24 @@ turnbull_estimator, hr
         with ignoring_warnings():
             found = from_start(above)
         return self._better_fit(model, results, *found)
+
+    def _unless_proven(
+        self, surv_data: SurpyvalData, results: dict, plain: bool, said: tuple
+    ) -> tuple:
+        """What is ``said`` of a search that ran off, or stopped where the
+        checks could not verify it (which parameters ran, the warning, whether
+        it is unverified, and the maximum), unless a ceiling proves of a
+        ``plain`` fit that it is at the top of a long ridge; and "unverified"
+        of one that ran off though there is a maximum."""
+        gap = None
+        if (said[0] or said[2]) and plain:
+            gap = self._gap_where_it_ran(surv_data, results)
+        if gap is not None:
+            results["maximum_gap"] = gap
+            return [], None, False, "verified"
+        if said[0] and plain and self._surely_has_a_maximum(surv_data):
+            return [], None, True, "unverified"
+        return said
 
     def _searched_again(
         self,
@@ -2039,6 +2059,7 @@ turnbull_estimator, hr
         lfp: bool,
         zi: bool,
         fixed: dict[str, float] | None,
+        hr: float = 1.0,
     ) -> dict | None:
         """An exact analytic MLE, or ``None`` to use the optimiser.
 
@@ -2060,6 +2081,13 @@ turnbull_estimator, hr
         if how != "MLE":
             return None
         if offset or lfp or zi or fixed:
+            return None
+        end = self._mle_at_an_end(surv_data)
+        if end is not None:
+            # (certain data stay certain at any hazard ratio)
+            return at_an_end_results(self, surv_data, end)
+        # The others are the likelihood's without a hazard ratio
+        if hr != 1:
             return None
         # A closed form reads the counts of the data, not its weights
         if getattr(surv_data, "w", None) is not None:
