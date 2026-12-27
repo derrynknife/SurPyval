@@ -28,7 +28,13 @@ from surpyval import (
     WeibullPO,
 )
 from surpyval.tests._helpers import weibull_ph_data
-from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
+from surpyval.univariate.regression import (
+    AFT,
+    AcceleratedLife,
+    _covering,
+    _every_peak,
+    _fit_skeleton,
+)
 from surpyval.univariate.regression._second_peak import higher_peak, in_logs
 from surpyval.univariate.regression.accelerated_life import Power
 from surpyval.utils.no_maximum import quiet_maximum_warnings
@@ -776,3 +782,81 @@ def test_what_only_the_search_saw_is_said_of_the_search(fitter):
     text = str(said[0].message)
     assert f"alpha ({model.params[0]:.4g})" in text
     assert "whether other parameters are better is not known" in text
+
+
+#: Exponential regressions that stopped below a higher peak and said nothing:
+#: the log-likelihood there and at the higher one
+_STOPPED = {
+    "x": [0.047, 0.015, 0.113, 1.645, 3.281, 0.01, 0.121],
+    "tr": [1.38, np.inf, 4.598, np.inf, 3.396, np.inf, np.inf],
+    "Z": np.array([3.0, -1, 1, 0, 1, 0, -1]),
+    "n": [20, 20, 2, 20, 2, 20, 2],
+}
+
+
+@pytest.mark.parametrize("fitter", [surv.ExponentialPH, surv.ExponentialAFT])
+def test_an_exponential_goes_on_to_the_higher_peak(fitter):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = fitter.fit(**_STOPPED)
+    assert model.neg_ll() == pytest.approx(-15.153813, abs=1e-5)
+    np.testing.assert_allclose(model.params, [1.21071, -3.5106], rtol=1e-4)
+    (lower,) = model.other_peaks
+    assert lower.below == pytest.approx(31.479803, abs=1e-5)
+
+
+def test_a_walk_along_one_of_two_coefficients():
+    # (a second covariate that says little)
+    more = np.array([0.1, -0.2, 0.0, 0.3, -0.1, 0.2, -0.3])
+    Z = np.column_stack([_STOPPED["Z"], more])
+    model = surv.ExponentialPH.fit(**{**_STOPPED, "Z": Z})
+    assert model.neg_ll() < -15.15
+
+
+def test_the_best_rate_of_an_exponential():
+    x = [[1.0, 1.0], [2.0, 2.0], [0.5, 1.5], [1.2, 1.2], [3.0, 3.0]]
+    Z = np.array([0.0, 1.0, 1.0, 0.0, 0.5])
+    data = {"Z": Z, "c": [0, 1, 2, -1, 0], "tl": [0.2, 0.5, 0.1, 0.3, 0.0]}
+    data["tr"] = [4.0, 6.0, 5.0, np.inf, np.inf]
+    model = surv.ExponentialPH.fit(x, **data)
+    view = (_every_peak.PROPORTIONAL_HAZARD, surv.ExponentialPH, model.data)
+    terms = _covering._log_linear(model)
+    rows, Z = _every_peak._rows_of(model, terms)
+    follow = _every_peak._BestRate(rows, 1000)
+    a, value = follow((Z @ terms.g)[None, :])
+    # the fit's own rate is the best with its coefficient held
+    assert a[0] == pytest.approx(np.log(model.params[0]), abs=1e-4)
+    for g in (-1.0, 0.4, 2.0):
+        a, value = follow(g * Z.T)
+        own = -model.model.neg_ll(model.data, np.exp(a[0]), g)
+        assert value[0] == pytest.approx(own, abs=1e-9)
+        for off in (-1e-3, 1e-3):
+            near = -model.model.neg_ll(model.data, np.exp(a[0] + off), g)
+            assert near < own
+    # nothing beside the one peak; and none is looked for without a window
+    # that ends, where another law is, or where a parameter is held
+    others = _every_peak.other_rates
+    assert others(*view, model.params, {}) == []
+    model = surv.ExponentialPH.fit(**_STOPPED)
+    view = (_every_peak.PROPORTIONAL_HAZARD, surv.ExponentialPH, model.data)
+    lower = np.array([1.75341698, 0.50891987])
+    (there,) = others(*view, lower, {})
+    np.testing.assert_allclose(there, model.params, rtol=0.4)
+    assert others(*view, lower, {"coef_0": 0.5}) == []
+    late = {k: v for k, v in _STOPPED.items() if k != "tr"}
+    late = surv.ExponentialPH.fit(**late, tl=0.001).data
+    assert others(view[0], view[1], late, lower, {}) == []
+
+
+def test_many_rows_of_an_exponential_are_thinned():
+    many = 400
+    repeated = {
+        k: np.tile(np.asarray(v, dtype=float), many)
+        for k, v in _STOPPED.items()
+    }
+    repeated["n"] = np.ones(7 * many, dtype=int)
+    data = surv.ExponentialPH.fit(**repeated).data
+    kind = _every_peak.PROPORTIONAL_HAZARD
+    params = np.array([1.0, 0.5])
+    found = _every_peak.other_rates(kind, surv.ExponentialPH, data, params, {})
+    assert all(np.all(np.isfinite(one)) for one in found)

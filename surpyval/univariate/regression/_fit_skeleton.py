@@ -100,6 +100,7 @@ from ._every_peak import (
     higher_than,
     keep_other_peaks,
     only_near,
+    other_rates,
     peaks_of,
 )
 from ._far_start import (
@@ -1943,6 +1944,8 @@ def verdict_limits(
 #: of rows (#634): what a proven one is within. Of 8,140 ordinary fits of 20
 #: to 100,000 rows none was further off once finished (:func:`newton_finish`).
 GAIN_TOL = PROVEN_WITHIN
+#: At how many other peaks, the highest first, a search is begun again
+_STARTS = 3
 #: From how far off an answer is finished: Newton's method takes it the rest
 #: of the way, and it is judged by :func:`gain_tol` where that ends.
 FINISH_FROM = 1e-3
@@ -4119,10 +4122,24 @@ def fit_log_linear(
             # (only of proportional odds has such a fit been seen to end at a
             # peak below its data)
             start = among_the_data() if odds else None
-            if start is None:
-                return None
-            with np.errstate(all="ignore"):
-                return searched(np.asarray(transform(start), dtype=float))
+            here = free_parameters(fitter, fixed, pmap)
+            if start is not None:
+                starts = [np.asarray(transform(start), dtype=float)]
+            else:
+                found = np.asarray(inv_trans(const(verdict.res.x)), float)
+                starts = [
+                    np.asarray(transform(one), dtype=float)[here]
+                    for one in other_rates(kind, fitter, data, found, fixed)
+                ]
+            best = None
+            for there in starts[:_STARTS]:
+                with np.errstate(all="ignore"):
+                    other = searched(there)
+                if other.maximum in PASSED_CHECKS and (
+                    best is None or other.res.fun < best.res.fun
+                ):
+                    best = other
+            return best
 
         def look(
             verdict: SearchVerdict,

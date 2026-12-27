@@ -100,6 +100,10 @@ _TOP = {"xatol": 1e-6, "maxiter": 40}
 _HELD = 1e-11
 #: The log-likelihood at which every row is all but certain.
 _LEVEL_AT_0 = 1e-6
+#: The regressions that a constant hazard has one curve in.
+_RATES = (PROPORTIONAL_HAZARD, ACCELERATED_FAILURE_TIME)
+#: How far below the fit a peak along one coefficient may be to be tried.
+_BESIDE = 10.0
 #: What two sizes that are equal may differ by from rounding.
 _ROUNDED = 1e-12
 
@@ -609,6 +613,26 @@ def _rows_of(view: Any, terms: _Terms) -> "tuple[Rows, Array]":
     return made, rows.Z
 
 
+def _view(
+    kind: str, fitter: Any, data: Any, params: Array, aliased: "list[int]"
+) -> Any:
+    """What a fitted model would have, before there is one."""
+    k = fitter.k_dist
+    params = np.asarray(params, dtype=float)
+    return SimpleNamespace(
+        distribution=fitter.dist,
+        model=fitter,
+        kind=kind,
+        data=data,
+        params=params,
+        k_dist=k,
+        dist_params=params[:k],
+        phi_params=params[k:],
+        aliased=np.array(aliased, dtype=int),
+        center=0.0,
+    )
+
+
 def _is_proven_already(family: str, rows: Rows) -> bool:
     """Whether the kinds of the rows alone leave one peak at most
     (``truncated_regressions``, Theorem 10)."""
@@ -663,20 +687,8 @@ def peaks_of(
             return None
     if family is None or free:
         return None
-    k = fitter.k_dist
-    params = np.asarray(params, dtype=float)
-    view = SimpleNamespace(
-        distribution=fitter.dist,
-        model=fitter,
-        kind=kind,
-        data=data,
-        params=params,
-        k_dist=k,
-        dist_params=params[:k],
-        phi_params=params[k:],
-        aliased=np.array([pmap[name] for name in aliased], dtype=int),
-        center=0.0,
-    )
+    view = _view(kind, fitter, data, params, [pmap[name] for name in aliased])
+    params = view.params
     try:
         with np.errstate(all="ignore"):
             if _bounded(view):
@@ -744,6 +756,137 @@ def peaks_of(
     if not _are_its_own(fitter, data, found, float(np.sum(data.n))):
         return None
     return found
+
+
+#: The shifts of a log rate that one covariate is given, either way, by
+#: :func:`other_rates`, for the unit furthest from the middle; and the
+#: halvings that find the best rate at each.
+_SHIFTS = np.geomspace(0.05, 60.0, 40)
+_TO_THE_RATE = 60
+
+
+def other_rates(
+    kind: str, fitter: Any, data: Any, params: Array, fixed: Any
+) -> "list[Array]":
+    """For a regression with a constant hazard on data in windows that end,
+    points on the slopes of peaks beside that of the fit with ``params``, the
+    highest first.
+
+    With the coefficients held, each row's log-likelihood is concave in the
+    log of the rate (``counting_peaks``, Theorem 2), so their sum is. A walk
+    along one coefficient, with the best rate at each place, is then along one
+    curve: with one covariate every peak is on it. With more, it is taken
+    along each in turn, the others as they are in the fit, and can miss one.
+    Without a window that ends the likelihood has one peak."""
+    if canonical_name(fitter.dist) != "Exponential" or fixed:
+        return []
+    view = _view(kind, fitter, data, params, [])
+    try:
+        with np.errstate(all="ignore"):
+            if kind not in _RATES or _bounded(view):
+                return []
+            terms = _log_linear(view)
+            if terms is None or terms.back is None:
+                return []
+            rows, Z = _rows_of(view, terms)
+            if not np.any(np.isfinite(rows.tr)):
+                return []
+            return _along_each(rows, Z, terms)
+    except (ArithmeticError, ValueError):
+        return []
+
+
+def _along_each(rows: Rows, Z: Array, terms: _Terms) -> "list[Array]":
+    g = np.asarray(terms.g, dtype=float)
+    own: Any = terms.back
+    follow = _BestRate(rows, _SOME)
+    Z = Z[follow.some]
+    here = float(follow(terms.a + (Z @ g)[None, :])[1][0])
+    found = []
+    for j in range(Z.shape[1]):
+        size = float(np.max(np.abs(Z[:, j] - np.median(Z[:, j]))))
+        if not size > 0:
+            continue
+        at = g[j] + np.concatenate([-_SHIFTS[::-1], [0.0], _SHIFTS]) / size
+        at = np.unique(np.concatenate([at, at - g[j]]))
+        about = at[:, None] * Z[:, j] + np.delete(Z, j, 1) @ np.delete(g, j)
+        a, value = follow(about)
+        fit = int(np.searchsorted(at, g[j]))
+        inner = (value[1:-1] > value[:-2]) & (value[1:-1] >= value[2:])
+        for i in np.flatnonzero(inner) + 1:
+            if abs(i - fit) > 1 and value[i] > here - _BESIDE:
+                there = np.array(g)
+                there[j] = at[i]
+                found.append((float(value[i]), own(float(a[i]), 0.0, there)))
+    found.sort(key=lambda one: -one[0])
+    return [params for _, params in found]
+
+
+class _BestRate:
+    """The best log rate and the log-likelihood there, for the shifts that
+    each row's log rate has, a line for each place."""
+
+    def __init__(self, rows: Rows, most: int) -> None:
+        many = len(rows.n)
+        #: Of many rows, those that are looked at: as many times as they weigh
+        self.some = np.arange(many)
+        n = np.asarray(rows.n, dtype=float)
+        if many > most:
+            self.some = np.linspace(0, many - 1, most).astype(int)
+            n = n[self.some] * (n.sum() / n[self.some].sum())
+        start, end, opens, closes = (
+            np.asarray(v, dtype=float)[self.some]
+            for v in (rows.start, rows.end, rows.tl, rows.tr)
+        )
+        self.exact, self.n = rows.exact[self.some], n
+        opens = np.where(np.isfinite(opens), opens, 0.0)
+        start = np.where(np.isfinite(start), start, opens)
+        self.before = np.maximum(start - opens, 0.0)
+        self.across, self.window = end - start, closes - opens
+        self.ended = ~self.exact & np.isfinite(self.across)
+        self.shut = np.isfinite(self.window)
+
+    def __call__(self, shift: Array) -> "tuple[Array, Array]":
+        lengths = np.concatenate([self.before, self.across, self.window])
+        lengths = lengths[np.isfinite(lengths) & (lengths > 0)]
+        low = -np.log(lengths.max()) - np.max(shift, axis=1) - 30.0
+        high = -np.log(lengths.min()) - np.min(shift, axis=1) + 30.0
+        for _ in range(_TO_THE_RATE):
+            middle = 0.5 * (low + high)
+            up = self._slope(middle[:, None] + shift) > 0
+            low = np.where(up, middle, low)
+            high = np.where(up, high, middle)
+        best = 0.5 * (low + high)
+        with np.errstate(all="ignore"):
+            return best, self._value(best[:, None] + shift)
+
+    def _slope(self, z: Array) -> Array:
+        rate = np.exp(np.minimum(z, 700.0))
+
+        def share(length: Array, there: Array) -> Array:
+            v = np.where(there, rate * np.where(there, length, 1.0), 1.0)
+            v = np.clip(v, 1e-12, 700.0)
+            return np.where(there, v / np.expm1(v), 0.0)
+
+        each = self.exact - rate * self.before
+        each = each + share(self.across, self.ended)
+        each = each - share(self.window, self.shut)
+        return each @ self.n
+
+    def _value(self, z: Array) -> Array:
+        rate = np.exp(np.minimum(z, 700.0))
+
+        def chance(length: Array, there: Array) -> Array:
+            v = rate * np.where(there, length, 1.0)
+            out = np.where(
+                v < 1e-12, z + np.log(length), np.log(-np.expm1(-v))
+            )
+            return np.where(there, out, 0.0)
+
+        each = np.where(self.exact, z, 0.0) - rate * self.before
+        each = each + chance(self.across, self.ended)
+        each = each - chance(self.window, self.shut)
+        return each @ self.n
 
 
 def _of_many(
