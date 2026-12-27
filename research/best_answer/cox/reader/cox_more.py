@@ -4,7 +4,7 @@ Z=np.array([0,2,2,2,0,2,3,3.])[:,None]; x=np.array([4,7,2,8,1,6,3,5.]); c=np.arr
 for me in("self-prentice","prentice"):
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        try: f=sp.CoxPH.fit_case_cohort(x,Z,sub,40,c=c,method=me); print(me,f.maximum,getattr(f,"beta",None),[str(v.message)[:120] for v in w])
+        try: f=sp.CoxPH.fit_case_cohort(x,Z,sub,40,c=c,method=me); print(me,f.maximum,getattr(f,"beta",None),[str(v.message)[:400] for v in w])
         except Exception as e: print(me,type(e).__name__,str(e)[:300])
 A=lambda s: sum(s*Z[i,0]-max(s*Z[k,0] for k in range(5) if x[k]>=x[i]) for i in np.flatnonzero(c==0)); print("A(+1),A(-1)",A(1),A(-1),"above the case at 1:",[(x[k],Z[k,0]) for k in range(5) if x[k]>=1 and Z[k,0]>0])
 # Theorem 1's formula for exact ties: second derivative by the page against differences (seed 61841)
