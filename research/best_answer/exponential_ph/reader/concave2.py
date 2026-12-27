@@ -17,7 +17,7 @@ for s in range(3000):
     if b:   # along any direction far out it must be far below
         v=r.normal(size=(60,d)); v/=np.linalg.norm(v,axis=1)[:,None]
         for u in v:
-            p4,p5=-f(u*1e4)[0],-f(u*1e5)[0]; far=max(far,(p5-p4)/9e4)
+            p4,p5=-f(u*1e4)[0],-f(u*1e5)[0]; far=max(far,-1. if p5<-1e200 else (p5-p4)/9e4)
     if False:
         a_,b_,l_,r_=(mp.matrix([mp.mpf(float(v)) for v in q]) for q in(st,np.where(np.isfinite(en),en,-1),l,np.where(np.isfinite(tr),tr,-1)))
         for _ in range(3):
