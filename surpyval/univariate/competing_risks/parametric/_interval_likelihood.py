@@ -886,7 +886,7 @@ UNVERIFIED = "The joint competing-risks fit (left- or interval-censored rows)"
 
 
 #: The slopes that a law which has run off is given to search again from.
-_SLOPES = (0.5, 4.0, 8.0)
+_SLOPES = (0.5, 1.0, 2.0, 4.0, 8.0)
 
 
 @dataclass
