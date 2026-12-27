@@ -9,6 +9,7 @@ baseline fit produced by the plain parametric distribution. This anchors
 the regression likelihoods to SurPyval's known-correct base implementation.
 """
 
+import re
 import warnings
 from types import SimpleNamespace
 
@@ -16,6 +17,7 @@ import autograd.numpy as anp
 import numpy as np
 import pytest
 from autograd import grad
+from scipy.optimize import minimize
 
 import surpyval as surv
 from surpyval import (
@@ -28,7 +30,12 @@ from surpyval import (
     WeibullPO,
 )
 from surpyval.tests._helpers import weibull_ph_data
-from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
+from surpyval.univariate.regression import (
+    AFT,
+    AcceleratedLife,
+    _fit_skeleton,
+    _rare_groups,
+)
 from surpyval.univariate.regression._second_peak import higher_peak, in_logs
 from surpyval.univariate.regression.accelerated_life import Power
 from surpyval.utils.no_maximum import quiet_maximum_warnings
@@ -793,3 +800,208 @@ def test_a_late_entry_far_out_does_not_hide_the_best_answer():
     )
     assert model.maximum == "not proven"
     assert -model.neg_ll() == pytest.approx(2.41474096620826, abs=1e-7)
+
+
+#: Samples on which the scale runs off at some covariates and not at others:
+#: found by a search of random ones, each fit below the law it can tend to
+_AT_SOME = [
+    (
+        surv.WeibullAFT,
+        {
+            "x": [4.3, 9.1, 2.2, 3.8, 4.7, 3.3, 7.7],
+            "tr": [7, 10, 3, 5, 6, 9, 9],
+            "Z": [3, 2, 2, 0, 1, 1, 1],
+            "n": [1, 3, 1, 1, 3, 1, 1],
+        },
+        -14.872144504463613,
+    ),
+    (
+        surv.AFT(surv.LogLogistic),
+        {
+            "x": [6.7, 6.3, 6.8, 10.6, 6.1, 5.9],
+            "tr": [8, 7, 11, 11, 9, 9],
+            "Z": [1, 1, 3, 2, 3, 2],
+            "n": [1, 1, 1, 1, 3, 1],
+        },
+        -9.895581676203536,
+    ),
+    (
+        surv.AFT(surv.LogLogistic),
+        {
+            "x": [2.7, 6.1, 4.5, 5.0, 5.4, 1.5, 6.1],
+            "tr": [3, 8, np.inf, 5, np.inf, np.inf, np.inf],
+            "Z": [2, 3, 0, 1, 0, 0, 0],
+            "n": [1, 3, 1, 3, 1, 1, 1],
+        },
+        -13.924304306310757,
+    ),
+    (
+        surv.AFT(surv.LogLogistic),
+        {
+            "x": [1.7, 7.5, 5.0, 4.7, 4.7, 4.1],
+            "tr": [np.inf, 9, 5, 7, 7, np.inf],
+            "Z": [0, 1, 2, 3, 3, 0],
+            "n": [1, 1, 3, 3, 1, 3],
+        },
+        -15.588232105667151,
+    ),
+    # (the shape held at 1: those at 2 keep a rate, 104 above the fit)
+    (
+        surv.ExponentialPH,
+        {
+            "x": [0.573, 0.414, 0.022, 0.24, 0.007, 0.055, 16.904, 0.006],
+            "tr": [0.766, 0.529, 0.143, 2.888, 3.95, 1.466, 16.971, 3.013],
+            "Z": [-1, 1, 2, -2, 2, 2, 1, -1],
+            "n": [2, 2, 2, 2, 20, 20, 20, 20],
+        },
+        25.498437403263523,
+    ),
+]
+
+
+@pytest.mark.parametrize("fitter, data, limit", _AT_SOME)
+def test_issue_2400_a_law_of_some_groups_is_above(fitter, data, limit):
+    with pytest.warns(UserWarning, match="A local maximum: a law") as said:
+        model = fitter.fit(**data)
+    assert model.maximum == "local maximum"
+    assert "at some covariates and not at others" in str(said[0].message)
+    # (the limit is that of the page's formulas, worked out on their own)
+    assert -model.neg_ll() < limit
+    below = re.search(r"is ([\d.]+) higher", str(said[0].message))
+    assert float(below[1]) == pytest.approx(limit + model.neg_ll(), rel=0.01)
+
+
+def _covariate_data(Z, **data):
+    data = surv.SurpyvalData(**data)
+    data.add_covariates(np.asarray(Z, dtype=float).reshape(len(data.x), -1))
+    return data
+
+
+@pytest.mark.parametrize(
+    "kind, dist, params, far",
+    [
+        # In each the units at 0 failed before 10 and are seen only so; those
+        # at 1 have one failure that is seen whatever its age. ``far`` are the
+        # parameters with the rate at 0 made ``e ** -t`` of itself
+        (
+            "Proportional Hazard",
+            surv.Weibull,
+            lambda a, b, c: [a, b, c],
+            lambda a, b, c, t: [a * np.exp(t / b), b, c + t],
+        ),
+        (
+            "Accelerated Failure Time",
+            surv.Weibull,
+            lambda a, b, c: [a, b, c],
+            lambda a, b, c, t: [a * np.exp(t / b), b, c + t / b],
+        ),
+        (
+            "Proportional Odds",
+            surv.LogLogistic,
+            lambda a, b, c: [a, b, c],
+            lambda a, b, c, t: [a * np.exp(t / b), b, c - t],
+        ),
+    ],
+    ids=["PH", "AFT", "PO"],
+)
+def test_the_law_of_some_groups_is_what_the_likelihood_tends_to(
+    kind, dist, params, far
+):
+    data = _covariate_data(
+        [0, 0, 0, 1, 1, 1],
+        x=[9.0, 9.5, 8.0, 4.0, 7.0, 5.0],
+        tr=[10, 10, 10, np.inf, 9, 8],
+    )
+    family = {
+        "Proportional Hazard": surv.PH,
+        "Accelerated Failure Time": surv.AFT,
+        "Proportional Odds": surv.PO,
+    }[kind](dist)
+    law = _rare_groups.rare_groups(kind, dist, data, params(8.0, 3.0, 0.1))
+    assert law.coefficients == (0,) and law.baseline == (0,)
+
+    # The best of the likelihood with those at 0 so rare
+    def neg_ll(u):
+        at = far(np.exp(u[0]), np.exp(u[1]), u[2], 18.0)
+        with np.errstate(all="ignore"):
+            value = float(in_logs(family, data, *at))
+        return value if np.isfinite(value) else 1e9
+
+    best = minimize(
+        neg_ll,
+        [np.log(8.0), np.log(3.0), 0.0],
+        method="Nelder-Mead",
+        options={"xatol": 1e-9, "fatol": 1e-12, "maxiter": 4000},
+    )
+    assert law.limit.log_likelihood == pytest.approx(-best.fun, abs=1e-6)
+
+
+def test_no_law_of_groups_where_each_has_a_failure_seen_at_any_age():
+    data = _covariate_data(
+        [0, 0, 1, 1], x=[3.0, 5.0, 4.0, 6.0], tr=[4, np.inf, 5, np.inf]
+    )
+    asked = ("Proportional Hazard", surv.Weibull, data, [5.0, 2.0, 0.0])
+    assert _rare_groups.rare_groups(*asked) is None
+
+
+@pytest.mark.parametrize(
+    "family, dist, start, far",
+    [
+        (surv.PH, surv.Gompertz, 0.3, lambda s: [s, 1e-9]),
+        (surv.PO, surv.Gompertz, 0.3, lambda s: [s, 1e-9]),
+        (surv.AFT, surv.Gompertz, 0.3, lambda s: [s, 1e-9]),
+        (surv.AFT, surv.Gamma, 0.7, lambda s: [np.exp(s), 1e-9]),
+        (surv.AFT, surv.Gumbel, 0.7, lambda s: [25 * np.exp(s), np.exp(s)]),
+    ],
+    ids=[
+        "PH-Gompertz",
+        "PO-Gompertz",
+        "AFT-Gompertz",
+        "AFT-Gamma",
+        "AFT-Gumbel",
+    ],
+)
+def test_the_law_of_ever_rarer_failures(family, dist, start, far):
+    x, tr, Z, _ = _RARE[2]
+    data = _covariate_data(Z, x=x, tr=tr)
+    fitter = family(dist)
+    params = {
+        "Gompertz": [0.3, 1.0],
+        "Gamma": [2.0, 1.0],
+        "Gumbel": [5.0, 2.0],
+    }[dist.name]
+    law = _rare_groups.all_rare(
+        fitter._penalised_kind, dist, data, [*params, 0.0]
+    )
+
+    def neg_ll(u):
+        with np.errstate(all="ignore"):
+            value = float(in_logs(fitter, data, *far(u[0]), u[1]))
+        return value if np.isfinite(value) else 1e9
+
+    best = minimize(
+        neg_ll,
+        [start, 0.0],
+        method="Nelder-Mead",
+        options={"xatol": 1e-9, "fatol": 1e-12, "maxiter": 4000},
+    )
+    assert law.limit.log_likelihood == pytest.approx(-best.fun, abs=1e-5)
+
+
+def test_issue_2400_an_additive_hazards_scale_that_runs_off_is_told_of():
+    x, tr, Z, n = _RARE[0]
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        model = surv.WeibullAH.fit(x, Z=Z, tr=tr, n=n)
+    assert model.maximum == "no finite maximum"
+    assert "the Weibull baseline's alpha" in str(said[0].message)
+
+
+def test_issue_2400_only_what_runs_off_is_named():
+    # Every row's failures become rare at once: the coefficient stays
+    x, tr, Z = [8.9, 9.8, 7.7, 9.9], [9, 10, 8, 10], [0, 1, 0, 1]
+    data = _covariate_data(Z, x=x, tr=tr)
+    asked = ("Proportional Hazard", surv.Exponential, data, [1e-9, 0.4])
+    law = _rare_groups.as_failures_become_rare(*asked)
+    assert law.coefficients == () and law.baseline == (0,)
+    # (each age is then as likely as another in its window)
+    assert law.limit.log_likelihood == pytest.approx(-np.sum(np.log(tr)))

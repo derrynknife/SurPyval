@@ -20,12 +20,12 @@ _READ = {
     "proofs/additive_distributional": (
         "A1-A11, E2-E8, D1-D6, L1-L4; Lemma A1, E1"
     ),
-    "proofs/additive_weibull": "1-10; Lemma 1",
+    "proofs/additive_weibull": "1-17; Lemma 1-2",
     "proofs/copulas": "1-15; Lemma 1-9",
     "proofs/counting_peaks": "1-19, 10a, 10b; Lemma 1",
     "proofs/counts": "1-21, 23-31, 5a, 15a, 15b, 15c; Lemma 1-5",
     "proofs/cox": "1-8; Lemma D, E",
-    "proofs/degradation_joint": "1-25; Lemma 1-7",
+    "proofs/degradation_joint": "1-26; Lemma 1-7",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-18, 7a; Lemma 1-7",
@@ -44,13 +44,13 @@ _READ = {
         "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"
     ),
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
-    "proofs/regressions": "1-16; Lemma 3-7",
+    "proofs/regressions": "1-16; Lemma 3-7; Corollary 1",
     "proofs/repair": "1-20; Lemma 1-6",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
     "proofs/truncated": (
         "1-21, 4a, 7a, 7b, 7c, 7d, 7e, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3"
     ),
-    "proofs/truncated_regressions": "1-15; Lemma 1-19; Corollary 1-5",
+    "proofs/truncated_regressions": "1-21; Lemma 1-21; Corollary 1-12",
     "proofs/weibull_direct_any": "1-4; Lemma 1-2",
     "proofs/weibull_direct_late": "1-9; Lemma 1-2",
     "proofs/weibull_direct_looks": "1-7; Lemma 1-2",

@@ -1506,6 +1506,24 @@ examples = ['sp.AcceleratedLife(sp.Gamma, sp.life_models.Power).fit(Y, Z=S)']
 
 [[row]]
 section = "Parametric regression"
+models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress"
+data = "Any censoring but intervals, without windows"
+measure = "likelihood"
+exists = "when proven"
+needs = "At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at a stress other than each one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)"
+needs_is = "enough"
+just_enough = ["sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])"]
+proven = "yes"
+where = ["univariate/regression/accelerated_life/_linear_life.py"]
+cases = ["WeibullAL[Linear]"]
+examples = ['sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit(Y, Z=S)']
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem L4"]
+fit = ["proofs/additive_distributional: Theorem L1", "proofs/additive_distributional: Theorem L2", "proofs/additive_distributional: Theorem L3"]
+
+[[row]]
+section = "Parametric regression"
 models = "``AcceleratedLife`` with any other life model"
 data = "Any"
 measure = "likelihood"
@@ -1516,8 +1534,8 @@ where = [
     "univariate/regression/_fit_skeleton.py",
     "Parametric Estimation",
 ]
-cases = ["WeibullAL[Linear]"]
-examples = ['sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit(Y, Z=S)']
+cases = []
+examples = ['sp.AcceleratedLife(sp.Normal, sp.life_models.Power).fit(Y, Z=S)']
 
 [[row]]
 section = "Parametric regression"
@@ -1730,10 +1748,25 @@ section = "Parametric regression"
 models = "The other parametric additive hazards models"
 data = "Any"
 measure = "likelihood"
-exists = "not known"
-exists_on = "the fit says \"local maximum\" where it finds that the baseline can gather at the last failure, and the likelihood rises without limit. It finds that in doubles, so maximum_exists leaves it open"
+exists = "depends"
+exists_on = "none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit"
+needs = "With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age. For a Weibull that late unit's covariates can cancel with those of units of any age, and that is enough for a Gompertz too. With a Weibull or a Gompertz baseline units can have entered late. Then this is enough: a unit seen as late as the last failure is among units whose covariates cancel, and so is a failure, among units that were all last seen before that one. But a Weibull where every unit entered late has one, on such data, where some shape, scale and coefficients are as high as the limit at a shape of 0."
+needs_is = "enough"
+just_enough = [
+    "sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])",
+    "sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)",
+]
 proven = "no"
-where = ["univariate/regression/additive_hazards/_ridge.py"]
+on = "the highest with a baseline shape up to, or a scale down to, a stated number: ``maximum_check()``, for all but the Gamma. With a Weibull or Gompertz baseline the highest of all, where a unit seen as late as the last failure and an earlier failure are among units whose covariates cancel, for most such data"
+peak = "some"
+peak_on = "failures at known times and units still running, for all but the Gamma, and not where a hazard of 0 at a unit holds the fit"
+where = [
+    "univariate/regression/additive_hazards/_ridge.py",
+    "univariate/regression/additive_hazards/_earlier_ridge.py",
+    "univariate/regression/additive_hazards/_exists.py",
+    "univariate/regression/additive_hazards/_peak.py",
+    "univariate/regression/additive_hazards/_shape_ceiling.py",
+]
 cases = [
     "WeibullAH",
     "LogNormalAH",
@@ -1743,7 +1776,15 @@ cases = [
     "LogisticAH",
 ]
 examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
-none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0."
+none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose."
+just_short = [
+    "sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])",
+    "sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])",
+]
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem A3", "proofs/additive_distributional: Theorem A4", "proofs/additive_weibull: Theorem 5", "proofs/additive_weibull: Theorem 10", "proofs/additive_weibull: Theorem 15"]
+none = ["proofs/additive_distributional: Theorem A1", "proofs/additive_distributional: Theorem A2", "proofs/additive_distributional: Theorem A11"]
 
 [[row]]
 section = "Parametric regression"
@@ -1751,11 +1792,18 @@ models = "``Distributional`` regressions"
 data = "Any"
 measure = "likelihood"
 exists = "when proven"
-exists_on = "with covariates on the spread there can be none"
+needs = "Where the covariates give each group of units a law of its own: what that law needs, in every group (two failures at different ages, or a failure and a unit still running later). With covariates on the spread that do not split the units so, for all but the Gamma and for units watched from the start, none seen to fail only between two ages: on each side of the middle of each covariate of the spread, and of each mix of them, the failures are on no one line (or plane) in the covariates of the life."
+needs_is = "enough"
+none_where = "The covariates give each group a law of its own, and in some group one age explains every row; or, with one covariate on both parameters, some line goes through all the failures on one side of a value of it, and those are further from it, added up, than the failures on the other."
+just_enough = ["sp.WeibullDistributional.fit([4, 7, 5, 6], Z=[[0], [0], [1], [1]])"]
+just_short = ["sp.WeibullDistributional.fit([4, 7, 5, 5], Z=[[0], [0], [1], [1]])"]
 proven = "some"
-on = "with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma"
+on = "with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma. With covariates that give each group a law, or a regression, of its own: as those. With one covariate on the spread or shape and at most 250 failures and units still running (1,000 failures for a Normal or LogNormal), or 60 where some were found failed by an age. By ``maximum_check()``: any number, and up to three covariates on the spread"
 where = [
     "univariate/regression/distributional/_concave.py",
+    "univariate/regression/distributional/_by_groups.py",
+    "univariate/regression/distributional/_normal_spread.py",
+    "univariate/regression/distributional/_spread_lines.py",
     "Parametric Estimation",
 ]
 cases = [
@@ -1768,6 +1816,9 @@ cases = [
     "LogisticDistributional",
     "LogLogisticDistributional",
 ]
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem D1", "proofs/additive_distributional: Theorem D2"]
 
 [[row]]
 section = "Parametric regression"
@@ -2239,11 +2290,19 @@ section = "Parametric regression"
 models = "``ExcessHazard``"
 data = "Any"
 measure = "likelihood"
-exists = "not known"
-exists_on = "some data shown to have none are refused"
-proven = "no"
-where = ["univariate/regression/_no_maximum.py"]
+exists = "when proven"
+needs = "With one interval and covariates that name groups: for each group, add one over the population's rate at each event, and compare with the group's time watched. Either every group's sum is the larger, or none's is (the excess hazard is then 0). Without covariates that vary, nothing is needed."
+needs_is = "exact"
+none_where = "The covariates separate the groups with more events, in that sense, than the population's rates explain from the others."
+proven = "some"
+on = "one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals"
+where = ["univariate/relative/_excess_proof.py"]
 cases = ["ExcessHazard"]
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem E3"]
+none = ["proofs/additive_distributional: Theorem E4"]
+fit = ["proofs/additive_distributional: Theorem E2", "proofs/additive_distributional: Theorem E3", "proofs/additive_distributional: Theorem E5"]
 
 [[row]]
 section = "Semi-parametric regression"
@@ -2544,91 +2603,651 @@ existence = ["proofs/semiparametric: Theorem 6"]
 
 [[row]]
 section = "Frailty"
-models = "Shared frailty with a parametric baseline"
+models = "Shared frailty, gamma: ``WeibullFrailty``"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more"
+where = [
+    "univariate/regression/frailty/_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty"]
+examples = [
+    "sp.WeibullFrailty.fit(X, groups=[0, 0, 0, 0, 0])",
+]
+needs = "At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept and the log age among the covariates). That is what a fit without a frailty needs. It also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0."
+needs_is = "enough"
+none_where = "Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused. With one failure to a group, at its end, nothing is known."
+just_enough = [
+    "sp.WeibullFrailty.fit([5, 8, 9], c=[0, 1, 1], groups=[0, 0, 1])",
+    "sp.WeibullFrailty.fit([5, 5, 8, 8, 9], c=[0, 0, 0, 0, 1], groups=[0, 0, 1, 1, 1])",
+]
+just_short = ["sp.WeibullFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])"]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, gamma: ``ExponentialFrailty``"
+data = "Failures and right censored rows; also late entry with entry_selects=\"units\""
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more"
+where = [
+    "univariate/regression/frailty/_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["ExponentialFrailty"]
+examples = [
+    "sp.ExponentialFrailty.fit(X, groups=[0, 0, 1, 1, 1], tl=2, entry_selects='units')",
+]
+needs = "What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept among the covariates). The best variance is then 0 or finite; with a single group it is always 0."
+needs_is = "exact"
+just_enough = [
+    "sp.ExponentialFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])",
+    "sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[0], [1], [0], [1]], c=[0, 0, 1, 1], groups=[0, 0, 1, 1])",
+]
+just_short = [
+    "sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[1], [1], [0], [0]], c=[0, 0, 1, 1], groups=[0, 1, 0, 1])",
+]
+peaks = "no limit"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 3"]
+peaks = ["proofs/frailty: Theorem 14"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, lognormal, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and on the data that the row of the gamma frailty names"
+proven = "some"
+on = "by model.maximum_check() alone; not where the variance is above about 3, as the fit's own integral is not close enough there"
+where = [
+    "univariate/regression/frailty/_other_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty[lognormal]"]
+needs = "As for the gamma: what its row says."
+needs_is = "enough"
+none_where = "As for the gamma, with the same said."
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and where the fit without a frailty is"
+proven = "some"
+on = "by model.maximum_check() alone"
+where = [
+    "univariate/regression/frailty/_other_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty[inverse_gaussian]"]
+needs = "What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units (as for the gamma)."
+needs_is = "exact"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 5"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, positive stable, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and on the data that the row of the gamma frailty names"
+proven = "no"
+where = ["univariate/regression/frailty/_on_request.py"]
+cases = ["WeibullFrailty[positive_stable]"]
+needs = "As for the gamma: what its row says."
+needs_is = "enough"
+none_where = "As for the gamma, with the same said."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline"
+data = "Some units inspected: left or interval censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "some"
+on = "by model.maximum_check() alone"
+where = [
+    "univariate/regression/frailty/_inspected_existence.py",
+    "univariate/regression/frailty/_inspected_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty[interval]"]
+needs = "No direction of the parameters that separates the units; none that puts the units of every group in an order that a frailty alone explains; a group with an age at which a unit was still running and one by which a unit had failed (or a failure at a known age); and for the Weibull a failure, or an interval that does not begin at 0."
+needs_is = "enough"
+none_where = "Where some direction separates the units."
+just_enough = [
+    "sp.WeibullFrailty.fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])",
+]
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 17"]
+none = ["proofs/frailty: Theorem 16"]
+fit = ["proofs/frailty: Theorem 9a", "proofs/frailty: Theorem 10", "proofs/frailty: Theorem 15", "proofs/frailty: Theorem 17", "proofs/frailty: Theorem 19a"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline"
+data = "Some units inspected: left or interval censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_inspected_existence.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = []
+examples = [
+    "sp.univariate.regression.frailty.frailty_fitter.FrailtyFitter.create(sp.Weibull, 'inverse_gaussian').fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])",
+]
+needs = "No direction of the parameters that separates the units; in every group a unit that was not merely found failed; and for the Weibull a failure, or an interval that does not begin at 0."
+needs_is = "enough"
+none_where = "Where some direction separates the units."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 18"]
+none = ["proofs/frailty: Theorem 16"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, gamma, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows, with late entry and entry_selects=\"groups\""
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_late_existence.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = []
+examples = [
+    "sp.WeibullFrailty.fit([3, 2, 4, 1, 7, 8], groups=[0, 0, 1, 1, 2, 2], tl=[0.5, 0, 1, 0, 0, 0], entry_selects='groups')",
+]
+needs = "No direction of the parameters along which the hazards run off and the groups, taken as those of smaller and smaller frailties, still fit: without covariates, a group with no late unit is enough. And for the Weibull a failure of a unit watched from the start, and no direction with a rising shape that puts every failure at the end of its group."
+needs_is = "enough"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 21"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty with another baseline, and with other late entry"
 data = "Any that it takes"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
 cases = [
-    "WeibullFrailty",
-    "ExponentialFrailty",
     "GammaFrailty",
     "LogNormalFrailty",
     "WeibullFrailty[entry]",
-    "WeibullFrailty[interval]",
-    "WeibullFrailty[lognormal]",
-    "WeibullFrailty[inverse_gaussian]",
-    "WeibullFrailty[positive_stable]",
 ]
 
 [[row]]
 section = "Frailty"
-models = "``CoxFrailty``"
+models = "``CoxFrailty``, gamma"
 data = "Any that it takes"
 measure = "likelihood"
-exists = "not known"
-proven = "no"
-on = "the Cox fit without a frailty is settled, not the fit with one"
-where = []
-cases = [
-    "CoxFrailty",
-    "CoxFrailty[inverse_gaussian]",
-    "CoxFrailty[positive_stable]",
+exists = "tested"
+proven = "some"
+on = "where no frailty (a variance of 0) is best, in the fit; at another variance by model.maximum_check()"
+where = [
+    "univariate/regression/frailty/_cox_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
 ]
+cases = ["CoxFrailty"]
+needs = "What the Cox fit without a frailty needs: at least one failure, and no combination of the covariates that separates the failures (none for which, at every failure time, those that fail have the largest value of all at risk, and at one of them some other unit at risk has a smaller one). The best variance is then always 0 or finite; with a single group it is always 0."
+needs_is = "exact"
+just_enough = ["sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], groups=[0, 0, 1, 1])"]
+just_short = ["sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], groups=[0, 1, 0, 1])"]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 11"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 11", "proofs/frailty: Theorem 12"]
+
+[[row]]
+section = "Frailty"
+models = "``CoxFrailty``, inverse Gaussian"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_cox_laplace.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["CoxFrailty[inverse_gaussian]"]
+needs = "As for the gamma: what the Cox fit without a frailty needs."
+needs_is = "exact"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 5"]
+
+[[row]]
+section = "Frailty"
+models = "``CoxFrailty``, positive stable"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_cox_laplace.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["CoxFrailty[positive_stable]"]
+needs = "As for the gamma: what the Cox fit without a frailty needs."
+needs_is = "exact"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 3"]
+
+[[row]]
+section = "Frailty"
+models = "``CoxFrailty``, lognormal"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "tested"
+exists_on = "by its Laplace approximation, and where some failure has units of two groups at risk"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_mixed_cox.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = []
+examples = ["sp.CoxFrailty.fit(X, groups=[0, 1, 0, 1, 1], family='lognormal')"]
+needs = "What the Cox fit without a frailty needs, and a failure with units of two groups at risk."
+needs_is = "enough"
+none_where = "Where the Cox fit without a frailty has none. It is refused."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 13"]
+none = ["proofs/frailty: Theorem 13a"]
 
 [[row]]
 section = "Frailty"
 models = "``CoxMixedEffects``"
 data = "Any that it takes"
 measure = "partial likelihood"
-exists = "not known"
+exists = "when proven"
+exists_on = "and with one random intercept, without strata or late entry"
 proven = "no"
-where = []
+where = [
+    "univariate/regression/frailty/_mixed_cox.py",
+    "univariate/regression/frailty/_on_request.py",
+]
 cases = ["CoxMixedEffects"]
+needs = "With one random intercept: what the Cox fit without it needs, and a failure with units of two groups at risk."
+needs_is = "enough"
+none_where = "Where the Cox fit without random effects has none, whatever the random effects are. It is refused."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 13"]
+none = ["proofs/frailty: Theorem 13a"]
 
 [[row]]
 section = "Frailty"
-models = "Frailty models of recurrent events"
+models = "``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP`` with one of them, with ``frailty=\"gamma\"``"
+data = "Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where there is none, an ordinary peak is kept as a local maximum, with the reason; the data are refused where there is no such peak"
+proven = "some"
+on = "up to 100 clusters"
+on_request = "any number of clusters"
+needs = "No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to. Or, where none is, every cluster has one event at most, and the likelihood reaches somewhere the limit that it has as the shape and the variance run off together: the fit works that out."
+needs_is = "exact"
+just_enough = [
+    "sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty=\"gamma\")",
+    "sp.recurrent.CrowAMSAA.fit([10, 28, 30, 33], i=[1, 2, 3, 4], frailty=\"gamma\")",
+]
+just_short = [
+    "sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty=\"gamma\")",
+    "sp.recurrent.CrowAMSAA.fit([10, 14, 30, 55], i=[1, 2, 3, 4], frailty=\"gamma\")",
+]
+peaks = "no limit"
+climb = "no"
+where = ["utils/frailty_proof.py", "recurrent/_frailty_proof.py"]
+cases = [
+    "CrowAMSAA[frailty=gamma]",
+    "CoxLewis[frailty=gamma]",
+    "ProportionalIntensityNHPP[frailty=gamma]",
+]
+
+[row.proofs]
+existence = ["proofs/recurrent_frailty: Theorem 1", "proofs/recurrent_frailty: Theorem 2", "proofs/recurrent_frailty: Theorem 3", "proofs/recurrent_frailty: Theorem 19", "proofs/recurrent_frailty: Theorem 20"]
+peaks = ["proofs/recurrent_frailty: Theorem 26"]
+climb = ["proofs/recurrent_frailty: Theorem 8"]
+fit = ["proofs/recurrent_frailty: Theorem 9"]
+
+[[row]]
+section = "Frailty"
+models = "The same with ``frailty=\"lognormal\"``"
+data = "Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 25 clusters"
+on_request = "any number of clusters"
+needs = "No covariate separates the events from time watched without one, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to."
+needs_is = "enough"
+none_where = "Every event is at the last age that its own cluster was watched to, and a cluster has two events or more. With one at most to a cluster, there is none where the likelihood stays below that of a log-normal law of the ends; the fit does not settle that."
+just_enough = [
+    "sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty=\"lognormal\")",
+]
+just_short = [
+    "sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty=\"lognormal\")",
+]
+peaks = "no limit"
+where = ["utils/frailty_proof.py", "recurrent/_frailty_proof.py"]
+cases = [
+    "Duane[frailty=lognormal]",
+    "ProportionalIntensityNHPP[frailty=lognormal]",
+]
+
+[row.proofs]
+existence = ["proofs/recurrent_frailty: Theorem 1", "proofs/recurrent_frailty: Theorem 2", "proofs/recurrent_frailty: Theorem 19"]
+none = ["proofs/recurrent_frailty: Theorem 3", "proofs/recurrent_frailty: Theorem 21"]
+peaks = ["proofs/recurrent_frailty: Theorem 26"]
+fit = ["proofs/recurrent_frailty: Theorem 9"]
+
+[[row]]
+section = "Frailty"
+models = "The same with ``frailty=\"inverse_gaussian\"``"
+data = "Watched from age 0 (for ``CoxLewis`` from any age)"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 8 clusters"
+on_request = "any number of clusters"
+needs = "No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates."
+needs_is = "exact"
+just_enough = [
+    "sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty=\"inverse_gaussian\")",
+]
+just_short = [
+    "sp.recurrent.CrowAMSAA.fit([14, 14, 14, 9], i=[1, 1, 2, 3], c=[0, 0, 0, 1], frailty=\"inverse_gaussian\")",
+]
+peaks = "no limit"
+where = ["utils/frailty_proof.py", "recurrent/_frailty_proof.py"]
+cases = ["CrowAMSAA[frailty=inverse_gaussian]"]
+
+[row.proofs]
+existence = ["proofs/recurrent_frailty: Theorem 4"]
+peaks = ["proofs/recurrent_frailty: Theorem 26"]
+fit = ["proofs/recurrent_frailty: Theorem 9"]
+
+[[row]]
+section = "Frailty"
+models = "``CrowAMSAA`` and ``Duane`` with a gamma, log-normal or inverse Gaussian frailty"
+data = "No system watched from age 0"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "some data shown to have none are refused"
+proven = "some"
+on = "up to 100, 25 and 8 clusters"
+on_request = "any number of clusters"
+none_where = "At every variance of the frailty the likelihood is highest at a shape of 0 or below, or lower than at a shape of 0 with the best variance. The fit works that out."
+where = ["utils/frailty_proof.py", "recurrent/_frailty_proof.py"]
+
+[row.proofs]
+none = ["proofs/recurrent_frailty: Theorem 5"]
+fit = ["proofs/recurrent_frailty: Theorem 9"]
+
+[[row]]
+section = "Frailty"
+models = "Nested gamma frailty (``nested=True``)"
+data = "Watched from age 0 (for ``CoxLewis`` from any age)"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and known on the data that needs names"
+proven = "no"
+on_request = "fits with both variances above 0"
+needs = "No covariate separates the events from time watched without one, and some event is before the end of its own item's watch."
+needs_is = "enough"
+just_enough = [
+    "sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9, 12], i=[1, 1, 2, 2, 3, 4], c=[0, 0, 0, 0, 1, 1], frailty=\"gamma\", cluster={1: 1, 2: 1, 3: 2, 4: 2}, nested=True)",
+]
+where = ["recurrent/_nested_frailty_proof.py", "recurrent/_frailty_proof.py"]
+cases = [
+    "CrowAMSAA[frailty=gamma,nested]",
+    "ProportionalIntensityNHPP[frailty=gamma,nested]",
+]
+
+[row.proofs]
+existence = ["proofs/recurrent_frailty: Theorem 18"]
+fit = ["proofs/recurrent_frailty: Theorem 25"]
+
+[[row]]
+section = "Frailty"
+models = "``RecurrentCoxFrailty``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and known on the data that needs names"
+proven = "some"
+on = "a variance that is given"
+on_request = "any other"
+needs = "The coefficients do not run off: the condition of ``AndersenGill``. Without covariates, any one event."
+needs_is = "exact"
+peaks = "no limit"
+where = ["recurrent/regression/_cox_frailty_proof.py"]
+cases = ["RecurrentCoxFrailty", "RecurrentCoxFrailty[lognormal]"]
+
+[row.proofs]
+existence = ["proofs/recurrent_frailty: Theorem 15"]
+peaks = ["proofs/recurrent_frailty: Theorem 26"]
+fit = ["proofs/recurrent_frailty: Theorem 9", "proofs/recurrent_frailty: Theorem 16"]
+
+[[row]]
+section = "Frailty"
+models = "``CauseSpecificFrailty``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 100 clusters"
+on_request = "any number of clusters"
+needs = "For no type a covariate separates its events from time watched without one, and each type whose rate has a shape has an event before the end of its item's watch, and something watched from age 0."
+needs_is = "enough"
+where = ["recurrent/_frailty_proof.py", "utils/frailty_proof.py"]
+cases = ["CauseSpecificFrailty"]
+
+[row.proofs]
+existence = ["proofs/recurrent_frailty: Theorem 14"]
+fit = ["proofs/recurrent_frailty: Theorem 9"]
+
+[[row]]
+section = "Frailty"
+models = "``JointFrailty``, log-normal, without covariates"
+data = "Watched from age 0, every unit's terminal event seen"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "never by the fit; known on the data that needs names"
+proven = "no"
+needs = "The units' counts differ more than Poisson counts about their regression on the log of the terminal age: the sum of (count - expected)^2 is above that of the expected counts. Also, a frailty of the terminal event alone is not the best, as where the counts less those expected without that regression, added up in the order of the terminal ages, are never of both signs."
+needs_is = "enough"
+just_enough = [
+    "sp.recurrent.JointFrailty.fit([1, 2, 5, 3, 6, 2, 3, 4, 5, 6, 7, 9, 10], i=[1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 4, 5], c=[0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1], terminal={1: 1, 2: 1, 3: 1, 4: 1, 5: 1}, family=\"lognormal\")",
+]
+where = ["recurrent/_joint_frailty_proof.py"]
+
+[row.proofs]
+existence = ["proofs/recurrent_frailty: Theorem 24"]
+
+[[row]]
+section = "Frailty"
+models = "The recurrent-event models with a positive stable frailty, ``SplineNHPP`` with a frailty and a system watched late, and ``JointFrailty`` otherwise"
 data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
-cases = [
-    "CrowAMSAA[frailty=gamma]",
-    "CoxLewis[frailty=gamma]",
-    "Duane[frailty=lognormal]",
-    "CrowAMSAA[frailty=inverse_gaussian]",
-    "ProportionalIntensityNHPP[frailty=gamma]",
-    "ProportionalIntensityNHPP[frailty=lognormal]",
-    "CrowAMSAA[frailty=gamma,nested]",
-    "ProportionalIntensityNHPP[frailty=gamma,nested]",
-    "RecurrentCoxFrailty",
-    "RecurrentCoxFrailty[lognormal]",
-    "CauseSpecificFrailty",
-    "JointFrailty",
-]
+cases = ["JointFrailty"]
 
 # ==== _NON_PARAMETRIC ===================================================
 
 [[row]]
 section = "Non-parametric curves"
-models = "``KaplanMeier``, ``NelsonAalen``, ``FlemingHarrington``, ``CompetingRisks``, ``MultiState``, the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``"
+models = "``KaplanMeier``; ``CompetingRisks`` of failures and running units (its cumulative incidences)"
+data = "Any that they take"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+on = "by their formula"
+needs = "At no time does every unit being watched fail while another unit enters then or later. It is the only best answer up to the last time watched, but at times when nobody is being watched."
+needs_is = "exact"
+just_enough = ["sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 2, 4])"]
+just_short = ["sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 3, 4])"]
+proofs = {existence = ["proofs/nonparametric: Theorem 6", "proofs/nonparametric: Theorem 7"], fit = ["proofs/nonparametric: Theorem 6", "proofs/nonparametric: Theorem 7"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+cases = [
+    "KaplanMeier",
+    "CompetingRisks[Nelson-Aalen]",
+    "CompetingRisks[Kaplan-Meier]",
+    "CompetingRisks[tl]",
+]
+
+[[row]]
+section = "Non-parametric curves"
+models = "``MultiState``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "always"
+proven = "yes"
+on = "by its formula"
+proofs = {existence = ["proofs/nonparametric: Theorem 8"], fit = ["proofs/nonparametric: Theorem 8"]}
+where = ["multistate/nonparametric.py", "proofs/nonparametric"]
+cases = ["MultiState"]
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Without truncation, any censoring"
+measure = "likelihood"
+exists = "always"
+proven = "yes"
+needs = "Nothing. The masses of the innermost intervals are the same at every best answer; where inside its interval a mass lies is never determined."
+needs_is = "exact"
+just_enough = ['sp.Turnbull.fit([4], c=[1], turnbull_estimator="Kaplan-Meier")']
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 1"], peaks = ["proofs/nonparametric: Theorem 2"], fit = ["proofs/nonparametric: Theorem 3"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit(X, c=C, turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Truncated on one side, any censoring"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+needs = "Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards."
+needs_is = "exact"
+just_enough = ['sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 2, 4], turnbull_estimator="Kaplan-Meier")']
+just_short = ['sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 3, 4], turnbull_estimator="Kaplan-Meier")']
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 10"], peaks = ["proofs/nonparametric: Theorem 14"], fit = ["proofs/nonparametric: Theorem 14"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit(X, c=C, tl=0.5, turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Failures at known times, truncated on both sides"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+needs = "Take the times that are linked by units that could have been seen at both, directly or through others. However such a group of times is split in two, some unit that failed in each part could have been seen failing in the other. There is only one best answer exactly when, also, all the times are one group."
+needs_is = "exact"
+just_enough = ['sp.Turnbull.fit([1, 2, 3], tl=[0, 0, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")']
+just_short = ['sp.Turnbull.fit([1, 2, 3], tl=[0, 1, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")']
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 11"], peaks = ["proofs/nonparametric: Theorem 15"], fit = ["proofs/nonparametric: Theorem 15"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit([1, 2, 3], tl=[0, 0, 1], tr=[2, 3, 3], turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``"
+data = "Truncated on both sides, with censoring, where no simpler sample decides"
+measure = "likelihood"
+exists = "when proven"
+proven = "no"
+on_request = "Up to six different windows, unless the search takes too many steps. It says so too where a better curve is found."
+needs = "Call a set of times closed if every unit that could have been seen failing in it may have failed in it. Every closed set that is not empty meets every unit's window. No condition on the windows and intervals alone can be exact: the counts can decide."
+needs_is = "enough"
+none_where = "At some time every unit that could have been seen failing then may have failed then, and one of them could also have been seen failing at every time at which some other unit may have failed, outside its own interval."
+peaks = "more than one"
+proofs = {existence = ["proofs/nonparametric: Theorem 9", "proofs/nonparametric: Theorem 13"], none = ["proofs/nonparametric: Theorem 27"], peaks = ["proofs/nonparametric: Theorem 16"], fit = ["proofs/nonparametric: Theorem 31"]}
+where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
+examples = ['sp.Turnbull.fit(xl=[3]*6 + [2]*7 + [1]*4 + [0]*2, xr=[4]*13 + [3]*4 + [2]*2, c=[2]*19, tl=[1]*13 + [-float("inf")]*6, tr=[4]*13 + [float("inf")]*4 + [3]*2, turnbull_estimator="Kaplan-Meier")']
+
+[[row]]
+section = "Non-parametric curves"
+models = "``CompetingRisks`` of interval censored data"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "always"
+proven = "yes"
+needs = "Nothing. Where a failure's cause was not recorded the masses can be shared between the causes in more than one best way."
+needs_is = "exact"
+just_enough = ['sp.univariate.competing_risks.CompetingRisks.fit([[0, 2]], ["a"])']
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 1"], peaks = ["proofs/nonparametric: Theorem 2"], fit = ["proofs/nonparametric: Theorem 3"]}
+where = ["univariate/competing_risks/nonparametric/_ic_npmle.py", "proofs/nonparametric"]
+cases = ["CompetingRisks[interval]"]
+
+[[row]]
+section = "Non-parametric curves"
+models = "``NelsonAalen``, ``FlemingHarrington``, ``Turnbull`` with either (its default), the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``"
 data = "Any that they take"
 measure = "none"
 exists = "not known"
 proven = "no"
-on = "estimates by a formula"
+on = "estimates by a formula, which maximise no likelihood"
 where = []
 cases = [
-    "KaplanMeier",
     "NelsonAalen",
     "FlemingHarrington",
-    "CompetingRisks[Nelson-Aalen]",
-    "CompetingRisks[Kaplan-Meier]",
-    "CompetingRisks[tl]",
-    "MultiState",
+    "Turnbull",
     "NonParametricCounting",
     "CauseSpecificMCF",
     "TerminalMCF",
@@ -2640,18 +3259,38 @@ cases = [
 silent = true
 
 [[row]]
-section = "Non-parametric curves"
-models = "``Turnbull``, and ``CompetingRisks`` of interval censored data"
+section = "Recurrent events"
+models = "``PanelCountMCF``, ``CauseSpecificPanelCountMCF``"
 data = "Any that they take"
 measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "Turnbull",
-    "CompetingRisks[interval]",
-]
-silent = true
+exists = "always"
+proven = "yes"
+needs = "Nothing. With how='MLE' the mean at an inspection that found nothing, of a unit that goes on, can be anything between its neighbours."
+needs_is = "exact"
+just_enough = ["sp.recurrent.PanelCountMCF.fit([3], [0])"]
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 18"], peaks = ["proofs/nonparametric: Theorem 18"], fit = ["proofs/nonparametric: Theorem 19"]}
+where = ["recurrent/_panel_proof.py", "proofs/nonparametric"]
+cases = ["PanelCountMCF", "CauseSpecificPanelCountMCF"]
+
+[[row]]
+section = "Recurrent events"
+models = "``PanelCountRegression``, ``CauseSpecificPanelCountRegression``"
+data = "Any that they take"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "but where there are so many events that rounding hides the slopes"
+needs = "Some unit counted an event, and no combination of the covariates (that differs between units) puts every unit that has counted an event at or above all the units inspected with it or after it. For a model of several causes, of the counts of each."
+needs_is = "enough"
+none_where = "Some units had counted an event by the last inspection of a unit that never counted one, and such a combination puts it strictly below all of them. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too."
+just_enough = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [1, 1, 0, 0], i=[1, 2, 3, 4])"]
+just_short = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [0, 1, 0, 1], i=[1, 2, 3, 4])"]
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 22"], none = ["proofs/nonparametric: Theorem 22"], peaks = ["proofs/nonparametric: Theorem 23"], fit = ["proofs/nonparametric: Theorem 25"]}
+where = ["recurrent/_panel_proof.py", "proofs/nonparametric"]
+cases = ["PanelCountRegression", "CauseSpecificPanelCountRegression"]
 
 # ==== _RECURRENT ========================================================
 
@@ -3146,22 +3785,6 @@ examples = [
     "sp.GeneralizedOneRenewal.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], dist=sp.Gamma)",
 ]
 
-[[row]]
-section = "Recurrent events"
-models = "``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "PanelCountMCF",
-    "CauseSpecificPanelCountMCF",
-    "PanelCountRegression",
-    "CauseSpecificPanelCountRegression",
-]
-silent = true
-
 # ==== _MULTI_STATE ======================================================
 
 [[row]]
@@ -3621,16 +4244,37 @@ cases = [
 
 [[row]]
 section = "Competing risks and multi-state"
-models = "``CompetingRisksFrailty``"
+models = "``CompetingRisksFrailty``, every cause a Weibull or an Exponential"
+data = "Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects=\"units\""
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 400 rows times causes in the fit; model.maximum_check() for more"
+where = [
+    "univariate/regression/frailty/_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["CompetingRisksFrailty"]
+needs = "For each cause, what its own fit without a frailty needs, the failures from other causes read as units still running; and for each cause with a Weibull baseline a group in which a unit failed from that cause before the group's last age, that no combination of the covariates moves to the end of its group. (An early failure from another cause is not enough.)"
+needs_is = "enough"
+none_where = "Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused."
+just_enough = ["sp.CompetingRisksFrailty.fit([5, 8, 9, 9], None, ['a', 'b', None, None], groups=[0, 0, 0, 1])"]
+just_short = ["sp.CompetingRisksFrailty.fit([5, 5, 8, 8, 9], None, ['a', 'b', 'a', 'b', None], groups=[0, 0, 1, 1, 2])"]
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``CompetingRisksFrailty`` with another baseline, or with late entry"
 data = "Any that it takes"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
-cases = [
-    "CompetingRisksFrailty",
-    "CompetingRisksFrailty[entry]",
-]
+cases = ["CompetingRisksFrailty[entry]"]
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -3902,9 +4546,15 @@ section = "Copulas and other multivariate models"
 models = "``BivariateTurnbull``"
 data = "Any that it takes"
 measure = "likelihood"
-exists = "when proven"
+exists = "always"
 proven = "some"
 on = "where the search ends within 0.000001 of the maximum"
+needs = "Nothing. The probabilities can differ between best answers, and the model says where."
+needs_is = "exact"
+just_enough = ["sp.multivariate.BivariateTurnbull.fit([[1.0, 2.0], [2.0, 1.0]])"]
+just_short = []
+peaks = "one"
+proofs = {existence = ["proofs/nonparametric: Theorem 1"], peaks = ["proofs/nonparametric: Theorem 2"], fit = ["proofs/nonparametric: Theorem 3"]}
 where = [
     "multivariate/nonparametric/bivariate_turnbull.py",
     "Multivariate Modelling with SurPyval",
@@ -4123,8 +4773,8 @@ models = "``DestructiveDegradation``"
 data = "A Weibull or LogLogistic response"
 measure = "likelihood"
 exists = "tested"
-exists_on = "not known with exact readings at fewer than two times, or a reading known only to be below a level at a time outside theirs"
-needs = "Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs."
+exists_on = "not known with no exact reading, nor on some data where every reading at the first or last time is known only to be below a level"
+needs = "Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and, at the first time and at the last, one that is not known only to be below a level."
 needs_is = "enough"
 just_enough = [
     "sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Weibull')",
@@ -4132,7 +4782,7 @@ just_enough = [
 just_short = [
     "sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Weibull')",
 ]
-none_where = "Every exact reading lies on one path, and no censored one speaks against it."
+none_where = "Every exact reading lies on one path, and no censored one speaks against it; the exact readings are at one time, and the others let the path turn about its value there; or, with readings at three times, those at the first or last are all known only to be below a level, and the best path of the others is at 0 there or below."
 proven = "some"
 on = "readings at just two times"
 peaks = "one"
@@ -4145,7 +4795,7 @@ examples = [
 ]
 
 [row.proofs]
-existence = ["proofs/degradation_joint: Theorem 12"]
+existence = ["proofs/degradation_joint: Theorem 12", "proofs/degradation_joint: Theorem 26"]
 peaks = ["proofs/degradation_joint: Theorem 12"]
 fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
@@ -4782,6 +5432,12 @@ state = "Condition checked, fit argued: any censoring. With truncation: a Weibul
 
 [[line]]
 table = "covariates"
+models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress"
+needs = "Enough: at the lowest and at the highest stress a unit that failed or was still running, and at a stress other than each one that failed or was found failed, and no line through every failure (an Exponential does not need the last) ([[proofs/additive_distributional: Theorem L4]])"
+state = "Fit shown to be the best: any censoring but intervals, without windows ([[proofs/additive_distributional: Theorem L1; proofs/additive_distributional: Theorem L2; proofs/additive_distributional: Theorem L3]]). Else open"
+
+[[line]]
+table = "covariates"
 models = "``AcceleratedLife`` with any other life model"
 needs = "Not known in advance"
 state = "Fit argued at as many different stresses as the life model has parameters, for the distributions and data of the line above. Else open"
@@ -4831,14 +5487,14 @@ state = "Fit argued for most data: any censoring, with or without left truncatio
 [[line]]
 table = "covariates"
 models = "The other parametric additive hazards models"
-needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure"
-state = "Known, and said (``\"local maximum\"``). Else open"
+needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure ([[proofs/additive_distributional: Theorem A1; proofs/additive_distributional: Theorem A11]]). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) ([[proofs/additive_distributional: Theorem A3]])"
+state = "Known, and said (``\"local maximum\"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull or a Gompertz that none at all is ([[proofs/additive_weibull: Theorem 6; proofs/additive_weibull: Theorem 10]]), with late entry too ([[proofs/additive_weibull: Theorem 17]]). Else open"
 
 [[line]]
 table = "covariates"
 models = "``Distributional`` regressions"
-needs = "Not known. With covariates on the spread some data have *none*: the spread shrinks to 0 at one end of a covariate"
-state = "Fit argued with covariates on the life only. Else open"
+needs = "Where the covariates name groups, what each group needs by itself ([[proofs/additive_distributional: Theorem D1]]). Else some data have *none*: every failure on one side of the middle of a covariate of the spread, and at it, is at the age that one line in the covariates of the life gives it ([[proofs/additive_distributional: Theorem D3]])"
+state = "Fit argued with covariates on the life only, and in groups. With one covariate on the spread, small samples of failures and running units, fit shown to be the best ([[proofs/additive_distributional: Theorem D4; proofs/additive_distributional: Theorem D5; proofs/additive_distributional: Theorem D6]]). Else open"
 
 [[line]]
 table = "covariates"
@@ -4884,15 +5540,27 @@ state = "Condition checked. Fit shown to be the best without entries after the f
 
 [[line]]
 table = "covariates"
-models = "Frailty models, ``CoxMixedEffects``"
-needs = "Not known"
-state = "Open"
+models = "Shared frailty with a Weibull or an Exponential baseline (``WeibullFrailty``, ...), failures and right censored rows"
+needs = "A failure, and no combination of the covariates that separates the units. For the Exponential with a gamma or an inverse Gaussian frailty, and for the Weibull with an inverse Gaussian one, *exact* ([[proofs/frailty: Theorem 1; proofs/frailty: Theorem 3; proofs/frailty: Theorem 5]]). Else *enough*, with a group in which a unit failed before the group's last age, that no combination of the covariates moves to its end ([[proofs/frailty: Theorem 3]])"
+state = "The fit, but for the positive stable frailty: with a gamma one up to 400 rows and where no frailty is among the answers, else by ``maximum_check()``, for a lognormal one up to a variance of about 3 ([[proofs/frailty: Theorem 9; proofs/frailty: Theorem 10]]). Inspected units and late entry: in part, see the :doc:`Proof Record </Proof Record>`. Another baseline: open"
+
+[[line]]
+table = "covariates"
+models = "``CoxFrailty``, and ``CoxMixedEffects`` with one random intercept"
+needs = "What ``CoxPH`` without the frailty needs. *Exact*, but for a lognormal frailty and the random intercept ([[proofs/frailty: Theorem 1; proofs/frailty: Theorem 3; proofs/frailty: Theorem 5; proofs/frailty: Theorem 11]]). For these *enough*, with a failure at which units of two groups are at risk, and for the random intercept without strata or late entry ([[proofs/frailty: Theorem 13]])"
+state = "The fit with a gamma frailty: where no frailty is best, else by ``maximum_check()`` ([[proofs/frailty: Theorem 9; proofs/frailty: Theorem 11; proofs/frailty: Theorem 12]]). Else open"
+
+[[line]]
+table = "covariates"
+models = "Recurrent-event models with a gamma, log-normal or inverse Gaussian frailty"
+needs = "No covariate that separates the events, and, but for the inverse Gaussian, an event before the last age that its own cluster was watched to. *Enough.* [[proofs/recurrent_frailty: Theorem 2; proofs/recurrent_frailty: Theorem 4; proofs/recurrent_frailty: Theorem 19]]"
+state = "Mostly tested"
 
 [[line]]
 table = "covariates"
 models = "``ExcessHazard``"
-needs = "Not known; some data have *none*"
-state = "Open"
+needs = "Without covariates nothing. With one interval and groups: in every group more events than the population's rates explain, or in none ([[proofs/additive_distributional: Theorem E3]]). Else *none* where the covariates separate the units with more events from the others ([[proofs/additive_distributional: Theorem E4]])"
+state = "Such data are refused. Fit shown to be the best without covariates, with one interval and groups, and where the likelihood is concave ([[proofs/additive_distributional: Theorem E2; proofs/additive_distributional: Theorem E3; proofs/additive_distributional: Theorem E5]]). Else open"
 
 [[line]]
 table = "covariates"
@@ -4957,8 +5625,8 @@ state = "Condition checked with a Weibull or Rayleigh life, and for ``ARI``; ope
 [[line]]
 table = "recurrent"
 models = "Panel counts"
-needs = "Not known"
-state = "Open"
+needs = "Nothing without covariates ([[proofs/nonparametric: Theorem 18]]). With them, enough for a bounded set of best answers: no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. With such a combination there is *none*, or no single best answer ([[proofs/nonparametric: Theorem 22]])"
+state = "Condition checked; fit shown to be the best ([[proofs/nonparametric: Theorem 19]]; with covariates: [[proofs/nonparametric: Theorem 25]]), unless there are so many events that rounding hides the slopes"
 
 [[line]]
 table = "others"
@@ -5030,7 +5698,7 @@ state = "Condition checked ([[proofs/degradation_joint: Theorem 1; proofs/degrad
 table = "others"
 models = "``DestructiveDegradation``"
 needs = "Three exact readings at two times or more, not all on one path; or censored ones that hold the path"
-state = "Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked ([[proofs/degradation_joint: Theorem 11]]). Weibull, LogLogistic: a condition that is enough, fit checked at two times ([[proofs/degradation_joint: Theorem 12]]). Other responses: open"
+state = "Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked ([[proofs/degradation_joint: Theorem 11]]). Weibull, LogLogistic: a condition that is enough, fit checked at two times ([[proofs/degradation_joint: Theorem 12]], [[proofs/degradation_joint: Theorem 26]]). Other responses: open"
 
 [[line]]
 table = "others"
@@ -5040,14 +5708,26 @@ state = "Open; only the lifetime's parameters can run off ([[proofs/degradation_
 
 [[line]]
 table = "others"
-models = "``Turnbull``"
-needs = "Not known"
-state = "Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)"
+models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data"
+needs = "Nothing without truncation ([[proofs/nonparametric: Theorem 1]]). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* ([[proofs/nonparametric: Theorem 10]])."
+state = "Condition checked; fit shown to be the best without truncation ([[proofs/nonparametric: Theorem 3]]) and with it ([[proofs/nonparametric: Theorem 14]])"
 
 [[line]]
 table = "others"
-models = "``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula"
-needs = "Nothing: they are not found by a search"
+models = "``Turnbull`` in the same way, truncated on both sides"
+needs = "Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact* ([[proofs/nonparametric: Theorem 11]]). With censoring: enough conditions only ([[proofs/nonparametric: Theorem 9]]), as the counts can decide ([[proofs/nonparametric: Theorem 13]])"
+state = "Failures alone: condition checked, fit shown to be the best ([[proofs/nonparametric: Theorem 15]]). With censoring: open, and there can be two peaks ([[proofs/nonparametric: Theorem 16]]); ``maximum_check()`` settles most data with a few different windows ([[proofs/nonparametric: Theorem 31]])"
+
+[[line]]
+table = "others"
+models = "``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units"
+needs = "At no time does every unit being watched fail while another enters then or later. *Exact* ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7]]). ``MultiState``: nothing ([[proofs/nonparametric: Theorem 8]])"
+state = "Condition checked, and a formula that gives the best answer ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7; proofs/nonparametric: Theorem 8]])"
+
+[[line]]
+table = "others"
+models = "``NelsonAalen`` and the other estimates by a formula"
+needs = "Nothing: they are not found by a search, and maximise no likelihood"
 state = "--"
 
 [[line]]

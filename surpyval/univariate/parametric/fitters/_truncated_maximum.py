@@ -103,6 +103,15 @@ def rows_of(
     with a ``tr`` of 9 has the range 5 to 9. A ``discrete`` family's count of
     ``k`` is a failure between ``k - 1`` and ``k``. ``rounding`` is the share
     of the ages' size that is rounding (:func:`_same_ages`)."""
+    rows, says = _every_row(data, support, discrete)
+    return _same_ages(rows.where(says), rounding)
+
+
+def _every_row(
+    data: Any, support: tuple[float, float], discrete: bool
+) -> tuple[Rows, npt.NDArray]:
+    """All the rows of ``data``, as :func:`rows_of` reads them, and which of
+    them say something."""
     x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
     low, high = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
     exact = c == 0
@@ -116,8 +125,7 @@ def rows_of(
     start, end = np.maximum(start, tl), np.minimum(end, tr)
     n = np.asarray(data._likelihood_counts(), dtype=float)
     says = (exact | (start > tl) | (end < tr)) & (n > 0)
-    rows = Rows(start, end, tl, tr, n, exact).where(says)
-    return _same_ages(rows, rounding)
+    return Rows(start, end, tl, tr, n, exact), says
 
 
 def _same_ages(rows: Rows, rounding: float) -> Rows:
@@ -322,7 +330,7 @@ def _scaled(rows: Rows, logs: bool) -> _Scaled:
 _SMALL = 1e-2
 
 
-def _log_length(h: float, wide: npt.NDArray) -> npt.NDArray:
+def _log_length(h: float | npt.NDArray, wide: npt.NDArray) -> npt.NDArray:
     """The log of the integral of ``exp(-h u)`` for ``u`` from 0 to ``wide``,
     ``h`` above 0 where that is infinite."""
     t = h * wide
@@ -332,7 +340,7 @@ def _log_length(h: float, wide: npt.NDArray) -> npt.NDArray:
     ended = np.where(np.isinf(wide), 1.0, wide)
     exactly = np.where(
         np.isinf(wide),
-        -np.log(abs(h) or 1.0),
+        -np.log(np.where(h == 0, 1.0, np.abs(h))),
         # (the larger end taken out of a density that rises)
         np.log(ended)
         + np.maximum(-safe, 0.0)
@@ -854,6 +862,12 @@ def truncated_rows(dist: Any, data: Any) -> Rows | None:
     freely = behind != "" and not _FAMILIES[behind][1]
     rounding = rounding_share("age" if freely else "log")
     return rows_of(data, (low, high), dist.discrete, rounding)
+
+
+def rows_that_say(dist: Any, data: Any) -> npt.NDArray:
+    """Which rows of ``data`` those of :func:`truncated_rows` are."""
+    low, high = (float(v) for v in dist.support)
+    return _every_row(data, (low, high), dist.discrete)[1]
 
 
 def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
@@ -1906,3 +1920,12 @@ def member_above(
     place = middle - wide * first[1] / first[0]
     params = _params_at(dist, float(place), float(wide / first[0]))
     return params if np.isfinite(params).all() else None
+
+
+# -- what the regressions take of this (``regression/_rare_groups.py``) -------
+
+FAMILIES, ROUNDING = _FAMILIES, _ROUNDING
+law_behind = _law_behind
+log_length = _log_length
+member_terms = _member_terms
+scaled_rows = _scaled

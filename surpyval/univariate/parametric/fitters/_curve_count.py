@@ -33,13 +33,13 @@ from surpyval.univariate.parametric.fitters._curve_ceiling import (
     Side,
     _aside,
     _bend_in_k,
-    _eta,
     _line,
-    _only,
-    _second,
-    _sizes,
-    _strips,
+    etas_of,
+    only_rows,
+    second_derivative,
     side_of,
+    sizes_of,
+    stretches_of,
 )
 from surpyval.univariate.parametric.fitters._one_curve import (
     Curve,
@@ -103,7 +103,7 @@ def slopes_over(side: Side, lo: Array, hi: Array) -> _Slope:
     lo, hi = (np.asarray(v, dtype=float)[:, None] for v in (lo, hi))
     mid = 0.5 * (lo + hi)
     with np.errstate(all="ignore"):
-        middle, mean, varies, h = _strips(side, lo, mid, hi)
+        middle, mean, varies, h = stretches_of(side, lo, mid, hi)
         c, turn = _line(side, mid, middle)
         steep = (np.abs(turn) > _STEEP) & (np.abs(turn) * (hi - lo) > _FAR)
         turn = np.where(steep, 0.0, turn)
@@ -112,23 +112,25 @@ def slopes_over(side: Side, lo: Array, hi: Array) -> _Slope:
         rates = [one + d for one in mean]
         # The slope in the log of k along the line, and the best k from that
         z = [a + h * r for a, r in zip(at, rates)]
-        sizes = [_sizes(one) for one in z]
-        drift = _second(side, sizes, rates, varies)[1]
+        sizes = [sizes_of(one) for one in z]
+        drift = second_derivative(side, sizes, rates, varies)[1]
         step = Iv(h.lo[:, 0], h.hi[:, 0])
-        off = _aside(side, [_sizes(one) for one in at]) + step * drift
+        off = _aside(side, [sizes_of(one) for one in at]) + step * drift
         near, least = _nearness(side, sizes, off)
         known = np.isfinite(near)
         near = np.where(known, near, 0.0)[:, None]
         # (all k between, and all the b)
         about = Iv((1.0 - Iv(near)).lo, (1.0 + Iv(near)).hi)
-        wide = [_sizes(one) * about for one in z]
-        whole, cross = _second(side, wide, rates, varies)
+        wide = [sizes_of(one) * about for one in z]
+        whole, cross = second_derivative(side, wide, rates, varies)
         # At the middle of the line
-        s0, s1, s2 = (_sizes(one) for one in at)
+        s0, s1, s2 = (sizes_of(one) for one in at)
         g0, g1, g2 = (one.mean + d for one in middle)
-        slope = side.exact * (Iv(side.ages) + d) - _only(side.before, s0 * g0)
-        slope = slope + _only(side.across, _eta(s1)[0] * g1)
-        slope = slope - _only(side.window, _eta(s2)[0] * g2)
+        slope = side.exact * (Iv(side.ages) + d) - only_rows(
+            side.before, s0 * g0
+        )
+        slope = slope + only_rows(side.across, etas_of(s1)[0] * g1)
+        slope = slope - only_rows(side.window, etas_of(s2)[0] * g2)
         first = (side.n * slope).sum() + step * whole
         # (the log of 1 - x is not below - x / (1 - x))
         n = Iv(near[:, 0])
@@ -151,7 +153,7 @@ def next_to_no_rate(side: Side, lo: Array, hi: Array) -> Array:
     mid = 0.5 * (lo + hi)
     n = side.n
     with np.errstate(all="ignore"):
-        middle, mean, _, h = _strips(side, lo, mid, hi)
+        middle, mean, _, h = stretches_of(side, lo, mid, hi)
         kinds = (side.before, side.across, side.window)
         # (all lengths in units of the longest at the middle, and turned so
         # that this one stays as it is over the strip)
@@ -171,7 +173,7 @@ def next_to_no_rate(side: Side, lo: Array, hi: Array) -> Array:
         turn = Iv(-np.take_along_axis(means, at, axis=1))
         rates = [one + turn for one in mean]
         sizes = [
-            _only(some, _sizes(one.log - Iv(unit) + h * rate))
+            only_rows(some, sizes_of(one.log - Iv(unit) + h * rate))
             for some, one, rate in zip(kinds, middle, rates)
         ]
         # The slope in k at 0
@@ -187,9 +189,9 @@ def next_to_no_rate(side: Side, lo: Array, hi: Array) -> Array:
         # And up to there
         up_to = [Iv(np.zeros(one.hi.shape), one.hi) for one in some]
         slope = side.exact * (Iv(side.ages) + turn)
-        slope = slope - _only(side.before, up_to[0] * rates[0])
-        slope = slope + _only(side.across, _eta(up_to[1])[0] * rates[1])
-        slope = slope - _only(side.window, _eta(up_to[2])[0] * rates[2])
+        slope = slope - only_rows(side.before, up_to[0] * rates[0])
+        slope = slope + only_rows(side.across, etas_of(up_to[1])[0] * rates[1])
+        slope = slope - only_rows(side.window, etas_of(up_to[2])[0] * rates[2])
         total = (n * slope).sum()
         inside = (total.lo > 0) | (total.hi < 0)
     return none | (beyond & inside)
