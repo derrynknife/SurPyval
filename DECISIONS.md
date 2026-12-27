@@ -16,6 +16,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The lower bounds are the first versions that work together: `autograd>=1.9`, `pint>=0.24.4`, `pandas>=2.2.2`, `formulaic>=1.2.1`. pandas 2 stays supported: what it and 3.0 do differently is handled in the code (`utils/pandas_string_compat.py`, #2446). | proposed | Found by running tests at the lowest versions, which no CI job does. `numpy` 2.0.0 and `scipy` 1.13.0 work and stay, but for a `StudentT` copula: before 1.17, `scipy`'s Student's t function (`stdtrit`) is good to about 1e-11 and stops at -1e100, so that the likelihood is wrong for `nu` of about 0.1 or less with a value that far out, and 25 tests of that copula fail there, as they do for v0.36; it needs `scipy` 1.17 (#2464). A few more tests fail there and are harmless: they ask for the last digits, stop at a warning of `scipy` 1.13 itself, or find a fit "not proven" that newer versions verify. `pandas>=3` would shut out everyone on pandas 2. | done |
+
 ### The weekly calibration run with v0.36's studies (26 Dec 2026)
 
 | Decision | By | Reason | Status |
