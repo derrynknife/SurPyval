@@ -27,3 +27,5 @@ import SurpyvalProofs.NormalRegression
 import SurpyvalProofs.NormalSeparation
 import SurpyvalProofs.TwoBest
 import SurpyvalProofs.LateEntryAny
+import SurpyvalProofs.Ceiling
+import SurpyvalProofs.UnitsStrip

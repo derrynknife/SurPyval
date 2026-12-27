@@ -7,7 +7,8 @@ import SurpyvalProofs.Separation
 The second half of Theorem 7 of `docs/proofs/ph_one_curve.rst`: at a spread there is a best constant
 with best coefficients if and only if the covariates do not separate the rows (`LineNotSeparated`). The
 spread is not in that condition. So there is a best at every spread, or at none, and then the
-log-likelihood has no top at all (`no_spread_top_if_separated`).
+log-likelihood has no top at all (`no_spread_top_if_separated`). For the LogNormal, `lognormal_best_iff` and
+`no_lognormal_top_if_separated` say the same of the ages.
 -/
 
 open Real Set Filter Topology Matrix
@@ -533,8 +534,84 @@ theorem no_spread_top_if_separated {rows : List (LineRowZ p)} (h : ∀ r ∈ row
   have hc : ContinuousAt (fun k : ℝ × (Fin p → ℝ) => (sigma, k)) k := by fun_prop
   exact hc.tendsto.eventually hev
 
+/-! ## The same for the LogNormal -/
+
+/-- A row starts inside its window on the log scale exactly if it does, and ends inside exactly if it does. -/
+lemma Row.onLog_inside {row : Row} (h : row.Legal) :
+    (row.onLog.StartsInside ↔ row.StartsInside) ∧ (row.onLog.EndsInside ↔ row.EndsInside) := by
+  obtain ⟨seen, l, r, n⟩ := row
+  obtain ⟨hn, hl, h⟩ := h
+  have iff : ∀ x y : ℝ, 0 ≤ x → x ≤ y → (logEnd x < logEnd y ↔ x < y) := fun x y hx hxy =>
+    ⟨fun h => lt_of_le_of_ne hxy fun he => by rw [he] at h; exact lt_irrefl _ h, logEnd_lt hx⟩
+  have iff' : ∀ (x : ℝ) (y : WithTop ℝ), 0 ≤ x → (x : WithTop ℝ) ≤ y →
+      (logEnd x < logEndTop y ↔ (x : WithTop ℝ) < y) := fun x y hx hxy =>
+    ⟨fun h => lt_of_le_of_ne hxy fun he => by rw [← he] at h; exact lt_irrefl _ h, logEndTop_lt hx⟩
+  cases seen with
+  | failedAt x =>
+    refine ⟨⟨fun _ => h.1, fun _ => trivial⟩, ?_⟩
+    have hx : 0 < x := lt_of_le_of_lt hl h.1
+    show ((log x : ℝ) : EReal) < logEndTop r ↔ (x : WithTop ℝ) < r
+    rw [← logEnd_coe hx]; exact iff' x r hx.le h.2
+  | running x => exact ⟨iff l x hl h.1, by show logEndTop r < logEndTop r ↔ False; simp⟩
+  | failedBy x =>
+    exact ⟨by show logEnd l < logEnd l ↔ False; simp, iff' x r (hl.trans h.1.le) h.2⟩
+  | failedBetween a b =>
+    exact ⟨iff l a hl h.1, iff' b r ((hl.trans h.1).trans h.2.1.le) h.2.2⟩
+
+/-- The condition is that of the Weibull at a held shape (`Separation.lean`), on the ages as they are. -/
+lemma onLog_notSeparated {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) :
+    LineNotSeparated (rows.map fun r => (⟨r.row.onLog, r.z⟩ : LineRowZ p)) ↔ NotSeparated rows := by
+  have neg : ∀ (c : ℝ) (kappa z : Fin p → ℝ), -c + -kappa ⬝ᵥ z = -(c + kappa ⬝ᵥ z) := fun c kappa z => by
+    rw [neg_dotProduct]; ring
+  constructor
+  · intro hs c kappa hd
+    have h1 := hs (-c) (-kappa) fun r hr => by
+      obtain ⟨r', hr', rfl⟩ := List.mem_map.mp hr
+      have hi := Row.onLog_inside (h r' hr')
+      have hd' := hd r' hr'
+      simp only [neg]
+      exact ⟨fun h1 => by linarith [hd'.1 (hi.1.mp h1)], fun h1 => by linarith [hd'.2 (hi.2.mp h1)]⟩
+    exact ⟨neg_eq_zero.mp h1.1, neg_eq_zero.mp h1.2⟩
+  · intro hs c kappa hd
+    have h1 := hs (-c) (-kappa) fun r hr => by
+      have hi := Row.onLog_inside (h r hr)
+      have hd' := hd ⟨r.row.onLog, r.z⟩ (List.mem_map.mpr ⟨r, hr, rfl⟩)
+      rw [neg]
+      exact ⟨fun h1 => by linarith [hd'.1 (hi.1.mpr h1)], fun h1 => by linarith [hd'.2 (hi.2.mpr h1)]⟩
+    exact ⟨neg_eq_zero.mp h1.1, neg_eq_zero.mp h1.2⟩
+
+lemma lognormal_bestSpreads (rows : List (PHRow p)) : bestSpreads (lognormalLik rows) =
+    bestSpreads (lineLik (rows.map fun r => (⟨r.row.onLog, r.z⟩ : LineRowZ p))) := by
+  ext sigma
+  simp only [bestSpreads, lognormalLik_eq, mem_ofPred_eq, sub_le_sub_iff_right]
+
+/-- **A LogNormal regression has a best constant with best coefficients at a spread** if and only if the
+covariates do not separate the rows. -/
+theorem lognormal_best_iff {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal)
+    (hf : ∀ (c : ℝ) (kappa : Fin p → ℝ), (∀ r ∈ rows, r.row.Says → c + kappa ⬝ᵥ r.z = 0) →
+      c = 0 ∧ kappa = 0) {sigma : ℝ} (hs : 0 < sigma) :
+    sigma ∈ bestSpreads (lognormalLik rows) ↔ NotSeparated rows := by
+  obtain ⟨hL, hF⟩ := onLog_fullRank h hf
+  rw [lognormal_bestSpreads, normal_best_iff hL hF hs, onLog_notSeparated h]
+
+/-- If they do there is a best at no spread, and no top at all. -/
+theorem no_lognormal_top_if_separated {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal)
+    (hf : ∀ (c : ℝ) (kappa : Fin p → ℝ), (∀ r ∈ rows, r.row.Says → c + kappa ⬝ᵥ r.z = 0) →
+      c = 0 ∧ kappa = 0) (hsep : ¬NotSeparated rows) :
+    bestSpreads (lognormalLik rows) = ∅ ∧ ∀ (sigma : ℝ) (k : ℝ × (Fin p → ℝ)), 0 < sigma →
+      ¬∀ᶠ q : ℝ × (ℝ × (Fin p → ℝ)) in 𝓝 (sigma, k),
+        lognormalLik rows q.1 q.2 ≤ lognormalLik rows sigma k := by
+  obtain ⟨hL, hF⟩ := onLog_fullRank h hf
+  obtain ⟨h1, h2⟩ := no_spread_top_if_separated hL hF fun hn => hsep ((onLog_notSeparated h).mp hn)
+  refine ⟨by rw [lognormal_bestSpreads]; exact h1, fun sigma k hs hev => h2 sigma k hs ?_⟩
+  filter_upwards [hev] with q hq
+  rw [lognormalLik_eq, lognormalLik_eq] at hq
+  linarith
+
 end Surpyval
 
 #print axioms Surpyval.normal_best_iff
 #print axioms Surpyval.normal_best_at_every_spread
 #print axioms Surpyval.no_spread_top_if_separated
+#print axioms Surpyval.lognormal_best_iff
+#print axioms Surpyval.no_lognormal_top_if_separated

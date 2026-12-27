@@ -5,8 +5,8 @@ import SurpyvalProofs.OneCurveBelow
 
 Theorem 5a of `docs/proofs/ph_one_curve.rst` (`two_best_at_one_shape`): a Weibull regression with one
 covariate on three failures, two of them right truncated, has two different best answers with the same
-shape. So with right truncation the best answers need not lie on one curve in the shape: what
-`ph_peaks_of_curve` says for data without it is not true with it.
+shape. So with right truncation the best answers need not lie on one curve in the shape, and the
+proof of `ph_peaks_of_curve`, which has no right truncation, does not carry over.
 
 Units with the covariate -1 and 1 failed at the age `exp (-4)`, and are in the data because they failed by
 the age 1. One with the covariate 0 failed at the age 1. The numbers are enclosed by the tactic
