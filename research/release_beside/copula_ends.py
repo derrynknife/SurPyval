@@ -45,9 +45,16 @@ def main(family, seeds):
             if m.neg_ll() - on[best] > 1e-3:
                 told = m.maximum in ("unverified", "no finite maximum")
                 lower.append(
-                    (kind, seed, len(d["x"]), round(float(m.params[0]), 4),
-                     round(float(GRIDS[family][best]), 4),
-                     round(float(m.neg_ll() - on[best]), 4), m.maximum, told)
+                    (
+                        kind,
+                        seed,
+                        len(d["x"]),
+                        round(float(m.params[0]), 4),
+                        round(float(GRIDS[family][best]), 4),
+                        round(float(m.neg_ll() - on[best]), 4),
+                        m.maximum,
+                        told,
+                    )
                 )
     print(f"{family}: {fits} fits, {len(lower)} below another point")
     for row in lower:

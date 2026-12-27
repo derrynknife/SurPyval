@@ -23,6 +23,7 @@ model raises now, is slower, or differs though the fit is the same.
 """
 
 import argparse
+import inspect
 import json
 import os
 import re
@@ -1020,7 +1021,11 @@ def answers(model, d, limit):
             start = time.perf_counter()
             try:
                 signal.alarm(limit)
-                said = {"numbers": _numbers(getattr(model, name)(*args))}
+                ask = getattr(model, name)
+                # (a bootstrap draws the same in both versions)
+                seeds = "random_state" in inspect.signature(ask).parameters
+                same = {"random_state": 1} if seeds else {}
+                said = {"numbers": _numbers(ask(*args, **same))}
             except TooLong:
                 said = {"error": "too long", "said": ""}
             except Exception as error:
@@ -1116,11 +1121,6 @@ def record(name, seed, limit, ask=False):
 
 def run(args):
     build()
-    # (an unseeded bootstrap draws the same in both versions)
-    draws = np.random.default_rng
-    np.random.default_rng = lambda seed=None: draws(
-        0 if seed is None else seed
-    )
     names = [
         n for n, v in CASES.items() if not args.group or v[0] in args.group
     ]
