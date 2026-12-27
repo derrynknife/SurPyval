@@ -20,7 +20,7 @@
 #               "when proven"  known where the fit is proven to be it, and on
 #                              the data that needs or on names
 #               "depends"      the data decide it, and the model says: its
-#                              maximum_exists is False where there is none,
+#                              solution.exists is False where there is none,
 #                              whether the search found a peak ("local
 #                              maximum") or not
 #               "no"           there is none, whatever the data
@@ -44,7 +44,7 @@
 #   on        the data on which it is, for "some"; else what to add (optional)
 #   peak      where there can be no best answer ("depends" or "no"): is a peak
 #             near the fit proven? "yes", "some" (say where in peak_on) or "no"
-#   on_request  the data on which model.maximum_check() can prove the fit,
+#   on_request  the data on which model.solution.check() can prove the fit,
 #             where the fit does not do so by itself (optional)
 #   peaks     how many peaks there can be, on any data: "one", "at most k" (a
 #             number), "more than one" or "no limit"; left out where not known
@@ -80,8 +80,8 @@
 # a row at the end of its group. docs/Proof Record.rst is never merged by
 # hand: after a merge, run the script again.
 #
-# exists is held to model.maximum_exists, proven to model.maximum, and
-# peak to model.maximum_check().
+# exists is held to model.solution.exists, proven to model.maximum, and
+# peak to model.solution.check().
 
 # ==== _ONE_SAMPLE =======================================================
 
@@ -1256,7 +1256,7 @@ models = "The other parametric additive hazards models"
 data = "Any"
 measure = "likelihood"
 exists = "not known"
-exists_on = "the fit says \"local maximum\" where it finds that the baseline can gather at the last failure, and the likelihood rises without limit. It finds that in doubles, so maximum_exists leaves it open"
+exists_on = "the fit says \"local maximum\" where it finds that the baseline can gather at the last failure, and the likelihood rises without limit. It finds that in doubles, so solution.exists leaves it open"
 proven = "no"
 where = ["univariate/regression/additive_hazards/_ridge.py"]
 cases = [

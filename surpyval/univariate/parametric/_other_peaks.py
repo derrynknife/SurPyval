@@ -1,5 +1,5 @@
 """The other peaks of the likelihood that a fit maximised
-(``Parametric.other_peaks``), and what is said of them: at the fit, where one
+(``model.solution.optima``), and what is said of them: at the fit, where one
 is nearly as high, and at a likelihood-ratio bound that leaves out a piece of
 its region around one.
 
@@ -27,18 +27,18 @@ _LEVEL = 0.95
 
 class OtherPeak(NamedTuple):
     """A peak of the likelihood that is not the fit's: its ``params``, in the
-    order of the fit's own, and how far its log-likelihood is ``below`` that
-    of the fit.
+    order of the fit's own, and how far its log-likelihood is ``below_best``
+    that of the fit.
 
     Examples
     --------
     >>> from surpyval.univariate.parametric._other_peaks import OtherPeak
-    >>> OtherPeak([12.0, 3.5], 0.7).below
+    >>> OtherPeak([12.0, 3.5], 0.7).below_best
     0.7
     """
 
     params: npt.NDArray
-    below: float
+    below_best: float
 
 
 def keep_peaks(dist: Any, model: Any, results: dict) -> None:
@@ -75,7 +75,7 @@ def _other_peaks_of(
             own = -float(dist._neg_ll_func(data, *one.params, 0.0, 0.0, 1.0))
             if own < level:
                 out.append(OtherPeak(one.params, (level - own) * unit))
-    return tuple(sorted(out, key=lambda one: one.below))
+    return tuple(sorted(out, key=lambda one: one.below_best))
 
 
 def in_words(names: Any, params: Any) -> str:
@@ -86,8 +86,8 @@ def in_words(names: Any, params: Any) -> str:
 def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     """The peaks of a saved model."""
     return tuple(
-        OtherPeak(np.array(p["params"], dtype=float), float(p["below"]))
-        for p in model_dict.get("other_peaks") or ()
+        OtherPeak(np.array(p["params"], dtype=float), float(p["below_best"]))
+        for p in model_dict.get("other_optima") or ()
     )
 
 
@@ -95,11 +95,11 @@ def warn_of_a_near_one(model: Any) -> None:
     """Warn of the highest of the other peaks where the data cannot tell it
     from the fit's: within the likelihood-ratio region of all the parameters
     at 95 %."""
-    if not model.other_peaks or maximum_warnings_quiet():
+    if not model._other_peaks or maximum_warnings_quiet():
         return
     names = model.dist.parameter_names
     region = float(chdtri(len(names), 1.0 - _LEVEL))
-    near = [p for p in model.other_peaks if 2.0 * p.below < region]
+    near = [p for p in model._other_peaks if 2.0 * p.below_best < region]
     if not near:
         return
     first = near[0]
@@ -113,7 +113,8 @@ def warn_of_a_near_one(model: Any) -> None:
         f"The data fit two sets of {model.dist.name} parameters nearly as "
         f"well. The fit is the better, {in_words(names, model.params)}; the "
         f"likelihood has another peak at {in_words(names, first.params)}, "
-        f"whose log-likelihood is only {first.below:.3g} lower{also}. That is "
+        f"whose log-likelihood is only "
+        f"{first.below_best:.3g} lower{also}. That is "
         f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
         "likelihood-ratio bound describe the fit's own peak alone: "
@@ -135,7 +136,7 @@ def warn_if_left_out(
     own test does not reject: the values it keeps are then in more than one
     piece, and ``bounds`` are the piece of the fit. ``values`` gives what is
     bounded, of a model."""
-    peaks = model.other_peaks
+    peaks = model._other_peaks
     if not peaks:
         return
     tail = alpha_ci if bound == "two-sided" else 2.0 * alpha_ci
@@ -146,7 +147,7 @@ def warn_if_left_out(
     pair = bound == "two-sided"
     ends = ends.reshape(-1, 2 if pair else 1)
     for peak in peaks:
-        if not 2.0 * peak.below < region:
+        if not 2.0 * peak.below_best < region:
             continue
         with np.errstate(all="ignore"), ignoring_warnings():
             other = model.dist.from_params(list(peak.params))
@@ -167,7 +168,8 @@ def warn_if_left_out(
             f"values that the data do not rule out{place}. The likelihood has "
             "another peak at "
             f"{in_words(model.dist.parameter_names, peak.params)}, with a "
-            f"log-likelihood {peak.below:.3g} below the fit's, where {what} "
+            f"log-likelihood {peak.below_best:.3g} below the fit's, where "
+            f"{what} "
             f"is {there[i]:.4g}. The values that the test keeps are in more "
             "than one piece, and the bound is the piece around the fit. Take "
             "the values about the other peak as possible too.",

@@ -135,7 +135,7 @@ change without notice.
 What a Fit Reached
 ------------------
 
-``model.maximum_check()``, on every fitted model, returns a ``MaximumCheck``:
+``model.solution.check()``, on every fitted model, returns a ``MaximumCheck``:
 whether the fit is shown to be the best there is, whether there is a best
 one, and by which written theorem (see "Proof of the maximum" in :doc:`Parametric Estimation`).
 

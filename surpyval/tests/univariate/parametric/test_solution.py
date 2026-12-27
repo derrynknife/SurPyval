@@ -255,7 +255,7 @@ def test_nothing_is_said_of_parameters_that_were_changed(three):
         for _ in range(2):
             saved = json.loads(json.dumps(model.to_dict()))
             assert saved["optima"]["number"] is None
-            assert "other_peaks" not in saved
+            assert "other_optima" not in saved
             model = type(model).from_dict(saved)
             again = model.solution
             assert again.status == "unknown" and again.n_optima is None
@@ -316,7 +316,7 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
         return
     assert said.status == model.maximum
     assert said.gap == getattr(model, "maximum_gap", None)
-    assert said.exists is model.maximum_exists
+    assert said.exists is maximum_check.existence(model).exists
     assert said.measure == measure_of(model)
     assert said.count_optima().how in ("exactly", "at most", "not known")
     assert str(said).startswith(
@@ -327,7 +327,7 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
     elif model.maximum == "no finite maximum":
         assert said.optima == []
     if name == "one sample":
-        assert said.check() == model.maximum_check()
+        assert said.check() == maximum_check.maximum_check(model)
     elif name in ("regression", "Cox", "recurrent"):
         with pytest.raises(sp.utils.errors.NotAvailable, match="no table|by"):
             said.compare()

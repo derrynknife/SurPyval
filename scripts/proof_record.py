@@ -286,10 +286,10 @@ def render() -> str:
     add(
         "A model says the same of its own fit. ``model.maximum`` is "
         "``'verified'`` where the most that any other values can be better by "
-        "was worked out for that fit, and ``model.maximum_exists`` is "
+        "was worked out for that fit, and ``model.solution.exists`` is "
         "``True`` where some values are known to be the best, ``False`` "
         "where none are, and ``None`` where neither is known. "
-        "``model.maximum_check()`` names the theorem, if there is "
+        "``model.solution.check()`` names the theorem, if there is "
         "one, and tries a proof that is too slow for every fit where the "
         "model has one."
     )
@@ -315,7 +315,7 @@ def render() -> str:
         "of that kind, and nothing rests on it: the last answer is about the "
         "fit, however it was found.) And *is the fit in hand it*: an "
         "argument from the numbers that were returned, *at the fit* or *on "
-        "request*, by ``maximum_check()``. A fit so shown shows that "
+        "request*, by ``solution.check()``. A fit so shown shows that "
         "there is a best answer too, whatever is known of the condition."
     )
     add("")

@@ -1033,7 +1033,7 @@ def test_a_fit_that_beats_every_law_has_not_run_off():
 def test_rounding_does_not_show_that_there_is_a_maximum():
     """A fit that ran out to a spread of 1e9 is 1.8e-7 below the law that the
     family tends to, and by its own likelihood 2.8e-7 above it: that shows
-    nothing, and ``maximum_exists`` said that there was a best answer."""
+    nothing, and ``solution.exists`` said that there was a best answer."""
     data = sp.SurpyvalData(
         x=[2, 2, 1, 1],
         c=[0, 1, -1, -1],
@@ -1047,7 +1047,7 @@ def test_rounding_does_not_show_that_there_is_a_maximum():
         tm.likelihood_at(sp.GumbelLEV, data, model.params)
     )
     assert model.maximum == "no finite maximum"
-    assert model.maximum_exists is None
+    assert model.solution.exists is None
 
 
 def test_a_verified_fit_beats_every_law():
@@ -1096,7 +1096,7 @@ def test_a_verified_fit_beats_every_law():
             assert state in ("passed", "no finite maximum")
             # (one is said to exist only by a fit that is better than the
             # limit, whatever the fit's own rounding makes of it)
-            assert model.maximum_exists is (
+            assert model.solution.exists is (
                 True if state == "passed" else None
             )
             if says:
@@ -1675,9 +1675,9 @@ def test_a_fit_on_the_lower_of_two_peaks_goes_on_to_the_higher(case):
     model, said = fitted(name, **data)
     assert passed(model)
     assert len(said) == 1 and "nearly as well" in said[0]
-    (other,) = model.other_peaks
+    (other,) = model.solution.optima[1:]
     np.testing.assert_allclose(other.params, low[0], atol=2e-4)
-    assert other.below == pytest.approx(high[1] - low[1], abs=1e-5)
+    assert other.below_best == pytest.approx(high[1] - low[1], abs=1e-5)
     assert -model.neg_ll() == pytest.approx(high[1], abs=1e-5)
     np.testing.assert_allclose(model.params, high[0], atol=2e-4)
     # Both are peaks: the likelihood is lower all round each

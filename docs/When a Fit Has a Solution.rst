@@ -347,7 +347,7 @@ In the tables below:
   the fit has to beat the best limit, or it reports ``"no finite maximum"``.
   *That label is no proof.* It says that the fit ended at the limit of its
   parameters, and is no better than that limit. That there is no solution is
-  shown only where ``model.maximum_exists`` is ``False``, or the data were
+  shown only where ``model.solution.exists`` is ``False``, or the data were
   refused.
 - **Fit shown to be the best**: the numbers returned are shown to be a
   solution, each time, by a ceiling over every parameter value or by a formula,
@@ -375,7 +375,7 @@ With a window, the ceiling for a Weibull, Gumbel, GumbelLEV or Gompertz takes
 longer with more different rows. The fit works it out up to about 100 different
 rows for a Weibull and a Gumbel, and about 50 for a GumbelLEV and a Gompertz;
 the exact number depends on the data. With more, the fit says ``"not proven"``:
-call ``model.maximum_check()``, which works it out in a second or so for 1,000
+call ``model.solution.check()``, which works it out in a second or so for 1,000
 different rows.
 
 .. include:: solution_tables/options.inc

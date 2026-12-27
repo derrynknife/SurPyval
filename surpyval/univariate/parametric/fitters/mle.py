@@ -2442,7 +2442,7 @@ def _over_an_entry(
 #: The most work, in strips times rows, that a fit does for the proof that its
 #: answer is the best (``_curve_ceiling``): some 0.15 s, enough for 100
 #: different rows, or 50 for a GumbelLEV or a Gompertz. More is for
-#: ``maximum_check()``.
+#: ``solution.check()``.
 _WORK_AT_FIT = 9_000
 
 

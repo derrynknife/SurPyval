@@ -161,7 +161,7 @@ def test_a_fit_to_truncated_data_is_proven(name, seed):
         model = dist.fit(**data)
     # (at the fit, but for some whose two signs of the slope are more work)
     assert model.maximum == "verified" or name == "Gompertz"
-    found = model.maximum_check()
+    found = model.solution.check()
     assert found.status == "proven" and 0 <= found.gap <= 1e-6
     # (a proof that fits nothing would hold of a worse answer too)
     curve = _curve(name, data)
@@ -176,12 +176,12 @@ def test_the_highest_of_many_peaks_is_proven_and_the_others_are_not(args):
         warnings.simplefilter("ignore")
         model = sp.Weibull.fit(**data)
     assert model.maximum == "verified"
-    found = model.maximum_check()
-    assert found.status == "proven" and found.maximum_exists is True
+    found = model.solution.check()
+    assert found.status == "proven" and found.exists is True
     assert 0 <= found.gap <= 1e-6
     assert found.theorem == "proofs/counting_peaks: Theorems 10a, 10b and 11"
     curve = _curve("Weibull", data)
-    for peak in model.other_peaks:
+    for peak in model.solution.optima[1:]:
         b, log_k = oc.member_at(curve, peak.params)
         level = float(oc.likelihood(curve, b, log_k)[0])
         assert cc.prove(curve, level, b, most=20_000).gap is None
@@ -218,7 +218,7 @@ def test_a_fit_on_its_way_to_a_limit_is_not_called_proven():
         warnings.simplefilter("ignore")
         model = sp.Weibull.fit(**data)
     assert model.maximum == "no finite maximum"
-    assert model.maximum_check().status == "not known"
+    assert model.solution.check().status == "not known"
 
 
 def test_the_work_is_limited_and_more_is_done_on_request():
@@ -227,10 +227,10 @@ def test_the_work_is_limited_and_more_is_done_on_request():
     x = x[x < 12][:300]
     model = sp.Weibull.fit(x, tr=12.0)
     assert model.maximum == "not proven" and model.maximum_gap is None
-    found = model.maximum_check()
+    found = model.solution.check()
     assert found.status == "proven" and 0 <= found.gap <= 1e-6
     # (that there is a best one is known by other means)
-    assert found.maximum_exists is True
+    assert found.exists is True
     assert "Theorems 10a, 10b and 11" in found.theorem
     curve = _curve("Weibull", {"x": x, "tr": np.full(300, 12.0)})
     proof = cc.prove(curve, -model.neg_ll(), 2.0, most=13_000)
@@ -358,7 +358,7 @@ def test_a_fit_next_to_a_limit_is_not_called_the_best(law, rows):
     with pytest.warns(UserWarning, match="No finite maximum: every obs"):
         model = dist.fit(**rows)
     assert model.maximum == "no finite maximum"
-    assert model.maximum_exists is not True and model.maximum_gap is None
+    assert model.solution.exists is not True and model.maximum_gap is None
     data = model.surv_data
     proof = cc.ceiling_above(dist, data, model.params, model.neg_ll(), 60_000)
     assert proof.gap is not None and proof.gap < 1e-6
@@ -388,7 +388,7 @@ def test_a_fit_above_the_limit_is_the_best():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.GumbelLEV.fit(**rows)
-    assert model.maximum == "verified" and model.maximum_exists is True
+    assert model.maximum == "verified" and model.solution.exists is True
     limit = best_limit(sp.GumbelLEV, model.surv_data)
     assert limit.kind == "one age"
     assert limit.log_likelihood < -model.neg_ll() - 1e-6

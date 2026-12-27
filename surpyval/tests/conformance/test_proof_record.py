@@ -2,7 +2,7 @@
 Record.rst`` is made) says what the fits say.
 
 Every registered case is in one row, and its fixture's fit is held to it:
-the measure, whether there is a best answer (``maximum_exists``) and whether
+the measure, whether there is a best answer (``solution.exists``) and whether
 the fit is proven to be it (``maximum``). A proof that is added, or lost,
 fails here until its row is changed. A row's ``examples`` are held to it in
 the same way: they cover the measures and the data that no case has.
@@ -80,10 +80,10 @@ def _held_to(model, row):
         verified = model.maximum == "verified"
     else:
         # (maximum is a word about the likelihood)
-        verified = model.maximum_check().status in ("proven", "root")
+        verified = model.solution.check().status in ("proven", "root")
     if row["measure"] != "none":
         # what the answer calls proven somebody has read
-        answer = model.maximum_check()
+        answer = model.solution.check()
         for by in (answer.theorem, answer.exists_theorem or ""):
             assert bool(by) == bool(theorems_in(by)), by
             assert theorems_in(by) <= READ, by
@@ -92,10 +92,10 @@ def _held_to(model, row):
     if row["proven"] == "no":
         assert not verified, "the fit is proven, and not by the record"
     if "peak" in row:
-        peak = model.maximum_check().status == "peak"
+        peak = model.solution.check().status == "peak"
         assert peak or row["peak"] != "yes", "a peak by the record alone"
         assert not peak or row["peak"] != "no", "a peak, not by the record"
-    exists = model.maximum_exists
+    exists = model.solution.exists
     if row["exists"] == "depends":
         if model.maximum == "local maximum":
             assert exists is False, "a peak below no highest point"
@@ -115,7 +115,7 @@ def _held_to(model, row):
     }[row["exists"]]
     assert exists is expected, (
         f"does a best answer exist: {row['exists']!r} by the record, and "
-        f"maximum_exists is {exists}"
+        f"solution.exists is {exists}"
     )
 
 
@@ -144,8 +144,8 @@ def test_the_record_says_what_an_example_says(text, row):
     "wrong, why",
     [
         ({"proven": "no"}, "not by the record"),
-        ({"exists": "not known"}, "maximum_exists is True"),
-        ({"exists": "no"}, "maximum_exists is True"),
+        ({"exists": "not known"}, "solution.exists is True"),
+        ({"exists": "no"}, "solution.exists is True"),
         ({"measure": "MPS"}, "MPS"),
         ({"silent": True}, "take silent off"),
     ],
@@ -161,7 +161,7 @@ def test_what_the_data_decide_is_held_to_the_fit():
     row = ROW_OF["Weibull[offset]"]
     x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
     model = sp.Weibull.fit(x, offset=True)
-    assert model.maximum_exists is False
+    assert model.solution.exists is False
     _held_to(model, row)
     with pytest.raises(AssertionError, match="by the record alone"):
         _held_to(model, {**row, "peak": "yes"})
@@ -327,7 +327,7 @@ def _fitted_to(text):
 def test_data_that_are_just_enough_have_a_best_answer(text, row):
     model = _fitted_to(text)
     assert measure_of(model) == row["measure"]
-    assert model.maximum_exists is True, model.maximum
+    assert model.solution.exists is True, model.maximum
 
 
 @pytest.mark.parametrize(
@@ -341,7 +341,7 @@ def test_data_that_fall_just_short_have_none(text, row):
     except ValueError as error:
         assert re.match(REFUSALS, str(error)), error
         return
-    assert model.maximum_exists is False, model.maximum
+    assert model.solution.exists is False, model.maximum
 
 
 @pytest.fixture
@@ -527,12 +527,12 @@ def test_a_cell_says_what_a_fit_to_standard_data_says(
                 dist.fit(**data)
             return
         model = dist.fit(**data)
-    said = (model.maximum, model.maximum_exists)
+    said = (model.maximum, model.solution.exists)
     assert (model.maximum == "verified") == state.endswith("proven"), said
     if "tested" in state:
-        assert model.maximum_exists is True, said
+        assert model.solution.exists is True, said
     if state == "open":
-        assert model.maximum_exists is None, said
+        assert model.solution.exists is None, said
 
 
 def _script():

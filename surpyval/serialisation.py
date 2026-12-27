@@ -1542,7 +1542,7 @@ _UNIT_ATTR = "_surpyval_unit"
 def _writes_unit(to_dict: Callable[..., Any]) -> Callable[..., Any]:
     """``to_dict`` with the model's ``unit`` added where it has one, so a
     dictionary without a unit is what it always was; and its
-    ``maximum_exists`` in the same way, where that is known and not said by
+    ``solution_exists`` in the same way, where that is known and not said by
     its ``maximum`` already."""
 
     @functools.wraps(to_dict)
@@ -2110,7 +2110,7 @@ class SerialisableMixin:
     #: where that is not a likelihood or the model's ``method``.
     _optimises: ClassVar[str | None] = None
     #: Whether the model was read from a dictionary, and what that said of
-    #: ``maximum_exists``, with the reason.
+    #: ``solution.exists``, with the reason.
     _read_back: bool = False
     _saved_existence: tuple[bool, str] | None = None
     #: What was proven when the model was fitted by another measure than a
@@ -2123,7 +2123,7 @@ class SerialisableMixin:
     def __setattr__(self, name: str, value: Any) -> None:
         """Set an attribute, and keep a copy of the parameters
         (``PARAMETER_ATTRIBUTES``) that a proof (``maximum_gap``,
-        ``_proof``) is about: ``maximum_check`` does not repeat it of
+        ``_proof``) is about: ``solution.check()`` does not repeat it of
         parameters that were changed since. A proof is not about a
         distribution of the user's own, whatever its name: a fit of one is
         never ``"verified"``."""
@@ -2199,81 +2199,6 @@ class SerialisableMixin:
         from surpyval.utils.solution import Solution
 
         return Solution(self)
-
-    @property
-    def maximum_exists(self) -> bool | None:
-        """Whether what the fit optimises (the likelihood, most often) has
-        a best value at all: ``True`` where it is shown that some
-        parameter values are the best, whether or not the fit is at them;
-        ``False`` where it is shown that none are, as others are always
-        better; ``None`` where neither is known, or where the parameters do
-        not come from such a fit.
-
-        ``maximum`` says what the fit reached. For one that is
-        ``"verified"`` the most that any others can be better by was worked
-        out, so there is one; one that is ``"not proven"`` can have ``True``
-        here all the same. :meth:`maximum_check` gives the reason, and the
-        written theorem where there is one.
-
-        Examples
-        --------
-        >>> import surpyval as surv
-        >>> surv.Weibull.fit([4, 7, 9, 12, 15]).maximum_exists
-        True
-
-        With an offset, the Weibull's likelihood rises without limit as the
-        offset closes on the first failure:
-
-        >>> x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
-        >>> surv.Weibull.fit(x, offset=True).maximum_exists
-        False
-        """
-        from surpyval.utils.maximum_check import existence
-
-        return existence(self).exists
-
-    def maximum_check(self) -> "MaximumCheck":
-        """Try to prove that the fit is the best there is, by an argument
-        that is too slow to make at every fit, and say what came of it.
-
-        The answer is one of: the best, within how much; at a peak, though
-        it is not known to be the highest or there is no highest; that there
-        is a best one, but not that the fit is it; beaten, with the better
-        parameters; that there is none; or not known, and why. Of a fit that
-        solves equations it is whether the fit is a root of them. Printed, it
-        says *proven* only with the written theorem that it rests on
-        (``theorem``), and *argued* where there is none yet. A fit that is
-        ``"verified"`` was checked when it was made, and is not again. The
-        model is not changed: to use better parameters, fit again from them.
-
-        The proofs are about SurPyval's own formulas. A distribution, or a
-        class of fitter, of your own derived from one of ours gets none of
-        them; a class that writes its own ``fit`` answers for what that
-        returns.
-
-        Returns
-        -------
-        MaximumCheck
-            The answer (``status``), with ``maximum_exists``, ``gap``,
-            ``by``, ``params``, ``distance``, ``region``, ``theorem`` and
-            ``why``.
-
-        Raises
-        ------
-        ValueError
-            If the parameters do not come from a fit that looks for a best
-            value (given parameters, a posterior, a curve by a formula).
-
-        Examples
-        --------
-        >>> import surpyval as surv
-        >>> check = surv.Weibull.fit([4, 7, 9, 12, 15]).maximum_check()
-        >>> check.status, check.why
-        ('proven', 'worked out when the model was fitted')
-        """
-        from surpyval.utils.maximum_check import maximum_check
-
-        return maximum_check(self)
 
     if TYPE_CHECKING:
         # The contract every user of this mixin fulfils, declared for

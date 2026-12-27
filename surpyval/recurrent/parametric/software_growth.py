@@ -306,7 +306,7 @@ def mean_time_decides(fitter: Any, data: EventHistoryData) -> bool:
 def growth_exists(model: Any) -> bool | tuple[bool, str] | None:
     """Whether the likelihood that a Goel-Okumoto, delayed S-shaped or
     Rayleigh ``model`` was fitted by has a highest value, for
-    ``maximum_exists``: with exact event times it is concave, and it has one
+    ``solution.exists``: with exact event times it is concave, and it has one
     exactly where the failures come earlier, on average, than the limit
     would put them. (As ``b`` grows it falls without end, but where every
     event is at the earliest time watched.) ``None`` for any other.

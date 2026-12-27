@@ -1,5 +1,5 @@
 """Every peak of a likelihood with one best second parameter at each value of
-the first (``fitters/_one_curve``, ``Parametric.other_peaks``, #2390)."""
+the first (``fitters/_one_curve``, ``model.solution.optima``, #2390)."""
 
 import json
 import warnings
@@ -60,7 +60,10 @@ def test_three_peaks_are_found_and_told():
     # (the third is 4.8 lower, outside the region)
     assert "more" not in text.split("lower")[1].split(".")[0]
     found = [(model.params, -model.neg_ll())]
-    found += [(p.params, found[0][1] - p.below) for p in model.other_peaks]
+    found += [
+        (p.params, found[0][1] - p.below_best)
+        for p in model.solution.optima[1:]
+    ]
     assert len(found) == 3
     for (params, value), (known, height) in zip(found, PEAKS):
         np.testing.assert_allclose(params, known, rtol=5e-4)
@@ -75,8 +78,8 @@ def test_three_peaks_are_found_and_told():
 def test_as_many_peaks_as_were_built(K, R, N, best):
     model = _quietly(sp.Weibull.fit, **_built(K, R, N))
     assert -model.neg_ll() == pytest.approx(best, abs=1e-4)
-    assert len(model.other_peaks) == K - 1
-    below = [p.below for p in model.other_peaks]
+    assert len(model.solution.optima[1:]) == K - 1
+    below = [p.below_best for p in model.solution.optima[1:]]
     assert below == sorted(below) and below[0] > 0
 
 
@@ -90,7 +93,7 @@ def test_other_laws_have_as_many(name):
                 data[k] = np.log(np.asarray(data[k], dtype=float) / 100)
     dist = getattr(sp, name)
     model = _quietly(dist.fit, **data)
-    assert len(model.other_peaks) == 2
+    assert len(model.solution.optima[1:]) == 2
     # Each is a top: lower at every point about it
     surv = sp.SurpyvalData(**data)
 
@@ -98,8 +101,10 @@ def test_other_laws_have_as_many(name):
         return -float(dist._neg_ll_func(surv, *p, 0.0, 0.0, 1.0))
 
     top = -model.neg_ll()
-    for peak in model.other_peaks:
-        assert ll(peak.params) == pytest.approx(top - peak.below, abs=1e-6)
+    for peak in model.solution.optima[1:]:
+        assert ll(peak.params) == pytest.approx(
+            top - peak.below_best, abs=1e-6
+        )
         place, spread = peak.params
         for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1)):
             near = [place + 0.05 * i * spread, spread * (1 + 0.05 * j)]
@@ -115,7 +120,7 @@ def test_two_peaks_near_and_far(name):
             for k in ("x", "tl", "tr"):
                 data[k] = np.log(np.asarray(data[k], dtype=float))
     model = _quietly(getattr(sp, name).fit, **data)
-    below = [p.below for p in model.other_peaks]
+    below = [p.below_best for p in model.solution.optima[1:]]
     np.testing.assert_allclose(below, [0.69035, 4.82048], atol=1e-4)
 
 
@@ -135,17 +140,17 @@ def test_the_mirror_image():
         tr=-y["tl"],
     )
     np.testing.assert_allclose(other.params, one.params * [-1, 1], rtol=1e-4)
-    assert len(other.other_peaks) == len(one.other_peaks) == 2
-    for a, b in zip(one.other_peaks, other.other_peaks):
+    assert len(other.solution.optima[1:]) == len(one.solution.optima[1:]) == 2
+    for a, b in zip(one.solution.optima[1:], other.solution.optima[1:]):
         np.testing.assert_allclose(b.params, a.params * [-1, 1], rtol=1e-4)
-        assert a.below == pytest.approx(b.below, abs=1e-6)
+        assert a.below_best == pytest.approx(b.below_best, abs=1e-6)
 
 
 def test_a_gompertz_with_two_peaks():
     # counting_peaks.rst: at the growths -0.05151 and 0.00067
     x = [1, 2, 2, 6, 19, 21, 28, 50]
     model = _quietly(sp.Gompertz.fit, x, tr=200)
-    at = [model.params[0], *(p.params[0] for p in model.other_peaks)]
+    at = [model.params[0], *(p.params[0] for p in model.solution.optima[1:])]
     np.testing.assert_allclose(sorted(at), [-0.05151, 0.00067], atol=1e-5)
 
 
@@ -300,21 +305,28 @@ def test_a_saved_model_and_another_unit():
     model = _quietly(sp.Weibull.fit, **THREE)
     back = sp.from_dict(json.loads(json.dumps(model.to_dict())))
     slower = model.rescale_time(10)
-    assert len(back.other_peaks) == len(slower.other_peaks) == 2
+    assert (
+        len(back.solution.optima[1:]) == len(slower.solution.optima[1:]) == 2
+    )
     for a, b, c in zip(
-        model.other_peaks, back.other_peaks, slower.other_peaks
+        model.solution.optima[1:],
+        back.solution.optima[1:],
+        slower.solution.optima[1:],
     ):
-        assert a.params.tolist() == b.params.tolist() and a.below == b.below
+        assert (
+            a.params.tolist() == b.params.tolist()
+            and a.below_best == b.below_best
+        )
         np.testing.assert_allclose(c.params, a.params / [10, 1])
-        assert c.below == a.below
+        assert c.below_best == a.below_best
 
 
 @pytest.mark.parametrize("w", [0.5, 4.0])
 def test_weights(w):
     model = _quietly(sp.Weibull.fit, **THREE)
     weighted = _quietly(sp.Weibull.fit, **THREE, w=np.full(8, w))
-    for a, b in zip(model.other_peaks, weighted.other_peaks):
-        assert b.below == pytest.approx(w * a.below, rel=1e-6)
+    for a, b in zip(model.solution.optima[1:], weighted.solution.optima[1:]):
+        assert b.below_best == pytest.approx(w * a.below_best, rel=1e-6)
 
 
 def test_who_is_not_asked(monkeypatch):
@@ -323,8 +335,10 @@ def test_who_is_not_asked(monkeypatch):
 
     monkeypatch.setattr(oc, "curve_of", never)
     # One peak is proven already
-    assert sp.Weibull.fit([1, 2, 3, 4], c=[0, 1, 0, 1]).other_peaks == []
-    assert sp.Weibull.fit([2, 3, 4, 5], tl=1).other_peaks == []
+    assert (
+        sp.Weibull.fit([1, 2, 3, 4], c=[0, 1, 0, 1]).solution.optima[1:] == []
+    )
+    assert sp.Weibull.fit([2, 3, 4, 5], tl=1).solution.optima[1:] == []
     # Not covered
     x, tr = [1.0, 2, 3, 4, 6], 9
     for fit in (
@@ -333,7 +347,7 @@ def test_who_is_not_asked(monkeypatch):
         lambda: sp.Weibull.fit(x, tr=tr, offset=True),
         lambda: sp.Weibull.fit(x, tr=tr, hr=2.0),
     ):
-        assert _quietly(fit).other_peaks == []
+        assert _quietly(fit).solution.optima[1:] == []
 
 
 def test_a_search_that_fails_leaves_the_fit(monkeypatch):
@@ -374,7 +388,7 @@ def test_a_limit_that_is_higher_is_no_peak_and_is_told():
     text = str(said[0].message)
     assert "shape falls to -inf" in text and "-2.703367" in text
     assert -model.neg_ll() == pytest.approx(-4.005525, abs=1e-5)
-    assert model.maximum == "local maximum" and model.other_peaks == []
+    assert model.maximum == "local maximum" and model.solution.optima[1:] == []
 
 
 def test_a_likelihood_next_to_1_is_no_peak():
@@ -399,9 +413,9 @@ def test_a_peak_whose_grid_point_has_no_best_rate():
         n=[5, 2, 20, 1],
         tr=[810.045, 6.835, 102.382, 368.969],
     )
-    (other,) = model.other_peaks
+    (other,) = model.solution.optima[1:]
     assert other.params[0] == pytest.approx(-0.01162, abs=1e-5)
-    assert other.below == pytest.approx(0.0228, abs=1e-4)
+    assert other.below_best == pytest.approx(0.0228, abs=1e-4)
 
 
 @pytest.mark.parametrize("seed", range(12))
@@ -421,7 +435,7 @@ def test_no_listed_peak_is_above_the_fit(seed):
                 model = dist.fit(**data)
             except ValueError:
                 continue
-        assert all(peak.below > 0 for peak in model.other_peaks)
+        assert all(peak.below_best > 0 for peak in model.solution.optima[1:])
         assert not any("only -" in str(w.message) for w in said)
 
 
@@ -471,7 +485,7 @@ def test_a_window_s_bound_is_told_of_in_its_own_words():
     model = _quietly(sp.Weibull.fit, **THREE)
     with pytest.warns(UserWarning, match="on sf over the window") as said:
         low, high = model.cs_cb(60, 40, method="lr", on="sf")
-    other = sp.Weibull.from_params(model.other_peaks[0].params)
+    other = sp.Weibull.from_params(model.solution.optima[1].params)
     value = float(other.sf(100) / other.sf(40))
     assert not low <= value <= high
     assert f"is {value:.4g}" in str(said[0].message)

@@ -1365,14 +1365,14 @@ proof is as sharp for a billion units as for ten.
 ``"verified"`` means that the ceiling was worked out for this fit: how far any
 other values can be above it. For some models the argument behind the ceiling
 is a written theorem, for others it is still to be written out, and
-``model.maximum_check()`` says which. :doc:`Proof Record` lists it for every
+``model.solution.check()`` says which. :doc:`Proof Record` lists it for every
 model, kind of data and measure: whether there is a best answer at all, whether
 the fit is shown to be it, and by which theorem or argument.
 
 A fit that is not ``"verified"`` can still be known to have a best answer:
-``model.maximum_exists`` is then ``True``. It is ``False`` where there is shown
+``model.solution.exists`` is then ``True``. It is ``False`` where there is shown
 to be none, and ``None`` where neither is known.
-``model.maximum_check()`` gives the reason, and where a model has a proof that
+``model.solution.check()`` gives the reason, and where a model has a proof that
 is too slow for every fit, it makes it:
 
 .. jupyter-execute::
@@ -1380,14 +1380,14 @@ is too slow for every fit, it makes it:
     from surpyval import Gamma
 
     model = Gamma.fit([90, 100, 40, 150], c=[0, 0, 1, 1])
-    print(model.maximum, model.maximum_exists)
-    print(model.maximum_check())
+    print(model.maximum, model.solution.exists)
+    print(model.solution.check())
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert (model.maximum, model.maximum_exists) == ("not proven", True)
+    assert (model.maximum, model.solution.exists) == ("not proven", True)
 
 A Normal or LogNormal fitted to failures and running units, of which some were
 first watched at a late age, has a log-likelihood that is not known to be

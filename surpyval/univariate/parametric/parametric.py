@@ -899,17 +899,6 @@ class Parametric(
         peak at most, for data with no maximum, and for a fit by another
         method. "Proof of the maximum" in the user guide's chapter on
         parametric estimation says which fits are proven, and how.
-    other_peaks : list of OtherPeak
-        The other peaks of the likelihood, the highest first: the ``params``
-        of each, and how far its log-likelihood is ``below`` the fit's. They
-        are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
-        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
-        one peak is not proven, with every parameter free and no option. An
-        empty list says that none is known, not that there is none. The fit
-        warns of a peak that the data cannot tell from its own. To compare
-        what they say of the life, call ``model.solution.compare()``; for
-        anything else ask a model of the other's parameters:
-        ``surv.Weibull.from_params(model.other_peaks[0].params)``.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -961,7 +950,7 @@ class Parametric(
     #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
     #: no upper limit, whatever the data (``fitters.no_ceiling``)
     _no_highest_point: bool = False
-    #: ``other_peaks`` (documented under Attributes above)
+    #: The other optima, for ``solution.optima``
     _other_peaks: tuple[_peaks.OtherPeak, ...] = ()
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
@@ -1928,44 +1917,6 @@ class Parametric(
         # (the same fit in another unit: what is proven of it holds)
         out._keep_proven(anew=True)
         return out
-
-    @property
-    def other_peaks(self) -> list[_peaks.OtherPeak]:
-        """The other peaks of the likelihood that are known, the highest
-        first (see the class's attributes).
-
-        Examples
-        --------
-        Units found failed or still running, some of them only in the data
-        because they failed in a window:
-
-        >>> import warnings
-        >>> import surpyval as surv
-        >>> inf = float("inf")
-        >>> with warnings.catch_warnings():
-        ...     warnings.simplefilter("ignore")
-        ...     model = surv.Weibull.fit(
-        ...         x=[[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
-        ...            [5, 250], [5, 5], [10, 10]],
-        ...         c=[-1, -1, -1, -1, 2, 2, 1, 1],
-        ...         n=[2, 20, 4, 60, 12, 7, 65, 30],
-        ...         tl=[0, 0, 0, 0, 0, 2, 2, 2],
-        ...         tr=[600, 30, 600, 600, 600, inf, inf, inf],
-        ...     )
-        >>> model.params.round(2)
-        array([36.23,  0.91])
-        >>> for peak in model.other_peaks:
-        ...     print(peak.params.round(2), round(peak.below, 2))
-        [679.47   0.13] 0.69
-        [11.24  4.58] 4.82
-
-        What the two say of the share that is alive at 100:
-
-        >>> other = surv.Weibull.from_params(model.other_peaks[0].params)
-        >>> float(model.sf(100).round(3)), float(other.sf(100).round(3))
-        (0.081, 0.458)
-        """
-        return list(self._other_peaks)
 
     def _rescale_data_into(self, out: Parametric, d: float) -> None:
         """Give ``out``, this model on a clock ``d`` times slower, this

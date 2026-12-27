@@ -1,4 +1,4 @@
-"""``maximum_exists`` of a one-sample fit (``_existence``): the tests that
+"""``solution.exists`` of a one-sample fit (``_existence``): the tests that
 refuse data before a fit, asked of the fitted model. The proofs behind them
 are tested in ``test_maximum_exists*.py`` and ``test_truncated_maximum*.py``;
 here, that each kind of answer reaches the model as what it is."""
@@ -44,7 +44,7 @@ def test_there_is_a_maximum(dist, data):
     model = _fit(dist, **data)
     answer = one_sample_exists(model)
     assert answer.exists is True, answer
-    assert model.maximum_exists is True
+    assert model.solution.exists is True
 
 
 @pytest.mark.parametrize(
@@ -66,7 +66,7 @@ def test_there_is_none(dist, data):
         model = _fit(dist, **data)
     answer = one_sample_exists(model)
     assert answer.exists is False and answer.why
-    assert model.maximum_exists is not True
+    assert model.solution.exists is not True
 
 
 @pytest.mark.parametrize(
@@ -105,7 +105,7 @@ def test_at_the_fixed_position_every_spread_is_the_best(dist, name):
         dist.fit(**data)
     with fit_anyway():
         model = _fit(dist, **data)
-    assert model.maximum_exists is True
+    assert model.solution.exists is True
 
 
 def test_weights_are_those_of_the_fit():
@@ -114,13 +114,13 @@ def test_weights_are_those_of_the_fit():
     x, c, w = [4.0, 7.0, 3.0, 8.0], [1, -1, -1, 1], [4.0, 3.5, 1.6, 1.4]
     for scale in (1, 1000):
         model = _fit(sp.Gompertz, x, c=c, w=np.multiply(w, scale))
-        assert model.maximum_exists is True
+        assert model.solution.exists is True
         saved = model.to_dict(with_data=True)
-        saved.pop("maximum_exists")
-        assert sp.from_dict(saved).maximum_exists is True
+        saved.pop("solution_exists")
+        assert sp.from_dict(saved).solution.exists is True
     unweighted = one_sample_exists(_fit(sp.Logistic, X, tl=1))
     weighted = _fit(sp.Logistic, X, tl=1, w=[1, 2, 1, 1, 3])
-    assert unweighted.exists is weighted.maximum_exists is True
+    assert unweighted.exists is weighted.solution.exists is True
 
 
 @pytest.mark.parametrize("seed", range(6))
@@ -128,7 +128,7 @@ def test_an_offset_with_no_ceiling_says_so_whatever_the_search_found(seed):
     x = np.round(np.random.default_rng(seed).weibull(1.5, 8) * 10 + 2, 1)
     model = _fit(sp.Weibull, x, c=[0] * 6 + [1] * 2, offset=True)
     # (no unit is known to have failed by the first failure)
-    assert model.maximum_exists is False
+    assert model.solution.exists is False
 
 
 def _mixture(x, dist):
@@ -141,22 +141,22 @@ def test_a_mixture_that_can_shrink_says_so():
     x = [1, 2, 3, 4, 6, 9, 20, 30, 33, 40]
     model = _mixture(x, sp.Weibull)
     model.maximum, model._no_highest_point = "unverified", False
-    assert model.maximum_exists is False
+    assert model.solution.exists is False
     model = _mixture(x, sp.Exponential)
-    assert model.maximum_exists is None
+    assert model.solution.exists is None
 
 
 def test_an_estimate_that_stands_for_a_limit():
     """Counts that are all 0 have no best Poisson above a mean of 0."""
     model = _fit(sp.Poisson, [0, 0, 0])
-    assert model.maximum_exists is not True
+    assert model.solution.exists is not True
 
 
 def test_it_changes_nothing_on_the_model():
     model = _fit(sp.Gamma, X, c=[0, 0, 1, 0, 1])
     before = model.to_dict()
     names = set(vars(model))
-    assert model.maximum_exists and model.maximum_check()
+    assert model.solution.exists and model.solution.check()
     assert model.to_dict() == before
     assert set(vars(model)) == names
 
@@ -164,9 +164,9 @@ def test_it_changes_nothing_on_the_model():
 def test_a_model_saved_with_its_data_can_still_be_asked():
     model = _fit(sp.Gamma, X, c=[0, 0, 1, 0, 1])
     saved = model.to_dict(with_data=True)
-    assert saved.pop("maximum_exists") is True
-    saved.pop("maximum_exists_why")
-    assert sp.from_dict(saved).maximum_exists is True
+    assert saved.pop("solution_exists") is True
+    saved.pop("solution_exists_why")
+    assert sp.from_dict(saved).solution.exists is True
 
 
 @pytest.mark.parametrize("seed", range(4))

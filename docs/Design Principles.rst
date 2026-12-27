@@ -413,7 +413,7 @@ Estimation
     higher peak elsewhere, or a likelihood that has none, can pass them.
     The word changes nothing else: bounds, tests and ``fit_best`` treat it
     as ``"verified"``. Whether there is a maximum at all is a separate
-    question, answered by ``model.maximum_exists`` (*checked* by
+    question, answered by ``model.solution.exists`` (*checked* by
     ``conformance/test_maximum.py``: ``True`` wherever the fit is
     ``"verified"``, and no proof there that there is none), and what is
     known of each model, by which theorem, is in one record (*checked* by

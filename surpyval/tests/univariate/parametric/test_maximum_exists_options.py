@@ -569,7 +569,7 @@ def test_a_failure_up_to_the_end_of_the_support_is_a_failure(end):
     explain it."""
     x = [[0.5, 0.5], [0.5, 0.5], [0.7, end]]
     model, _ = _fit(sp.Beta, x=x, c=[0, 0, 2], lfp=True)
-    assert model.maximum_exists is True and model.lfp
+    assert model.solution.exists is True and model.lfp
     # every unit failed: the best share is 1, and the rest is the Beta on
     # two failures and a unit running at 0.7
     whole, _ = _fit(sp.Beta, x=[0.5, 0.5, 0.7], c=[0, 0, 1])

@@ -562,7 +562,7 @@ there until its row says so. A new registered case goes in a row too.
 To add a proof that a model has a best answer, or a slower proof that the fit
 is it, write a function of the fitted model and add a line to ``PROOFS`` in
 ``surpyval/utils/maximum_check.py``, whose documentation says what the function
-returns. ``model.maximum_exists`` and ``model.maximum_check()`` read that
+returns. ``model.solution.exists`` and ``model.solution.check()`` read that
 table. Then change the row, and write the page again:
 
 .. code-block:: bash

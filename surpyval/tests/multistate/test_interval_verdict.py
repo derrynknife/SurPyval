@@ -278,7 +278,7 @@ def test_a_law_of_the_users_own_is_told_of_a_known_time():
         UserWarning, match="With SurPyval's Weibull .* a single time, 4, "
     ):
         model = _three(units, mine)[1]()
-    assert model.maximum == "unverified" and model.maximum_exists is None
+    assert model.maximum == "unverified" and model.solution.exists is None
 
 
 def test_a_known_time_that_one_spell_rules_out_is_not_refused():

@@ -1,5 +1,5 @@
 """Whether a one-sample likelihood has a highest value, asked of a fitted
-model (``model.maximum_exists``).
+model (``model.solution.exists``).
 
 The proofs are those that a fit is refused by, before its search:
 ``_maximum_exists`` for data without windows and
@@ -220,7 +220,7 @@ def _on_one_curve(model: Any) -> str:
 
 
 def curve_check(model: Any) -> MaximumCheck:
-    """``maximum_check()`` of a fit to truncated data of a family whose peaks
+    """``solution.check()`` of a fit to truncated data of a family whose peaks
     are on one curve: the ceiling that a fit makes only where it is quick.
 
     Examples

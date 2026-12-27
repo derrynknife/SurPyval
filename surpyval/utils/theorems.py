@@ -2,7 +2,7 @@
 
 A claim about a best answer is called *proven* only by a theorem whose proof
 is written out in the documentation and has been read by somebody who did not
-write it. ``model.maximum_check()`` and the proof record (``docs/Proof
+write it. ``model.solution.check()`` and the proof record (``docs/Proof
 Record.rst``) both ask this list. A theorem is named as ``"page: Theorem 2"``,
 the page by its path under ``docs`` without ``.rst``.
 """

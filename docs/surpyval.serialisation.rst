@@ -307,17 +307,17 @@ Keys any model writes when they apply
        hazard is 0: the time of the observation that holds it there. Its
        standard errors are approximate. SurPyval 0.35 and earlier ignore
        it.
-   * - ``maximum_exists``
+   * - ``solution_exists``
      - A fit that is not ``"verified"``, where it is shown that
        there is one (``true``) or that there is none (``false``):
-       ``model.maximum_exists``. Not written where another key says it
+       ``model.solution.exists``. Not written where another key says it
        (``maximum``, ``no_highest_point``). SurPyval 0.35 and earlier ignore
        it.
-   * - ``maximum_exists_why``
-     - With ``maximum_exists``, the reason in words.
-   * - ``maximum_check``
+   * - ``solution_exists_why``
+     - With ``solution_exists``, the reason in words.
+   * - ``solution_check``
      - A fit by another measure than a likelihood, shown to be the best when
-       it was made: what ``model.maximum_check()`` returns, as a dictionary, without
+       it was made: what ``model.solution.check()`` returns, as a dictionary, without
        the measure.
    * - ``optima``
      - A ``Parametric`` fit of whose optima something is known: their
