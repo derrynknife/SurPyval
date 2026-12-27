@@ -8,7 +8,7 @@ The Weibull Shape Without a Search
 - **Not with** :math:`+, -, \times, /` **and roots.** With failures at three different ages or more no such formula in the logs of the ages gives the best shape, whatever constants are in it (Theorems 1 and 2).
 - **As a sum, yes.** The best shape is a convergent sum, whose terms are made of weighted power sums of the log ages. From the right one of some places known beforehand twenty terms are enough for *every* complete sample (Theorem 4), and for a complete sample there is a sum that converges from any
   place, though it is no way to work (Theorem 5).
-- **As a product, faster.** From such a place each further factor doubles or triples the number of right digits, for all data (Theorem 6). From a plain start it can jump to and fro for ever. If two ends are kept it cannot, and the number of looks has a bound (Theorem 7).
+- **As a product, faster.** From such a place each further factor doubles or triples the number of right digits, for all data (Theorem 6). From a plain start it can jump to and fro without end, as was found by computation. If two ends are kept it cannot, and the number of looks has a bound (Theorem 7).
 - **And a search is not needed.** One exponential for each age, a number of passes over the data that is known before the first, and a formula: but for the rounding of the computer the result is within :math:`10^{-15}` of the best shape, in
   parts of itself, for *every* complete sample (Theorem 3). There is no condition on the data and nothing to wait for.
 
@@ -292,7 +292,7 @@ Neither factor changes when :math:`h` is divided by :math:`\mu`. Measure :math:`
 :math:`s^2`. So by Schwarz's lemma :math:`f_2 = s + s^3 p(s)`, :math:`|p| \le 0.138 / 0.16^3 < 33.7`. The step takes :math:`s` to :math:`s^3 (2 p + s p') / f_2'`, :math:`f_2' = 1 + s^2 (3 p + s p')`, :math:`|p'| \le 33.7 / (0.16 - \theta)`. For :math:`\theta \le 0.0473` :math:`\theta / (0.16 - \theta) < 0.42`, and the new :math:`\theta` is at most
 :math:`33.7 \cdot 2.42 \, \theta^3 / (1 - 0.0473^2 \cdot 33.7 \cdot 3.42) < 110 \, \theta^3`. For :math:`\theta \le 0.012` it is at most :math:`72 \, \theta^3`, in the same way.
 
-*v. The start.* :math:`b_j \le b^* \le (1 + 1/j) b_j`, :math:`j \ge 128 \nu \, b_j M`, and :math:`V \le (1 + \frac{1}{128}) b_j M`. So at the start :math:`\theta \le 6 \nu V / j \le \frac{6}{128} (1 + \frac{1}{128}) < 0.0473`. Newton's factors give 0.0042, :math:`3.3 \cdot 10^{-5}`, :math:`2.1 \cdot 10^{-9}` and :math:`8.3 \cdot 10^{-18}`, and Halley's 0.0117, :math:`1.2 \cdot 10^{-4}`, :math:`1.1 \cdot 10^{-10}` and :math:`10^{-28}`.
+*v. The start.* :math:`b_j \le b^* \le (1 + 1/j) b_j`, :math:`j \ge 128 \nu \, b_j M`, and :math:`V \le (1 + \frac{1}{128}) b_j M`. So at the start :math:`\theta \le 6 \nu V / j \le \frac{6}{128} (1 + \frac{1}{128}) < 0.0473`. Newton's factors give 0.0042, :math:`3.3 \cdot 10^{-5}`, :math:`2.1 \cdot 10^{-9}` and :math:`8.3 \cdot 10^{-18}`, and Halley's 0.0117, :math:`1.16 \cdot 10^{-4}`, :math:`1.2 \cdot 10^{-10}` and :math:`10^{-28}`.
 :math:`|\log (b / b^*)| = \rho \theta \le \theta / 6`. From then on each new :math:`\theta` is less than a hundredth of the last. :math:`\blacksquare`
 
 For the example above, from :math:`b_j = 2.2357906`, one factor of Newton's gives 2.2428248 and two 2.24282772322; one of Halley's gives 2.2428277215. The best shape is 2.24282772322.
@@ -302,9 +302,9 @@ Newton's factors give 1.295, 81.7, 1.00, 88.3, 1.00, 88.3 and so on, and Halley'
 Below :math:`b^*` :math:`m` is close to the level of the many, above it to :math:`M`, and in both places :math:`h' \approx 1`: a step goes to one over the level it is at, and that is far on the other side each time.
 
 **Theorem 7.** (Any start, with two ends.) *Keep two numbers* :math:`l < b^* \le c`, *at first* :math:`l = 1 / M` *and* :math:`c = B / M`. *Start at any* :math:`b` *between them. At each look put* :math:`b` *in the place of* :math:`l` *if* :math:`b m \le 1`, *and else in that of* :math:`c`. *If* :math:`|b m - 1| \le 1 / (128 \nu B)`, *go on with the factors alone,
-Newton's or Halley's. If not, the next* :math:`b` *is that of a factor if* :math:`m > 0`, *if it is between* :math:`l` *and* :math:`c`, *and if* :math:`|b m - 1|` *is at most half of what it was at the last look at which a factor was taken; and else it is* :math:`\sqrt{l c}`. *For all data with* :math:`M > 0` *the factors go on alone after at most*
+Newton's or Halley's. If not, the next* :math:`b` *is that of a factor if* :math:`m > 0`, *if it is between* :math:`l` *and* :math:`c`, *and if* :math:`|b m - 1|` *is at most half of what it was at the last look at which a factor was taken, if there was one; and else it is* :math:`\sqrt{l c}`. *For all data with* :math:`M > 0` *the factors go on alone after at most*
 
-.. math:: 3 + \log_2 (128 \, \nu B^2) + \log_2 (384 \, \nu^2 B^3 \log B)
+.. math:: 3 + \log_2 (128 \, \nu B^2) + \log_2 \max (1, \; 384 \, \nu^2 B^3 \log B)
 
 *looks, and then the bounds of Theorem 6 hold for them.*
 
@@ -313,13 +313,13 @@ Newton's or Halley's. If not, the next* :math:`b` *is that of a factor if* :math
 *Those followed by a factor.* At the first, :math:`0 < b m \le b M \le B`, so :math:`|b m - 1| \le B`. It is at least halved from each to the next. So there are at most :math:`1 + \log_2 (B / \varepsilon)`.
 
 *Those followed by a mean.* The look at :math:`\sqrt{l c}` moves one end there, so :math:`\log (c / l)` is at least halved. It was :math:`\log B` at first. With :math:`v = b u` the slope of :math:`b m` in :math:`\log b` is :math:`b m + \text{Var} \, v \le B + 0.542 \nu + B (B + 0.368 \nu) \le 3 \nu B^2`, by the bounds of step i of Theorem 4, which hold for every :math:`b`, with
-:math:`b m \le b M \le B`. So after :math:`k` means :math:`|b m - 1| \le 3 \nu B^2 \, 2^{-k} \log B`. This is above :math:`\varepsilon` only for :math:`k < \log_2 (3 \nu B^2 \log B / \varepsilon)`, so there are at most :math:`1 + \log_2 (3 \nu B^2 \log B / \varepsilon)`. With the look that ends it this is the number.
+:math:`b m \le b M \le B`. So after :math:`k` means :math:`|b m - 1| \le 3 \nu B^2 \, 2^{-k} \log B`. This is above :math:`\varepsilon` only for :math:`k < \log_2 (3 \nu B^2 \log B / \varepsilon)`, so there are at most :math:`1 + \log_2 (3 \nu B^2 \log B / \varepsilon)` if that logarithm is not below 0, and at most one else. With the look that ends it this is the number.
 
 *Then* :math:`|b / b^* - 1| \le \varepsilon` by Lemma 1 (b), so :math:`|\log (b / b^*)| \le 1 / (127 \nu B)`. In the units of Theorem 6 that is :math:`\theta \le 6 \nu V / (127 \nu B) \le 6 / 127 < 0.0473`, as :math:`V \le B`, and steps iii to v of its proof go on from there. :math:`\blacksquare`
 
-For a thousand complete failures at different ages the number is 31, and 37 for a million. Most samples need three or four looks in all.
+For a thousand complete failures at different ages the number is 31, and 37 for a million. By computation, 500 samples of ten kinds needed at most six looks in all with Newton's factors and four with Halley's, until :math:`|b m - 1|` was below :math:`10^{-25}`.
 
-*Units still running.* There :math:`m` can be 0 or below at a small :math:`b`, where :math:`h` is not defined. That is always below :math:`b^*`, as :math:`m` rises and is :math:`1 / b^*` there. Theorem 7 takes the mean then; at the places of Theorem 6 it does not happen; and it does not happen from any start at or above :math:`b^*`, as :math:`B / M`.
+*Units still running.* There :math:`m` can be 0 or below at a small :math:`b`, where :math:`h` is not defined. That is always below :math:`b^*`, as :math:`m` rises and is :math:`1 / b^*` there. Theorem 7 takes the mean then; at the places of Theorem 6 it does not happen. Nor is :math:`m` below 0 at any place at or above :math:`b^*`, as :math:`B / M`; but a factor from there can lead to one where it is, and then the mean is taken.
 
 *Steps that go one way,* from above :math:`b^*` down to it, are a product as well, with every factor between 0 and 1.
 
