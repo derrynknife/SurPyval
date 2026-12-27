@@ -150,3 +150,6 @@ def test_what_the_look_along_the_range_takes():
     end = _higher(AMH, lambda x: peak(x, 0.0) if x < 0.5 else 3 * x, 0.0)
     assert end.tolist() == [1.0]
     assert _higher(Gumbel, lambda x: -x, 3.0).tolist() == [1.0]
+    # (a search that ended beside the end, past the peak)
+    past = _higher(AMH, lambda x: peak(x, 0.967), 0.999999999)
+    assert past == pytest.approx([0.967], abs=1e-6)

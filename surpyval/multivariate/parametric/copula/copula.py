@@ -2020,7 +2020,8 @@ class Copula(ToldApart):
                 places[max(i - 1, 0)],
                 places[min(i + 1, len(places) - 1)],
             )
-            if low < theta[0] < high and i not in ends:
+            ended_there = low < theta[0] < high and values[i] >= here
+            if ended_there and i not in ends:
                 # (the peak that the search ended on)
                 continue
             top = minimize_scalar(
