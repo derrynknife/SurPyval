@@ -13,7 +13,7 @@ separate: its life-model parameter juggling does not fit this shape.
 import copy
 import functools
 import warnings
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import autograd.numpy as np
@@ -2910,11 +2910,30 @@ _PAST_THE_BEST = (
 )
 
 
+#: What is told of a fit at a peak that such a law is above, and what to do.
+_BELOW_A_LAW = (
+    "a law that the {} baseline only tends to, and none of the family is, is "
+    "{:.3g} higher in log-likelihood"
+)
+_BELOW_A_LAW_CONSEQUENCE = (
+    "The estimates, their standard errors and their bounds are of the fit's "
+    "own peak, and these data tell hardly anything of the baseline's scale"
+)
+_BELOW_A_LAW_ADVICE = (
+    "add units that were watched whether they failed or not, or compare the "
+    "fits with other baselines"
+)
+#: How far below such a law, as a share of the size of the log-likelihood, a
+#: fit still is on its way there.
+_ON_THE_WAY = 1e-6
+
+
 def held_to_a_limit(
     verdict: SearchVerdict,
     data: SurpyvalData,
     fitter: Any,
     fixed: dict,
+    coefficient_bounds: "Sequence[tuple[Any, Any]]" = (),
 ) -> SearchVerdict:
     """``verdict`` on a fit of truncated data that passed the checks, held to
     the laws that its baseline tends to as its parameters run off (#2400). The
@@ -2923,11 +2942,21 @@ def held_to_a_limit(
     (``_truncated_maximum.best_limit``). Units that are in the data only
     because they failed by some age say nothing of the scale once failures are
     rare, and the likelihood is so level on the way there that a search passes
-    every check."""
+    every check. A fit well below such a law is at a peak of its own, a
+    ``"local maximum"``.
+
+    Nothing is said where the law may be out of reach: with a parameter of the
+    baseline held, a coefficient held at another value than 0, or
+    ``coefficient_bounds`` that leave out 0."""
     if verdict.maximum not in PASSED_CHECKS or verdict.gap is not None:
         return verdict
     if any(value != 0 for value in fixed.values()) or any(
         name in fixed for name in fitter.param_map
+    ):
+        return verdict
+    if any(
+        (low is not None and low > 0) or (high is not None and high < 0)
+        for low, high in coefficient_bounds
     ):
         return verdict
     limit = best_limit(fitter.dist, data)
@@ -2936,6 +2965,11 @@ def held_to_a_limit(
     value = -float(verdict.res.fun)
     if not np.isfinite(limit.log_likelihood) or limit.beaten_by(value):
         return verdict
+    name = getattr(fitter.dist, "name", "")
+    below = limit.log_likelihood - value
+    if below > _ON_THE_WAY * max(1.0, abs(value)):
+        reason = _BELOW_A_LAW.format(name, as_weighted(below, data.n, data.w))
+        return verdict._replace(maximum="local maximum", reason=reason)
     with ignoring_warnings():
         try:
             alone = fitter.dist._fit_from_surpyval_data(data)
@@ -2943,7 +2977,6 @@ def held_to_a_limit(
         except ValueError:
             better = -np.inf
     if limit.beaten_by(better):
-        name = getattr(fitter.dist, "name", "")
         return verdict._replace(
             maximum="unverified",
             reason=_PAST_THE_BEST.format(name, better - value),
@@ -2978,6 +3011,10 @@ def say_verdict(
                 str(getattr(res, "message", "")).rstrip(".")
             )
         warn_unverified(what, reason)
+    elif verdict.maximum == "local maximum" and verdict.reason:
+        warn_local_maximum(
+            verdict.reason, _BELOW_A_LAW_CONSEQUENCE, _BELOW_A_LAW_ADVICE
+        )
 
 
 def finish_search(
@@ -3946,7 +3983,9 @@ def fit_log_linear(
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
             )
-            verdict = held_to_a_limit(verdict, data, fitter, fixed)
+            verdict = held_to_a_limit(
+                verdict, data, fitter, fixed, bounds[fitter.k_dist :]
+            )
         if (
             ridge
             and verdict.gap is None

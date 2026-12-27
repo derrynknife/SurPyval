@@ -601,8 +601,47 @@ def test_issue_2400_better_parameters_elsewhere():
     assert "other parameters are better" in held.reason
     # One that is above the limit is left as it is
     above = verdict._replace(res=SimpleNamespace(fun=level.fun - 0.01))
-    asked = (above, data, surv.WeibullPH)
-    assert _fit_skeleton.held_to_a_limit(*asked, {}) is above
-    # and nothing is said with a parameter of the baseline held
-    asked = (verdict, data, surv.WeibullPH, {"beta": 2.0})
-    assert _fit_skeleton.held_to_a_limit(*asked) is verdict
+    asked = (above, data, surv.WeibullPH, {})
+    assert _fit_skeleton.held_to_a_limit(*asked) is above
+
+
+def _level_verdict(below):
+    """A search that passed the checks ``below`` the limit of ``_RARE[2]``."""
+    x, tr = _RARE[2][:2]
+    data = surv.SurpyvalData(x=x, tr=tr)
+    limit = _fit_skeleton.best_limit(surv.Weibull, data)
+    res = SimpleNamespace(fun=below - limit.log_likelihood)
+    return data, _fit_skeleton.SearchVerdict(res, "not proven", None, [])
+
+
+@pytest.mark.parametrize(
+    "fixed, bounds, said",
+    [
+        ({}, [(None, None)], True),
+        ({"coef_0": 0.0}, [(None, None)], True),
+        ({}, [(0, None)], True),
+        ({"beta": 2.0}, [(None, None)], False),
+        ({"coef_0": 0.5}, [(None, None)], False),
+        ({}, [(0.1, None)], False),
+        ({}, [(None, -0.1)], False),
+    ],
+)
+def test_issue_2400_nothing_where_the_limit_is_out_of_reach(
+    fixed, bounds, said
+):
+    data, verdict = _level_verdict(1e-9)
+    asked = (verdict, data, surv.WeibullPH, fixed, bounds)
+    held = _fit_skeleton.held_to_a_limit(*asked)
+    assert (held.maximum == "no finite maximum") == said
+    assert said or held is verdict
+
+
+def test_issue_2400_a_peak_below_the_limit_did_not_run_off():
+    data, verdict = _level_verdict(0.5)
+    asked = (verdict, data, surv.WeibullPH, {})
+    held = _fit_skeleton.held_to_a_limit(*asked)
+    assert held.maximum == "local maximum" and not held.runaway
+    with pytest.warns(UserWarning, match="A local maximum: a law") as said:
+        _fit_skeleton.say_verdict(held)
+    text = str(said[0].message)
+    assert "0.5 higher" in text and "runs on" not in text
