@@ -28,6 +28,13 @@ the rows of the mean of ``z`` in the range less that in the window, and its
 bend the variance in the one less that in the other, which is no smaller. The
 second parameter is ``a`` in the place of :math:`\log k`.
 
+*Between two points of the grid* a small peak can stand beside a higher one.
+There the curve rises at both points, or falls at both, and is level somewhere
+between them. Its slope is had from one more look at each point, as at the best
+``k`` it is the slope with that ``k`` held; the cubic through the values and
+slopes of the two then says where to put more points
+(:func:`_looked_between`).
+
 *No best* ``k``. Where every unit that failed did so in a window that is shut
 the likelihood can rise all the way to ``k = 0``, a power law in the windows.
 The curve goes on there with that limit, and a hump there is no peak: ``k`` is
@@ -76,8 +83,9 @@ _AT_ONCE = 400_000
 #: Steps for the best ``k``, at most, and how close to it (Newton's last step
 #: squares that)
 _STEPS, _CLOSE = 60, 1e-7
-#: What is no dip between two peaks: a share of the log-likelihood's size
-_LEVEL = 1e-10
+#: What is no dip between two peaks: a share of the log-likelihood's size. (On
+#: 5,000 units it was off by 1e-6 at a shape of 1e9, where the curve is level.)
+_LEVEL = 1e-8
 
 
 class Curve(NamedTuple):
@@ -489,6 +497,69 @@ def _grid(curve: Curve) -> Array:
     return up
 
 
+#: Where the curve is looked at once more between two points of the grid: where
+#: its slope there can fall below this share of what it is at them; at how many
+#: places; and how often
+_FLAT, _BETWEEN, _AGAIN = 0.1, 3, 2
+#: And what is no change from one point to the next, as a share
+_STILL = 1e-6
+
+
+def _looked_between(
+    curve: Curve, b: Array, along: Along
+) -> "tuple[Array, Along]":
+    """``b`` and the curve there, with some places more: between neighbours
+    where a peak can stand that neither shows, as the curve rises, or falls,
+    at both. The cubic through the values and slopes of the two says where
+    that can be: it is level, or nearly, somewhere between them."""
+    new = np.ones(len(b), dtype=bool)
+    slope = np.zeros(len(b))
+    for _ in range(_AGAIN):
+        # (the best k stays where it is for the slope: it is at a top)
+        by = np.minimum(1e-6 * np.abs(b[new]), 1e-5)
+        beside = likelihood(curve, b[new] + by, along.log_k[new])
+        with np.errstate(all="ignore"):
+            slope[new] = (beside - along.value[new]) / by * np.abs(b[new])
+            # (in the log of b, over the stretch from one to the next)
+            step = np.abs(np.diff(np.log(np.abs(b))))
+            one, two = slope[:-1] * step, slope[1:] * step
+            mean = np.diff(along.value)
+            sign = np.sign(one)
+            c1, c2 = 6.0 * mean - 4.0 * one - 2.0 * two, one + two - 2.0 * mean
+            at = np.clip(-c1 / (6.0 * c2), 0.0, 1.0)
+            least = np.fmin(
+                sign * (one + c1 * at + 3.0 * c2 * at**2), sign * two
+            )
+            flat = least < _FLAT * np.fmin(np.abs(one), np.abs(two))
+        fine = np.isfinite(step) & np.isfinite(least)
+        # (not where the curve is level but for rounding, as it is far out)
+        size = _STILL * np.maximum(1.0, np.abs(along.value[1:]))
+        fine &= np.abs(mean) > size
+        # (nor beside a top that the points show)
+        top = np.zeros(len(b) + 2)
+        top[1:-1] = along.value
+        top[[0, -1]] = -np.inf
+        shown = (top[1:-1] >= top[:-2]) & (top[1:-1] >= top[2:])
+        fine &= (one * two > 0) | ~(shown[:-1] | shown[1:])
+        # (next to a point that has been added, not next to old ones again)
+        fresh = new[:-1] | new[1:]
+        i = np.flatnonzero(flat & fine & fresh)
+        if not len(i):
+            break
+        part = np.arange(1, _BETWEEN + 1) / (_BETWEEN + 1.0)
+        more = b[i, None] * (b[i + 1, None] / b[i, None]) ** part
+        found = follow(curve, more.ravel())
+        where = np.repeat(i + 1, _BETWEEN)
+        b = np.insert(b, where, more.ravel())
+        along = Along(
+            np.insert(along.log_k, where, found.log_k),
+            np.insert(along.value, where, found.value),
+        )
+        slope = np.insert(slope, where, 0.0)
+        new = np.insert(np.zeros(len(new), dtype=bool), where, True)
+    return b, along
+
+
 def _humps(value: Array, known: Array) -> "list[int]":
     """Where ``value`` is above both its neighbours, a dip that is no more
     than rounding left out, and there is a best ``k`` there or next to it."""
@@ -567,6 +638,9 @@ def every_peak(
         return _by_fewer(curve)
     b = _grid(curve) if grid is None else grid
     along = along_it(curve, b)
+    if along_it is follow:
+        # (by the slope of one sample's likelihood)
+        b, along = _looked_between(curve, b, along)
     known = np.isfinite(along.log_k)
     at = _humps(along.value, known)
     if not at:
