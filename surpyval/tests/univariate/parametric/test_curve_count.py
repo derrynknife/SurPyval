@@ -1,0 +1,250 @@
+"""The exact count of the peaks on one curve (``fitters/_curve_count``,
+``docs/proofs/counting_peaks.rst``, Theorems 16 to 19): each bound by itself,
+and the counts."""
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.tests.univariate.parametric.test_every_peak import (
+    THREE,
+    _built,
+    _quietly,
+)
+from surpyval.univariate.parametric import _optima as table
+from surpyval.univariate.parametric.fitters import _curve_count as cc
+from surpyval.univariate.parametric.fitters import _one_curve as oc
+from surpyval.univariate.parametric.fitters._curve_ceiling import side_of
+
+inf = np.inf
+MOST = 400_000
+
+
+def _curve(name="Weibull", **data):
+    return oc.curve_of(getattr(sp, name), sp.SurpyvalData(**data))
+
+
+def _count(curve):
+    near = [oc.member_at(curve, t.params)[0] for t in oc.every_peak(curve)]
+    return cc.count(curve, near, MOST)
+
+
+def _sample(k):
+    """Few rows of every kind through windows of every kind, many units each:
+    every second one is the three-peak data with other counts and ages."""
+    rng = np.random.default_rng([2417, k])
+    if k % 2:
+        x = np.array(THREE["x"], dtype=float)
+        x *= np.exp(0.1 * rng.normal(size=(8, 1)))
+        n = np.array(THREE["n"]) * np.exp(0.5 * rng.normal(size=8))
+        tr = np.maximum(np.array(THREE["tr"]), 1.01 * x[:, 1])
+        n = np.maximum(np.round(n), 1).astype(int)
+        return {**THREE, "x": x, "n": n, "tr": tr}
+    rows = {"x": [], "c": [], "n": [], "tl": [], "tr": []}
+    for _ in range(int(rng.integers(3, 9))):
+        ages = np.exp(np.sort(rng.normal(size=4)))
+        c = int(rng.choice([-1, 0, 1, 2]))
+        x = {-1: ages[[2, 2]], 2: ages[[1, 2]]}.get(c, ages[[1, 1]])
+        late, shut = rng.random(2) < 0.5
+        row = (x, c, int(rng.integers(1, 40)), ages[0] * late)
+        row = (*row, ages[3] if shut else inf)
+        for name, v in zip(rows, row):
+            rows[name].append(v)
+    return rows
+
+
+def _slope(curve, b, log_k, h=1e-6):
+    """The two slopes of the log-likelihood, in ``b`` and the log of ``k``."""
+    at = np.array([[h, 0], [-h, 0], [0, h], [0, -h]])
+    v = oc.likelihood(curve, b + at[:, 0], log_k + at[:, 1])
+    return (v[0] - v[1]) / (2 * h), (v[2] - v[3]) / (2 * h)
+
+
+def test_the_three_peaks_are_three():
+    counted = _count(_curve(**THREE))
+    assert counted.number == 3 == len(counted.strips)
+    curve = _curve(**THREE)
+    at = sorted(
+        oc.member_at(curve, p)[0]
+        for p in ([36.2332, 0.905754], [679.471, 0.128852], [11.2362, 4.57767])
+    )
+    assert all(a < b < c for b, (a, c) in zip(at, counted.strips))
+
+
+@pytest.mark.parametrize("name", ["Gumbel", "GumbelLEV"])
+def test_the_same_on_other_scales(name):
+    y = {k: np.asarray(THREE[k], dtype=float) for k in ("x", "tl", "tr")}
+    with np.errstate(divide="ignore"):
+        y = {k: np.log(v) for k, v in y.items()}
+    c = np.array(THREE["c"])
+    if name == "GumbelLEV":
+        y = {"x": -y["x"][:, ::-1], "tl": -y["tr"], "tr": -y["tl"]}
+        c = np.where(np.abs(c) == 1, -c, c)
+    assert _count(_curve(name, **y, c=c, n=THREE["n"])).number == 3
+
+
+def test_a_peak_that_the_search_misses_is_counted():
+    # A shoulder 20 below the best, all but level
+    data = {
+        "x": [[4.5, 4.5], [9.7, 9.7], [10.1, 10.1], [139.0, 139.0]]
+        + [[5.3, 265.0], [5.5, 275.0], [4.9, 4.9], [10.4, 10.4]],
+        "c": THREE["c"],
+        "tl": THREE["tl"],
+        "tr": THREE["tr"],
+    }
+    seen = set()
+    for some in range(40):
+        rng = np.random.default_rng([7, some])
+        n = np.array(THREE["n"]) * np.exp(0.5 * rng.normal(size=8))
+        curve = _curve(**data, n=np.maximum(np.round(n), 1).astype(int))
+        found, counted = len(oc.every_peak(curve)), _count(curve)
+        assert counted.number >= found
+        seen.add((found, counted.number))
+    assert (2, 3) in seen or (1, 2) in seen
+
+
+@pytest.mark.parametrize("k", range(24))
+def test_the_count_is_that_of_a_fine_climb(k):
+    curve = _curve(**_sample(k))
+    if curve is None:
+        pytest.skip("rows that say nothing")
+    counted = _count(curve)
+    if counted.number is None:
+        assert counted.why
+        return
+    near = [oc.member_at(curve, t.params)[0] for t in oc.every_peak(curve)]
+    low, high = cc._first(curve, near)
+    along = oc.follow(curve, np.geomspace(max(low, 1e-3), high, 4000))
+    v, known = along.value, np.isfinite(along.log_k)
+    level = 1e-11 * (1 + np.abs(v[1:-1]))
+    top = (v[1:-1] > v[:-2] + level) & (v[1:-1] > v[2:] + level)
+    top &= known[:-2] & known[1:-1] & known[2:]
+    assert counted.number == np.sum(top)
+
+
+@pytest.mark.parametrize("k", range(16))
+def test_no_level_point_beyond_the_ends(k):
+    # Each end by itself: at no k are both slopes zero there
+    curve = _curve(**_sample(k))
+    ends = "" if curve is None else cc._first(curve, [1.0])
+    if isinstance(ends, str):
+        pytest.skip("no ends for these rows")
+    low, high = ends
+    for b, sign in ((low * np.geomspace(0.01, 1, 5), 1),) * (low > 0) + (
+        (high * np.geomspace(1, 4, 5), -1),
+    ):
+        along = oc.follow(curve, b)
+        for one, log_k in zip(b, along.log_k):
+            if np.isfinite(log_k):
+                h = 1e-5 * one
+                slope = np.diff(oc.follow(curve, [one - h, one + h]).value)
+                assert sign * slope[0] > 0
+
+
+@pytest.mark.parametrize("k", range(12))
+def test_the_slopes_over_a_strip_hold_those_inside(k):
+    curve = _curve(**_sample(k))
+    if curve is None:
+        pytest.skip("rows that say nothing")
+    rng = np.random.default_rng([2418, k])
+    lo = np.exp(rng.uniform(-1, 3, 40))
+    hi = lo * (1 + rng.choice([1e-3, 0.02, 0.1], 40))
+    over = cc.slopes_over(side_of(curve), lo, hi)
+    seen = 0
+    for i in range(40):
+        for b in rng.uniform(lo[i], hi[i], 3):
+            h = 1e-4 * b
+            along = oc.follow(curve, [b - h, b, b + h])
+            if not np.isfinite(over.slope.lo[i]):
+                continue
+            seen += 1
+            # (a best k is promised there)
+            assert np.all(np.isfinite(along.log_k))
+            slope = _slope(curve, b, along.log_k[1])[0]
+            off = 1e-4 * (1 + abs(slope))
+            assert over.slope.lo[i] - off <= slope <= over.slope.hi[i] + off
+            v = along.value
+            bend = (v[0] - 2 * v[1] + v[2]) / h**2
+            off = 1e-2 * (1 + abs(bend)) + 1e-10 * abs(v[1]) / h**2
+            assert over.bend.lo[i] - off <= bend <= over.bend.hi[i] + off
+    assert seen or not np.any(np.isfinite(over.slope.lo))
+
+
+def test_strips_next_to_no_rate_have_no_level_point():
+    # Every failure is there only because it came by 20: the best rate is 0 at
+    # small shapes
+    curve = _curve(x=[4, 7, 9, 12, 15], tr=20)
+    side, b = side_of(curve), np.geomspace(0.05, 8, 60)
+    none = cc.next_to_no_rate(side, b[:-1], b[1:])
+    best = oc.follow(curve, b).log_k
+    assert none.any() and not none.all()
+    for i in np.flatnonzero(none):
+        if np.isfinite(best[i]):
+            assert abs(_slope(curve, b[i], best[i])[0]) > 1e-6
+    assert _count(curve).number == 1
+
+
+def test_one_age_that_explains_every_row_has_no_end():
+    # (``K`` peaks, and a limit as the shape grows)
+    curve = _curve(**_built(3, 40, 2000))
+    assert not any(cc.none_above(curve, B) for B in 10.0 ** np.arange(9))
+    counted = _count(curve)
+    assert counted.number is None and "large slopes" in counted.why
+
+
+def test_rows_that_say_nothing_at_small_shapes_have_no_end():
+    # Looked at once from the start, and more only in windows with two ends
+    curve = _curve(
+        x=[5, 5, 9, 4], c=[-1, 1, -1, 1], tl=[0, 0, 3, 3], tr=[inf, inf, 20, 9]
+    )
+    assert not any(cc.none_below(curve, b) for b in 0.1 ** np.arange(1, 9))
+
+
+def test_other_families_are_not_counted():
+    for name in ("Gompertz", "Normal"):
+        curve = _curve(name, x=[4, 7, 9, 12, 15], tr=20)
+        assert "this family" in _count(curve).why
+
+
+def test_a_count_is_exact_only_once_its_theorems_are_read(monkeypatch):
+    model = _quietly(sp.Weibull.fit, **THREE)
+    monkeypatch.setattr(table, "is_read", lambda text: False)
+    count = model.solution.count_optima()
+    assert (count.number, count.how) == (3, "at least")
+    assert "nobody else has read" in count.why
+    monkeypatch.setattr(table, "is_read", lambda text: True)
+    count = model.solution.count_optima()
+    assert (count.number, count.how) == (3, "exactly")
+    assert str(count).startswith("exactly 3, proven (proofs/counting_peaks")
+
+
+def test_too_much_work_is_said(monkeypatch):
+    monkeypatch.setattr(table, "_WORK", 10)
+    count = _quietly(sp.Weibull.fit, **THREE).solution.count_optima()
+    assert count.how == "at least" and "too much work" in count.why
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize("ages, best", [([1, 2, 3], True), ([7, 8, 9], False)])
+def test_one_rate_has_a_best_below_the_middle_of_the_window(name, ages, best):
+    # (Theorem 19: failures seen only by 10)
+    u = np.array(ages) if name == "Exponential" else np.array(ages) ** 2
+    assert best == (np.mean(u) < (10 if name == "Exponential" else 100) / 2)
+
+    class Model:
+        dist = getattr(sp, name)
+        surv_data = sp.SurpyvalData(ages, tr=10)
+
+    assert table._one_rate_has_a_best(Model) is best
+
+
+def test_an_exponential_is_known_to_have_one_once_that_is_read(monkeypatch):
+    solution = sp.Exponential.fit([1, 2, 3], tr=10).solution
+    was = table.is_read
+    new = "proofs/counting_peaks: Theorem 19"
+    monkeypatch.setattr(table, "is_read", lambda t: t != new and was(t))
+    assert solution.count_optima().how == "at most"
+    monkeypatch.setattr(table, "is_read", lambda t: t == new or was(t))
+    assert str(solution.count_optima()) == (
+        "exactly 1, proven (proofs/counting_peaks: Theorems 2 and 19)"
+    )

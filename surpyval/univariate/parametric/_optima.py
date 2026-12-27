@@ -7,7 +7,7 @@ is one peak at most; or a search found that many, which says nothing of
 others, and is never called the number there are."""
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
@@ -23,6 +23,8 @@ from surpyval.utils.solution import OptimaCount, Optimum
 from surpyval.utils.theorems import is_read
 
 from ._other_peaks import _LEVEL
+from .fitters._curve_count import count
+from .fitters._one_curve import curve_of, member_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
 
 if TYPE_CHECKING:
@@ -35,6 +37,9 @@ _FIRST = "Proofs That a Fit Has a Solution"
 _TRUNCATED = "proofs/truncated"
 _GAMMA = "proofs/gamma_beta_gompertz"
 _COUNTING = "proofs/counting_peaks"
+
+#: At most one best rate
+_ONE_RATE = f"{_COUNTING}: Theorem 2"
 
 #: The families that are a location and a scale with a strictly log-concave
 #: density, on the age or on its log
@@ -91,7 +96,7 @@ def _by_the_rows(name: str, dist: Any, data: Any) -> str:
     if name in ("Exponential_", "Rayleigh_"):
         # (its one parameter is the second of that theorem: it holds at every
         # value of a first one that there is not)
-        return f"{_COUNTING}: Theorem 2"
+        return _ONE_RATE
     exact, n = rows.exact, np.asarray(rows.n, dtype=float)
     late, shut = np.isfinite(rows.tl), np.isfinite(rows.tr)
     if name in _PLACE_AND_SPREAD and truncated_rows(dist, data) is None:
@@ -170,8 +175,55 @@ def count_of(model: Any) -> OptimaCount:
     found = number_known(model)
     if found is None:
         return OptimaCount(None, "not known", _not_known(model))
+    return _counted(model, found)
+
+
+#: The most work, in strips times rows, for a count: some 20 s
+_WORK = 2_000_000
+#: What a count on the one curve of a family rests on
+_COUNT = f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18"
+
+
+def _counted(model: Any, found: int) -> OptimaCount:
+    """The count for a fit whose search ``found`` that many peaks."""
+    known = OptimaCount(found, "at least", "a search can miss one")
+    if model.data is None or not _is_plain(model):
+        return known
+    if not only_own_laws(model):
+        return known
+    model._ensure_surv_data()
+    curve = curve_of(model.dist, model.surv_data)
+    if curve is None:
+        return known
+    peaks = [model.params, *(peak.params for peak in model._other_peaks)]
+    near = [member_at(curve, params)[0] for params in peaks]
+    try:
+        counted = count(curve, near, _WORK)
+    except (ArithmeticError, ValueError):
+        return known
+    if counted.number is None:
+        return known._replace(why=f"they could not be counted: {counted.why}")
+    if counted.number < found:
+        return OptimaCount(
+            None,
+            "not known",
+            f"a search found {found}, and a count gives {counted.number}",
+        )
+    if not is_read(_COUNT):
+        return known._replace(
+            why=f"a count gives {counted.number}, by an argument that nobody "
+            f"else has read yet ({_COUNT})"
+        )
+    more = (
+        f"; the fit's search found {found} of them"
+        if counted.number > found
+        else ""
+    )
     return OptimaCount(
-        found, "at least", "a search found them, and it can miss one"
+        counted.number,
+        "exactly",
+        "every point at which the slopes are zero was counted" + more,
+        _COUNT,
     )
 
 
@@ -188,6 +240,33 @@ def _together(one: str, other: str) -> str:
     )
     every = numbers.replace(",", " ").replace(" and ", " ").split()
     return f"{page}: Theorems {', '.join(every[:-1])} and {every[-1]}"
+
+
+def _one_rate_has_a_best(model: Any) -> bool:
+    """Whether an Exponential or a Rayleigh has a best answer
+    (``proofs/counting_peaks``, Theorem 19): by the kinds of the rows, or by a
+    sum that is above 0 by more than rounding."""
+    data, dist = model.surv_data, model.dist
+    rows = rows_of(data, dist.support)
+    power = 1 if type(dist).__name__ == "Exponential_" else 2
+    p, q, l, r = (
+        np.maximum(v, 0.0) ** power
+        for v in (rows.start, rows.end, rows.tl, rows.tr)
+    )
+    if not np.any(p > l):
+        return False
+    shut = np.isfinite(r)
+    if np.any(np.isfinite(q) & ~shut):
+        return True
+    n = np.asarray(rows.n, dtype=float)
+    terms = np.concatenate(
+        [
+            0.5 * n[shut] * ((l + r) - (p + q))[shut],
+            -n[~shut] * (p - l)[~shut],
+        ]
+    )
+    ages = float(np.sum(n[shut] * r[shut]) + np.sum((n * p)[~shut]))
+    return bool(np.sum(terms) > 1e-9 * ages)
 
 
 def _late_entry_has_a_best(model: Any) -> bool:
@@ -219,6 +298,9 @@ def _that_there_is_one(model: Any, theorem: str) -> str:
     ``theorem``, has a best value; ``""`` where none is known, or read."""
     if theorem == _WITH_RUNNING["Weibull_"] and _late_entry_has_a_best(model):
         return theorem
+    if theorem == _ONE_RATE and _one_rate_has_a_best(model):
+        there = f"{_COUNTING}: Theorem 19"
+        return there if is_read(there) else ""
     known = existence(model)
     if known.exists is not True:
         return ""
