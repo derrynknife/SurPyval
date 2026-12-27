@@ -1,0 +1,4 @@
+import json,numpy as np
+a,b=(sum((json.load(open(f"w_{t}_{k}.json")) for k in (1,2)),[]) for t in ("bl","dv")); T=np.array([r[4] for r in a]); d=np.abs(np.array([r[5] for r in a])-T); o=np.abs(np.array([r[5] for r in b])-T); print(len(a),"windows")
+for lo in (-5,-20,-600): s=(T>lo); print("chance above e^%d:"%lo,s.sum(),"| off over 1e-4 now",np.sum(d[s]>1e-4),"dev",np.sum(~(o[s]<=1e-4)),"| over .01 now",np.sum(d[s]>.01),"dev",np.sum(~(o[s]<=.01)),"| worst now %.1e dev %.1e"%(d[s].max(),np.nanmax(o[s])),"worse than dev by over 1e-6",np.sum(d[s]>o[s]+1e-6),"same to the bit",sum(x[5]==y[5] for x,y,k in zip(a,b,s) if k))
+for i in np.argsort(-d)[:9]: print("%.1e dev %.1e"%(d[i],o[i]),a[i][0],[["%.4g"%v for v in p] for p in a[i][1]],"(%.5g, %.5g]"%(a[i][2],a[i][3]),"true %.7g now %.7g"%(a[i][4],a[i][5]))
