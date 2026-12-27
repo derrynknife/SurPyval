@@ -23,6 +23,7 @@ from typing import Any, NamedTuple
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
+from autograd import elementwise_grad
 from autograd.tracer import getval, isbox
 
 from surpyval.utils.share_window import FEW_DIGITS
@@ -33,8 +34,8 @@ HUGE = 1e5
 #: The log chance below which a window's rows are taken given it
 STEEP = -1e4
 
-#: The size of the log chance to have failed above which the rate of it, from
-#: the difference of two logs, has lost its digits
+#: The size of the log chance to have failed above which the rate of it is
+#: its slope: the difference of two logs has lost its digits
 LOST = 1e6
 
 #: How a window's rows are taken: as they were, from the survival to its
@@ -86,6 +87,15 @@ def is_steep(log_chance: npt.ArrayLike) -> npt.NDArray:
     return onp.asarray(_plain(log_chance), dtype=float) < STEEP
 
 
+def _slope(log: Callable[[Any], Any], ages: npt.NDArray) -> Any:
+    """The slope of ``log`` in each of the ``ages``; nan for one that
+    autograd cannot differentiate in them."""
+    try:
+        return elementwise_grad(log)(ages)
+    except (NotImplementedError, TypeError, ValueError):
+        return onp.full(len(ages), onp.nan)
+
+
 def ways_of(
     entry: npt.NDArray,
     end: npt.NDArray,
@@ -131,26 +141,31 @@ def parts_given_window(
     log = life.log_sf if way == ALIVE else life.log_ff
 
     def rate(x: npt.NDArray, by: npt.NDArray) -> Any:
+        """The hazard, or the rate at which the chance to have failed grows:
+        the difference of the logs of the density and of that chance or,
+        where those are huge, the slope of the second."""
         if way == ALIVE:
             return life.hf(x, by)
-        return np.exp(life.log_df(x, by) - life.log_ff(x, by))
+        chance = life.log_ff(x, by)
+        plain = np.exp(life.log_df(x, by) - chance)
+        far = onp.abs(_plain(chance)) > LOST
+        if not far.any():
+            return plain
+        slope = _slope(lambda ages: life.log_ff(ages, by[far]), x[far])
+        return np.where(far, slope[onp.cumsum(far) - 1], plain)
 
     def gap(
         near: npt.NDArray, far: npt.NDArray, by: npt.NDArray, beyond: Any
     ) -> Any:
         """``log G(near) - log G(far)``, ``G`` the survival or the chance to
         have failed. A difference that has few digits left is what the rate
-        gathers between the two. (That of the chance to have failed is known
-        from two logs, and not at all where they are huge.)"""
+        gathers between the two."""
         at = log(near, by)
-        out = at - beyond
+        # (0 from an age to itself, and without the slopes of the two, beside
+        # which the others' are less than the last place)
+        out = np.where(near != far, at - beyond, 0.0)
         size = onp.abs(_plain(at))
         few = _plain(out) <= FEW_DIGITS * size
-        if way == FAILED:
-            none = few & (size > LOST) & (near != far)
-            none &= _plain(out) <= 100 * onp.finfo(float).eps * size
-            out = np.where(none, onp.nan, out)
-            few &= size <= LOST
         few &= near != far
         if few.any():
             low, high = (
@@ -187,10 +202,13 @@ def parts_given_window(
         else:
             density, chance = life.log_df(at, by), log(edge[rows], by)
             value = density - chance
-            # (the difference of two huge numbers may be anything)
-            unit = onp.finfo(float).eps * onp.abs(_plain(chance))
-            lost = (onp.abs(_plain(value)) <= 100 * unit) & (unit > 1e-6)
-            value = np.where(lost, onp.nan, value)
+            # (the difference of two huge numbers has few digits left)
+            lost = onp.abs(_plain(chance)) > LOST
+            if lost.any():
+                near, far, by = edge[rows][lost], at[lost], by[lost]
+                passed = gap(near, far, by, log(far, by))
+                known = np.log(rate(far, by)) - passed
+                value = np.where(lost, known[onp.cumsum(lost) - 1], value)
         row.append((rows, value))
     if way == ALIVE:
         near, apart = opens, ~exact & (opens > entry)

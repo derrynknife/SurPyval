@@ -98,9 +98,10 @@ def by_the_log_age(
     distribution (``None``)."""
     if not takes_logs(dist, dist_params):
         return None
-    inside = x[(x > 0) & onp.isfinite(x)]
+    ages = unboxed(x)
+    inside = ages[(ages > 0) & onp.isfinite(ages)]
     scale = _SCALE[dist.name](dist_params) if dist.name in _SCALE else 1.0
-    if inside.size < x.size or inside.size == 0:
+    if inside.size < ages.size or inside.size == 0:
         return None
     if not _is_far(phi, inside, scale):
         return None
@@ -108,7 +109,7 @@ def by_the_log_age(
 
     name, of = OF_THE_LOG[dist.name]
     location, spread = of(*dist_params)
-    return getattr(surpyval, name), onp.log(x), (location - log_phi(), spread)
+    return getattr(surpyval, name), np.log(x), (location - log_phi(), spread)
 
 
 def in_range(name: str, age: Any, factors: Any, params: Any) -> npt.NDArray:

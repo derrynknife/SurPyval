@@ -533,3 +533,75 @@ def test_a_model_without_a_hazard_of_its_own():
     assert ours == pytest.approx(
         regression_neg_ll(WithHazard(), data, *own), rel=1e-9
     )
+
+
+def at_its_end(ages, end, z=0.0):
+    """Failures at 1 and 2 and at the ``ages``, whose windows ended at
+    ``end``."""
+    x = np.array([*ages, 1.0, 2.0])
+    tr = np.array([*[end] * len(ages), 9.0, 9.0])
+    t = np.column_stack([np.full(len(x), -np.inf), tr])
+    n = [3] * len(ages) + [1, 2]
+    data = sp.SurpyvalData(x, None, n, t, group_and_sort=False)
+    data.add_covariates(np.array([*[z] * len(ages), 1.0, 1.0])[:, None])
+    return data
+
+
+@pytest.mark.parametrize("end", [-30.0, -38.0, -42.0, -300.0])
+@pytest.mark.parametrize("kind", ["", "share", "PH", "AFT", "PO"])
+def test_a_failure_at_the_very_end_of_its_window(end, kind):
+    """Its density given that it had failed by then is the rate at which that
+    chance grows, exp(-(x - mu) / sigma) / sigma for a GumbelLEV; taken from
+    two huge logs it was anything, and then no number."""
+    if kind in ("", "share"):
+        share = 0.4 if kind else 1.0
+
+        def value(v, ages):
+            data = at_its_end(ages, end)
+            return -sp.GumbelLEV._neg_ll_func(data, v[0], v[1], 0, 0, share)
+
+    else:
+        fitter = getattr(sp, kind)(sp.GumbelLEV)
+
+        def value(v, ages):
+            return -fitter.neg_ll(at_its_end(ages, end), v[0], v[1], 0.3)
+
+    def own(v):
+        return value(v, [end]) - value(v, [])
+
+    mu, sigma = v = np.array([0.3, 1.2])
+    far = (end - mu) / sigma
+    assert own(v) == pytest.approx(-3 * (far + np.log(sigma)), rel=1e-12)
+    assert grad(own)(v) == pytest.approx(
+        [3 / sigma, 3 * (far - 1) / sigma], rel=1e-9
+    )
+    second = [
+        [0.0, -3 / sigma**2],
+        [-3 / sigma**2, 3 * (1 - 2 * far) / sigma**2],
+    ]
+    assert hessian(own)(v) == pytest.approx(np.array(second), rel=1e-8)
+    # One last place before the end, which is far where the chance is steep
+    before = np.nextafter(end, -np.inf)
+    lost = np.exp(-far) * np.expm1((end - before) / sigma)
+    assert value(v, [before]) - value(v, []) == pytest.approx(
+        -3 * ((before - mu) / sigma + np.log(sigma) + lost), rel=1e-6
+    )
+
+
+@pytest.mark.parametrize("end", [-20.0, -42.0])
+def test_a_mixture_with_a_failure_at_the_very_end_of_its_window(end):
+    """The likelier component to have failed by then is all that counts."""
+    x, tr = [end, 1.0, 1.4, 2.0, 5.0, 5.5, 6.1], [end, *[20.0] * 6]
+    own, w = np.array([[0.3, 1.2], [5.0, 0.5]]), np.array([0.4, 0.6])
+
+    def value(first):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.MixtureModel.fit(
+                x[first:], dist=sp.GumbelLEV, m=2, tr=tr[first:]
+            )
+        return -model.neg_ll_of(w, own)
+
+    far = (end - 0.3) / 1.2
+    got = value(0) - value(1)
+    assert got == pytest.approx(-far - np.log(1.2), rel=1e-12)
