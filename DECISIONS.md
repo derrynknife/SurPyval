@@ -6678,3 +6678,18 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Bounds on `qf` invert the band on `ff`; Wald bounds on `hf` and `df` are on the logit scale. | proposed | The quantile is a step in the parameters. | done |
 | Such a model is saved with `counts_likelihood` at schema 8, and both are required to load it; an older pickle is not caught. | proposed | One saved by 0.34 or before has wrong estimates. | done |
 | Counts and changes of covariates must be whole. Competing-risks and multi-state regressions refuse a discrete baseline. | proposed | Two causes can tie at a count. | done |
+
+### Whether a best answer exists, and what is called proven (27 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| "Proven" is said only where a named, written theorem has been read by somebody other than its author. Else it is "written, not read", "argued" or "open". | maintainer; the wording delegated | Samples without a counterexample are no proof, and an unread proof can be wrong: readers found faults in several. | done |
+| `maximum` says what a fit reached, `maximum_exists` whether there is a best answer (`True`, `False`, `None`). | delegated | A fit can stop short of a best answer that is shown to exist. | done |
+| `maximum_exists` is never `False` because of a label. "No finite maximum" says where a search ended. | delegated | A search that ran off is no proof that there is nothing to find. | done |
+| Data are refused as having no best answer only on an exact decision, or on a difference far beyond rounding. In doubt they are fitted. | proposed | A refusal that rounding decides takes a good answer from the user, and the other error leaves a label that says it is not proven. | in part, for a limited share |
+| The theorems that are read are one list in the code, `utils/theorems.py`. A theorem that is not on it is never called proven, by a model or by the record. | delegated | The page, the tables and the models cannot then disagree. | done |
+| A proof is one line of `PROOFS`, which names the options it covers (`allows`): penalty, fixed, link, distribution, bounds. A fit with any other is not asked. | delegated | A theorem about the plain model says nothing of a penalised one. | done |
+| A user's own distribution, process or fitter class gets none of our theorems, whatever its name. | delegated | The proofs are about our formulas. | done; gap: the cure regressions, in part the distributional ones, and MusaOkumoto still refuse one by the name |
+| Where our law behind a user's own (by class, or else by name) has no maximum on the data, or finds none, the user's fit always warns, unless a check that holds for any law refuses it. How far the search stopped from a limit decides only the words: "stopped level with it" within 1e-6, else none that claim. | delegated | The proof is not about theirs, but silence hid parameters that mean nothing. A test over 16 laws and 11 samples holds it. | done |
+| A fitter class of the user's own derived from ours counts as theirs even if it changes nothing. One that writes its own `fit` answers for itself. | delegated | Which formula it changes cannot be read from the class. | done |
+| What was proven is not repeated once the parameters are changed by hand. | delegated | It was about other numbers. | done |
