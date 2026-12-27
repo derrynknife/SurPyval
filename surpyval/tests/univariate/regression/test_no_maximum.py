@@ -1436,20 +1436,33 @@ def test_data_proven_to_have_none_are_said_to():
         skeleton.say_verdict(_verdict("no finite maximum", 50.0))
 
 
+#: One group watched from the start, and one taken over at 10, of which nine
+#: failed at 11 and one at 1000. The second is fitted better the smaller its
+#: scale, and the first is not: the coefficient has to run off.
+ONE_LATE = {
+    "x": [3, 5, 6, 7.5, 8, 9, 11, 12.5, 14, 20] + [11] * 9 + [1000],
+    "Z": np.repeat([0.0, 1.0], 10)[:, None],
+    "tl": np.repeat([0.0, 10.0], 10),
+}
+#: Both groups taken over, at 10 and at 20, with ages in the same ratios to
+#: those: as the baseline's scale goes to 0 any coefficient will do.
+BOTH_LATE = {
+    "x": [11] * 9 + [1000] + [22] * 9 + [2000],
+    "Z": np.repeat([0.0, 1.0], 10)[:, None],
+    "tl": np.repeat([10.0, 20.0], 10),
+}
+
+
 @pytest.mark.parametrize("running", [False, True])
 def test_no_survivors_are_named_where_every_unit_failed(running):
-    """Two groups taken over at 10 and at 20, and every unit failed: what
-    runs off comes of the late entry, and the warning blamed a covariate that
-    separates the failures from survivors, of which there are none."""
-    x = [11] * 9 + [1000] + [22] * 9 + [2000]
-    Z = np.repeat([0.0, 1.0], 10)[:, None]
-    entry = np.repeat([10.0, 20.0], 10)
+    """What runs off comes of the late entry, and the warning blamed a
+    covariate that separates the failures from survivors, of which there are
+    none."""
     with pytest.warns(UserWarning, match="No finite maximum") as caught:
-        model = sp.PO(sp.LogLogistic).fit(x, Z=Z, tl=entry)
+        model = sp.PO(sp.LogLogistic).fit(**ONE_LATE)
     assert model.maximum == "no finite maximum"
     said = str(caught[0].message)
-    assert "ran off with alpha" in said and "coefficient(s) [0]" in said
-    assert "survivors" not in said
+    assert "coefficient(s) [0]" in said and "survivors" not in said
     # (as the refusal for a baseline that cannot be moved to Z = 0)
     data = sp.SurpyvalData([1.0, 2.0], c=[0, int(running)])
     clause = skeleton._runaway_clause(
@@ -1479,12 +1492,6 @@ def test_a_run_off_of_the_users_own_model_is_a_plain_error(ours):
 def test_no_family_names_survivors_where_there_are_none(family):
     """As for the hazards and lives above: the sentence is chosen in one
     place, from the data that each family fitted."""
-    group = np.repeat([0.0, 1.0], 10)[:, None]
-    late = {
-        "x": [11] * 9 + [1000] + [22] * 9 + [2000],
-        "Z": group,
-        "tl": np.repeat([10.0, 20.0], 10),
-    }
     if family == "additive":
         # (one group known only to have failed by its first inspection)
         fit, data = sp.LogNormalAH.fit, {
@@ -1492,15 +1499,37 @@ def test_no_family_names_survivors_where_there_are_none(family):
             "Z": np.array([1.0, 1, 1, 0, 0, 0])[:, None],
         }
     elif family == "distributional":
-        fit, data = sp.Distributional(sp.LogNormal).fit, late
+        fit, data = sp.Distributional(sp.LogLogistic).fit, ONE_LATE
     else:
         pairs = np.arange(20) // 2
-        fit, data = sp.LogNormalFrailty.fit, {**late, "groups": pairs}
+        fit, data = sp.LogNormalFrailty.fit, {**BOTH_LATE, "groups": pairs}
     with pytest.warns(UserWarning, match="No finite maximum") as caught:
         model = fit(**data)
     assert model.maximum == "no finite maximum"
     said = " ".join(str(w.message) for w in caught)
-    assert "grow without bound" in said
+    assert "coefficient(s) [" in said and "survivors" not in said
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.PO(sp.LogLogistic),
+        sp.AFT(sp.LogLogistic),
+        sp.PH(sp.LogNormal),
+        sp.Distributional(sp.LogNormal),
+    ],
+    ids=lambda fitter: fitter._repr_name(),
+)
+def test_a_coefficient_that_need_not_run_off_is_not_named(fitter):
+    """The likelihood goes to its limit with the baseline, whatever the
+    coefficient is. Its profile is level, so that rounding, another on each
+    processor, decided whether the warning named it too."""
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        model = fitter.fit(**BOTH_LATE)
+    assert model.maximum == "no finite maximum"
+    said = " ".join(str(w.message) for w in caught)
+    first = fitter.dist.parameter_names[0]
+    assert f"{first} (" in said and "coefficient(s)" not in said
     assert "survivors" not in said
 
 
