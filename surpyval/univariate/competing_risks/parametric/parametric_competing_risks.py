@@ -128,6 +128,7 @@ from surpyval.utils.deprecation import positional_option
 from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     combined_gap,
     combined_maximum,
     reached,
@@ -2946,23 +2947,44 @@ class ParametricCompetingRisks(
             rows = constant_rate_rows(causes, x, c, n, e, t[:, 0], power)
             refuse_constant_rates(rows)
         doubts: dict = {}
+        milder = init is None
         if init is None:
             init, doubts = joint.start(causes, dists, x, c, n, e, t)
+
+        def other() -> npt.NDArray | None:
+            return joint.milder_start(causes, dists, x, c, n, e, t)
+
         begins = min(float(d.support[0]) for d in dists)
+        rows_seen = (x, c, n, e, t[:, 0])
+
+        def came_to(fit: joint.JointFit) -> str:
+            laws = {
+                k: d.from_params(p)
+                for k, d, p in zip(causes, dists, fit.params)
+            }
+            if at_a_limit(*rows_seen, begins, fit.neg_ll) or gathered(
+                laws, causes, *rows_seen
+            ):
+                return "unverified"
+            return fit.maximum
+
+        firsts: list = []
+
+        def first() -> joint.JointFit:
+            fit = joint.fit(data, init, other if milder else None)
+            firsts.append(came_to(fit))
+            return fit
+
+        # (refused, where the data are too few, only if nothing is known of
+        # the fit: not one that is told of as having run off, nor one whose
+        # first search passed its checks)
         found = searched(
-            lambda: joint.fit(data, init),
+            lambda: joint.settled(causes, dists, data, first, rows_seen),
             lambda fit: (
-                "unverified"
-                if at_a_limit(x, c, n, e, t[:, 0], begins, fit.neg_ll)
-                or gathered(
-                    {
-                        k: d.from_params(p)
-                        for k, d, p in zip(causes, dists, fit.params)
-                    },
-                    causes,
-                    *(x, c, n, e, t[:, 0]),
-                )
-                else fit.maximum
+                reached(True)
+                if firsts[0] in PASSED_CHECKS
+                or fit.maximum == "no finite maximum"
+                else came_to(fit)
             ),
             doubts,
             "ParametricCompetingRisks.fit",

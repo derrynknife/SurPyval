@@ -89,7 +89,8 @@ def test_gathering_later_than_the_window_opens_proves_nothing(rows, causes, c):
         assert type(err) is NoFiniteMaximumError
         assert "whether there is one is not known" in str(err)
     else:
-        assert model.maximum == "not proven"
+        # (nor, where the search finds it, is it hidden)
+        assert model.maximum in ("not proven", "no finite maximum")
 
 
 def test_a_window_that_starts_at_the_known_age_is_not_enough():
@@ -397,13 +398,17 @@ def test_no_law_does_as_well_as_one_gathered_in_the_last_window():
 
 def test_a_law_that_shrinks_inside_a_window_is_no_peak():
     """With a cause not known before the window nothing is proven, and the
-    law of "b" runs off."""
+    law of "b" runs off: to the shares of the data, the most there is."""
     windows = [[0, 1], [0, 1], [1, 2], [1, 2], [1, 2]]
     causes, n = ["a", None, "a", "b", None], [4, 1, 5, 6, 1]
     x = np.array(windows, dtype=float)
-    with pytest.raises(NoFiniteMaximumError, match="is not known") as err:
-        ParametricCompetingRisks.fit(x, causes, c=[2] * 5, n=n)
-    assert type(err.value) is NoFiniteMaximumError
+    with pytest.warns(UserWarning, match="cause 'b' gathers at the one age 1"):
+        model = ParametricCompetingRisks.fit(x, causes, c=[2] * 5, n=n)
+    assert model.maximum == "no finite maximum"
+    most = 5 * np.log(5 / 17) + 12 * np.log(12 / 17)
+    # (of the twelve in the second window, the causes of eleven are known)
+    most += 5 * np.log(5 / 11) + 6 * np.log(6 / 11)
+    assert model.neg_ll() == pytest.approx(-most, abs=1e-5)
 
 
 def test_the_theorems_are_asked_before_every_search():
@@ -440,5 +445,203 @@ def test_the_limit_of_the_shares_with_causes_not_known():
     args = x, [2] * 4, n, e, np.zeros(4), 0.0
     assert _alone.at_a_limit(*args, -most + 1e-7)
     assert not _alone.at_a_limit(*args, -most + 1e-3)
-    with pytest.raises(NoFiniteMaximumError, match="is not known"):
-        ParametricCompetingRisks.fit(x, causes, c=[2] * 4, n=n)
+    with pytest.warns(UserWarning, match="the laws run off together"):
+        model = ParametricCompetingRisks.fit(x, causes, c=[2] * 4, n=n)
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(-most, abs=1e-6)
+
+
+RUN_OFF = [[0, 1], [1, 2], [1, 2], [2, 3]]
+
+
+def test_a_law_that_gathers_where_two_windows_touch():
+    """Told of, with the cause and the age (#2383)."""
+    with pytest.warns(UserWarning, match="cause 'b' gathers at the one age 2"):
+        model = ParametricCompetingRisks.fit(
+            RUN_OFF, list("aabb"), c=[2] * 4, dist=surv.LogLogistic
+        )
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(4 * np.log(4), abs=1e-6)
+
+
+@pytest.mark.parametrize("dist", [W, L, surv.LogLogistic, surv.Normal])
+def test_a_steeper_law_with_a_chance_held(dist):
+    p = dist.fit([3.0, 4.0, 6.0]).params
+    for times in (10.0, 0.5):
+        q = _alone._steeper(dist.name, p, 4.0, times)
+        assert float(dist.ff(4.0, *q)) == pytest.approx(
+            float(dist.ff(4.0, *p)), rel=1e-9
+        )
+        ends = [
+            float(np.diff(dist.qf(np.array([0.3, 0.6]), *v))[0] > 0)
+            for v in (p, q)
+        ]
+        assert ends == [1.0, 1.0]
+        wide = [np.ptp(dist.qf(np.array([0.45, 0.55]), *v)) for v in (p, q)]
+        assert (wide[1] < wide[0]) == (times > 1)
+
+
+def test_laws_that_run_off_together():
+    """Both gather where the two windows of every unit touch, and neither
+    alone does better by it."""
+    windows = [[0, 4], [0, 4], [4, 8], [4, 8], [4, 8], [0, 4]]
+    with pytest.warns(UserWarning, match="the laws run off together"):
+        model = ParametricCompetingRisks.fit(
+            windows, list("abbaab"), c=[2] * 6, dist=surv.LogLogistic
+        )
+    assert model.maximum == "no finite maximum"
+
+
+def test_a_narrow_law_that_is_a_peak_is_none_of_these():
+    """Failures at known ages hold the spread."""
+    # (that of "a" are before, and leave it alone)
+    x = [[4.0, 4.0], [4.01, 4.01], [3.99, 3.99], [1, 2], [2, 3], [3, 5]]
+    with ignoring_warnings():
+        model = ParametricCompetingRisks.fit(
+            x, list("bbbaab"), c=[0, 0, 0, 2, 2, 2]
+        )
+    assert model.models["b"].params[1] > 100
+    assert model.maximum == "not proven"
+
+
+def _limit_by_hand(gone, a, x, causes):
+    """The log-likelihood with the law ``a`` of cause "a", and "b" at the
+    start with the chance ``gone``, or never."""
+    out = 0.0
+    for (low, high), k in zip(x, causes):
+        if k == "b":
+            out += np.log(gone)
+        else:
+            out += np.log((1 - gone) * float(a.sf(low) - a.sf(high)))
+    return out
+
+
+def test_a_law_that_runs_off_to_the_start_or_never():
+    x = [[0, 3], [6, 9], [0, 3], [0, 3], [3, 6], [0, 3], [3, 6]]
+    causes = list("babaaaa")
+    with pytest.warns(UserWarning, match="cause 'b' runs off to a limit") as w:
+        model = ParametricCompetingRisks.fit(x, causes, c=[2] * 7, dist=L)
+    assert model.maximum == "no finite maximum"
+    said = [str(m.message) for m in w]
+    text = next(m for m in said if "runs off to a limit" in m)
+    assert not any("did not reach a verified maximum" in m for m in said)
+    gone = float(model.models["b"].ff(4.5))
+    limit = _limit_by_hand(gone, model.models["a"], x, causes)
+    assert f"the chance {gone:.3g}" in text
+    assert limit > -model.neg_ll()
+    assert f"{limit + model.neg_ll():.2g} higher" in text
+    # the best share is that of the data
+    assert gone == pytest.approx(2 / 7, abs=0.01)
+
+
+def test_a_search_on_its_way_to_the_limit_is_made_again():
+    """The first search runs off, and laws of ordinary slopes do far
+    better."""
+    x = np.array(
+        [[0, 4], [0, 4], [0, 4], [4, 8], [0, 4], [4, 8], [0, 4]]
+        + [[4.7, 4.7], [0, 4]]
+    )
+    causes, c = list("aabbbbabb"), [2] * 7 + [0, 2]
+    with ignoring_warnings():
+        model = ParametricCompetingRisks.fit(x, causes, c=c, dist=W)
+    # (the limit with a's share of the data is at 10.67 for the first end)
+    assert model.neg_ll() < 10.2
+
+
+def test_the_limit_at_the_start_with_every_kind_of_row():
+    """Against an integral with a law all but at it."""
+    x = [[0, 2], [2, 5], [3, 3], [6, 6], [0, 5], [2, 5]]
+    c = np.array([2, 2, 0, 1, 2, 2])
+    e = np.array(["b", "a", "a", None, None, None], dtype=object)
+    a = W.from_params([4.0, 1.7])
+    slope = 1e-7
+    gone = 0.3
+    H = -np.log1p(-gone)
+
+    class Flat:
+        """A Weibull that the parameters cannot hold."""
+
+        name, support = "Weibull", (0, np.inf)
+
+        @staticmethod
+        def Hf(t, *_):
+            return H * (np.asarray(t) / 3.0) ** slope
+
+        @staticmethod
+        def ff(t, *_):
+            return -np.expm1(-Flat.Hf(t))
+
+    rows = np.array(x, dtype=float), c, np.ones(6), e, np.zeros(6)
+    S = lambda t: float(a.sf(t))  # noqa: E731
+    keep = 1 - gone
+    want = sum(
+        np.log(v)
+        for v in (
+            gone,
+            keep * (S(2) - S(5)),
+            keep * float(a.df(3)),
+            keep * S(6),
+            1 - keep * S(5),
+            keep * (S(2) - S(5)),
+        )
+    )
+    before = _alone.own_name
+    try:
+        _alone.own_name = lambda dist: "Weibull"
+        found = _alone.at_once_or_never(
+            [W, Flat], [a.params, []], ["a", "b"], rows, -want + 0.5
+        )
+    finally:
+        _alone.own_name = before
+    assert [(k, round(p, 5)) for k, p, _ in found] == [(1, gone)]
+    assert found[0][2] == pytest.approx(0.5, abs=1e-6)
+
+
+@pytest.mark.parametrize("dist", [W, L, surv.LogLogistic, surv.Normal])
+def test_a_law_with_a_slope(dist):
+    p = np.asarray(dist.fit([3.0, 4.0, 6.0]).params)
+    for slope in (0.5, 4.0):
+        q = _alone.with_slope(dist, p, 4.0, slope)
+        own = q[1] if dist.name in ("Weibull", "LogLogistic") else 1 / q[1]
+        unit = 4.0 if dist.name == "Normal" else 1.0
+        assert own * unit == pytest.approx(slope)
+        assert float(dist.ff(4.0, *q)) == pytest.approx(
+            float(dist.ff(4.0, *p)), rel=1e-9
+        )
+    # and from a law that is all before, or after
+    for far in (p * 1e6, p * 1e-6):
+        q = _alone.with_slope(dist, far, 4.0, 1.0)
+        assert np.all(np.isfinite(q))
+        assert 0.04 < float(dist.ff(4.0, *q)) < 0.96
+
+
+def test_two_flat_laws_give_the_best_of_the_ends_that_ran_off():
+    """Laws ever flatter come to the shares of the data, two fifths, two
+    fifths and one, and never reach them. The first end is far below its
+    limit (-15.52 beside -5.38), and another search's is near its own."""
+    x = [[0, 2], [0, 2], [3, 3], [0, 1], [3, 3]]
+    e = np.array(["b", "b", None, "a", None], dtype=object)
+    with ignoring_warnings():
+        model = ParametricCompetingRisks.fit(
+            np.array(x, dtype=float),
+            e,
+            c=[2, 2, 1, 2, 1],
+            dist={"a": W, "b": L},
+        )
+    most = 4 * np.log(0.4) + np.log(0.2)
+    assert most - 0.2 < -model.neg_ll() < most
+
+
+def test_a_fit_is_not_refused_because_it_ran_off():
+    """Cause "b" alone has no best law, and the search stops on the way to a
+    limit: told of, and not refused as if nothing were known."""
+    x = [[4, 4], [0, 4], [0, 4], [4, 6], [0, 1]]
+    e = np.array([None, "b", "a", "a", "a"], dtype=object)
+    with pytest.warns(UserWarning, match="cause 'b' runs off to a limit"):
+        model = ParametricCompetingRisks.fit(
+            np.array(x, dtype=float),
+            e,
+            c=[1, 2, 2, 2, 2],
+            dist={"a": W, "b": L},
+        )
+    assert model.maximum == "no finite maximum"

@@ -416,7 +416,9 @@ def _every_covariance(
     J = pack.jacobian(theta) * unit
     idx = np.flatnonzero(pack.free)
     cov = np.zeros((size, size))
-    cov[np.ix_(idx, idx)] = J[:, None] * cov_t * J[None, :]
+    # (infinite for a parameter at the end of what a number can hold)
+    with np.errstate(over="ignore", invalid="ignore"):
+        cov[np.ix_(idx, idx)] = J[:, None] * cov_t * J[None, :]
     return cov
 
 
