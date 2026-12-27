@@ -23,6 +23,7 @@ from surpyval.serialisation import to_native
 from surpyval.univariate.competing_risks.labels import label_from_native
 from surpyval.univariate.parametric import NeverOccurs
 from surpyval.univariate.parametric._fit_inputs import too_few_distinct
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
@@ -262,7 +263,8 @@ class TerminalNode(Node):
 
         # n-weighted count of event-informative observations (any
         # observation that is not purely right censored).
-        n_failures = self.data.n[self.data.c != 1].sum()
+        failed = known_to_have_failed(self.data.c, self.data.t)
+        n_failures = self.data.n[failed].sum()
         if n_failures == 0:
             return NeverOccurs
 
@@ -570,7 +572,8 @@ def fit_leaves(root: Node) -> None:
             leaves.append(node)
     batches: dict = {"weibull": [], "exponential": []}
     for leaf in leaves:
-        n_failures = leaf.data.n[leaf.data.c != 1].sum()
+        failed = known_to_have_failed(leaf.data.c, leaf.data.t)
+        n_failures = leaf.data.n[failed].sum()
         if n_failures == 0:
             leaf.__dict__["model"] = NeverOccurs
         elif leaf.kind == "weibull" and n_failures > 1:

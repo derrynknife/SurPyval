@@ -59,6 +59,7 @@ from surpyval.bayes.target import (
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
 from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.splines import lowest_slopes
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -646,7 +647,7 @@ class SplineTarget(Target):
         improper = bound.improper_names
         if not improper:
             return
-        if not np.any(np.asarray(self.data.c) != 1):
+        if not np.any(known_to_have_failed(self.data.c, self.data.t)):
             raise ValueError(
                 "With no failures, the data do not determine "
                 f"{', '.join(improper)}; give each a prior."
