@@ -8,12 +8,12 @@ Mine=type("Mine",(type(W),),F); later=copy.copy(W); [setattr(later,k,v.__get__(l
 cap=copy.copy(W); cap.bounds=((0,9.),(0,None))
 for nm,D in (("ours",W),("same law, own class",Same("Mine")),("changed class",Mine("Mine")),("changed copy, called Weibull",later),("narrower range",cap)):
     try:
-        m=D.fit(x); rows=B._rows(m); one=B._solved_together(m,rows) is not None; b=m.bootstrap(15,random_state=1); f=b.models[2]
+        m=D.fit(x); rows=B._rows(m); one=B._solved_together(m,rows,None) is not None; b=m.bootstrap(15,random_state=1); f=b.models[2]
         q=np.repeat(x,1); 
         print(nm,m.optimizer,"together:",one,np.round(m.params,4),"refit 3",np.round(b.params[2],4),"its likelihood by its own functions",round(float(f.neg_ll()),5),type(f.dist).__name__)
     except Exception as e: print(nm,type(e).__name__,str(e)[:200])
 for nm,kw in (("fixed",dict(fixed={"beta":1.5})),("lfp",dict(lfp=True)),("zi",dict(zi=True)),("offset",dict(offset=True)),("tr",dict(tr=np.full(25,60.))),("w",dict(w=np.linspace(.5,1.5,25)))):
-    m=W.fit(np.r_[0,x] if nm=="zi" else x,**kw); print(nm,m.optimizer,B._solved_together(m,B._rows(m)) is not None)
+    m=W.fit(np.r_[0,x] if nm=="zi" else x,**kw); print(nm,m.optimizer,B._solved_together(m,B._rows(m),None) is not None)
 m=W.fit(x); m2=sp.from_dict(m.to_dict()); 
 try: print("restored",m2.bootstrap(5,random_state=1).params[0])
 except Exception as e: print("restored",str(e)[:100])
