@@ -909,7 +909,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             # The baseline moved to Z = 0 when that is representable, as
             # for the ordinary fit; the likelihood of the data as given is
             # the check.
-            centring.raw = edata
+            centring.raw, centring.units = edata, init_data
             raw = AFTTVCFitter(self.dist)
             raw._tvc = {**grp, "Zep": Z}
             raw_neg_ll = functools.partial(_aft_tvc_neg_ll, raw, None)

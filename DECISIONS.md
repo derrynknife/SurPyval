@@ -6693,6 +6693,10 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Where our law behind a user's own (by class, or else by name) has no maximum on the data, or finds none, the user's fit always warns, unless a check that holds for any law refuses it. How far the search stopped from a limit decides only the words: "stopped level with it" within 1e-6, else none that claim. | delegated | The proof is not about theirs, but silence hid parameters that mean nothing. A test over 16 laws and 11 samples holds it. | done |
 | A fitter class of the user's own derived from ours counts as theirs even if it changes nothing. One that writes its own `fit` answers for itself. | delegated | Which formula it changes cannot be read from the class. | done |
 | What was proven is not repeated once the parameters are changed by hand. | delegated | It was about other numbers. | done |
+| A one-sample fit with one equation for its best shape is solved and not searched for. The search stays for everything else, and for a user's own law. | proposed | The equation is proven to have one solution, and the solution to be the best answer. | done |
+| Regressions, joint models, renewal processes, spacings and Bayesian fits still start from a searched one-sample fit. | proposed | Where a likelihood runs off, the last digits of the start decide what the fit says. | done |
+| A fit moves from an ordinary peak only to a higher ordinary peak, or where a best answer is proven to exist. The peak that is left is listed and, where it is close, told of. | proposed | A higher place on the way to a limit is not an answer. | done |
+| Every peak is looked for at each fit and each bootstrap refit; that nothing is higher is proven at a fit up to about 100 different rows, and on request above that. | proposed | The search costs about a fifth of a fit, the proof more with each row. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

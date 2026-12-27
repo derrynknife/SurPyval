@@ -347,14 +347,17 @@ def _one_effective_age(
         same = [_kind(d, i) in kinds for i in range(d.x.size)]
         right = all(v[i] < at - slack or same[i] for i in d.i_right)
         left = all(v[i] > at + slack for i in d.i_left)
+        # (one found failed after its entry can as well have failed before:
+        # Proposition 2 of docs/proofs/equivalence_ageing.rst)
+        found = (d.c == 2) & (d.x_lo == d.tl)
         inside = all(
-            v[i] > at + slack and v[p] < at - slack
+            v[i] > at + slack and (found[i] or v[p] < at - slack)
             for i, p in zip(d.i_int, d.p_int)
         )
         entered = all(
             v[p] < at - slack
             for i, p in zip(d.i_tl, d.p_tl)
-            if d.c[i] != 1 or same[i]
+            if (d.c[i] != 1 or same[i]) and not found[i]
         )
         return right and left and inside and entered
 
