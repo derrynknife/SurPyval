@@ -11,6 +11,8 @@ v0.37 (unreleased)
   1e+10 higher elsewhere, and ``model.maximum`` said ``"local maximum"``. The estimates
   were right and do not change; ``maximum`` is ``"not proven"``, as for other such data.
   The search for a second peak also no longer lets numpy's ``RuntimeWarning`` out (#2391).
+- A proportional hazards fit with a link and limits of your own could run for ever where
+  one group has no failures; it now ends, with a warning (#2397).
 
 v0.36 (27 December 2026)
 ------------------------
