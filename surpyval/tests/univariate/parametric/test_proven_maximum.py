@@ -48,7 +48,9 @@ def test_a_flat_fit_is_taken_to_its_maximum():
     m = surv.Normal.fit([44, 49, 21, 71], c=[-1, -1, 1, 1])
     assert m.maximum == "verified"
     assert m.maximum_gap <= PROVEN_WITHIN
-    assert m.params == pytest.approx([46.3000, 1007.375], rel=1e-5)
+    # (the root of the two slopes in 50 digits, by mpmath)
+    exact = [46.302599010302053, 1007.3641761091682]
+    assert m.params == pytest.approx(exact, rel=1e-8)
 
 
 def test_a_maximum_far_out_is_not_taken_for_a_run_off():
