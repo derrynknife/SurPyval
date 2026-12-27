@@ -245,20 +245,22 @@ def _gamma_q(pt: Any, a: Any, y: Any) -> Any:
 
 
 #: How far below 1 the bound ``exp(-_FAR)`` on a tail's probability is where
-#: its log is worked out as one. (A double is 0 below ``exp(-745)``.)
-_FAR = 575.0
-_LAGUERRE = 10
+#: its log is worked out as one. (A double is 0 below ``exp(-745)``, but the
+#: slopes of ``gammainc`` in the shape are wrong long before that in the
+#: pytensor of PyMC 5. The nodes have the log and its slopes to 1e-12 here.)
+_FAR = 15.0
+_LAGUERRE = 14
 
 
 def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     """``(log P(a, y), log Q(a, y))``.
 
-    Far from the mode the smaller of the two rounds to 0. There (where the
-    bound ``exp(a - y + a log(y / a))`` on it is below ``exp(-_FAR)``) its log
-    is that of the density at ``y`` plus the log of the integral, away from
-    the mode, of the density over that at ``y``. It falls nearly as an
-    exponential, so ten nodes of Gauss and Laguerre have it to rounding (at a
-    small ``y / a`` in the log of the variable)."""
+    Far from the mode the smaller of the two rounds to 0, and its slopes are
+    lost sooner. There (where the bound ``exp(a - y + a log(y / a))`` on it is
+    below ``exp(-_FAR)``) its log is that of the density at ``y`` plus the log
+    of the integral, away from the mode, of the density over that at ``y``. In
+    the log of the variable it falls nearly as an exponential, so a few nodes
+    of Gauss and Laguerre have it to rounding."""
     from importlib import import_module
 
     from numpy.polynomial.laguerre import laggauss
@@ -268,26 +270,18 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     a_, y_ = still(a), still(y)
     far = y_ - a_ - a_ * (pt.log(y_) - pt.log(a_)) > _FAR
     above = y_ > a_
-    # by the incomplete gamma functions (at the mean on the other rows)
-    near = pt.switch(far, a_, y)
-    log_p = pt.log(pt.gammainc(a, near))
-    log_q = pt.log(_gamma_q(pt, a, near))
+    # by the incomplete gamma functions (at (1, 1) on the other rows)
+    a_n, y_n = pt.switch(far, 1.0, a), pt.switch(far, 1.0, y)
+    log_p = pt.log(pt.gammainc(a_n, y_n))
+    log_q = pt.log(_gamma_q(pt, a_n, y_n))
     # far out (Q(1, 600) on the other rows)
     above = pt.or_(above, ~far)
     a_f, y_f = pt.switch(far, a_, 1.0), pt.switch(far, y_, 600.0)
     t, weight = laggauss(_LAGUERRE)
-    # P: log s = log y - t / a; else s = y +- t y / gap
-    small = y_f < 0.01 * a_f
-    wide = pt.shape_padright(small)
-    gap = pt.switch(small, a_f, pt.abs(y_f - a_f + 1.0))
+    # log s = log y +- t / gap
+    gap = pt.abs(y_f - a_f)
     u = pt.shape_padright(pt.switch(above, 1.0, -1.0) / gap) * t
-    log_s = pt.switch(wide, u, pt.log1p(pt.switch(wide, 1.0, u)))
-    bend = pt.switch(
-        wide,
-        -pt.shape_padright(y_f) * pt.expm1(u),
-        pt.shape_padright(a_f - 1.0) * (log_s - u),
-    )
-    part = pt.exp(bend)
+    part = pt.exp(-pt.shape_padright(y_f) * (pt.expm1(u) - u))
     whole = pt.dot(part, weight)
     tail = (
         a_f * pt.log(y_f) - y_f - pt.gammaln(a_f) - pt.log(gap) + pt.log(whole)
@@ -295,13 +289,14 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     # Its slopes: the mean of log s beyond y less digamma(a), and the density
     # over the probability. (Given as they are: pytensor takes minutes over
     # what it makes of them.)
-    by_a = pt.log(y_f) + pt.dot(part * log_s, weight) / whole - pt.psi(a_f)
+    by_a = pt.log(y_f) + pt.dot(part * u, weight) / whole - pt.psi(a_f)
     by_y = pt.switch(above, -1.0, 1.0) * gap / (y_f * whole)
     by_a, by_y = pt.switch(far, by_a, 1.0), pt.switch(far, by_y, 1.0)
     tail = still(tail) + still(by_a) * (a - a_) + still(by_y) * (y - y_)
+    rest = pt.log1p(-pt.exp(tail))
     return (
-        pt.switch(far, pt.switch(above, 0.0, tail), log_p),
-        pt.switch(far, pt.switch(above, tail, 0.0), log_q),
+        pt.switch(far, pt.switch(above, rest, tail), log_p),
+        pt.switch(far, pt.switch(above, tail, rest), log_q),
     )
 
 

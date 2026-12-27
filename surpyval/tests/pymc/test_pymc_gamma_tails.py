@@ -1,6 +1,7 @@
 """The Gamma's and GeneralizedGamma's pytensor likelihoods far in a tail,
 where the incomplete gamma functions round to 0: the log of one was -inf, or
-NaN beside another such, and every slope with it (#2399)."""
+NaN beside another such, and every slope with it (#2399). In the pytensor of
+PyMC 5 the slopes in the shape were wrong long before that."""
 
 import numpy as np
 import pytest
@@ -177,16 +178,56 @@ def _tails(name):
     return pytensor.function(given, out)
 
 
-def test_the_two_ways_meet_2399():
-    # an ordinary age, each side of where the log is worked out as one, and
-    # beyond where the probability is a double at all
-    shapes = np.repeat([0.5, 4.0, 400.0, 1e4], 60)
-    start = np.array([600.0, 620.0, 1540.0, 14_000.0])
-    y = (start[:, None] * np.linspace(0.93, 1.07, 60)).ravel()
-    log_s, by_shape, by_rate, log_f, *rest = _tails("Gamma")(
+# (each age, on either side of the mode, one whose tail the family works out
+# as a log at once: about exp(-20), exp(-40) and exp(-300))
+SHAPE_SLOPES = [
+    (0.5, 23.0, 0, 5.139946454902884),
+    (0.5, 310.0, 0, 7.7032926620736),
+    (4.0, 38.0, 0, 2.4091469788387174),
+    (4.0, 62.0, 0, 2.8876612520610627),
+    (4.0, 0.0099, 1, -6.121734604334507),
+    (4.0, 1e-32, 1, -75.18884064424127),
+    (20.0, 63.0, 0, 1.1944628971852542),
+    (20.0, 90.0, 0, 1.543080294050887),
+    (20.0, 1.1, 1, -2.9278260757761947),
+    (20.0, 2.2e-06, 1, -16.047577194830815),
+    (100.0, 178.0, 0, 0.5937729595606814),
+    (100.0, 220.0, 0, 0.8015593165043778),
+    (100.0, 30.0, 1, -1.2130837585442844),
+    (100.0, 1.9, 1, -3.9684976858964487),
+    (400.0, 541.0, 0, 0.3099526013701407),
+    (400.0, 610.0, 0, 0.42788260338758866),
+    (400.0, 280.0, 1, -0.3634644477386054),
+    (400.0, 85.0, 1, -1.550731982596682),
+]
+
+
+def test_the_slope_in_the_shape_2399():
+    shapes, y, lower, right = np.array(SHAPE_SLOPES).T
+    _, sf_by_shape, _, _, ff_by_shape, _ = _tails("Gamma")(
         y, shapes, np.ones(y.size)
     )
-    assert np.all(np.isfinite([log_s, by_shape, by_rate, log_f, *rest]))
+    found = np.where(lower == 1, ff_by_shape, sf_by_shape)
+    np.testing.assert_allclose(found, right, rtol=1e-9)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_the_two_ways_meet_2399(first):
+    # an ordinary age, each side of where the log is worked out as one, and
+    # (second) of where the probability is a double at all
+    shapes = np.repeat([0.5, 4.0, 400.0, 1e4], 60)
+    start = [17.4, 28.2, 520.0, 10_551.0]
+    width = np.repeat([0.07, 0.07, 0.01, 0.001], 60)
+    if not first:
+        start, width = [600.0, 620.0, 1540.0, 14_000.0], 0.07
+    y = np.repeat(start, 60) * (1 + width * np.tile(np.linspace(-1, 1, 60), 4))
+    log_s, by_shape, by_rate, log_f, _, ff_by_rate = _tails("Gamma")(
+        y, shapes, np.ones(y.size)
+    )
+    assert np.all(np.isfinite([log_s, by_rate, log_f, ff_by_rate]))
+    if not first:
+        # (no slope at the first in the pytensor of PyMC 5: shape 1e4)
+        assert np.all(np.isfinite(by_shape))
     for values in (log_s, by_rate):
         for one in values.reshape(4, 60):
             # smooth: no step where the way changes
@@ -194,6 +235,7 @@ def test_the_two_ways_meet_2399():
             assert np.max(np.abs(bend)) < 1e-4 * np.ptp(one)
     density = -y + (shapes - 1) * np.log(y) - gammaln(shapes)
     np.testing.assert_allclose(by_rate, -y * np.exp(density - log_s), 1e-9)
+    np.testing.assert_allclose(ff_by_rate, y * np.exp(density - log_f), 1e-9)
 
 
 def test_a_mixture_with_a_row_in_the_tail_of_both_2399():
