@@ -186,3 +186,43 @@ def test_where_nothing_lower_than_50_is_lost():
         assert len(near) >= len(every)
         for (p, _), (q, _) in zip(near, every):
             np.testing.assert_allclose(p, q, rtol=1e-5)
+
+
+@pytest.mark.parametrize("name", ["LogLogistic", "Logistic"])
+def test_only_the_fit_that_was_asked_for_is_proven(name, monkeypatch):
+    # A refit's label is read by nobody, nor that of another model's start.
+    # Each looks for the highest peak once, as those of the other families do
+    rng = np.random.default_rng([2390, 35])
+    x = 10 * rng.weibull(3, 30) + 0.5
+    data, Z = {"x": x, "tl": 0.9 * x * rng.random(30)}, rng.normal(size=30)
+    calls = {"proof": 0, "search": 0}
+
+    def counted(kind, function):
+        def count(*args, **kwargs):
+            calls[kind] += 1
+            return function(*args, **kwargs)
+
+        return count
+
+    monkeypatch.setattr(lc, "prove", counted("proof", lc.prove))
+    monkeypatch.setattr(lp, "every_peak", counted("search", lp.every_peak))
+    dist = getattr(sp, name)
+
+    def during(run):
+        calls.update(proof=0, search=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            out = run()
+        return out, calls["proof"], calls["search"]
+
+    model, *made = during(lambda: dist.fit(**data))
+    assert made == [1, 1] and model.maximum == "verified"
+    _, *made = during(
+        lambda: model.cb([5.0], method="bootstrap", n_boot=12, random_state=1)
+    )
+    assert made == [0, 12]
+    _, *made = during(lambda: sp.AFT(dist).fit(Z=Z[:, None], **data))
+    assert made == [0, 1]
+    # A bound or a printout of the fit asks for neither again
+    _, *made = during(lambda: (model.cb([5.0], method="lr"), repr(model)))
+    assert made == [0, 0]
