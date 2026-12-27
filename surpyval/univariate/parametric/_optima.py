@@ -192,18 +192,18 @@ def _counted(model: Any, found: int) -> OptimaCount:
         return known
     if counted.number is None:
         return known._replace(why=f"they could not be counted: {counted.why}")
+    if counted.number > found:
+        _add_those_missed(model, missing(curve, counted, near))
+        found = model._n_optima
+        if found < counted.number:
+            why = f"a count gives {counted.number}, and not all were reached"
+            return OptimaCount(found, "at least", why)
     if counted.number < found:
         return OptimaCount(
             None,
             "not known",
-            f"a search found {found}, and a count gives {counted.number}",
+            f"{found} are listed, and a count gives {counted.number}",
         )
-    if counted.number > found:
-        _add_those_missed(model, missing(curve, counted, near))
-        found = model._n_optima
-        if found != counted.number:
-            why = f"a count gives {counted.number}, and not all were reached"
-            return OptimaCount(found, "at least", why)
     if not is_read(_COUNT):
         return known._replace(
             why=f"a count gives {counted.number}, by an argument that nobody "

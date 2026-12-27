@@ -399,3 +399,21 @@ def test_a_count_that_lists_fewer_than_it_found_is_not_exact(monkeypatch):
         count = model.solution.count_optima()
         assert (count.number, count.how) == (1, "at least")
         assert "a count gives 2" in count.why
+
+
+def test_a_list_longer_than_the_count_is_not_called_known(monkeypatch):
+    model = _quietly(sp.Weibull.fit, **SHOULDER)
+    if model.solution.n_optima == 1:
+        # one peak that is there, listed twice
+        real = table.missing
+        monkeypatch.setattr(table, "missing", lambda *args: 2 * real(*args))
+        monkeypatch.setattr(
+            table, "_add_those_missed", lambda m, new: _listed(m, new)
+        )
+        count = model.solution.count_optima()
+        assert (count.number, count.how) == (None, "not known")
+        assert "3 are listed, and a count gives 2" in count.why
+
+
+def _listed(model, new):
+    model._n_optima = 1 + len(new)
