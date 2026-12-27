@@ -1058,14 +1058,129 @@ def test_issue_2400_a_search_goes_back_from_level_ground(
     assert -model.neg_ll() == pytest.approx(best, abs=1e-6)
 
 
-def test_no_start_among_the_data_where_no_failure_is_rare():
-    data = _covariate_data([0, 1, 1], x=[3.0, 5.0, 4.0], tr=[4, 6, 5])
-    asked = ("Proportional Hazard", surv.Weibull, data)
-    assert _rare_groups.back_among_the_data(*asked, [4.0, 2.0, 0.1]) is None
-    # with a coefficient far down, those at 1 are, and are brought back alone
-    back = _rare_groups.back_among_the_data(*asked, [4.0, 2.0, -20.0])
+_KINDS = {
+    surv.PH: "Proportional Hazard",
+    surv.PO: "Proportional Odds",
+    surv.AFT: "Accelerated Failure Time",
+}
+
+
+def _frame(family, dist, Z, **data):
+    return _rare_groups._frame(
+        _KINDS[family], dist, _covariate_data(Z, **data)
+    )
+
+
+@pytest.mark.parametrize(
+    "family, dist, params",
+    [
+        (surv.PH, surv.Weibull, [4.0, 2.5, 0.7]),
+        (surv.PH, surv.Exponential, [0.2, 0.7]),
+        (surv.PH, surv.Gumbel, [4.0, 1.5, 0.7]),
+        (surv.AFT, surv.Weibull, [4.0, 2.5, 0.7]),
+        (surv.AFT, surv.LogLogistic, [4.0, 2.5, 0.7]),
+        (surv.PO, surv.LogLogistic, [4.0, 2.5, 0.7]),
+        (surv.PO, surv.Logistic, [4.0, 1.5, 0.7]),
+    ],
+)
+def test_the_likelihood_with_care_is_the_likelihood(family, dist, params):
+    # every kind of row and of window, near the data, and the way back to the
+    # parameters
+    rows = {
+        "x": [[3, 3], [5, 5], [4, 4], [2, 6], [7, 7], [3, 3]],
+        "c": [0, 1, -1, 2, 0, 0],
+        "tl": [0, 0, 1, 0, 2, 1],
+        "tr": [6, np.inf, 5, np.inf, np.inf, 9],
+        "n": [1, 2, 1, 3, 1, 2],
+    }
+    data = _covariate_data([0, 1, 2, 1, 0, 2], **rows)
+    fitter = family(dist)
+    careful = _rare_groups.log_likelihood_with_care(
+        _KINDS[family], dist, data, params
+    )
+    assert careful == pytest.approx(-float(in_logs(fitter, data, *params)))
+    frame = _rare_groups._frame(_KINDS[family], dist, data)
+    assert frame.params(frame.point(params)) == pytest.approx(params)
+
+
+def test_only_what_became_rare_is_brought_back():
+    data = {"x": [3.0, 5.0, 4.0], "tr": [4, 6, 5]}
+    frame = _frame(surv.PH, surv.Weibull, [0, 1, 1], **data)
+    near = frame.point([4.0, 2.0, 0.1])
+    assert _rare_groups._back_among_the_data(frame, near) is None
+    # with a coefficient far down those at 1 are rare: they alone come back
+    far = frame.point([4.0, 2.0, -20.0])
+    back = frame.params(_rare_groups._back_among_the_data(frame, far))
     assert back[:2] == pytest.approx([4.0, 2.0])
     assert -2.0 < back[2] < 2.0
+
+
+def test_what_failed_before_the_data_is_brought_back_too():
+    # (the logistic law can have all its failures before a late unit came; for
+    # a Weibull the hazard is then without limit)
+    data = {"x": [3.0, 5.0, 4.0], "tl": [2, 4, 3]}
+    frame = _frame(surv.PO, surv.LogLogistic, [0, 1, 1], **data)
+    far = frame.point([4.0, 2.0, -20.0])
+    back = frame.params(_rare_groups._back_among_the_data(frame, far))
+    assert back[:2] == pytest.approx([4.0, 2.0])
+    assert -2.0 < back[2] < 2.0
+    frame = _frame(surv.PH, surv.Weibull, [0, 1, 1], **data)
+    far = frame.point([4.0, 2.0, 20.0])
+    assert _rare_groups._back_among_the_data(frame, far) is None
+
+
+@pytest.mark.parametrize("unit", [24.0, 1.0 / 24.0, 1e-3])
+@pytest.mark.parametrize("k", [3, 5])
+def test_issue_2400_the_same_answer_in_hours_and_in_days(k, unit):
+    fitter, x, tr, Z, n, best = _PAST_LEVEL_GROUND[k]
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error")
+        warnings.filterwarnings("ignore", "The data fit two sets of")
+        model = fitter.fit(
+            np.multiply(x, unit), Z=Z, tr=np.multiply(tr, unit), n=n
+        )
+    assert model.maximum == "not proven"
+    found = -model.neg_ll() + np.sum(n) * np.log(unit)
+    assert found == pytest.approx(best, abs=1e-6)
+
+
+def test_issue_2400_a_climb_that_runs_off_is_no_answer():
+    # From this fit, at a peak below a limit, a climb goes on towards a limit
+    # that is higher still: to judge its end took a minute
+    data = _covariate_data(
+        [-1.4, -1.9, 0.5, 0.4, -1.4, -0.8, -0.7, 0.4],
+        x=[3.7, 2.4, 4.0, 8.0, 7.1, 4.4, 7.5, 5.9],
+        c=[0, 0, 0, 0, -1, 0, 0, 0],
+        n=[2, 2, 1, 2, 1, 3, 1, 3],
+        tl=[0, 0.1, 1.2, 5.1, 5.3, 0, 0, 0],
+        tr=[6, 3, np.inf, 8, 8, 5, 8, 6],
+    )
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = surv.WeibullPH.fit(
+            data.x, data.Z, data.c, data.n, tl=data.tl, tr=data.tr
+        )
+    asked = (_KINDS[surv.PH], surv.Weibull, data, model.params)
+    limit = _rare_groups.rare_groups(*asked).limit.log_likelihood
+    assert limit > -model.neg_ll()
+    found = _rare_groups.better_answer(*asked)
+    assert found is None or found.log_likelihood <= -model.neg_ll() + 1e-6
+
+
+def test_issue_2400_nothing_is_searched_again_where_something_is_held(
+    monkeypatch,
+):
+    asked = []
+    monkeypatch.setattr(
+        _fit_skeleton, "better_answer", lambda *args: asked.append(args)
+    )
+    fitter, x, tr, Z, n, _ = _PAST_LEVEL_GROUND[3]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fitter.fit(x, Z=Z, tr=tr, n=n)
+        assert len(asked) == 1
+        fitter.fit(x, Z=Z, tr=tr, n=n, fixed={"beta": 7.6})
+        fitter.fit(x, Z=Z, tr=tr, n=n, fixed={"coef_0": -0.9})
+    assert len(asked) == 1
 
 
 def test_issue_2400_a_peak_left_for_a_higher_one_is_kept():
@@ -1090,7 +1205,6 @@ def _verdict(fun, maximum):
         # another way off, or a peak below a limit, is no answer
         ("no finite maximum", 4.0, "no finite maximum", False),
         ("local maximum", 4.0, "local maximum", False),
-        ("not proven", 4.0, "not proven", False),
         # no higher, or only by creeping on: it is not even judged
         ("no finite maximum", 5.0, None, False),
         ("no finite maximum", 5.0 - 5e-5, None, False),
@@ -1099,19 +1213,37 @@ def _verdict(fun, maximum):
 def test_issue_2400_a_fit_moves_only_to_an_answer(
     came_from, found, judged, moves
 ):
-    def whole(res, start):
+    def whole(params):
         assert judged is not None
-        return _verdict(res.fun, judged)
+        return _verdict(found, judged)
 
     first = _verdict(5.0, came_from)
-    there, verdict = _fit_skeleton._back_from_a_limit(
+    verdict = _fit_skeleton._back_from_a_limit(
         first,
-        lambda: [np.zeros(1)],
-        lambda start: SimpleNamespace(fun=found),
+        lambda: _rare_groups.Better(np.zeros(1), -found, -5.0),
         whole,
+        lambda one: -one.res.fun,
     )
-    assert (there is not None) == moves
     assert (verdict.res.fun == found) if moves else (verdict is first)
+
+
+def test_issue_2400_a_fit_that_passed_is_not_searched_again():
+    first = _verdict(5.0, "not proven")
+    kept = _fit_skeleton._back_from_a_limit(first, None, None, None)
+    assert kept is first
+
+
+@pytest.mark.parametrize("before, after", [(-6.0, -4.0), (-5.0, -4.1)])
+def test_issue_2400_a_height_that_rounding_made_is_no_reason(before, after):
+    # The fit's own likelihood, or the answer's, is not what it is with care
+    first = _verdict(5.0, "no finite maximum")
+    kept = _fit_skeleton._back_from_a_limit(
+        first,
+        lambda: _rare_groups.Better(np.zeros(1), -4.0, before),
+        lambda params: _verdict(4.0, "not proven"),
+        lambda one: after,
+    )
+    assert kept is first
 
 
 def test_a_law_of_the_users_own_is_held_to_no_limit_of_ours():
@@ -1127,5 +1259,8 @@ def test_a_law_of_the_users_own_is_held_to_no_limit_of_ours():
     ]
     for law in (_rare_groups.rare_groups, _rare_groups.all_rare):
         assert law(*asked[0]) is not None and law(*asked[1]) is None
-    assert _rare_groups.back_among_the_data(*asked[0]) is not None
-    assert _rare_groups.back_among_the_data(*asked[1]) is None
+    data = _covariate_data(Z, x=x, tr=tr, n=[1] * 6)
+    assert _rare_groups._frame(kind, surv.Exponential, data) is not None
+    mine = Exponential_("Exponential")
+    assert _rare_groups._frame(kind, mine, data) is None
+    assert _rare_groups.better_answer(kind, mine, data, params) is None

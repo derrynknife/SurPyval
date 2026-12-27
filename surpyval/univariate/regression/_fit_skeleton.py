@@ -125,9 +125,11 @@ from ._no_maximum import (
 )
 from ._ran_off import names_of
 from ._rare_groups import (
+    Better,
     RareGroups,
     as_failures_become_rare,
-    ways_back,
+    better_answer,
+    log_likelihood_with_care,
 )
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
@@ -3111,37 +3113,52 @@ def held_to_a_limit(
 _WORTH_A_MOVE = 1e-4
 
 
+#: How far, as a share of its size, a log-likelihood of the package's may be
+#: from the same worked out with care: far out its rows' chances can be lost
+#: to rounding, and it reads as higher than it is.
+_READS_THE_SAME = 1e-6
+
+
 def _back_from_a_limit(
     verdict: SearchVerdict,
-    starts: "Callable[[], list[npt.NDArray]]",
-    climb: Callable[[npt.NDArray], Any],
-    settled: "Callable[[Any, npt.NDArray], SearchVerdict | None]",
-) -> "tuple[npt.NDArray | None, SearchVerdict]":
-    """The highest answer of a ``climb`` from each of the ``starts``, for a
-    fit that ran off or came to a peak below a limit, and where it began;
-    ``None`` and ``verdict`` where none is higher (#2400). Where failures are
-    rare the likelihood is all but level: it can rise back among the data as
-    well, out of sight of a search that came there.
+    better: "Callable[[], Better | None]",
+    judged_whole: "Callable[[npt.NDArray], SearchVerdict | None]",
+    with_care: "Callable[[SearchVerdict], float]",
+) -> SearchVerdict:
+    """The ``better`` answer for a fit that ran off or came to a peak below a
+    limit (:func:`~surpyval.univariate.regression._rare_groups.better_answer`),
+    or ``verdict`` where there is none (#2400).
 
-    ``settled`` is the whole judgement of what a climb came to, the limits
-    included, and only an answer that passes it is taken: a fit does not move
-    from one way off to another. It takes seconds, so what is no higher is
-    not judged."""
-    there = None
-    if verdict.no_maximum or verdict.maximum == "local maximum":
-        for start in starts():
-            found = climb(start)
-            least = float(verdict.res.fun) - _WORTH_A_MOVE
-            if not float(found.fun) < least:
-                continue
-            higher = settled(found, start)
-            if (
-                higher is not None
-                and higher.maximum in PASSED_CHECKS
-                and float(higher.res.fun) < least
-            ):
-                there, verdict = start, higher
-    return there, verdict
+    ``judged_whole`` is the whole judgement of it, the limits included, and
+    only an answer that passes is taken: a fit does not move from one way off
+    to another. It takes seconds, so it is asked once at most, and not for
+    what is no higher. Nothing is taken where the package's own likelihood
+    does not read as it does ``with_care``, in the fit or in the answer."""
+    if not (verdict.no_maximum or verdict.maximum == "local maximum"):
+        return verdict
+    found = better()
+    ours = -float(verdict.res.fun)
+    if (
+        found is None
+        or not found.log_likelihood > ours + _WORTH_A_MOVE
+        or not _reads_the_same(ours, found.before)
+    ):
+        return verdict
+    higher = judged_whole(found.params)
+    if (
+        higher is None
+        or higher.maximum not in PASSED_CHECKS
+        or not -float(higher.res.fun) > ours + _WORTH_A_MOVE
+        or not _reads_the_same(-float(higher.res.fun), with_care(higher))
+    ):
+        return verdict
+    return higher
+
+
+def _reads_the_same(ours: float, careful: float) -> bool:
+    """Whether two readings of one log-likelihood agree
+    (``_READS_THE_SAME``)."""
+    return abs(ours - careful) <= _READS_THE_SAME * max(1.0, abs(careful))
 
 
 def say_verdict(
@@ -4361,9 +4378,19 @@ def fit_log_linear(
                 and _no_bounds(bounds[fitter.k_dist :])
             ):
 
+                def own(ask: Callable, one: SearchVerdict) -> Any:
+                    at = np.asarray(inv_trans(const(one.res.x)), float)
+                    return ask(kind, fitter.dist, data, at)
+
                 def judged_whole(
-                    found: Any, start: npt.NDArray
+                    params: npt.NDArray,
                 ) -> "SearchVerdict | None":
+                    start = np.asarray(transform(params), dtype=float)
+                    found = OptimizeResult(
+                        x=start, fun=float(fun(start)), success=True
+                    )
+                    if not found.fun < lower.res.fun:
+                        return None
                     higher = reportable(arrived_at(found, start))
                     if higher is None:
                         return None
@@ -4371,25 +4398,14 @@ def fit_log_linear(
                     return held(proven(higher))
 
                 lower = verdict
-                there, verdict = _back_from_a_limit(
-                    verdict,
-                    lambda: [
-                        np.asarray(transform(params), dtype=float)
-                        for params in ways_back(
-                            kind,
-                            fitter.dist,
-                            data,
-                            np.asarray(inv_trans(const(lower.res.x)), float),
-                            -float(lower.res.fun),
-                        )
-                    ],
-                    lambda start: optimiser(
-                        fun, start, quiet=True, floor=floor
-                    ),
+                verdict = _back_from_a_limit(
+                    lower,
+                    lambda: own(better_answer, lower),
                     judged_whole,
+                    lambda one: own(log_likelihood_with_care, one),
                 )
-                if there is not None:
-                    init_t = there
+                if verdict is not lower:
+                    init_t = np.asarray(verdict.res.x, dtype=float)
                     if not lower.no_maximum:
                         # (a peak of its own, if not the highest)
                         left = two_peaks(verdict, lower)
