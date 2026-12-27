@@ -19,7 +19,8 @@ gets no nearer, it is the middle between them. (That one look gives a range
 for the best shape of complete data, and that halving it leads there, is known
 from Mao and Li, 2009, arXiv 0906.4823.) The number of looks
 until the shape is near has a proven limit for all data; how fast the steps
-get better from there is proven for Newton's, not for Halley's, so the search
+get better from there is proven for Newton's, and for Halley's where all
+entered late (a Gompertz counts as such), but not for the others. So the search
 is ended by the proven bound on how far off the shape is, or where that is
 small and a look brings it no lower. The bound is what is reported:
 ``docs/proofs/weibull_direct_late.rst``, Theorems 1, 2, 5, 6 and 7. Three to
