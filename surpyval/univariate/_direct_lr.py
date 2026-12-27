@@ -23,18 +23,19 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import LinAlgError, cholesky, solve_triangular
+from scipy.linalg import LinAlgError, solve_triangular
 from scipy.special import erfcx, expit, log_ndtr, logit, ndtri
 
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.newton_down import descend, half_of
 
 Array = npt.NDArray
 
 #: How far beyond a bound the true one may be, over its distance from the
 #: estimate: what the steps are stopped at, and what they must have shown.
 _NEAR, _SURE = 1e-11, 1e-7
-#: Looks at the data for a bound, and Newton's steps to the estimate.
+#: Looks at the data for a bound, and tries of a size for the planes.
 _LOOKS, _STEPS = 80, 60
 #: Columns nearer to one another than this are not told apart.
 _DISTINCT = 1e-9
@@ -204,6 +205,14 @@ class _Set(NamedTuple):
     inverse: Array
 
 
+class _Down(NamedTuple):
+    """Minus the log-likelihood at a place, its slope and second slopes."""
+
+    value: float
+    slope: Array
+    second: Array
+
+
 class _Ends(NamedTuple):
     """The greatest values of what was asked for, how far beyond them the true
     ones can be, and the values at the estimate."""
@@ -254,41 +263,36 @@ class Region:
         size[size == 0] = 1.0
         if len(self.rows) < self.p:
             return False
-        Q, R = np.linalg.qr(self.rows / size)
+        # (from the last column on, so that the first unknown is ``b`` times
+        # a number)
+        Q, R = np.linalg.qr((self.rows / size)[:, ::-1])
         if not np.min(np.abs(np.diag(R))) > _DISTINCT * np.sqrt(len(Q)):
             return False
-        root = np.sqrt(len(Q))
+        root, sign = np.sqrt(len(Q)), np.sign(np.diag(R))
+        Q, R = (Q * sign)[:, ::-1], (R * sign[:, None])[::-1, ::-1]
         self.R = R * size / root
         self.B, eye = Q * root, np.eye(self.p)
-        self.in_b = solve_triangular(self.R, eye[0], trans="T")
+        self.in_b = self._back(eye[0], turned=True)
         self.base, self.b = np.zeros(len(Q)), 0.0
         self.levels, self.log_b = np.zeros(len(Q)), 0.0
-        x, last = self.R @ self._middled(theta), np.inf
-        value, slope, H = self.look(x[:, None])
-        for _ in range(_STEPS):
-            if not np.isfinite(value[0]):
-                return False
-            try:
-                L = cholesky(H[0], lower=True)
-            except (LinAlgError, ValueError):
-                return False
-            up = solve_triangular(L, slope[:, 0], lower=True)
-            step = float(np.sqrt(up @ up))
-            if step <= 1e-10 or (step <= 1e-6 and step > 0.5 * last):
-                break
-            last, share = step, 1.0
-            move = solve_triangular(L.T, up)
-            loss = 1e-13 * max(1.0, abs(value[0]), float(np.sum(self.n)))
-            for _ in range(_STEPS):
-                after = self.look((x + share * move)[:, None])
-                if after[0][0] >= value[0] + 0.1 * share * step**2 - loss:
-                    break
-                share *= 0.5
-            else:
-                return False
-            x, (value, slope, H) = x + share * move, after
-        else:
+
+        def look(x: Array) -> _Down:
+            value, slope, second = self.look(x[:, None])
+            return _Down(-float(value[0]), -slope[:, 0], second[0])
+
+        # (that it is the top is not taken from here: the planes show it)
+        found = descend(
+            look,
+            lambda seen, _: seen.slope,
+            lambda seen, _: seen.second,
+            lambda *_: 0.0,
+            self.R @ self._middled(theta),
+            float(np.sum(self.n)),
+        )
+        half = None if found is None else half_of(found.H)
+        if found is None or half is None:
             return False
+        x, L = found.at, half[1][:, None] * half[0]
         self.at, self.back = x, solve_triangular(L, eye, lower=True).T
         self.base, self.b = self.B @ x, float(self.in_b @ x)
         self.B, self.in_b = self.B @ self.back, self.back.T @ self.in_b
@@ -297,6 +301,11 @@ class Region:
         # the last place of each
         self.rounding = 1e-15 * float(self.n @ np.maximum(1, -self.levels))
         return bool(np.all(np.isfinite(self.levels)))
+
+    def _back(self, x: Array, turned: bool = False) -> Array:
+        """``R^-1 x``, or its transpose times ``x``."""
+        out: Array = solve_triangular(self.R, x, lower=True, trans=int(turned))
+        return out
 
     def _middled(self, theta: Array) -> Array:
         """``(b, a, g)`` with the ``a`` of the middle of the times and of the
@@ -313,7 +322,7 @@ class Region:
 
     def theta_of(self, x: Array) -> Array:
         """``(b, a, g)`` at the unknowns ``x``."""
-        out = solve_triangular(self.R, self.at + self.back @ x)
+        out = self._back(self.at + self.back @ x)
         out[1] -= out[0] * self.y_mid + out[2:] @ self.Z_mid
         return out
 
@@ -321,7 +330,7 @@ class Region:
         """``rows`` of multipliers of ``(b, a, g)``, ``a`` that of the middle:
         the multipliers of ``x``, in columns, and what is added at ``x = 0``.
         """
-        out = solve_triangular(self.R, rows.T, trans="T")
+        out = self._back(rows.T, turned=True)
         return self.back.T @ out, self.at @ out
 
     # -- a look at the data ---------------------------------------------------

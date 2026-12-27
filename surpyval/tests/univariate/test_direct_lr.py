@@ -129,7 +129,7 @@ def test_the_searches_give_the_same_of_a_regression(name, searched):
         np.testing.assert_allclose(ask(model), theirs, rtol=2e-6, err_msg=what)
 
 
-# -- against 60 digits ---------------------------------------------------------
+# -- against 60 digits ----------------------------------------------------
 
 _EXACT = {
     "sev": (
@@ -267,7 +267,7 @@ def test_an_end_in_60_digits(name, data, alpha_ci):
             assert abs(found[1] - end) < 1e-9 * abs(found[1] - middle)
 
 
-# -- the lines of the page, each by itself --------------------------------------
+# -- the lines of the page, each by itself ---------------------------------
 
 
 @pytest.mark.parametrize("name", LAWS)
@@ -325,7 +325,7 @@ def test_nothing_is_open_where_one_unit_is_known_to_have_failed():
     assert 0 < low[0] < 1e-200 and 1e7 < high[0] < 1e10
 
 
-# -- what is not solved ---------------------------------------------------------
+# -- what is not solved ----------------------------------------------------
 
 
 class _Mine(type(surv.Weibull)):
