@@ -12,6 +12,7 @@ from numbers import Real
 from typing import Any, NamedTuple
 
 import numpy as np
+import numpy.typing as npt
 
 from .fitters.concave import family_of
 from .fitters.direct_moments_and_spacings import (
@@ -186,9 +187,13 @@ def _number(name: str, value: Any) -> float:
         value = value[()]
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
         raise ValueError(f"{ask}; got {value!r}.")
-    if not np.isfinite(float(value)):
+    try:
+        number = np.float64(value)
+    except OverflowError:
+        raise ValueError(f"{ask}; got one past 1.8e308.") from None
+    if not np.isfinite(number):
         raise ValueError(f"{ask}; got {name}={value}.")
-    return float(value)
+    return number
 
 
 def _refusal(dist: Any) -> ValueError:
@@ -202,7 +207,7 @@ def _refusal(dist: Any) -> ValueError:
             "deviation can fix"
         )
     elif dist.k == 1:
-        why = "its one parameter is not a matter of the two"
+        why = "its mean is its one parameter itself, or gives it"
     elif not dist.k:
         why = "it can have any number of parameters"
     else:
@@ -215,6 +220,43 @@ def _refusal(dist: Any) -> ValueError:
         f"{name} cannot be made from a mean and a standard deviation: {why}. "
         f"Give its parameters{f' ({names})' if names else ''} to "
         "from_params, or fit it to data."
+    )
+
+
+#: The families that keep their name when the unit of the ages changes
+_IN_ANY_UNIT = frozenset(_TWO) - {
+    "Beta_",
+    "NegativeBinomial_",
+    "BetaGeometric_",
+}
+
+
+def _above_0(dist: Any) -> npt.NDArray:
+    """Which parameters have to be above 0."""
+    return np.array([low == 0 for low, _ in dist.bounds])
+
+
+def _hold(dist: Any, params: npt.NDArray, m: float, s: float) -> bool:
+    """Whether the numbers ``params``, as a double holds them, have the mean
+    ``m`` and the standard deviation ``s``, to 1e-6."""
+    if not np.all(np.isfinite(params)):
+        return False
+    for value, (low, high) in zip(params, dist.bounds):
+        low = -np.inf if low is None else low
+        if not low < value < (np.inf if high is None else high):
+            return False
+    mean, sd = float(dist.mean(*params)), float(np.sqrt(dist._var(*params)))
+    return abs(mean - m) <= 1e-6 * (abs(m) + s) and abs(sd - s) <= 1e-6 * s
+
+
+def _too_far_apart(dist: Any, m: float, s: float) -> ValueError:
+    """The refusal where no doubles have the two numbers."""
+    size = "large" if s > abs(m) else "small"
+    return ValueError(
+        f"from_moments: sd={s:g} is too {size} beside the mean {m:g} for "
+        f"{dist.name}: its parameters would need more digits, or a wider "
+        "range, than a double has. Check the two numbers, or take another "
+        "distribution."
     )
 
 
@@ -235,7 +277,7 @@ def params_from_moments(dist: Any, mean: Any, sd: Any, gamma: Any) -> Any:
     two, one = _TWO.get(family), _ONE.get(family)
     if two is None and one is None:
         raise _refusal(dist)
-    m = _number("mean", mean)
+    m: Any = _number("mean", mean)
     given = ""
     if gamma is not None:
         moved = _number("gamma", gamma)
@@ -276,10 +318,15 @@ def params_from_moments(dist: Any, mean: Any, sd: Any, gamma: Any) -> Any:
                     f"from_moments: no {dist.name} has these moments: {why}."
                 )
             params = np.asarray(two.params(m, sd), dtype=float)
-    if not np.all(np.isfinite(params)):
-        raise ValueError(
-            f"from_moments: the parameters of {dist.name} with the mean "
-            f"{m:g} and sd={sd} are past what a number holds. Give both in "
-            "another unit."
-        )
+            # (looked at in a unit in which no square is past the doubles)
+            unit = max(abs(m), sd) if family in _IN_ANY_UNIT else 1.0
+            unit = np.exp2(np.floor(np.log2(unit)))
+            seen = m / unit, sd / unit
+            there = np.asarray(two.params(*seen), dtype=float)
+            if not (
+                np.all(np.isfinite(params))
+                and np.all(params[_above_0(dist)] > 0)
+                and _hold(dist, there, *seen)
+            ):
+                raise _too_far_apart(dist, m, sd)
     return params

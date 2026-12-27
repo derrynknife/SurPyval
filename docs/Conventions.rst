@@ -487,14 +487,14 @@ The combined model shows the other conventions. Its mean lifetime is infinite, s
 Units
 ~~~~~
 
-Every ``fit``, ``fit_from_df`` and ``from_params`` takes an optional
-``unit=``: the unit the data were measured in, of any kind -- ``"hours"``,
-``"km"``, ``"cycles"``, ``"pump starts"``. It is a label. The model keeps it
-as ``model.unit``, shows it in its printout and on its plots, and saves it
-with ``to_dict``, exactly as it was typed (``"hrs"`` stays ``"hrs"`` and
-``"mm/s"`` stays ``"mm/s"``; only spaces at its ends are dropped); nothing is
-converted. Where two labels are compared -- the data's and the fit's, the
-records of one dataset, two models -- they are read with `pint
+Every ``fit``, ``fit_from_df``, ``from_params`` and ``from_moments`` takes an
+optional ``unit=``: the unit the data were measured in, of any kind --
+``"hours"``, ``"km"``, ``"cycles"``, ``"pump starts"``. It is a label. The
+model keeps it as ``model.unit``, shows it in its printout and on its plots,
+and saves it with ``to_dict``, exactly as it was typed (``"hrs"`` stays
+``"hrs"`` and ``"mm/s"`` stays ``"mm/s"``; only spaces at its ends are
+dropped); nothing is converted. Where two labels are compared -- the data's and
+the fit's, the records of one dataset, two models -- they are read with `pint
 <https://pint.readthedocs.io>`_, so ``"h"``, ``"hrs"`` and ``"hours"`` agree
 (and ``"cycles"`` is a count, not pint's angle), and the label kept is the one
 typed for the result. Left out, it is ``None``: unknown, as before.
