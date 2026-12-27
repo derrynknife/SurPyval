@@ -1333,7 +1333,7 @@ Look at :math:`b = \beta c^{-j}` for :math:`\beta` in :math:`[\beta_0, \beta_1]`
 
 .. math:: \left( \frac{c}{\epsilon} \right)^{j - i} C \left( \beta_1 c^{-(j - i)} \right)^2 = C \beta_1^2 \, (\epsilon c)^{-(j - i)}
 
-in size, if :math:`\beta_1 / c \le x_0`, and that of a group :math:`i > j` at most :math:`(\epsilon / c)^{i - j} \, C (1 + \beta_1 c^{i - j}) \le C (1 + \beta_1) \, \epsilon^{i - j}`. Choose :math:`\epsilon` small, and then :math:`c` large, so that all these together are below :math:`\delta / 3`, and :math:`c > \beta_1 / \beta_0`. Then :math:`p` is higher at
+in size, if :math:`\beta_1 / c \le x_0`, and that of a group :math:`i > j` at most :math:`(\epsilon / c)^{i - j} \, C (1 + \beta_1 c^{i - j}) \le C (1 + \beta_1) \, \epsilon^{i - j}`. Choose :math:`\epsilon` small, and then :math:`c` large, so that all these together are below :math:`\delta / 3`, :math:`c \ge \beta_1 / x_0` and :math:`c > \beta_1 / \beta_0`. Then :math:`p` is higher at
 :math:`\beta^* c^{-j}` than at both ends of :math:`[\beta_0 c^{-j}, \beta_1 c^{-j}]`. So it has a highest value on this stretch inside it. With the best coefficients there, that is a point which no other point of the strip is higher than: a peak of :math:`\ell`. The :math:`K` stretches have no point in common.
 
 *A highest point.* No rule explains every row, as none does in one group. For :math:`j = 0` what was shown gives :math:`p(\beta^*) > p(0) = 0`. So by Corollary 9 there is one: each group has a unit whose window has no upper end and that failed. :math:`\blacksquare`
