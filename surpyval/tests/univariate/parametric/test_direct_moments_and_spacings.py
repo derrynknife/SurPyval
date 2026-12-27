@@ -345,11 +345,11 @@ def test_other_fits_by_spacings_are_searched(law):
     x = np.array([13.0, 15.0, 18.0, 25.0, 31.0, 33.0])
     name = "beta" if law == "Weibull" else "sigma"
     held = dist.fit(x, how="MPS", fixed={name: 5.0})
-    late = dist.fit(x, tl=10.0, how="MPS")
-    ended = dist.fit(x, tr=60.0, how="MPS")
-    for model in (held, late, ended):
-        assert model.optimizer != "direct"
-        assert (model.maximum, model.maximum_gap) == ("not applicable", None)
+    assert held.optimizer != "direct"
+    assert (held.maximum, held.maximum_gap) == ("not applicable", None)
+    # (``test_spacings_in_a_window`` has more of these)
+    assert dist.fit(x, tl=10.0, how="MPS").optimizer != "direct"
+    assert dist.fit(x, tr=60.0, how="MPS").optimizer != "direct"
     if law == "Weibull":
         assert dist.fit(x, how="MPS", offset=True).optimizer != "direct"
 

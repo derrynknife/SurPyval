@@ -29,6 +29,7 @@ from . import (
 from ._least_squares_starts import laws_over
 from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
+from .spacings_in_a_window import solve_in_a_window
 
 
 def _shifted_window(dist: Any, tl: Any, tr: Any, gamma: Any) -> tuple:
@@ -464,6 +465,64 @@ def _without_a_search(model: "Parametric") -> "dict | None":
     return {**results_of(res, found.params, False), "maximum_gap": found.gap}
 
 
+def _higher(peak: Any, res: Any) -> bool:
+    """Whether ``peak`` has the higher product of spacings, by more than two
+    searches for one peak differ."""
+    if not _usable(res):
+        return True
+    return bool(peak.fun < res.fun - 1e-9 * max(1.0, abs(res.fun)))
+
+
+def _highest_in_a_window(
+    model: "Parametric", args: tuple[Any, ...]
+) -> "tuple[Any, float | None, tuple] | None":
+    """The highest peak found of the product of spacings of a plain fit in a
+    window (``fitters.spacings_in_a_window``), as a search's result, how far
+    below the highest its log can be, where that is shown, and the other
+    peaks; ``None`` for any other fit, and where it is not a peak of the
+    family's own product of spacings. Not in the fits that others make on
+    their way, a bootstrap's among them: they only search, as before."""
+    from .mle import asked_by_a_user
+
+    info, dist = model.fitting_info, model.dist
+    window = max(model.tl, dist.support[0]), min(model.tr, dist.support[1])
+    window = tuple(
+        end if inner else free
+        for end, inner, free in (
+            (window[0], window[0] > dist.support[0], -np.inf),
+            (window[1], window[1] < dist.support[1], np.inf),
+        )
+    )
+    if model.offset or len(info["fixed_idx"]):
+        return None
+    if not asked_by_a_user() or estimates_only_active():
+        return None
+    if not np.any(np.isfinite(window)):
+        return None
+    x, c, n = model.data["x"], model.data["c"], model.data["n"]
+    found = solve_in_a_window(dist, x, c, n, window)
+    if found is None:
+        return None
+    total = float(np.sum(n))
+    with np.errstate(all="ignore"):
+        at = np.asarray(info["transform"](found.params), dtype=float)
+        value = float(mps_fun(at, *args)) if np.all(np.isfinite(at)) else None
+    size = max(abs(found.log_product), total)
+    if value is None or not abs(value * total + found.log_product) <= (
+        1e-6 * size
+    ):
+        return None
+    res = OptimizeResult(
+        x=at,
+        success=True,
+        status=0,
+        fun=value,
+        message="The highest peak of the product of spacings was found.",
+        optimizer="every peak",
+    )
+    return res, found.gap, found.other_peaks
+
+
 def mps(model: "Parametric") -> Any:
     """
     MPS: Maximum Product Spacing
@@ -499,6 +558,19 @@ def mps(model: "Parametric") -> Any:
         # Every parameter is fixed
         res = nothing_to_search(mps_fun, init, args)
         return results_of(res, inv_trans(const(res.x)), offset)
+    highest = _highest_in_a_window(model, args)
+    if highest is not None and highest[1] is not None:
+        res, gap, others = highest
+        # (shown to be within 1e-6 of the highest, it can still be short of
+        # it by more than a search leaves)
+        near = fallback_minimize(
+            mps_fun, res.x, args, jac, hess, floor=search_floor(model)
+        )
+        if _usable(near) and near.fun < res.fun:
+            res.x, res.fun = near.x, near.fun
+        found = results_of(res, inv_trans(const(res.x)), offset)
+        return {**found, "maximum_gap": gap, "_other_peaks": others}
+
     init = _finite_start(model, args, init)
     floor = search_floor(model)
     toward_limit = _TowardLimit(model, init) if offset else None
@@ -521,6 +593,10 @@ def mps(model: "Parametric") -> Any:
     )
     if runs_off.result is not None:
         res = runs_off.result
+    if highest is not None and _higher(highest[0], res):
+        # The search ended lower than a peak that is not proven the highest
+        res = highest[0]
+        runs_off.found = ()
 
     params = inv_trans(const(res.x))
     # An optimiser's success is not an optimum: BFGS reports success on a

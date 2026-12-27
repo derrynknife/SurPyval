@@ -2000,6 +2000,10 @@ the product has one peak, and curves down everywhere on the way to it, so that
 Newton's steps lead there from any start. ``model.optimizer`` is then
 ``"direct"``, ``model.maximum`` is ``"verified"``, and ``model.maximum_gap`` is
 the most by which the log of the product can be higher at any other parameters.
+In a window (``tl``, ``tr``) there can be more than one peak. Those of a Weibull,
+Gumbel, GumbelLEV, Normal and LogNormal are looked for, as those of a likelihood
+in windows are, and the fit is the highest: ``model.maximum`` is ``"verified"``
+where that is shown, and ``model.other_peaks`` has the others.
 For any other fit the objective is minimised with
 BFGS with the automatic gradient, on the rescaled search described in
 :ref:`numerical-mle`, escalating to Newton-CG and then to the

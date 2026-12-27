@@ -910,7 +910,8 @@ class Parametric(
         warns of a peak that the data cannot tell from its own. To compare
         what the two say of a quantity, ask a model of the other's
         parameters: ``surv.Weibull.from_params(model.other_peaks[0].params)
-        .sf(100)`` beside ``model.sf(100)``.
+        .sf(100)`` beside ``model.sf(100)``. For a fit by ``how="MPS"`` in a
+        window they are those of the product of spacings.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
