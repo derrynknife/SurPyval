@@ -242,7 +242,7 @@ def solve(dist: Any, data: Any) -> "Solved | None":
             params = np.array([origin + sign * place, 1.0 / b])
             scale = np.array([sign, -1.0 / b**2])
         covariance = covariance * np.outer(scale, scale)
-    gap = not_below_rounding(gap, failures)
+    gap = not_below_rounding(gap, max(failures, abs(float(level))))
     finite = np.all(np.isfinite(params)) and np.all(np.isfinite(covariance))
     if not (finite and spread > 0 and gap <= PROVEN_WITHIN):
         return None
