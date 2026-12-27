@@ -20,6 +20,8 @@ from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
 from ._truncated_maximum import (
+    _FAMILIES,
+    _ONE_ENTRY,
     Limit,
     Rows,
     _law_behind,
@@ -28,6 +30,7 @@ from ._truncated_maximum import (
     best_limit,
     likelihood_at,
     limits_bound,
+    one_entry_came,
     settled,
     spread_out_fits,
     truncated_rows,
@@ -169,10 +172,20 @@ def against_the_limit(
         return Existence(True, _ROWS_SAY, theorem(ends))
     if limit.passed:
         return Existence(True, _ROWS_SAY, theorem("Theorem 7"))
+    if _one_entry(dist, rows) == "late":
+        return Existence(True, _ROWS_SAY, theorem("Theorem 7a"))
     if limit.beaten_by(likelihood_at(dist, data, params)):
         ends = "Theorems 2 and 9" if _own_ends(dist, rows) else "Theorem 2"
         return Existence(True, _BEATS, theorem(ends))
     return Existence(None)
+
+
+def _one_entry(dist: Any, rows: "Rows | None") -> str:
+    """What ``one_entry_came`` says for a family that it is proven for."""
+    behind = _law_behind(dist)
+    if rows is None or behind not in _ONE_ENTRY:
+        return ""
+    return one_entry_came(rows, _FAMILIES[behind][1])[0]
 
 
 def _own_ends(dist: Any, rows: "Rows | None") -> bool:
@@ -204,6 +217,8 @@ def theorem_of_none(dist: Any, data: Any, hr: float = 1.0) -> str:
         number = "4"
     elif spread_out_fits(rows):
         number = "4a"
+    elif _one_entry(dist, rows):
+        number = "7a"
     else:
         number = "7"
     return theorem(f"Theorem {number if hr == 1 else '21'}")
