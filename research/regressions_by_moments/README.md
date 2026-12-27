@@ -41,3 +41,9 @@ The mean of the shape over the true one, 2, with more covariates:
     20 5 moments, spacings, likelihood: [1.272 1.108 1.331]
     20 10 moments, spacings, likelihood: [1.588 1.378 1.786]
     60 10 moments, spacings, likelihood: [1.117 1.049 1.146]
+
+Time of a whole fit, in ms (median of 15; one computer):
+
+    60 units: 4.2 6.4 61.1; the coefficients alone 0.72
+    1000 units: 5.4 8.3 53.2; the coefficients alone 1.15
+    30000 units: 37.3 47.9 144.9; the coefficients alone 16.54
