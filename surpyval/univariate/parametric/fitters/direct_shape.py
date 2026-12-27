@@ -490,6 +490,49 @@ def params_of(
     return np.column_stack([rows.origin + sign * place, 1.0 / b])
 
 
+def solve_many(
+    dist: Any,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    """The best parameters of ``dist``, as :func:`solve` finds them, for each
+    row of the counts ``n`` of units at the ages ``x`` with the codes ``c`` in
+    the windows ``t``: a row each, ``nan`` where ``solve`` has to be asked, or
+    there is no best one.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval import Weibull
+    >>> from surpyval.univariate.parametric.fitters.direct_shape import (
+    ...     solve_many,
+    ... )
+    >>> x, c = np.array([3.0, 5.0, 8.0, 9.0]), np.array([0, 0, 0, 1])
+    >>> t = np.tile([-np.inf, np.inf], (4, 1))
+    >>> solve_many(Weibull, x, c, np.array([[1, 1, 1, 1], [4, 0, 0, 0]]), t)
+    array([[7.71008757, 2.26270054],
+           [       nan,        nan]])
+    """
+    n = np.asarray(n, dtype=float)
+    out = np.full((len(n), 2), np.nan)
+    rows = rows_for(dist, x, c, t)
+    if rows is None:
+        return out
+    n = n[:, rows.kept]
+    found = shapes_of(rows.y, rows.failed, n, rows.long, rows.of == _LIFE)
+    failures = np.sum(n[:, rows.failed], axis=1)
+    with np.errstate(all="ignore"):
+        params = params_of(rows, found, failures)
+        good = np.all(np.isfinite(params), axis=1) & (found.variance > 0)
+        # (the scale of a Weibull, and the second of the others)
+        good &= params[:, 0 if rows.of == _LOG else 1] > 0
+        good &= found.gap <= PROVEN_WITHIN
+    out[good] = params[good]
+    return out
+
+
 def _covariance(
     rows: _Rows, found: Shapes, failures: float, params: npt.NDArray
 ) -> npt.NDArray:

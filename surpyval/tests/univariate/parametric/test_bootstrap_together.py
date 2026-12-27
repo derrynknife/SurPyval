@@ -1,0 +1,195 @@
+"""The bootstrap of a Weibull or a Gumbel on failures and running units,
+whose refits are worked out together (``_bootstrap._solved_together``):
+the same draws, values, counts and warnings as from one fit after
+another."""
+
+import copy
+import json
+import pickle
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval import _bootstrap as shared
+from surpyval.univariate.parametric import _bootstrap
+from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+LAWS = ("Weibull", "Gumbel", "GumbelLEV")
+
+
+def sample(law, n, share, seed):
+    """Ages to one digit, so with ties, and some of the units running (for
+    a GumbelLEV, found failed)."""
+    rng = np.random.default_rng([2407, 8, seed])
+    x = np.round(10.0 * rng.weibull(1.5, n), 1) + 0.1
+    c = (rng.random(n) < share).astype(int)
+    c[:2] = 0
+    if law != "Weibull":
+        x = np.log(x)
+    return (-x, -c) if law == "GumbelLEV" else (x, c)
+
+
+def heard(call):
+    """What ``call`` gives, and what it warns of."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = call()
+    return out, [(w.category, str(w.message)) for w in caught]
+
+
+def ways(model):
+    """The bounds and the refits of a copy of ``model``."""
+    model = copy.deepcopy(model)
+    first, second = model.dist.parameter_names
+    seed = {"n_boot": 60, "random_state": 5}
+    boot, said = heard(lambda: model.bootstrap(**seed))
+    counts = (boot.failed, boot.no_estimate, boot.no_maximum, boot.unverified)
+    many = np.random.default_rng(6)
+    return [
+        (boot.params, said),
+        (np.array([len(boot), *counts]), []),
+        heard(lambda: model.cb([2.0, 5.0], method="bootstrap", **seed)),
+        heard(lambda: model.param_cb(second, method="bca", **seed)),
+        heard(lambda: model.param_cb(first, method="bootstrap", **seed)),
+        heard(
+            lambda: model.quantile_cb(
+                0.1, method="bootstrap", n_boot=40, random_state=many
+            )
+        ),
+        (many.random(3), []),
+    ]
+
+
+@pytest.mark.parametrize("law", LAWS)
+@pytest.mark.parametrize(
+    "n, share", [(20, 0.0), (20, 0.5), (4, 0.3)], ids=["all", "half", "few"]
+)
+def test_the_same_as_one_fit_after_another(law, n, share, monkeypatch):
+    x, c = sample(law, n, share, n)
+    model = getattr(sp, law).fit(x, c=c)
+    together = ways(model)
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+    for (one, said), (other, also) in zip(ways(model), together):
+        np.testing.assert_allclose(other, one, rtol=1e-10, atol=1e-10)
+        assert also == said
+
+
+def test_resamples_without_a_best_answer_are_left_out(monkeypatch):
+    """Of two units half the resamples hold one unit twice, and have none."""
+    model = sp.Weibull.fit([3.0, 5.0])
+    together = ways(model)
+    kept, failed, no_estimate = together[1][0][:3]
+    assert no_estimate == failed > 10 and kept == 60 - failed
+    category, message = together[0][1][0]
+    assert category is BootstrapRefitWarning
+    assert str(int(no_estimate)) in message
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+    for (one, said), (other, also) in zip(ways(model), together):
+        np.testing.assert_allclose(other, one, rtol=1e-10, atol=1e-10)
+        assert also == said
+
+
+def test_a_model_is_fitted_when_it_is_asked_for(monkeypatch):
+    model = sp.Weibull.fit(*sample("Weibull", 20, 0.3, 1))
+    fitted = []
+    real = type(model.dist)._fit_from_surpyval_data
+
+    def counted(self, *args, **kwargs):
+        fitted.append(1)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(model.dist), "_fit_from_surpyval_data", counted)
+    boot = model.bootstrap(30, random_state=1)
+    model.cb(5.0, method="bootstrap", n_boot=30, random_state=1)
+    model.mean_cb(method="bca", n_boot=30, random_state=1)
+    assert len(boot.models) == 30 and not fitted
+    refit = boot.models[3]
+    assert len(fitted) == 1 and boot.models[3] is refit
+    # A whole model, of its own resample
+    np.testing.assert_array_equal(refit.params, boot.params[3])
+    assert refit.maximum == "verified" and refit.data["n"].sum() == 20
+    assert np.isfinite(refit.standard_errors()).all()
+    assert refit.cb(5.0).shape[-1] == 2
+    assert [m is refit for m in boot.models].count(True) == 1
+    assert len(fitted) == 30
+    assert boot.models[-1] is boot.models[29]
+    assert [m is refit for m in boot.models[2:5]] == [False, True, False]
+
+
+def test_they_can_be_pickled_and_written():
+    model = sp.Weibull.fit(*sample("Weibull", 20, 0.3, 2))
+    boot = model.bootstrap(10, random_state=1)
+    again = pickle.loads(pickle.dumps(boot))
+    np.testing.assert_array_equal(again.models[2].params, boot.params[2])
+    np.testing.assert_array_equal(
+        json.loads(json.dumps(boot.to_dict()))["params"], boot.params
+    )
+    # (and the model, with the refits it keeps)
+    assert pickle.loads(pickle.dumps(model)).params.tolist() == list(
+        model.params
+    )
+
+
+@pytest.mark.parametrize("numbers", [1, 50, 1_000_000])
+def test_how_many_at_a_time_does_not_matter(numbers, monkeypatch):
+    model = sp.Weibull.fit(*sample("Weibull", 20, 0.3, 3))
+    monkeypatch.setattr(shared, "_TOGETHER", numbers)
+    boot = copy.deepcopy(model).bootstrap(25, random_state=1)
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+    one = copy.deepcopy(model).bootstrap(25, random_state=1)
+    np.testing.assert_allclose(boot.params, one.params, rtol=1e-12)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"w": np.linspace(0.5, 1.5, 20)},
+        {"fixed": {"beta": 1.5}},
+        {"how": "MPS"},
+        {"lfp": True},
+    ],
+    ids=lambda options: next(iter(options)),
+)
+def test_other_fits_are_refitted_one_by_one(options):
+    x, _ = sample("Weibull", 20, 0.0, 4)
+    model = sp.Weibull.fit(x, **options)
+    rows = _bootstrap._rows(model)
+    assert _bootstrap._solved_together(model, rows) is None
+    boot = model.bootstrap(3, random_state=1)
+    assert len(boot.models) == len(boot)
+
+
+@pytest.mark.parametrize("law", [*LAWS, "Gompertz"])
+def test_late_entry_too(law, monkeypatch):
+    """Some entered late, or all, where some resamples have no best answer."""
+    for every in (False, True):
+        x, c = sample("Weibull", 15, 0.4, 6)
+        entry = x * np.random.default_rng([2407, 14]).random(15)
+        if not every:
+            entry[::2] = 0.0
+        rows = {"x": x, "c": c, "tl": entry}
+        if law in ("Gumbel", "GumbelLEV"):
+            with np.errstate(divide="ignore"):
+                rows = {"x": np.log(x), "c": c, "tl": np.log(entry)}
+        if law == "GumbelLEV":
+            rows = {"x": -rows["x"], "c": -c, "tr": -rows["tl"]}
+        model = getattr(sp, law).fit(**rows)
+        assert model.optimizer == "direct"
+        together = ways(model)
+        with monkeypatch.context() as patch:
+            patch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+            for (one, said), (other, also) in zip(ways(model), together):
+                np.testing.assert_allclose(other, one, rtol=1e-9, atol=1e-9)
+                assert also == said
+
+
+def test_a_unit_running_at_age_0_is_no_hindrance(monkeypatch):
+    x, c = sample("Weibull", 20, 0.3, 5)
+    model = sp.Weibull.fit(np.r_[0.0, x], c=np.r_[1, c])
+    boot = copy.deepcopy(model).bootstrap(25, random_state=1)
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+    one = copy.deepcopy(model).bootstrap(25, random_state=1)
+    np.testing.assert_allclose(boot.params, one.params, rtol=1e-12)

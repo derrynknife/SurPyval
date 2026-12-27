@@ -34,7 +34,7 @@ threshold the likelihood-ratio bounds use for an estimate on the edge.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -57,11 +57,16 @@ from surpyval._bootstrap import (
     warn_jackknife,
     warn_past_half,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import (
+    DIRECT,
+    solve_many,
+)
 from surpyval.utils.no_maximum import (
     estimates_only,
+    fit_anyway,
     quiet_maximum_warnings,
 )
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: What a refusal of ``Parametric.bootstrap`` says to use instead: the
 #: draws from the covariance, which need no refits.
@@ -296,6 +301,94 @@ class _Fit:
     def maximum(self) -> Any:
         return self.model.maximum
 
+    @property
+    def law(self) -> Any:
+        """A model with the refit's parameters, for a function of them."""
+        return self.model
+
+
+class _Solved:
+    """A refit whose parameters are known without a fit
+    (:func:`_solved_together`): the best there are. The whole model, with
+    its data and its standard errors, is fitted when it is asked for."""
+
+    maximum = "verified"
+
+    def __init__(self, parent: Any, resample: Resample, params: Any) -> None:
+        self._parent, self._resample = parent, resample
+        self.point = (0.0, *(float(p) for p in params))
+        self._model: Any = None
+
+    @property
+    def law(self) -> Any:
+        return self._parent.with_params(self.point[1:])
+
+    @property
+    def model(self) -> Any:
+        if self._model is None:
+            with (
+                ignoring_warnings(),
+                np.errstate(all="ignore"),
+                fit_anyway(),
+            ):
+                fit = resampling(self._parent).refit(self._resample).model
+            # (the same but for the last digit, by the order of the sums)
+            fit.params = np.array(self.point[1:])
+            self._model = fit
+        return self._model
+
+
+class _Models(Sequence):
+    """The models of a bootstrap's refits, in their order, each fitted in
+    full when it is first asked for where its parameters are known without
+    (:class:`_Solved`)."""
+
+    def __init__(self, fits: list) -> None:
+        self._fits = fits
+
+    def __len__(self) -> int:
+        return len(self._fits)
+
+    def __getitem__(self, i: Any) -> Any:
+        if isinstance(i, slice):
+            return [fit.model for fit in self._fits[i]]
+        return self._fits[i].model
+
+    def __repr__(self) -> str:
+        return repr(list(self))
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, (list, _Models)):
+            return NotImplemented
+        return list(self) == list(other)
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+def _solved_together(model: Any, rows: dict) -> Callable[[list], list] | None:
+    """The refits of a list of resamples of ``model``'s ``rows``, worked out
+    at once (``fitters.direct_shape``), ``None`` for each that has to be
+    fitted; or ``None`` where ``model`` itself was not solved that way, or
+    its rows are not what that takes."""
+    if (
+        getattr(model, "optimizer", None) != DIRECT
+        or getattr(model, "weighted", False)
+        or model.zi
+        or not np.array_equal(rows["x"][:, 0], rows["x"][:, 1])
+    ):
+        return None
+    x, c, t = rows["x"][:, 0], rows["c"], rows["t"]
+
+    def solved(resamples: list) -> list:
+        counts = np.array([each.counts for each in resamples])
+        found = solve_many(model.dist, x, c, counts, t)
+        return [
+            None if np.isnan(params[0]) else _Solved(model, each, params)
+            for each, params in zip(resamples, found)
+        ]
+
+    return solved
+
 
 def resampling(model: Any, public: bool = False) -> Resampling:
     """The case bootstrap of ``model``: its rows' units drawn with
@@ -332,7 +425,9 @@ def resampling(model: Any, public: bool = False) -> Resampling:
             )
         return _Fit(fit, _at_limits(fit, _at_edges(fit, sample)))
 
-    return Resampling(rows["n"], refit)
+    return Resampling(
+        rows["n"], refit, refit_many=_solved_together(model, rows)
+    )
 
 
 def refits(
@@ -636,16 +731,14 @@ def _bounds(
     draws = np.empty((len(fits.fits),) + est.shape)
     with np.errstate(all="ignore"):
         for i, fit in enumerate(fits.fits):
-            draws[i] = np.reshape(
-                np.asarray(value(fit.model), float), est.shape
-            )
+            draws[i] = np.reshape(np.asarray(value(fit.law), float), est.shape)
     if kind == "bootstrap":
         return percentile_interval(
             draws, alpha_ci, bound, est, alternative=alternative
         )
     jack, weights = jackknife_draws(
         resampling(model),
-        lambda f: np.ravel(value(f.model)),
+        lambda f: np.ravel(value(f.law)),
         _jackknife(model),
     )
     a = jackknife_acceleration(jack, weights)
@@ -911,9 +1004,12 @@ class ParametricBootstrap:
 
     Attributes
     ----------
-    models : list of Parametric
+    models : sequence of Parametric
         The refitted models, one per kept refit, each fitted with the
         model's own options (offset, ``lfp``, ``zi``, fixed parameters).
+        Where ``params`` could be worked out without them (a Weibull or a
+        Gumbel on failures and running units) each is fitted when it is
+        first looked at; ``list(boot.models)`` fits them all.
     params : numpy array
         ``(n_kept, len(names))``: each kept refit's parameters in the
         order of ``names``, the model's ``covariance_names``, so
@@ -953,7 +1049,7 @@ class ParametricBootstrap:
     ['failed', 'gamma', 'n_boot']
     """
 
-    models: list
+    models: Sequence
     params: npt.NDArray
     gamma: npt.NDArray | None
     names: list
@@ -1026,13 +1122,17 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
         )
     fits = refits(model, n_boot, random_state, public=True)
     _warn(model, fits, _alternative(model, "cb"), public=True)
-    models = [f.model for f in fits.fits]
+    models = _Models(fits.fits)
     names = list(model.covariance_names)
-    params = np.array([m._estimates() for m in models], dtype=float).reshape(
-        len(models), len(names)
-    )
+    params = np.array(
+        [
+            (f.point[1:] if isinstance(f, _Solved) else f.model._estimates())
+            for f in fits.fits
+        ],
+        dtype=float,
+    ).reshape(len(models), len(names))
     gamma = (
-        np.array([float(m.gamma) for m in models], dtype=float)
+        np.array([float(f.model.gamma) for f in fits.fits], dtype=float)
         if model.offset
         else None
     )
