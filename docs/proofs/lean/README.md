@@ -40,6 +40,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | A ceiling for all small shapes, from bounds at one rate for each. | The same | `ceiling_small_shapes` | `CeilingNumbers.lean` |
 | A ceiling for all shapes from `B` on: that of other, worse rows at `B`. | Any rows without a failure at a known age, any truncation | `ceiling_from_worse_rows` | `CeilingEnds.lean` |
 | A ceiling for all shapes from `B` on: two closed bounds. | Failures at known ages with any other rows, any truncation, if some row ends early and another starts late | `ceiling_large_shapes` | `CeilingEnds.lean` |
+| **A ceiling for a normal law** over a strip of spreads, for all means at once: the value in the middle, the rise along a line of means, and what a mean off that line adds. These are the numbers SurPyval works out, from integrals at the middle of the strip. | Any rows, any truncation; a strip that goes on to the spread without end asks that no stretch without an end has an exponent that rises that way | `normal_ceiling_over_strip` | `NormalStrip.lean` |
 | Two ends and the strips between them leave no Weibull out. | Any rows | `walk_covers` | `CeilingEnds.lean` |
 | On complete data the best shape is the one root above 0 of `P(b)`, a sum over the failures, and there is one best Weibull. | Failures at known ages, watched from the start, with counts or weights, at two different ages | `complete_best_iff`, `complete_best_unique`, `shapeP_root` | `CompleteWeibull.lean` |
 | Newton's steps on `P` from any shape that is not below the best one never pass it, never rise, and go to it. So they need no check. | The same | `newton_from_above`, `shapeP_bend` | `CompleteWeibull.lean` |
@@ -197,6 +198,11 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
 - `SurpyvalProofs/CeilingNumbers.lean`: Theorem 11 (a) as SurPyval uses it (`ceiling_small_shapes`), and the inequalities that its numbers rest on. That
   the rows have limits at the shape 0, which the page says besides, is not here.
 - `SurpyvalProofs/CeilingEnds.lean`: Theorem 11 (b) (`ceiling_from_worse_rows`) and (c) (`ceiling_large_shapes`).
+- `SurpyvalProofs/MovedLaw.lean`, `MovedCumulants.lean`: **the part "Bounds over the piece" of Theorem 13**, for any law and any two variables with the mean 0. An integral of what is not below 0 is at most the
+  highest of those at the four corners of a box (`mo_le_corner`), and from these come bounds of all third cumulants in the box (`Box.third`).
+- `SurpyvalProofs/StripCeiling.lean`, `moments_ceiling`: Theorem 13 for a sum of logs of such integrals, with weights of either sign.
+- `SurpyvalProofs/NormalStrip.lean`, `normal_ceiling_over_strip`: **Theorem 13 for a normal law with one mean**, for the likelihood of `NormalRegression.lean`, with rows that share a window put together
+  (`Merged`), and the strip that starts at `1 / sigma^2 = 0`, which Theorem 15 (a) needs.
 - `SurpyvalProofs/UnitsStrip.lean`, `units_strip`: such a strip for the 200 units, with the numbers it asks for.
 - `SurpyvalProofs/BestOf200.lean`, `best_of_200`: **the best answer of the 200 units is proven, not only found.** The shapes up to 1/40 and
   from 3 are done by hand, and 61 strips do the rest but for 0.89 to 0.92. No program is believed. It takes two minutes and 5 GB, so

@@ -54,3 +54,7 @@ import SurpyvalProofs.LateSearch
 import SurpyvalProofs.LateEnds
 import SurpyvalProofs.SharedShape
 import SurpyvalProofs.GompertzRows
+import SurpyvalProofs.MovedLaw
+import SurpyvalProofs.MovedCumulants
+import SurpyvalProofs.StripCeiling
+import SurpyvalProofs.NormalStrip
