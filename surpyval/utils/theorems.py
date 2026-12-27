@@ -36,7 +36,7 @@ _READ = {
     "proofs/multistate": "1-24; Lemma 1-2",
     "proofs/nonparametric": "1-28; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
-    "proofs/offsets_mixtures": "1, 3-18, 2a, 7a",
+    "proofs/offsets_mixtures": "1-18, 2a, 7a, 7b",
     "proofs/other_measures": "1-26; Lemma A, B, C",
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"

@@ -894,7 +894,7 @@ counted_fits = ["sp.BirnbaumSaunders.fit(X, offset=True)"]
 
 [[row]]
 section = "One sample, with an option"
-models = "With an offset: Exponential, Rayleigh, Gompertz"
+models = "With an offset: Exponential, Rayleigh"
 data = "Failures and right censored rows"
 measure = "likelihood"
 exists = "tested"
@@ -904,20 +904,42 @@ where = [
     "univariate/parametric/fitters/offset_proof.py",
 ]
 cases = ["Exponential[offset]"]
-examples = ['sp.Gompertz.fit(X, c=C, offset=True)']
-needs = "For the Exponential and the Rayleigh, some unit lasted beyond the first failure. For the Gompertz, failures at two different ages."
+examples = ['sp.Rayleigh.fit(X, c=C, offset=True)']
+needs = "Some unit lasted beyond the first failure."
 needs_is = "exact"
 just_enough = [
     "sp.Exponential.fit([4, 5], offset=True)",
-    "sp.Gompertz.fit([4, 5], offset=True)",
+    "sp.Rayleigh.fit([4, 5], offset=True)",
 ]
 just_short = [
     "sp.Exponential.fit([5, 5], offset=True)",
-    "sp.Gompertz.fit([4, 5], c=[0, 1], offset=True)",
+    "sp.Rayleigh.fit([5, 5], offset=True)",
 ]
 
 [row.proofs]
 existence = ["proofs/offsets_mixtures: Theorem 2"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With an offset: Gompertz"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/offset_proof.py",
+]
+cases = []
+examples = ['sp.Gompertz.fit(X, c=C, offset=True)']
+needs = "Failures at two different ages."
+needs_is = "exact"
+just_enough = [
+    "sp.Gompertz.fit([4, 5], offset=True)",
+]
+just_short = [
+    "sp.Gompertz.fit([4, 5], c=[0, 1], offset=True)",
+]
 
 [[row]]
 section = "One sample, with an option"

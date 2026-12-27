@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 15
-     - 1
+     - 16
+     - 0
      - 143
      - 137
    * - How many peaks?
@@ -484,10 +484,18 @@ One sample, with an option
      - Open
      - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, :doc:`Parametric Estimation`
-   * - With an offset: Exponential, Rayleigh, Gompertz
+   * - With an offset: Exponential, Rayleigh
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 2 </proofs/offsets_mixtures>`
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`
+     - Open
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``
+   * - With an offset: Gompertz
+     - Failures and right censored rows
+     - Likelihood
+     - Exact condition, *argued*
      - Open
      - Open
      - At the fit, *argued*
@@ -633,11 +641,17 @@ One sample, with an option
   - *There is none where:* (*argued*) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known.
   - *Still refused by a count:* all, and a Hypoexponential
 
-- **With an offset: Exponential, Rayleigh, Gompertz** (Failures and right censored rows)
+- **With an offset: Exponential, Rayleigh** (Failures and right censored rows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 2 </proofs/offsets_mixtures>`) For the Exponential and the Rayleigh, some unit lasted beyond the first failure. For the Gompertz, failures at two different ages.
-  - *Just enough:* ``sp.Exponential.fit([4, 5], offset=True)``, ``sp.Gompertz.fit([4, 5], offset=True)``
-  - *Just short:* ``sp.Exponential.fit([5, 5], offset=True)``, ``sp.Gompertz.fit([4, 5], c=[0, 1], offset=True)``
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`) Some unit lasted beyond the first failure.
+  - *Just enough:* ``sp.Exponential.fit([4, 5], offset=True)``, ``sp.Rayleigh.fit([4, 5], offset=True)``
+  - *Just short:* ``sp.Exponential.fit([5, 5], offset=True)``, ``sp.Rayleigh.fit([5, 5], offset=True)``
+
+- **With an offset: Gompertz** (Failures and right censored rows)
+
+  - *Exactly when:* (*argued*) Failures at two different ages.
+  - *Just enough:* ``sp.Gompertz.fit([4, 5], offset=True)``
+  - *Just short:* ``sp.Gompertz.fit([4, 5], c=[0, 1], offset=True)``
 
 - **With an offset: InverseGaussian** (Failures)
 

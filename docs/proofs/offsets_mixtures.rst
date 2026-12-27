@@ -19,7 +19,7 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
      - The fit in hand
    * - Exponential, Rayleigh, Gompertz with an offset
      - exactly when (Theorem 2)
-     - one; with every unit entered late a level stretch too
+     - one, where some row says so (Theorem 2); else level stretches can come too
      - proven
    * - InverseGaussian with an offset, failures only
      - exactly when, but for a tie (Theorem 3)
@@ -116,7 +116,8 @@ the ages less* :math:`x_1`, *and it is that one. If some row without a late entr
 a range, or a unit seen running at* :math:`x_1` *or later, the peaks are those of the family
 without an offset on the ages less* :math:`x_1`, *and no others. If every unit entered late, the
 likelihood is level in the offset up to the first entry, and lower than at* :math:`x_1`: *where
-the family has a peak with such an offset held, all those offsets are local maxima too.*
+the family has a peak with such an offset held, all the offsets before the first entry are
+local maxima too.*
 
 *Proof.* (a) Let :math:`b` be the rate, or :math:`1 / \sigma`, and :math:`z =
 b (x - \gamma)`. A failure adds :math:`\log b - z`, or :math:`\log b + \log z - z^2
@@ -174,8 +175,8 @@ unit entered late, no chance depends on :math:`\gamma` up to the first entry. Th
 likelihood is higher at :math:`x_1`. :math:`\blacksquare`
 
 An example of the last: an Exponential on failures at 5, 7, 9, 14 and 20 that entered at 1, 2, 3, 2
-and 1 has the log-likelihood -16.0960 at the rate 0.1087 and every offset up to 1, and -13.9588 at the
-best rate and the offset 5. A climb that starts at such an offset has no slope in it to follow. What is
+and 1 has the log-likelihood -16.0960 at the rate 0.1087 and every offset up to 1, those before 1
+local maxima, and -13.9588 at the best rate and the offset 5. A climb that starts at such an offset has no slope in it to follow. What is
 known of a climb for the family without an offset is so for one with the offset put at :math:`x_1`.
 
 *Convergence* in (a): the sum is concave, but not smooth where the offset passes
