@@ -25,7 +25,7 @@ from ._maximum_exists import (
     read_data,
 )
 from ._start_stop import joined_rows
-from .fitters._curve_ceiling import ceiling_above
+from .fitters._curve_ceiling import ceiling_above, is_there_a_best
 from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
     best_limit,
@@ -246,6 +246,13 @@ def curve_check(model: Any) -> MaximumCheck:
     proof = ceiling_above(*fit, _WORK)
     if proof.gap is None:
         return MaximumCheck.not_known(proof.why)
+    if not is_there_a_best(model.dist, data, model.params, proof):
+        return MaximumCheck.not_known(
+            "nothing is higher than the fit by more than "
+            f"{proof.gap * mean_weight(data.n, data.w):.3g}, but it is not "
+            "shown that a best answer exists: the likelihood is as high, for "
+            "all that can be told, in a limit that the family does not reach"
+        )
     answer = MaximumCheck.proven(
         proof.gap * mean_weight(data.n, data.w),
         "no parameters are above a ceiling worked out for all of them",
