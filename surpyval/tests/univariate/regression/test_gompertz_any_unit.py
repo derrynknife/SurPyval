@@ -23,10 +23,10 @@ ENTRY = np.where(np.arange(60) % 4 == 0, 0.4 * X, 0.0)
 CAUSE = np.where(np.arange(60) % 2, "a", "b")
 
 
-def assert_same(one, other, unit, events, theta=True):
+def assert_same(one, other, unit, events, theta=True, maximum="not proven"):
     """The model of the ages times ``unit`` is ``one``'s: the parameters, the
     covariance, the label and the likelihood."""
-    assert other.maximum == one.maximum == "not proven"
+    assert other.maximum == one.maximum == maximum
     gone = events * np.log(unit)
     assert other._neg_ll - gone == pytest.approx(one._neg_ll, abs=1e-7)
     if not theta:
@@ -69,7 +69,8 @@ def test_a_frailty_fit_with_late_entry_and_a_covariate(unit):
 def test_a_regression(kind, unit):
     fitter = getattr(sp, kind)(sp.Gompertz)
     one, other = (fitter.fit(X * k, Z, c=C) for k in (1.0, unit))
-    assert_same(one, other, unit, np.sum(C == 0), theta=False)
+    said = "verified" if kind == "PH" else "not proven"
+    assert_same(one, other, unit, np.sum(C == 0), theta=False, maximum=said)
 
 
 @pytest.mark.parametrize("unit", UNITS)
@@ -221,7 +222,7 @@ def test_ages_far_from_0():
         for shape in np.linspace(0.236, 0.243, 71)
         for at_end in np.linspace(3.3, 3.7, 81)
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert -1e-6 < -model.neg_ll() - best < 1e-3
     assert model.params[0] == pytest.approx(0.2394, abs=1e-4)
 

@@ -225,7 +225,7 @@ def test_the_higher_of_two_peaks(x, higher, lower, unit):
     level = -model.neg_ll() + len(x) * np.log(unit)
     assert level == pytest.approx(higher[0], abs=1e-3) and level > lower
     assert model.params[0] * unit == pytest.approx(higher[1], abs=1e-3)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 INTERVALS = dict(
