@@ -42,6 +42,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | There is a best answer exactly under the same two conditions. | Failures at known ages and units still running, late entry, some unit watched from the start | `ph_best_iff_from_start` | `LateEntryPH.lean` |
 | There is one exactly if, besides, the likelihood rises from the best law whose hazard is constant in the log of the age. | The same, but every unit came late | `ph_best_iff_late` | `LateEntryPH.lean` |
 | There is a single best answer exactly if, besides the same two conditions, the likelihood rises from the best law in which the age does not matter. | Units found failed and units still running only, no truncation; covariates of any rank | `ph_best_iff_only_censored` | `OneLookPH.lean` |
+| If one unit that was watched from the start failed at a known age, there is a best answer exactly under the same two conditions: no rule explains every row, and the covariates do not separate the rows. | Any rows, late entry, no right truncation | `ph_best_iff_one_from_start` | `LateEntryAny.lean` |
+| If every unit came late and the two conditions hold, there is one exactly if some regression is as high as every law whose hazard is constant in the log of the age. It is enough that the likelihood rises from the best of these. | Any rows, every unit came late, no right truncation | `ph_best_iff_reaches_edge`, `ph_best_of_rises` | `LateEntryAny.lean` |
 | The peaks with a shape below some shape are, one to one, those of a single curve. The shape is one at which every row has the *middle rule*: the middle of what is known is not before the middle of the window, on the scale `x^shape`. | Any rows, late entry and right truncation, if there is such a shape: each row in a window with an end has the rule at some shape (next but one) | `ph_peaks_of_curve_below` | `OneCurveBelow.lean` |
 | At the shapes up to that one there is a best scale with best coefficients at all, or at none. | The same | `best_below`, `best_iff_middleRule` | `OneCurveBelow.lean` |
 | The shapes at which a row has the middle rule are all, none, or those up to some shape. For a failure at `x`, watched from the start and in the data because it came by `r`, that is `log 2 / log(r / x)`. | One row | `middleRule_shapes`, `middleRule_exact` | `OneCurveBelow.lean` |
@@ -59,7 +61,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood.
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more.
 - When a Weibull has a best answer with right truncation, or with late entry and units found failed or ranges.
-- When a Weibull regression has a best answer with right truncation, or with late entry and units found failed or ranges.
+- When a Weibull regression has a best answer with right truncation, or with units found failed or ranges where some units came late and
+  others were watched from the start, none of these with a known age at failure.
 - Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
   all have.
 - When a LogNormal or a Normal regression has a best answer over all spreads. The table says when it has one at a given spread.
@@ -159,6 +162,11 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - `SurpyvalProofs/NormalSeparation.lean`: the second half of Theorem 7, when there is a best answer at a spread (`normal_best_iff`).
 - `SurpyvalProofs/TwoBest.lean`, `two_best_at_one_shape`: Theorem 5a of `ph_one_curve.rst`. The numbers are enclosed by interval
   arithmetic that Lean checks.
+- `SurpyvalProofs/LateEntryAny.lean`: a Weibull regression on rows of any kind, with late entry and without right truncation. One unit that was
+  watched from the start and failed at a known age is enough for the two conditions of `ExistencePH.lean` to decide
+  (`ph_best_iff_one_from_start`). If every unit came late, the likelihood has to be as high somewhere as at the best law whose hazard is
+  constant in the log of the age (`ph_best_iff_reaches_edge`), and it is if it rises from there (`ph_best_of_rises`). Those laws and that rise are the
+  limits as the shape goes to 0 (`edgeAny_is_limit`, `slopeAny_is_slope`). It does not say how many peaks there are.
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
