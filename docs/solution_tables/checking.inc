@@ -20,6 +20,8 @@
      - The condition, and the answer, with any censoring
    * - The families of a position and a spread, with truncation
      - The answer, and more of the data that have none
+   * - Gamma, Beta, InverseGaussian, BirnbaumSaunders and Gompertz, with truncation
+     - The answer, with any censoring
    * - Exponential, Rayleigh, Gompertz and InverseGaussian with an ``offset``; a known hazard ratio
      - The answer
    * - Weibull, LogNormal and LogLogistic with an ``offset``
@@ -47,4 +49,4 @@
    * - Gamma and Wiener processes, destructive degradation, joint models
      - Whether there is an answer, and for the processes the answer
    * - ``MPS``, ``MSE``, ``MPP``, ``MOM``; ``RankAFT``, ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``QuantileRegression``
-     - When there is a best answer, and for most the answer
+     - When there is a best answer, and for most the answer; regressions by ``MOM`` too, and by ``MPS`` the baseline

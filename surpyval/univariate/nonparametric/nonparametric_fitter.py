@@ -52,7 +52,25 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             out.H = 0.0 - np.log(out.R)
 
         out.greenwood = self._compute_var(estimator, r, d)
+        self._say_what_it_reached(out)
         return out
+
+    def _say_what_it_reached(self, out: NonParametric) -> None:
+        """The ``maximum`` of an exact estimate: that of Kaplan and Meier is
+        the most likely distribution there is, but where it reaches 0 before
+        a later unit enters (the argument is in ``_npmle_proof``). The
+        others' curves do not maximise a likelihood."""
+        if self.how != "Kaplan-Meier":
+            return
+        from surpyval.univariate.nonparametric._npmle_proof import (
+            warn_ends_before_an_entry,
+        )
+
+        name = "Kaplan-Meier estimate"
+        if warn_ends_before_an_entry(out.r, out.d, out.x, name):
+            out.maximum = "no finite maximum"
+        else:
+            out.maximum, out.maximum_gap = "verified", 0.0
 
     def _compute_var(
         self, estimator: str, r: npt.ArrayLike, d: npt.ArrayLike
@@ -397,11 +415,11 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 turnbull_algorithm,
             )
 
-            # Truncated fits supply a separate observed-information ladder
-            # for the variance (the estimation ladder's ghost events would
-            # understate it); untruncated fits use the estimation ladder.
-            var_r = t_obj.pop("var_r", t_obj["r"])
-            var_d = t_obj.pop("var_d", t_obj["d"])
+            # The variance has a ladder of its own, of the observed counts:
+            # the estimation ladder's ghost events, and the units still
+            # running that it shares out as later failures, would
+            # understate it.
+            var_r, var_d = t_obj.pop("var_r"), t_obj.pop("var_d")
             out.greenwood = self._compute_var(turnbull_estimator, var_r, var_d)
             for k, v in t_obj.items():
                 setattr(out, k, v)
@@ -534,6 +552,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         out.greenwood = var
         out.weighted = True
         out.effective_n = effective_sample_size(n, data.w)
+        self._say_what_it_reached(out)
         return out
 
     def _fit_weighted_turnbull(

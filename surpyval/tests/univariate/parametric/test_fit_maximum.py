@@ -27,6 +27,8 @@ from surpyval.univariate.parametric.parametric import (
 )
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
+    NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -409,7 +411,12 @@ def test_a_parameter_falling_to_0_has_no_finite_maximum(
     # The likelihood rises all the way to the simpler model that the family
     # tends to there. The search stopped next to it, where the likelihood is
     # flat, and the fit said "verified" with no warning.
-    model, messages = _fit(dist.fit, **data)
+    if dist is sp.LogLogistic:
+        # (told before the search, for units that all entered at one age)
+        with pytest.raises(NoFiniteMaximumError, match="alpha falls to 0"):
+            dist.fit(**data)
+    with fit_anyway():
+        model, messages = _fit(dist.fit, **data)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
     assert messages[0].startswith(
@@ -546,8 +553,15 @@ def test_the_flag_agrees_with_the_warnings_when_they_are_held_back():
 
 @pytest.mark.parametrize("how", ["MPS", "MSE", "MPP", "MOM"])
 def test_other_estimators_do_not_maximise_the_likelihood(how):
-    model, _ = _fit(sp.Weibull.fit, WEIBULL_50, how=how)
-    assert model.maximum == "not applicable"
+    # (a product of spacings that is proven the highest says that of itself,
+    # searched for, as an Exponential's is, or not)
+    for law in (sp.Exponential, sp.Weibull):
+        model, _ = _fit(law.fit, WEIBULL_50, how=how)
+        says = "verified" if how == "MPS" else "not applicable"
+        assert model.maximum == says
+    if how == "MPS":  # (nothing is proven of a Gamma's)
+        gamma = sp.Gamma.fit(WEIBULL_50, how=how)
+        assert gamma.maximum == "not applicable"
 
 
 def test_models_not_fitted_by_maximum_likelihood():

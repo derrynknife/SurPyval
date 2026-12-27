@@ -62,6 +62,7 @@ from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
 from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.windowed_check import share_cancels
 from .parametric import Parametric
 
 
@@ -1210,6 +1211,12 @@ turnbull_estimator, hr
         )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
+        self._refuse_too_few_without_peak(
+            surv_data,
+            {**results, "hr": hr},
+            how == "MLE" and not (offset or zi or lfp or fixed),
+            "no finite maximum" if runaway else maximum,
+        )
         if runaway and maximum != "no finite maximum":
             # (nothing is said in a bootstrap's refits, nor worked out)
             fits = not maximum_warnings_quiet() and (
@@ -1288,10 +1295,15 @@ turnbull_estimator, hr
         plain = seeks and not (offset or zi or lfp or fixed)
         if unverified or (plain and maximum in PASSED_CHECKS and not warning):
             self._warn_of_search(surv_data, results, unverified, reason, plain)
-        # Only maximum likelihood seeks a maximum of the likelihood
-        model.maximum = maximum if how == "MLE" else "not applicable"
-        # (nothing is proven of an answer that is not the maximum)
+        self._warn_if_share_cancels(surv_data, results, how, lfp, zi, fixed)
+        # Only maximum likelihood seeks a maximum of the likelihood; one of
+        # the product of spacings is said where it is proven
         gap = results.get("maximum_gap")
+        of_spacings = how == "MPS" and gap is not None
+        model.maximum = (
+            maximum if how == "MLE" or of_spacings else "not applicable"
+        )
+        # (nothing is proven of an answer that is not the maximum)
         results["maximum_gap"] = gap if model.maximum == "verified" else None
         model._other_peaks = other_peaks_of(self, model, results)
         # The parameters the search found running off, each nan
@@ -1669,6 +1681,35 @@ turnbull_estimator, hr
         known = far_out(self, surv_data, -float(results["_neg_ll"]))
         if known:
             warn_nearly_level(search, **known)
+
+    def _warn_if_share_cancels(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        how: str,
+        lfp: bool,
+        zi: bool,
+        fixed: dict | None,
+    ) -> None:
+        """Say that the data tell nothing of the share that ever fails,
+        where every unit is in them because it failed: the likelihood is the
+        same at every share (``windowed_check.share_cancels``)."""
+        fitted = lfp and not zi and "lfp_p" not in (fixed or {})
+        if how != "MLE" or not fitted:
+            return
+        if maximum_warnings_quiet() or not share_cancels(self, surv_data):
+            return
+        warnings.warn(
+            f"Every unit has a tr, so it is in the data only because it "
+            f"failed, and they say nothing of the share that ever fails: "
+            f"every lfp_p is equally likely, and the reported "
+            f"{float(results['lfp_p']):.3g} is where the search began. The "
+            f"other parameters are those of a fit without lfp=True. To "
+            f"estimate the share, give units that were followed whether they "
+            f"failed or not (without a tr); if it is known, give it with "
+            f"`fixed={{'lfp_p': ...}}`.",
+            stacklevel=caller_stacklevel(),
+        )
 
     def _warn_of_level(self, results: dict, fixed: dict) -> None:
         """Say that a fit was moved by ``_off_level``."""

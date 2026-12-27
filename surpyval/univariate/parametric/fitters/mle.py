@@ -49,6 +49,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     limits_bound,
     member_above,
     runs_off,
+    truncated_rows,
 )
 from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
@@ -68,6 +69,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
 from surpyval.univariate.parametric.fitters.share_proof import prove_shares
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
@@ -1430,8 +1432,13 @@ def _search(
             runaway, by_limit = (0,), True
             break
         # Or towards a law that the family tends to on truncated data
-        # (``_beside_a_limit`` then says so)
-        if judge.nears_a_law(best_result.x):
+        # (``_beside_a_limit`` then says so). Data that are refused but
+        # for an ordinary peak are searched for that alone: the first search
+        # ran past any, and those after it would crawl on towards the limit
+        # (for 45 s on 5 units, to be refused)
+        if judge.nears_a_law(best_result.x) or (
+            first and len(init) == 2 and _only_a_peak_counts(model)
+        ):
             by_limit = True
             break
         limit, value = judge._laws_at(best_result.x)
@@ -1524,9 +1531,34 @@ def _verified_beside(
 #: a verified answer that is left where it is (:func:`_to_the_top`).
 _ON_THE_TOP = 1e-5
 
+#: The least gain in log-likelihood that a truncated fit is moved for.
+_WORTH_A_MOVE = 1e-7
+
 #: The most steps :func:`_to_the_top` takes. From where a search stops it
 #: takes 2 to 10, the last ones each squaring what is left.
 _TOP_STEPS = 25
+
+
+def _only_a_peak_counts(model: "Parametric") -> bool:
+    """Whether ``model`` is a plain truncated Gompertz whose data are refused
+    unless the search ends at a peak: they prove that no member is the best
+    (``gompertz_has_maximum``), or prove nothing and have too few distinct
+    failures."""
+    if canonical_name(model.dist) != "Gompertz" or not is_own(model.dist):
+        return False
+    if model.offset or model.lfp or model.zi or model.hr != 1:
+        return False
+    # (imported here: it imports this package)
+    from surpyval.univariate.parametric._fit_inputs import too_few_distinct
+
+    from .windowed_gompertz import gompertz_has_maximum
+
+    data = model.surv_data
+    if truncated_rows(model.dist, data) is None:
+        return False
+    known = gompertz_has_maximum(data)[0]
+    few = too_few_distinct(data, model.dist.k) is not None
+    return known is False or (known is None and few)
 
 
 def _to_the_top(
@@ -1538,7 +1570,8 @@ def _to_the_top(
 ) -> _Search:
     """``search`` with its verified answer taken by Newton's method to where
     the gradient is 0, for a family whose likelihood can be nearly level at
-    its maximum (``dist._can_be_level``).
+    its maximum (``dist._can_be_level``), or one of a place and a spread on
+    truncated data.
 
     A search stops where the likelihood is within 1e-7 of the top. On a
     level stretch that is some way from it, and the curvature is not the
@@ -1547,9 +1580,17 @@ def _to_the_top(
     kept where the steps do not settle, or end lower, or at no maximum; and
     where the first is below ``_ON_THE_TOP``, so that a fit the data
     determine does not move. A bootstrap's refits, of which only the
-    estimates are used, are left as they are."""
+    estimates are used, are left as they are.
+
+    On truncated data a place and a spread can run far out together, with the
+    likelihood nearly level on the way: four of 2,000 random fits stopped 1e-6
+    to 3e-5 short of the top, with a parameter up to 14% off. There the answer
+    is only moved for a gain of ``_WORTH_A_MOVE`` or more."""
+    level = getattr(model.dist, "_can_be_level", False)
+    windowed = not level and not (model.offset or model.lfp or model.zi)
+    windowed = windowed and best_limit(model.dist, model.surv_data) is not None
     if (
-        not getattr(model.dist, "_can_be_level", False)
+        not (level or windowed)
         or not search.verified
         or search.runaway
         or search.falling
@@ -1569,6 +1610,10 @@ def _to_the_top(
         except (ValueError, np.linalg.LinAlgError):
             return search
         size = float(np.max(np.abs(step) / np.maximum(np.abs(x), floor)))
+        if windowed and not taken:
+            # (half the step along the slope is what a parabola gains)
+            if not float(step @ H @ step) / 2.0 > _WORTH_A_MOVE:
+                return search
         # (a step as long as the parameter is on its way to a limit)
         if not size < 0.5:
             return search
@@ -1583,10 +1628,10 @@ def _to_the_top(
     x = x - step
     f = float(fun(x, *args))
     n = float(np.sum(model.data["n"]))
-    if not (
-        f <= before + 1e-12 * max(abs(before), 1.0)
-        and is_local_minimum(fun, jac, hess, x, args, floor, n)
-    ):
+    most = before + 1e-12 * max(abs(before), 1.0)
+    if windowed:
+        most = before - _WORTH_A_MOVE / 2.0
+    if not (f <= most and is_local_minimum(fun, jac, hess, x, args, floor, n)):
         return search
     res = OptimizeResult(search.res)
     res.x, res.fun = x, f
@@ -2184,7 +2229,7 @@ def _prove_with_shares(
         (values[:k], p, f0),
         options,
         _covariance_at(model, hess_at, x, k),
-        {i: v for i, v in _held_values(model).items() if i < k},
+        {i: v for i, v in held_values(model).items() if i < k},
         bool(model.zi) and names["f0"] in info["fixed_idx"],
     )
     if proof.short_by is None and not proof.higher:
@@ -2257,10 +2302,10 @@ def _concave_in(model: "Parametric") -> "Coordinates | None":
     zero inflation (:func:`_prove_with_shares`), or a known hazard ratio."""
     if model.offset or model.lfp or model.zi or model.hr != 1:
         return None
-    return coordinates(model.dist, model.surv_data, _held_values(model))
+    return coordinates(model.dist, model.surv_data, held_values(model))
 
 
-def _held_values(model: "Parametric") -> "dict[int, float]":
+def held_values(model: "Parametric") -> "dict[int, float]":
     """The parameters the user fixed: ``{position: value}``."""
     info = model.fitting_info
     held = info["fixed_idx"]
@@ -2286,7 +2331,7 @@ def _prove(
     so flat that it took it for a run-off, Newton's method takes it the
     rest of the way, and the proof is of where that ends."""
     info = model.fitting_info
-    held = _held_values(model)
+    held = held_values(model)
 
     def natural(u: Any) -> Any:
         return info["inv_trans"](info["const"](u))
@@ -2644,7 +2689,12 @@ def mle(model: "Parametric") -> Any:
             else:
                 search, gap = _prove_by_one_peak(model, fun, search)
         search, on_an_end = _at_the_ends(model, fun, search)
-        if (lfp or zi) and not (search.verified and estimates_only_active()):
+        if (
+            # (a direct solution has the zeros in it, with its own gap)
+            direct is None
+            and (lfp or zi)
+            and not (search.verified and estimates_only_active())
+        ):
             search, gap, on_an_end = _prove_with_shares(
                 model, fun, hess_at, search, on_an_end
             )

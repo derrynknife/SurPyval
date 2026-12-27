@@ -133,8 +133,9 @@ def test_a_year_that_cannot_be_fitted_at_0_says_so(kind, name):
             # (a PH baseline at Z = 0 can be in its upper tail, where it is
             # another model than the centred one, at its maximum 5 behind it)
             assert behind < 2.5
-    # (a LogNormalPH's peak can be held, and is found)
-    assert told >= 1 if kind == "PO" else told == 0
+    # (a LogNormal's peak can be held, and is found: with the odds since the
+    # density has its digits where F_0 and phi are both below the floats)
+    assert told >= 1 if name == "Weibull" else told == 0
 
 
 @pytest.mark.parametrize("mean, sd", [(200.0, 1.0), (2010.0, 5.0)])

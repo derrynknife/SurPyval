@@ -32,6 +32,7 @@ parameters at once, so with such rows the causes are fitted together (see
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from typing import Any
 
@@ -49,6 +50,11 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.univariate.competing_risks._alone import (
+    ADVICE,
+    at_a_limit,
+    gathered,
+)
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
     block_diagonal,
@@ -63,6 +69,19 @@ from surpyval.univariate.competing_risks._assembly import (
     wald_all_cause_bound,
     wald_cif_bound,
 )
+from surpyval.univariate.competing_risks._constant_rates import (
+    gap_of as constant_rate_gap,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    power_of as constant_power_of,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    refuse_no_maximum as refuse_constant_rates,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    rows_of as constant_rate_rows,
+)
+from surpyval.univariate.competing_risks._early_ages import Early, EarlyAges
 from surpyval.univariate.competing_risks._few_events import (
     event_counts,
     warn_few_events,
@@ -97,6 +116,7 @@ from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.nonparametric.nonparametric import NonParametric
 from surpyval.univariate.parametric import (
+    ExpoWeibull,
     Uniform,
     Weibull,
 )
@@ -111,14 +131,18 @@ from surpyval.utils.deprecation import positional_option
 from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     combined_gap,
     combined_maximum,
+    likelihood_maximum,
+    reached,
     refused_in,
 )
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -1216,6 +1240,11 @@ class ParametricCompetingRisks(
                     ends,
                     known[left],
                     times=flat[todo][left],
+                    early=EarlyAges.of(
+                        _from_start(model),
+                        lambda: [_from_start(m) for m in others],
+                        upper[left],
+                    ),
                 )
             out[todo] = value
         return out
@@ -2448,14 +2477,17 @@ class ParametricCompetingRisks(
         'verified'
         """
         return combined_maximum(
-            getattr(self.models[k], "maximum", "unknown") for k in self.causes
+            likelihood_maximum(self.models[k]) for k in self.causes
         )
 
     @property
     def maximum_gap(self) -> "float | None":
         """The most the log-likelihood can be below its maximum, where
         that is proven of every cause's fit (:attr:`maximum`
-        ``"verified"``); otherwise ``None``."""
+        ``"verified"``), or of their fit together; otherwise ``None``."""
+        if self._joint is not None:
+            # (one gap, which every cause's model carries)
+            return getattr(self.models[self.causes[0]], "maximum_gap", None)
         return combined_gap(self.models[k] for k in self.causes)
 
     def neg_ll(self) -> float:
@@ -2919,18 +2951,68 @@ class ParametricCompetingRisks(
         for one in dists:
             require_distribution(one, "ParametricCompetingRisks.fit")
         data = joint.prepare(causes, dists, x, c, n, e, t)
+        power, rows = constant_power_of(dists), None
+        if power is not None:
+            rows = constant_rate_rows(causes, x, c, n, e, t[:, 0], power)
+            refuse_constant_rates(rows)
+        doubts: dict = {}
+        milder = init is None
         if init is None:
-            init = joint.start(causes, dists, x, c, n, e, t)
-        found = joint.fit(data, init)
+            init, doubts = joint.start(causes, dists, x, c, n, e, t)
+
+        def other() -> npt.NDArray | None:
+            return joint.milder_start(causes, dists, x, c, n, e, t)
+
+        begins = min(float(d.support[0]) for d in dists)
+        rows_seen = (x, c, n, e, t[:, 0])
+
+        def came_to(fit: joint.JointFit) -> str:
+            laws = {
+                k: d.from_params(p)
+                for k, d, p in zip(causes, dists, fit.params)
+            }
+            if at_a_limit(*rows_seen, begins, fit.neg_ll) or gathered(
+                laws, causes, *rows_seen
+            ):
+                return "unverified"
+            return fit.maximum
+
+        firsts: list = []
+
+        def first() -> joint.JointFit:
+            fit = joint.fit(data, init, other if milder else None)
+            firsts.append(came_to(fit))
+            return fit
+
+        # (refused, where the data are too few, only if nothing is known of
+        # the fit: not one that is told of as having run off, nor one whose
+        # first search passed its checks)
+        found = searched(
+            lambda: joint.settled(causes, dists, data, first, rows_seen),
+            lambda fit: (
+                reached(True)
+                if firsts[0] in PASSED_CHECKS
+                or fit.maximum == "no finite maximum"
+                else came_to(fit)
+            ),
+            doubts,
+            "ParametricCompetingRisks.fit",
+            ADVICE,
+        )
+        fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
+        state, gap = found.maximum, None
+        if rows is not None and state == reached(True):
+            gap = constant_rate_gap(rows, fitted, found.neg_ll)
+            state = reached(True, proven=gap is not None)
         models = {}
         start = 0
-        for k, d, p in zip(causes, dists, found.params):
+        for k, model, p in zip(causes, fitted, found.params):
             stop = start + p.size
-            model = d.from_params(p)
             # The cause's parameters and its block of the joint covariance:
             # its Wald bounds hold; it has no data of its own.
             model.method = "MLE"
-            model.maximum = found.maximum
+            # (what the joint fit reached, the gap that of all the causes)
+            model.maximum, model.maximum_gap = state, gap
             if found.covariance is not None:
                 block = np.array(found.covariance[start:stop, start:stop])
                 model.hess_inv = block
@@ -3085,6 +3167,29 @@ def _ff_limit(model: Any) -> float:
         vals = np.asarray(model.ff(grid), dtype=float).ravel()
     finite = vals[np.isfinite(vals)]
     return float(min(max(finite[-1], 0.0), 1.0)) if finite.size else 1.0
+
+
+def _from_start(model: Any) -> Early:
+    """The cause ``model`` by the age from the start of its life, its offset
+    ``gamma``, for the failures next to it (:class:`~.._early_ages.EarlyAges`).
+    A small age added to an offset is lost; here it is not."""
+    start, bare, ratio, power = 0.0, model, 1.0, 1.0
+    if type(model) is Parametric:
+        if model.gamma != 0:
+            start, bare = float(model.gamma), copy.copy(model)
+            bare.gamma = 0.0
+        ratio = float(model.hr)
+        if type(model.dist) is type(ExpoWeibull):
+            power = float(model.params[2])
+    return Early(
+        start,
+        bare.ff,
+        integrand_function(bare, _formula(bare, "sf")),
+        integrand_function(bare, _formula(bare, "qf")),
+        _ff_limit(model),
+        ratio,
+        power,
+    )
 
 
 def _cause_covariance_names(model: Any) -> list[str]:
