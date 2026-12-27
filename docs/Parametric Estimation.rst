@@ -201,7 +201,9 @@ differ most where it matters, in the age by which a tenth have failed:
 
 ``sd`` is the scatter of the lives, not the standard error of their mean, which is
 smaller by the root of the number of units. With the lives at hand, fit them
-instead.
+instead. A LogNormal differs between the two: ``from_moments`` takes the mean and the
+standard deviation of the lives, and ``how='MOM'`` matches those of their logs, as
+the next paragraph says.
 
 One closed form is SurPyval's own choice and worth knowing about: for the
 LogNormal, ``how='MOM'`` matches the mean and variance of :math:`\ln x`, not
