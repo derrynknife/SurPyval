@@ -102,6 +102,24 @@ def test_the_nodes_go_to_the_largest_errors_where_they_do_not_suffice():
     assert np.all(np.isin(nodes, enough))
 
 
+def test_an_interval_of_the_grid_is_looked_at_once():
+    """Hazards without end at 0 are halved towards it some hundred times: all
+    the intervals were compared again each time."""
+    frm, to = np.array([0, 0]), np.array([1, 2])
+    laws = [surv.Weibull.from_params([1.0, b]) for b in (0.02, 0.5)]
+    asked = []
+
+    def hazards(t, rate):
+        asked.append(t.size)
+        return np.stack([(m.hf if rate else m.Hf)(t) for m in laws], axis=1)
+
+    nodes, left, _ = _forward.refine(
+        hazards, np.array([0.0, 1.0]), 1.0, 1e-7, frm, to, 3, 1e-13, 4096
+    )
+    assert left == 0.0 and len(asked) > 100
+    assert sum(asked) < 20 * nodes.size
+
+
 @pytest.mark.parametrize("rise", [1e3, 1e30, 1e72, 1e200])
 def test_a_step_past_the_leap_gives_chances(rise):
     """The commutator of two rates that large is all rounding."""

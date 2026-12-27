@@ -249,23 +249,27 @@ def _step_values(
     return exponential(omega + comm)
 
 
-def _two_steps(
+def _compared(
     cumhaz: Hazards,
-    nodes: npt.NDArray,
-    H: npt.NDArray,
+    a: npt.NDArray,
+    b: npt.NDArray,
+    Ha: npt.NDArray,
+    Hb: npt.NDArray,
     frm: npt.NDArray,
     to: npt.NDArray,
     k: int,
-) -> npt.NDArray:
-    """For each interval between ``nodes``: its step over its two
-    halves."""
-    a, b = nodes[:-1], nodes[1:]
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """For each interval ``(a, b]``, with the cumulative hazards ``Ha`` and
+    ``Hb`` at its ends: its step over its two halves, and that step's
+    difference from the one-step value (the maximum absolute row sum)."""
     mid = 0.5 * (a + b)
     Hm = _checked(cumhaz, mid)
-    out: npt.NDArray = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k) @ _step(
-        cumhaz, mid, b, Hm, H[1:], frm, to, k
+    one = _step(cumhaz, a, b, Ha, Hb, frm, to, k)
+    two = _step(cumhaz, a, mid, Ha, Hm, frm, to, k) @ _step(
+        cumhaz, mid, b, Hm, Hb, frm, to, k
     )
-    return out
+    diff = np.abs(one - two).sum(axis=2).max(axis=1)
+    return two, diff
 
 
 def _halves(
@@ -276,13 +280,8 @@ def _halves(
     to: npt.NDArray,
     k: int,
 ) -> tuple[npt.NDArray, npt.NDArray]:
-    """For each interval between ``nodes``: its step over its two halves,
-    and that step's difference from the one-step value (the maximum
-    absolute row sum)."""
-    one = _step(cumhaz, nodes[:-1], nodes[1:], H[:-1], H[1:], frm, to, k)
-    two = _two_steps(cumhaz, nodes, H, frm, to, k)
-    diff = np.abs(one - two).sum(axis=2).max(axis=1)
-    return two, diff
+    """:func:`_compared` of the intervals between ``nodes``."""
+    return _compared(cumhaz, nodes[:-1], nodes[1:], H[:-1], H[1:], frm, to, k)
 
 
 def _product(
@@ -373,32 +372,46 @@ def refine(
     leaves none) and that step's interval. Where the nodes do not suffice
     they are given again, to the largest errors first: else a leap can take
     them all, for errors that are next to nothing."""
-    first, by_size = nodes, False
+    H = _checked(cumhaz, nodes)
+    _, diff = _halves(cumhaz, nodes, H, frm, to, k)
+    first, by_size = (nodes, H, diff), False
     while True:
-        H = _checked(cumhaz, nodes)
-        _, diff = _halves(cumhaz, nodes, H, frm, to, k)
         bad = (diff > tol * np.diff(nodes) / scale) & (diff > floor)
         if not np.any(bad):
             return nodes, 0.0, 0
-        a, b = nodes[:-1][bad], nodes[1:][bad]
-        mid = 0.5 * (a + b)
+        mid = 0.5 * (nodes[:-1] + nodes[1:])
         # (an interval can halve only so far in floating point)
-        ok = (mid > a) & (mid < b)
+        split = bad & (mid > nodes[:-1]) & (mid < nodes[1:])
         if by_size:
-            ok &= diff[bad] >= _FIRST * np.max(diff[bad][ok], initial=0.0)
+            split &= diff >= _FIRST * np.max(diff[split], initial=0.0)
         room = most - nodes.size
-        if not by_size and int(ok.sum()) > room:
-            nodes, by_size = first, True
+        if not by_size and int(split.sum()) > room:
+            (nodes, H, diff), by_size = first, True
             continue
-        if not np.any(ok) or room <= 0:
+        if not np.any(split) or room <= 0:
             worst = int(np.argmax(np.where(bad, diff, 0.0)))
             return nodes, float(diff[worst]), worst
-        if int(ok.sum()) > room:
+        at = np.flatnonzero(split)
+        if at.size > room:
             # (the worst of them first)
-            by = np.where(ok, diff[bad], -1.0)
-            ok = np.zeros(ok.size, dtype=bool)
-            ok[np.argsort(-by, kind="stable")[:room]] = True
-        nodes = np.sort(np.concatenate([nodes, mid[ok]]))
+            at = np.sort(at[np.argsort(-diff[at], kind="stable")[:room]])
+        # (the halves alone are new: what an interval is off by stays)
+        a, m, b = nodes[at], mid[at], nodes[at + 1]
+        Hm = _checked(cumhaz, m)
+        _, new = _compared(
+            cumhaz,
+            np.concatenate([a, m]),
+            np.concatenate([m, b]),
+            np.concatenate([H[at], Hm]),
+            np.concatenate([Hm, H[at + 1]]),
+            frm,
+            to,
+            k,
+        )
+        diff = np.insert(diff, at + 1, new[at.size :])
+        diff[at + np.arange(at.size)] = new[: at.size]
+        nodes = np.insert(nodes, at + 1, m)
+        H = np.insert(H, at + 1, Hm, axis=0)
 
 
 @dataclass
@@ -547,9 +560,9 @@ def _pieces_steps(
     to: npt.NDArray,
     k: int,
 ) -> list:
-    """:func:`_two_steps` of each of the ``pieces`` (sets of nodes), the
-    hazards of all of them evaluated together: a model's functions cost
-    much the same for one time as for hundreds."""
+    """The step over its two halves of each interval of each of the ``pieces``
+    (sets of nodes), the hazards of all of them evaluated together: a model's
+    functions cost much the same for one time as for hundreds."""
     a = np.concatenate([t[:-1] for t in pieces])
     b = np.concatenate([t[1:] for t in pieces])
     if a.size == 0:
