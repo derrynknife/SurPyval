@@ -629,7 +629,6 @@ v0.37 (unreleased)
   7.9 can be had), or be refused as infinite: it began where the fit to the readings as
   exact had run off to. Fit such data again (#2450).
 
-
 v0.36 (27 December 2026)
 ------------------------
 
