@@ -1030,6 +1030,26 @@ def test_a_fit_that_beats_every_law_has_not_run_off():
     assert limit < top - 4e-5
 
 
+def test_rounding_does_not_show_that_there_is_a_maximum():
+    """A fit that ran out to a spread of 1e9 is 1.8e-7 below the law that the
+    family tends to, and by its own likelihood 2.8e-7 above it: that shows
+    nothing, and ``maximum_exists`` said that there was a best answer."""
+    data = sp.SurpyvalData(
+        x=[2, 2, 1, 1],
+        c=[0, 1, -1, -1],
+        n=[2, 2, 1, 3],
+        tl=[1, -INF, -INF, -INF],
+        tr=[3.5, INF, 2, 3.5],
+    )
+    model, _ = fitted("GumbelLEV", x=data)
+    limit = tm.best_limit(sp.GumbelLEV, data)
+    assert not limit.beaten_by(
+        tm.likelihood_at(sp.GumbelLEV, data, model.params)
+    )
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
+
+
 def test_a_verified_fit_beats_every_law():
     """On random small samples of every kind of row: what the fit says
     agrees with the rows, the number to beat and a search of its own."""
@@ -1074,6 +1094,11 @@ def test_a_verified_fit_beats_every_law():
             value = tm.likelihood_at(dist, data, model.params)
             assert (state == "passed") == limit.beaten_by(value), chosen
             assert state in ("passed", "no finite maximum")
+            # (one is said to exist only by a fit that is better than the
+            # limit, whatever the fit's own rounding makes of it)
+            assert model.maximum_exists is (
+                True if state == "passed" else None
+            )
             if says:
                 assert state == "passed", chosen
             if state == "no finite maximum":

@@ -4,6 +4,37 @@ Changelog
 v0.37 (unreleased)
 ------------------
 
+**Added.**
+
+- **Whether there is a best answer at all.** ``model.maximum_exists`` is ``True`` where some
+  parameter values are shown to be the best, ``False`` where none are, and ``None`` where
+  neither is known. ``model.maximum`` says what the fit reached: a fit that is ``"not
+  proven"`` can have a best answer all the same. The answer is kept with a saved model.
+- **The reason, on request.** ``model.maximum_check()`` says why, names the written theorem
+  where there is one, and runs a proof that is too slow for every fit where the model has
+  one.
+- **Three new pages.** :doc:`Proof Record` lists what is proven, argued and open for every
+  model; :doc:`When a Fit Has a Solution` says what the data need; and :doc:`Proofs That a
+  Fit Has a Solution` has written proofs.
+
+**Changed.**
+
+- ``"verified"`` means that the most any other values can be better by was worked out for
+  that fit. The argument behind that is a written theorem for some models, and for others
+  still to be written out: the record says which. The notes of 0.36 say that "verified" now
+  means proven.
+- "No finite maximum" says where a search ended, and does not deny that there is a best
+  answer. Where one is shown to exist, ``maximum_check()`` says that the fit stopped short
+  of it.
+- **A distribution or fitter class of your own gets none of SurPyval's proofs.** One derived
+  from the ``Exponential``, the ``Normal``, the ``HPP``, ``CoxPH`` or some others could be
+  called ``"verified"`` by a proof about our formula; it says ``"not proven"`` at most now.
+  One derived from ours that also bears the name of ours could be refused by such a proof;
+  it is fitted, with a warning. Checks that hold for any distribution (too few distinct
+  values, only right-censored data) still refuse. The cure regressions, and in part the
+  distributional ones, still refuse by the name.
+- ``maximum_gap`` leaves room for the rounding of the slopes, and is a little larger.
+
 **Fixed.**
 
 - **A regression on truncated data no longer calls its best fit a lower peak.** With a
@@ -32,6 +63,8 @@ v0.37 (unreleased)
   proportional odds fits returned a scale of any size without a warning; 0.35 warned. Fits
   with a Weibull, LogLogistic, Gumbel, Logistic or LogNormal baseline warn again when they
   are no better than that limit, except where the scale runs off in one group alone (#2400).
+- A ``Beta`` with a limited share (``lfp=True``) refused data in which a unit failed in a
+  range that ends at 1, where the other failures share one age. They are fitted.
 
 v0.36 (27 December 2026)
 ------------------------

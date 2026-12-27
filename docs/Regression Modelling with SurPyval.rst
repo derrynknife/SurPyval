@@ -2732,7 +2732,8 @@ twice as long explains them, ten times explains them a little better, and so on
 for ever. No coefficient is the best one, so the likelihood has no maximum.
 
 The parametric proportional hazards, proportional odds and accelerated failure
-time regressions check for this before they fit, and refuse such data by name:
+time regressions check for this before they fit, and refuse such data by name
+(:doc:`Proof Record` has what each model's data need):
 
 .. jupyter-execute::
 
@@ -5991,7 +5992,7 @@ Then the partial likelihood keeps rising as that group's hazard ratio
 grows, the ordinary Cox estimate is infinite, and ``CoxPH.fit`` refuses the
 data (it names the covariates and suggests ``fit(..., firth=True)``).
 This is called *monotone likelihood*, or separation, and it is common in
-small studies with a rare event.
+small studies with a rare event. :doc:`Proof Record` states the condition.
 
 ``CoxPH.fit(..., firth=True)`` fits the model with Firth's penalty (Heinze and
 Schemper 2001). In words: it adds a small term that grows very negative
