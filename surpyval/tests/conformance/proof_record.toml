@@ -320,6 +320,33 @@ climb = ["proofs/gamma_beta_gompertz: Theorem 9"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
+models = "Gamma"
+data = "Without windows: failures at known ages, and units still running that weigh more than them"
+measure = "likelihood"
+exists = "tested"
+proven = "some"
+on = "within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/gamma_proof.py",
+    "Parametric Estimation",
+]
+examples = ["sp.Gamma.fit(X, c=[0, 0, 1, 1, 1])"]
+needs = "Failures at two different ages, or one and a unit still running at a later age."
+needs_is = "exact"
+just_enough = ["sp.Gamma.fit([5, 8, 9], c=[0, 1, 1])"]
+just_short = ["sp.Gamma.fit([5, 3, 4], c=[0, 1, 1])"]
+peaks = "one"
+climb = "yes"
+
+[row.proofs]
+existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]
+peaks = ["proofs/gamma_beta_gompertz: Theorem 19"]
+climb = ["proofs/gamma_beta_gompertz: Theorem 9", "proofs/gamma_beta_gompertz: Theorem 19"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 16"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
 models = "Gamma, Beta"
 data = "Without windows, any other rows"
 measure = "likelihood"
@@ -335,7 +362,7 @@ where = [
 examples = ["sp.Gamma.fit(X, c=[0, 0, 1, -1, 1])", "sp.Beta.fit([0.2, 0.3, 0.4, 0.5], c=[0, 0, 1, 1])"]
 needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
-just_enough = ["sp.Gamma.fit([5, 8, 9], c=[0, 1, 1])"]
+just_enough = ["sp.Gamma.fit([5, 8, 9], c=[0, -1, 1])"]
 just_short = [
     "sp.Gamma.fit([10, 20], c=[-1, 1])",
     "sp.Beta.fit([0.4, 0.5], c=[-1, 1])",
