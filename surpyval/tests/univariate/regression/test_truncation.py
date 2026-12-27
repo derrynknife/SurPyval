@@ -1316,3 +1316,43 @@ def test_issue_2400_two_peaks_of_no_curve_do_not_know_the_ends():
     peaks = _fit_skeleton._Seen.peaks_of(seen, place(4.0), place(5.0))
     assert [top.log_likelihood for top in peaks] == [-4.0, -5.0]
     assert not knows_the_ends(peaks)
+    # Each of the two reasons is enough: that the highest value is not known,
+    # and that these are of no curve
+    assert peaks.highest == np.inf
+    peaks.highest = -4.0
+    assert not knows_the_ends(peaks)
+    curve = type(peaks)(peaks)
+    assert not knows_the_ends(curve)
+    curve.highest = -4.0
+    assert knows_the_ends(curve)
+
+
+@pytest.mark.parametrize(
+    "bound, unlimited", [((None, None), True), ((-2.0, 2.0), False)]
+)
+def test_issue_2400_no_search_back_past_limits_on_a_coefficient(
+    bound, unlimited
+):
+    # (it knows of no limits, and could go past them)
+    data, verdict = _level_verdict(1e-9)
+    back = []
+
+    def searched_back(first, peaks, whole):
+        back.append(first)
+        return first, peaks
+
+    seen = SimpleNamespace(
+        data=data,
+        fitter=surv.WeibullPH,
+        fixed={},
+        rare_groups=lambda one, peaks: None,
+        back_from_a_limit=searched_back,
+    )
+    start = np.zeros(3)
+    bounds = [(0, None), (0, None), bound]
+    held, there, left = _fit_skeleton._Seen.held(
+        seen, verdict, start, None, None, bounds, unlimited
+    )
+    assert held.maximum == "no finite maximum"
+    assert there is start and left is None
+    assert len(back) == unlimited and all(one is held for one in back)
