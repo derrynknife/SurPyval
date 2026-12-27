@@ -42,6 +42,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     _law_behind,
     _log_length,
     _member_terms,
+    _params_at,
     _scaled,
     place_and_spread,
     rows_that_say,
@@ -428,6 +429,67 @@ def as_failures_become_rare(
         return every or some
     better = every.limit.beaten_by(some.limit.log_likelihood)
     return some if better else every
+
+
+#: A predictor at the end of a window beyond which next to none have failed by
+#: then (or, at its start, next to all have before), and one at which some do.
+_NEARLY = 5.0
+_SOME = 1.0
+
+
+def back_among_the_data(
+    kind: str, dist: Any, data: Any, params: npt.ArrayLike
+) -> npt.NDArray | None:
+    """A start for one more search where one ran off to ``params``: the same
+    shape, with the units whose failures it made rare in their windows failing
+    there again, and the others left where they are as far as the coefficients
+    let them. A search that passes through rare failures finds the likelihood
+    all but level there, whichever way it then rises, and stops. ``None``
+    where no unit's failures are rare, or for a law not known here."""
+    held = type(dist).__name__ == "Exponential_"
+    behind = "Weibull_" if held else _law_behind(dist)
+    if not behind or getattr(dist, "discrete", False):
+        return None
+    law, logs = _FAMILIES[behind][:2]
+    needs_logs = _MOVES.get((kind, law))
+    if needs_logs is None or (needs_logs and not logs):
+        return None
+    rows = truncated_rows(dist, data)
+    if rows is None:
+        return None
+    Z = np.asarray(data.Z, dtype=float)[rows_that_say(dist, data)]
+    params = np.asarray(params, dtype=float)
+    own = params[: dist.k]
+    with np.errstate(all="ignore"):
+        place, spread = (
+            (-float(np.log(own[0])), 1.0)
+            if held
+            else place_and_spread(dist, own)
+        )
+        scale = {
+            PROPORTIONAL_HAZARD: 1.0,
+            PROPORTIONAL_ODDS: -1.0,
+            ACCELERATED_FAILURE_TIME: 1.0 / spread,
+        }[kind]
+        move = scale * (Z @ params[dist.k :])
+        ends = [np.log(v) if logs else v for v in (rows.tl, rows.tr)]
+        first, last = ((v - place) / spread + move for v in ends)
+    rare = np.isfinite(last) & (last < -_NEARLY)
+    early = np.isfinite(first) & (first > _NEARLY) & (law == "logistic")
+    if not (rare | early).any() or not np.all(np.isfinite(move)):
+        return None
+    # (how far each unit's predictor is to go)
+    ahead = np.where(rare, _SOME - last, np.where(early, -_SOME - first, 0.0))
+    columns = np.column_stack([np.ones(len(Z)), Z])
+    step = np.linalg.lstsq(columns, ahead, rcond=None)[0]
+    place = place - spread * float(step[0])
+    with np.errstate(all="ignore"):
+        if held:
+            moved = np.array([np.exp(-place)])
+        else:
+            moved = _params_at(dist, place, spread)
+        start = np.append(moved, params[dist.k :] + step[1:] / scale)
+    return start if np.all(np.isfinite(start)) else None
 
 
 #: The baselines whose hazard, made any share of what it is, is one of the

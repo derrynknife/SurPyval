@@ -988,3 +988,71 @@ def test_issue_2400_only_what_runs_off_is_named():
     assert law.coefficients == () and law.baseline == (0,)
     # (each age is then as likely as another in its window)
     assert law.limit.log_likelihood == pytest.approx(-np.sum(np.log(tr)))
+
+
+#: Samples on which a search stopped on level ground, with one group's failures
+#: rare, and said that there is no best answer. There is one: each of these is
+#: proven the highest by ``maximum_check``'s cells, over every parameter value
+_PAST_LEVEL_GROUND = [
+    (
+        surv.PO(surv.LogLogistic),
+        [5.0, 2.7, 8.1, 2.6],
+        [6, np.inf, 9, 3],
+        [[1, 0], [0, 0], [0, 1], [0, 1]],
+        [1, 1, 1, 1],
+        -0.4212540218569,
+    ),
+    (
+        surv.PO(surv.LogLogistic),
+        [5.2, 6.7, 2.9, 3.6],
+        [6, 10, 3, 5],
+        [[1, 0], [1, 0], [0, 0], [0, 1]],
+        [1, 1, 1, 1],
+        -0.1120771498615,
+    ),
+    (
+        surv.PO(surv.LogLogistic),
+        [2.9, 6.7, 2.7, 6.1],
+        [3, 10, 3, 7],
+        [0, 0, 1, 0],
+        [1, 1, 3, 1],
+        4.8394043598356,
+    ),
+    (
+        surv.WeibullPH,
+        [9.6, 3.9, 4.8, 8.8, 4.3],
+        [10, 4, 5, 9, 9],
+        [2, 0, 0, 3, 1],
+        [1, 3, 1, 1, 1],
+        -2.4513781484620,
+    ),
+    (
+        surv.PO(surv.LogLogistic),
+        [2.9, 5.4, 7.8, 10.2],
+        [np.inf, 6, 8, 11],
+        [0, 1, 1, 1],
+        [1, 1, 1, 1],
+        -0.1013098808585,
+    ),
+]
+
+
+@pytest.mark.parametrize("fitter, x, tr, Z, n, best", _PAST_LEVEL_GROUND)
+def test_issue_2400_a_search_goes_back_from_level_ground(
+    fitter, x, tr, Z, n, best
+):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = fitter.fit(x, Z=Z, tr=tr, n=n)
+    assert model.maximum == "not proven"
+    assert -model.neg_ll() == pytest.approx(best, abs=1e-6)
+
+
+def test_no_start_among_the_data_where_no_failure_is_rare():
+    data = _covariate_data([0, 1, 1], x=[3.0, 5.0, 4.0], tr=[4, 6, 5])
+    asked = ("Proportional Hazard", surv.Weibull, data)
+    assert _rare_groups.back_among_the_data(*asked, [4.0, 2.0, 0.1]) is None
+    # with a coefficient far down, those at 1 are, and are brought back alone
+    back = _rare_groups.back_among_the_data(*asked, [4.0, 2.0, -20.0])
+    assert back[:2] == pytest.approx([4.0, 2.0])
+    assert -2.0 < back[2] < 2.0

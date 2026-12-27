@@ -124,7 +124,11 @@ from ._no_maximum import (
     refuse_no_maximum,
 )
 from ._ran_off import names_of
-from ._rare_groups import RareGroups, as_failures_become_rare
+from ._rare_groups import (
+    RareGroups,
+    as_failures_become_rare,
+    back_among_the_data,
+)
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
 from .kinds import (
@@ -4221,6 +4225,32 @@ def fit_log_linear(
                         with_the_answer(fun, higher, data, fitter, fixed)
                     )
                     break
+            if (
+                peaks is None
+                and verdict.no_maximum
+                and not fixed
+                and _no_bounds(bounds[fitter.k_dist :])
+            ):
+                # Rare failures are level ground: from there the likelihood
+                # can rise back among the data as well, and out of sight of
+                # the search (#2400)
+                back = back_among_the_data(
+                    kind,
+                    fitter.dist,
+                    data,
+                    np.asarray(inv_trans(const(verdict.res.x)), float),
+                )
+                higher = None
+                if back is not None:
+                    there = np.asarray(transform(back), dtype=float)
+                    higher = arrived_from(there)
+                if higher is not None and goes_on(
+                    None, higher.res.fun, verdict.res.fun
+                ):
+                    init_t = there
+                    verdict = proven(
+                        with_the_answer(fun, higher, data, fitter, fixed)
+                    )
             if (
                 peaks is None
                 and verdict.gap is None
