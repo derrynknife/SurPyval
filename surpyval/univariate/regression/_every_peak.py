@@ -98,6 +98,8 @@ _TOO_LOW = 0.25
 _TOP = {"xatol": 1e-6, "maxiter": 40}
 #: What keeps a step finite, beside a second derivative of 1.
 _HELD = 1e-11
+#: The log-likelihood at which every row is all but certain.
+_LEVEL_AT_0 = 1e-6
 #: What two sizes that are equal may differ by from rounding.
 _ROUNDED = 1e-12
 
@@ -782,6 +784,9 @@ def keep_other_peaks(
     those to the model's, and ``unit`` is what the weights as given make of a
     unit of the log-likelihood."""
     if not peaks or model.maximum == "no finite maximum":
+        return
+    if -_LEVEL_AT_0 <= neg_ll <= _LEVEL_AT_0:
+        # (every row is all but certain: the humps are of rounding)
         return
     others = []
     for top in one.others(list(peaks), params, -neg_ll):

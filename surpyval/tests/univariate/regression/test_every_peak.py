@@ -508,3 +508,15 @@ def test_a_fit_on_its_way_to_a_limit_stays_with_its_reason():
     assert ep.higher_than(peaks, 8.0, False, 1e-6) == peaks[:1]
     assert ep.higher_than(peaks, 8.0, True, 1e-6) == peaks
     assert ep.higher_than(peaks, 5.0, True, 1e-6) == []
+
+
+def test_no_peak_of_rounding_is_listed():
+    class Fitted:
+        maximum = "not proven"
+        _other_peaks = ()
+
+    tops = [ep.Top(np.array([1.0, 2.0]), 0.0), ep.Top(np.ones(2), -1.5e-9)]
+    asked = (ep.Peaks(tops), np.ones(2), 1.5e-9, np.asarray, 1.0)
+    model = Fitted()
+    ep.keep_other_peaks(model, *asked)
+    assert model._other_peaks == ()
