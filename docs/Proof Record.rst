@@ -37,8 +37,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 143
      - 137
    * - How many peaks?
-     - 16
-     - 2
+     - 18
+     - 0
      - 0
      - 278
    * - Does a climb with halved steps reach it?
@@ -464,7 +464,7 @@ One sample, with an option
      - Without windows, any censoring
      - Likelihood
      - None on some data, *argued*
-     - No limit, *written, not read*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
+     - No limit, *proven*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
      - No, *proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
      - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, :doc:`Parametric Estimation`

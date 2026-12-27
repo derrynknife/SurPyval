@@ -19,7 +19,7 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
      - The fit in hand
    * - Exponential, Rayleigh, Gompertz with an offset
      - exactly when (Theorem 2)
-     - one
+     - one; with every unit entered late a level stretch too
      - proven
    * - InverseGaussian with an offset, failures only
      - exactly when, but for a tie (Theorem 3)
@@ -83,7 +83,12 @@ hazard is :math:`\varphi / S - z = m(z)`, which falls. :math:`\blacksquare`
 For a BirnbaumSaunders, whose :math:`z` is normal, the same argument gives that it is concave in the
 coordinates in which it is without a ratio. An
 InverseGaussian on failures and running units with a ratio of 1 or more has the terms :math:`\log f + (r
-- 1) \log S` and :math:`r \log S`: sums with weights above 0 of terms that are concave without a ratio.
+- 1) \log S` and :math:`r \log S`: sums with weights above 0 of :math:`\log f` and :math:`\log S`. These
+are concave in :math:`p = \sqrt \lambda > 0` and :math:`q = \sqrt \lambda / \mu`. The first is a constant plus
+:math:`\log p - \tfrac12 (p / \sqrt t - q \sqrt t)^2`. And :math:`S(t)` is the chance that a Brownian path
+:math:`W` stays below :math:`p - q u` for all :math:`u \le t`. The set of the :math:`(W, p, q)` with that is
+convex, so by Prekopa's theorem, for the path at finitely many times and then in the limit, :math:`\log
+S` is concave.
 
 So the other three statements are those of the family without the option, on the
 shifted ages or with the law :math:`\varphi_r`, which is above 0 everywhere, as
@@ -100,13 +105,18 @@ failure:*
 highest point exactly where some unit was seen beyond* :math:`x_1`. *It is the only
 peak.*
 
-*(b) An Exponential on rows that are exact, still running, or ranges that start at*
+*(b) Take an Exponential on rows that are exact, still running, or ranges that start at*
 :math:`x_1` *or later, any of them truncated (where a unit still running at* :math:`x`
 *in a window that ends at* :math:`u` *is the range from* :math:`x` *to* :math:`u`,
-*which has to start at* :math:`x_1` *or later), and a Gompertz on exact failures and
-running units, with any late entry: whatever the other parameters are, no offset is
-better than* :math:`x_1`. *So the four statements are those of the family without
-an offset on the ages less* :math:`x_1`.
+*which has to start at* :math:`x_1` *or later), and no failure at* :math:`x_1` *in a window
+that ends there; or a Gompertz on exact failures and running units, with any late entry.
+For every member of the family there is one with the offset* :math:`x_1` *that is at least
+as good. So there is a highest point exactly where the family without an offset has one on
+the ages less* :math:`x_1`, *and it is that one. If some row without a late entry is a failure,
+a range, or a unit seen running at* :math:`x_1` *or later, the peaks are those of the family
+without an offset on the ages less* :math:`x_1`, *and no others. If every unit entered late, the
+likelihood is level in the offset up to the first entry, and lower than at* :math:`x_1`: *where
+the family has a peak with such an offset held, all those offsets are local maxima too.*
 
 *Proof.* (a) Let :math:`b` be the rate, or :math:`1 / \sigma`, and :math:`z =
 b (x - \gamma)`. A failure adds :math:`\log b - z`, or :math:`\log b + \log z - z^2
@@ -144,14 +154,29 @@ has no peak but its highest points.
 (b) An Exponential has no memory. Let a row's window (its truncation,
 or everything) start at :math:`l`. Up to :math:`\gamma = l` the row's chance does
 not depend on :math:`\gamma`. Beyond it, it is a constant times :math:`e^{b \gamma}
-/ (1 - e^{-b (u - \gamma)})` for the window's end :math:`u`, or a constant times
-:math:`e^{b \gamma}` where it has none: both rise with :math:`\gamma`. A running
-unit last seen before :math:`\gamma` has the chance 1. So each row's chance never
-falls as :math:`\gamma` rises to :math:`x_1`. A Gompertz's hazard at the age
+/ (1 - e^{-b (u - \gamma)})` for the window's end :math:`u > x_1`, or a constant times
+:math:`e^{b \gamma}` where it has none: both rise strictly with :math:`\gamma`. A running
+unit last seen before :math:`\gamma` has the chance 1. So with :math:`b` held each row's chance never
+falls as :math:`\gamma` rises to :math:`x_1`. (In a window that ends at :math:`x_1` a failure
+there has a chance without an upper limit as :math:`\gamma \to x_1`.) A Gompertz's hazard at the age
 :math:`x` can be written :math:`B e^{\alpha x}`, whatever :math:`\gamma` is, if
 :math:`B` takes up :math:`e^{-\alpha \gamma}`. It starts at :math:`\gamma`. For
 the same :math:`(\alpha, B)` a later offset leaves the hazard at each failure as it
-is and takes hazard away before it. :math:`\blacksquare`
+is and takes hazard away before it, from every row that is not entered later than that.
+
+*The peaks.* Hold the other parameters, :math:`b` or :math:`(\alpha, B)`. By the above the
+likelihood never falls as :math:`\gamma` rises to :math:`x_1`. So a local maximum among the
+members with :math:`\gamma = x_1` is one among all: next to it, a member is no better than the one
+with the same other parameters and :math:`\gamma = x_1`. A row of the kind named has a chance
+that rises strictly at every :math:`\gamma < x_1`, so with one there is no other peak. If every
+unit entered late, no chance depends on :math:`\gamma` up to the first entry. The failure at
+:math:`x_1` entered before :math:`x_1`, and from its entry on its chance rises strictly, so the
+likelihood is higher at :math:`x_1`. :math:`\blacksquare`
+
+An example of the last: an Exponential on failures at 5, 7, 9, 14 and 20 that entered at 1, 2, 3, 2
+and 1 has the log-likelihood -16.0960 at the rate 0.1087 and every offset up to 1, and -13.9588 at the
+best rate and the offset 5. A climb that starts at such an offset has no slope in it to follow. What is
+known of a climb for the family without an offset is so for one with the offset put at :math:`x_1`.
 
 *Convergence* in (a): the sum is concave, but not smooth where the offset passes
 the age of a running unit, and its highest point can be at such a kink or on the
@@ -435,19 +460,24 @@ which was not there before.
 
 *A new dip.* As the offset closes on :math:`x` the likelihood has no upper limit (Theorem 5). So
 beyond the new peak there is a local minimum. It is strict, and its shape is above 1, by step 1
-of Theorem 6. The new data are such as the second step asks for. Each round leaves the peaks that
-there were and adds one. :math:`\blacksquare`
+of Theorem 6. The new data are such as the second step asks for. Each round leaves the peaks
+below the old dip and puts one more below the new dip (peaks above the old dip may go). So after
+:math:`K` rounds there are :math:`K` or more. :math:`\blacksquare`
 
 A Weibull on failures at 10, 11, 17.6 and 21.6, of which 1, 66, 93 and 45, has two peaks, at the
 offsets 0.0022 and 9.92; a LogLogistic on failures at 10, 11, 33.3 and 64.3, of which 1, 66, 138
 and 21, at -80.9 and 9.988 (``test_two_peaks_on_failures_alone``).
 
 **Theorem 7b.** *On given data without a running unit last seen before* :math:`x_1` *the number of
-peaks is finite: for a Weibull, LogNormal or LogLogistic on the rows of Theorem 8's section, and
-for a Gamma or InverseGaussian on exact failures not all at one age (an InverseGaussian with other
-than a third of them at the first).*
+peaks is finite: for a Weibull, LogNormal or LogLogistic on exact failures, running units and units
+found failed by an age after* :math:`x_1`, *and for a Gamma or InverseGaussian on exact
+failures not all at one age (an InverseGaussian with other than a third of them at the first).*
 
-*Proof.* The peaks are those of the profile, a function of one number. In the far chart it is
+*Proof.* Take the first three families. If one age explains every row (P.Theorem 2: no failure at
+another age, no unit seen running later than it, none found failed by an earlier one), it does so
+with every offset. Then the likelihood has no highest point in :math:`(a, b)` at any offset; as it is
+concave there it has no local one either, and the number of peaks is 0. Else the peaks are those of
+the profile, a function of one number. In the far chart it is
 analytic on a neighbourhood of :math:`[0, 1]`: the log-likelihood is analytic in :math:`(a, b, s)`
 there, also at :math:`s = 0`, and strictly concave in :math:`(a, b)` with a second derivative that
 is not singular, so the best :math:`(a, b)` is analytic in :math:`s` (the implicit function
@@ -456,12 +486,31 @@ finitely many points with a slope of zero in a closed bounded interval. The prof
 constant, by Theorem 5. It is left to show that no peaks gather at the first failure. In the
 corner chart the best point and all the bounds of Theorem 8 are continuous for :math:`0 \le e \le
 e_1`: at :math:`e = 0` the rows are failures at :math:`y = -1` and rows at :math:`y = 0`, of which
-one at least is a failure or still running, so P.Theorem 2 gives a highest point there. So Theorem
-10 has a finite :math:`A`, and its condition holds for a small enough :math:`e_1`. For the Gamma
-and InverseGaussian the profile is analytic in :math:`s` on a neighbourhood of :math:`[0, 1 -
-\epsilon]`, and next to :math:`s = 1` it only rises or only falls: a Gamma by the last argument of
-this section, the other by :math:`v K \to (3 f - 1) / 2 \ne 0` in the proof of Theorem 4.
-:math:`\blacksquare`
+one at least is a failure or still running, as else :math:`x_1` would explain every row, so
+P.Theorem 2 gives a highest point there. So Theorem 10 has a finite :math:`A`, and its condition holds for a small enough :math:`e_1`.
+
+*InverseGaussian.* :math:`P` in Theorem 3 is analytic in :math:`s` on a neighbourhood of :math:`[0, 1 -
+\epsilon]`, and next to :math:`s = 1` it only rises or only falls, by :math:`v K \to (3 f - 1) / 2
+\ne 0` in the proof of Theorem 4. So it is not constant, and its slope is 0 at finitely many points.
+
+*Gamma.* By the last argument of this section the slope of the profile has the sign of :math:`G(s) = D(s)
+- l(1 / \tau(s))`, with :math:`l(k) = \log k - \psi(k)` and :math:`\tau = s^2 C / (1 + s^2 C)`, and next to
+:math:`s = 1` there is one zero of :math:`G` at most. :math:`G` is analytic on :math:`(0, 1)`. So if it had
+infinitely many zeros they would gather at :math:`s = 0` (or :math:`G` would be 0 everywhere). There
+:math:`l` is not analytic, but as :math:`\tau \to 0` it has the asymptotic series (Stirling)
+
+.. math::
+
+    l(1 / \tau) \sim \hat l(\tau) = \frac{\tau}{2} + \sum_{m \ge 1} \frac{B_{2 m}}{2 m} \tau^{2 m} ,
+
+and :math:`D` and :math:`\tau` are analytic at :math:`s = 0`. So :math:`G` has an asymptotic series in
+:math:`s`, that of :math:`D - \hat l(\tau(s))`. If one of its coefficients is not 0, the first such gives
+:math:`G` its sign next to 0, and no zeros gather there. Let all be 0. Then :math:`\hat l(\tau(s)) = D(s)`
+as power series, and the right side converges for small :math:`s`. As :math:`C(0) = E d^2 > 0`,
+:math:`\tau = r^2` with :math:`r = s \sqrt{C / (1 + s^2 C)}`, which is analytic at 0 with a slope that
+is not 0. So :math:`s` is a convergent power series in :math:`r`, and :math:`\hat l(r^2)`, which is
+:math:`D` of that series, converges for small :math:`r`. But :math:`|B_{2 m}| \ge 2 (2 m)! / (2 \pi)^{2 m}`,
+so :math:`\hat l` converges for no :math:`\tau \ne 0`: a contradiction. :math:`\blacksquare`
 
 With a running unit last seen before :math:`x_1` the profile is not analytic where the offset passes
 its age, and that the number is finite is **not proven**.
@@ -770,7 +819,8 @@ is the only one, a peak, and the bound is that for a function that curves down b
 K r`. :math:`\blacksquare`
 
 *The number* :math:`K`. A row adds :math:`\log \sum_k \exp h_k`, :math:`h_k = e_k + \log
-f_k`, less :math:`\log \sum_k \exp e_k`. Along a direction, with the parts' chances
+f_k`, less :math:`\log \sum_k \exp e_k`. The second is of the same form with :math:`h_k = e_k`, so what
+follows is worked out for each of the two and their bounds are added. Along a direction, with the parts' chances
 :math:`p_k` as weights of the mean :math:`E`, its third derivative is :math:`E h''' + 3
 \operatorname{cov}(h', h'') + E (h' - E h')^3`. With :math:`|h_k'| \le A_k`, :math:`|h_k''|
 \le B_k`, :math:`|h_k'''| \le C_k` that is at most :math:`E C + 3 (E A B + E A \, E B) + 8 E
