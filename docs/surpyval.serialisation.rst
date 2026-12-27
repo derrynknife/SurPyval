@@ -320,10 +320,12 @@ Keys any model writes when they apply
        it was made: what ``model.maximum_check()`` returns, as a dictionary, without
        the measure.
    * - ``optima``
-     - A ``Parametric`` fit of whose likelihood other optima were looked for,
-       or one saved without its data that is known to have one at most: how
-       many are known, its own included (``model.solution.n_optima``).
-       SurPyval 0.36 and earlier ignore it.
+     - A ``Parametric`` fit of whose optima something is known: their
+       ``number``, its own included (``model.solution.n_optima``); ``how``
+       that is known (``"exactly"``, ``"at most"`` or ``"at least"``); and the
+       ``theorem``, where it is proven. Not written where the data are saved
+       too and the rows say it again, nor for parameters that were changed
+       after the fit. SurPyval 0.36 and earlier ignore it.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because

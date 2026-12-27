@@ -5,11 +5,9 @@ fit that made it: what the search reached, whether a better one can exist, and
 how many optima what was optimised has. It keeps nothing of its own. It is made
 when it is asked for, and reads what the model holds.
 
-A family says more of its optima by three methods, which are looked for on the
-model: ``_number_of_optima`` (an int or ``None``, at once),
-``_other_optima`` (a list of :class:`Optimum`) and ``_count_optima`` (an
-:class:`OptimaCount`, which may take its time); and by ``_compare_optima(at)``,
-the table."""
+A model whose fit looks for other optima, or that a theorem says has one at
+most, derives from :class:`HasOptima`, which keeps what was found and saves
+it."""
 
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -24,7 +22,9 @@ from surpyval.utils.maximum_check import (
     changed,
     existence_in_words,
     measure_of,
+    same_parameters,
 )
+from surpyval.utils.theorems import is_read
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -33,7 +33,9 @@ if TYPE_CHECKING:
 class Optimum(NamedTuple):
     """An optimum of what a fit optimised: its ``params``, in the order of the
     model's own, and how far its log-likelihood is ``below_best``, the fit's
-    (0 for the fit itself).
+    (0 for the fit itself). (Of a fit with an offset, a limited share or zeros
+    the ``params`` are the family's own, as ``model.params`` is; ``compare()``
+    lists the others.)
 
     Examples
     --------
@@ -87,6 +89,112 @@ _NOT_A_FIT = (
 _CHANGED = "the parameters were changed after the fit"
 
 
+def _is_proven(count: "OptimaCount | None") -> bool:
+    """Whether ``count`` rests on a theorem that somebody has read."""
+    return count is not None and (
+        count.how in ("exactly", "at most") and is_read(count.theorem)
+    )
+
+
+#: Why a number is known of a model that was saved
+_AS_FOUND = "as was found when it was fitted"
+
+
+class HasOptima:
+    """What a fitted model keeps of its optima, for its ``solution``. A class
+    of models says by ``_one_optimum_by`` which theorem leaves one at most, by
+    ``_known_optima`` how many are known, at once, and by ``_count_optima`` the
+    same after whatever work it takes; and by ``_compare_optima`` gives the
+    table."""
+
+    #: How many the fit's search found, its own included, and the parameters
+    #: that this is about
+    _n_optima: "int | None" = None
+    _optima_of: "npt.NDArray | None" = None
+    #: A number that was proven, and is remembered
+    _optima_proven: "OptimaCount | None" = None
+
+    if TYPE_CHECKING:
+        params: Any
+        maximum: str
+        _other_peaks: Any
+
+        def _known_optima(self) -> OptimaCount: ...
+
+    def _one_optimum_by(self) -> str:
+        """The theorem by which there is one at most, or ``""``."""
+        return ""
+
+    def _is_as_fitted(self) -> bool:
+        kept = self._optima_of
+        return kept is None or same_parameters(kept, self.params)
+
+    def _count_optima(self) -> OptimaCount:
+        return self._known_optima()
+
+    def _remembered(self) -> "OptimaCount | None":
+        return self._optima_proven if _is_proven(self._optima_proven) else None
+
+    def _number_of_optima(self) -> "int | None":
+        if self.maximum in (_NO_LIKELIHOOD, _AT_NONE):
+            return None
+        if self._one_optimum_by():
+            return 1
+        known = self._remembered()
+        return self._n_optima if known is None else known.number
+
+    def _other_optima(self) -> "list[Optimum]":
+        return [Optimum(peak.params, peak.below) for peak in self._other_peaks]
+
+    def _optima_in_words(self) -> str:
+        """The number, for a print."""
+        known = self._remembered()
+        if self._one_optimum_by() or (known is not None and known.number == 1):
+            return "1, and no more by a theorem"
+        if known is not None:
+            return f"{known.how} {known.number}, proven"
+        return f"{self._n_optima} found, and there can be more"
+
+    def _optima_to_save(self, again: bool = False) -> dict:
+        """The entries of a saved model: the number that is known, with how,
+        and the other optima. Nothing where the parameters were changed, nor of
+        a theorem that can be asked ``again``, as the data are saved too."""
+        number = self._number_of_optima() if self._is_as_fitted() else None
+        if number is None:
+            return {}
+        asked_again = again and bool(self._one_optimum_by())
+        entry: dict[str, Any] = {}
+        if self._n_optima is not None or not asked_again:
+            known = self._known_optima()
+            entry["optima"] = {"number": number, "how": known.how}
+            if known.theorem:
+                entry["optima"]["theorem"] = known.theorem
+        if self._other_peaks:
+            entry["other_peaks"] = [
+                {
+                    "params": np.asarray(peak.params).tolist(),
+                    "below": float(peak.below),
+                }
+                for peak in self._other_peaks
+            ]
+        return entry
+
+    def _restore_optima(self, model_dict: dict) -> None:
+        """Read the number back (the others are read by the model)."""
+        self._optima_of = np.array(self.params, dtype=float)
+        entry = model_dict.get("optima")
+        if not entry:
+            return
+        self._n_optima = int(entry["number"])
+        if entry.get("theorem"):
+            self._optima_proven = OptimaCount(
+                self._n_optima,
+                str(entry["how"]),
+                _AS_FOUND,
+                str(entry["theorem"]),
+            )
+
+
 class Solution:
     """The answer that a fit found: what it reached, whether there can be a
     better one, and how many optima there are.
@@ -107,7 +215,8 @@ class Solution:
         What the search reached (``model.maximum`` is short for it):
         ``"verified"``, ``"not proven"``, ``"local maximum"``,
         ``"unverified"``, ``"no finite maximum"``, ``"not applicable"`` for a
-        fit by another measure than a likelihood, or ``"unknown"``, also once
+        fit by another measure than a likelihood and for a model that no
+        search for a best value has made, or ``"unknown"``, also once
         the parameters were changed by hand.
     gap : float or None
         The most that any other parameters can be better by, where that was
@@ -154,7 +263,8 @@ class Solution:
       Best answer exists : yes, argued
       Within             : 1e-06 of the best log-likelihood
       Optima             : 3 found, and there can be more
-    The next is 0.69 below the fit: compare() sets them side by side.
+    The next has a relative likelihood of 0.50: compare() sets them side by \
+side.
     >>> table = model.solution.compare(at=100)
     >>> table.loc[["below_best", "median", "sf(100)"]].astype(float).round(2)
     optimum       fit      2      3
@@ -178,7 +288,10 @@ class Solution:
     @property
     def status(self) -> str:
         """What the search reached (see the class's attributes)."""
-        return "unknown" if self._changed else str(self._model.maximum)
+        if self._changed:
+            return "unknown"
+        # (a curve, a tree or a posterior has none)
+        return str(getattr(self._model, "maximum", _NO_LIKELIHOOD))
 
     @property
     def gap(self) -> "float | None":
@@ -314,10 +427,10 @@ class Solution:
             on, the highest first. A fit with one has one column. The rows are
 
             - each parameter;
-            - ``log_likelihood``, and how far it is ``below_best``, that of
-              the fit;
-            - ``relative_likelihood``, e to the power of minus that: how
-              likely the data are there, for 1 at the fit;
+            - ``log_likelihood``;
+            - ``relative_likelihood``: how likely the data are there, as a
+              share of that at the fit (1 for the fit, 0.5 for half as likely);
+            - ``below_best``: how far the log-likelihood is below the fit's;
             - ``in_95_region``: whether it is inside the 95 % likelihood region
               of all the parameters, so that the data do not rule it out
               (twice ``below_best`` is less than the 95 % point of a
@@ -366,7 +479,7 @@ class Solution:
                 "that the search found"
             )
         elif measure != "likelihood":
-            why = f"this fit was made by its {MEASURES[measure]}"
+            why = f"this fit was made by another measure ({measure})"
         else:
             table = getattr(self._model, "_compare_optima", None)
             if table is not None:
@@ -396,22 +509,22 @@ class Solution:
             lines.append(f"  Best answer exists : {exists}")
         if self.gap is not None:
             # (what every proof is within, but for the weights of a fit)
-            within = max(self.gap, 1e-6)
+            within = _rounded_up(max(self.gap, 1e-6))
             best = f"the best {MEASURES[measure]}"
-            lines.append(f"  Within             : {within:.1g} of {best}")
+            lines.append(f"  Within             : {within} of {best}")
         number, optima = self.n_optima, self.optima or []
         known = "not known"
         if number is not None:
-            sure = self._one_at_most()
-            known = f"{number} found, and there can be more"
-            known = "1, and no more by a theorem" if sure else known
+            known = self._model._optima_in_words()
         elif self.status == _AT_NONE and not self._changed:
             known = "the fit ended at none"
         lines.append(f"  Optima             : {known}")
-        if len(optima) > 1:
+        if number is not None and len(optima) > 1:
+            share = float(np.exp(-optima[1].below_best))
+            shown = f"{share:.2f}" if share >= 0.01 else f"{share:.1g}"
             lines.append(
-                f"The next is {optima[1].below_best:.3g} below the fit: "
-                "compare() sets them side by side."
+                f"The next has a relative likelihood of {shown}: compare() "
+                "sets them side by side."
             )
         return "\n".join(lines)
 
@@ -424,6 +537,8 @@ class Solution:
         if proof is not None:
             return STATUSES[proof.status]
         how = getattr(self._model, "optimizer", None)
+        if self.measure == "MPP" and getattr(self._model, "offset", False):
+            return "a line worked out directly, its offset found by a search"
         if self.measure == "MPP" or how == "closed-form":
             return "worked out directly, no search"
         ended = getattr(getattr(self._model, "res", None), "success", None)
@@ -432,7 +547,18 @@ class Solution:
         settled = "settled" if ended else "did not settle"
         return f"found by a search ({how}), which {settled}"
 
-    def _one_at_most(self) -> bool:
-        """Whether a theorem says that there is one optimum at most."""
-        told = getattr(self._model, "_has_one_optimum_at_most", None)
-        return told is not None and bool(told())
+
+def _rounded_up(size: float) -> str:
+    """``size`` to one digit, and never less than it is.
+
+    Examples
+    --------
+    >>> from surpyval.utils.solution import _rounded_up
+    >>> _rounded_up(1.379e-05), _rounded_up(1e-06)
+    ('2e-05', '1e-06')
+    """
+    shown = f"{size:.0e}"
+    if float(shown) < size:
+        digit, power = shown.split("e")
+        shown = f"{int(digit) + 1}e{power}"
+    return f"{float(shown):.0e}"

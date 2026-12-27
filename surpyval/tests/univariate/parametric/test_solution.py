@@ -37,8 +37,9 @@ def test_the_three_peaks_side_by_side(three):
     assert list(found.columns) == ["fit", 2, 3]
     assert found.columns.name == "optimum"
     assert list(found.index) == [
-        *("alpha", "beta", "log_likelihood", "below_best"),
-        *("relative_likelihood", "in_95_region", "B10", "median", "mean"),
+        # (the relative likelihood right under the likelihood: it stays)
+        *("alpha", "beta", "log_likelihood", "relative_likelihood"),
+        *("below_best", "in_95_region", "B10", "median", "mean"),
         *("sf(100)", "sf(5.5)"),
     ]
     # (every number from its formula, at the parameters that are listed)
@@ -213,7 +214,15 @@ def test_the_number_is_saved(three):
     for with_data in (True, False):
         saved = model.to_dict(with_data=with_data)
         assert ("optima" in saved) == (not with_data)
-        assert type(model).from_dict(saved).solution.n_optima == 1
+        back = type(model).from_dict(json.loads(json.dumps(saved)))
+        assert back.solution.n_optima == 1
+        # (as sure as it was, and never that there can be more)
+        count = back.solution.count_optima()
+        assert count[:2] == (1, "exactly") and count.theorem == FIRST
+        assert "1, and no more by a theorem" in str(back.solution)
+        again = type(model).from_dict(back.to_dict())
+        count = again.solution.count_optima()
+        assert count[:2] == (1, "exactly") and count.theorem == FIRST
     # (a file of an earlier version)
     saved.pop("optima")
     old = type(model).from_dict(saved)
@@ -242,7 +251,10 @@ def test_nothing_is_said_of_parameters_that_were_changed(three):
         assert said.check().status in ("exists", "not known")
         with pytest.raises(sp.utils.errors.NotAvailable, match="changed"):
             said.compare()
-        assert "optima" not in model.to_dict()
+        saved = model.to_dict()
+        assert "optima" not in saved and "other_peaks" not in saved
+        back = type(model).from_dict(saved).solution
+        assert back.compare().shape[1] == 1 and back.n_optima is None
 
 
 def test_the_warning_names_the_table():
@@ -254,7 +266,7 @@ def test_the_number_costs_a_fit_nothing(monkeypatch):
     def refuse(*args):
         raise AssertionError("counted")
 
-    for name in ("one_at_most", "count_of", "number_known"):
+    for name in ("one_at_most", "known_of"):
         monkeypatch.setattr(table, name, refuse)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -274,16 +286,20 @@ MODELS = {
     "regression": _regression,
     "Cox": lambda: sp.CoxPH.fit(X, [[0.0], [1.0], [0.0], [1.0], [1.0]]),
     "recurrent": lambda: sp.CrowAMSAA.fit(X),
-    "no parameters": lambda: sp.KaplanMeier.fit(X),
+    "a curve": lambda: sp.KaplanMeier.fit(X),
+    "a posterior": lambda: sp.Exponential.fit_bayes(X),
 }
 
 
 @pytest.mark.parametrize("name", MODELS)
 def test_every_model_has_one_and_it_says_what_the_model_says(name):
     model = _quietly(MODELS[name])
-    if not hasattr(model, "maximum"):
-        pytest.skip("not a fit that looks for a best answer")
     said = model.solution
+    if not hasattr(model, "maximum"):
+        assert said.status == "not applicable"
+        assert said.gap is said.exists is said.optima is said.n_optima is None
+        assert str(said).startswith("No solution")
+        return
     assert said.status == model.maximum
     assert said.gap == getattr(model, "maximum_gap", None)
     assert said.exists is model.maximum_exists
@@ -317,7 +333,10 @@ def test_the_print(three):
         "  Best answer exists : yes, argued",
     ]
     assert lines[-2].endswith("3 found, and there can be more")
-    assert lines[-1].startswith("The next is 0.69 below the fit: compare()")
+    assert lines[-1] == (
+        "The next has a relative likelihood of 0.50: compare() sets them side "
+        "by side."
+    )
     assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
     ran_off = _quietly(sp.Weibull.fit, X, offset=True)
     assert "ended at none" in str(ran_off.solution)
@@ -346,3 +365,16 @@ def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
     assert lines[0] == f"Solution of a fit by {how}"
     assert lines[1] == f"  Status             : {status}"
     assert "exists" not in str(said)
+
+
+def test_what_it_is_within_is_never_claimed_too_small():
+    # (a gap of 1.4e-05, with weights in the thousands)
+    model = _quietly(sp.Weibull.fit, X, w=[1000, 2000, 1000, 500, 1000])
+    line = next(v for v in str(model.solution).splitlines() if "Within" in v)
+    assert float(line.split(":")[1].split("of")[0]) >= model.maximum_gap
+
+
+def test_an_offset_of_a_probability_plot_is_searched_for():
+    x = [14, 17, 19, 22, 25, 40]
+    model = sp.Weibull.fit(x, how="MPP", offset=True)
+    assert "its offset found by a search" in str(model.solution)
