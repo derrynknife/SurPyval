@@ -137,6 +137,17 @@ def test_a_plot_with_the_running_units_is_the_fits_own(rr, heuristic):
         )
 
 
+def test_running_units_share_the_age_of_the_last_of_tied_failures():
+    # (tied failures are simulated as untied, and the units are taken off after
+    # all of them)
+    x = [30.0, 49, 82, 82, 82, 82, 82]
+    c = [0, 0, 0, 0, 0, 1, 1]
+    model = sp.Weibull.fit(x, c=c, how="MPP", heuristic="Blom", on_d_is_0=True)
+    design = _pivotal._design(model, _pivotal._family(model))
+    np.testing.assert_array_equal(design.ranks, [0, 1, 2, 3, 4, 4, 4])
+    np.testing.assert_array_equal(design.y[4:], np.repeat(design.y[4], 3))
+
+
 def test_running_units_off_the_plot_change_nothing():
     # (the default: their times do not matter, only their ranks)
     x, c = np.minimum(X, X[5]), (np.arange(10) > 5).astype(int)

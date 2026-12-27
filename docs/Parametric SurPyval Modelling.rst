@@ -2696,7 +2696,8 @@ What to know before using them:
   on the quantiles and on the parameters come from one simulation and agree
   with each other (the band on ``ff`` at a quantile's bound is ``p``).
 - **Other right censoring.** The bounds are exact for complete samples and for
-  samples that end at a set number of failures. For a test that ends at a set
+  samples that end at a set number of failures (with ``on_d_is_0=True``: if
+  the suspensions carry the age of the last failure). For a test that ends at a set
   age they are approximate, as the number of failures then depends on the
   truth. With suspensions among the failures the simulation keeps them in the
   same rank positions, as the handbook and R's ``WeibullR`` do; the bounds are
