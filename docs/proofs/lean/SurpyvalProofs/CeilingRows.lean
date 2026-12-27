@@ -869,6 +869,18 @@ lemma shareOf_anti {u v : ℝ} (hu : 0 < u) (huv : u ≤ v) : (1 - exp (-v)) / v
     nlinarith [exp_pos (-x)]
   exact this hu (hu.trans_le huv) huv
 
+/-- In the chance of a range `E`, given a shut window `F`, the rate cancels but for two shares near 1: for small shapes the parts of Theorem 11 (a)
+are bounded in this form. -/
+lemma log_chance_ratio {k E F : ℝ} (hk : 0 < k) (hE : 0 < E) (hF : 0 < F) :
+    log (1 - exp (-(k * E))) - log (1 - exp (-(k * F))) =
+      log (E / F) + log ((1 - exp (-(k * E))) / (k * E)) - log ((1 - exp (-(k * F))) / (k * F)) := by
+  have pos : ∀ z : ℝ, 0 < z → 0 < 1 - exp (-z) := fun z hz => by
+    have : exp (-z) < 1 := by rw [exp_lt_one_iff]; linarith
+    linarith
+  rw [log_div (pos _ (mul_pos hk hE)).ne' (by positivity), log_div (pos _ (mul_pos hk hF)).ne' (by positivity),
+    log_div hE.ne' hF.ne', log_mul hk.ne' hE.ne', log_mul hk.ne' hF.ne']
+  ring
+
 end Surpyval
 
 #print axioms Surpyval.Row.valueAt_eq

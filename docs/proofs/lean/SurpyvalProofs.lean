@@ -29,3 +29,6 @@ import SurpyvalProofs.TwoBest
 import SurpyvalProofs.LateEntryAny
 import SurpyvalProofs.Ceiling
 import SurpyvalProofs.UnitsStrip
+import SurpyvalProofs.CeilingParts
+import SurpyvalProofs.CeilingRows
+import SurpyvalProofs.CeilingEnds

@@ -36,7 +36,11 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | There is no limit to the number of peaks: for every `K` some data give at least `K`. | Units found failed and units still running, some in windows closed on both sides | `many_peaks` | `ManyPeaks.lean` |
 | 200 given units have at least three peaks. | The table of Theorem 7 of `counting_peaks.rst` | `three_peaks` | `ThreePeaks.lean` |
 | Those 200 units have a best answer. One of them is a peak, and all have a shape between 0.89 and 0.92. So neither the peak below 0.4 nor the one above 2 in `three_peaks` is the best. | The same 200 units | `best_of_200` | `BestOf200.lean` |
-| A ceiling over a strip of shapes, for all scales at once: the highest the log-likelihood gets on a line of rates, and what a better rate adds. | Any function that is concave in the rate | `line_ceiling`, `gain_ceiling`, `strip_ceiling`, `strips_cover` | `Ceiling.lean` |
+| A ceiling over a strip of shapes, for all scales at once: the value in the middle, the most that it rises along a line of rates, and what a better rate adds. These are the numbers SurPyval works out. | Any rows, any truncation | `ceiling_over_strip` | `CeilingRows.lean` |
+| A ceiling for all small shapes, from bounds at one rate for each. | The same | `ceiling_from_rates` | `CeilingRows.lean` |
+| A ceiling for all shapes from `B` on: that of other, worse rows at `B`. | Any rows without a failure at a known age, any truncation | `ceiling_from_worse_rows` | `CeilingEnds.lean` |
+| A ceiling for all shapes from `B` on: two closed bounds. | Failures at known ages with any other rows, any truncation, if some row ends early and another starts late | `ceiling_large_shapes` | `CeilingEnds.lean` |
+| Two ends and the strips between them leave no Weibull out. | Any rows | `walk_covers` | `CeilingEnds.lean` |
 | **A Weibull regression** (`WeibullPH`), any number of covariates of full rank | | | |
 | The peaks in scale, shape and coefficients are, one to one, those of a single curve in the shape. | Any rows, late entry, no right truncation | `ph_peaks_of_curve` | `OneCurvePH.lean` |
 | There is a best scale with best coefficients at every shape, or at none, and a condition on the covariates says which; if at none, there is no top. | The same | `best_iff_notSeparated`, `best_at_every_shape`, `no_top_if_separated` | `Separation.lean` |
@@ -62,7 +66,9 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 
 **What is not in Lean:**
 
-- That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood.
+- That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood. For a ceiling that means: if the
+  numbers of a strip bound what `ceiling_over_strip` names, the ceiling holds. That SurPyval's numbers do bound it rests on its rounding.
+- The ceiling for a Gompertz (Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`).
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
   shape has a better answer.
 - When a Weibull has a best answer with right truncation. (With late entry and rows of any kind it is the regression without covariates.)
@@ -109,13 +115,21 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   of a Weibull has at least three peaks, with shapes between 1/20 and 2/5, between 2/5 and 2, and between 2 and 8. The numbers are
   enclosed by interval arithmetic that Lean checks (`dyadic_interval`), so nothing rests on a program outside it. That there are
   no more than three is not proven.
-- `SurpyvalProofs/Ceiling.lean`: Theorems 10a (`line_ceiling`) and 10b (`gain_ceiling`) of `counting_peaks.rst`, for any functions with the
-  derivatives they name, and the two together on a strip (`strip_ceiling`). A list of strips that covers a stretch is enough
-  (`strips_cover`). The formulas of the page for each kind of row, and the ends (Theorems 11 and 12), are not here.
+- `SurpyvalProofs/Ceiling.lean`: first forms of Theorems 10a and 10b of `counting_peaks.rst`, those that the 200 units need: `line_ceiling` with
+  `max(K, 0)`, `gain_ceiling` for `f < 1`, the two together (`strip_ceiling`), and strips that follow each other (`strips_cover`: up to the last
+  end, and without it).
+- `SurpyvalProofs/CeilingParts.lean`: the forms that SurPyval uses, for any functions with the derivatives they name: the rise on either
+  side of the middle for a second derivative of either sign (`side_ceiling`), what a better rate adds for any `f > 0` (`gain_any`), or where the
+  slope is not above 0 (`gain_falling`). And which way the functions of a hazard go (`etaOf_anti`, `chiOf_mono`, `chiSq_anti`).
+- `SurpyvalProofs/CeilingRows.lean`, `ceiling_over_strip`: **Theorems 10a and 10b for rows of every kind in every window.** The page's formulas for
+  each row, and that they are the slopes they are said to be. The last section bounds their parts over a strip from its ends or its middle.
+  `ceiling_from_rates` with one rate for all shapes up to `v` is the bound of Theorem 11 (a); that the rows have limits at 0 is not here.
+- `SurpyvalProofs/CeilingEnds.lean`: Theorem 11 (b) (`ceiling_from_worse_rows`) and (c) (`ceiling_large_shapes`).
 - `SurpyvalProofs/UnitsStrip.lean`, `units_strip`: such a strip for the 200 units, with the numbers it asks for.
 - `SurpyvalProofs/BestOf200.lean`, `best_of_200`: **the best answer of the 200 units is proven, not only found.** The shapes up to 1/40 and
   from 3 are done by hand, and 61 strips do the rest but for 0.89 to 0.92. No program is believed. It takes two minutes and 5 GB, so
-  `lake build` leaves it out: `lake build SurpyvalProofs.BestOf200` checks it.
+  `lake build` leaves it out: `lake build SurpyvalProofs.BestOf200` checks it. For other data the theorems are
+  there (`CeilingRows.lean`, `CeilingEnds.lean`), but no program yet that writes such a file from rows.
 - `SurpyvalProofs/NoWindows.lean`: a Weibull without truncation, any mix of failures, running units, units found failed and
   ranges. If a failure has a known age, or there are two different ages at which anything is known, two tops are the same point
   (`one_top_no_windows`), and a top is higher than every other Weibull (`top_is_best_no_windows`). It does not say that there is
