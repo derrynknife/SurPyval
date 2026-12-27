@@ -328,6 +328,19 @@ def test_a_stress_at_which_nothing_moved_is_refused(fitter):
     fitter.fit(**_paths(dt, dy, Z), threshold=100.0)
 
 
+def test_the_refusal_is_true_of_increments_of_0():
+    # a gauge's step of 2: a third of the increments are 0, the rest 2
+    dt, dy = np.full(6, 10.0), np.array([2.0, 0, 2, 2, 0, 2])
+    with pytest.raises(NoFiniteMaximumError) as refused:
+        _gamma_case(dt, dy)
+    said = str(refused.value)
+    assert "every increment above 0 is proportional" in said
+    assert "every increment is proportional" not in said
+    assert "fit_bayes" in said
+    with pytest.raises(NoFiniteMaximumError, match="every increment is prop"):
+        _gamma_case(dt[:4], np.full(4, 2.0))
+
+
 def test_noise_free_readings_on_a_stress_clock_are_refused():
     # each stress its own rate, and three stresses in line: 2, 4 and 8
     dt = np.array([1.0, 2.0, 1.0, 3.0, 1.0])

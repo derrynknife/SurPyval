@@ -89,6 +89,7 @@ from surpyval.utils.no_maximum import (
     estimates_only_active,
     maximum_entry,
     no_maximum_refusal,
+    quiet_maximum_warnings,
     reached,
     restored_gap,
     restored_maximum,
@@ -503,6 +504,21 @@ def _refuse_no_maximum(
     found, why = exists()
     if found is not False:
         return
+    if why == "noise-free above 0":
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                name,
+                "every increment above 0 is proportional to its time step "
+                "(on some stress clock, with stress), and at that rate the "
+                "others, below the resolution, can read 0 (readings that are "
+                "noise-free but for what a gauge did not show), so the "
+                "likelihood keeps rising as the increments' variance shrinks "
+                "to 0",
+                "The rounding hides how much the increments vary: provide "
+                "the readings with more digits, or say what is known of the "
+                "parameters (`GammaProcess.fit_bayes` with a prior for each)",
+            )
+        )
     if why == "noise-free":
         raise NoFiniteMaximumError(
             no_maximum_refusal(
@@ -1495,7 +1511,9 @@ class FirstPassageProcessModel(
         rebuilds it by repeating the call."""
         if self._likelihood is None and self._fit_call is not None:
             fitter, call = self._fit_call
-            with ignoring_warnings():
+            # (quietly: this model was fitted, on readings without a
+            # maximum too where a Bayesian fit began from it)
+            with ignoring_warnings(), quiet_maximum_warnings():
                 self._likelihood = fitter.fit(**call)._likelihood
         return self._likelihood
 
