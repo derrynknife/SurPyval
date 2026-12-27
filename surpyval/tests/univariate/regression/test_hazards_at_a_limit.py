@@ -581,3 +581,33 @@ def test_a_long_thin_peak_far_inside_the_limits_stays_one(dist, apart):
     model = fitter.fit(x, Z=Z)
     assert model.neg_ll() == pytest.approx(free.neg_ll(), rel=1e-9)
     assert model.maximum in ("verified", "not proven")
+
+
+def test_separated_data_of_very_many_units_are_told_too():
+    """With ten million units and more in a group the bend is of rounding in
+    a direction that the group's own scale is steep in."""
+    rng = np.random.default_rng([51, 121])
+    count = int(rng.choice([8, 20, 60]))
+    rng.integers(3)
+    z = np.arange(count) % 2 * 1.0
+    x = np.round(10 * rng.weibull(1.5, count), 2) + 0.1
+    c = (rng.random(count) < 0.2) * 1
+    c[1:4:2] = 0
+    n = 10 ** rng.uniform(0, rng.choice([0.1, 4, 8]), count)
+    c[z == 0] = 1
+    rng.random(), rng.choice(6)
+    size = 10.0 ** rng.integers(-2, 3)
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        sp.Weibull,
+        _ratio,
+        "mine",
+        phi_bounds=((-30 / size, 30 / size),),
+        phi_param_map={"beta_0": 0},
+        phi_init=lambda Z: np.zeros(1),
+    )
+    with pytest.warns(UserWarning, match="maximum"):
+        model = fitter.fit(
+            x, Z=z[:, None] * size, c=c, n=np.round(n).astype(np.int64)
+        )
+    assert model.maximum in ("no finite maximum", "unverified")

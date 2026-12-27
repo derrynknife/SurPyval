@@ -272,9 +272,16 @@ def _level(H: _Array, g: _Array, u: _Array, base: _Array, Z: _Array) -> list:
         return [(j, True) for j in theirs[long]]
     scale = np.sqrt(np.maximum(np.abs(np.diag(H)), 1e-300))
     values, axes = np.linalg.eigh(H / np.outer(scale, scale))
-    # (a bend below 1e-12 is of rounding: it is no more than that)
-    errors = np.ptp(Z @ (axes / scale[:, None])[~base], axis=0)
-    errors = errors / np.sqrt(np.maximum(values, 1e-12))
+    ways = (axes / scale[:, None])[~base]
+    felt = np.ptp(Z @ ways, axis=0)
+    # (a bend below 1e-12 is of rounding: a tail, or two covariates that are
+    # the same to that, which make up for each other)
+    apart = felt > 1e-3 * (np.ptp(Z, axis=0) @ np.abs(ways))
+    errors = np.where(
+        values > 1e-12,
+        felt / np.sqrt(np.maximum(values, 1e-12)),
+        np.where(apart, np.inf, 0.0),
+    )
     return [(j, False) for j in theirs if np.any(errors > _WIDEST)]
 
 
