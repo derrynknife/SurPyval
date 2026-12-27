@@ -860,7 +860,7 @@ def _value_and_slopes(dist, target, params, dtype=F64, **kwargs):
 
 
 @pytest.mark.parametrize("name, params, row, right", FAR_ROWS)
-def test_a_gamma_far_in_a_tail_and_at_the_mode(name, params, row, right):
+def test_a_gamma_far_in_a_tail_and_at_the_mode_2399(name, params, row, right):
     # The incomplete gamma functions round to 0 far in a tail (a late entry,
     # an age in small units), and their log was -inf, or NaN beside another
     # such. The last two are at beta x = alpha - 1, the mode, where the
@@ -869,7 +869,7 @@ def test_a_gamma_far_in_a_tail_and_at_the_mode(name, params, row, right):
     np.testing.assert_allclose(found, right, rtol=1e-9, atol=1e-13)
 
 
-def test_a_gamma_row_in_the_tail_leaves_the_others_alone():
+def test_a_gamma_row_in_the_tail_leaves_the_others_alone_2399():
     x = [2.0, 5.0, 24.25, 7.0]
     c, tl = [0, 1, 1, -1], [-INF, 1.0, 24.0, -INF]
     params = {
@@ -899,7 +899,7 @@ def test_a_gamma_row_in_the_tail_leaves_the_others_alone():
         (torch.float32, 60.0, (5.0, 0.3), None),
     ],
 )
-def test_a_unit_sure_to_fail_says_nothing(dtype, entry, params, right):
+def test_a_unit_sure_to_fail_says_nothing_2399(dtype, entry, params, right):
     x, c = [4.9, 5.0, 5.02], [0, 0, 1]
     without = _value_and_slopes(
         sp.Gumbel, spt.targets(x=x, c=c), params, dtype
@@ -916,7 +916,7 @@ def test_a_unit_sure_to_fail_says_nothing(dtype, entry, params, right):
     assert _value_and_slopes(sp.Gumbel, alone, params, dtype) == [0.0] * 3
 
 
-def test_a_mixture_with_a_unit_sure_to_fail():
+def test_a_mixture_with_a_unit_sure_to_fail_2399():
     mu = torch.tensor([[5.0, 10.0]], dtype=F64, requires_grad=True)
     sigma = torch.tensor([[0.02, 0.015]], dtype=F64, requires_grad=True)
     logits = torch.zeros((1, 2), dtype=F64, requires_grad=True)
