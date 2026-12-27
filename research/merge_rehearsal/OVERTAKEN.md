@@ -79,6 +79,12 @@ Not in the list: failures of one branch by itself, which its author has.
   run to the limit as the rate falls to 0, higher than the ordinary peak that the
   first found, and the data were then refused. `Gompertz_._better_fit` keeps the
   peak, and `_warn_if_below_the_limit_at_0` tells of the limit.
+- gompertz-hazard-since-entry (#2361) with late-entry-row-by-row (#2367),
+  `distributions/gompertz.py`: the Gompertz has a late-entry likelihood of its
+  own, which read the counts of the data as given and not those of its split
+  rows. A robust covariance puts its counts there, and had no slope for the late
+  units. It takes them by `_since_entry.split_counts`, and the other rows by
+  `without` (`test_since_entry.py::test_the_slope_in_the_counts_is_each_row`).
 - complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
   out of `_fit_from_surpyval_data`, and `_search_units` out of
   `fit_log_linear`, to keep flake8's limit of 25.

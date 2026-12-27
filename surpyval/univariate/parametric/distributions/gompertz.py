@@ -10,6 +10,7 @@ from autograd.tracer import getval, isbox
 from scipy.optimize import minimize_scalar
 from scipy.special import exp1
 
+from surpyval.univariate.parametric._since_entry import split_counts, without
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -455,11 +456,8 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         ll = self._since_entry(data, late, shape, rate * hr, gamma)
         if onp.all(late):
             return ll
-        rest = data[~late]
-        # (its weights are scaled to its own units, not to those of the data)
-        scale = onp.sum(data._likelihood_counts()[~late])
-        scale = scale / onp.sum(rest._likelihood_counts())
-        return ll + scale * super()._log_likelihood(rest, *params, hr=hr)
+        rest: Any = without(data, late[onp.asarray(data.truncated_mask)])
+        return ll + super()._log_likelihood(rest, *params, hr=hr)
 
     def _since_entry(
         self,
@@ -475,7 +473,7 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         :math:`H(x) - H(l) = b e^{a l} (e^{a (x - l)} - 1) / a`. (A mass of
         zeros is behind it.)"""
         x, c = data.x[late], data.c[late]
-        n = data._likelihood_counts()[late]
+        n = split_counts(data)[late]
         entry, closes = data.t[late].T
         low, high = (x, x) if x.ndim == 1 else x.T
         exact, ends = c == 0, onp.isfinite(closes)

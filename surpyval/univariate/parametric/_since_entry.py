@@ -70,6 +70,15 @@ def _which(
     return (at >= 0) & late[at] if late.size else at >= 0
 
 
+def split_counts(data: Any) -> Any:
+    """The count of each row of ``data``, from its split rows: where a caller
+    puts counts of its own there (:func:`ll_since_entry`), those."""
+    kinds = ("o", "r", "l", "i")
+    rows = [onp.flatnonzero(getattr(data, f"mask_{kind}")) for kind in kinds]
+    counts = np.concatenate([getattr(data, f"n_{kind}") for kind in kinds])
+    return counts[onp.argsort(onp.concatenate(rows))]
+
+
 def without(data: Any, late: npt.NDArray) -> SimpleNamespace:
     """The split rows of ``data`` that a likelihood adds up, but for those of
     the windows ``late``. (Its windows are those of rows, not the distinct
