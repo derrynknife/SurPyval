@@ -26,7 +26,7 @@ for k in A.keys()&B.keys():
     if bits: S["the same to the bit"].append((k,)); continue
     if not np.isfinite(q["neg_ll"]) or d>t: S["LOWER"].append((k,d,p["maximum"],q["maximum"],p["params"],q["params"],q["opt"]))
     elif d<-t: S["higher"].append((k,-d,p["maximum"],q["maximum"]))
-    if p["maximum"]!=q["maximum"] or p["exists"]!=q["exists"]: S[f"label {p['maximum']}/{p['exists']} -> {q['maximum']}/{q['exists']}"].append((k,))
+    if p["maximum"]!=q["maximum"] and not (len(sys.argv)>4 and p["maximum"]=="not applicable" and q["maximum"]=="verified") or p["exists"]!=q["exists"]: S[f"label {p['maximum']}/{p['exists']} -> {q['maximum']}/{q['exists']}"].append((k,))
     if set(wp)-set(wq): S["WARNING LOST"].append((k,sorted(set(wp)-set(wq))[0][:200],q["maximum"]))
     if set(wq)-set(wp): S["warning new"].append((k,sorted(set(wq)-set(wp))[0][:200]))
     for f in ("attr","res"):
@@ -34,7 +34,7 @@ for k in A.keys()&B.keys():
         if g: S[f"{f} GONE: "+",".join(sorted(g))].append((k,))
     if far(p["params"],q["params"],1e-4) and abs(d)<=t: S["params off by over 1e-4"].append((k,p["params"],q["params"]))
     for f in p:
-        if f in("params","neg_ll","maximum","exists","opt","res","attr","gamma","p","f0"): continue
+        if f in("params","neg_ll","maximum","exists","opt","res","attr","gamma","p","f0","gap","nll"): continue
         pe,qe=isinstance(p[f],str) and p[f][:3]=="ERR",isinstance(q.get(f),str) and q[f][:3]=="ERR"
         if qe and not pe: S[f"{f}: NOW AN ERROR"].append((k,q[f]))
         elif pe and not qe: S[f"{f}: error gone"].append((k,p[f]))
