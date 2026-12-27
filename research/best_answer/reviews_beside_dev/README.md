@@ -35,3 +35,7 @@ its definition; `e2e.py` looks for better points; `s48.py` has two peaks.
 `share/`: fits with a limited share, rows x windows x weights; `step.py` is the best
 share that fails strictly between two ages, by trying (a law split at an age is not in it).
 `parts/`: what a model made of parts says where a part was fitted by spacings.
+
+`starts/`: where a one-sample fit that is solved directly is the start of another fit.
+`tr.py` is a pytest plugin that writes the callers; `bit.py` and `rn.py` run with two
+versions, `cmp.py` compares them to the bit; `leak.py` looks for a leak of the context.
