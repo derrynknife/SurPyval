@@ -4368,6 +4368,17 @@ def _said_of_peaks(
     return verdict
 
 
+def _say_on_bounds(on_bounds: "list[str]", fitter: Any) -> None:
+    """The warning of a fit that ended on limits of its own, if it did."""
+    if on_bounds:
+        warn_on_its_bounds(
+            on_bounds,
+            "The proportional hazards fit",
+            f"{getattr(fitter, 'phi_name', 'covariate')} link",
+            "link",
+        )
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -4687,13 +4698,7 @@ def fit_log_linear(
     # After the model is built (which may refuse the data), one
     # warning for what the search found (#392).
     forget_no_maximum()
-    if on_bounds:
-        warn_on_its_bounds(
-            on_bounds,
-            "The proportional hazards fit",
-            f"{getattr(fitter, 'phi_name', 'covariate')} link",
-            "link",
-        )
+    _say_on_bounds(on_bounds, fitter)
     model.maximum = verdict.maximum
     told = _say_higher_peak(
         model,
