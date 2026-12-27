@@ -13,9 +13,9 @@ stratifies, and the penalised fits.
 
 *What is known.* For failures at different ages the condition is Jacobsen's
 (*Existence and Unicity of MLEs in Discrete Exponential Family Distributions*,
-Scandinavian Journal of Statistics 16, 1989). It is quoted, as two conditions that are the two halves of Theorem 2
-(only 0 is level, and only 0 never falls), in section 3.1 of H. Ye, X. Zhang and H. Zhou, *A Modern Theory for
-High-dimensional Cox Regression Models*, `arXiv:2204.01161
+Scandinavian Journal of Statistics 16, 1989). It is quoted, as two conditions that are
+the two halves of Theorem 2 (only 0 is level, and only 0 never falls), in section 3.1 of
+H. Ye, X. Zhang and H. Zhou, *A Modern Theory for High-dimensional Cox Regression Models*, `arXiv:2204.01161
 <https://arxiv.org/abs/2204.01161>`_. Jacobsen's paper itself was not at hand.
 That the likelihood runs off where a covariate separates the failures is known as
 monotone likelihood. Nothing here is claimed to be new. The proofs are written
@@ -566,7 +566,8 @@ all are one number. So :math:`s(d) \ge A(d)`, and :math:`s(d) = A(d)` only if
 :math:`A(d) \ge 0`, those with :math:`s(d) > 0` are therefore exactly those outside
 :math:`L`. A linear programme makes :math:`s` as large as it can be where
 :math:`A(d) \ge 0`, and data are refused only on a direction that meets both in
-fractions. For the eight units above both are refused. The fit by ``prentice`` has a best answer, 0.467. Its standard error is taken at
+fractions. For the eight units above both are refused. The fit by ``prentice`` has a best
+answer, 0.467. Its standard error is taken at
 the Self-Prentice answer, and as there is none it is ``nan``, with a warning.
 
 *The ceiling* (``maximum_proof.log_sum_exp_shortfall``). It is the number of Theorem 7.
