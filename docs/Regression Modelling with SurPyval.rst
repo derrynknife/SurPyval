@@ -2422,9 +2422,10 @@ two descriptions coincide, as shown above.)
 Without the likelihood: moments and spacings
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-If every unit has failed, ``WeibullAFT`` and ``WeibullPH`` can also be fitted by
-moments (``how="MOM"``) and by product of spacings (``how="MPS"``), as a single
-sample can. Each has one answer, which is found without a search or a start:
+If every unit has failed, ``WeibullAFT``, ``WeibullPH``, ``LogNormalAFT`` and
+``AFT(LogLogistic)`` can also be fitted by moments (``how="MOM"``) and by product
+of spacings (``how="MPS"``), as a single sample can. Each has one answer, which is
+found without a search or a start. For a Weibull:
 
 - *The coefficients,* for both. The covariates move the mean age and leave the
   relative spread as it is. So the coefficients are those for which the ages,
@@ -2433,6 +2434,13 @@ sample can. Each has one answer, which is found without a search or a start:
 - *The baseline.* By moments its shape is that of the Weibull with the same
   relative spread as these ratios. By spacings the ages are brought to one value
   of the covariates, and the baseline is fitted to them by product of spacings.
+
+The other two laws go the same way but for this. By spacings their coefficients
+are those of least squares on the logs of the ages, which for these laws is more
+precise than moments are; for a Weibull it is the other way round. And for a
+LogNormal, moments are those of the logs of the ages, as in ``LogNormal.fit``: the
+answer is that of maximum likelihood (both divide by the number of units, for
+``sigma`` too), so ``how="MOM"`` adds nothing there.
 
 .. jupyter-execute::
 
@@ -2470,9 +2478,17 @@ estimate where it is low: at 0.7 and 60 units its spread is nearly a third large
 that of maximum likelihood, and its mean 12% too high. With many covariates for
 the units (ten for 20) the shape is far too high by all three.
 
+A LogLogistic by moments always has a shape above 2, as only those have a
+variance. With 200 units and a true shape of 1.5 it came out near 2.2, and its
+coefficients spread twice as much as those of maximum likelihood. So use
+``"MLE"`` or ``"MPS"`` for ages that scatter widely. By spacings a LogNormal's
+``sigma`` is less far off with few units: with 20 units, two covariates and a true
+``sigma`` of 1 its mean was 1.03, and 0.90 by maximum likelihood.
+
 Units still running, delayed entry, weights, a penalty and parameters held fixed
 need the likelihood: ``how="MLE"``, the default. Data whose ages the covariates
-explain exactly are refused, as no spread is left that would tell the shape.
+explain exactly are refused, as no spread is left that would tell the shape (or
+``sigma``).
 
 
 Flexible parametric (spline) regression
