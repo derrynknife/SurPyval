@@ -204,14 +204,30 @@ def test_the_others_of_a_peak_that_the_fit_is_not_at_are_not_told(
     assert model.optimizer != "every peak" and model.other_peaks == []
 
 
-def test_a_higher_answer_without_a_verdict_is_given_with_the_warning():
-    """The likelihood's search ended without its checks at a peak that is far
-    above the end of the search for spacings."""
+@pytest.mark.parametrize("proven", [True, False])
+def test_a_higher_answer_without_a_verdict_is_given_with_the_warning(
+    proven, monkeypatch
+):
+    """The highest peak is far above the end of the search for spacings, which
+    has no verdict of its own there. It is taken, with a warning where it is
+    not proven."""
+    real = mps_module.solve_in_a_window
+    if not proven:
+        monkeypatch.setattr(
+            mps_module,
+            "solve_in_a_window",
+            lambda *a: real(*a)._replace(gap=None, theorem="", passed=False),
+        )
     x, n = [1000100.893569, 1000101.018524], [5, 1]
-    with pytest.warns(UserWarning, match="did not reach a verified"):
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
         model = sp.Logistic.fit(x, n=n, tl=1e6, how="MPS")
-    assert model.maximum == "not applicable"
     np.testing.assert_allclose(-6 * model.res.fun, 3.070434584, rtol=1e-8)
+    if proven:
+        assert model.maximum == "verified" and not said
+    else:
+        assert model.maximum == "not applicable" and len(said) == 1
+        assert "did not reach a verified" in str(said[0].message)
 
 
 @pytest.mark.parametrize("law", ["Weibull", "Normal", "Gamma", "Exponential"])
