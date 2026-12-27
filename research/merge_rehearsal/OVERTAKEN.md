@@ -73,12 +73,11 @@ Not in the list: failures of one branch by itself, which its author has.
   (Both are in this tree.)
 - gompertz-frailty-any-unit with frailty, `frailty_fitter.py`: the search is a
   class now, so `in_age_units` goes into `_Search.__init__`, after `self.floor`.
-- penalised-gompertz-any-unit with gamma-beta, `distributions/gompertz.py`,
-  `_alternative_base_starts`: gamma-beta's wider condition for the exponential;
-  the third start of the other only where `_has_limit_at_0`. That start failed
-  on intervals with a `tr` ("could not be broadcast", on the branch alone too):
-  an interval's age is its middle.
-- penalised-gompertz-any-unit with truncated, the same file: the third start can
+- penalised-gompertz-any-unit (c3c4eb917) with gamma-beta,
+  `distributions/gompertz.py`: gamma-beta's `_alternative_base_starts`, with its
+  wider condition and no falling start; the falling start is in
+  `Gompertz_._searched_again`.
+- penalised-gompertz-any-unit with truncated, the same file: a start can
   run to the limit as the rate falls to 0, higher than the ordinary peak that the
   first found, and the data were then refused. `Gompertz_._better_fit` keeps the
   peak, and `_warn_if_below_the_limit_at_0` tells of the limit.
