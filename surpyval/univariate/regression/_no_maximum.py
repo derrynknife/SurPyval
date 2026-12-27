@@ -28,7 +28,9 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    estimates_only,
     estimates_only_active,
+    fit_anyway,
     fitted_anyway,
     late_entry_advice,
     maximum_warnings_quiet,
@@ -41,6 +43,7 @@ from surpyval.utils.no_maximum_proof import (
     prove,
     rows_of,
 )
+from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from ._held_logistic import outrun
@@ -1157,7 +1160,34 @@ def baseline_start(
             return fit(data, fixed=held)
         except ValueError:
             pass
-    return fit_to_the_ages(dist, data, held)
+    guess = fit_to_the_ages(dist, data, held)
+    guess._guessed = True
+    return guess
+
+
+#: The baselines whose regression can also be searched from where the
+#: baseline's own search stopped (:func:`own_search`). Their fits alone are
+#: proven to be at the top, or to have none and are guessed at; and the
+#: regression can run off from either to a lower place than from there.
+SEARCHED_TWICE = ("NegativeBinomial", "BetaGeometric")
+
+
+def own_search(dist: Any, data: Any) -> "npt.NDArray | None":
+    """Where the search of ``dist`` on ``data`` stops, without what is done
+    to it once it is known where the likelihood is highest, or that it is so
+    nowhere; ``None`` where there is no such place."""
+    with (
+        fit_anyway(),
+        estimates_only(),
+        ignoring_warnings(),
+        np.errstate(all="ignore"),
+    ):
+        try:
+            found = dist._fit_from_surpyval_data(data).params
+        except ValueError:
+            return None
+    params = np.asarray(found, dtype=float)
+    return params if np.all(np.isfinite(params)) else None
 
 
 def fit_to_the_ages(dist: Any, data: Any, held: dict | None = None) -> Any:

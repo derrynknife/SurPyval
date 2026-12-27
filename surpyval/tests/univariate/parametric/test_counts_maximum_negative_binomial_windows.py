@@ -7,10 +7,11 @@ import warnings
 import numpy as np
 import pytest
 from scipy import stats
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 import surpyval as sp
 from surpyval.univariate.parametric import _negative_binomial_windows as nbw
+from surpyval.univariate.regression import _fit_skeleton as skeleton
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -545,3 +546,274 @@ def test_a_maximum_on_a_ridge_to_the_poisson_is_found():
     assert -model.neg_ll() > poisson + 2e-6
     # (too level for the checks of where it stopped: the ceiling says it)
     assert model.maximum == "verified"
+
+
+# Units running or found failed, every fourth of them running, 24 of each.
+RUN_OFF = [
+    # (the peak near the ages has -10.897)
+    (
+        dict(
+            x=[
+                11,
+                3,
+                8,
+                1,
+                8,
+                2,
+                10,
+                9,
+                2,
+                8,
+                4,
+                9,
+                2,
+                8,
+                9,
+                7,
+                1,
+                8,
+                17,
+                8,
+                4,
+                8,
+                3,
+                7,
+            ],
+            tl=[
+                -np.inf,
+                1,
+                1,
+                0,
+                -np.inf,
+                0,
+                1,
+                1,
+                -np.inf,
+                1,
+                1,
+                1,
+                -np.inf,
+                1,
+                1,
+                1,
+                -np.inf,
+                1,
+                1,
+                1,
+                -np.inf,
+                1,
+                1,
+                1,
+            ],
+            tr=[
+                np.inf,
+                7,
+                19,
+                7,
+                np.inf,
+                9,
+                16,
+                15,
+                np.inf,
+                16,
+                13,
+                24,
+                np.inf,
+                17,
+                18,
+                12,
+                np.inf,
+                20,
+                38,
+                19,
+                np.inf,
+                14,
+                13,
+                16,
+            ],
+            Z=[
+                -1.31,
+                1.3,
+                0.5,
+                -0.78,
+                -0.95,
+                0.47,
+                -0.91,
+                -0.14,
+                0.97,
+                1.42,
+                0.46,
+                -0.69,
+                -1.49,
+                0.77,
+                1.51,
+                -0.16,
+                1.26,
+                0.06,
+                0.39,
+                -1.17,
+                -0.87,
+                -0.42,
+                -0.74,
+                -1.24,
+            ],
+        ),
+        -6.3205,
+    ),
+    (
+        dict(
+            x=[
+                2,
+                6,
+                2,
+                15,
+                5,
+                14,
+                2,
+                19,
+                9,
+                5,
+                6,
+                8,
+                8,
+                5,
+                14,
+                4,
+                7,
+                20,
+                4,
+                14,
+                13,
+                6,
+                3,
+                8,
+            ],
+            tr=[
+                np.inf,
+                17,
+                8,
+                36,
+                np.inf,
+                30,
+                8,
+                39,
+                np.inf,
+                16,
+                14,
+                15,
+                np.inf,
+                15,
+                23,
+                15,
+                np.inf,
+                51,
+                14,
+                36,
+                np.inf,
+                15,
+                12,
+                18,
+            ],
+            Z=[
+                0.4,
+                -1.47,
+                1.66,
+                -0.42,
+                -0.42,
+                0.47,
+                2.59,
+                -1.36,
+                -0.42,
+                1.06,
+                1.01,
+                1.11,
+                0.44,
+                -1.1,
+                -0.18,
+                -0.41,
+                -0.99,
+                0.37,
+                0.6,
+                0.22,
+                0.14,
+                -0.74,
+                0.32,
+                0.94,
+            ],
+        ),
+        -1.6540,
+    ),
+]
+
+
+@pytest.mark.parametrize("rows, level", RUN_OFF, ids=["both ends", "right"])
+def test_a_regression_is_searched_from_where_its_baseline_runs_off(
+    rows, level
+):
+    # The baseline alone has no maximum, so the search began from a guess
+    # near the ages, and the first ended at a lower peak there without a
+    # word; both ran off higher from where the baseline does.
+    Z = np.array(rows["Z"])[:, None]
+    kept = {k: rows[k] for k in ("tl", "tr") if k in rows}
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        alone = sp.NegativeBinomial.fit(
+            rows["x"], c=[1, -1, -1, -1] * 6, **kept
+        )
+    assert alone.maximum == "no finite maximum"
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = sp.PH(sp.NegativeBinomial).fit(
+            rows["x"], Z=Z, c=[1, -1, -1, -1] * 6, **kept
+        )
+    assert model.maximum == "unverified"
+    assert -model.neg_ll() > level
+
+
+FAR, NEAR, GUESS = [-37.0, -20.0, 0.1], [0.2, -1.1, 0.8], [0.8, -0.9, 0.0]
+
+
+@pytest.mark.parametrize(
+    "first, own, expected",
+    [
+        # (where it ended, its negative log-likelihood, what was said of it)
+        ((NEAR, 10.9, "not proven"), (FAR, 6.3, "unverified"), "unverified"),
+        ((NEAR, 6.3, "not proven"), (FAR, 10.9, "unverified"), "not proven"),
+        ((GUESS, 9.0, "unverified"), (NEAR, 8.0, "verified"), "verified"),
+        # still as far off as the baseline alone: no peak is claimed
+        ((NEAR, 10.9, "not proven"), (FAR, 6.3, "not proven"), "unverified"),
+        (
+            (NEAR, 7.0, "no finite maximum"),
+            (FAR, 6.3, "not proven"),
+            "no finite maximum",
+        ),
+        (
+            (FAR, 6.3, "not proven"),
+            (FAR, 6.30001, "no finite maximum"),
+            "no finite maximum",
+        ),
+        # (it ran off lower down: that says nothing of the first)
+        (
+            (FAR, 6.3, "not proven"),
+            (FAR, 6.4, "no finite maximum"),
+            "not proven",
+        ),
+    ],
+)
+def test_the_likelier_of_two_searches_is_kept_with_what_it_found(
+    first, own, expected
+):
+    def verdict(x, fun, maximum):
+        runaway = [0] if maximum == "no finite maximum" else []
+        res = OptimizeResult(x=np.array(x), fun=fun)
+        named = ("p",) if runaway else ()
+        return skeleton.SearchVerdict(res, maximum, None, runaway, named)
+
+    kept, _ = skeleton._from_its_own(
+        lambda start: verdict(*own),
+        np.array(FAR),
+        lambda x: x[:2],
+        verdict(*first),
+        np.array(GUESS),
+    )
+    assert kept.maximum == expected
+    assert kept.res.fun == min(first[1], own[1])
+    assert kept.runaway == ([0] if expected == "no finite maximum" else [])
