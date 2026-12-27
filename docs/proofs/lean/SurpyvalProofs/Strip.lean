@@ -159,11 +159,12 @@ lemma analyticAt_curve (h : Concave2 ℓ) {b : ℝ} (hb : 0 < b) :
     (f := fun b' : ℝ => (b', bestAt ℓ (Ioi 0) b')) (x := b) (h.analytic b _ hb (h.ridge_pos hb)) h1
 
 /-- **The step.** A point `(b, a)` is higher than all of the lines at `e₀` and `e₁`, and between
-them. Then there is a peak between them. -/
-theorem exists_peak (h : Concave2 ℓ) {e₀ e₁ b a : ℝ} (h₀ : 0 < e₀) (hb₀ : e₀ < b) (hb₁ : b < e₁)
+them. Then there is a peak between them, and nothing between them is higher. -/
+theorem exists_highest_peak (h : Concave2 ℓ) {e₀ e₁ b a : ℝ} (h₀ : 0 < e₀) (hb₀ : e₀ < b) (hb₁ : b < e₁)
     (ha : 0 < a) (l₀ : ∀ a', 0 < a' → ℓ e₀ a' < ℓ b a) (l₁ : ∀ a', 0 < a' → ℓ e₁ a' < ℓ b a) :
     ∃ b' ∈ Ioo e₀ e₁, ∃ a', 0 < a' ∧
-      IsPeakOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (Ioi 0 ×ˢ Ioi 0) (b', a') := by
+      IsPeakOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (Ioi 0 ×ˢ Ioi 0) (b', a') ∧
+      ∀ x ∈ Icc e₀ e₁, ∀ y, 0 < y → ℓ x y ≤ ℓ b' a' := by
   have hb : 0 < b := h₀.trans hb₀
   have h₁ : 0 < e₁ := hb.trans hb₁
   have hcont : ContinuousOn (curve ℓ (Ioi 0)) (Icc e₀ e₁) := fun x hx =>
@@ -177,7 +178,8 @@ theorem exists_peak (h : Concave2 ℓ) {e₀ e₁ b a : ℝ} (h₀ : 0 < e₀) (
     · rintro rfl; exact lt_irrefl _ low₀
     · rintro rfl; exact lt_irrefl _ low₁
   have hmp : 0 < m := h₀.trans hm'.1
-  refine ⟨m, hm', bestAt ℓ (Ioi 0) m, h.ridge_pos hmp, ?_⟩
+  refine ⟨m, hm', bestAt ℓ (Ioi 0) m, h.ridge_pos hmp, ?_,
+    fun x hx y hy => (h.le_curve (lt_of_lt_of_le h₀ hx.1) hy).trans (hmax hx)⟩
   rw [isPeak_iff isOpen_Ioi isOpen_Ioi h.continuousOn h.hasRidge, h.ridgeSet_eq]
   refine ⟨hmp, rfl, hmp, ?_⟩
   rcases (h.analyticAt_curve hmp).eventually_eq_or_eventually_ne
@@ -190,8 +192,18 @@ theorem exists_peak (h : Concave2 ℓ) {e₀ e₁ b a : ℝ} (h₀ : 0 < e₀) (
   · filter_upwards [eventually_nhdsWithin_iff.mp hne, Icc_mem_nhds hm'.1 hm'.2] with x hx hxI _ hxm
     exact lt_of_le_of_ne (hmax hxI) (hx hxm)
 
+/-- **The step.** A point `(b, a)` is higher than all of the lines at `e₀` and `e₁`, and between
+them. Then there is a peak between them. -/
+theorem exists_peak (h : Concave2 ℓ) {e₀ e₁ b a : ℝ} (h₀ : 0 < e₀) (hb₀ : e₀ < b) (hb₁ : b < e₁)
+    (ha : 0 < a) (l₀ : ∀ a', 0 < a' → ℓ e₀ a' < ℓ b a) (l₁ : ∀ a', 0 < a' → ℓ e₁ a' < ℓ b a) :
+    ∃ b' ∈ Ioo e₀ e₁, ∃ a', 0 < a' ∧
+      IsPeakOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (Ioi 0 ×ˢ Ioi 0) (b', a') := by
+  obtain ⟨b', hb', a', ha', hp, -⟩ := h.exists_highest_peak h₀ hb₀ hb₁ ha l₀ l₁
+  exact ⟨b', hb', a', ha', hp⟩
+
 end Concave2
 
 end Surpyval
 
+#print axioms Surpyval.Concave2.exists_highest_peak
 #print axioms Surpyval.Concave2.exists_peak
