@@ -9,10 +9,13 @@ import numpy as np
 import pytest
 
 from surpyval import (
+    JointPH,
     SurpyvalData,
+    Weibull,
     WeibullJointAFT,
     WeibullJointPH,
 )
+from surpyval.degradation import LinearPath
 from surpyval.univariate.joint import joint_ph
 
 N = 30
@@ -77,7 +80,7 @@ def test_the_joint_likelihood_is_the_intervals():
     assert model.params[-3:] == pytest.approx([12.711, 2.393, 0.202], abs=0.01)
 
 
-def test_modes_and_markers_read_the_same_rows():
+def test_several_failure_modes_read_the_interval():
     """Which mode it will fail by is not known, as of an interval without
     one in ``e``."""
     running, between, markers = items()
@@ -96,6 +99,21 @@ def test_modes_and_markers_read_the_same_rows():
     assert modes[0][0] == modes[1][0]
     np.testing.assert_array_equal(modes[0][1], modes[1][1])
     assert (modes[0][1][::3] == -1).all()
+
+
+def test_several_markers():
+    running, between, markers = items()
+    g = np.random.default_rng(2)
+    both = [
+        {"heat": m, "wear": {t: 1 + 0.2 * g.normal() for t in m}}
+        for m in markers
+    ]
+    fitter = JointPH(Weibull, {"heat": LinearPath, "wear": LinearPath})
+    one, two = (
+        fitted(fitter, markers=both, how="two-stage", **data)
+        for data in (running, between)
+    )
+    same(one, two)
 
 
 def test_the_data_stay_as_they_were_given():
