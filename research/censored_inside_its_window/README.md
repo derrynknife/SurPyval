@@ -57,9 +57,20 @@ running at its last row. The panel and degradation fits take neither argument.
 
 ## Seen beside it
 
-- `CoxPH.fit` with `tr` alone can refuse with "no unit at risk is known to
-  survive past some time before a later entry ... Drop the rows that enter
-  after that gap", though no row of the data has an entry (kind `R`).
+- `CoxPH.fit` with `tr` alone can refuse with a reason that is not of the
+  data. No row of these two has an entry (`tl`):
+
+  ```python
+  import surpyval as sp
+
+  sp.CoxPH.fit([1, 2], [0, 1], tr=[1.5, 3])
+  # ValueError: The likelihood of these truncated data has no maximum: no
+  # unit at risk is known to survive past some time before a later entry, so
+  # the baseline there is not determined. Drop the rows that enter after that
+  # gap, or fit a parametric PH model (e.g. WeibullPH) instead.
+  ```
+
+  The text is in `univariate/regression/proportional_hazards/cox_npmle.py:789`.
 - `bayes.log_likelihood_fn` of `Uniform` and `Beta4` ends in a bare
   `TypeError` ("only 0-dimensional arrays can be converted ...").
 - With causes, a row with `c=1` and a finite `tr` is counted as a failure of
