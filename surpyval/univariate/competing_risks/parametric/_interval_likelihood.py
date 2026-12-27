@@ -94,6 +94,10 @@ _MAX_PANELS = 400
 LEFT_OUT = 1e-14
 # The age above which no density is too large for a floating-point number.
 SMALL_AGE = 1e-100
+# Shares of a window's end at which an age to start from is looked for,
+# beside its nodes: those of a law that spreads out without end (a
+# LogNormal of sigma 1e6) may every one be at an age that rounds to 0.
+LADDER = 10.0 ** -np.arange(10.0, 300.0, 10.0)
 
 
 def _gl(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
@@ -144,8 +148,9 @@ def chance_before(H: Any, log_h: Any, others: list) -> Any:
     gone = H * _BEFORE_S
     for H_j, log_h_j in others:
         H_j = anp.reshape(H_j, (-1, 1))
-        some = H_j > 1e-300
-        # (a cause with no failures there by then takes nothing away)
+        # (a cause with next to no failures by then takes nothing away; and
+        # the slopes of the ratio divide by up to the cube of its hazard)
+        some = H_j > 1e-50
         safe = anp.where(some, H_j, 1.0)
         ratio = anp.exp(anp.reshape(log_h_j, (-1, 1)) - log_h) * H / safe
         ratio = anp.where(some, ratio, 1.0)
@@ -360,33 +365,51 @@ def _window_nodes(
         lost = not Qa - Qb > 1e-13 * max(Qa, 1e-300)
         Pa, Pb, at = float(Qb), float(Qa), later_than
 
-    def nodes(lo: float, early: bool) -> tuple:
-        """The nodes from the probability ``lo``, the share of it each
-        stands for, their densities and which can be used."""
-        edges = _panels(lambda p: others(at(p)), lo, Pb, early)
+    def nodes(lo: float, early: float = 0.0) -> tuple:
+        """The nodes from the probability ``lo``, reached at the age
+        ``early`` where that is not 0, the share of it each stands for,
+        their densities and which can be used."""
+
+        def age_at(p: npt.NDArray) -> npt.NDArray:
+            U = at(p)
+            # A quantile may round to 0 though the age is above ``early``
+            # (a LogLogistic's, before it is multiplied by a scale of
+            # 1e300): by halving, in the log of the age.
+            low = ~(U >= early) if early else np.zeros(U.shape, dtype=bool)
+            if low.any():
+                below = np.full(int(low.sum()), np.log(early))
+                above = np.full(below.shape, np.log(b))
+                for _ in range(60):
+                    mid = 0.5 * (below + above)
+                    with np.errstate(all="ignore"):
+                        F = np.asarray(dist.ff(np.exp(mid), *p_i), float)
+                    under = F < p[low]
+                    below = np.where(under, mid, below)
+                    above = np.where(under, above, mid)
+                U[low] = np.exp(above)
+            return U
+
+        edges = _panels(lambda p: others(age_at(p)), lo, Pb, early > 0)
         P, Wp = _gl(edges[:-1], edges[1:])
-        U = at(P).ravel()
+        U = age_at(P).ravel()
         with np.errstate(all="ignore"):
             f = np.asarray(dist.df(U, *p_i), dtype=float)
         return U, Wp.ravel(), f, np.isfinite(U) & (f > 1e-300) & np.isfinite(f)
 
     if not lost:
-        U, Wp, f, ok = nodes(Pa, False)
+        U, Wp, f, ok = nodes(Pa)
         age = 0.0
         if Pa == 0 and data.los[i] == 0 and U.min() < SMALL_AGE:
+            ages = np.concatenate([U[ok], b * LADDER])
             with np.errstate(all="ignore"):
-                seen = ok & np.all(
-                    [
-                        np.isfinite(d.df(U, *p))
-                        for d, p in zip(data.dists, params)
-                    ],
-                    axis=0,
-                )
-            smallest = U[seen].min() if seen.any() else b
-            if Wp[U < smallest].sum() > LEFT_OUT * Pb and smallest < b:
+                seen = np.asarray(dist.df(ages, *p_i)) > 1e-300
+                for d, p in zip(data.dists, params):
+                    seen &= np.isfinite(np.asarray(d.df(ages, *p)))
+            smallest = ages[seen].min() if seen.any() else b
+            if Wp[U < smallest].sum() > LEFT_OUT * Pb:
                 age = float(first_age(smallest, b))
                 Pu = float(np.ravel(dist.ff(np.array([age]), *p_i))[0])
-                U, Wp, f, ok = nodes(Pu, True)
+                U, Wp, f, ok = nodes(Pu, age)
         W = np.where(ok, Wp / np.where(ok, f, 1.0), 0.0)
         U = np.where(ok, U, b)
         return U, W, age

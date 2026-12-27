@@ -281,6 +281,60 @@ def test_neg_ll_of_a_fit_with_shapes_near_0():
     assert model.neg_ll() == pytest.approx(right, rel=1e-10)
 
 
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"a": (sp.LogNormal, [1.1, 0.5]), "b": (sp.LogNormal, [2e6, 4e6])},
+        {"a": (sp.LogNormal, [1.1, 0.5]), "b": (sp.LogNormal, [1e10, 2e10])},
+        {
+            "a": (sp.Weibull, [5.4, 1.1]),
+            "b": (sp.LogLogistic, [8.7e307, 0.00195]),
+        },
+    ],
+    ids=["sigma 4e6", "sigma 2e10", "scale 9e307"],
+)
+def test_a_law_that_spreads_out_without_end_keeps_its_chances(spec):
+    # Every age that its quantile gives rounds to 0 or to inf, so no node
+    # of the window from 0 was left: a chance of 0 and neg_ll of inf.
+    windows = [(0.0, 3.0), (3.0, 6.0)]
+    a, b = (_probabilities(spec, k, windows) for k in spec)
+    S = [
+        np.prod([d.sf(np.array([t]), *p)[0] for d, p in spec.values()])
+        for t in (3.0, 6.0)
+    ]
+    np.testing.assert_allclose(a + b, [1 - S[0], S[0] - S[1]], rtol=1e-6)
+    # (b is over by 1e-200 or never comes: a's failures are those of the
+    # units that b leaves)
+    dist, p = spec["b"]
+    left = 1.0 - dist.ff(np.array([1e-20, 3.0]), *p)
+    own = spec["a"][0].ff(np.array([3.0]), *spec["a"][1])[0]
+    assert left[1] * own * (1 - 1e-9) <= a[0] <= left[0] * own * (1 + 1e-9)
+
+
+def test_a_fit_that_spreads_out_without_end_has_its_likelihood():
+    x = [[0, 3], [6, 9], [0, 3], [0, 3], [3, 6], [0, 3], [3, 6]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x, list("babaaaa"), c=[2] * 7, dist=sp.LogNormal
+        )
+    # (as b spreads out the likelihood nears its limit, 9.78956, by an
+    # integral over the log of the age with mpmath 1.4.1)
+    assert 9.78956 < model.neg_ll() < 9.7932
+
+
+def test_the_slope_beside_a_cause_with_next_to_no_early_failures():
+    # Its cumulative hazard at the first age is 6e-298, whose square, by
+    # which the slope was divided, is 0: the search did not leave its start.
+    x = [[0, 3], [0, 3], [3, 6], [9, 12], [0, 3]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x, list("aaaab"), c=[2] * 5, dist={"a": Weibull, "b": sp.LogNormal}
+        )
+    assert model.neg_ll() < 8.0399
+
+
 def test_window_probability_at_a_point_is_the_sub_density():
     # An exact failure at t is the limit of the window (t - eps, t]
     # scaled by 1 / eps: the sub-density h_k(t) S(t), iif.
