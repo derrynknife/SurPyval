@@ -1775,6 +1775,8 @@ def _no_maximum_message(
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
         return what, NO_MAXIMUM_ADVICE
+    # (The joint fits of competing risks give no data, and keep the reason: a
+    # unit that failed of another cause did survive this one.)
     says = NO_MAXIMUM_WHAT if survivors else NO_MAXIMUM_RISES
     what = says.format(verdict.runaway)
     if not verdict.baseline:
