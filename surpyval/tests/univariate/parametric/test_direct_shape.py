@@ -446,6 +446,10 @@ def test_late_entry_is_right_to_the_last_digits(kind, law):
 
 @pytest.mark.parametrize("law", [*LAWS, "Gompertz"])
 def test_late_entry_is_what_the_search_found(law, monkeypatch):
+    """(For a Gompertz of a shape next to 0, 1e-9 to 1e-5 to a unit of age,
+    the package's own log-likelihood rounds more: of 200 such fits 5 came out
+    lower than the search's by up to 4.5e-8, where 60 digits show them right.
+    A fit is called the best within 1e-6.)"""
     for seed in range(6):
         rng = np.random.default_rng([2407, 11, seed])
         x, c, entry = watched(rng, 40, ("some", "all")[seed % 2])
