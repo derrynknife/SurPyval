@@ -1,6 +1,6 @@
 r"""A ceiling on the one curve of :mod:`._one_curve`: a proof that no member of
 the family is more than a stated amount above a fit
-(``docs/proofs/counting_peaks.rst``, Theorems 10 and 11).
+(``docs/proofs/counting_peaks.rst``, Theorems 10a, 10b, 11 and 12).
 
 The curve is the highest log-likelihood over ``k`` at each ``b``. Over a strip
 of ``b`` take a line :math:`c(b)` for the log of ``k``, close to the best. The
@@ -301,7 +301,15 @@ def _line(
         np.where(some.there, one.log.hi, -np.inf)
         for some, one in zip((side.before, side.across, side.window), middle)
     ]
-    least = _LEAST - np.max(np.maximum.reduce(logs), axis=1)
+    # (the largest hazard of any stretch, over all of them)
+    every = np.concatenate(logs, axis=1)
+    largest = np.argmax(every, axis=1)[:, None]
+    least = _LEAST - np.take_along_axis(every, largest, axis=1)[:, 0]
+    means = np.concatenate(
+        [np.broadcast_to(one.mean.mid, one.log.shape) for one in middle],
+        axis=1,
+    )
+    held = -np.take_along_axis(means, largest, axis=1)
     c = np.where(np.isfinite(c), np.maximum(c, least), least)[:, None]
     for _ in range(2):
         at = _numbers(side, c, middle)
@@ -312,7 +320,8 @@ def _line(
     turn = -at.across / at.bend
     good = (at.bend < 0) & (np.abs(at.slope) < 1e-3 * np.sum(side.n))
     good &= np.isfinite(turn) & (c > least[:, None])
-    return c, np.where(good, turn, 0.0)
+    # (at the small one, the line along which that hazard stays as it is)
+    return c, np.where(good, turn, np.where(c <= least[:, None], held, 0.0))
 
 
 def _second(
@@ -368,7 +377,9 @@ def _bend_in_k(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
     seen = Iv(_chi((Iv(window.lo) * up).lo)[0]) / up.square()
     longest = np.where(side.across.there, across.hi, 0.0)
     whole = Iv(_chi((Iv(longest) * down).hi)[1]) / down.square()
-    most = np.minimum(whole.hi, (Iv(longest).square() / 12.0).hi)
+    most = (Iv(longest).square() / 12.0).hi
+    # (the first is no bound where k can go to 0)
+    most = np.where(far[:, None] < 1.0, np.minimum(whole.hi, most), most)
     terms = Iv(np.where(side.window.there, seen.lo, 0.0)) - Iv(most)
     least = (Iv(max(alone, 0.0)) / up.square()).lo[:, 0]
     return ((side.n * terms).sum() + Iv(least)).lo
@@ -419,6 +430,11 @@ def over_strips(side: Side, lo: Array, hi: Array) -> Array:
     with np.errstate(all="ignore"):
         middle, mean, varies, h = _strips(side, lo, mid, hi)
         c, turn = _line(side, mid, middle)
+        # (all the ages are within 1 of 0, so the line is no steeper than that
+        # but where the best k leaves 0, and its log has no end: a line as
+        # steep as that says little of a strip of some length)
+        steep = (np.abs(turn) > _STEEP) & (np.abs(turn) * (hi - lo) > _FAR)
+        turn = np.where(steep, 0.0, turn)
         a0, a1, a2 = (one.log + Iv(c) for one in middle)
         value = _value(side, mid, c, (a0, a1, a2))
         # Along the line: the slope at the middle and the second derivative
@@ -527,27 +543,26 @@ def _most_at_0(
     return float(((side.n * Iv(terms)).sum() + side.density).hi[0])
 
 
-def _above(side: Side, B: float) -> float:
-    """A number that the log-likelihood does not pass at any ``b`` from ``B``
-    up; infinite where none is shown (Theorem 11 (b) and (c))."""
+def _worse_rows(side: Side) -> "Side | None":
+    """For rows without exact failures, others whose curve falls from any
+    ``b`` on and is above theirs there (Theorem 11 (b)); ``None`` where there
+    are none."""
     curve = side.curve
     opens, start, end, closes = curve[:4]
     early, late = end < closes, start > opens
-    if not (early.any() and late.any()):
-        return np.inf
+    if curve.exact.any() or not (early.any() and late.any()):
+        return None
     q, p = float(np.min(end[early])), float(np.max(start[late]))
-    exact, n = curve.exact, curve.n
-    if not (q < p or (q == p and not exact.any())):
+    if q > p:
         # (one age explains every row)
-        return np.inf
-    if not exact.any():
-        # Worse rows, for which the curve falls from B on
-        age = 0.5 * (q + p)
-        one = early & (end <= age)
-        two = ~one & late & (start >= age)
-        some, low = one | two, np.full(len(n), -np.inf)
-        far = np.full(len(n), np.inf)
-        rows = curve._replace(
+        return None
+    age = 0.5 * (q + p)
+    one = early & (end <= age)
+    two = ~one & late & (start >= age)
+    some, low = one | two, np.full(len(end), -np.inf)
+    far = np.full(len(end), np.inf)
+    return side_of(
+        curve._replace(
             opens=np.where(one, low, opens)[some],
             start=np.where(one, low, start)[some],
             end=np.where(one, end, far)[some],
@@ -555,11 +570,31 @@ def _above(side: Side, B: float) -> float:
             before=np.where(one, 0.0, curve.before)[some],
             across=far[some],
             window=far[some],
-            exact=exact[some],
-            n=n[some],
+            exact=curve.exact[some],
+            n=curve.n[some],
         )
+    )
+
+
+def _above(side: Side, B: float) -> float:
+    """A number that the log-likelihood does not pass at any ``b`` from ``B``
+    up; infinite where none is shown (Theorem 11 (b) and (c))."""
+    curve = side.curve
+    opens, start, end, closes = curve[:4]
+    if not curve.exact.any():
+        worse = _worse_rows(side)
         at = np.array([B])
-        return float(over_strips(side_of(rows), at, at)[0])
+        return (
+            np.inf if worse is None else float(over_strips(worse, at, at)[0])
+        )
+    early, late = end < closes, start > opens
+    if not (early.any() and late.any()):
+        return np.inf
+    q, p = float(np.min(end[early])), float(np.max(start[late]))
+    exact, n = curve.exact, curve.n
+    if not q < p:
+        # (one age explains every row)
+        return np.inf
     # Plain numbers, and a margin far beyond their rounding
     first, last = early & (end == q), late & (start == p)
     G, N = 0.5 * (p - q), float(np.sum(n[exact]))
@@ -648,15 +683,26 @@ def _most_of_all(
     return np.minimum(np.atleast_1d(top), 0.0)
 
 
-#: How much ``b`` changes over a strip at first, and into how many one is cut
-_WIDTH, _CUT = 1.5, 3
-#: Strips at once
-_AT_ONCE = 64
+#: The first strips, in the log of ``b``: half the one about the fit; and for
+#: those above it and those below, how much wider each is for its distance from
+#: the fit, the widest, how far that holds, and the widest from there on.
+#: (Found by trying: with these most proofs take one step or two.)
+_CENTRE = 0.005
+_LAYOUT = {1.0: (2.0, 0.4, np.inf, 0.4), -1.0: (1.0, 0.2, 1.6, 0.4)}
+#: Into how many a strip that is not settled is cut
+_CUT = 3
+#: A line steeper than this, that changes by more than that over a strip, is
+#: replaced by a level one
+_STEEP, _FAR = 2.0, 0.3
+#: The strips worked out at once: this many, or as many as these numbers hold
+_AT_ONCE, _NUMBERS = 64, 10_000
+#: What such a step costs besides, in strips times rows
+_A_STEP = 1_000
 
 
 class Proof(NamedTuple):
     """How far above a fit any member can be at most, or ``None`` and ``why``
-    not; and the ``work``, in strips times rows."""
+    not; and the ``work``, in strips times rows (and :data:`_A_STEP`)."""
 
     gap: "float | None"
     why: str
@@ -672,26 +718,52 @@ def _first_strips(
     gompertz = side.curve.family == "Gompertz_"
     out = _above if side.sign > 0 else _falling
     for bound, by, b, where in (
-        (_below, 0.25, min(0.1, near / 2.0), "small"),
+        (_below, 0.1, min(0.05, near / 20.0), "small"),
         (out, 2.0, max(8.0, 2.0 * near), "large"),
     ):
         if gompertz and bound is _below:
             # (0 is a slope like any other)
             ends.append(b)
             continue
+        worse = _worse_rows(side) if bound is _above else None
         for _ in range(60):
-            found = bound(side, b)
+            if worse is None:
+                found = bound(side, b)
+            else:
+                # (several at once, as one costs as much as eight)
+                at = b * by ** np.arange(8.0)
+                tops = over_strips(worse, at, at)
+                first = int(np.argmax(tops < aim))
+                b, found = float(at[first]), float(tops[first])
             if found < aim:
                 break
-            b *= by
+            b *= by if worse is None else by**8
         else:
             return f"no ceiling is shown at {where} slopes"
         ends.append(b)
         top = max(top, found)
-    many = int(np.ceil(np.log(ends[1] / ends[0]) / np.log(_WIDTH)))
-    edges = np.geomspace(ends[0], ends[1], many + 1)
-    edges[0], edges[-1] = ends
+    edges = _edges(ends[0], ends[1], near)
     return (np.append(0.0, edges) if gompertz else edges), top
+
+
+def _edges(low: float, high: float, near: float) -> Array:
+    """The edges of strips from ``low`` to ``high`` of which nearly all are
+    settled at once: one with ``near``, a fit's, at its middle, and those on
+    either side the wider the further they are from it, as there is more room
+    below the fit."""
+    if not low < near < high:
+        many = int(np.ceil(np.log(high / low) / _LAYOUT[1.0][1]))
+        edges = np.geomspace(low, high, many + 1)
+        edges[0], edges[-1] = low, high
+        return edges
+    out = []
+    for side, end in ((1.0, np.log(high / near)), (-1.0, np.log(near / low))):
+        faster, widest, until, beyond = _LAYOUT[side]
+        at = _CENTRE
+        while at < end:
+            out.append(near * np.exp(side * at))
+            at += min(faster * at, widest) if at < until else beyond
+    return np.unique([low, *out, high])
 
 
 def prove(
@@ -703,15 +775,16 @@ def prove(
 ) -> Proof:
     """Whether no member is more than ``within`` above ``level``, the
     log-likelihood of a fit with ``b`` at ``near``. ``most`` is the work that
-    it may take: where the first strips alone are more, none is done."""
+    it may take: where more is to be expected, none is done."""
     if not trusted():
         return Proof(None, "numpy is less exact here than is needed", 0)
     if curve.family not in ("Weibull_", "Gumbel_", "GumbelLEV_", "Gompertz_"):
         return Proof(None, "no ceiling is known for this family", 0)
-    if len(curve.n) * _FEWEST > most:
-        return Proof(None, "the proof takes too much work", 0)
     aim, top, work = level + within, -np.inf, 0
+    many = max(_AT_ONCE, _NUMBERS // len(curve.n))
     signs = (1, -1) if curve.family == "Gompertz_" else (1,)
+    if _expected(curve) > most:
+        return Proof(None, "the proof takes too much work", 0)
     for sign in signs:
         side = side_of(curve, sign)
         first = _first_strips(side, max(abs(near), 1e-3), aim)
@@ -721,15 +794,14 @@ def prove(
         top = max(top, beyond)
         lo, hi = edges[:-1], edges[1:]
         while len(lo):
-            work += len(lo) * len(curve.n)
-            if work > most:
+            steps = int(np.ceil(len(lo) / many))
+            work += len(lo) * len(curve.n) + steps * _A_STEP
+            if work > _SLACK * most:
                 return Proof(None, "the proof takes too much work", work)
             tops = np.concatenate(
                 [
-                    over_strips(
-                        side, lo[i : i + _AT_ONCE], hi[i : i + _AT_ONCE]
-                    )
-                    for i in range(0, len(lo), _AT_ONCE)
+                    over_strips(side, lo[i : i + many], hi[i : i + many])
+                    for i in range(0, len(lo), many)
                 ]
             )
             done = tops < aim
@@ -747,8 +819,18 @@ def prove(
     return Proof(max(float(np.nextafter(top - level, np.inf)), 0.0), "", work)
 
 
-#: Strips that nearly every proof looks at
-_FEWEST = 40
+#: What is started may take this many times the work allowed, as it is near its
+#: end where it was only a little more than expected
+_SLACK = 1.25
+
+
+def _expected(curve: Curve) -> int:
+    """About the most work of a proof for data with one peak, by trying: few
+    of some 300 samples of 10 to 120 rows took more. A Gompertz is followed on
+    both sides of 0, and a GumbelLEV in windows that open late is cut finer."""
+    if curve.family in ("Gompertz_", "GumbelLEV_"):
+        return 100 * len(curve.n) + 3 * _A_STEP
+    return 60 * len(curve.n) + 2 * _A_STEP
 
 
 def ceiling_above(
