@@ -9,6 +9,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian
 
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
     warn_no_maximum,
@@ -126,7 +127,7 @@ def _likelihood_fit(model: "Parametric") -> npt.NDArray:
     one row; no rows where there is none."""
     fixed = getattr(model.fitting_info["const"], "fixed", None)
     try:
-        with ignoring_warnings(), quiet_maximum_warnings():
+        with ignoring_warnings(), quiet_maximum_warnings(), by_a_search():
             fit = model.dist._fit_from_surpyval_data(
                 model.surv_data, how="MLE", offset=model.offset, fixed=fixed
             )

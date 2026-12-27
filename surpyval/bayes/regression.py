@@ -69,6 +69,7 @@ from surpyval.univariate.regression._fit_skeleton import (
     BaselineAtOriginError,
 )
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -508,17 +509,14 @@ def _hazard_unit(data: Any) -> float:
     time unit as an additive hazards coefficient does. The time at risk
     runs from a row's entry (its left truncation; else 0, or the
     earliest time where times are negative) to its time: the middle of
-    an interval, the upper end of a left-censored row. So it is the same
+    an interval, the upper end of a left-censored row (one of a unit seen
+    from an entry on is the interval from there). So it is the same
     for the same lives on a shifted clock with their entries given."""
     n = np.asarray(data.n, dtype=float)
-    x = np.asarray(data.x, dtype=float)
-    c = np.asarray(data.c)
-    if x.ndim == 2:
-        low = np.where(np.isfinite(x[:, 0]), x[:, 0], x[:, 1])
-        end = np.where(c == 2, 0.5 * (low + x[:, 1]), x[:, 1])
-        end = np.where(c == 1, x[:, 0], end)
-    else:
-        end = x
+    first, last, c = rows_as_read(data.x, data.c, getattr(data, "t", None))
+    low = np.where(np.isfinite(first), first, last)
+    end = np.where(c == 2, 0.5 * (low + last), last)
+    end = np.where(c == 1, first, end)
     finite = end[np.isfinite(end)]
     origin = min(float(finite.min(initial=0.0)), 0.0)
     tl = getattr(data, "tl", None)
@@ -1599,7 +1597,7 @@ def _check_flat(mle: Any, data: Any, bound: BoundPriors) -> None:
             "cure fraction (priors={'theta': surpyval.prior.between(0.2, "
             "2.0)})."
         )
-    if not np.any(np.asarray(data.c) != 1):
+    if not np.any(known_to_have_failed(data.c, data.t)):
         raise ValueError(
             f"With no failures, the data do not determine "
             f"{', '.join(improper)}; give each a prior (for example "

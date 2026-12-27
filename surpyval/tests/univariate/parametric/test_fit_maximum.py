@@ -27,6 +27,8 @@ from surpyval.univariate.parametric.parametric import (
 )
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
+    NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -409,7 +411,12 @@ def test_a_parameter_falling_to_0_has_no_finite_maximum(
     # The likelihood rises all the way to the simpler model that the family
     # tends to there. The search stopped next to it, where the likelihood is
     # flat, and the fit said "verified" with no warning.
-    model, messages = _fit(dist.fit, **data)
+    if dist is sp.LogLogistic:
+        # (told before the search, for units that all entered at one age)
+        with pytest.raises(NoFiniteMaximumError, match="alpha falls to 0"):
+            dist.fit(**data)
+    with fit_anyway():
+        model, messages = _fit(dist.fit, **data)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
     assert messages[0].startswith(
@@ -506,7 +513,9 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
     # its support's ends) matched every family with k = 2. (Data on
     # which each has a maximum: on WEIBULL_50 the ExpoWeibull has none,
     # and its search finds that, #584.) The Weibull and the Gamma have a
-    # proof of their maximum that needs no search: it is withheld here.
+    # proof of their maximum that needs no search, and the Weibull is solved
+    # without one: both are withheld here.
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
     model, messages = _fit(dist.fit, x)
@@ -519,7 +528,9 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
 def test_the_proof_does_not_need_the_search(monkeypatch, dist):
     # The same search, starved: the proof starts from where it stopped and
     # ends at the maximum, which the unhindered fit finds as well.
+    # (A Weibull is solved without a search otherwise.)
     known, _ = _fit(dist.fit, WEIBULL_50)
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     model, messages = _fit(dist.fit, WEIBULL_50)
     assert model.maximum == "verified" and messages == []

@@ -1011,9 +1011,10 @@ Confidence bounds for a Turnbull estimate
 
 ``cb()`` and ``plot()`` work for Turnbull models. For exact and right censored data, with or
 without left truncation, the variance is computed from the observed counts and matches the
-Kaplan-Meier's. With interval or left censoring it treats the expected counts as if they had been
-observed, which ignores the uncertainty about where the censored failures really were, so the
-bounds are only approximate. The bootstrap does not have that problem, and is the recommended
+Kaplan-Meier's. With interval or left censoring, items still running are counted the same way, up
+to the time they were last seen, but the interval and left censored items are spread over the times
+they may have failed at as if that had been observed. That ignores the uncertainty about where those
+failures really were, so the bounds are only approximate. The bootstrap does not have that problem, and is the recommended
 way to put bounds on such an estimate:
 
 .. jupyter-execute::

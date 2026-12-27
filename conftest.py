@@ -80,6 +80,7 @@ import doctest
 import faulthandler
 import json
 import os
+import re
 import statistics
 import sys
 import threading
@@ -448,7 +449,15 @@ SHARED_BY_PARAMETER = (
     "surpyval/tests/calibration/test_coverage_mixture_cure_bayes.py",
     "surpyval/tests/calibration/test_sbc_bayes.py",
     "surpyval/tests/calibration/test_sbc_recurrent_bayes.py",
+    # The band computed first on a fresh fit, of one case and level, which
+    # five tests compare with (each worker made it again: for ExpoWeibull
+    # at 1e-10 it is a third to a half of each test's time).
+    "surpyval/tests/univariate/parametric/test_lr_band_call_order.py",
 )
+
+#: Parameters written before the one the tests of such a module share: the
+#: side of the band asked for alone, of one case and level.
+_NOT_SHARED = re.compile(r"^(lower|upper)-")
 
 # Modules whose tests share a module-scoped fixture that takes long to
 # build: the whole module is one unit, so one part and one worker build
@@ -492,7 +501,8 @@ def _shared_unit(nodeid):
     if path in SHARED_BY_MODULE:
         return path
     if path in SHARED_BY_PARAMETER and "[" in name and name.endswith("]"):
-        return f"{path}::[{name[name.index('[') + 1:-1]}]"
+        shared = _NOT_SHARED.sub("", name[name.index("[") + 1 : -1])
+        return f"{path}::[{shared}]"
     return nodeid
 
 

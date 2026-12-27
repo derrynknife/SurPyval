@@ -4,7 +4,7 @@ Proofs for the Growth Models
 ============================
 
 This page proves, for the models of reliability growth, the four statements of
-*Proofs That a Fit Has a Solution*: when there is a best answer, how many peaks
+:doc:`/Proofs That a Fit Has a Solution`: when there is a best answer, how many peaks
 there can be, whether a climb reaches the best, and how the fit in hand is
 proven. A step that
 rests on a computation says so, and a step that is not proven says that.
@@ -238,7 +238,7 @@ constant. The points as good as the start have :math:`P(s)`
 at least some number that is above the limit of :math:`P` at each end that is
 finite (an end at which :math:`P \to -\infty` needs nothing). So :math:`s` is in a
 closed bounded part of its range, and by Theorem 1 so is :math:`\log A`. Theorem 4
-of the page *Proofs That a Fit Has a Solution* needs only this and that one point has
+of the page :doc:`/Proofs That a Fit Has a Solution` needs only this and that one point has
 a slope of zero. :math:`\blacksquare`
 
 Counts, every system watched over the same time

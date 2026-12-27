@@ -51,6 +51,7 @@ from surpyval.utils.warnings import warn_no_covariance
 from ._aliasing import aliased_bound
 from ._bounds import logit_sf_bound, logit_transformed_cb
 from ._count_life import count_quantile_cb, is_discrete
+from ._every_peak import warn_if_left_out
 from ._ran_off import failures_at
 
 if TYPE_CHECKING:
@@ -101,6 +102,7 @@ class InferenceMixin:
         center: npt.NDArray | None
         _fit_centring: tuple | None
         _information: tuple | None
+        _solved_covariance: npt.NDArray | None
         _covariance_cache: tuple | None
         _restored_covariance: npt.NDArray | None
         _restored_inference: tuple | None
@@ -378,6 +380,13 @@ class InferenceMixin:
         if exact:
             H = self._exact_information(p_hat, center, free)
         elif info is not None and _same_point(info[0], point):
+            known = self._solved_covariance
+            if known is not None:
+                least = np.finfo(float).tiny
+                fits = np.all(np.isfinite(known)) and np.all(
+                    np.diag(known) >= least
+                )
+                return known.copy() if fits else None
             H = info[1]
         if H is None:
             H = self._numerical_information(p_hat, center, free, step)
@@ -832,7 +841,12 @@ class InferenceMixin:
             instead = advice(self, name, alpha_ci, bound)
             warn_past_tested(alpha_ci, method, lambda: instead)
             with bound_as_asked(instead=instead):
-                return param_cb_lr(self, name, alpha_ci, bound)
+                found = param_cb_lr(self, name, alpha_ci, bound)
+            here = names.index(name)
+            warn_if_left_out(
+                self, found, lambda m: m.params[here], name, alpha_ci, bound
+            )
+            return found
         idx = names.index(name)
         if method in ("bootstrap", "bca"):
             return param_cb_bootstrap(
@@ -1049,6 +1063,14 @@ class InferenceMixin:
                 warn_past_tested(alpha_ci, method, lambda: instead)
                 with bound_as_asked(instead=instead):
                     out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
+                warn_if_left_out(
+                    self,
+                    out,
+                    lambda m: getattr(m, on)(x, Z),
+                    on,
+                    alpha_ci,
+                    bound,
+                )
             else:
                 out = cb_bootstrap(
                     self,
@@ -1331,9 +1353,18 @@ class InferenceMixin:
                 self, "quantile", probs, alpha_ci, bound, rows
             )
             with bound_as_asked(instead=instead):
-                return quantile_cb_lr(
+                found = quantile_cb_lr(
                     self, probs, rows, t_hat, alpha_ci, bound
                 )
+            warn_if_left_out(
+                self,
+                found,
+                lambda m: m.qf(probs, rows),
+                "the quantile",
+                alpha_ci,
+                bound,
+            )
+            return found
         if method in ("bootstrap", "bca"):
             return quantile_cb_bootstrap(
                 self,
