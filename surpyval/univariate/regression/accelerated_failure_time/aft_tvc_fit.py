@@ -932,7 +932,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         # with no events), or else a search that stopped short; and the
         # exact observed information for the covariance, which was a
         # numerical Hessian.
-        say_verdict(verdict)
+        say_verdict(verdict, data=init_data)
         model.maximum = verdict.maximum
         keep_information(
             model,

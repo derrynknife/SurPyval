@@ -1413,3 +1413,22 @@ def test_no_family_names_survivors_where_there_are_none(family):
     said = " ".join(str(w.message) for w in caught)
     assert "grow without bound" in said
     assert "survivors" not in said
+
+
+def test_units_that_idled_before_they_failed_are_no_survivors():
+    """Eight units, idle for a while (z = 1) and then run until each failed.
+    Idling did not age them, so its coefficient runs off; the rows that end
+    with a unit still whole are stretches of a life, and not survivors."""
+    idle = np.array([3, 40, 11, 90, 25, 60, 7, 130])
+    ran = np.array([5, 9, 7, 12, 8, 6, 10, 11])
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        sp.WeibullAFT.fit_tvc(
+            i=np.repeat(np.arange(8), 2),
+            xl=np.c_[0 * idle, idle].ravel(),
+            xr=np.c_[idle, idle + ran].ravel(),
+            c=np.tile([1, 0], 8),
+            Z=np.tile([1.0, 0.0], 8)[:, None],
+        )
+    said = str(caught[0].message)
+    assert "coefficient(s) [0] grow without bound" in said
+    assert "survivors" not in said
