@@ -606,6 +606,11 @@ LIFE = Words(
 )
 
 
+#: Why a coefficient runs off where no unit is running.
+_ONLY_FOUND_FAILED = (
+    "every unit of a group was found failed and none is known to have been "
+    "running at any age, so the shorter its lives the better the fit"
+)
 RATE = Words(
     because=(
         "every unit of a group was found failed and none is known to have "
@@ -957,11 +962,24 @@ def _at_one_age(
         # (else it is one of those that never fail)
         where += ", and no unit is known to have been running after it"
     return (
-        f"No finite maximum: {failures} {where}, so the likelihood keeps "
+        f"No finite maximum: {_open_ended(rows)}"
+        f"{failures} {where}, so the likelihood keeps "
         f"increasing as the {shown} baseline's {param} {runs}: the law "
         f"tightens around that {age}. Take failures at other {age}s, or "
         + words.give.format(held=held, fixed=f"fixed={{{fixed}}}")
         + "."
+    )
+
+
+def _open_ended(rows: Rows) -> str:
+    """How the ranges of ``rows`` are to be read where units were seen through
+    windows: a law that gathers beyond an end that a range shares with its
+    window gives the unit all its chance too."""
+    if not rows.windows or np.all(rows.exact[rows.has_high]):
+        return ""
+    return (
+        "counting a range as open at an end that it shares with its window "
+        "(tl, tr), "
     )
 
 
@@ -992,11 +1010,21 @@ def _message(
     if why == "covariates" and runs:
         one = len(runs) == 1
         listed = ", ".join(repr(run) for run in runs)
+        because, instead = f" ({words.because})", words.instead
+        if np.all(rows.has_high):
+            # (none is running, so none is separated from the failures)
+            because = "" if rows.windows else f" ({_ONLY_FOUND_FAILED})"
+            if words is LIFE:
+                instead = (
+                    "Give an age at which some of its units were still "
+                    "running (c=1), or between which they failed (c=2), or "
+                    "give the parameter a value (fixed={...})."
+                )
         return (
             f"{start}the likelihood keeps increasing as the "
             f"{words.one if one else words.several} {listed} "
             f"grow{'s' if one else ''} without bound, so there is no best "
-            f"estimate ({words.because}). {words.instead}"
+            f"estimate{because}. {instead}"
         )
     if why == "flat":
         return (
@@ -1075,6 +1103,13 @@ def _message(
         )
     if np.any(rows.exact):
         what = f"{words.them} and one law reproduce every failure age exactly"
+    elif np.all(rows.has_high):
+        # (none is running: the law can close on an age in every range)
+        what = (
+            f"{_open_ended(rows)}"
+            f"one age, moving with {words.them} as the model lets it, lies "
+            "in the range in which each unit failed"
+        )
     else:
         what = (
             f"the ages and {words.them} together separate the units found "

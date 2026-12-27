@@ -629,8 +629,8 @@ def _runaway_clause(
     names, #714) the search found running off. Those of ``at_means``
     (parameters the move to Z = 0 shifts) are said to run on at the
     covariate means, where the search ran: the model reports them at
-    Z = 0, where they may not (#777). ``survivors``: as for
-    :func:`say_verdict`."""
+    Z = 0, where they may not (#777). ``survivors``:
+    :func:`has_survivors`."""
     parts, advice = [], []
     if runaway:
         why = " (a covariate that separates the events from the survivors)"
@@ -1802,8 +1802,8 @@ def _no_maximum_message(
 ) -> "tuple[str, str]":
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
-    ``values`` by name, where given), or both. ``survivors``: as for
-    :func:`say_verdict`."""
+    ``values`` by name, where given), or both. ``survivors``:
+    :func:`has_survivors`."""
     if verdict.reason in (_RARE, _STILL_ROSE):
         told = (values or {}) if verdict.reason == _STILL_ROSE else {}
         off = [
@@ -1820,6 +1820,8 @@ def _no_maximum_message(
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
         return what, NO_MAXIMUM_ADVICE
+    # (The joint fits of competing risks give no data, and keep the reason: a
+    # unit that failed of another cause did survive this one.)
     says = NO_MAXIMUM_WHAT if survivors else NO_MAXIMUM_RISES
     what = says.format(verdict.runaway)
     if not verdict.baseline:
@@ -3119,18 +3121,20 @@ def say_verdict(
     what: str = "The maximum-likelihood search",
     dist: str = "",
     values: "dict | None" = None,
-    survivors: bool = True,
+    data: Any = None,
 ) -> None:
     """The one warning for a :class:`SearchVerdict` that is not a verified
     maximum: "No finite maximum", naming the coefficients and the
     parameters of the ``dist`` baseline (with their ``values``, by name,
     where given), or that ``what`` (the search, as the subject of a
     sentence) did not reach a verified maximum, with what the optimiser
-    reported if it stopped short of one (:func:`optimise_ph`). Without
-    ``survivors`` (:func:`has_survivors`) it says what runs off and not why:
-    late entry does it too."""
+    reported if it stopped short of one (:func:`optimise_ph`). Where
+    the ``data`` fitted, if given, have no survivors (:func:`has_survivors`)
+    it says what runs off and not why: late entry does it too."""
     if verdict.no_maximum:
-        message, advice = _no_maximum_message(verdict, dist, values, survivors)
+        message, advice = _no_maximum_message(
+            verdict, dist, values, has_survivors(data)
+        )
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)
     elif verdict.maximum == "unverified":
         res = verdict.res
@@ -3165,11 +3169,12 @@ def finish_search(
     baseline: "list[tuple[int, str]] | tuple" = (),
     dist: str = "",
     values: "dict | None" = None,
+    data: Any = None,
 ) -> SearchVerdict:
     """:func:`judge_search`, then its one warning (:func:`say_verdict`),
     for a fit whose model does not depend on the polish (or is built after
     it), with ``floor``, ``one_sided`` and ``baseline`` as there, and
-    ``dist`` and ``values`` as for :func:`say_verdict`. Returns the
+    ``dist``, ``values`` and ``data`` as for :func:`say_verdict`. Returns the
     verdict: its ``res``, its ``maximum`` for the model, and the Hessian
     and gradient of ``fun`` at ``res.x`` (``None`` where autograd cannot
     take them), for :func:`keep_information`."""
@@ -3185,7 +3190,7 @@ def finish_search(
         one_sided,
         baseline,
     )
-    say_verdict(verdict, what, dist, values)
+    say_verdict(verdict, what, dist, values, data)
     return verdict
 
 
@@ -4719,7 +4724,7 @@ def fit_log_linear(
             verdict,
             dist=getattr(fitter.dist, "name", ""),
             values=dict(zip(fitter.param_map, model.params)),
-            survivors=has_survivors(data),
+            data=data,
         )
     model._no_maximum_said = no_maximum_said()
     model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)

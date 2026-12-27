@@ -140,7 +140,8 @@ def rows_of(
 ) -> list[Rows] | None:
     """The rows by kind, with a series that is turned (a rotation) seen
     from its other end; ``None`` for a truncation window that is not
-    covered (one with a right end in both series)."""
+    covered (one with a right end in both series), and for a window or an
+    interval that holds next to none of its margin (``_small_windows``)."""
     weights = np.asarray(weights, dtype=float)
     ends: list = []
     codes = []
@@ -161,6 +162,9 @@ def rows_of(
         codes.append(c)
     out: list[Rows] = []
     counted = weights > 0
+    if any("windows" in d and (d["small"] & counted).any() for d in dims):
+        # (a row whose chance is not taken from its probabilities)
+        return None
     (u0, u1), (v0, v1) = ends
     for a in np.unique(codes[0]):
         for b in np.unique(codes[1]):
