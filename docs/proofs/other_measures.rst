@@ -333,7 +333,7 @@ that of the data, and the bounds are as exact as the others.
 
 *What the package does.* ``method="pivotal"`` refuses units found failed, intervals, windows and an offset. It does not
 refuse units running at their own ages, where the guide calls the bounds approximate, or ties, which it says are simulated as untied. Nor does it
-refuse an end at an age, of which the guide says nothing. Two things in its simulation are not the plan of the data:
+refuse an end at an age, of which the guide says nothing. Two things matter in its simulation:
 
 - *Units taken away between failures.* It draws a full sample and takes its order statistics at the ranks that the failures
   have among all rows. In plan 3 the units taken away do not fail before the next failure: from one failure to the next the
@@ -342,7 +342,7 @@ refuse an end at an age, of which the guide says nothing. Two things in its simu
   unit is taken away before the last failure. Drawn by the units on test, the interval is exact for plan 3, and the same as now
   for 1 and 2.
 - *Units still running that are plotted* (``on_d_is_0=True``). With plan 2 they are plotted at the age of the last failure.
-  The simulation plots them at the ages at which they would have failed. So the interval is not exact, though the plan is.
+  So they have to be in the simulation. SurPyval 0.36 plotted them there at the ages at which they would have failed, and its interval was not exact.
 
 **Theorem 28.** (The two directions.) *For one plot let* :math:`r` *be the correlation of* :math:`X` *and* :math:`Y`.
 *The slope of the line by y on x is* :math:`r^2` *times that by x on y. Both go through the mean point. So the shape of a
@@ -430,8 +430,10 @@ uniformly: :math:`n / Y` goes to :math:`1 / \bar G` uniformly there, and :math:`
 
 For the Exponential and the Rayleigh the proof is the same, with sums that are not about the means.
 
-*If the family is wrong.* For complete samples of a law :math:`G` with a second moment on the scale of :math:`X` the same proof gives the line of the points :math:`(G^{-1}(t), Q(t))`, :math:`t` spread evenly over
+*If the family is wrong.* For complete samples of a continuous law :math:`G` with a second moment on the scale of :math:`X` the same proof gives the line of the points :math:`(G^{-1}(t), Q(t))`, :math:`t` spread evenly over
 :math:`(0, 1)`. By x on y that is the member with the least :math:`\int_0^1 (G^{-1} - \hat u - \hat b \, Q)^2 dt`: the nearest one to :math:`G` by the distance between quantiles.
+
+The theorem is about plots of the failures alone. With ``on_d_is_0=True`` the units still running are points too, and it does not speak of those.
 
 **Not proven:** the theorem for late entry, where the failures that are left need not be on test at an earlier failure and Lemma D's second bound fails; and with
 censoring for the positions with :math:`A + B = 0` or :math:`A = 1`, and the exact median ranks.
