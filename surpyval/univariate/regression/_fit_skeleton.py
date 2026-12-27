@@ -1751,11 +1751,18 @@ def _no_maximum_message(
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
     ``values`` by name, where given), or both."""
-    if verdict.reason == _RARE:
-        off = [*verdict.baseline]
+    if verdict.reason in (_RARE, _STILL_ROSE):
+        told = (values or {}) if verdict.reason == _STILL_ROSE else {}
+        off = [
+            f"{name} ({float(told[name]):.4g})" if name in told else name
+            for name in verdict.baseline
+        ]
         if verdict.runaway:
             off.append(f"coefficient(s) {verdict.runaway}")
-        return _RARE.format(" and ".join(off)), _RARE_ADVICE
+        what = verdict.reason.format(" and ".join(off))
+        return what, (
+            _RARE_ADVICE if verdict.reason == _RARE else _LOOK_ELSEWHERE
+        )
     if not verdict.runaway and not verdict.baseline:
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
@@ -2956,6 +2963,17 @@ _RAN_OFF = (
     "the search ran off with {}, towards a limit of the family that none of "
     "its members reaches, and the fit is no better than that limit; whether "
     "other parameters are better is not known"
+)
+_LOOK_ELSEWHERE = (
+    "fit it again from another start (`init`), consider removing or "
+    "coarsening the covariate, or add units seen through wider windows"
+)
+#: What is told of a truncated fit whose search alone says that it ran off,
+#: with what did.
+_STILL_ROSE = (
+    "the search ran off with {}, and the likelihood of these truncated data "
+    "still rose where it stopped; whether other parameters are better is not "
+    "known"
 )
 #: What is told of a fit at a peak that such a law is above, and what to do.
 _BELOW_A_LAW = (
@@ -4190,6 +4208,17 @@ def fit_log_linear(
                         for one in (higher, lower)
                     )
             free = tuple(name for _, name in free_baseline(fitter, fixed))
+            answer = getattr(data, "_answer", None)
+            if (
+                peaks is None
+                and verdict.no_maximum
+                and verdict.reason is None
+                and (verdict.runaway or verdict.baseline)
+                and (answer is None or answer.to_beat is None)
+                and is_truncated(data, fitter.dist.support)
+            ):
+                # (only the search says so)
+                verdict = verdict._replace(reason=_STILL_ROSE)
             if peaks is None or verdict.exists:
                 pass
             elif peaks.level:

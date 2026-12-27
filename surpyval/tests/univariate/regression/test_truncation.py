@@ -762,3 +762,17 @@ def test_a_fit_below_a_limit_is_told_of_a_higher_peak_too(monkeypatch):
     with pytest.warns(UserWarning, match="only tends to") as said:
         surv.ExponentialPH.fit(**_TWO_PEAKS)
     assert len(said) == 1
+
+
+@pytest.mark.parametrize(
+    "fitter", [surv.PO(surv.Weibull), surv.PH(surv.LogLogistic)]
+)
+def test_what_only_the_search_saw_is_said_of_the_search(fitter):
+    # (nothing proves that these have no best answer)
+    x, tr, Z, n = _RARE[2]
+    with pytest.warns(UserWarning, match="the search ran off with") as said:
+        model = fitter.fit(x, Z=Z, tr=tr, n=n)
+    assert len(said) == 1 and model.maximum == "no finite maximum"
+    text = str(said[0].message)
+    assert f"alpha ({model.params[0]:.4g})" in text
+    assert "whether other parameters are better is not known" in text
