@@ -325,7 +325,7 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
     assert said.exists is model.maximum_exists
     assert said.measure == measure_of(model)
     count = said.count_optima()
-    if name in ("Cox", "recurrent"):
+    if name in ("Cox", "recurrent", "a curve"):
         # (the fit's own, and nobody has looked for others)
         assert str(count) == "at least 1 found, not known whether more"
         assert said.n_optima == 1
@@ -342,7 +342,7 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
         assert said.check() == model.maximum_check()
     elif name == "regression":
         assert list(said.compare().columns) == ["fit"]
-    elif name in ("Cox", "recurrent"):
+    elif name in ("Cox", "recurrent", "a curve"):
         with pytest.raises(sp.utils.errors.NotAvailable, match="no table|by"):
             said.compare()
 
