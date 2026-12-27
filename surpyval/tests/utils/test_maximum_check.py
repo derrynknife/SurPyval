@@ -19,6 +19,10 @@ from surpyval.univariate.competing_risks import ParametricCompetingRisks
 from surpyval.univariate.parametric import optimised_fit
 from surpyval.univariate.parametric._maximum_exists import limit_to_beat
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    likelihood_at,
+)
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.accelerated_life.power import Power_
 from surpyval.univariate.regression.proportional_hazards.proportional_hazards_fitter import (  # noqa: E501
@@ -1223,10 +1227,43 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
         return True
 
     monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
-    with pytest.warns(UserWarning, match="no other start that was tried"):
+    with pytest.warns(UserWarning, match="stopped short of it") as said:
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
     assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
+    # (what it names is a little nearer to the limit, and below it)
+    named = json.loads(str(said[0].message).partition("near init=")[2][:-1])
+    data = sp.SurpyvalData(**ages)
+    reached, higher = (
+        likelihood_at(sp.Gumbel, data, at) for at in (model.params, named)
+    )
+    assert reached < higher < best_limit(sp.Gumbel, data).log_likelihood
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("name", ["Logistic", "GumbelLEV", "Normal", "Gumbel"])
+def test_the_search_from_other_starts_takes_every_kind_of_row(
+    name, monkeypatch
+):
+    """The family's own start is of failures at known ages alone: a Logistic
+    refused left censored rows, and a Normal data without a failure at a
+    known age, in place of the fit."""
+
+    def yes(self):
+        self.answer = True
+        return True
+
+    monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
+    law = getattr(sp, name)
+    for data in (
+        dict(x=[3, 3, 4, 20], c=[1, -1, -1, -1], tl=[0, 0, 0, 18]),
+        dict(x=[5, 6, 9, 2], c=[1, 1, 1, -1], tl=[4, 4, 8, 0]),
+    ):
+        assert law.fit(**data).maximum == "unverified"
+    ranges = [[3, 5], [4, 9], [2, 2], [8, 8]]
+    for c in ([2, 2, 1, -1], [2, 2, 0, 1], [2, 2, -1, -1]):
+        starts = law._starts_by_data(sp.SurpyvalData(ranges, c))
+        assert len(starts) == 9 and np.isfinite(starts).all()
 
 
 def test_a_higher_fit_that_fails_its_checks_says_that_it_stopped_short(

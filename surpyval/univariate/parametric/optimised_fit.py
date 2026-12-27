@@ -1373,12 +1373,15 @@ turnbull_estimator, hr
         return model
 
     def _starts_by_data(self, surv_data: SurpyvalData) -> list[npt.NDArray]:
-        """Starts spread about the one that the family takes from the data:
-        a fifth of each parameter and five times it, and for one without
-        ends the ages' spread to each side."""
-        seed = np.atleast_1d(
-            np.asarray(self._parameter_initialiser(surv_data), dtype=float)
-        )
+        """Starts spread about the one that a fit takes from the data: a
+        fifth of each parameter and five times it, and for one without ends
+        the ages' spread to each side. None where the data give no start."""
+        try:
+            seed = self._initial_guess(
+                surv_data, False, False, False, "Nelson-Aalen"
+            )
+        except (ValueError, ArithmeticError):
+            return []
         ages = np.asarray(surv_data.x, dtype=float)
         spread = float(np.ptp(ages[np.isfinite(ages)])) or 1.0
         around = [
@@ -1440,6 +1443,11 @@ turnbull_estimator, hr
                 return -neg_ll
             return likelihood_at(self, surv_data, params, hr)
 
+        def at_start(p: npt.NDArray) -> float:
+            if windows:
+                return height(p, np.nan)
+            return -float(self._neg_ll_func(surv_data, *p, 0, 0, 1, hr=hr))
+
         near: list[float] = []
         best, found = height(params, results["_neg_ll"]), None
         if windows and not (plain and np.isfinite(best)):
@@ -1451,12 +1459,9 @@ turnbull_estimator, hr
                 # (where the search ended can be far from anything the data
                 # say. No offset, none that failed at 0, and all can fail)
                 starts += self._starts_by_data(surv_data)
-                heights = [
-                    float(self._neg_ll_func(surv_data, *p, 0, 0, 1, hr=hr))
-                    for p in starts
-                ]
-                order = np.argsort(np.nan_to_num(heights, nan=np.inf))
-                starts = [starts[k] for k in order]
+                heights = np.array([at_start(start) for start in starts])
+                order = np.argsort(-heights, kind="stable")
+                starts = [starts[k] for k in order if np.isfinite(heights[k])]
             starts = starts[:_OTHER_STARTS]
             for start in starts:
                 try:
