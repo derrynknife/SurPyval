@@ -70,3 +70,13 @@ page had up to 26 with that one, to q <= 1/4, from the ends as well.
 `any_rows.py`: the constants 0.42 and 0.43, third slopes against their bound on
 400 random sets of rows (at most 0.48 of it), and how near a place has to be on
 the three-peak data and where two peaks nearly meet.
+
+## Other laws, zeros, a limited share (`weibull_direct_late.rst`, Theorems 6 to 9)
+
+`other_laws.py`, against the package's own fits: the Gompertz shape with late
+entry (40 samples) to 8e-7 of itself and the right sign each time; CoxLewis,
+GoelOkumoto, YamadaDelayedS and RayleighDefects (one system, 30 samples each) to
+the tolerance of their searches; ExponentialPH with one covariate to 4e-6; zeros
+beside a Weibull to 2e-6. The condition of Theorems 8 and 9 for a Weibull told
+rightly on 226 samples whether anything beats the plain fit, by searches from
+nine starts.

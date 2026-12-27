@@ -5,7 +5,8 @@ The Weibull Shape With Late Entry
 
 *In plain words.* Units can come under watch when they already have some age. For failures at known ages and units still running, with any ages of entry, the best Weibull shape is again found by one equation. It says something plain: *weight every moment of watched time, on the log scale, by*
 :math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits but for rounding (Theorem 3),
-and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.
+and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry.
+The same holds for a Gompertz and for some processes of repairable systems (Theorem 6). Zeros split off (Theorem 7), and with all running units at one age it can be read from the plain fit whether a limited share says anything (Theorems 8 and 9). That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.
 
 "The first page" is ``weibull_direct_looks``.
 
@@ -135,6 +136,94 @@ thousand times later or a million times earlier, from the middle of the range, :
 (:math:`|F|` if all entered late). The hardest data tried have few units from the start and up to :math:`10^7` late ones: there it was 5 in the median and 10 at most with Theorem 5, on 400 samples, and up to 26 with Theorem 4.
 
 *An answer can be checked by itself.* However a shape was found, Theorem 2 says from one look how far it is from the best one. It needs :math:`R`, and nothing of the search.
+
+Other laws with the same equation
+---------------------------------
+
+Let a hazard, or the rate of a repairable system's events, be :math:`\mu \, k(t) \, e^{\theta g(t)}` with a known :math:`k \ge 0` and :math:`g`. With :math:`r` events at the times :math:`t_f` and :math:`n(t)` units under watch the log-likelihood is, but for a number,
+
+.. math:: r \log \mu + \theta \sum_f g(t_f) - \mu \int n(t) \, k(t) \, e^{\theta g(t)} dt . \qquad (5)
+
+Let :math:`\bar g` be the mean of the :math:`g(t_f)`, and :math:`E_\theta` the mean over the time under watch, weighted by :math:`n k e^{\theta g}`.
+
+**Theorem 6.** *Let* :math:`g` *lie between* :math:`\alpha` *and* :math:`M` *over the time under watch (where* :math:`n k > 0`), *no closer bounds being possible, with* :math:`R = M - \alpha` *finite and above 0. (a) At* :math:`\theta` *and the best* :math:`\mu` *(5) is* :math:`- r \log \int n k \, e^{\theta (g - \bar g)} dt` *and a number without* :math:`\theta`. *So the best* :math:`\theta` *among all real numbers is the one root of*
+
+.. math:: F(\theta) = E_\theta[g] - \bar g = 0 ,
+
+*and there is one exactly if* :math:`\alpha < \bar g < M`. *(b) It is above 0 exactly if* :math:`E_0[g] < \bar g`, *0 if they are equal, and else below. (c)* :math:`F' > 0` *and* :math:`|F''| \le R F'`, *so Theorems 2 and 3 hold with* :math:`k = R`, *on both sides of 0. And* :math:`|\theta^*| \ge 4 |F(0)| / R^2`.
+
+*Proof.* (a) is as Theorem 1 (a). As :math:`\theta \to \infty` the weight gathers where :math:`g` is near :math:`M`, and as :math:`\theta \to - \infty` where it is near :math:`\alpha`; the mean is always strictly between. (b) :math:`F` rises. (c) :math:`F'` is the variance and :math:`F''` the third central moment of :math:`g`, which is within :math:`R` of its mean. The rest is as for units that
+all entered late: (3) and the proofs of Theorems 2 and 3 use nothing else, and :math:`F' \le R^2 / 4`. :math:`\blacksquare`
+
+A second end for the search is found by doubling :math:`4 |F(0)| / R^2` until the sign of :math:`F` changes; then the rules of Theorems 4 and 5 for :math:`n_0 = 0` do.
+
+- *Gompertz,* the hazard :math:`\mu e^{\nu x}`: :math:`g` is the age. *The best* :math:`\nu` *is the one at which the mean age under watch, weighted by* :math:`e^{\nu x}`, *is the mean age of the failures.* There is one unless all failures are at the greatest age that anybody reached. (The mean age of the failures is above the least age under watch, as each unit was watched before it failed.) It is above 0, a rising hazard,
+  exactly if the plain mean age under watch is below the failures' mean age,
+
+  .. math:: \frac{\sum_i n_i (x_i^2 - a_i^2)}{2 \sum_i n_i (x_i - a_i)} < \bar x_{\text{failed}} .
+
+  :math:`R` is at most the greatest age. *With* :math:`\nu \le 0` *the best answer is as good as any other:* at 0 it is the Exponential, and below 0 a law under which the share :math:`e^{- \mu / |\nu|}` of the units never fails. If only :math:`\nu > 0` is allowed there is then no best Gompertz: the likelihood falls from :math:`\nu = 0` on, and the best that is approached is the Exponential.
+- *The log-linear Poisson process* (Cox and Lewis), the rate :math:`e^{\alpha + \beta t}` of one system or several, each watched from any time to any time: :math:`g` is the time, :math:`\bar g` the mean time of all events. A rising rate exactly if the events come later in the mean than the time under watch.
+- *Goel and Okumoto's process*, the rate :math:`a b e^{- b t}`: the same with :math:`\theta = - b`, and only :math:`b > 0` allowed. There is a best one exactly if the events are earlier in the mean than the time under watch, for one system watched from 0 to :math:`T` earlier than :math:`T / 2`, and later than the first moment watched.
+- *Yamada's delayed S-shaped process*, the rate :math:`a b^2 t e^{- b t}`: :math:`k(t) = t`. For one system from 0 to :math:`T`: exactly if the mean time is below :math:`\frac23 T`. *The Rayleigh process*, a rate in proportion to :math:`t e^{- \theta' t^2}`: :math:`g = t^2`, :math:`k = t`, exactly if the mean of the squares is below :math:`T^2 / 2`.
+- *An Exponential with one covariate* :math:`z`, the hazard :math:`\mu e^{\theta z}`, in proportional hazards: :math:`g = z`, and the time under watch counts for its unit. There is a best :math:`\theta` exactly if the failures' mean covariate is strictly between the least and the greatest among the units.
+- *A Weibull, a Gumbel, and the power-law process* (Crow, Duane) are the case of this page with :math:`g = \log t`, or :math:`t` from minus infinity on. If every system is watched from 0, :math:`\alpha = - \infty`, and Theorem 6 does not apply but Theorems 1 to 5 do. For one system from 0 to :math:`T` :math:`F = \log T - 1 / b - \bar g`, which gives the known :math:`b = r / \sum \log (T / t_f)`.
+
+Zeros
+-----
+
+With *zero inflation* a unit has failed at the age 0 with the chance :math:`f_0`, and else follows the law: the chance to run beyond an age :math:`x > 0` is :math:`(1 - f_0) S(x)`.
+
+**Theorem 7.** *Let the data be* :math:`z \ge 1` *zeros, failures at known ages above 0, and units still running, with entry at 0 or late, above 0. Let* :math:`n_s` *be the number of units watched from 0 that were not zeros, and* :math:`n_s \ge 1`. *Then the log-likelihood is*
+
+.. math:: z \log f_0 + n_s \log (1 - f_0)
+
+*and the log-likelihood of the law alone on the rows that are not zeros. So the best answers are* :math:`f_0 = z / (z + n_s)` *with the best answers of the law on those rows, whatever the law is.*
+
+*Proof.* A zero adds :math:`\log f_0`. A unit watched from 0 adds :math:`\log (1 - f_0)` and what the law adds. One that entered at :math:`a > 0` is seen given that it ran beyond :math:`a`, and :math:`(1 - f_0) f(x) / ((1 - f_0) S(a))` is without :math:`f_0`; so for a unit still running. The two parts have no number in common. :math:`\blacksquare`
+
+*Where it does not split:* a unit found failed by an age :math:`x`, whose chance is :math:`f_0 + (1 - f_0) F(x)`; a range from 0; and a window that ends. With no zeros :math:`f_0 = 0` is best, and with nothing else there is no law to fit.
+
+A limited share, with all running units at one age
+--------------------------------------------------
+
+A share :math:`p \le 1` of the units can fail at all, with the chance :math:`F_\theta(x)` by the age :math:`x`. There are :math:`r \ge 1` failures at known ages, and :math:`m \ge 1` units still running, all at one age :math:`T` that no failure is beyond. :math:`N = r + m`. Let :math:`L_R(\theta) = \sum_f \log (f_\theta(x_f) / F_\theta(T))`, the log-likelihood of the failures
+alone, given that they failed by :math:`T`.
+
+**Theorem 8.** *(a) For every law and every* :math:`\theta`, *with* :math:`B(q) = r \log q + m \log (1 - q)`,
+
+.. math:: \ell(\theta, p) = B(p F_\theta(T)) + L_R(\theta) ,
+
+*and the best* :math:`p` *is* :math:`\frac{r}{N} / F_\theta(T)` *if that is at most 1, and else 1. (b) If* :math:`L_R` *has a highest point* :math:`\hat \theta` *and* :math:`F_{\hat \theta}(T) \ge r / N`, *then it is the best answer, with that* :math:`p`. *(c) Let* :math:`\theta_1` *be a best answer of the plain fit,* :math:`p = 1`. *If*
+
+.. math:: F_{\theta_1}(T) > \frac rN \qquad (6)
+
+*then* :math:`p = 1` *is not best. (d) For the Normal, LogNormal, Gamma, Beta, InverseGaussian, Exponential and Rayleigh:* :math:`(\theta_1, 1)` *is the best answer, and the only one, exactly if (6) is false. If (6) is true a best answer, where there is one, has* :math:`p = \frac rN / F_\theta(T) < 1` *and the* :math:`\theta` *of the failures alone.*
+
+*Proof.* (a) A failure adds :math:`\log (p f)`, a running unit :math:`\log (1 - p F(T))`. Put :math:`p f = p F(T) \cdot f / F(T)`. :math:`B` rises up to :math:`r / N` and falls after it, and :math:`p F_\theta(T)` can be all numbers up to :math:`F_\theta(T)`.
+
+(b) :math:`\ell \le B(r / N) + L_R(\hat \theta)` for every member, and this one reaches it.
+
+(c) The slope in :math:`p` at :math:`(\theta_1, 1)` is :math:`B'(F) F` with :math:`F = F_{\theta_1}(T)`, below 0 by (6). So a :math:`p` a little less is better, and the plain fit is the best with :math:`p = 1`.
+
+(d) If (6) is false the slope in :math:`p` at :math:`(\theta_1, 1)` is 0 or above, and that in :math:`\theta` is 0. By Theorem 5 of ``limited_share``, which is for these families in this case, such a member is the only highest point. If (6) is true the best has :math:`p < 1` by (c), so :math:`p F_\theta(T) = r / N` by (a), and :math:`\ell = B(r/N) + L_R` near it, so the slope of :math:`L_R` is 0 there.
+:math:`L_R` has no other such place, being strictly concave in the numbers :math:`\theta` of that page. :math:`\blacksquare`
+
+In words: *fit the plain law. If it expects no more failures by* :math:`T` *than there were, the limited share is 1 and adds nothing. If it expects more, the share is below 1.*
+
+**Theorem 9.** (The Weibull.) *Let there be failures at two different ages, all running units at* :math:`T`, *and let* :math:`b_1` *be the shape of the plain fit. Its chance of failure by* :math:`T` *is* :math:`1 - e^{-c_1}`, :math:`c_1 = r / (\sum_f (x_f / T)^{b_1} + m)`. *(a) A peak with* :math:`p = 1` *is there exactly if* :math:`1 - e^{-c_1} \le r / N`, *and it is the plain fit. (b) If* :math:`r / N \ge 1 - e^{-3} = 0.9503` *there is one peak
+in all: that one, or if* :math:`1 - e^{-c_1} > r / N` *one with* :math:`p < 1`.
+
+*Proof.* Let :math:`t = \log (x / T) \le 0`, :math:`c` the cumulative hazard at :math:`T`, and :math:`\sigma(b) = \sum_f e^{b t_f}`. The plain log-likelihood is :math:`P(b, c) = r \log (b c) + b \sum t_f - c \, (\sigma(b) + m)`, and :math:`L_R = P + m c - r \log (1 - e^{-c})`. By Theorem 8 (a) the best over :math:`p` is :math:`P` for :math:`c \le c_0 := - \log (1 - r/N)`, and :math:`B(r/N) + L_R` for :math:`c \ge c_0`. The two and their slopes agree at
+:math:`c_0`, where :math:`B' = 0`. At a given :math:`b` both are strictly concave in :math:`c`: for :math:`L_R` the second slope is :math:`- r / c^2 + r e^{-c} / (1 - e^{-c})^2 < 0`, as :math:`2 \sinh (c / 2) > c`. So there is one best :math:`c`, and all peaks lie on one curve over :math:`b`. The best :math:`c` is at most :math:`c_0` exactly if that of :math:`P`, :math:`r / (\sigma(b) + m)`, is. This rises with :math:`b`. So there is a :math:`b_0`, perhaps 0 or
+infinity, with :math:`p = 1` on the curve for :math:`b \le b_0` and :math:`p < 1` beyond, and the curve's height has a continuous slope.
+
+(a) For :math:`b \le b_0` the height is that of the plain fit, :math:`- r \log I(b)` with :math:`t` from the failures' mean, strictly concave by Theorem 1. So it has a peak there exactly if :math:`b_1 \le b_0` (a peak at :math:`b_0` itself is one of the plain fit, as the slope is 0 there), that is if :math:`c_1 \le c_0`.
+
+(b) :math:`c_0 \ge 3`. Beyond :math:`b_0` the height is that of failures with one right truncation, on which :math:`c \ge 3`: there its slope falls at each of its zeros (``counting_peaks``, Theorem 9). So once at 0 or below it is below 0 from there on. If :math:`b_1 \le b_0` the slope at :math:`b_0` is at most 0, and there is no peak beyond. If :math:`b_1 > b_0` it is above 0 at :math:`b_0`, and there is one zero beyond at most, a peak. There is one, as the height goes to minus infinity with
+:math:`b \to \infty`: it is at most :math:`B(r/N) + \max_c L_R`, and :math:`L_R \le r \log (b c) + b \sum t_f - c \sigma(b) + r \max(0, - \log(1 - e^{-c}))`, whose highest value over :math:`c \ge c_0` is at most :math:`r \log b + b (\sum t_f - r \max t_f)` and a number, and the bracket is below 0 with two different ages. :math:`\blacksquare`
+
+**Not known:** for a Weibull with a smaller share failed, whether there can be a second peak, with :math:`p < 1`, beside or instead of the plain fit. It would be one of the failures alone with one right truncation. If (6) is false and :math:`L_R` has no peak with :math:`F(T) \ge r / N`, the plain fit is the best, by the proof above. By computation the plain fit was the best exactly where (6) is false on 226 samples of 5 to 60 units.
 
 What is not here
 ----------------
