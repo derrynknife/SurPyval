@@ -222,6 +222,35 @@ def test_no_search_finds_better_spacings(law, monkeypatch):
 
 
 @pytest.mark.parametrize("law", SEVEN)
+@pytest.mark.parametrize(
+    "c, n",
+    [
+        ([0, 0, 0, 0, 0, 0], [1, 4, 1, 3, 1, 2]),
+        ([0, 1, 0, 0, 1, 1], [1, 1, 1, 1, 1, 5]),
+        ([-1, 0, -1, 0, 0, 0], [3, 1, 1, 1, 1, 1]),
+        ([-1, 0, 1, 0, -1, 1], [2, 3, 4, 1, 1, 2]),
+    ],
+    ids=["ties", "running", "found failed", "all of them"],
+)
+def test_every_kind_of_row_goes_directly(law, c, n):
+    """And no other parameters near by are better, by the family's own
+    measure."""
+    dist, x = getattr(sp, law), np.array([2.0, 3.0, 3.5, 6.0, 7.0, 9.0])
+    c, n = np.array(c), np.array(n)
+    model = dist.fit(x, c, n, how="MPS")
+    assert (model.optimizer, model.maximum) == ("direct", "verified")
+
+    def own(params):
+        return float(dist.neg_mean_D(x, c, n, -np.inf, np.inf, *params))
+
+    best = own(model.params)
+    np.testing.assert_allclose(model.res.fun, best, rtol=1e-12)
+    for i in range(8):
+        turn = np.array([np.cos(i * np.pi / 4), np.sin(i * np.pi / 4)])
+        assert own(model.params + 1e-3 * turn * model.params[1]) > best
+
+
+@pytest.mark.parametrize("law", SEVEN)
 def test_the_slopes_are_those_of_the_measure(law):
     """At a point far from the best, by differences of the family's own."""
     dist = getattr(sp, law)
