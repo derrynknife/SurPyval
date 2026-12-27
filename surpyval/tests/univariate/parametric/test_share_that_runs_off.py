@@ -1,7 +1,8 @@
 """A fit with a limited share, and a cure regression that starts from one, on
-units found failed or still running, seen through windows: where a search on
-which a parameter ran off is more likely than an answer that passed its checks,
-that is said, and a law run off or gathered at one time is no start."""
+units found failed or still running, seen through windows. A search on which a
+parameter ran off that is more likely than an answer that passed its checks is
+told of, and where one time explains every failure a fit is given only above
+the best share that fails at one time; else it is refused, as it was."""
 
 import warnings
 
@@ -9,7 +10,9 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric._fit_inputs import best_step
 from surpyval.univariate.parametric.optimised_fit import _kept_below
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 #: Every fourth unit is still running, the others were found failed
 INF = np.inf
@@ -142,3 +145,86 @@ def test_only_an_ordinary_peak_is_kept_below_one():
     # nor is a search that ran off and is less likely heard
     lower = {"_neg_ll": model._neg_ll + 1, "_runaway": ["shape"]}
     assert _kept_below(model, beside, lower) and "_ran_off_above" not in beside
+
+
+# -- a share that fails at one time -------------------------------------------
+
+
+def _steps(x, c, tl, tr):
+    """The best of the steps, by trying: a share ``w`` from one of the ages
+    on, of rows whose windows have no upper end or are certain."""
+    best = -INF
+    for age in np.unique(np.r_[x, tl[np.isfinite(tl)]]):
+        for w in np.linspace(0.0005, 0.9995, 1999):
+
+            def failed(t):
+                return np.where(t == INF, 1.0, np.where(t >= age, w, 0.0))
+
+            low, high = np.where(c == 1, x, tl), np.where(c == 1, tr, x)
+            chance = failed(high) - failed(low)
+            seen = failed(tr) - failed(tl)
+            if np.all(chance > 0):
+                best = max(best, np.log(chance / seen).sum())
+    return best
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_best_step(seed):
+    r = np.random.default_rng([20261227, 5, seed])
+    x, c = r.integers(3, 9, 9) * 1.0, r.choice([-1, 1], 9)
+    c[x == x.min()] = 1
+    entry = np.where(r.random(9) < 0.4, x.min() - 1, -INF)
+    data = sp.SurpyvalData(x, c=c, tl=entry)
+    by_hand = _steps(x, c, entry, np.full(9, INF))
+    assert best_step(data) == pytest.approx(by_hand, abs=1e-3)
+
+
+def test_a_window_with_an_end_can_make_every_row_certain():
+    """A law gathered before the entry is next to the entry in a window that
+    ends, whatever the share: with a small share every row here is certain."""
+    data = sp.SurpyvalData(
+        [4, 5, 7], c=[-1, -1, 1], tl=[2, 3, -INF], tr=[9, 9, INF]
+    )
+    assert best_step(data) == 0
+    assert best_step(sp.SurpyvalData([4, 5, 7], c=[-1, -1, 1])) == (
+        pytest.approx(np.log(4 / 27))
+    )
+
+
+REFUSED = r"a single failure time \(any time .* is consistent with every"
+
+
+def test_no_silent_fit_below_a_share_that_fails_at_one_time():
+    """-13.52, "not proven", where a share of 0.78 that fails at one time has
+    -12.04. It was refused, and is again."""
+    latency, x, _, entry, _ = CURES["LogLogistic, left own"]
+    ask = dict(c=STATE, tl=entry, lfp=True)
+    with pytest.raises(NoFiniteMaximumError, match=REFUSED):
+        latency.fit(x, **ask)
+
+
+def test_what_no_fit_can_beat_is_refused_before_the_search(monkeypatch):
+    """A Beta took 150 seconds, and ended at parameters of 0."""
+
+    def never(*args, **kwargs):
+        raise AssertionError("searched")
+
+    monkeypatch.setattr(type(sp.Beta), "_fit_numerically", never)
+    with pytest.raises(NoFiniteMaximumError, match=REFUSED):
+        sp.Beta.fit(
+            [0.4, 0.5, 0.45, 0.7],
+            c=[-1, -1, -1, 1],
+            tl=[0.02, 0.03, 0.01, -INF],
+            tr=[0.9, 0.8, 0.9, INF],
+            lfp=True,
+        )
+
+
+def test_a_fit_above_every_share_that_fails_at_one_time_is_given():
+    """Units still running at first and found failed later on: a law that
+    tells them apart is better than one time, and was refused."""
+    x, c = [5, 7, 9, 12, 15, 20, 30], [1, -1, 1, -1, -1, 1, 1]
+    n = [9, 1, 8, 4, 6, 3, 2]
+    model, said = quietly(sp.Weibull.fit, x, c=c, n=n, tl=0.5, lfp=True)
+    step = best_step(sp.SurpyvalData(x, c=c, n=n, tl=0.5))
+    assert -model.neg_ll() > step + 0.5 and said == []
