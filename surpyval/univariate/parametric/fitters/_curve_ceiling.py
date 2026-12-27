@@ -685,8 +685,8 @@ def _most_of_all(
 
 #: The first strips, in the log of ``b``: half the one about the fit; and for
 #: those above it and those below, how much wider each is for its distance from
-#: the fit, the widest, how far that holds, and the widest from there on. (Found
-#: by trying: with these most proofs take one step or two.)
+#: the fit, the widest, how far that holds, and the widest from there on.
+#: (Found by trying: with these most proofs take one step or two.)
 _CENTRE = 0.005
 _LAYOUT = {1.0: (2.0, 0.4, np.inf, 0.4), -1.0: (1.0, 0.2, 1.6, 0.4)}
 #: Into how many a strip that is not settled is cut
@@ -783,7 +783,7 @@ def prove(
     aim, top, work = level + within, -np.inf, 0
     many = max(_AT_ONCE, _NUMBERS // len(curve.n))
     signs = (1, -1) if curve.family == "Gompertz_" else (1,)
-    if _expected(len(curve.n), len(signs)) > most:
+    if _expected(curve) > most:
         return Proof(None, "the proof takes too much work", 0)
     for sign in signs:
         side = side_of(curve, sign)
@@ -824,10 +824,13 @@ def prove(
 _SLACK = 1.25
 
 
-def _expected(rows: int, signs: int) -> int:
-    """About the most work of a proof for data with one peak: of 20 samples of
-    60 to 120 rows for each law, one took more."""
-    return (20 + 40 * signs) * rows + _A_STEP * (1 + signs)
+def _expected(curve: Curve) -> int:
+    """About the most work of a proof for data with one peak, by trying: few
+    of some 300 samples of 10 to 120 rows took more. A Gompertz is followed on
+    both sides of 0, and a GumbelLEV in windows that open late is cut finer."""
+    if curve.family in ("Gompertz_", "GumbelLEV_"):
+        return 100 * len(curve.n) + 3 * _A_STEP
+    return 60 * len(curve.n) + 2 * _A_STEP
 
 
 def ceiling_above(
