@@ -7,7 +7,7 @@ signal.signal(signal.SIGALRM,late)
 f=.03
 def funcs(B,disc):
     if disc:   # a count: the family's, thinned by a chance of 0.05 at each count
-        g=-np.log(.95); lo=1 if B is sp.Geometric else 0
+        g=-np.log(.95); lo=0 if B is sp.Poisson else 1
         H=lambda x,*p:B.Hf(x,*p)+g*(anp.maximum(x-lo+1.,0.)); S=lambda x,*p:anp.exp(-H(x,*p))
         h=lambda x,*p:1-(1-B.hf(x,*p))*.95
         lb=lambda x,*p:anp.where(x-1<lo,0.,H(anp.where(x-1<lo,x,x-1.),*p))
@@ -21,8 +21,8 @@ def law(B,names,F,way):
     return type("L",(type(B),),{k:(lambda v:lambda s,x,*p:v(x,*p))(F[k]) for k in names})("Mine")
 WAYS={"Hf":("Hf",),"sf":("sf",),"ff":("ff",),"log_sf":("log_sf",),"Hf hf":("Hf","hf"),"sf df":("sf","df"),"five":("Hf","hf","sf","ff","df"),"logs":("log_sf","log_ff","log_df")}
 no=0; C=collections.Counter(); bad=[]
-for s,(fam,disc) in enumerate((("Weibull",0),("Gamma",0),("LogNormal",0),("Gompertz",0),("NegativeBinomial",1),("Geometric",1))):
-    B=getattr(sp,fam); F=funcs(B,disc); r=np.random.default_rng([9720,s]); n=30; life=r.geometric(.15,n)+0. if disc else 9*r.weibull(1.7,n)+.3
+for s,(fam,disc) in enumerate(((sys.argv[3],int(sys.argv[4])),)):
+    B=getattr(sp,fam); F=funcs(B,disc); r=np.random.default_rng([9720,len(fam)]); n=30; life=r.geometric(.15,n)+0. if disc else 9*r.weibull(1.7,n)+.3
     i=np.arange(n); cen=i%4==0; Z=r.normal(size=(n,1)); own=r.uniform(1.3,2.5,n)
     lo,hi=(np.maximum(life-1,0),life+2) if disc else (.8*life,1.2*life); u=i%4
     ROWS={"exact":(life,life,0*i),"running":(life,life,np.where(cen,1,0)),"intervals":(lo,hi,0*i+2),"all kinds":(np.where(u==1,lo,life),np.where(u==1,hi,life),np.array([0,2,1,-1])[u])}
@@ -51,6 +51,6 @@ for s,(fam,disc) in enumerate((("Weibull",0),("Gamma",0),("LogNormal",0),("Gompe
                             d=g[0]-full[0]; k="right" if abs(d)<1e-4 else "LOWER" if d>0 else "higher"
                             if k!="right" and ours[0] is not None and abs(g[0]-ours[0])<1e-6: k="THE FAMILY'S"
                         C[k]+=1
-                        if k not in("right","both refused"): bad.append((k,fam,rn,wn,fn,nm,way,"nine",full[:2],"this",g[:2]))
+                        if k not in("right","both refused"): print(k,fam,rn,wn,fn,nm,way,"nine",full[:2],"this",g[:2],flush=True)
     print(part,fam,dict(C),flush=True)
 for b in sorted(bad,key=str): print(*b)
