@@ -44,6 +44,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | The same for all spreads up to `s0`, without a failure at a known age: the ceiling of other, worse rows at `s0`. | Any rows without a failure at a known age, any truncation | `normal_ceiling_from_worse_rows` | `NormalEnds.lean` |
 | For all spreads up to `s0`, with failures at known ages: two closed bounds. | Any rows, any truncation, if some row ends early and another starts late, and known ages lie inside their windows | `normal_ceiling_small_spreads` | `NormalEnds.lean` |
 | For all spreads from `1 / t` up: a sum of one number for each row, which depends on the mean over the spread only. | Any rows, any truncation; ages moved and scaled to lie from 0 to 1 | `normal_ceiling_large_spreads` | `NormalLevel.lean` |
+| **A ceiling for a Gompertz** over a strip of shapes of any sign, 0 included, for all rates at once. | Any rows, any truncation | `gompertz_ceiling_over_strip` | `GompertzStrip.lean` |
+| The same for all shapes from `-B` down: a sum of one number for each row, which depends only on the hazard that is to come in all. For all shapes from `B > 0` up a Gompertz is a Weibull on `e^age`, and has its ceilings. | Any rows, any truncation; each failure at a known age at least `1 / B` after its entry | `gompertz_ceiling_steep_down`, `gompertz_is_weibull` | `GompertzStrip.lean` |
 | Two ends and the strips between them leave no Weibull out. | Any rows | `walk_covers` | `CeilingEnds.lean` |
 | On complete data the best shape is the one root above 0 of `P(b)`, a sum over the failures, and there is one best Weibull. | Failures at known ages, watched from the start, with counts or weights, at two different ages | `complete_best_iff`, `complete_best_unique`, `shapeP_root` | `CompleteWeibull.lean` |
 | Newton's steps on `P` from any shape that is not below the best one never pass it, never rise, and go to it. So they need no check. | The same | `newton_from_above`, `shapeP_bend` | `CompleteWeibull.lean` |
@@ -115,7 +117,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
   the offset for more than three ages, that a fit in hand has the best offset, and the offset of an Exponential or a Rayleigh (Theorems 3, 29 and 31 of `other_measures.rst`, Lemma D, the second
   half of 27, and the paragraph after Theorem 1).
-- The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12 of `counting_peaks.rst`). A Gumbel is a
+- The ceiling for a Gumbel and a GumbelLEV. A Gumbel is a
   Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
   theorems do not allow (`Row.Legal`).
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
@@ -211,6 +213,8 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
 - `SurpyvalProofs/NormalEnds.lean`: **Theorem 14**, the small spreads: (a) `normal_ceiling_from_worse_rows`, (b) `normal_ceiling_small_spreads`. The second half of each is the mirror image of the first (`LineRow.flip`).
 - `SurpyvalProofs/NormalLevel.lean`: **Theorem 15**, the large spreads. (b) is `normal_ceiling_large_spreads`. (a) is `normal_drop` (rows without a known age may be left out) and then
   `normal_ceiling_over_strip` on a strip that starts at 0.
+- `SurpyvalProofs/GompertzStrip.lean`: **the ceiling for a Gompertz**: `gompLogLik`, its likelihood for rows of every kind in every window; Theorems 10a and 10b (`gompertz_ceiling_over_strip`), with the bounds of their parts over a strip
+  (`ageTilt_mono`, `ageSpread_anti`, `log_age_from_middle`), and Theorem 12 (`gompertz_ceiling_steep_down`).
 - `SurpyvalProofs/UnitsStrip.lean`, `units_strip`: such a strip for the 200 units, with the numbers it asks for.
 - `SurpyvalProofs/BestOf200.lean`, `best_of_200`: **the best answer of the 200 units is proven, not only found.** The shapes up to 1/40 and
   from 3 are done by hand, and 61 strips do the rest but for 0.89 to 0.92. No program is believed. It takes two minutes and 5 GB, so

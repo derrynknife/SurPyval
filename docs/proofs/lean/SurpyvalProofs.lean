@@ -60,3 +60,4 @@ import SurpyvalProofs.StripCeiling
 import SurpyvalProofs.NormalStrip
 import SurpyvalProofs.NormalEnds
 import SurpyvalProofs.NormalLevel
+import SurpyvalProofs.GompertzStrip
