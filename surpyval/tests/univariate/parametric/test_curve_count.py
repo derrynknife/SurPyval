@@ -353,7 +353,7 @@ def test_a_count_that_was_made_is_remembered_and_saved(monkeypatch):
     # (not for other parameters, nor once the theorems are off the list)
     back.params = np.array([30.0, 1.0])
     assert "proven" not in str(back.solution)
-    assert "optima" not in back.to_dict()
+    assert back.to_dict()["optima"]["number"] is None
     monkeypatch.setattr(solution, "is_read", lambda text: False)
     assert "exactly" not in str(days.solution)
 
