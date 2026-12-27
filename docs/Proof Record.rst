@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 121
-     - 1
+     - 122
+     - 0
      - 79
      - 95
    * - How many peaks?
@@ -1745,7 +1745,7 @@ Competing risks and multi-state
    * - ``ParametricCompetingRisks``
      - Interval or left censored, two causes or more, a cause with a shape of its own
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
      - Open
      - Open
      - On request: two causes, every cause known, no late entry (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
@@ -1777,7 +1777,7 @@ Competing risks and multi-state
    * - ``ParametricMultiState``, ``ParametricPanelMultiState``
      - Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
      - Open
      - Open
      - On request: two ways, no late entry (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
@@ -1901,7 +1901,7 @@ Competing risks and multi-state
 
 - **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start.
+  - *Enough:* (*proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start.
   - *There is none where:* (*argued*) Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or, where no unit entered after the start: one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window; or, of two causes, all the failures of one were in the last window, by the opening of which every other unit was last known to be working or had failed, but for those that failed in that same window
   - *Just enough:* ``sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["a", "b", "a", "b", "b", "a", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricCompetingRisks.fit([[1, 2], [3, 4], [5, 6]], ["a", "a", "b"], c=[2, 2, 2], dist=sp.Weibull)``
@@ -1916,7 +1916,7 @@ Competing risks and multi-state
 
 - **ParametricMultiState, ParametricPanelMultiState** (Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) What ``ParametricCompetingRisks`` needs of the same units, each way out as a cause.
+  - *Enough:* (*proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) What ``ParametricCompetingRisks`` needs of the same units, each way out as a cause.
   - *There is none where:* (*argued*) It is so for ``ParametricCompetingRisks``
   - *Just enough:* ``sp.ParametricMultiState.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["b", "d", "b", "d", "d", "b", None], ["a"] * 7, dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricMultiState.fit([[1, 2], [3, 4], [5, 6]], ["b", "b", "d"], ["a"] * 3, dist=sp.Weibull)``
