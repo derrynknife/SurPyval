@@ -16,9 +16,12 @@ from surpyval import (
     NelsonAalen,
     Poisson,
     SurpyvalData,
+    Turnbull,
     Weibull,
     WeibullPH,
 )
+from surpyval.univariate.nonparametric.fleming_harrington import fh_h
+from surpyval.univariate.nonparametric.rank_adjust import rank_adjust
 
 INF = math.inf
 NAN = math.nan
@@ -509,7 +512,7 @@ def test_a_row_that_says_something():
     assert loglik(SurpyvalData(**SAYS_NOTHING[5])) < -0.1
 
 
-def test_what_a_silent_row_still_counts_for():
+def test_the_scale_and_the_table_with_a_silent_row():
     data = SurpyvalData([1, 3, 4, 6], c=[0, 0, 0, 1], w=[1, 2, 3, 4])
     silent = SurpyvalData([0], c=[1], n=[3], w=[30.0])
     more = data + silent
@@ -519,6 +522,79 @@ def test_what_a_silent_row_still_counts_for():
     # one unit more, at risk at 0 alone
     ages, r, _ = SurpyvalData([0, 1, 3], c=[1, 0, 0]).to_xrd()
     assert (ages.tolist(), r.tolist()) == ([0.0, 1.0, 3.0], [3, 2, 1])
+
+
+# Theorem 5 -------------------------------------------------------------
+
+LIVES = {"x": [1.0, 3.0, 4.0, 6.0, 7.0], "c": [0, 0, 0, 1, 0]}
+
+
+def with_silent(count):
+    """The five lives, with ``count`` units running at 0 beside them."""
+    return SurpyvalData(
+        [*LIVES["x"], 0.0], [*LIVES["c"], 1], [1] * 5 + [count]
+    )
+
+
+@pytest.mark.parametrize("fitter", [KaplanMeier, NelsonAalen])
+def test_the_numbers_at_risk_do_not_see_a_silent_row(fitter):
+    plain = fitter.fit(SurpyvalData(**LIVES))
+    more = fitter.fit(with_silent(300))
+    ages = LIVES["x"]
+    assert np.array_equal(more.sf(ages), plain.sf(ages))
+    np.testing.assert_array_equal(more.cb(ages), plain.cb(ages))
+
+
+@pytest.mark.parametrize("estimator", ["Kaplan-Meier", "Nelson-Aalen"])
+def test_turnbulls_masses_do_not_see_a_silent_row(estimator):
+    """The masses at rest are the same, and so is the share that failed
+    of those at risk."""
+    x = [[3, 3], [5, 5], [8, 8], [9, 9], [4, 7], [0, 0]]
+    c = [0, 0, 0, 1, 2, 1]
+    ages = [3.0, 5.0, 7.0, 8.0]
+    plain, more = (
+        Turnbull.fit(
+            x[:rows], c[:rows], [1] * 5 + n, turnbull_estimator=estimator
+        ).sf(ages)
+        for rows, n in ((5, []), (6, [300]))
+    )
+    np.testing.assert_allclose(more, plain, rtol=1e-6)
+
+
+@pytest.mark.parametrize("share", [0.2, 0.5, 0.9])
+def test_fleming_harringtons_step_tends_to_kaplan_meiers(share):
+    steps = [fh_h(size, share * size) for size in (10, 1e3, 1e6)]
+    off = [abs(math.exp(-h) - (1 - share)) for h in steps]
+    assert off[0] > off[1] > off[2]
+    assert off[2] < 1e-5
+
+
+def test_the_adjusted_rank():
+    """``i = (N + 1) G``: a silent row changes ``N`` and nothing else."""
+    x = np.array(LIVES["x"])
+    c = np.array(LIVES["c"])
+    left = 1.0
+    want = []
+    for at, flag in enumerate(c):
+        risk = len(x) - at
+        if flag == 0:
+            left *= risk / (1 + risk)
+            want.append(1 - left)
+    for silent in (0, 1, 10):
+        ranks = rank_adjust(
+            np.r_[np.zeros(silent), x], c=np.r_[np.ones(silent, int), c]
+        )
+        got = ranks[~np.isnan(ranks)] / (len(x) + silent + 1)
+        np.testing.assert_allclose(got, want, rtol=1e-12)
+
+
+@pytest.mark.parametrize("heuristic", ["Mean", "Weibull", "ECDF_Adj"])
+def test_the_positions_that_do_not_see_a_silent_row(heuristic):
+    plain, more = (
+        Weibull.fit(d, how="MPP", heuristic=heuristic).params
+        for d in (SurpyvalData(**LIVES), with_silent(30))
+    )
+    np.testing.assert_allclose(more, plain, rtol=1e-9)
 
 
 # The covariates follow -------------------------------------------------

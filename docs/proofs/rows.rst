@@ -33,11 +33,15 @@ simple, and none of it is claimed to be new.
      - What the table of the numbers at risk (``to_xrd``) keeps of the rows, and what it
        loses.
    * - 4
-     - Rows that say nothing, and what they still count for.
+     - Which rows say nothing, for a family of laws.
    * - 5
-     - The same for a regression.
+     - They change nothing if and only if no computation uses them; for which measures
+       that is so by itself, and for which it is not.
+   * - 6
+     - The covariates follow their rows: Theorem 1 for a regression.
 
-The end says what is not proven, and which models do not take their rows from here. The
+The end says what is not proven, which models do not take their rows from here, and where
+a row that says nothing is used all the same. The
 tests are in ``surpyval/tests/test_rows_mean_what_the_proofs_say.py``.
 
 What a row is
@@ -169,10 +173,13 @@ difference of two values are the chances named in the theorem.
 ``test_the_likelihood_is_the_chance_given_the_window`` compares all legal rows with the
 chances worked out by hand, for a Weibull and for a Poisson, to ten digits.
 
-**A single infinite age.** The theorem asks for numbers, because ``SurpyvalData`` takes
-an infinite age in a one-column ``x``, with any flag, where the same row typed as
-``[inf, inf]`` is refused. No unit fails at :math:`\infty`: that row has the chance 0.
-Most fits refuse it later.
+**A single infinite age** is no age, and the theorem does not speak of it.
+``SurpyvalData`` takes one in a one-column ``x``, with any flag, where the same row typed
+as ``[inf, inf]`` is refused. A unit running at :math:`\infty` is one that never fails:
+Kaplan-Meier's estimate reads it so on purpose, and counts it at risk at every age. A
+unit failed by :math:`\infty`, or running at :math:`-\infty`, says nothing; a
+parametric fit takes it, gives the right estimate, and warns without need. The others
+have the chance 0, and the fits refuse them.
 
 Theorem 2: what may be done to the rows
 ---------------------------------------
@@ -349,50 +356,167 @@ of the time between them.
 Theorem 4: rows that say nothing
 --------------------------------
 
+**Definition.** *A row says nothing, for a family of laws, if for every law of the family
+the chance of what is known is the chance of its window.* Then it adds 0 to the
+log-likelihood, whatever the parameters. A failure at a known age adds a density and not
+a chance, and always says something. (On whole numbers it is a chance: a failure at 3
+seen through the window :math:`(2, 3]` says nothing.)
+
 **Theorem 4.** *Let the laws of a family live above an age* :math:`x_0` *(which may be*
-:math:`-\infty`\ *). A legal row that is not a failure at a known age adds 0 to the
-log-likelihood of every law of the family*
+:math:`-\infty`\ *), and let every law give a chance to every range above*
+:math:`x_0`\ *. A legal row, not a failure at a known age, says nothing if and only if*
+:math:`K` *and the window are the same above* :math:`x_0`\ *.*
 
-- *if* :math:`K` *and the window are the same above* :math:`x_0`\ *;*
-- *and then only, if every law gives a chance to every range above* :math:`x_0`\ *.*
+*Proof.* The window without :math:`K` is what the two chances differ by. If it lies below
+:math:`x_0` it has none. If some of it lies above, it holds a range there, as :math:`K`
+and the window are ranges, and that range has a chance. :math:`\square`
 
-*Such rows can be left out: without weights this changes neither the likelihood nor,
-therefore, its best answer, its regions and its curvature.*
+These are, in words:
 
-*Proof.* The row adds :math:`n \log [ P(X \in K) / P(l < X \le r) ]`, with :math:`K` in
-the window. This is 0 if and only if the window without :math:`K` has no chance. That
-is so if this part lies below :math:`x_0`. If some of it lies above, it holds a range
-there, as :math:`K` and the window are ranges, and that range has a chance.
-:math:`\square`
+.. list-table::
+   :header-rows: 1
+   :widths: 46 27 27
 
-These are, in words: a range equal to its window; a unit failed by the end of its
-window; a unit running at the start of its window (which ``SurpyvalData`` refuses, where
-the start is a finite ``tl``); and, in a family of lifetimes, a unit running at 0. The
-failures at a known age are left out of the theorem because they add a density. (A law
-on whole numbers has no density: there a failure at 3 seen through the window
-:math:`(2, 3]` says nothing either.)
+   * - Row
+     - Says nothing of
+     - ``SurpyvalData``
+   * - Running at :math:`x_0` or before, seen from there or before; so running at 0
+     - a family of lifetimes; not of a Normal
+     - takes it
+   * - Running at its own entry age ``tl``
+     - any family
+     - refuses it
+   * - A range as wide as its window
+     - any family
+     - takes it
+   * - Found failed by the end of its window ``tr``
+     - any family
+     - takes it
+   * - A range from :math:`-\infty` to :math:`\infty`
+     - any family
+     - refuses it
 
-A zero-inflated law can fail at 0, so there a unit running at 0 says something: that it
-was not among those. So it does where an offset can be below 0, and for the Normal and
-other laws of all ages.
+The family decides, and not the number 0. With zero inflation a unit running at 0 was not
+among those that failed at 0, and says so. With an offset that can be below 0, some laws
+of the family give a chance to the ages before 0. With only a share of the units that can
+fail nothing changes: the unit outlived 0 with the chance 1. An estimate without a law
+(Kaplan-Meier, Turnbull) is read here as one for lifetimes: all laws of the ages above 0.
 
-*What such a row still counts for.*
+Theorem 5: no computation uses them
+-----------------------------------
 
-- It is one of the units: in ``n``, in the number of units that a summary gives, and in
-  a bootstrap, which can draw it in another's place.
-- With weights it is in the scale :math:`k` of Theorem 2, which multiplies the whole
-  log-likelihood; the best answer is the same.
-- In ``to_xrd`` it is an age of its own if no other row has it. It is at risk at no
-  later age, so no estimate changes at any age after it; a Kaplan-Meier curve has a
-  point more, at 1.
-- The search for the best answer starts from another place, or divides by another
-  number of units, and can stop at another last digit. In the spacings and in the
-  plotted points the unit is counted as any other that left early.
+A row that says nothing stays in the data, as it was given. What it may do to a result is
+another question. Let :math:`D` be the data and :math:`D_0` the rows of it that say
+something, and :math:`T` anything worked out from data: an estimate, a bound, a test, a
+score.
 
-Theorem 5: the covariates follow their rows
+**Theorem 5.** *Adding rows that say nothing, or taking them away, never changes*
+:math:`T` *if and only if* :math:`T(D) = T(D_0)` *for all data with some row in*
+:math:`D_0`\ *.*
+
+*Proof.* If nothing changes, take away the rows of :math:`D` that say nothing, one after
+the other: :math:`T(D) = T(D_0)`. If :math:`T(D) = T(D_0)` for all data, two data sets
+that differ in such rows only have the same :math:`D_0`. :math:`\square`
+
+So there is one way for these rows to change nothing, which is that no computation uses
+them. For some measures the formula sees to it.
+
+**(a) The likelihood.** The terms are 0, so with and without them it is the same function
+of the parameters, and so are its best answer, its regions and its curvature. In the
+computer the derivative of a term that is 0 need not be, at the start of a support;
+``surpyval/utils/silent_rows.py`` proves the likelihood without a unit running there the
+same, and leaves the row out. With weights the scale :math:`k` of Theorem 2 has the row in
+it: the log-likelihood is another multiple of itself, with the same best answer.
+
+**(b) The numbers at risk.** A unit running at 0 is at risk at no age above 0. So at each
+age of a failure :math:`r_j` and :math:`d_j` are the same, and with them Kaplan-Meier's,
+Nelson-Aalen's, Fleming-Harrington's and Aalen-Johansen's estimates, their variances,
+the log-rank statistics, and the partial likelihood of a Cox model. The table has an age
+more, 0, where nothing happened.
+
+**(c) Turnbull's estimate** gives each row's units to the ages in the row, in proportion
+to the estimate :math:`p` itself, and takes the new :math:`p` in proportion to the
+counts. A row that says nothing is given to all ages in proportion to :math:`p` (with a
+window, together with the units that the window kept out). Let :math:`D_j(p)` be the
+counts of the other rows, and :math:`\lambda` what the silent ones add. At rest
+:math:`p_j` is in proportion to :math:`D_j(p) + \lambda p_j`, which it is if and only if
+it is in proportion to :math:`D_j(p)`. So the masses at rest are the same. Let there
+:math:`D_j = \nu p_j`. The numbers reported are
+
+.. math::
+
+    d_j = (\nu + \lambda) \, p_j , \qquad r_j = (\nu + \lambda) \sum_{i \ge j} p_i .
+
+*Kaplan-Meier's* :math:`1 - d_j / r_j` *and Nelson-Aalen's* :math:`d_j / r_j` *don't see*
+:math:`\lambda`\ *; Fleming-Harrington's does.* It takes the units that failed at one age
+as failing one after the other,
+
+.. math::
+
+    h_j = \frac{1}{r_j} + \frac{1}{r_j - 1} + \dots \quad (d_j \text{ terms, the last in part}) ,
+
+which depends on the size of :math:`d_j` and :math:`r_j` and not on their share alone. As
+:math:`\lambda` grows the sum becomes the area under :math:`1 / u` from
+:math:`r_j - d_j` to :math:`r_j`, and
+
+.. math::
+
+    h_j \to - \log \left( 1 - \frac{d_j}{r_j} \right) , \qquad
+    e^{-h_j} \to 1 - \frac{d_j}{r_j} :
+
+with many silent rows Fleming-Harrington's estimate becomes Kaplan-Meier's. For failures
+at 3, 5, 8 and 9 and one between 4 and 7, :math:`S(8)` is 0.277; with 300 units running at
+0 it is 0.201; Kaplan-Meier's is 0.2. Fleming-Harrington is the default there.
+
+This is the step of the likelihood, which the fit takes by its default algorithm, and for
+data with windows by both. With ``turnbull_algorithm="EM"`` and no windows it repeats
+the step with the estimate asked for. For Nelson-Aalen's and Fleming-Harrington's that
+is no step of the likelihood, the masses at rest are not in proportion to the counts,
+and both move.
+
+**(d) Plotting positions.** Those from (b) are the same. The others are
+:math:`(i - A) / (N + B)`, where :math:`N` is the number of units and :math:`i` a rank
+that is adjusted for the units running: after a failure with :math:`r` units left at
+risk, itself included, the rank :math:`i'` becomes :math:`i' + (N + 1 - i') / (1 + r)`.
+So :math:`N + 1 - i` is multiplied by :math:`r / (1 + r)` at each failure, and
+
+.. math::
+
+    i = (N + 1) \, G , \qquad G = 1 - \prod \frac{r}{1 + r} ,
+
+where :math:`G` has the failures and the units at risk there in it, and no silent row.
+The position :math:`((N + 1) G - A) / (N + B)` is free of :math:`N` for every :math:`G`
+if and only if :math:`A = 0` and :math:`B = 1`. So the positions ``Mean``, ``Weibull``
+and ``ECDF_Adj`` don't see the silent rows, and every other one does (``Blom``,
+``Median``, ``Benard``, ``Hazen``, ``Filliben``, ``Exact`` and the rest).
+
+**(e) Spacings.** A unit running at 0 adds :math:`\log S(0) = 0` to the sum of the log
+spacings. The mean is over all units, so it is another multiple of the same function.
+
+**(f) Moments** are of the ages of the failures and take no other rows. A silent row makes
+the fit refuse.
+
+**(g) The size of the sample** in AIC\ :sub:`c` and BIC is the number of failures, exact
+or in a range; where there is none, the number of units. A range as wide as its window,
+and a unit found failed by its ``tr``, are counted as failures, though nothing is known
+of when or whether they would have failed but what the window says of every unit. With no
+failure at all a unit running at 0 is counted.
+
+**(h) Drawing again** (a bootstrap, a jackknife, a permutation, a forest's trees). A
+silent row that is drawn takes the place of one that says something, so that these are
+fewer than there were, and a random number of them. The spread between the draws is then
+another one. Only a draw from :math:`D_0` has the same.
+
+**(i) What is worked out from all covariates** (their mean and spread, the most that a
+penalty weighs against, the cut points of a split) sees the covariates of a silent row.
+A mean over :math:`D_0` does not.
+
+The list of the places is at the end of the page.
+
+Theorem 6: the covariates follow their rows
 -------------------------------------------
 
-**Theorem 5.** *Theorem 1 holds for a regression, with the law of each row that of its
+**Theorem 6.** *Theorem 1 holds for a regression, with the law of each row that of its
 own covariates.*
 
 *Proof.* With covariates the rows are neither sorted nor put together
@@ -553,3 +677,107 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
 
 The plots, scores and diagnostics (``surpyval.diagnostics``, ``surpyval.metrics`` and the
 residuals) read their rows themselves too, and are not in this list.
+
+Where a row that says nothing is used
+-------------------------------------
+
+Found by adding units running at 0, with other covariates, to small data (and, where
+there is a window, ranges as wide as it and units found failed by its end), and comparing
+each result with that without them. Files are under ``surpyval/univariate``, functions
+as they are named there. This is a list of places found, and not a proof that there are
+no others.
+
+*The result is another one*
+
+.. list-table::
+   :header-rows: 1
+   :widths: 42 26 32
+
+   * - File
+     - Function
+     - Why
+   * - ``nonparametric/turnbull.py``
+     - ``_em``, ``turnbull``
+     - (c): Fleming-Harrington's estimate, the default; with
+       ``turnbull_algorithm="EM"`` and no windows Nelson-Aalen's too
+   * - ``nonparametric/plotting_positions.py``, ``rank_adjust.py``, ``filliben.py``
+     - ``plotting_positions``, ``rank_adjust``, ``filliben``
+     - (d), but for ``Mean``, ``Weibull``, ``ECDF_Adj``
+   * - ``information_criteria.py``
+     - ``ic_sample_size``, for all that call it
+     - (g)
+   * - ``nonparametric/life_table.py``
+     - ``_counts``
+     - counted as running through half of the first interval
+   * - ``nonparametric/_bands.py``
+     - ``band``, ``_band_sample_size``
+     - the number of units
+   * - ``nonparametric/nonparametric.py``
+     - ``smoothed_hf``
+     - the default bandwidth starts from the first age, 0
+   * - ``nonparametric/interval_logrank.py``
+     - ``_pooled_scores``, ``interval_logrank``
+     - the variance over all units
+   * - ``nonparametric/logrank_permutation.py``
+     - ``_blocks``, ``permutation_logrank``
+     - (h)
+   * - ``nonparametric/maxstat.py``
+     - ``maxstat_logrank``
+     - (i): the cut points allowed, and their variance
+   * - ``pseudo.py``
+     - ``_jackknife``, ``pseudo_survival`` and the others
+     - (h): the number of units
+   * - ``parametric/_pivotal.py``
+     - ``_units``
+     - the units that the bounds are simulated for
+   * - ``parametric/_bootstrap.py``, ``nonparametric/_bands.py``, ``regression/_bootstrap.py``, ``../_bootstrap.py``, ``../utils/data_ops.py``
+     - ``Resample`` and ``resample``
+     - (h)
+   * - ``regression/_penalised_fit.py``, ``regression/proportional_hazards/cox_penalised.py``
+     - ``fit_parametric_penalised``, ``fit_cox_penalised`` and the weighted and stratified ones
+     - (i): the spread of the covariates, and the likelihood per unit
+   * - ``regression/_fit_skeleton.py``
+     - ``center=True``
+     - (i): the baseline is at another mean; the coefficients are the same
+   * - ``../ml/forest``
+     - ``RandomSurvivalForest.fit``, the splits
+     - (h), (i)
+
+*The data are refused for a row that says nothing*
+
+.. list-table::
+   :header-rows: 1
+   :widths: 42 26 32
+
+   * - File
+     - Function
+     - Row
+   * - ``../utils/data_formats.py``
+     - ``_check_truncation_bounds``, ``_one_sided_rows``
+     - running at its ``tl``; a range from :math:`-\infty` to :math:`\infty`
+   * - ``parametric/_fit_inputs.py``
+     - ``_check_censoring_for_method``, ``_check_mps_data``
+     - moments: running at 0; spacings, least squares: a range or a window of its own
+   * - ``parametric/_exact.py``
+     - ``_chi2_design``, ``_complete``, ``_lawless_rows``, ``_poisson_design``
+     - running at 0, beside complete data
+   * - ``parametric/royston_parmar.py``
+     - ``RoystonParmar_.fit``
+     - running at 0: the log of the age
+   * - ``regression/buckley_james/buckley_james.py``, ``regression/rank_aft/rank_aft.py``, ``regression/quantile/quantile_regression.py``
+     - ``fit``
+     - running at 0: the log of the age
+   * - ``nonparametric/nonparametric_fitter.py``, ``nonparametric/plotting_positions.py``
+     - ``NonParametricFitter.fit``, ``plotting_positions``
+     - a range as wide as its window, found failed by ``tr``: ages and windows that these do not take
+   * - ``../utils/data_formats.py``
+     - ``_handled_xcnt_to_xrd``
+     - the same
+
+*Nothing changed* in the parametric fits by likelihood, with a share, an offset or a
+mixture, with their Wald and likelihood-ratio bounds; the Kaplan-Meier, Nelson-Aalen and
+Fleming-Harrington estimates with their variances and means; the log-rank, trend and
+max-combo tests; ``CoxPH`` with its robust variance and Firth's penalty, ``CoxAalen``,
+``AalenAdditive``, ``AdditiveHazards``, ``ProportionalOdds``, the Weibull regressions
+of the four kinds, ``DiscreteTimeRegression``, the two frailty models, ``FineGray``,
+the Aalen-Johansen estimate, the parametric competing risks and a Bayesian fit.
