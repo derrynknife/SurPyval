@@ -25,6 +25,10 @@ from surpyval.univariate.parametric.fitters._curve_ceiling import (
     ceiling_above,
     is_there_a_best,
 )
+from surpyval.univariate.parametric.fitters._logistic_peaks import (
+    ages_of,
+    top_beside,
+)
 from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
@@ -101,7 +105,7 @@ _LADDER = (
     ("Powell", None, None),
 )
 
-_MLE_FAILED = (
+MLE_FAILED = (
     "MLE Failed; returning the optimiser's starting point "
     "(a probability-plot fit, or a rougher initial guess where "
     "the distribution has none) instead. "
@@ -1674,7 +1678,7 @@ def _unverified_outcome(search: _Search) -> tuple[Any, Any, bool]:
             False,
         )
     if (not res.success) or (np.isnan(res.x).any()):
-        return _MLE_FAILED, None, True
+        return MLE_FAILED, None, True
     return None, None, False
 
 
@@ -2726,7 +2730,11 @@ def _ceiling_on_the_curve(
     ):
         return None
     peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
-    if not peaks or higher(-peaks[0].log_likelihood, neg_ll):
+    if peaks and higher(-peaks[0].log_likelihood, neg_ll):
+        return None
+    # (a Logistic's ceiling is for the whole likelihood: for one that is level
+    # about its top, too, or has one peak at most, where none was looked for)
+    if not peaks and ages_of(model.dist, model.surv_data) is None:
         return None
     info = model.fitting_info
     params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
@@ -2741,6 +2749,41 @@ def _ceiling_on_the_curve(
     if not is_there_a_best(model.dist, model.surv_data, params, proof):
         return None
     return proof.gap
+
+
+def _to_the_top_beside(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search | None:
+    """``search`` moved to the top of the peak that it ended beside, for a
+    Logistic or a LogLogistic, or ``None`` where that is no higher: with 1e5
+    units and more it can end 1e-3 short, which is next to nothing of the
+    log-likelihood and too much for a proof."""
+    neg_ll = float(search.res.fun)
+    if (
+        not (_ONE_FIT.get() or {}).get("asked")
+        or estimates_only_active()
+        or not _is_plain(model)
+        or search.runaway
+        or search.falling
+        or not np.isfinite(neg_ll)
+        or ages_of(model.dist, model.surv_data) is None
+    ):
+        return None
+    params = model.fitting_info["inv_trans"](
+        model.fitting_info["const"](search.res.x)
+    )
+    top = top_beside(model.dist, model.surv_data, params)
+    if top is None:
+        return None
+    x = np.asarray(model.fitting_info["transform"](top), dtype=float)
+    value = np.inf
+    if np.all(np.isfinite(x)):
+        value = float(fun(x, False, False, False, True))
+    if not value < neg_ll:
+        return None
+    res = OptimizeResult(search.res)
+    res.x, res.fun = x, value
+    return search._replace(res=res)
 
 
 def _higher_on_the_curve(
@@ -2894,6 +2937,11 @@ def mle(model: "Parametric") -> Any:
             ceiling = _family_ceiling(model, search)
             if ceiling is None:
                 ceiling = _ceiling_on_the_curve(model, search)
+            if ceiling is None:
+                nearer = _to_the_top_beside(model, fun, search)
+                if nearer is not None:
+                    ceiling = _ceiling_on_the_curve(model, nearer)
+                    search = search if ceiling is None else nearer
             if ceiling is not None:
                 res = OptimizeResult(search.res)
                 res.success = True

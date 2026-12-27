@@ -22,6 +22,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad, jacobian
 from autograd.differential_operators import make_vjp
+from autograd.tracer import isbox
 from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.univariate.parametric.fitters import (
@@ -222,8 +223,9 @@ def split_log_linear(
     parameters (the first ``fitter.k_dist`` of ``params``) and the
     multiplier ``fitter._phi(Z, *coefficients)`` for ``Z`` read as rows.
     The parameters stay autograd values, so the likelihood built from
-    them can be differentiated."""
-    x = np.atleast_1d(np.asarray(x, dtype=float))
+    them can be differentiated; and so do ages that are one, for the slope
+    in them (``parametric._since_entry``)."""
+    x = np.atleast_1d(x if isbox(x) else np.asarray(x, dtype=float))
     Z = np.atleast_2d(np.asarray(Z, dtype=float))
     k = fitter.k_dist
     return x, params[:k], fitter._phi(Z, *params[k:])

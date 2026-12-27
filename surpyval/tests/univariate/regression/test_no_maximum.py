@@ -958,12 +958,12 @@ def test_2397_a_walk_ends_at_an_edge(monkeypatch):
     calls = []
     point = baseline_profile.profile_point
 
-    def followed(fun, guess, j, w):
+    def followed(fun, guess, j, w, lost=None):
         calls.append(w)
         assert len(calls) < 200
         if guess[0] - w > 0.3 * (guess[0] + 40.3):
             return None
-        return point(fun, guess, j, w)
+        return point(fun, guess, j, w, lost)
 
     monkeypatch.setattr(baseline_profile, "profile_point", followed)
     found = baseline_profile.walk_profile(
@@ -1004,11 +1004,11 @@ def test_2397_a_maximum_past_the_most_points_is_no_run_off(monkeypatch):
     calls = []
     point = baseline_profile.profile_point
 
-    def followed(fun, guess, j, w):
+    def followed(fun, guess, j, w, lost=None):
         calls.append(w)
         if abs(guess[0] - w) > 0.5:
             return None
-        return point(fun, guess, j, w)
+        return point(fun, guess, j, w, lost)
 
     monkeypatch.setattr(baseline_profile, "profile_point", followed)
     found = baseline_profile.walk_profile(
@@ -1500,7 +1500,9 @@ def test_no_family_names_survivors_where_there_are_none(family):
         model = fit(**data)
     assert model.maximum == "no finite maximum"
     said = " ".join(str(w.message) for w in caught)
-    assert "grow without bound" in said
+    # (of the distributional fit the baseline and its coefficient run on
+    # together: which of them is named is a matter of where the search stops)
+    assert "grow without bound" in said or "run on" in said
     assert "survivors" not in said
 
 
@@ -1521,3 +1523,33 @@ def test_units_that_idled_before_they_failed_are_no_survivors():
     said = str(caught[0].message)
     assert "coefficient(s) [0] grow without bound" in said
     assert "survivors" not in said
+
+
+def test_a_walk_ends_where_its_profile_has_levelled_off(monkeypatch):
+    # The profile of sigma rises to its limit and stays there, to the last
+    # place. The walk went on to where sigma^2 is no number, 1,460 looks at
+    # the derivatives in all and over two minutes, and took a false point at
+    # that edge for the end of the rise: the fit said "unverified"
+    # fmt: off
+    x = [12.99, 9.144, 8.277, 8.36, 6.006, 3.798, 6.917, 5.874, 6.896, 7.833,
+         4.328, 6.512, 8.374, 3.094, 16.7, 11.98, 8.571, 5.725, 6.255, 10.22,
+         3.655, 15.54, 7.33, 21.51]
+    Z = [-0.279, -1.198, -0.496, 0.611, 0.364, -0.483, -0.083, 0.281, 0.607,
+         -0.707, -0.449, 0.304, -1.023, 0.68, -0.853, 0.829, -1.236, -0.483,
+         0.225, 0.052, 1.328, -1.335, 0.651, 0.882]
+    # fmt: on
+    looks = []
+    known = baseline_profile.filled_derivatives
+
+    def counted(*args, **kwargs):
+        looks.append(1)
+        return known(*args, **kwargs)
+
+    monkeypatch.setattr(baseline_profile, "filled_derivatives", counted)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormalAFT.fit(
+            x, Z=np.array(Z)[:, None], c=[1, -1, -1, -1] * 6, tl=0.4
+        )
+    assert model.maximum == "no finite maximum"
+    assert 0 < len(looks) < 400

@@ -27,6 +27,7 @@ from ._maximum_exists import (
 )
 from ._start_stop import joined_rows
 from .fitters._curve_ceiling import ceiling_above, is_there_a_best
+from .fitters._logistic_peaks import ages_of
 from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
     best_limit,
@@ -262,11 +263,14 @@ _CURVE_PAGE = "proofs/counting_peaks"
 
 def _on_one_curve(model: Any) -> str:
     """The theorems of a ceiling on the one curve that the peaks of a family
-    are on (``fitters._curve_ceiling``), for a plain fit to truncated data."""
+    are on (``fitters._curve_ceiling``), or over all members of a Logistic or a
+    LogLogistic, for a plain fit to truncated data."""
     plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
     if not plain or model._user_fixed_idx() or model.data is None:
         return ""
     model._ensure_surv_data()
+    if ages_of(model.dist, model.surv_data) is not None:
+        return "proofs/logistic_peaks: Theorems 4, 5, 6, 7 and 8"
     if curve_of(model.dist, model.surv_data) is None:
         return ""
     name = type(model.dist).__name__
@@ -274,6 +278,8 @@ def _on_one_curve(model: Any) -> str:
         return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
     if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
         return f"{_CURVE_PAGE}: Theorems 10a, 10b and 11"
+    if name in ("Normal_", "LogNormal_"):
+        return f"{_CURVE_PAGE}: Theorems 13, 14 and 15"
     return ""
 
 

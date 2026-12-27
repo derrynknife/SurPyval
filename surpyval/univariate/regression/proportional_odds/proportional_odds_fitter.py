@@ -283,7 +283,8 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     ) -> "tuple[Numeric, tuple, Boxable, Boxable]":
         """``(x, dist_params, log S_0, log(phi S_0))``, the log of ``phi``
         being the linear predictor, which no size of it overflows."""
-        x = np.atleast_1d(np.asarray(x, dtype=float))
+        # (a slope in the ages passes: ``_since_entry`` takes one)
+        x = np.atleast_1d(x)
         Z = np.atleast_2d(np.asarray(Z, dtype=float))
         dist_params = params[: self.k_dist]
         log_S0 = self.log_sf_dist(x, *dist_params)
