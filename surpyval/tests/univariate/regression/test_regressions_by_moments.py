@@ -403,3 +403,44 @@ def test_a_plot_has_no_band():
     ax = sp.WeibullAFT.fit(x, Z).plot(ax=plt.figure().gca())
     assert len(ax.collections) > 0
     plt.close("all")
+
+
+@pytest.mark.parametrize("apart", [1e-13, 1e-11, 1e-6, 0.999e-3, 1.001e-3])
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "LogLogistic"])
+def test_ages_that_the_covariates_all_but_explain(name, apart):
+    """The shape is as good as the digits of the ages allow: for logs of the
+    ratios ``apart`` times as far from each other, one over ``apart`` times
+    as large."""
+    rng = np.random.default_rng([2423, 13])
+    logs = rng.normal(size=12)
+    logs -= logs.mean()
+    logs /= logs.std()
+    dist = getattr(sp, name)
+
+    def fitted(k):
+        found = direct.Coefficients(
+            np.zeros(1), np.zeros(0), 0.0, k * logs, np.full(12, 1e-18), 1
+        )
+        return direct.by_spacings(found, np.ones(12), dist).params[1]
+
+    power = 1.0 if name == "LogNormal" else -1.0
+    assert fitted(apart) == pytest.approx(fitted(1.0) * apart**power, rel=1e-6)
+
+
+def test_the_shape_of_ages_that_agree_to_many_digits():
+    mp = pytest.importorskip("mpmath")
+    rng = np.random.default_rng([2423, 14])
+    x = 20.0 * (1 + 1e-12 * rng.normal(size=12))
+    Z = np.repeat([0.0, 1.0], 6)
+    x[6:] *= 3
+    with mp.workdps(50):
+        square = mp.mpf(0)
+        for group in (x[:6], x[6:]):
+            ages = [mp.mpf(float(v)) for v in group]
+            mean = sum(ages) / 6
+            square += sum((v / mean - 1) ** 2 for v in ages)
+        shape = float(mp.pi / mp.sqrt(6 * square / 12))
+    fit = sp.WeibullAFT.fit(x, Z, how="MOM", center=True)
+    assert fit.params[1] == pytest.approx(shape, rel=1e-3)
+    near = sp.WeibullAFT.fit(x, Z, how="MPS", center=True).params[1]
+    assert 0.5 < near / shape < 1.5
