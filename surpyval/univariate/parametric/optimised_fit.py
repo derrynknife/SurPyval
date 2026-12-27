@@ -1065,10 +1065,9 @@ turnbull_estimator, hr
                     )
                     return alt, alt_info
 
-                for start in starts:
-                    results = self._better_fit(
-                        model, results, *from_start(start)
-                    )
+                results = self._from_each_start(
+                    model, results, starts, from_start
+                )
                 results = self._from_above(
                     model,
                     results,
@@ -1332,6 +1331,27 @@ turnbull_estimator, hr
             make_robust(model)
 
         return model
+
+    def _from_each_start(
+        self,
+        model: Parametric,
+        results: dict,
+        starts: list,
+        from_start: Callable[[Any], tuple[dict, dict]],
+    ) -> dict:
+        """The best of ``results`` and of the searches from ``starts``."""
+        for start in starts:
+            if not self._leads_back(model.surv_data, start, results):
+                found = from_start(start)
+                results = self._better_fit(model, results, *found)
+        return results
+
+    def _leads_back(
+        self, surv_data: SurpyvalData, start: Any, results: dict
+    ) -> bool:
+        """Whether a search from ``start`` is known to have nothing to find
+        but the peak of ``results``; not by default."""
+        return False
 
     def _from_above(
         self,

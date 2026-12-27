@@ -10,6 +10,9 @@ from autograd.tracer import getval
 from scipy.optimize import minimize_scalar
 from scipy.special import exp1
 
+from surpyval.univariate.parametric.fitters.ordinary_peak import (
+    is_ordinary_peak,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -64,6 +67,10 @@ def _z_exp_e1(z: Boxable) -> Boxable:
 
 # d/dz [z e^z E1(z)] = (1 + 1/z) z e^z E1(z) - 1
 defvjp(_z_exp_e1, lambda ans, z: lambda g: g * ((1.0 + 1.0 / z) * ans - 1.0))
+
+
+#: The share that the search for a peak at a share of 1 starts from
+_NEXT_TO_1 = 0.999
 
 
 class Gompertz_(OptimisedFitMixin, ParametricFitter):
@@ -226,7 +233,30 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         if onp.any(onp.asarray(surv_data.c) == 0):
             return None
         starts = self._starts_without_a_share(surv_data)
-        return onp.append(starts[0], 0.999) if starts else None
+        return onp.append(starts[0], _NEXT_TO_1) if starts else None
+
+    def _leads_back(
+        self, surv_data: SurpyvalData, start: Any, results: dict
+    ) -> bool:
+        """Of the start with a share next to 1 (:meth:`_lfp_whole_start`),
+        which is for a peak there: whether there is none, as the likelihood
+        rises when the share comes down from 1, and ``results`` are at an
+        ordinary peak, or at the end where the share is 0. The search from it
+        went for 23 seconds to where they are."""
+        if onp.size(start) != 3 or onp.ravel(start)[-1] != _NEXT_TO_1:
+            return False
+        if results.get("_runaway") or not results.get("_verified"):
+            return False
+        with onp.errstate(all="ignore"):
+            whole, less = (
+                float(self._neg_ll_func(surv_data, *start[:2], 0.0, 0.0, p))
+                for p in (1.0, _NEXT_TO_1)
+            )
+        params, share = results["params"], float(results["lfp_p"])
+        return less < whole and (
+            share < 1e-6
+            or is_ordinary_peak(self, surv_data, params, 0.0, share, 1.0)
+        )
 
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict

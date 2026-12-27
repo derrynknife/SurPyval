@@ -400,3 +400,42 @@ def test_a_fit_on_its_way_to_a_limit_is_not_given(dist, rows):
     """Both were "not proven", without a word."""
     with pytest.raises(NoFiniteMaximumError, match=REFUSED):
         dist.fit(lfp=True, **rows)
+
+
+#: Units found failed between two looks, some still running
+LOOKED_AT = dict(
+    x=[[15, 18], [11, 14], [11, 14], [13, 16], [12, 15], [23, 23]]
+    + [[18.4, 18.4], [15, 18], [5, 8], [14, 17], [7, 10], [6, 9]],
+    c=[2, 2, 2, 2, 2, 1, 1, 2, 2, 2, 2, 2],
+    tl=[-INF, 3.3, 3.3, -INF, -INF, 6.9, 5.52, -INF, -INF, -INF, 2.1, 1.8],
+    tr=[INF, 25.9, 33.2, 24.1, INF, INF, INF, 32.5, INF, 42.1, 16.5, 21.3],
+)
+
+
+def test_no_search_from_a_share_of_1_where_none_is_near(monkeypatch):
+    """It took 23 seconds, to the peak that the first two had found in a
+    tenth of one."""
+    gompertz, starts = type(sp.Gompertz), []
+    search = gompertz._fit_numerically
+
+    def kept(self, *args, **kwargs):
+        found = search(self, *args, **kwargs)
+        starts.append(found["lfp_p"])
+        return found
+
+    monkeypatch.setattr(gompertz, "_fit_numerically", kept)
+    model, _ = quietly(sp.Gompertz.fit, lfp=True, **LOOKED_AT)
+    assert len(starts) == 2 and 0.5 < model.lfp_p < 0.7
+    whole = sp.Gompertz._lfp_whole_start(sp.SurpyvalData(**LOOKED_AT))
+    peak = {
+        "params": model.params,
+        "lfp_p": model.lfp_p,
+        "_verified": True,
+    }
+    asked = sp.Gompertz._leads_back, model.surv_data, whole
+    assert asked[0](*asked[1:], peak)
+    # but from a search that ran off, or that did not arrive, it is made
+    assert not asked[0](*asked[1:], {**peak, "_runaway": ["rate"]})
+    assert not asked[0](*asked[1:], {**peak, "_verified": False})
+    off = {**peak, "params": model.params * [1.0, 1.5]}
+    assert not asked[0](*asked[1:], off)
