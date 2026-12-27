@@ -344,3 +344,25 @@ def test_a_row_that_says_no_more_than_its_window():
     assert data.x[0].tolist() == [2, 3]
     counts = _since_entry.split_counts(data)
     assert counts.tolist() == [0, *data.n[1:]]
+
+
+@pytest.mark.parametrize("kind", ["PH", "AFT"])
+@pytest.mark.parametrize("own", [(-1.0, 2e5), (-2.0, 3e5)])
+def test_a_hazard_that_falls_much_after_the_entry(own, kind):
+    """A unit that entered at 20 and was found failed at 40: its chance was
+    taken from the hazard at 30, and its log was 7 and 16 too low."""
+    fitter = getattr(sp, kind)(sp.Gompertz)
+    rows = [(5, 0, -np.inf), (6, 0, -np.inf), (7, 1, -np.inf), (40, -1, 20)]
+
+    def log_likelihood(rows):
+        x, c, tl = (np.array(v, dtype=float) for v in zip(*rows))
+        data = sp.SurpyvalData(x, c.astype(int), tl=tl)
+        data.add_covariates(np.zeros((len(x), 1)))
+        return -fitter.neg_ll(data, *own, 0.0)
+
+    shape, rate = own
+    # (what it gathers from 20 to 40, with no difference of large numbers)
+    gathered = rate / -shape * np.exp(20 * shape) * -np.expm1(20 * shape)
+    right = np.log(-np.expm1(-gathered))
+    ours = log_likelihood(rows) - log_likelihood(rows[:3])
+    assert ours == pytest.approx(right, abs=1e-8)

@@ -86,6 +86,12 @@ Not in the list: failures of one branch by itself, which its author has.
   units. It takes them by `_since_entry.split_counts`, and the other rows by
   `without` (`test_since_entry.py::test_the_slope_in_the_counts_is_each_row`).
   With silent-rows in, a row can be in no part of the split data: it counts 0.
+- window-falling-hazard (#2401) with late-entry-row-by-row (#2367),
+  `parametric/_since_entry.py`, `failed_by`: #2367 has a "hazard in the middle
+  times the width" of its own, for units that entered late, which #2401 does not
+  reach. It asks `_rate_across.where_it_changes` too
+  (`test_since_entry.py::test_a_hazard_that_falls_much_after_the_entry`). In
+  `regression/_likelihood.py` both imports stay.
 - complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
   out of `_fit_from_surpyval_data`, and `_search_units` out of
   `fit_log_linear`, to keep flake8's limit of 25.

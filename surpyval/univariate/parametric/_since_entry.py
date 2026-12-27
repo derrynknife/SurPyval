@@ -123,21 +123,32 @@ def ll_since_entry(
     masks that say whose they are), as the likelihood reads them: a caller can
     have put counts of its own there, to take a derivative in them."""
     # (which itself imports this module)
+    from ._rate_across import where_it_changes
     from .parametric_fitter import log1mexp
 
     places = _places(data)
+
+    def across(low: Any, high: Any, of: npt.NDArray) -> Any:
+        """The hazard from ``low`` to ``high``: that in the middle times the
+        width, or its sum where it changes much on the way."""
+        by_log = bool(onp.all(low > 0))
+        middle, width = low + 0.5 * (high - low), high - low
+        if by_log:
+            middle = onp.sqrt(low) * onp.sqrt(high)
+            width = middle * onp.log1p((high - low) / low)
+        rough = hf(middle, of) * width
+        return where_it_changes(rough, low, high, of, hf, by_log)
 
     def failed_by(since: Any, until: Any, of: npt.NDArray) -> Any:
         """The log chance to fail from ``since`` to ``until``, of one alive."""
         at_since, at_until = log_sf(since, of), log_sf(until, of)
         sure = onp.isneginf(_plain(at_until))
         gap = at_since - np.where(sure, 0.0, at_until)
-        # (a difference that has few digits left is the hazard times the time)
+        # (a difference that has few digits left is taken from the hazard)
         few = ~sure & (_plain(gap) <= FEW_DIGITS * onp.abs(_plain(at_since)))
         if few.any():
-            width = until - since
-            middle = onp.where(few, since + 0.5 * width, since)
-            gap = np.where(few, hf(middle, of) * width, gap)
+            found = across(since[few], until[few], of[few])
+            gap = np.where(few, found[onp.maximum(few.cumsum() - 1, 0)], gap)
         return np.where(sure, 0.0, log1mexp(np.where(sure, 1.0, gap)))
 
     ll: Any = 0.0
