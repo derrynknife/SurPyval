@@ -21,9 +21,18 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     search_floor,
 )
+from surpyval.univariate.parametric.fitters._curve_ceiling import (
+    ceiling_above,
+    is_there_a_best,
+)
 from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
+)
+from surpyval.univariate.parametric.fitters._one_curve import (
+    Top,
+    peaks_of,
+    the_highest,
 )
 from surpyval.univariate.parametric.fitters._share_law import (
     power_law_with_share,
@@ -2356,15 +2365,32 @@ _ONE_FIT: ContextVar[dict | None] = ContextVar(
 )
 
 
+#: Whether the next fit is the one that a user asked for (:func:`asked_for`)
+_ASKED: ContextVar[bool] = ContextVar("surpyval_asked", default=False)
+
+
+@contextmanager
+def asked_for() -> Iterator[None]:
+    """A fit by the public ``fit``: it proves what it can and tells of other
+    peaks. One that another model or fit makes on its way does neither."""
+    token = _ASKED.set(True)
+    try:
+        yield
+    finally:
+        _ASKED.reset(token)
+
+
 @contextmanager
 def one_fit() -> Iterator[None]:
     """The span of one fit, across its starts (``optimised_fit``): a family's
     proof keeps there what it learnt of the data (where its ceiling ran out
     of work), for the fit's other starts."""
-    token = _ONE_FIT.set({})
+    token = _ONE_FIT.set({"asked": _ASKED.get()})
+    inner = _ASKED.set(False)
     try:
         yield
     finally:
+        _ASKED.reset(inner)
         _ONE_FIT.reset(token)
 
 
@@ -2417,6 +2443,100 @@ def _over_an_entry(
     start, value = found
     limit = offset_limit(model)() if search.runaway else None
     return start if limit is None or higher(value, limit) else None
+
+
+#: The most work, in strips times rows, that a fit does for the proof that its
+#: answer is the best (``_curve_ceiling``): some 0.15 s, enough for 100
+#: different rows, or 50 for a GumbelLEV or a Gompertz. More is for
+#: ``maximum_check()``.
+_WORK_AT_FIT = 9_000
+
+
+def _at_a_known_peak(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search:
+    """``search`` at the highest of the peaks found on the one curve of the
+    family (``_one_curve``), where it ended as high as that and took it for a
+    parameter running off: a peak at which the data hardly tell the parameters
+    looks like that to Newton's test. It has to be above every simpler law
+    that the family tends to."""
+    neg_ll = float(search.res.fun)
+    if (
+        not (search.runaway or search.falling)
+        or not _is_plain(model)
+        or not np.isfinite(neg_ll)
+    ):
+        return search
+    top = the_highest(model.dist, model.surv_data, _ONE_FIT.get())
+    if top is None:
+        return search
+    limit = best_limit(model.dist, model.surv_data)
+    if limit is not None and not limit.beaten_by(top.log_likelihood):
+        return search
+    x = np.asarray(model.fitting_info["transform"](top.params), dtype=float)
+    value = float(fun(x, *_PLAIN)) if np.all(np.isfinite(x)) else np.inf
+    if not value <= neg_ll + 1e-9 * max(1.0, abs(neg_ll)):
+        return search
+    res = OptimizeResult(search.res)
+    res.x, res.fun, res.success = x, value, True
+    return _Search(res, search.optimizer, True)
+
+
+def _ceiling_on_the_curve(
+    model: "Parametric", search: _Search
+) -> float | None:
+    """:func:`_family_ceiling` for a family whose peaks are those of one curve
+    (``_one_curve``), on truncated data, at the highest of those found."""
+    x = np.asarray(search.res.x, dtype=float)
+    neg_ll = float(search.res.fun)
+    if (
+        not (_ONE_FIT.get() or {}).get("asked")
+        or estimates_only_active()
+        or not _is_plain(model)
+        or search.runaway
+        or not np.all(np.isfinite(x))
+        or not np.isfinite(neg_ll)
+    ):
+        return None
+    peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
+    if not peaks or higher(-peaks[0].log_likelihood, neg_ll):
+        return None
+    info = model.fitting_info
+    params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
+    # (a maximum far short of the checks can still be shown, and one that has
+    # passed them be a lower peak)
+    proof = ceiling_above(
+        model.dist, model.surv_data, params, neg_ll, _WORK_AT_FIT
+    )
+    if proof.gap is None or proof.gap > PROVEN_WITHIN:
+        return None
+    # (nothing is higher, but the likelihood can be as high in a limit)
+    if not is_there_a_best(model.dist, model.surv_data, params, proof):
+        return None
+    return proof.gap
+
+
+def _higher_on_the_curve(
+    model: "Parametric",
+    search: _Search,
+    neg_ll: float,
+    peaks: "list[Top]",
+) -> npt.NDArray | None:
+    """The parameters to search again from, where the highest of ``peaks``,
+    those of a family with one best second parameter at each value of the
+    first (``_one_curve``), is above the answer of ``search``. Where the search
+    ran off, that peak has to beat every simpler law that the family tends to
+    as well."""
+    if not peaks or not np.isfinite(neg_ll):
+        return None
+    top = peaks[0]
+    if not higher(-top.log_likelihood, neg_ll):
+        return None
+    if search.runaway or search.falling:
+        limit = best_limit(model.dist, model.surv_data)
+        if limit is not None and not limit.beaten_by(top.log_likelihood):
+            return None
+    return top.params
 
 
 def _off_a_level(
@@ -2530,8 +2650,11 @@ def mle(model: "Parametric") -> Any:
             )
         proven = gap is not None
         if not proven and not on_an_end:
+            search = _at_a_known_peak(model, fun, search)
             search = _to_the_top(model, fun, (jac, hess_kept), args, search)
             ceiling = _family_ceiling(model, search)
+            if ceiling is None:
+                ceiling = _ceiling_on_the_curve(model, search)
             if ceiling is not None:
                 res = OptimizeResult(search.res)
                 res.success = True
@@ -2614,6 +2737,15 @@ def mle(model: "Parametric") -> Any:
             if proven
             else _over_an_entry(model, search, fun, args, u_full, neg_ll_val)
         )
+        # (a family whose peaks can all be found)
+        # (looked for already where the proof is of the highest of them)
+        results["_peaks"] = (_ONE_FIT.get() or {}).get("peaks", [])
+        if not proven and _is_plain(model):
+            peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
+            results["_peaks"] = peaks
+            results["_higher_peak"] = _higher_on_the_curve(
+                model, search, neg_ll_val, peaks
+            )
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
