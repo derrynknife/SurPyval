@@ -32,24 +32,24 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 101
+     - 110
      - 0
-     - 97
+     - 88
      - 98
    * - How many peaks?
-     - 71
+     - 82
      - 0
      - 12
-     - 213
+     - 202
    * - Does a climb with halved steps reach it?
      - 47
      - 0
      - 7
      - 242
    * - Is the fit in hand it?
-     - 83
+     - 94
      - 0
-     - 105
+     - 94
      - 108
 
 One sample, by maximum likelihood
@@ -1166,18 +1166,18 @@ Semi-parametric regression
    * - ``CoxPH``, with any ties, strata, late entry and weights
      - Any that it takes
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 2 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/regression/proportional_hazards/cox_ph.py``, ``univariate/regression/proportional_hazards/cox_separation.py``, :doc:`Parametric Estimation`
    * - ``CoxPH.fit_case_cohort``, with any of its methods, and ``fit_nested_case_control``
      - Any that they take
      - Partial likelihood
      - Open
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`
      - ``utils/maximum_proof.py``, :doc:`Parametric Estimation`
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
      - One cause, any censoring, without truncation
@@ -1240,7 +1240,7 @@ Semi-parametric regression
 
 - **CoxPH, with any ties, strata, late entry and weights** (Any that it takes)
 
-  - *Exactly when:* (*argued*) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination.
   - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1], tie_method='exact')``
 
@@ -1721,10 +1721,10 @@ Competing risks and multi-state
    * - ``CompetingRisksProportionalHazards``, ``FineGray``, with strata, late entry and weights
      - Any that they take
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 4 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`
      - ``univariate/competing_risks/regression/fine_gray.py``, ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - ``MultiStateProportionalHazards``
      - Any that it takes
@@ -1769,7 +1769,7 @@ Competing risks and multi-state
 
 - **CompetingRisksProportionalHazards, FineGray, with strata, late entry and weights** (Any that they take)
 
-  - *Exactly when:* (*argued*) What ``CoxPH`` needs, of each cause. For ``FineGray`` the units that failed of another cause stay at risk to the end.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/cox>`) What ``CoxPH`` needs, of each cause. For ``FineGray`` the units that failed of another cause stay at risk to the end.
   - *Just enough:* ``sp.FineGray.fit([1, 2, 3, 4], [[0], [1], [0], [1]], ["a", "a", "a", "b"], event="a")``
   - *Just short:* ``sp.FineGray.fit([1, 2, 3, 4], [[1], [1], [0], [0]], ["a", "a", "b", "b"], event="a")``
 
