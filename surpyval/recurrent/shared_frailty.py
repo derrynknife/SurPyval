@@ -78,6 +78,7 @@ from surpyval.recurrent.joint_frailty import (
     minimise,
 )
 from surpyval.recurrent.parametric.spline_nhpp import event_times
+from surpyval.recurrent.regression._growth_limit import stopped_at_a_limit
 from surpyval.recurrent.regression._separation import (
     no_maximum,
     refuse_or_flag,
@@ -886,7 +887,11 @@ def fit_shared_frailty(
             stacklevel=caller_stacklevel(),
         )
     if not ran_off:
-        ran_off = dist._ran_to_its_limit(std[:k], verified)
+        ran_off = dist._ran_to_its_limit(
+            std[:k], verified
+        ) or stopped_at_a_limit(
+            dist, _FloatLikelihood(lik_s), std, data, "shared-frailty fit"
+        )
     params = np.full(k + 1 + p, np.nan)
     params[: k + 1] = std[: k + 1]
     params[k + 1 + kept] = std[k + 1 :] / sd
