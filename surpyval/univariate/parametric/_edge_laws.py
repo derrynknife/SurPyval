@@ -64,15 +64,19 @@ class Edge(NamedTuple):
     """A family's simpler law fitted to the rows."""
 
     log_likelihood: float
-    #: Whether the family's likelihood rises from it
-    rises: bool
+    #: Whether the family's likelihood rises from it; ``None`` where that is
+    #: within rounding, and only a "no" refuses the data
+    rises: bool | None
     #: The one number of the simpler law
     value: float
 
 
-def _rises(terms: npt.NDArray) -> bool:
-    """Whether the terms of a slope sum to more than rounding."""
-    return bool(np.sum(terms) > _NO_SLOPE * np.sum(np.abs(terms)))
+def _rises(terms: npt.NDArray) -> bool | None:
+    """Whether the terms of a slope sum to more than 0; ``None`` where the
+    sum is within rounding of it. (Terms that cancel are no proof of 0: they
+    are rounded.)"""
+    total, rounding = np.sum(terms), _NO_SLOPE * np.sum(np.abs(terms))
+    return None if abs(total) <= rounding else bool(total > 0)
 
 
 def _peak(slope: Callable[[float], float], start: float) -> float:
@@ -699,7 +703,8 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
     ]
 
     def chances(v: Any, w: Any) -> "list[Any]":
-        return [w - v, v, w, 1, 1 - v, 1 - w]
+        # (a fraction, as a count over 1 would be rounded)
+        return [w - v, v, w, Fraction(1), 1 - v, 1 - w]
 
     chance = np.select(kinds, [float(p) for p in chances(by, able)])
     gain = np.zeros(last + 2)
@@ -717,9 +722,15 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
             *_two_shares(*(Fraction(int(n)) for n in (a, b, c, d, e)))
         )
 
+        # The units of each kind whose range holds each place for a mass
+        holding = np.zeros((len(kinds), last + 2))
+        for row, kind in zip(holding, kinds):
+            np.add.at(row, first[kind], w[kind])
+            np.add.at(row, end[kind], -w[kind])
+        holding = np.cumsum(holding, axis=1)
+
         def in_fractions(k: int) -> Any:
-            holds = (first <= k) & (k < end)
-            parts = [(units(kind & holds), p) for kind, p in zip(kinds, exact)]
+            parts = zip(holding[:, k].tolist(), exact)
             return sum((int(n) / p for n, p in parts if n), Fraction(0))
 
         exactly = in_fractions

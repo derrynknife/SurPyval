@@ -949,6 +949,76 @@ def test_710_a_profile_rising_to_the_limit_is_a_run_off():
     assert found.running == (0, 1)
 
 
+def test_2397_a_walk_ends_at_an_edge(monkeypatch):
+    # The profile rises to u = -40.3, and can be followed only in steps of
+    # less than a third of the way left to there: the walk came nearer for
+    # ever, in steps ever smaller. (The work is counted, not timed.)
+    calls = []
+    point = baseline_profile.profile_point
+
+    def followed(fun, guess, j, w):
+        calls.append(w)
+        assert len(calls) < 200
+        if guess[0] - w > 0.3 * (guess[0] + 40.3):
+            return None
+        return point(fun, guess, j, w)
+
+    monkeypatch.setattr(baseline_profile, "profile_point", followed)
+    found = baseline_profile.walk_profile(
+        lambda p: anp.exp(0.1 * p[0]) + (p[1] - 1.0) ** 2,
+        np.array([-15.0, 1.0]),
+        0,
+        one_sided=(0,),
+    )
+    assert found.kind == "run-off" and found.running == (0,)
+    # An edge that near says nothing (FEWEST_EFOLDS)
+    calls.clear()
+    found = baseline_profile.walk_profile(
+        lambda p: anp.exp(0.1 * p[0]) + (p[1] - 1.0) ** 2,
+        np.array([-35.0, 1.0]),
+        0,
+        one_sided=(0,),
+    )
+    assert found is None
+
+
+def test_2397_a_maximum_before_a_steep_fall_is_no_run_off():
+    # A slow rise to a maximum by u = -40.3 and a steep fall past it: from
+    # this start one step in four meets it, time after time. The profile is
+    # known to be lower farther out, so it does not rise all the way.
+    found = baseline_profile.walk_profile(
+        lambda p: 0.1 * p[0]
+        + anp.exp(anp.minimum(-1e6 * (p[0] + 40.3), 600.0)),
+        np.array([-29.8833]),
+        0,
+        one_sided=(0,),
+    )
+    assert found is None or found.kind == "interior"
+
+
+def test_2397_a_maximum_past_the_most_points_is_no_run_off(monkeypatch):
+    # Followed in steps of half an e-fold at most, with a maximum at -150:
+    # where the points are used up nothing is said
+    calls = []
+    point = baseline_profile.profile_point
+
+    def followed(fun, guess, j, w):
+        calls.append(w)
+        if abs(guess[0] - w) > 0.5:
+            return None
+        return point(fun, guess, j, w)
+
+    monkeypatch.setattr(baseline_profile, "profile_point", followed)
+    found = baseline_profile.walk_profile(
+        lambda p: 1e-4 * (p[0] + 150.0) ** 2,
+        np.array([-15.0]),
+        0,
+        one_sided=(0,),
+    )
+    assert found is None
+    assert len(calls) < 10 * baseline_profile.MOST_POINTS
+
+
 def test_710_a_profile_with_a_maximum_is_finished_there():
     # (u + 3)^2 with b = 100 u at its best: from u = -20, the walk finds
     # the maximum at u = -3.
