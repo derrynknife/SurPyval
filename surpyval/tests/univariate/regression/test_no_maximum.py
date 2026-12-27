@@ -958,12 +958,12 @@ def test_2397_a_walk_ends_at_an_edge(monkeypatch):
     calls = []
     point = baseline_profile.profile_point
 
-    def followed(fun, guess, j, w):
+    def followed(fun, guess, j, w, lost=None):
         calls.append(w)
         assert len(calls) < 200
         if guess[0] - w > 0.3 * (guess[0] + 40.3):
             return None
-        return point(fun, guess, j, w)
+        return point(fun, guess, j, w, lost)
 
     monkeypatch.setattr(baseline_profile, "profile_point", followed)
     found = baseline_profile.walk_profile(
@@ -1004,11 +1004,11 @@ def test_2397_a_maximum_past_the_most_points_is_no_run_off(monkeypatch):
     calls = []
     point = baseline_profile.profile_point
 
-    def followed(fun, guess, j, w):
+    def followed(fun, guess, j, w, lost=None):
         calls.append(w)
         if abs(guess[0] - w) > 0.5:
             return None
-        return point(fun, guess, j, w)
+        return point(fun, guess, j, w, lost)
 
     monkeypatch.setattr(baseline_profile, "profile_point", followed)
     found = baseline_profile.walk_profile(
