@@ -85,7 +85,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   (its formulas, the scaling of the log ages, the rows made into stretches), which was read and tested, not proven; and that its floating point numbers are
   rounded outwards (`surpyval/utils/enclosures.py`).
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
-  the offset, and that a fit in hand has the best offset (Theorems 3 and 29 to 31 of `other_measures.rst`, and the second half of 27).
+  the offset, that a fit in hand has the best offset, and the offset of an Exponential or a Rayleigh (Theorems 3 and 29 to 31 of `other_measures.rst`, Lemma D, the second
+  half of 27, and the paragraph after Theorem 1).
 - The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`). A Gumbel is a
   Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
   theorems do not allow (`Row.Legal`).

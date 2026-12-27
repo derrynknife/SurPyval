@@ -1005,7 +1005,7 @@ theorem lognormal_best_iff_late (hlate : AllLate rows) :
     obtain ⟨a, b, ha, k⟩ := above_flat L0 ne hd' hm'
     exact exists_best_normal L0 ne hd' hm' (watches_pair h hf hd hn 0) continuousOn_normVals (fun a b _ => (eq a b).le) ha (by rw [eq]; exact k)
 
-/-- **A LogNormal, and some unit was watched from the start** (Corollary 2). There is a best answer exactly if no one age explains every row. -/
+/-- **A LogNormal, and some unit was watched from the start** (Corollary 2, for these rows). There is a best answer exactly if no one age explains every row. -/
 theorem lognormal_best_iff_from_start (hs : SomeFromStart rows) :
     (∃ mu sigma, IsLogNormalBest rows mu sigma) ↔ ¬OneAgeExplains rows := by
   rw [lognormal_best_vals h hf]
