@@ -171,9 +171,7 @@ def test_the_highest_of_many_peaks_is_proven_and_the_others_are_not(args):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.Weibull.fit(**data)
-    # (that with seven takes more work than a fit does)
-    few = args is None or args[0] < 7
-    assert (model.maximum == "verified") is few
+    assert model.maximum == "verified"
     found = model.maximum_check()
     assert found.status == "proven" and found.maximum_exists is True
     assert 0 <= found.gap <= 1e-6
@@ -269,3 +267,35 @@ def test_a_member_there_and_back(name):
     for b, second in ((0.4, -1.0), (3.0, 0.7), (40.0, 2.0)):
         back = oc.member_at(curve, oc.params_at(curve, b, second))
         np.testing.assert_allclose(back, (b, second), rtol=1e-9, atol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "n, name, proven",
+    [
+        (100, "Weibull", True),
+        (100, "Gumbel", True),
+        (60, "Gompertz", True),
+        (150, "Weibull", False),
+        (100, "Gompertz", False),
+    ],
+)
+def test_a_fit_proves_all_or_does_not_begin(monkeypatch, n, name, proven):
+    """Ordinary samples, half entered late, all truncated at one age: which
+    are proven is known from their rows, and no work is done for the rest."""
+    steps = []
+    real = cc.over_strips
+    monkeypatch.setattr(
+        cc, "over_strips", lambda *a: steps.append(1) or real(*a)
+    )
+    for seed in range(4):
+        rng = np.random.default_rng([2390, 11, seed])
+        age, entry = 10 * rng.weibull(1.5, 4 * n), rng.uniform(0, 8, 4 * n)
+        entry = np.where(rng.random(4 * n) < 0.5, entry, 0.0)
+        seen = age > entry
+        x, tl = np.minimum(age[seen][:n], 15.0), entry[seen][:n]
+        tl = np.where((name == "Gumbel") & (tl == 0), -inf, tl)
+        c = (x == 15.0).astype(int)
+        steps.clear()
+        model = getattr(sp, name).fit(x, c=c, tl=tl, tr=30.0)
+        assert (model.maximum == "verified") is proven
+        assert bool(steps) is proven

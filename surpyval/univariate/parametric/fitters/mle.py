@@ -2439,9 +2439,9 @@ def _over_an_entry(
 
 
 #: The most work, in strips times rows, that a fit does for the proof that its
-#: answer is the best (``_curve_ceiling``): about 0.1 s, enough for some 100
-#: different rows with one peak. More is for ``maximum_check()``.
-_WORK_AT_FIT = 6_000
+#: answer is the best (``_curve_ceiling``): some 0.15 s, enough for 100
+#: different rows, or 60 for a Gompertz. More is for ``maximum_check()``.
+_WORK_AT_FIT = 9_000
 
 
 def _at_a_known_peak(

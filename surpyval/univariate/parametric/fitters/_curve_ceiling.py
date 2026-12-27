@@ -683,10 +683,14 @@ def _most_of_all(
     return np.minimum(np.atleast_1d(top), 0.0)
 
 
-#: Half the first strip about the fit, how much wider each next one is for its
-#: distance, and the widest, all in the log of ``b``; and into how many a strip
-#: that is not settled is cut
-_CENTRE, _FASTER, _WIDEST, _CUT = 0.008, 2.0, 0.3, 3
+#: The first strips, in the log of ``b``: half the one about the fit; and for
+#: those above it and those below, how much wider each is for its distance from
+#: the fit, the widest, how far that holds, and the widest from there on. (Found
+#: by trying: with these most proofs take one step or two.)
+_CENTRE = 0.005
+_LAYOUT = {1.0: (2.0, 0.4, np.inf, 0.4), -1.0: (1.0, 0.2, 1.6, 0.4)}
+#: Into how many a strip that is not settled is cut
+_CUT = 3
 #: A line steeper than this, that changes by more than that over a strip, is
 #: replaced by a level one
 _STEEP, _FAR = 2.0, 0.3
@@ -748,16 +752,17 @@ def _edges(low: float, high: float, near: float) -> Array:
     either side the wider the further they are from it, as there is more room
     below the fit."""
     if not low < near < high:
-        many = int(np.ceil(np.log(high / low) / np.log(1.0 + _WIDEST)))
+        many = int(np.ceil(np.log(high / low) / _LAYOUT[1.0][1]))
         edges = np.geomspace(low, high, many + 1)
         edges[0], edges[-1] = low, high
         return edges
     out = []
     for side, end in ((1.0, np.log(high / near)), (-1.0, np.log(near / low))):
+        faster, widest, until, beyond = _LAYOUT[side]
         at = _CENTRE
         while at < end:
             out.append(near * np.exp(side * at))
-            at += min(_FASTER * at, _WIDEST)
+            at += min(faster * at, widest) if at < until else beyond
     return np.unique([low, *out, high])
 
 
@@ -770,7 +775,7 @@ def prove(
 ) -> Proof:
     """Whether no member is more than ``within`` above ``level``, the
     log-likelihood of a fit with ``b`` at ``near``. ``most`` is the work that
-    it may take: where the first strips alone are more, none is done."""
+    it may take: where more is to be expected, none is done."""
     if not trusted():
         return Proof(None, "numpy is less exact here than is needed", 0)
     if curve.family not in ("Weibull_", "Gumbel_", "GumbelLEV_", "Gompertz_"):
@@ -778,7 +783,7 @@ def prove(
     aim, top, work = level + within, -np.inf, 0
     many = max(_AT_ONCE, _NUMBERS // len(curve.n))
     signs = (1, -1) if curve.family == "Gompertz_" else (1,)
-    if len(signs) * (len(curve.n) * _FEWEST + _A_STEP) > most:
+    if _expected(len(curve.n), len(signs)) > most:
         return Proof(None, "the proof takes too much work", 0)
     for sign in signs:
         side = side_of(curve, sign)
@@ -791,7 +796,7 @@ def prove(
         while len(lo):
             steps = int(np.ceil(len(lo) / many))
             work += len(lo) * len(curve.n) + steps * _A_STEP
-            if work > most:
+            if work > _SLACK * most:
                 return Proof(None, "the proof takes too much work", work)
             tops = np.concatenate(
                 [
@@ -814,8 +819,15 @@ def prove(
     return Proof(max(float(np.nextafter(top - level, np.inf)), 0.0), "", work)
 
 
-#: Strips that nearly every proof looks at
-_FEWEST = 40
+#: What is started may take this many times the work allowed, as it is near its
+#: end where it was only a little more than expected
+_SLACK = 1.25
+
+
+def _expected(rows: int, signs: int) -> int:
+    """About the most work of a proof for data with one peak: of 20 samples of
+    60 to 120 rows for each law, one took more."""
+    return (20 + 40 * signs) * rows + _A_STEP * (1 + signs)
 
 
 def ceiling_above(
