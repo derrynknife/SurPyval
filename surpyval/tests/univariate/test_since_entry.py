@@ -340,4 +340,7 @@ def test_a_row_that_says_no_more_than_its_window():
     assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-7)
     assert model.params == pytest.approx(alone.params, rel=1e-3)
     data = telling(model.surv_data, sp.Gompertz)
-    assert _since_entry.split_counts(data).tolist() == [3, 0, 1, 2, 2]
+    # (the data are in the order of their ages, the row of 2 to 3 first)
+    assert data.x[0].tolist() == [2, 3]
+    counts = _since_entry.split_counts(data)
+    assert counts.tolist() == [0, *data.n[1:]]
