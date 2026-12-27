@@ -1195,12 +1195,22 @@ def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
     assert model.neg_ll() < stopped.neg_ll() - 1e-4
 
 
-def test_a_likelihood_that_is_rounding_is_no_better_answer():
+def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
     """Seen through a window far from it, a narrow Gumbel's chance is 0 / 0
     in doubles, and its log-likelihood came out at 0: it is -297."""
     ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
+    ages["n"] = [11, 33, 13, 11]
+    # (nothing shows a best answer: the fit is 0.0017 below the law that the
+    # family tends to, if 0.0006 above it by its own rounded likelihood)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Gumbel.fit(**ages)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
+    # and were there one, the search from other starts would not take the 0
+    monkeypatch.setattr(optimised_fit._BestExists, "__call__", lambda _: True)
+    monkeypatch.setattr(optimised_fit._BestExists, "known", True)
     with pytest.warns(UserWarning, match="no better than a limit"):
-        model = sp.Gumbel.fit(**ages, n=[11, 33, 13, 11])
+        model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
     assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
 
