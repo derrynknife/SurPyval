@@ -18,7 +18,7 @@ counted, and the count can be proven.
 - There is **no number that holds for all data**: for every :math:`K` there are data on which a Weibull has :math:`K` peaks (Theorem 8). An example with
   three is in Theorem 7.
 
-The search that a fit makes for other peaks (``model.other_peaks``) is not a count: it follows the ridge from point to point and can miss one that is small and narrow. ``model.solution.count_optima()`` counts them.
+The search that a fit makes for other peaks (``model.other_peaks``) is not a count: it follows the ridge from point to point and can miss one that is small and narrow.
 
 A fit can be proven the best without a count: by a ceiling on the ridge, for all rows in all windows (Theorems 10 to 12, and 13 to 15 for the
 Normal and the LogNormal).
