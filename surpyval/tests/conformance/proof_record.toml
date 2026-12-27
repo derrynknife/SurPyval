@@ -1928,6 +1928,31 @@ fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
 
 [[row]]
 section = "Semi-parametric regression"
+models = "``CoxPH`` with a ridge, lasso or elastic-net penalty (``penalizer``)"
+data = "Any that it takes"
+measure = "partial likelihood"
+exists = "not known"
+exists_on = "the condition is on the page; the model does not say of itself that it is met"
+proven = "no"
+where = [
+    "univariate/regression/proportional_hazards/cox_ph.py",
+    "proofs/cox",
+]
+examples = [
+    "sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], penalizer=0.1)",
+    "sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], penalizer=0.1, l1_ratio=1.0)",
+]
+needs = "Where every column is penalised, nothing: there always is a best answer. Where some are not (a ``penalizer`` of 0), what ``CoxPH`` needs, of the combinations of those columns alone."
+needs_is = "exact"
+peaks = "one"
+peaks_on = "with some ridge on every penalised column, and no combination of the others that tells nothing; with a lasso alone there can be a whole segment of values that are equally good, as for a column given twice"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 6"]
+peaks = ["proofs/cox: Theorem 6"]
+
+[[row]]
+section = "Semi-parametric regression"
 models = "``CoxPH.fit_case_cohort``, with any of its methods, and ``fit_nested_case_control``"
 data = "Any that they take"
 measure = "partial likelihood"
@@ -1942,6 +1967,8 @@ cases = [
     "CoxPH[case-cohort]",
     "CoxPH[nested case-control]",
 ]
+needs = "What ``CoxPH`` needs, of the sampled units at risk. With ``self-prentice`` and ``borgan-i``: no combination of the covariates by which the cases together gain at least as much as they lose, each measured from the highest of the subcohort at risk with it, unless that combination tells nothing."
+needs_is = "exact"
 peaks = "one"
 peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
 

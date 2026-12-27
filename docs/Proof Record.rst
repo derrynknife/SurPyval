@@ -32,10 +32,10 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 118
+     - 120
      - 0
      - 80
-     - 98
+     - 96
    * - How many peaks?
      - 90
      - 0
@@ -1171,10 +1171,18 @@ Semi-parametric regression
      - Open
      - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/regression/proportional_hazards/cox_ph.py``, ``univariate/regression/proportional_hazards/cox_separation.py``, :doc:`Parametric Estimation`
+   * - ``CoxPH`` with a ridge, lasso or elastic-net penalty (``penalizer``)
+     - Any that it takes
+     - Partial likelihood
+     - Exact condition, *proven*: :doc:`Theorem 6 </proofs/cox>`
+     - One, with some ridge on every penalised column, and no combination of the others that tells nothing; with a lasso alone there can be a whole segment of values that are equally good, as for a column given twice, *proven*: :doc:`Theorem 6 </proofs/cox>`
+     - Open
+     - Open
+     - ``univariate/regression/proportional_hazards/cox_ph.py``, :doc:`proofs/cox`
    * - ``CoxPH.fit_case_cohort``, with any of its methods, and ``fit_nested_case_control``
      - Any that they take
      - Partial likelihood
-     - Open
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`
      - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`
@@ -1243,6 +1251,14 @@ Semi-parametric regression
   - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination.
   - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1], tie_method='exact')``
+
+- **CoxPH with a ridge, lasso or elastic-net penalty (penalizer)** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/cox>`) Where every column is penalised, nothing: there always is a best answer. Where some are not (a ``penalizer`` of 0), what ``CoxPH`` needs, of the combinations of those columns alone.
+
+- **CoxPH.fit_case_cohort, with any of its methods, and fit_nested_case_control** (Any that they take)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`) What ``CoxPH`` needs, of the sampled units at risk. With ``self-prentice`` and ``borgan-i``: no combination of the covariates by which the cases together gain at least as much as they lose, each measured from the highest of the subcohort at risk with it, unless that combination tells nothing.
 
 - **IntervalCoxPH, and CoxPH by its full likelihood** (One cause, any censoring, without truncation)
 
