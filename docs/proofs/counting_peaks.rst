@@ -873,7 +873,8 @@ enclosures of the slopes in the place of the formulas of Theorem 4 (Theorem 18).
 
 The hazard is :math:`k e^{b y}`, :math:`b > 0`, on the log :math:`y` of the age for the Weibull, the age for the Gumbel and minus the age for the GumbelLEV, with starts and ends exchanged there. A row :math:`i` of the weight :math:`n > 0`
 says that a unit failed in :math:`(p, q]`, or just at :math:`p = q` (*exact*, :math:`p > l`), in the data because it did in :math:`(l, r]`, with :math:`l \le p \le q \le r`. A unit still running has :math:`q = r`, the end of its window or
-:math:`\infty`. The rows that say nothing (:math:`p = l`, :math:`q = r`) are left out. A row is *known to have failed* if :math:`q < \infty`. For a stretch :math:`J` let :math:`z_J = k \int_J e^{b y} dy` and :math:`m_J` the mean of
+:math:`\infty`. The rows that say nothing (:math:`p = l`, :math:`q = r`) are left out. (For a GumbelLEV, whose ages are turned round, :math:`p > l` leaves out a failure at the very end of its
+window, and the code gives no count for data with one.) A row is *known to have failed* if :math:`q < \infty`. For a stretch :math:`J` let :math:`z_J = k \int_J e^{b y} dy` and :math:`m_J` the mean of
 :math:`y` in it under :math:`e^{b y}`; :math:`z_0, z_1, z_2` and :math:`m_0, m_1, m_2` are those of :math:`(l, p]`, :math:`(p, q]` and :math:`(l, r]`. As before :math:`\eta(z) = z / (e^z - 1)`, which falls from 1 to 0. :math:`\Lambda(x) = k
 e^{b x} / b`.
 
