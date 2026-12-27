@@ -56,6 +56,7 @@ _READ = {
     "proofs/weibull_direct_any": "1-4; Lemma 1-2",
     "proofs/weibull_direct_late": "1-9; Lemma 1-2",
     "proofs/weibull_direct_looks": "1-7; Lemma 1-2",
+    "proofs/weibull_direct_regressions": "1-3; Lemma 1-2",
     "proofs/weibull_one_way": "1-4; Lemma 1",
 }
 

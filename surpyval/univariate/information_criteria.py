@@ -23,9 +23,14 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.rows_as_read import known_to_have_failed
+
 
 def ic_sample_size(
-    c: npt.ArrayLike, n: npt.ArrayLike, n_rows: "float | None" = None
+    c: npt.ArrayLike,
+    n: npt.ArrayLike,
+    n_rows: "float | None" = None,
+    t: "npt.ArrayLike | None" = None,
 ) -> float:
     r"""The sample size ``n`` of BIC and of AIC_c's correction term.
 
@@ -33,7 +38,9 @@ def ic_sample_size(
     right-censored -- exact, left-censored (failed before ``x``) and
     interval-censored (failed within ``[xl, xr]``) -- weighted by its count
     ``n``. A right-censored unit has not failed and adds nothing
-    (Volinsky and Raftery, 2000). For recurrent-event data the same codes
+    (Volinsky and Raftery, 2000), unless it is in the data only because it
+    failed by a right truncation: it is then known to have failed, in the
+    interval ``(x, tr]``. For recurrent-event data the same codes
     count the
     observed events, with a left- or interval-censored row adding the
     number of events it holds. For joint (copula) data, where ``c`` has one
@@ -56,6 +63,8 @@ def ic_sample_size(
     n_rows : float, optional
         The fallback when there is no observed failure. Defaults to the
         weighted number of rows, ``sum(n)``.
+    t : array_like, optional
+        The truncation window of each row, ``[tl, tr]`` on the last axis.
 
     Returns
     -------
@@ -69,10 +78,11 @@ def ic_sample_size(
     6.0
     >>> ic_sample_size([1, 1], [3, 5])
     8.0
+    >>> ic_sample_size([1, 1], [3, 5], t=[[0, 9], [0, float("inf")]])
+    3.0
     """
-    codes = np.asarray(c)
     weights = np.asarray(n, dtype=float)
-    failed = codes != 1
+    failed = known_to_have_failed(c, t)
     if failed.ndim > 1:
         # A joint row is a failure observation if any series failed in it.
         failed = failed.reshape(failed.shape[0], -1).any(axis=1)
@@ -263,7 +273,9 @@ class InformationCriteriaMixin:
         The sample size :math:`d` in the penalty :math:`k \ln d` is the
         number of observed failures: every unit whose failure was observed,
         exactly or within a left- or interval-censored window, weighted by
-        its count; right-censored units add nothing. Should that be zero,
+        its count; right-censored units add nothing, but for one that is in
+        the data only because it failed by its ``tr``, which is known to
+        have failed. Should that be zero,
         the number of units is used instead, so the criterion is always
         finite. Every model in SurPyval that reports a BIC counts
         :math:`d` this way (see "Information criteria" in the Parametric
