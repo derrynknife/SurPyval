@@ -6720,6 +6720,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | `WeibullPO`, `NormalAFT` and the cure regressions with late entry are not covered. | proposed | `WeibullPO` needs a ceiling where the odds effect and the hazard both run off; a `NormalAFT`'s z is not linear in any coordinates that the rows share; the cure models need more of their own. | open |
 | A Distributional fit stays at the peak that the search reaches, even where a higher one is proven the best; it says "local maximum" and warns, and `maximum_check()` gives the other. | proposed | Most higher ones have a spread next to 0 at some failures. Whether a proven one should be reported in its place is open. | open |
 | "No best answer" is said of additive hazards only where exact arithmetic shows it. | proposed | Rounding alone can make a rise. | done |
+| A `WeibullPH` or `WeibullAFT` fit without truncation, a penalty, fixed parameters or limits on coefficients is solved directly, and `init` is then not used. | proposed | Its likelihood is concave in (shape, shape times the linear predictor), so there is one peak at most and the same answer from any start, with a proven gap. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

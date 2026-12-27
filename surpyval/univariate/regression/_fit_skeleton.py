@@ -42,6 +42,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     regression_coordinates,
     spline_coordinates,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
     at_rest,
@@ -101,6 +102,7 @@ from ._covered import (
     rises_without_limit,
 )
 from ._covering import shown_to_exist
+from ._direct_weibull import solve
 from ._every_peak import (
     Peaks,
     Top,
@@ -1181,6 +1183,7 @@ def prepare_regression_fit(
     center: bool = False,
     w: "npt.ArrayLike | float | None" = None,
     absorbs: "Callable[[SurpyvalData, dict], bool] | None" = None,
+    solved: bool = False,
 ) -> tuple[SurpyvalData, tuple]:
     """Common head of every parametric-regression ``fit``.
 
@@ -1200,7 +1203,9 @@ def prepare_regression_fit(
 
     ``absorbs(data, fixed)`` says, for a family that needs it, whether the
     baseline takes in a constant among the covariates
-    (:func:`alias_coefficients`).
+    (:func:`alias_coefficients`). With ``solved`` the fit is that of the
+    likelihood alone, and is worked out here where it needs no search
+    (:func:`_without_a_search`): ``data._direct``, which is then the start.
     """
     data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
     # A one-dimensional Z is a single covariate (one value per row), as
@@ -1333,9 +1338,28 @@ def prepare_regression_fit(
                 answer = Answer(exists=asked().exists)
     data._answer = answer
 
+    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
+        data.x, bounds, fixed, param_map
+    )
+    data._direct = direct = (
+        _without_a_search(
+            kind or "",
+            fitter,
+            data,
+            fixed,
+            (transform, inv_trans, const),
+            free_parameters(fitter, fixed, pmap),
+        )
+        if solved and nothing_bounded(phi_bounds, Z_data)
+        else None
+    )
     user_init = init is not None and len(np.atleast_1d(init)) > 0
     if not user_init:
-        init = default_init()
+        init = (
+            default_init()
+            if direct is None
+            else inv_trans(const(direct.res.x))
+        )
     elif centring is None or not centring.maps_back:
         init = np.array(init)
     else:
@@ -1348,9 +1372,6 @@ def prepare_regression_fit(
     # cannot move)
     start = np.asarray(init, dtype=float)
     init = off_the_limits(start, bounds, fitter.k_dist, Z_data)
-    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
-        data.x, bounds, fixed, param_map
-    )
     with np.errstate(all="ignore"):
         init_t = transform(init)[not_fixed]
     init_t = finite_start(
@@ -1615,6 +1636,7 @@ def assemble_regression_model(
     model.dist_params = np.array(params_arr[: fitter.k_dist])
     model.phi_params = np.array(params_arr[fitter.k_dist :])
     model.res = res
+    model.optimizer = getattr(res, "optimizer", None)
     model._neg_ll = float(res.fun) if neg_ll is None else neg_ll
     model.fixed = {k: v for k, v in fixed.items() if k not in aliased}
     model.k_dist = fitter.k_dist
@@ -2991,6 +3013,9 @@ def with_the_answer(
     family is, and the data do not settle whether one of the family is
     better (``answer.to_beat``), a fit no higher than that limit is not a
     maximum."""
+    if verdict.gap is not None:
+        # (a fit solved without a search, proven to be the maximum)
+        return verdict
     words = LIFE if hasattr(fitter, "life_model") else COVARIATES
     verdict = unless_level(fun, verdict, data, fitter.dist, words)
     answer = getattr(data, "_answer", None)
@@ -3474,6 +3499,7 @@ def keep_information(
     t: npt.ArrayLike,
     centring: "Centring | None",
     on_bounds: bool = False,
+    solved: "tuple[npt.NDArray, npt.NDArray] | None" = None,
 ) -> None:
     """Give ``model`` the exact observed information of its fit: the
     natural-space Hessian of the free parameters (:func:`natural_information`)
@@ -3486,8 +3512,10 @@ def keep_information(
     (``no_maximum``), whose covariance stays as it was, nor where those
     parameters are not exactly the ones the model computes its covariance
     at. A fit that ends ``on_bounds`` of its coefficients has none that says
-    anything of a spread: ``nan``."""
-    if (no_maximum or derivatives is None) and not on_bounds:
+    anything of a spread: ``nan``. A fit ``solved`` without a search has the
+    information itself, and its inverse."""
+    unknown = derivatives is None and solved is None
+    if (no_maximum or unknown) and not on_bounds:
         return
     names = model.parameter_names
     held = model._held()
@@ -3504,6 +3532,13 @@ def keep_information(
     with np.errstate(all="ignore"):
         at = np.asarray(inv_trans(const(t)), dtype=float)
     if not np.array_equal(at, np.asarray(p_hat, dtype=float)):
+        return
+    if solved is not None:
+        model._information = (
+            model._covariance_point(p_hat, center),
+            solved[0],
+        )
+        model._solved_covariance = solved[1]
         return
     H_p = natural_information(
         derivatives, lambda u: inv_trans(const(u))[free], t
@@ -4470,6 +4505,50 @@ def _search_units(
     return floor
 
 
+def _without_a_search(
+    kind: str,
+    fitter: Any,
+    data: SurpyvalData,
+    fixed: dict,
+    maps: "tuple[Callable, Callable, Callable]",
+    free: "list[int]",
+) -> "SearchVerdict | None":
+    """The answer of a fit whose likelihood is solved by Newton's steps
+    (``_direct_weibull``), proven to be the maximum; ``None`` for any other
+    fit, and where the likelihood there is not what the solution says: some
+    function of the family was replaced. ``maps`` are the ``transform``,
+    ``inv_trans`` and ``const`` of the search, and ``free`` the positions of
+    the parameters searched: a coefficient that is not is of a covariate that
+    the others say already, and 0."""
+    if not set(fixed) <= set(getattr(fixed, "aliased", ())):
+        return None
+    transform, inv_trans, const = maps
+    k = fitter.k_dist
+    found = solve(kind, fitter.dist, data, [i - k for i in free if i >= k])
+    if found is None:
+        return None
+    with np.errstate(all="ignore"):
+        x = np.asarray(transform(found.params), dtype=float)[free]
+        if not np.all(np.isfinite(x)):
+            return None
+        value = float(make_objective(fitter, data, inv_trans, const)(x))
+    size = max(abs(value), float(np.sum(data.n)), 1.0)
+    if not (np.isfinite(value) and abs(value - found.neg_ll) <= 1e-8 * size):
+        return None
+    res = OptimizeResult(
+        x=x,
+        fun=value,
+        success=True,
+        status=0,
+        message="Newton's steps ended at the one peak of the likelihood.",
+        nit=found.evaluations - 1,
+        nfev=found.evaluations,
+        optimizer=DIRECT,
+        solved=(found.information, found.covariance),
+    )
+    return SearchVerdict(res, "verified", None, [], (), found.gap)
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -4521,6 +4600,7 @@ def fit_log_linear(
         kind=kind if log_linear else None,
         center=center,
         w=w,
+        solved=log_linear,
     )
     (
         init_t,
@@ -4598,10 +4678,12 @@ def fit_log_linear(
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
         inside = getattr(data, "_inside", None)
-        if inside is None:
-            verdict = searched(init_t)
-        else:
-            verdict, init_t = _from_inside(fun, searched, transform, inside)
+        direct = getattr(data, "_direct", None)
+        verdict, init_t = (
+            (direct or searched(init_t), init_t)
+            if direct is not None or inside is None
+            else _from_inside(fun, searched, transform, inside)
+        )
         better = beside = None
         odds = kind == PROPORTIONAL_ODDS
         below = log_linear and not fixed and can_begin_below(fitter.dist, data)
@@ -4627,7 +4709,7 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
-        if ridge and init is None and inside is None:
+        if direct is None and ridge and init is None and inside is None:
             far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(
@@ -4712,7 +4794,7 @@ def fit_log_linear(
             among_the_data if odds else lambda: None,
         )
         peaks = None
-        if log_linear and (unlimited or inside_them):
+        if log_linear and direct is None and (unlimited or inside_them):
             verdict = proven(verdict)
             if unlimited:
                 verdict, init_t, peaks = seen.highest(
@@ -4844,5 +4926,6 @@ def fit_log_linear(
         res.x,
         centring,
         bool(on_bounds),
+        getattr(res, "solved", None),
     )
     return model

@@ -220,6 +220,16 @@ v0.37 (unreleased)
   the fit the best with any number of covariates; it stopped at three. It needs data without
   right truncation, or covariates that only name groups. Up to some 200 rows it takes a
   fraction of a second to about ten seconds; 3,000 rows and 5 covariates took 25.
+- **A WeibullPH or WeibullAFT fit without truncation, a penalty or fixed parameters is
+  worked out directly**, by Newton's steps on a likelihood that has one peak, for failures,
+  running units and units found failed by an age or between two. On one computer 2,000 rows
+  and 5 covariates took 22 ms for 112, and 200 bootstrap refits 3 s for 22. Each fit says
+  how far it can be from the best (``maximum_gap``), and ``model.optimizer`` is
+  ``"direct"``. Estimates can move in the 5th to 7th digit, towards the maximum. A starting
+  point given as ``init`` is not needed for these fits and not used, and ``model.res`` has
+  no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
+- The standard errors of their coefficients and shape stay right where two covariates are
+  nearly equal; they could be about 1% off (#2431).
 
 **Fixed.**
 
