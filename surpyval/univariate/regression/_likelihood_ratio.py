@@ -2961,7 +2961,7 @@ def param_cb_lr(
         ends = direct.parameter(name, crit, want)
         return ends and (np.array([ends[0]]), np.array([ends[1]]))
 
-    lower, upper, left = filled(search.solved(), crit, want, 1, solved)
+    lower, upper, left = filled(search.solved, crit, want, 1, solved)
     if not left.any():
         ends = np.concatenate([lower, upper])
         return ends[list(want)]
@@ -3019,7 +3019,7 @@ def cb_lr(
     unsettled: list[float] = []
     if inside.size and on in ("sf", "ff", "Hf"):
         lower[inside], upper[inside], left = filled(
-            search.solved(),
+            search.solved,
             crit,
             want,
             inside.size,
@@ -3164,7 +3164,7 @@ def quantile_cb_lr(
     inside = np.flatnonzero(~flat)
     if inside.size:
         lower[inside], upper[inside], left = filled(
-            search.solved(),
+            search.solved,
             crit,
             want,
             inside.size,

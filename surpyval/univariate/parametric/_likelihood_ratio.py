@@ -1721,15 +1721,14 @@ class LikelihoodRatioMixin:
         self._lr_searches()._lr_wald_cov()
         params = np.asarray(self.params, dtype=float)
         key = (params.tobytes(), id(self.surv_data))
-        kept = self.__dict__.get("_lr_direct")
-        if kept is None or kept[0] != key:
-            kept = (
-                key,
-                for_model(
-                    self, lambda p: self._lr_searches()._lr_full_neg_ll(p)
-                ),
-            )
-            self.__dict__["_lr_direct"] = kept
+
+        def make() -> Any:
+            kept = self.__dict__.get("_lr_direct")
+            if kept is None or kept[0] != key:
+                full = self._lr_searches()._lr_full_neg_ll
+                kept = self.__dict__["_lr_direct"] = key, for_model(self, full)
+            return kept[1]
+
         alpha_ci, side = signed_side(alpha_ci, bound)
         want = (side in ("two-sided", "lower"), side in ("two-sided", "upper"))
         crit = critical_value(alpha_ci, side)
@@ -1744,7 +1743,7 @@ class LikelihoodRatioMixin:
             on = {"R": "sf", "F": "ff"}.get(kind, kind)
             return direct.band(asked, none, on, crit, want)
 
-        lower, upper, left = filled(kept[1], crit, want, n, solved)
+        lower, upper, left = filled(make, crit, want, n, solved)
         if side == "two-sided":
             return np.column_stack([lower, upper]), left
         return (lower if want[0] else upper), left

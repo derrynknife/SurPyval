@@ -1113,17 +1113,17 @@ _LEAST_CRIT = 1e-6
 
 
 def filled(
-    direct: Direct | None,
+    make: Callable[[], Direct | None],
     crit: float,
     want: tuple[bool, bool],
     n: int,
     solved: Callable[[Direct], tuple[Array, Array] | None],
 ) -> tuple[Array, Array, Array]:
     """The two ends of the ``n`` that ``solved`` gives, and which of them are
-    left to the searches: those with a side asked for that was not shown."""
-    found = None
-    if direct is not None and n and crit > _LEAST_CRIT:
-        found = solved(direct)
+    left to the searches: those with a side asked for that was not shown.
+    ``make`` gives the model's, or ``None``."""
+    direct = make() if n and crit > _LEAST_CRIT else None
+    found = None if direct is None else solved(direct)
     if found is None:
         nan = np.full(n, np.nan)
         return nan, nan.copy(), np.ones(n, dtype=bool)
