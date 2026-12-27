@@ -320,6 +320,131 @@ cancels. :math:`\zeta(2k) - 1 \le 3 \cdot 4^{-k}` (as in the proof of Lemma 3),
 so each term is below :math:`3 \cdot 16^{-k}`.
 
 
+The other families with two moments given
+-----------------------------------------
+
+``from_moments`` makes a distribution from a mean :math:`m` and a standard
+deviation :math:`\sqrt v` that were given, and not worked out from ages. It takes
+the families for which the two fix the parameters.
+
+**Theorem 7.** *For each family below there is exactly one member with the mean*
+:math:`m` *and the variance* :math:`v > 0`, *for just the pairs named, and it is
+the one given. Write* :math:`c = v / m^2`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 24 34 24
+
+   * - Family
+     - Pairs
+     - Why there is one
+     - Parameters
+   * - Weibull
+     - :math:`m > 0`
+     - Theorem 1
+     - Theorem 1
+   * - LogLogistic
+     - :math:`m > 0`
+     - Theorem 3
+     - Theorem 3
+   * - LogNormal
+     - :math:`m > 0`
+     - :math:`c = e^{\sigma^2} - 1` rises from 0 without limit
+     - :math:`\sigma^2 = \log(1 + c)`, :math:`\mu = \log m - \sigma^2 / 2`
+   * - Gamma (rate :math:`\beta`)
+     - :math:`m > 0`
+     - :math:`m = \alpha / \beta`, :math:`c = 1 / \alpha`
+     - :math:`\alpha = 1 / c`, :math:`\beta = \alpha / m`
+   * - InverseGaussian
+     - :math:`m > 0`
+     - :math:`m = \mu`, :math:`c = \mu / \lambda`
+     - :math:`\mu = m`, :math:`\lambda = m / c`
+   * - BirnbaumSaunders
+     - :math:`m > 0`, :math:`c < 5`
+     - below
+     - below
+   * - Normal
+     - all
+     - :math:`m = \mu`, :math:`v = \sigma^2`
+     - themselves
+   * - Logistic
+     - all
+     - :math:`m = \mu`, :math:`v = \pi^2 \sigma^2 / 3`
+     - :math:`\sigma = \sqrt{3 v} / \pi`
+   * - Gumbel, GumbelLEV
+     - all
+     - :math:`v = \pi^2 \sigma^2 / 6`, :math:`m = \mu \mp \gamma_e \sigma`
+     - :math:`\sigma = \sqrt{6 v} / \pi`, :math:`\mu = m \pm \gamma_e \sigma`
+   * - Uniform
+     - all
+     - :math:`m = (a + b) / 2`, :math:`v = (b - a)^2 / 12`
+     - :math:`m \mp \sqrt{3 v}`
+   * - Beta
+     - :math:`0 < m < 1`, :math:`v < m (1 - m)`
+     - with :math:`T = \alpha + \beta`: :math:`m = \alpha / T`,
+       :math:`v = m (1 - m) / (T + 1)`, which falls from :math:`m (1 - m)` to 0
+     - :math:`T = m (1 - m) / v - 1`, :math:`\alpha = m T`,
+       :math:`\beta = (1 - m) T`
+   * - NegativeBinomial (from 1 on)
+     - :math:`m > 1`, :math:`v > m - 1`
+     - :math:`m - 1 = r (1 - p) / p`, :math:`v = (m - 1) / p`
+     - :math:`p = (m - 1) / v`, :math:`r = (m - 1) p / (1 - p)`
+   * - BetaGeometric (from 1 on)
+     - :math:`m > 1`, :math:`v > m (m - 1)`
+     - :math:`m - 1 = b / (a - 1)`, :math:`v = m (m - 1) \, a / (a - 2)` for
+       :math:`a > 2`, which falls from infinity to :math:`m (m - 1)`
+     - with :math:`k = v / (m (m - 1))`: :math:`a = 2k / (k - 1)`,
+       :math:`b = (a - 1)(m - 1)`
+
+*A family with one parameter is fixed by its mean, which rises or falls strictly
+with it: Exponential* (:math:`m = 1 / \lambda`, :math:`v = m^2`), *Rayleigh*
+(:math:`m = \sigma \sqrt{\pi / 2}`, :math:`v = (4 / \pi - 1) m^2`), *Poisson*
+(:math:`m = \mu`, :math:`v = m`) *and Geometric* (:math:`m = 1 / p`,
+:math:`v = m (m - 1)`, :math:`m > 1`). *Another variance than that has no member.*
+
+*Proof.* In each line the third column gives the moments by the parameters, and
+the fourth undoes them. For a BirnbaumSaunders with :math:`a = \alpha^2`,
+:math:`m = \beta (1 + a / 2)` and :math:`v = \beta^2 a (1 + 5a / 4)`, so
+
+.. math::
+
+    c = \frac{a (1 + 5a/4)}{(1 + a/2)^2} , \qquad
+    \frac{dc}{da} = \frac{(1 + 5a/2)(1 + a/2) - a (1 + 5a/4)}{(1 + a/2)^3}
+    = \frac{1 + 2a}{(1 + a/2)^3} > 0 :
+
+:math:`c` rises from 0 to 5, which it does not reach. Then
+:math:`\frac{5 - c}{4} a^2 + (1 - c) a - c = 0`, whose roots have a product below 0.
+The one above 0 is
+
+.. math::
+
+    a = \frac{2 (c - 1 + \sqrt{1 + 3c})}{5 - c}
+    = \frac{2c}{1 - c + \sqrt{1 + 3c}} , \qquad \beta = \frac{m}{1 + a/2} ,
+
+the second form for :math:`c \le 1` and the first above it, so that neither
+cancels. :math:`\blacksquare`
+
+**Theorem 8.** (What a sample's moments can say.) *Let* :math:`m` *and* :math:`v` *be
+the mean and the variance, with their number* :math:`N \ge 2` *below it, of ages
+above 0, counts included. Then* :math:`c = v / m^2 < N - 1`. *So the LogNormal with
+these two moments has* :math:`\sigma < \sqrt{\log N}`, *and the Weibull a shape above*
+:math:`\min(1, \log 2 / \log N)`, *whatever the ages are.*
+
+*Proof.* The ages over their mean, :math:`r_i`, sum to :math:`N` and are above 0, so
+:math:`\sum r_i^2 < (\sum r_i)^2 = N^2` and :math:`c = \sum r_i^2 / N - 1 < N - 1`.
+Then :math:`\sigma^2 = \log(1 + c) < \log N`. For the Weibull
+:math:`G(t) = \log(1 + c) < \log N`; if :math:`t \ge 1`, :math:`G(t) \ge t \log 2`, as
+in the proof of Theorem 1. :math:`\blacksquare`
+
+So :math:`\sigma` is below 1.74 with 20 ages and below 2.31 with 200. A sample from a
+law that scatters more than that cannot show it by its mean and variance. (A LogNormal
+fitted with ``how="MOM"`` is not concerned: it takes the moments of the logs.)
+
+A known offset :math:`\gamma` moves the mean alone: :math:`m - \gamma` takes the place
+of :math:`m`. A family with three parameters or more has whole curves of members with
+the same two moments. For a Gompertz and a DiscreteWeibull nothing is shown here.
+
+
 Spacings
 --------
 
