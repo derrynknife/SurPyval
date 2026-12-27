@@ -6,6 +6,7 @@ import warnings
 
 import numpy as np
 import pytest
+from mpmath import mp
 from scipy.special import log_expit
 
 import surpyval as sp
@@ -126,3 +127,70 @@ def test_what_the_sums_do_not_cover_is_left_to_the_search():
     data = sp.SurpyvalData(**early)
     assert tm.windows_prove_none(sp.Logistic, data) is not None
     assert tm.windows_prove_none(sp.Logistic, data, 2.0) is None
+
+
+def side_of_the_edge(t, failed, n):
+    """The sign of what the number of units has over the sum that is held to
+    it, in 60 digits: above 0 there is a best answer. ``t`` are exact."""
+    with mp.workdps(60):
+        d = mp.fsum(k for k, f in zip(n, failed) if f)
+        hazard = d / mp.fsum(k * v for k, v in zip(n, t))
+        return mp.fsum(
+            k * (1 - (1 + f) * mp.exp(-hazard * v))
+            for k, f, v in zip(n, failed, t)
+        )
+
+
+@pytest.mark.parametrize("logs", [False, True])
+def test_next_to_the_edge_the_side_is_right_or_not_told(logs):
+    """The last age is moved onto the edge, and off it by 1e-15 to 1e-5 of
+    itself: a side that is told is the one that 60 digits give, whatever the
+    size of the ages beside their spread, and far enough off it is told."""
+    told = 0
+    for seed in range(60):
+        rng = np.random.default_rng([2027, seed])
+        size = int(rng.integers(3, 8))
+        entry = float(10.0 ** rng.integers(-3, 7))
+        wide = entry if logs else 1.0
+        x = entry + wide * rng.uniform(0.05, 1.0, size)
+        n = rng.integers(1, 6, size)
+        failed = np.ones(size, bool) & (rng.random(size) < 0.7)
+        failed[0], failed[-1] = True, False
+
+        def exact(ages):
+            ages = [mp.mpf(float(v)) for v in ages]
+            first = mp.mpf(entry)
+            if logs:
+                return [mp.log(v / first) for v in ages]
+            return [v - first for v in ages]
+
+        def side(last):
+            return side_of_the_edge(exact([*x[:-1], last]), failed, n)
+
+        with mp.workdps(60):
+            low, high = entry + 1e-6 * wide, entry + 1e6 * wide
+            if side(low) * side(high) > 0:
+                continue
+            for _ in range(200):
+                middle = np.sqrt((low - entry) * (high - entry)) + entry
+                if side(low) * side(middle) > 0:
+                    low = middle
+                else:
+                    high = middle
+            for off in (
+                0,
+                *(s * 10.0**-k for k in range(5, 16) for s in (1, -1)),
+            ):
+                last = entry + (low - entry) * (1 + off)
+                data = sp.SurpyvalData(
+                    [*x[:-1], last], (~failed).astype(int), n=n, tl=entry
+                )
+                dist = sp.LogLogistic if logs else sp.Logistic
+                rows = tm.truncated_rows(dist, data)
+                came = tm.one_entry_came(rows, logs)[0]
+                if came:
+                    assert (came == "late") == (side(last) > 0)
+                    told += 1
+                else:
+                    assert abs(off) < 1e-5 or entry > 1e5
+    assert told > 100

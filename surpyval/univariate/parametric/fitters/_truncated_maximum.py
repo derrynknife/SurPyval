@@ -1242,10 +1242,19 @@ def one_entry_came(rows: Rows, logs: bool) -> tuple[str, float]:
     def over(a: float) -> float:
         return float(np.sum(twice * np.exp(-a * t)) / units - 1.0)
 
-    # (the last digits of the ages move a share by that times the rate)
-    digits = 8.0 * np.finfo(float).eps * size * best
+    # What rounding can do to ``apart``. Each ``t`` is within ``4 eps size`` of
+    # its own (the ages as given are off by half a digit, their difference
+    # and its log by a few more), so ``best`` is within that times ``best *
+    # units / d`` of itself, relatively. As ``a t e^(-a t) <= 1 / e``, a share
+    # moves by at most ``best`` times what ``t`` does, and by the relative
+    # change of ``best``. A failure counts twice, and the sums themselves
+    # round by a few digits for each row: less than ``_APART`` up to a
+    # million rows. Nearer than all of that is a tie, of which nothing is said.
+    eps = float(np.finfo(float).eps)
+    failed = np.sum(rows.n[rows.exact])
+    digits = 16.0 * eps * size * best * (1.0 + units / failed)
     apart = over(best)
-    if abs(apart) <= _APART + digits:
+    if not abs(apart) > _APART + digits:
         return "", np.nan
     top = best
     while over(top) > 0:
