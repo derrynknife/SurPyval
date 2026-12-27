@@ -45,6 +45,7 @@ be one (a Weibull of shape 0.005 and scale 1 has 2% of them below
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -66,6 +67,7 @@ from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
@@ -94,6 +96,23 @@ _MAX_PANELS = 400
 LEFT_OUT = 1e-14
 # The age above which no density is too large for a floating-point number.
 SMALL_AGE = 1e-100
+# A cause with a node below this share of its window's end has its density
+# taken by its log, together with that of the node's weight: at such ages
+# the density is next to too large for a number, and is so as soon as a
+# search moves on, or its slope is, though their product is no more than 1.
+SMALL_SHARE = 1e-100
+# Shares of a window's end at which an age to start from is looked for,
+# beside its nodes: those of a law that spreads out without end (a
+# LogNormal of sigma 1e6) may every one be at an age that rounds to 0.
+LADDER = 10.0 ** -np.arange(10.0, 300.0, 10.0)
+# What a step of Newton's method that is no shorter than half of the one
+# before must gain in the log-likelihood for the search to go on. Next to a
+# peak each step is a small part of the one before. Along a ridge, as where
+# a law goes to "at once or never", they are not, and a search would go on
+# until a scale is too large for a number.
+RIDGE_GAIN = 1e-3
+# (and how long such a step is, in the logs of the scales and shapes)
+RIDGE_STEP = 0.1
 
 
 def _gl(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
@@ -138,14 +157,23 @@ def chance_before(H: Any, log_h: Any, others: list) -> Any:
 
     which needs no age below ``u`` (it is taken over :math:`w = -\\log s`).
     It is exact for Weibull lives, and for any law where no other cause has
-    failures before ``u``.
+    failures before ``u``. Other laws are powers of the age only while
+    ``H`` is small, and at the shapes this is for it need not be. The error
+    of one cause's chance in a whole window, against integrals of 50 digits:
+    none to be seen for shapes of 0.05 and more; for LogLogistics beside
+    another cause about 4e-6 of the chance at a shape of 0.005 and 2e-4 near
+    0.001; for LogNormals of sigma 300 and 400 4e-6; up to 7% for a Gamma of
+    shape 0.0006 beside a Weibull of 0.0006; about 1% for two laws next to
+    "at once or never" (LogNormals of sigma 3e4 and 2e4). (In the sum over
+    the causes, 1 - S whatever the ratios are, these errors cancel.)
     """
     H, log_h = anp.reshape(H, (-1, 1)), anp.reshape(log_h, (-1, 1))
     gone = H * _BEFORE_S
     for H_j, log_h_j in others:
         H_j = anp.reshape(H_j, (-1, 1))
-        some = H_j > 1e-300
-        # (a cause with no failures there by then takes nothing away)
+        # (a cause with next to no failures by then takes nothing away; and
+        # the slopes of the ratio divide by up to the cube of its hazard)
+        some = H_j > 1e-50
         safe = anp.where(some, H_j, 1.0)
         ratio = anp.exp(anp.reshape(log_h_j, (-1, 1)) - log_h) * H / safe
         ratio = anp.where(some, ratio, 1.0)
@@ -238,6 +266,10 @@ class _CauseRows:
     # nodes, and the weights, one row per window, zero-padded
     U_at: list = field(default_factory=list)
     W: npt.NDArray = field(default_factory=lambda: np.zeros((0, 0)))
+    # whether the density at the nodes is found by its log (SMALL_SHARE),
+    # and then the logs of the weights
+    by_log: bool = False
+    log_W: npt.NDArray = field(default_factory=lambda: np.zeros((0, 0)))
     # the windows whose nodes start at a small age and not at 0, every
     # window's place among them, and every cause's view of that age
     early: npt.NDArray = field(default_factory=lambda: np.zeros(0, dtype=int))
@@ -309,6 +341,12 @@ class JointData:
                 W[r, : w.size] = w
             rows.U_at = [_Above.of(U, lo) for lo in self.los]
             rows.W = W
+            rows.by_log = self.los[i] == 0 and bool(
+                np.any(U < SMALL_SHARE * rows.b[:, None])
+            )
+            if rows.by_log:
+                with np.errstate(divide="ignore"):
+                    rows.log_W = np.log(W)
             ages = np.array(first)
             rows.early, rows.place = early_windows(ages)
             rows.early_at = [
@@ -360,33 +398,51 @@ def _window_nodes(
         lost = not Qa - Qb > 1e-13 * max(Qa, 1e-300)
         Pa, Pb, at = float(Qb), float(Qa), later_than
 
-    def nodes(lo: float, early: bool) -> tuple:
-        """The nodes from the probability ``lo``, the share of it each
-        stands for, their densities and which can be used."""
-        edges = _panels(lambda p: others(at(p)), lo, Pb, early)
+    def nodes(lo: float, early: float = 0.0) -> tuple:
+        """The nodes from the probability ``lo``, reached at the age
+        ``early`` where that is not 0, the share of it each stands for,
+        their densities and which can be used."""
+
+        def age_at(p: npt.NDArray) -> npt.NDArray:
+            U = at(p)
+            # A quantile may round to 0 though the age is above ``early``
+            # (a LogLogistic's, before it is multiplied by a scale of
+            # 1e300): by halving, in the log of the age.
+            low = ~(U >= early) if early else np.zeros(U.shape, dtype=bool)
+            if low.any():
+                below = np.full(int(low.sum()), np.log(early))
+                above = np.full(below.shape, np.log(b))
+                for _ in range(60):
+                    mid = 0.5 * (below + above)
+                    with np.errstate(all="ignore"):
+                        F = np.asarray(dist.ff(np.exp(mid), *p_i), float)
+                    under = F < p[low]
+                    below = np.where(under, mid, below)
+                    above = np.where(under, above, mid)
+                U[low] = np.exp(above)
+            return U
+
+        edges = _panels(lambda p: others(age_at(p)), lo, Pb, early > 0)
         P, Wp = _gl(edges[:-1], edges[1:])
-        U = at(P).ravel()
+        U = age_at(P).ravel()
         with np.errstate(all="ignore"):
             f = np.asarray(dist.df(U, *p_i), dtype=float)
         return U, Wp.ravel(), f, np.isfinite(U) & (f > 1e-300) & np.isfinite(f)
 
     if not lost:
-        U, Wp, f, ok = nodes(Pa, False)
+        U, Wp, f, ok = nodes(Pa)
         age = 0.0
         if Pa == 0 and data.los[i] == 0 and U.min() < SMALL_AGE:
+            ages = np.concatenate([U[ok], b * LADDER])
             with np.errstate(all="ignore"):
-                seen = ok & np.all(
-                    [
-                        np.isfinite(d.df(U, *p))
-                        for d, p in zip(data.dists, params)
-                    ],
-                    axis=0,
-                )
-            smallest = U[seen].min() if seen.any() else b
-            if Wp[U < smallest].sum() > LEFT_OUT * Pb and smallest < b:
+                seen = np.asarray(dist.df(ages, *p_i)) > 1e-300
+                for d, p in zip(data.dists, params):
+                    seen &= np.isfinite(np.asarray(d.df(ages, *p)))
+            smallest = ages[seen].min() if seen.any() else b
+            if Wp[U < smallest].sum() > LEFT_OUT * Pb:
                 age = float(first_age(smallest, b))
                 Pu = float(np.ravel(dist.ff(np.array([age]), *p_i))[0])
-                U, Wp, f, ok = nodes(Pu, True)
+                U, Wp, f, ok = nodes(Pu, age)
         W = np.where(ok, Wp / np.where(ok, f, 1.0), 0.0)
         U = np.where(ok, U, b)
         return U, W, age
@@ -574,12 +630,17 @@ def window_probability(
     :math:`\\int_a^b f_i(u) \\prod_{j \\neq i} S_j(u)\\,du`."""
     dists = data.dists
     U_i = rows.U_at[i]
-    f = anp.where(U_i.mask, dists[i].df(U_i.safe, *params[i]), 0.0)
+    if rows.by_log:
+        log_f = dists[i].log_df(U_i.safe, *params[i])
+        share = anp.where(U_i.mask, anp.exp(rows.log_W + log_f), 0.0)
+    else:
+        f = anp.where(U_i.mask, dists[i].df(U_i.safe, *params[i]), 0.0)
+        share = rows.W * f
     H_o = 0.0
     for j in range(len(dists)):
         if j != i:
             H_o = H_o + _H(dists[j], rows.U_at[j], params[j])
-    chance = anp.sum(rows.W * f * anp.exp(-H_o), axis=1)
+    chance = anp.sum(share * anp.exp(-H_o), axis=1)
     if not rows.early.size:
         return chance
     H, log_h = [], []
@@ -645,13 +706,44 @@ class JointFit:
     n_ic: float
 
 
-def fit(data: JointData, init: npt.NDArray) -> JointFit:
+def fit(
+    data: JointData,
+    init: npt.NDArray,
+    milder: Callable[[], npt.NDArray | None] | None = None,
+) -> JointFit:
     """Maximise the joint likelihood from ``init`` (the causes' own
-    approximate fits): BFGS in the unbounded space, then Newton steps,
-    with the quadrature refined at each answer until the answer no longer
-    moves; checked to be a verified maximum (zero gradient,
-    positive-definite Hessian), as every SurPyval maximum-likelihood fit
-    is."""
+    approximate fits), and where that search does not end at a peak that
+    passes the checks, from what ``milder`` gives (:func:`milder_start`)
+    too: the higher of the two."""
+    found = _search(data, init)
+    assert found is not None
+    passed = found.maximum in PASSED_CHECKS
+    again = None if passed or milder is None else milder()
+    if again is not None:
+        other = _search(data, again, found.neg_ll)
+        if other is not None and not other.neg_ll >= found.neg_ll:
+            found = other
+        else:
+            data.adapt(found.theta)
+    if found.maximum not in PASSED_CHECKS:
+        warn_unverified(
+            "The joint competing-risks fit (left- or interval-censored "
+            "rows)",
+            advice="check that the data hold enough failures of each "
+            "cause to estimate its parameters",
+        )
+    return found
+
+
+def _search(
+    data: JointData, init: npt.NDArray, below: float = np.nan
+) -> JointFit | None:
+    """The maximum of the joint likelihood from ``init``: BFGS in the
+    unbounded space, then Newton steps, with the quadrature refined at each
+    answer until the answer no longer moves; checked to be a verified
+    maximum (zero gradient, positive-definite Hessian), as every SurPyval
+    maximum-likelihood fit is. ``None`` where the first of these steps does
+    not come to a negative log-likelihood less than ``below``."""
     natural = _to_natural(data.bounds)
     scale = max(data.n_obs, 1.0)
 
@@ -668,8 +760,16 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
             return np.inf, np.zeros_like(u)
         return float(val), np.asarray(g, dtype=float)
 
-    def newton(u: npt.NDArray) -> npt.NDArray:
-        # Newton steps, halved until the objective falls.
+    unsettled: list[float] = []
+
+    def newton(u: npt.NDArray) -> tuple[npt.NDArray, bool]:
+        # Newton steps, halved until the objective falls; and whether they
+        # go along a ridge (RIDGE_GAIN): two in turn that are no shorter
+        # than half of the one before and gain next to nothing.
+        # Only for a law that is flat next to 0 (by_log): one that closes in
+        # on an age has less far to go, and is let go on.
+        flat = any(rows.by_log for rows in data.rows)
+        last, idle = np.inf, 0
         for _ in range(20):
             f0, g = safe_vg(u)
             with np.errstate(all="ignore"):
@@ -682,6 +782,7 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
                 break
             # A step is taken where the objective falls or, as near the
             # optimum it stops falling measurably, where its gradient does.
+            size = float(np.max(np.abs(step)))
             t = 1.0
             while t > 1e-6:
                 f1, g1 = safe_vg(u - t * step)
@@ -692,11 +793,20 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
                     break
                 t /= 2
             if t <= 1e-6:
-                break
+                # (a long step and no way along it, as at the largest number)
+                return u, flat and size > RIDGE_STEP
             u = u - t * step
-            if np.max(np.abs(t * step)) < 1e-12:
+            if t * size < 1e-12:
                 break
-        return u
+            long = size > max(0.5 * last, RIDGE_STEP)
+            idle = idle + 1 if long and (f0 - f1) * scale < RIDGE_GAIN else 0
+            if flat and idle == 2:
+                return u, True
+            last = size
+        else:
+            # (20 steps are far more than a peak needs)
+            unsettled.append(last)
+        return u, flat and len(unsettled) > 1
 
     theta = np.asarray(init, dtype=float)
     u = _to_search(theta, data.bounds)
@@ -709,11 +819,18 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
                 )
                 if np.isfinite(res.fun):
                     u = np.asarray(res.x, dtype=float)
-            u_new = newton(u)
+                if not np.isnan(below):
+                    theta = np.asarray(natural(u), dtype=float)
+                    data.adapt(theta)
+                    if not float(neg_ll(theta, data)) < below:
+                        return None
+            u_new, ridge = newton(u)
             moved = np.max(np.abs(u_new - u))
             u = u_new
             theta = np.asarray(natural(u), dtype=float)
-            if round_ > 0 and moved < 1e-9:
+            if ridge:
+                data.adapt(theta)
+            if ridge or (round_ > 0 and moved < 1e-9):
                 break
     theta = np.asarray(natural(u), dtype=float)
 
@@ -724,12 +841,16 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
     hess_nat = hessian(nll_natural)
     with np.errstate(all="ignore"):
         value = float(nll_natural(theta))
-        verified = np.isfinite(value) and is_local_minimum(
-            nll_natural,
-            jac_nat,
-            hess_nat,
-            theta,
-            obj_scale=data.n_obs,
+        verified = (
+            np.isfinite(value)
+            and not ridge
+            and is_local_minimum(
+                nll_natural,
+                jac_nat,
+                hess_nat,
+                theta,
+                obj_scale=data.n_obs,
+            )
         )
         try:
             H = np.asarray(hess_nat(theta), dtype=float)
@@ -737,13 +858,6 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
             cov: npt.NDArray | None = np.linalg.inv(H)
         except (np.linalg.LinAlgError, ValueError):
             cov = None
-    if not verified:
-        warn_unverified(
-            "The joint competing-risks fit (left- or interval-censored "
-            "rows)",
-            advice="check that the data hold enough failures of each "
-            "cause to estimate its parameters",
-        )
     return JointFit(
         theta=theta,
         params=[np.asarray(p, dtype=float) for p in split(theta, data.sizes)],
@@ -806,3 +920,38 @@ def start(
     if why and refusal_wanted():
         raise NoFiniteMaximumError(why)
     return np.concatenate(out), doubts
+
+
+def milder_start(
+    causes: list,
+    dists: list,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    e: npt.NDArray,
+    t: npt.NDArray,
+) -> npt.NDArray | None:
+    """Other starting values than :func:`start`'s: those of the data with
+    half a failure more of every cause, found after the last age. A cause
+    whose failures were all found in one window has by itself no best law
+    but "at once or never", and from a law next to that the search finds no
+    way: every slope is next to 0. ``None`` where there are none."""
+    seen = np.asarray(x, dtype=float)
+    X = np.column_stack([seen, seen]) if seen.ndim == 1 else seen
+    ages = X[np.isfinite(X)]
+    last = float(ages.max())
+    width = (last - min(float(ages.min()), 0.0)) or 1.0
+    k = len(causes)
+    try:
+        init, _ = start(
+            causes,
+            dists,
+            np.concatenate([X, np.tile([last, last + width], (k, 1))]),
+            np.concatenate([np.asarray(c), np.full(k, 2)]),
+            np.concatenate([2 * np.asarray(n), np.ones(k)]),
+            np.concatenate([np.asarray(e, dtype=object), [*causes]]),
+            np.concatenate([t, np.tile([-np.inf, np.inf], (k, 1))]),
+        )
+    except (ValueError, np.linalg.LinAlgError):
+        return None
+    return init if np.all(np.isfinite(init)) else None

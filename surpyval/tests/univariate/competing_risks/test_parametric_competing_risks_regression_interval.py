@@ -764,3 +764,28 @@ def test_failures_at_ages_too_small_for_a_number_are_counted(family):
             for i in (0, 1)
         ]
         npt.assert_allclose(chances, right, rtol=1e-11)
+
+
+def test_a_law_that_spreads_out_without_end_keeps_its_chances():
+    # As without covariates: every node of b's window from 0 was at an age
+    # that rounds to 0.
+    rng = np.random.default_rng(1)
+    start = LogNormalAFT.fit(rng.weibull(1.5, 40), rng.normal(size=(40, 1)))
+    Z = np.array([[-1.0], [0.0], [2.0]])
+    data = joint.JointRegression(
+        [replace(joint.Cause.of(k, start), center=None) for k in "ab"],
+        np.repeat([[0.0, 3.0]], 6, axis=0),
+        np.repeat(Z, 2, axis=0),
+        np.full(6, 2.0),
+        np.ones(6),
+        np.array(["a", "b"] * 3, dtype=object),
+        None,
+    )
+    params = [[1.1, 0.5, 0.3], [2e6, 4e6, -0.4]]
+    data.adapt(params)
+    got = sum(np.exp(np.asarray(data.log_windows(i, params))) for i in (0, 1))
+    H = sum(
+        np.asarray(LogNormalAFT.Hf(np.full(3, 3.0), Z, *p), dtype=float)
+        for p in params
+    )
+    npt.assert_allclose(got, -np.expm1(-H), rtol=1e-9)

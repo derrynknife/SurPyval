@@ -2954,11 +2954,16 @@ class ParametricCompetingRisks(
             rows = constant_rate_rows(causes, x, c, n, e, t[:, 0], power)
             refuse_constant_rates(rows)
         doubts: dict = {}
+        milder = init is None
         if init is None:
             init, doubts = joint.start(causes, dists, x, c, n, e, t)
+
+        def other() -> npt.NDArray | None:
+            return joint.milder_start(causes, dists, x, c, n, e, t)
+
         begins = min(float(d.support[0]) for d in dists)
         found = searched(
-            lambda: joint.fit(data, init),
+            lambda: joint.fit(data, init, other if milder else None),
             lambda fit: (
                 "unverified"
                 if at_a_limit(x, c, n, e, t[:, 0], begins, fit.neg_ll)
