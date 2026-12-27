@@ -199,6 +199,20 @@ def _chance_between(
     return out
 
 
+def from_the_start(
+    margin: Any, x: Any, c: Any, xl: Any, xr: Any
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``(x, c)`` with an interval that starts where the lives of ``margin``
+    do (a fitted model, or the start itself) as the left-censored value that
+    it is: a life of a Weibull that ended between 0 and ``xr``."""
+    start = margin if isinstance(margin, float) else _start_of(margin)
+    x, c = onp.asarray(x, dtype=float), onp.asarray(c, dtype=int)
+    whole = (c == 2) & (onp.asarray(xl, dtype=float) <= start)
+    if whole.any():
+        x, c = onp.where(whole, xr, x), onp.where(whole, -1, c)
+    return x, c
+
+
 def with_model_windows(dim: dict, model: Any, times: tuple) -> dict:
     """:func:`with_small_windows` for a fitted univariate model."""
     names = {"ff", "hf", "log_ff", "log_sf", "log_df"}

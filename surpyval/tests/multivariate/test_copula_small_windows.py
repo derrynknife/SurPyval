@@ -16,6 +16,7 @@ from surpyval.multivariate import (
     Gumbel,
     Independence,
     Joe,
+    MultivariateSurpyvalData,
     StudentT,
 )
 from surpyval.multivariate.parametric.copula._proof import rows_of
@@ -91,6 +92,9 @@ def _exact(name, theta, codes, points, windows, digits=DIGITS):
             return C(b, d) - C(a, d) - C(b, c) + C(a, c)
 
         ends, scale = [], mp.mpf(1)
+        whole = [
+            tuple(_margin(d, t)[0] for t in w) for d, w in enumerate(windows)
+        ]
         for d, (code, (x, low, high)) in enumerate(zip(codes, points)):
             F, f = _margin(d, x)
             if code == 0:
@@ -101,14 +105,12 @@ def _exact(name, theta, codes, points, windows, digits=DIGITS):
             else:
                 ends.append(
                     {
-                        1: (F, mp.mpf(1)),
-                        -1: (mp.mpf(0), F),
+                        # (a censored value lies inside its window)
+                        1: (F, whole[d][1]),
+                        -1: (whole[d][0], F),
                         2: (_margin(d, low)[0], _margin(d, high)[0]),
                     }[code]
                 )
-        whole = [
-            tuple(_margin(d, t)[0] for t in w) for d, w in enumerate(windows)
-        ]
         return float(mp.log(scale * box(*ends) / box(*whole)))
 
 
@@ -120,18 +122,11 @@ def _points(window):
 
 
 def _prepared(copula, codes, points, windows):
-    one = np.ones(1)
+    x, xl, xr = np.array(points, dtype=float).T[:, None]
+    t = np.array([[(w[0] or -np.inf, w[1]) for w in windows]])
+    data = MultivariateSurpyvalData(x, np.array([codes]), t=t, xl=xl, xr=xr)
     return [
-        copula._prepare_dim(
-            MARGINS[d],
-            one * points[d][0],
-            np.array([codes[d]]),
-            one * points[d][1],
-            one * points[d][2],
-            one * (windows[d][0] if windows[d][0] > 0 else -np.inf),
-            one * windows[d][1],
-        )
-        for d in range(2)
+        copula._prepare_dim(MARGINS[d], *data.dimension(d)) for d in range(2)
     ]
 
 
@@ -215,24 +210,24 @@ def test_an_interval_against_the_cdf_in_exact_arithmetic(
 ELLIPTICAL = [
     (Gaussian, 0.5, "middle", "middle", (0, 0), 39.24930707962565),
     (Gaussian, 0.5, "middle", "late", (0, 2), 18.951445933140427),
-    (Gaussian, 0.5, "late", "late", (1, 0), -1.6328920350086948),
-    (Gaussian, 0.5, "late", "past", (1, 1), -1.554179797482144),
+    (Gaussian, 0.5, "late", "late", (1, 0), -1.7207591044569341),
+    (Gaussian, 0.5, "late", "past", (1, 1), -1.6524916614143417),
     (Gaussian, 0.5, "past", "past", (0, 1), 0.40378095836966477),
     (Gaussian, 0.5, "early", "none", (2, 1), -33.47242384924732),
     (Gaussian, 0.5, "early", "early", (2, 2), -1.3868119877705023),
     (Gaussian, 0.5, "past", "none", (1, -1), -29.697174257923308),
     (Gaussian, -0.8, "middle", "middle", (0, 0), 39.2493070804358),
     (Gaussian, -0.8, "middle", "late", (0, 2), 18.932123055043782),
-    (Gaussian, -0.8, "late", "late", (1, 0), -6.157333175819153),
-    (Gaussian, -0.8, "late", "past", (1, 1), -6.874768579270773),
+    (Gaussian, -0.8, "late", "late", (1, 0), -6.157476280728753),
+    (Gaussian, -0.8, "late", "past", (1, 1), -6.874962144606498),
     (Gaussian, -0.8, "past", "past", (0, 1), -1.7105716434106994),
     (Gaussian, -0.8, "early", "none", (2, 1), -0.7016459214734364),
     (Gaussian, -0.8, "early", "early", (2, 2), -2.5323900464712032),
     (Gaussian, -0.8, "past", "none", (1, -1), -0.8665843526649161),
     (StudentT, 0.5, "middle", "middle", (0, 0), 39.24930707963895),
     (StudentT, 0.5, "middle", "late", (0, 2), 18.95131396681891),
-    (StudentT, 0.5, "late", "late", (1, 0), -1.976295551002235),
-    (StudentT, 0.5, "late", "past", (1, 1), -1.555447036783453),
+    (StudentT, 0.5, "late", "late", (1, 0), -2.029285733845433),
+    (StudentT, 0.5, "late", "past", (1, 1), -1.6534641610083403),
     (StudentT, 0.5, "past", "past", (0, 1), 0.4185295751993876),
     (StudentT, 0.5, "early", "none", (2, 1), -2.768487200616393),
     (StudentT, 0.5, "early", "early", (2, 2), -1.4446036876660964),
