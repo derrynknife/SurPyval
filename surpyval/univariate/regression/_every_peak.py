@@ -25,6 +25,9 @@ concave function, from what was best at the shape before. Where none of the
 four holds nothing is said. A shape at which a climb does not arrive is left
 out. Of many rows some are followed, and all are climbed with only about the
 humps that those have beside the fit's own.
+
+An Exponential and a Rayleigh have no shape to follow: theirs are looked for
+along the coefficients (:mod:`._along_a_coefficient`).
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
+import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import linprog, minimize_scalar
@@ -52,9 +56,20 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     Top,
 )
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
+from surpyval.univariate.parametric.fitters.concave import (
+    Coordinates,
+    with_coefficients,
+)
 from surpyval.utils.aliases import canonical_name
 
-from ._covering import _bounded, _life, _log_linear, _Terms, _times
+from ._along_a_coefficient import (
+    SHAPES,
+    groups_of,
+    held_rows,
+    one_peak_by,
+    peaks_along,
+)
+from ._covering import _ENTERS, _bounded, _life, _log_linear, _Terms, _times
 from ._no_maximum import read_rows
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -600,6 +615,135 @@ class Peaks(list):
     ``highest`` value of the curve, which can be at one of its ends."""
 
     highest: float = np.inf
+    #: Whether they are all that a search from end to end shows.
+    all: bool = True
+
+
+#: The log of what the hazard of a baseline of ``SHAPES`` adds up to by the
+#: age 1, of its one parameter; and back.
+_LEVELS: "dict[str, tuple[Callable, Callable]]" = {
+    "Exponential": (anp.log, anp.exp),
+    "Rayleigh": (
+        lambda sigma: -anp.log(2.0) - 2.0 * anp.log(sigma),
+        lambda a: anp.exp(-0.5 * (a + anp.log(2.0))),
+    ),
+}
+_ON_THE_LEVEL = (PROPORTIONAL_HAZARD, ACCELERATED_FAILURE_TIME)
+
+
+def _worth(name: str, kind: str) -> float:
+    """What a coefficient of such a regression is times, in the log of the
+    hazard."""
+    sign, scaled = _ENTERS[kind]
+    return sign * (SHAPES[name] if scaled else 1.0)
+
+
+def _with_a_held_shape(name: str, view: Any) -> "_Terms | None":
+    """``_log_linear`` for a baseline of ``SHAPES``: ``a`` is its level."""
+    if view.kind not in _ON_THE_LEVEL:
+        return None
+    params, k = view.params, view.k_dist
+    keep = np.setdiff1d(np.arange(params.size - k), view.aliased)
+    (level, back_to), by = _LEVELS[name], _worth(name, view.kind)
+
+    def back(a: float, b: float, g: Array) -> Array:
+        out = np.array(params)
+        out[0], out[k + keep] = back_to(a), g / by
+        return out
+
+    Z = np.asarray(view.data.Z, dtype=float)[:, keep]
+    a, g = float(level(params[0])), by * params[k + keep]
+    return _Terms("", False, False, Z, a, 0.0, g, back)
+
+
+def held_shape_coordinates(
+    kind: str, fitter: Any, data: Any, p: int, fixed: "dict[int, float]"
+) -> "Coordinates | None":
+    """The coordinates in which the likelihood of a regression with a baseline
+    of ``SHAPES`` and ``p`` coefficients is concave on ``data``, with the
+    parameters ``fixed`` (by position) held at their values: the level and the
+    coefficients (``ph_one_curve``, Theorems 2, 4 and 9), or what the hazard
+    of each group of units with the same covariates adds up to by the age 1
+    (its Theorem 6). ``None`` where neither is known to serve."""
+    name = canonical_name(fitter.dist) or ""
+    Z = np.asarray(data.Z, dtype=float)
+    if name not in SHAPES or kind not in _ON_THE_LEVEL or Z.shape[1] != p:
+        return None
+    params = np.ones(1 + p)
+    view = SimpleNamespace(
+        distribution=fitter.dist,
+        kind=kind,
+        data=data,
+        params=params,
+        k_dist=1,
+        aliased=np.zeros(0, dtype=int),
+    )
+    with np.errstate(all="ignore"):
+        terms = _with_a_held_shape(name, view)
+        assert terms is not None
+        rows, Z = _rows_of(view, terms)
+        X = np.column_stack([np.ones(len(Z)), Z])
+        held = held_rows(rows, X, SHAPES[name]) if len(Z) else None
+        why = None if held is None else one_peak_by(held)
+    (level, back_to), by = _LEVELS[name], _worth(name, kind)
+    if why == "levels":
+        base = Coordinates(
+            frozenset(),
+            (),
+            lambda p: anp.array([level(p[0])]),
+            lambda t: anp.array([back_to(t[0])]),
+            {0: lambda v: ((1.0,), float(level(v)))},
+        )
+        return with_coefficients(base, 1, p, False)
+    if why != "groups" or fixed:
+        return None
+    seen = groups_of(X)[0]
+    if np.linalg.matrix_rank(seen) <= p:
+        return None
+    inverse = np.linalg.inv(seen)
+
+    def to(params: Any) -> Any:
+        k = anp.concatenate([anp.array([level(params[0])]), by * params[1:]])
+        return anp.exp(anp.dot(seen, k))
+
+    def back(t: Any) -> Any:
+        k = anp.dot(inverse, anp.log(t))
+        return anp.concatenate([anp.array([back_to(k[0])]), k[1:] / by])
+
+    return Coordinates(frozenset(), tuple(range(1 + p)), to, back, {})
+
+
+def _along_coefficients(
+    name: str, view: Any, terms: _Terms, arrived: bool
+) -> "Peaks | None":
+    """:func:`peaks_of` for a baseline of ``SHAPES``."""
+    if np.all(np.isinf(np.asarray(view.data.t, dtype=float)[:, 1])):
+        return None
+    rows, Z = _rows_of(view, terms)
+    if not len(rows.n) or not Z.shape[1]:
+        return None
+    middle = np.median(Z, axis=0)
+    unit = np.max(np.abs(Z - middle), axis=0, initial=0.0)
+    if not np.all(unit > 0):
+        return None
+    X = np.column_stack([np.ones(len(Z)), (Z - middle) / unit])
+    if np.linalg.matrix_rank(X) < X.shape[1]:
+        return None
+    assert terms.back is not None
+    own = terms.back
+
+    def params(k: Array) -> Array:
+        g = k[1:] / unit
+        return np.asarray(own(k[0] - float(middle @ g), 0.0, g), dtype=float)
+
+    g = np.asarray(terms.g, dtype=float)
+    k = np.append(terms.a + float(middle @ g), g * unit)
+    seen = peaks_along(rows, X, SHAPES[name], k, arrived, params)
+    if seen is None:
+        return None
+    found = Peaks(seen.tops)
+    found.highest, found.all = seen.highest, seen.all
+    return found
 
 
 def peaks_of(
@@ -625,7 +769,7 @@ def peaks_of(
         free -= {fitter.life_parameter}
         if aliased:
             return None
-    if family is None or free:
+    if (family is None and name not in SHAPES) or free:
         return None
     k = fitter.k_dist
     params = np.asarray(params, dtype=float)
@@ -645,10 +789,20 @@ def peaks_of(
         with np.errstate(all="ignore"):
             if _bounded(view):
                 return None
-            life = kind == ACCELERATED_LIFE
-            terms = _life(view) if life else _log_linear(view)
+            if kind == ACCELERATED_LIFE:
+                terms = _life(view)
+            elif name in SHAPES:
+                terms = _with_a_held_shape(name, view)
+            else:
+                terms = _log_linear(view)
             if terms is None or terms.back is None:
                 return None
+            if family is None:
+                found = _along_coefficients(name, view, terms, arrived)
+                units = float(np.sum(data.n))
+                if not found or not _are_its_own(fitter, data, found, units):
+                    return None
+                return found
             rows, Z = _rows_of(view, terms)
             if not len(rows.n) or _is_proven_already(family, rows):
                 return None

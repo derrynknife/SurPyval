@@ -88,7 +88,13 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
-from ._every_peak import Peaks, higher_than, keep_other_peaks, peaks_of
+from ._every_peak import (
+    Peaks,
+    held_shape_coordinates,
+    higher_than,
+    keep_other_peaks,
+    peaks_of,
+)
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -2270,9 +2276,11 @@ def _log_linear_coordinates(
     dist = fitter.dist
     if type(dist) is SplineBaseline:
         return spline_coordinates(dist.knots, dist.scale, data, params, held)
-    return regression_coordinates(
-        kind, dist, data, params.size - fitter.k_dist, held
-    )
+    many = params.size - fitter.k_dist
+    known = regression_coordinates(kind, dist, data, many, held)
+    if known is not None:
+        return known
+    return held_shape_coordinates(kind, fitter, data, many, held)
 
 
 #: What is said of an answer at which a row's probability is not known.
@@ -3320,6 +3328,7 @@ def _say_higher_peak(
     start. Not looked for where no one is told (``quiet_maximum_warnings``,
     ``estimates_only``: a bootstrap's refits), nor where all the ``peaks`` are
     known and the fit is at the highest."""
+    above = higher_than(peaks, float(verdict.res.fun), True, HIGHER)
     if (
         verdict.maximum not in PASSED_CHECKS
         or verdict.gap is not None
@@ -3327,7 +3336,7 @@ def _say_higher_peak(
         or maximum_warnings_quiet()
         or estimates_only_active()
         or not is_truncated(model.data, model.distribution.support)
-        or (peaks and not higher_than(peaks, verdict.res.fun, True, HIGHER))
+        or (peaks and peaks.all and not above)
     ):
         return
     spread = np.std(np.asarray(model.data.Z, dtype=float), axis=0)
@@ -3336,10 +3345,10 @@ def _say_higher_peak(
         k: float(spread[j]) if j < len(spread) and spread[j] > 0 else 1.0
         for k, j in coefs
     }
-    if peaks:
+    if above:
         # (one that the search from it did not arrive at)
-        gain = float(verdict.res.fun) + peaks[0].log_likelihood
-        say_local(model, peaks[0].params, gain, data, centring)
+        gain = float(verdict.res.fun) + above[0].log_likelihood
+        say_local(model, above[0].params, gain, data, centring)
         return
     found = higher_peak(
         lambda u: in_logs(fitter, data, *natural(u)),
