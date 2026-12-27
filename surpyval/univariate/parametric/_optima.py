@@ -22,7 +22,7 @@ from surpyval.utils.maximum_check import (
 from surpyval.utils.solution import HasOptima, OptimaCount
 from surpyval.utils.theorems import is_read, theorems_in
 
-from ._other_peaks import _LEVEL
+from ._other_peaks import LEVEL
 from .fitters._truncated_maximum import rows_of, truncated_rows
 
 if TYPE_CHECKING:
@@ -143,7 +143,7 @@ def known_of(model: Any) -> OptimaCount:
                 1,
                 "exactly",
                 "there is a best answer, and one peak at most",
-                _together(theorem, there),
+                together(theorem, there),
             )
         return OptimaCount(
             1,
@@ -160,16 +160,16 @@ def known_of(model: Any) -> OptimaCount:
     return OptimaCount(model._n_optima, "at least", why)
 
 
-def _together(one: str, other: str) -> str:
+def together(one: str, other: str) -> str:
     """The names of two theorems, or of several, as one: each page and kind
     once, with its numbers in order.
 
     Examples
     --------
-    >>> from surpyval.univariate.parametric._optima import _together
-    >>> _together("p/a: Theorem 10", "p/a: Theorems 2 and 4a")
+    >>> from surpyval.univariate.parametric._optima import together
+    >>> together("p/a: Theorem 10", "p/a: Theorems 2 and 4a")
     'p/a: Theorems 2, 4a and 10'
-    >>> _together("p/a: Corollary 13", "p/a: Theorem 8")
+    >>> together("p/a: Corollary 13", "p/a: Theorem 8")
     'p/a: Corollary 13; p/a: Theorem 8'
     """
     of: dict[str, list[tuple[int, str]]] = {}
@@ -238,14 +238,14 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     """``model.solution.compare(at)``."""
     import pandas as pd
 
-    ages = _ages(at)
+    ages = ages_of(at)
     peaks = model.solution.optima
     try:
         top = -float(model.neg_ll())
     except ValueError:
         # (a model that was saved without its data, in another unit)
         top = np.nan
-    region = float(chdtri(len(model.params), 1.0 - _LEVEL))
+    region = float(chdtri(len(model.params), 1.0 - LEVEL))
     rows = []
     for k, peak in enumerate(peaks):
         one = model if k == 0 else model.dist.from_params(list(peak.params))
@@ -258,18 +258,18 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         inside = None if model.weighted else 2.0 * peak.below_best < region
         row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
-            row["B10"] = _number(lambda: one.qf(0.1))
-            row["median"] = _number(lambda: one.qf(0.5))
-            row["mean"] = _number(one.mean)
+            row["B10"] = number_of(lambda: one.qf(0.1))
+            row["median"] = number_of(lambda: one.qf(0.5))
+            row["mean"] = number_of(one.mean)
             for name, age in ages:
-                row[name] = _number(lambda: one.sf(age))
+                row[name] = number_of(lambda: one.sf(age))
         rows.append(row)
     names = pd.Index(["fit", *range(2, len(rows) + 1)], name="optimum")
     table = pd.DataFrame(dict(zip(names, rows)), index=list(rows[0]))
     return table.set_axis(names, axis="columns")
 
 
-def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
+def ages_of(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
     """The names of the columns for the ages ``at``, and the ages."""
     if at is None:
         return []
@@ -285,7 +285,7 @@ def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
     return [(f"sf({age:.15g})", float(age)) for age in dict.fromkeys(ages)]
 
 
-def _number(value: Callable[[], Any]) -> float:
+def number_of(value: Callable[[], Any]) -> float:
     """A number that a model gives, and ``nan`` where it has none."""
     try:
         return float(np.asarray(value(), dtype=float).reshape(-1)[0])
