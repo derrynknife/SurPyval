@@ -54,7 +54,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
-from surpyval.utils.linalg import curves_up
+from ._penalised import _rise, curves_at_a_peak
 
 _EPS = float(np.finfo(float).eps)
 
@@ -515,15 +515,22 @@ def solve_grouped(
         moving[problem.free] = True
         P = np.zeros((k, k))
         P[pen, pen] = l2
+        slope = np.array(smooth_grad(theta), dtype=float)
         for b, w in zip(blocks, problem.weights):
             if np.any(theta[b] != 0):
                 moving[b] = True
                 P[np.ix_(b, b)] += _norm_curvature(theta[b], w)
+                slope[b] += w * theta[b] / np.linalg.norm(theta[b])
         active = np.flatnonzero(moving)
         at = np.ix_(active, active)
         H = np.array(hess(theta), dtype=float)[at]
         A = H + P[at]
-        minimum = not active.size or curves_up(A)
+        minimum = not active.size or curves_at_a_peak(
+            A,
+            slope[active],
+            np.isin(active, pen),
+            rise=_rise(problem.total, theta, active),
+        )
         try:
             df = float(np.trace(np.linalg.solve(A, H)))
         except np.linalg.LinAlgError:

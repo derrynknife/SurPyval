@@ -400,6 +400,107 @@ def solve_penalised(
     return first
 
 
+#: The least curvature of a peak in the coefficients of the standardised
+#: covariates, per row: below it a coefficient's standard error is above
+#: 1e6 over the root of the number of rows, and a likelihood that has levelled
+#: off has a curvature of any sign, of the size of its rounding (1e-15).
+_LEAST_CURVATURE = 1e-12
+
+#: The same for one from differences of the gradient, whose rounding is
+#: divided by their steps.
+_LEAST_BY_DIFFERENCES = 1e-9
+
+#: The furthest a Newton step may go from a peak, in the same units: on a
+#: likelihood that levels off as ``exp(-b)`` it goes 1, however far out.
+_NEWTON_STEP = 0.1
+
+#: How much an objective per row is to rise over the step that asks whether a
+#: smaller curvature than that is one all the same.
+_RISE = 1e-6
+
+
+def _rise(
+    total: Callable[[npt.NDArray], float],
+    theta: npt.NDArray,
+    active: npt.NDArray,
+) -> Callable[[npt.NDArray], float]:
+    """How much higher ``total`` is than at ``theta`` a step of its
+    ``active`` entries away."""
+
+    def rise(step: npt.NDArray) -> float:
+        there = theta.copy()
+        there[active] += step
+        return float(total(there)) - float(total(theta))
+
+    return rise
+
+
+def curves_at_a_peak(
+    H: npt.NDArray,
+    g: npt.NDArray,
+    coefficients: npt.NDArray,
+    least: float = _LEAST_CURVATURE,
+    rise: "Callable[[npt.NDArray], float] | None" = None,
+) -> bool:
+    """Whether a minimum of an objective per row, with the Hessian ``H`` and
+    the gradient ``g`` there, is one in its ``coefficients`` (a mask; those
+    of standardised covariates), and not a stretch on which the objective
+    has levelled off as they run away: the curvature there is no more than
+    ``least``, or a Newton step is long. There the gradient is 0 and the
+    curvature above 0 or below it as the rounding falls.
+
+    Two covariates that are nearly the same have as small a curvature at a
+    real peak, and as long a step from rounding alone. ``rise``, how much
+    higher the objective is a step away (of all the parameters), tells the
+    two apart: a peak rises on either side as its curvature says, and a level
+    stretch does not on one.
+
+    >>> import numpy as np
+    >>> one = np.array([True])
+    >>> curves_at_a_peak(np.array([[0.2]]), np.array([1e-12]), one)
+    True
+
+    ``exp(-b)`` at ``b = 15``, and at 40, where only rounding is left:
+
+    >>> f = float(np.exp(-15.0))
+    >>> curves_at_a_peak(np.array([[f]]), np.array([-f]), one)
+    False
+    >>> curves_at_a_peak(np.array([[1e-16]]), np.array([0.0]), one)
+    False
+    """
+    H = 0.5 * (H + H.T)
+    if not curves_up(H):
+        return False
+    at = np.flatnonzero(coefficients)
+    if not at.size:
+        return True
+    # The others (a baseline's parameters, in units of their own) follow
+    # the coefficients along the ridge
+    rest = np.flatnonzero(~np.asarray(coefficients, dtype=bool))
+    curvature, slope = H[np.ix_(at, at)], g[at]
+    if rest.size:
+        follow = np.linalg.solve(H[np.ix_(rest, rest)], H[np.ix_(rest, at)])
+        curvature = curvature - H[np.ix_(at, rest)] @ follow
+        slope = slope - follow.T @ g[rest]
+    values, axes = np.linalg.eigh(0.5 * (curvature + curvature.T))
+    if not values[0] > 0:
+        return False
+    step = (axes.T @ slope) / values
+    asked = (values <= least) | (np.abs(step) > _NEWTON_STEP)
+    if rise is None:
+        return not np.any(asked)
+    for value, axis in zip(values[asked], axes.T[asked]):
+        away = np.zeros(len(g))
+        away[at] = np.sqrt(2.0 * _RISE / value) * axis
+        if rest.size:
+            away[rest] = -follow @ away[at]
+        with np.errstate(all="ignore"):
+            rises = np.array([rise(away), rise(-away)]) / _RISE
+        if not np.all((rises > 0.5) & (rises < 2.0)):
+            return False
+    return True
+
+
 def _solve_once(
     fun: Callable[[npt.NDArray], float],
     grad: Callable[[npt.NDArray], npt.NDArray],
@@ -488,7 +589,21 @@ def _solve_once(
         g[split] += l1_split * np.sign(theta[split])
         active = _active(theta, split, k)
         H = smooth_hess(theta)[np.ix_(active, active)]
-        pd = not active.size or curves_up(H)
+        pd = (
+            curves_at_a_peak(
+                H,
+                g[active],
+                np.isin(active, pen),
+                (
+                    _LEAST_CURVATURE
+                    if hessian == "exact"
+                    else _LEAST_BY_DIFFERENCES
+                ),
+                _rise(total, theta, active),
+            )
+            if active.size
+            else True
+        )
     scale = max(1.0, abs(total(theta)))
     stationary = (
         bool(np.max(np.abs(g[active])) <= 1e3 * tol * scale)
