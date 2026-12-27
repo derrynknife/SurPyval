@@ -275,6 +275,8 @@ def _ceilings(
 
     back, on = lo - middle, hi - middle
     h = np.maximum(-back, on)
+    # (where large variances cancel, what is left is as exact as they are)
+    curved = curved - _SLACK * np.sum(size * var, -1)
     curved = np.maximum(curved, 1e-300)
     # How far eta may be from the line: a guess, and enough or not
     fs = (np.sum(w * f2, -1) * np.sum(w * f4, -1)) ** (1 / 9)
@@ -625,7 +627,7 @@ def first_strips(
     the fit."""
     ends, top = [], -np.inf
     for by, where in ((0.5, "large"), (2.0, "small")):
-        b = near
+        b, before = near, np.inf
         for _ in range(8):
             some = b * by ** np.arange(1.0, _AT_A_TIME + 1.0)
             if by < 1:
@@ -634,7 +636,11 @@ def first_strips(
                 found = beyond(side.curve, some)
             if np.any(found < aim):
                 break
-            b = float(some[-1])
+            least = float(np.min(found))
+            if before - least < 1e-9 * abs(least):
+                # (it falls all the way: here to a limit above the fit)
+                return f"no ceiling is shown at {where} spreads"
+            b, before = float(some[-1]), least
         else:
             return f"no ceiling is shown at {where} spreads"
         i = int(np.argmax(found < aim))
