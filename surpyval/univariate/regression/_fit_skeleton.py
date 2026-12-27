@@ -607,18 +607,22 @@ def _runaway_clause(
     baseline: "tuple[str, ...]",
     dist: str,
     at_means: "tuple[str, ...]" = (),
+    survivors: bool = True,
 ) -> "tuple[str, str]":
     """``(what, advice)`` for the refusal of :meth:`Centring.finish`: the
     coefficients (their numbers) and the baseline's parameters (their
     names, #714) the search found running off. Those of ``at_means``
     (parameters the move to Z = 0 shifts) are said to run on at the
     covariate means, where the search ran: the model reports them at
-    Z = 0, where they may not (#777)."""
+    Z = 0, where they may not (#777). ``survivors``: as for
+    :func:`say_verdict`."""
     parts, advice = [], []
     if runaway:
+        why = " (a covariate that separates the events from the survivors)"
         parts.append(
-            "coefficient(s) {} grow without bound (a covariate that "
-            "separates the events from the survivors)".format(runaway)
+            "coefficient(s) {} grow without bound{}".format(
+                runaway, why if survivors else ""
+            )
         )
         advice.append("remove or coarsen the covariate")
     dist = dist or "distribution"
@@ -940,7 +944,11 @@ class Centring:
             # What the fit says where the point that its search stopped at
             # can be moved there: how far it runs hangs on the processor
             what, advice = _runaway_clause(
-                runaway, baseline, dist_name, at_means
+                runaway,
+                baseline,
+                dist_name,
+                at_means,
+                has_survivors(self.raw),
             )
             raise NoFiniteMaximumError(
                 f"No finite maximum: the search found the likelihood "
@@ -1719,9 +1727,11 @@ def warn_if_not_converged(res: Any) -> None:
 
 #: What the warning says (through :func:`warn_no_maximum`), with the
 #: coefficients' numbers.
-NO_MAXIMUM_WHAT = (
-    "the likelihood keeps increasing as coefficient(s) {} grow without "
-    "bound, so the estimate is infinite (a covariate separates the events "
+NO_MAXIMUM_RISES = (
+    "the likelihood keeps increasing as coefficient(s) {} grow without bound"
+)
+NO_MAXIMUM_WHAT = NO_MAXIMUM_RISES + (
+    ", so the estimate is infinite (a covariate separates the events "
     "from the survivors, as one level with no events does)"
 )
 NO_MAXIMUM_CONSEQUENCE = (
@@ -1744,17 +1754,29 @@ NO_MAXIMUM_BASELINE_ADVICE = (
 )
 
 
+def has_survivors(data: Any) -> bool:
+    """Whether any unit of ``data`` was still running at the end of its
+    watch: with none, no covariate separates the failures from the rest.
+    (``True`` where the data are not at hand.)"""
+    return data is None or bool(np.any(np.asarray(data.c) == 1))
+
+
 def _no_maximum_message(
-    verdict: "SearchVerdict", dist: str = "", values: "dict | None" = None
+    verdict: "SearchVerdict",
+    dist: str = "",
+    values: "dict | None" = None,
+    survivors: bool = True,
 ) -> "tuple[str, str]":
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
-    ``values`` by name, where given), or both."""
+    ``values`` by name, where given), or both. ``survivors``: as for
+    :func:`say_verdict`."""
     if not verdict.runaway and not verdict.baseline:
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
         return what, NO_MAXIMUM_ADVICE
-    what = NO_MAXIMUM_WHAT.format(verdict.runaway)
+    says = NO_MAXIMUM_WHAT if survivors else NO_MAXIMUM_RISES
+    what = says.format(verdict.runaway)
     if not verdict.baseline:
         return what, NO_MAXIMUM_ADVICE
     values = values or {}
@@ -2933,15 +2955,18 @@ def say_verdict(
     what: str = "The maximum-likelihood search",
     dist: str = "",
     values: "dict | None" = None,
+    survivors: bool = True,
 ) -> None:
     """The one warning for a :class:`SearchVerdict` that is not a verified
     maximum: "No finite maximum", naming the coefficients and the
     parameters of the ``dist`` baseline (with their ``values``, by name,
     where given), or that ``what`` (the search, as the subject of a
     sentence) did not reach a verified maximum, with what the optimiser
-    reported if it stopped short of one (:func:`optimise_ph`)."""
+    reported if it stopped short of one (:func:`optimise_ph`). Without
+    ``survivors`` (:func:`has_survivors`) it says what runs off and not why:
+    late entry does it too."""
     if verdict.no_maximum:
-        message, advice = _no_maximum_message(verdict, dist, values)
+        message, advice = _no_maximum_message(verdict, dist, values, survivors)
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)
     elif verdict.maximum == "unverified":
         res = verdict.res
@@ -4162,6 +4187,7 @@ def fit_log_linear(
         verdict,
         dist=getattr(fitter.dist, "name", ""),
         values=dict(zip(fitter.param_map, model.params)),
+        survivors=has_survivors(data),
     )
     model.maximum = verdict.maximum
     model._no_maximum_said = no_maximum_said()

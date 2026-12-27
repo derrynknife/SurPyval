@@ -1362,3 +1362,25 @@ def test_what_runs_off_in_the_law_is_named(maximum):
 def test_data_proven_to_have_none_are_said_to():
     with pytest.warns(UserWarning, match="No finite maximum: these data are"):
         skeleton.say_verdict(_verdict("no finite maximum", 50.0))
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_no_survivors_are_named_where_every_unit_failed(running):
+    """Two groups taken over at 10 and at 20, and every unit failed: what
+    runs off comes of the late entry, and the warning blamed a covariate that
+    separates the failures from survivors, of which there are none."""
+    x = [11] * 9 + [1000] + [22] * 9 + [2000]
+    Z = np.repeat([0.0, 1.0], 10)[:, None]
+    entry = np.repeat([10.0, 20.0], 10)
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        model = sp.PO(sp.LogLogistic).fit(x, Z=Z, tl=entry)
+    assert model.maximum == "no finite maximum"
+    said = str(caught[0].message)
+    assert "coefficient(s) [0] grow without bound, and as the" in said
+    assert "alpha" in said and "survivors" not in said
+    # (as the refusal for a baseline that cannot be moved to Z = 0)
+    data = sp.SurpyvalData([1.0, 2.0], c=[0, int(running)])
+    clause = skeleton._runaway_clause(
+        [0], (), "Weibull", survivors=skeleton.has_survivors(data)
+    )
+    assert ("survivors" in clause[0]) == running
