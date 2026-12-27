@@ -426,3 +426,51 @@ def test_a_fit_on_its_way_to_a_limit_stays_with_its_reason():
     assert ep.higher_than(peaks, 8.0, False, 1e-6) == peaks[:1]
     assert ep.higher_than(peaks, 8.0, True, 1e-6) == peaks
     assert ep.higher_than(peaks, 5.0, True, 1e-6) == []
+
+
+#: Issue #2400: failures that are in the data because they came by an age
+_RARE = {
+    "x": [10.7, 4.8, 5, 2.4, 1.3, 4.9],
+    "tr": [11, 6, 9, 4, 3, 5],
+    "Z": [0, 1, 0, 0, 1, 1],
+}
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "GumbelPH"])
+@pytest.mark.parametrize("center", [False, True])
+def test_a_scale_that_the_data_say_nothing_of(name, center):
+    data = dict(_RARE)
+    if name == "GumbelPH":
+        data["x"], data["tr"] = np.log(data["x"]), np.log(data["tr"])
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        model = getattr(sp, name).fit(**data, center=center)
+    assert len(said) == 1
+    text = str(said[0].message)
+    assert "failures become rare" in text
+    first = "mu" if name == "GumbelPH" else "alpha"
+    assert f"no best value of {first}." in text
+    assert model.maximum == "no finite maximum" and model.other_peaks == []
+
+
+@pytest.mark.parametrize("group", [0, 1])
+def test_what_runs_off_is_named(group):
+    # the units of one group are watched whether they fail or not
+    data = {
+        "x": [*_RARE["x"], 3, 6, 8],
+        "tr": [*_RARE["tr"], inf, inf, inf],
+        "Z": [*_RARE["Z"], group, group, group],
+    }
+    with pytest.warns(UserWarning, match="failures become rare") as said:
+        model = sp.WeibullPH.fit(**data)
+    text = str(said[0].message)
+    assert model.maximum == "no finite maximum"
+    # (with group 0 known, its scale is too)
+    assert ("alpha and coefficient(s) [0]" in text) == (group == 1)
+    assert "coefficient(s) [0]" in text
+    # Where both are watched there is a best answer
+    both = {
+        "x": [*data["x"], 3, 6, 8],
+        "tr": [*data["tr"], inf, inf, inf],
+        "Z": [*data["Z"], *[1 - group] * 3],
+    }
+    assert _quietly(sp.WeibullPH.fit, **both).maximum == "not proven"

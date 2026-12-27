@@ -88,7 +88,13 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
-from ._every_peak import Peaks, higher_than, keep_other_peaks, peaks_of
+from ._every_peak import (
+    Peaks,
+    higher_than,
+    keep_other_peaks,
+    only_near,
+    peaks_of,
+)
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -1718,12 +1724,31 @@ NO_MAXIMUM_BASELINE_ADVICE = (
 )
 
 
+#: What it says where units that are in the data only because they failed by
+#: some age fit the best as failures become rare, with what runs off.
+_RARE = (
+    "the likelihood comes near its highest value only as failures become rare "
+    "in a group of units that are in the data because they failed by some "
+    "age; such units say nothing of the scale then, and there is no best "
+    "value of {}"
+)
+_RARE_ADVICE = (
+    "the shape is all that these data tell of that group: add units that "
+    "were watched whether they failed or not, or hold its scale (`fixed`)"
+)
+
+
 def _no_maximum_message(
     verdict: "SearchVerdict", dist: str = "", values: "dict | None" = None
 ) -> "tuple[str, str]":
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
     ``values`` by name, where given), or both."""
+    if verdict.reason == _RARE:
+        named = [*verdict.baseline]
+        if verdict.runaway:
+            named.append(f"coefficient(s) {verdict.runaway}")
+        return _RARE.format(" and ".join(named)), _RARE_ADVICE
     if not verdict.runaway and not verdict.baseline:
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
@@ -3952,6 +3977,15 @@ def fit_log_linear(
                         with_the_answer(fun, verdict, data, fitter, fixed)
                     )
                     break
+            if only_near(peaks, float(verdict.res.fun)):
+                place, columns = peaks.runs_off
+                scale = [name for _, name in free_baseline(fitter, fixed)][:1]
+                verdict = verdict._replace(
+                    maximum="no finite maximum",
+                    runaway=columns,
+                    baseline=tuple(scale) if place else (),
+                    reason=_RARE,
+                )
         if (
             ridge
             and verdict.gap is None

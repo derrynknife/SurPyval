@@ -122,6 +122,8 @@ class _Climb:
         self.highest: "float | None" = None
         shut = np.isfinite(curve.closes)
         self.by_group = False
+        #: The groups' levels at each ``b`` of the last call.
+        self.last: "tuple[Array, Array] | None" = None
         self.shares: "Array | None" = None
         if self.normal or not shut.any():
             return
@@ -275,6 +277,7 @@ class _Climb:
     def _sum_of_groups(self, b: Array) -> Along:
         found = [one.follow(rows, b) for rows in self.groups]
         levels = np.array([each.log_k for each in found])
+        self.last = (b, levels)
         value = np.sum([each.value for each in found], axis=0)
         # (where one group's rate has no best the likelihood has no top)
         known = np.all(np.isfinite(levels), axis=0)
@@ -284,6 +287,28 @@ class _Climb:
         return Along(
             np.where(known, k[0], -np.inf), value + self.curve.density
         )
+
+    def limit(self, grid: Array) -> "tuple[float, Array] | None":
+        """Where the curve is highest at a shape at which some group's rate
+        has no best value: that height, which no member reaches, and how
+        ``k`` runs off on the way there. A unit that is in the data only
+        because it failed by some age says nothing of the rate once failures
+        are rare."""
+        if not self.by_group or len(grid) < 3:
+            return None
+        b = grid
+        for _ in range(one._ROUNDS):
+            along = self(self.curve, b)
+            i = int(np.argmax(along.value))
+            if i in (0, len(b) - 1):
+                return None
+            b = np.linspace(b[i - 1], b[i + 1], one._ACROSS)
+        assert self.last is not None
+        gone = np.isinf(self.last[1][:, i])
+        if not gone.any():
+            return None
+        way = np.where(gone, np.sign(self.last[1][:, i]), 0.0)
+        return float(along.value[i]), self.levels @ way
 
     # -- a concave function at each shape -------------------------------------
 
@@ -514,6 +539,11 @@ class Peaks(list):
     ``highest`` value of the curve, which can be at one of its ends."""
 
     highest: float = np.inf
+    #: The curve's highest value where no member has it, or minus infinity;
+    #: and which of the parameters run off there: whether the baseline's scale
+    #: does, and the columns of the coefficients that do.
+    limit: float = -np.inf
+    runs_off: "tuple[bool, list[int]]" = (False, [])
 
 
 def peaks_of(
@@ -590,8 +620,17 @@ def peaks_of(
             found = Peaks(
                 one.every_peak(curve, climb, climb.params(back), grid)
             )
+            limit = climb.limit(grid)
     except (ArithmeticError, ValueError):
         return None
+    if limit is not None:
+        way = limit[1][1:] / unit
+        size = 1e-9 * float(np.max(np.abs(limit[1])))
+        place = abs(limit[1][0] - float(middle @ way)) > size
+        columns = np.setdiff1d(np.arange(np.shape(data.Z)[1]), view.aliased)
+        moved = np.abs(limit[1][1:]) > size
+        found.limit = limit[0]
+        found.runs_off = (place, columns[moved].tolist())
     found.highest = np.inf if climb.highest is None else climb.highest
     if not _are_its_own(fitter, data, found, float(np.sum(data.n))):
         return None
@@ -612,6 +651,17 @@ def _are_its_own(
         if not abs(own - top.log_likelihood) <= 1e-6 * size:
             return False
     return True
+
+
+def only_near(peaks: "Peaks | None", neg_ll: float) -> bool:
+    """Whether the likelihood of a fit with ``neg_ll`` only comes near its
+    highest value, on the way to what no member is: that is above every one of
+    ``peaks``, and no lower than the fit."""
+    if peaks is None or not np.isfinite(peaks.limit + neg_ll):
+        return False
+    level = _NEAR * (1.0 + abs(neg_ll))
+    heights = [-neg_ll, *(top.log_likelihood for top in peaks)]
+    return peaks.limit >= max(heights) - level
 
 
 def higher_than(
