@@ -86,7 +86,11 @@ def check(data: SpellData, Z: npt.NDArray | None, clock: str) -> None:
                 f"Unit {u} is right truncated at {tau[0]:g} (seen only "
                 f"because it reached {name!r} by then), but its spells do "
                 "not reach that state by then: correct its cut-off or "
-                "its spells, or the state given in reached."
+                "its spells, or the state given in reached. (A unit "
+                "still in its state when last seen, at x, is read as a "
+                f"move into {name!r} in (x, tr], where that is the only "
+                "way there; a unit that may have been in another state on "
+                "the way is not taken: give its moves.)"
             )
 
 
