@@ -41,6 +41,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     regression_coordinates,
     spline_coordinates,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
     at_rest,
@@ -92,6 +93,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
+from ._direct_weibull import solve
 from ._every_peak import Peaks, higher_than, keep_other_peaks, peaks_of
 from ._far_start import (
     STARTS_INSIDE,
@@ -1562,6 +1564,7 @@ def assemble_regression_model(
     model.dist_params = np.array(params_arr[: fitter.k_dist])
     model.phi_params = np.array(params_arr[fitter.k_dist :])
     model.res = res
+    model.optimizer = getattr(res, "optimizer", None)
     model._neg_ll = float(res.fun) if neg_ll is None else neg_ll
     model.fixed = {k: v for k, v in fixed.items() if k not in aliased}
     model.k_dist = fitter.k_dist
@@ -3849,6 +3852,44 @@ def _said_of_far(
     )
 
 
+def _without_a_search(
+    kind: str,
+    fitter: Any,
+    data: SurpyvalData,
+    fun: Callable,
+    transform: Callable,
+) -> "SearchVerdict | None":
+    """The answer of a fit whose likelihood is solved by Newton's steps
+    (``_direct_weibull``), proven to be the maximum; ``None`` for any other
+    fit, and where the likelihood there is not what the solution says: some
+    function of the family was replaced."""
+    found = solve(kind, fitter.dist, data)
+    if found is None:
+        return None
+    x = np.asarray(transform(found.params), dtype=float)
+    if not np.all(np.isfinite(x)):
+        return None
+    value = float(fun(x))
+    size = max(abs(value), float(np.sum(data.n)), 1.0)
+    if not abs(value - found.neg_ll) <= 1e-8 * size:
+        return None
+    res = OptimizeResult(
+        x=x,
+        fun=value,
+        success=True,
+        status=0,
+        message="Newton's steps ended at the one peak of the likelihood.",
+        nit=found.evaluations - 1,
+        nfev=found.evaluations,
+        optimizer=DIRECT,
+    )
+    # (of a bootstrap's refit only the estimates are used)
+    derivatives = (
+        None if estimates_only_active() else search_derivatives(fun, x)
+    )
+    return SearchVerdict(res, "verified", derivatives, [], (), found.gap)
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -3980,7 +4021,13 @@ def fit_log_linear(
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
         inside = getattr(data, "_inside", None)
-        if inside is None:
+        plain = log_linear and not fixed
+        direct = _without_a_search(
+            kind if plain else "", fitter, data, fun, transform
+        )
+        if direct is not None:
+            verdict = direct
+        elif inside is None:
             verdict = searched(init_t)
         else:
             verdict, init_t = _from_inside(fun, searched, transform, inside)
@@ -4009,7 +4056,7 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
-        if ridge and init is None and inside is None:
+        if direct is None and ridge and init is None and inside is None:
             far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(
@@ -4023,7 +4070,8 @@ def fit_log_linear(
                 )
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
-        verdict = with_the_answer(fun, verdict, data, fitter, fixed)
+        if direct is None:
+            verdict = with_the_answer(fun, verdict, data, fitter, fixed)
 
         def proven(verdict: SearchVerdict) -> SearchVerdict:
             return prove_verdict(
@@ -4039,7 +4087,7 @@ def fit_log_linear(
             )
 
         peaks = None
-        if log_linear:
+        if log_linear and direct is None:
             verdict = proven(verdict)
             if verdict.gap is None:
                 # (where every peak of truncated data can be found)

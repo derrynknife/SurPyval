@@ -391,6 +391,9 @@ class ParametricRegressionModel(
     #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
     #: as given); ``None`` where it is not.
     maximum_gap: "float | None" = None
+    #: ``"direct"`` for a fit worked out without a search
+    #: (``_direct_weibull``); ``None`` for any other.
+    optimizer: "str | None" = None
     #: ``other_peaks``: the peaks that are known of the likelihood of a fit to
     #: truncated data, but for its own.
     _other_peaks: tuple[OtherPeak, ...] = ()
