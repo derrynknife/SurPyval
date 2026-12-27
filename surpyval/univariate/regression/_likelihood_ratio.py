@@ -40,6 +40,7 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     signed_side,
 )
+from surpyval.univariate._direct_lr import Direct, filled, for_regression
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import (
     SHORT,
@@ -668,6 +669,14 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         self.dist = model.distribution
         # The calls of ``path_band`` so far (each keeps its bounds apart)
         self._path_calls = 0
+
+    def solved(self) -> Direct | None:
+        """What solves this model's bounds directly
+        (``surpyval.univariate._direct_lr``), kept; ``None`` where they are
+        left to the searches."""
+        if "_solved_kept" not in self.__dict__:
+            self.__dict__["_solved_kept"] = for_regression(self)
+        return self.__dict__["_solved_kept"]
 
     def _lr_truncated(self) -> bool:
         """Whether an observation could only be seen in a window that cuts
@@ -2944,6 +2953,18 @@ def param_cb_lr(
     coefficient = name in list(model.parameter_names)[model.k_dist :]
     centred = model._is_additive() and coefficient
     search = lr_search(model, reported=not centred)
+    level, side = signed_side(alpha_ci, bound)
+    want = (side in ("two-sided", "lower"), side in ("two-sided", "upper"))
+    crit = critical_value(level, side)
+
+    def solved(direct: Direct) -> tuple[npt.NDArray, npt.NDArray] | None:
+        ends = direct.parameter(name, crit, want)
+        return ends and (np.array([ends[0]]), np.array([ends[1]]))
+
+    lower, upper, left = filled(search.solved(), crit, want, 1, solved)
+    if not left.any():
+        ends = np.concatenate([lower, upper])
+        return ends[list(want)]
     with search._lr_reporting():
         found = profile_bounds(search, name, alpha_ci, bound, model.fixed)
     if coefficient:
@@ -2996,6 +3017,17 @@ def cb_lr(
     inside = np.flatnonzero(searched)
     failed: list[float] = []
     unsettled: list[float] = []
+    if inside.size and on in ("sf", "ff", "Hf"):
+        lower[inside], upper[inside], left = filled(
+            search.solved(),
+            crit,
+            want,
+            inside.size,
+            lambda direct: direct.band(
+                t[inside], rows[inside], on, crit, want
+            ),
+        )
+        inside = inside[left]
     if inside.size:
         with search._lr_asked_for(f" on {on}", asked_alpha, asked):
             lo, hi, bad, unsure = search.band(
@@ -3130,6 +3162,17 @@ def quantile_cb_lr(
     unsettled: list[int] = []
     shown: list[int] = []
     inside = np.flatnonzero(~flat)
+    if inside.size:
+        lower[inside], upper[inside], left = filled(
+            search.solved(),
+            crit,
+            want,
+            inside.size,
+            lambda direct: direct.quantiles(
+                p[inside], rows_c[inside], crit, want
+            ),
+        )
+        inside = inside[left]
     if inside.size:
         where = f" on qf at p = {sorted(set(p[inside].tolist()))}"
         with search._lr_asked_for(where, asked_alpha, asked):

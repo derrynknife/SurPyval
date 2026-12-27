@@ -1,0 +1,420 @@
+"""The likelihood-ratio bounds that are solved directly
+(``surpyval.univariate._direct_lr``, docs/proofs/direct_lr_bounds): against
+the searches, against 60 digits, and each line of the page by itself."""
+
+import warnings
+
+import mpmath as mp
+import numpy as np
+import pytest
+
+import surpyval as surv
+from surpyval import AcceleratedLife, life_models
+from surpyval._likelihood_ratio.search import critical_value
+from surpyval.univariate import _direct_lr as direct
+from surpyval.univariate.regression._likelihood_ratio import lr_search
+
+LAWS = {
+    "Weibull": (10.0, 2.0),
+    "Gumbel": (2.0, 1.5),
+    "GumbelLEV": (2.0, 1.5),
+    "Normal": (2.0, 1.5),
+    "LogNormal": (2.0, 0.5),
+    "Logistic": (2.0, 1.5),
+    "LogLogistic": (10.0, 3.0),
+}
+LOGGED = ("Weibull", "LogNormal", "LogLogistic")
+CRIT = critical_value(0.05, "two-sided")
+BOTH = (True, True)
+
+
+def _units(name, n=30, seed=1):
+    """Failures, running units, units found failed, and failures between two
+    looks, with counts."""
+    dist = getattr(surv, name)
+    np.random.seed(seed)
+    x = np.asarray(dist.random(n, *LAWS[name]), dtype=float)
+    c = np.zeros(n, dtype=int)
+    c[::4], c[1::7], c[2::5] = 1, -1, 2
+    both = np.column_stack([x, x])
+    size = np.abs(x) + 0.1
+    both[c == 1] -= 0.2 * size[c == 1, None]
+    both[c == -1] += 0.2 * size[c == -1, None]
+    both[c == 2, 0] -= 0.1 * size[c == 2]
+    both[c == 2, 1] += 0.1 * size[c == 2]
+    return dist, both, c, 1 + np.arange(n) % 3
+
+
+def _fit(name, **more):
+    dist, x, c, n = _units(name, **more)
+    return dist.fit(x, c=c, n=n)
+
+
+def _solved(model):
+    return direct.for_model(
+        model, lambda p: model._lr_searches()._lr_full_neg_ll(p)
+    )
+
+
+@pytest.fixture
+def searched(monkeypatch):
+    """What a model gives by the searches alone."""
+
+    def ask(make, asked):
+        with monkeypatch.context() as patch:
+            patch.setattr(direct, "_LEAST_CRIT", np.inf)
+            return asked(make())
+
+    return ask
+
+
+def _asks(names, at, Z=()):
+    return {
+        "sf": lambda m: m.cb(at, *Z, on="sf", method="lr"),
+        "ff": lambda m: m.cb(at, *Z, on="ff", method="lr", alpha_ci=0.2),
+        "Hf": lambda m: m.cb(at, *Z, on="Hf", method="lr", bound="upper"),
+        "quantile": lambda m: m.quantile_cb([0.1, 0.8], *Z, method="lr"),
+        **{
+            name: lambda m, name=name: m.param_cb(name, method="lr")
+            for name in names
+        },
+    }
+
+
+@pytest.mark.parametrize("name", LAWS)
+def test_the_searches_give_the_same(name, searched):
+    model = _fit(name)
+    assert _solved(model) is not None
+    at = np.asarray(model.qf([0.1, 0.6]))
+    for what, ask in _asks(model.dist.parameter_names, at).items():
+        theirs = searched(lambda: _fit(name), ask)
+        np.testing.assert_allclose(ask(model), theirs, rtol=2e-6, err_msg=what)
+
+
+REGRESSIONS = {
+    "WeibullPH": (surv.WeibullPH, 2),
+    "WeibullAFT": (surv.WeibullAFT, 2),
+    "LogNormalAFT": (surv.LogNormalAFT, 1),
+    "LogLogisticAFT": (surv.AFT(surv.LogLogistic), 1),
+    "Weibull Power": (AcceleratedLife(surv.Weibull, life_models.Power), 1),
+    "LogNormal Eyring": (
+        AcceleratedLife(surv.LogNormal, life_models.Eyring),
+        1,
+    ),
+    "Normal Linear": (AcceleratedLife(surv.Normal, life_models.Linear), 1),
+    "Weibull GeneralLogLinear": (
+        AcceleratedLife(surv.Weibull, life_models.GeneralLogLinear),
+        2,
+    ),
+}
+
+
+def _fit_regression(name):
+    fitter, k = REGRESSIONS[name]
+    rng = np.random.default_rng(3)
+    Z = rng.choice([1.0, 1.5, 2.5], (40, k))
+    x = 20 * rng.weibull(3, 40) / Z[:, 0]
+    c = (np.arange(40) % 4 == 0).astype(int)
+    return fitter.fit(x, Z=Z, c=c)
+
+
+@pytest.mark.parametrize("name", REGRESSIONS)
+def test_the_searches_give_the_same_of_a_regression(name, searched):
+    model = _fit_regression(name)
+    assert lr_search(model, True).solved() is not None
+    names = [v for v in model.parameter_names if v != model.life_parameter]
+    Z = [[2.0] * REGRESSIONS[name][1]]
+    for what, ask in _asks(names, [4.0, 12.0], (Z,)).items():
+        theirs = searched(lambda: _fit_regression(name), ask)
+        np.testing.assert_allclose(ask(model), theirs, rtol=2e-6, err_msg=what)
+
+
+# -- against 60 digits ---------------------------------------------------------
+
+_EXACT = {
+    "sev": (
+        lambda z: z - mp.exp(z),
+        lambda z: -mp.exp(z),
+        lambda z: mp.log(-mp.expm1(-mp.exp(z))),
+    ),
+    "normal": (
+        lambda z: -z * z / 2 - mp.log(2 * mp.pi) / 2,
+        lambda z: mp.log(mp.erfc(z / mp.sqrt(2)) / 2),
+        lambda z: mp.log(mp.erfc(-z / mp.sqrt(2)) / 2),
+    ),
+    "logistic": (
+        lambda z: z - 2 * mp.log1p(mp.exp(z)),
+        lambda z: -mp.log1p(mp.exp(z)),
+        lambda z: -mp.log1p(mp.exp(-z)),
+    ),
+}
+_EXACT["lev"] = (
+    lambda z: _EXACT["sev"][0](-z),
+    lambda z: _EXACT["sev"][2](-z),
+    lambda z: _EXACT["sev"][1](-z),
+)
+_CLASS = {
+    "sev": direct._SEV,
+    "lev": direct._LEV,
+    "normal": direct._NORMAL,
+    "logistic": direct._LOGISTIC,
+}
+
+
+@pytest.mark.parametrize("name", _EXACT)
+def test_each_law_in_250_digits(name):
+    """The log, its slope and its second slope, and the same of a chance
+    between two places, near and far."""
+    with mp.workdps(250):
+        for z in (-30.0, -3.0, -0.4, 0.0, 0.7, 2.0, 5.0):
+            for exact, ours in zip(_EXACT[name], _CLASS[name][:3]):
+                found = [float(v[0]) for v in ours(np.array([z]))]
+                at = mp.mpf(z)
+                true = [exact(at), mp.diff(exact, at), -mp.diff(exact, at, 2)]
+                assert found == pytest.approx(
+                    [float(v) for v in true], rel=1e-11, abs=1e-250
+                )
+        above = _EXACT[name][1]
+
+        def chance(at, by):
+            return mp.log(mp.exp(above(at)) - mp.exp(above(at + by)))
+
+        for z in (-4.0, -0.5, 0.3, 1.5):
+            for width in (1e-9, 1e-3, 0.4, 2.0, 30.0):
+                found = direct._between(
+                    _CLASS[name], np.array([z]), np.array([width])
+                )
+                at = (mp.mpf(z), mp.mpf(width))
+                h = mp.mpf(10) ** -18 * at[1]
+                true = [
+                    chance(*at),
+                    (chance(at[0] + h, at[1]) - chance(at[0] - h, at[1]))
+                    / (2 * h),
+                    (chance(at[0], at[1] + h) - chance(at[0], at[1] - h))
+                    / (2 * h),
+                ]
+                assert [float(v[0]) for v in found[:3]] == pytest.approx(
+                    [float(v) for v in true], rel=1e-10, abs=1e-12
+                )
+
+
+SMALL = {
+    "one failure": ([3.0, 1.0, 2.0, 8.0, 5.0], [0, 1, 1, -1, 1]),
+    "two failures": ([1.0, 2.5], [0, 0]),
+    "one of 21": ([5.0] + [6.0] * 3 + [4.0] * 17, [0] + [1] * 20),
+}
+
+
+@pytest.mark.parametrize("alpha_ci", [0.5, 0.05, 1e-6, 1e-10])
+@pytest.mark.parametrize("data", SMALL)
+@pytest.mark.parametrize("name", ["Weibull", "GumbelLEV", "Normal"])
+def test_an_end_in_60_digits(name, data, alpha_ci):
+    """At the end of the standard value the log-likelihood is as low as the
+    level allows and at its highest for that value: both to 60 digits, solved
+    again from there, move it by nothing."""
+    x, c = SMALL[data]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(surv, name).fit(x, c=c)
+    solved = _solved(model)
+    crit = critical_value(alpha_ci, "two-sided")
+    t = 2.2
+    u = np.log(t) if name in LOGGED else t
+    ends = solved._straight(np.array([u]), np.ones((1, 1)), crit, BOTH)
+    law = _EXACT[
+        {"Weibull": "sev", "GumbelLEV": "lev", "Normal": "normal"}[name]
+    ]
+    with mp.workdps(60):
+        y = [mp.log(v) if name in LOGGED else mp.mpf(v) for v in x]
+        at = mp.log(mp.mpf(t)) if name in LOGGED else mp.mpf(t)
+
+        def level(b, a):
+            total = sum(d == 0 for d in c) * mp.log(b)
+            return total + sum(
+                law[(0, 1, 2)[d]](b * v + a) for v, d in zip(y, c)
+            )
+
+        def slopes(b, a):
+            return (
+                mp.diff(lambda v: level(v, a), b),
+                mp.diff(lambda v: level(b, v), a),
+            )
+
+        start = solved.region.theta_of(np.zeros(2))
+        top = mp.findroot(slopes, tuple(map(float, start)), tol=1e-50)
+        lowest = level(*top) - mp.mpf(crit) / 2
+        middle = top[0] * at + top[1]
+        for way, end in zip((-1, 1), (float(v[0]) for v in ends)):
+
+            def best(b, end=end):
+                return mp.diff(lambda v: level(v, end - v * at), b)
+
+            low, high = mp.log(top[0]) - 12, mp.log(top[0]) + 12
+            for _ in range(45):
+                mid = (low + high) / 2
+                low, high = (
+                    (mid, high) if best(mp.exp(mid)) > 0 else (low, mid)
+                )
+            found = mp.findroot(
+                lambda b, z: (
+                    b * mp.diff(lambda v: level(v, z - v * at), b),
+                    level(b, z - b * at) - lowest,
+                ),
+                (mp.exp(low), mp.mpf(end)),
+                tol=1e-40,
+            )
+            assert way * (found[1] - middle) > 0
+            assert abs(found[1] - end) < 1e-9 * abs(found[1] - middle)
+
+
+# -- the lines of the page, each by itself --------------------------------------
+
+
+@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("depth", [0.1, 2.0, 15.0])
+def test_no_member_is_beyond_what_the_page_allows(name, depth):
+    """Lemma 2 and Theorem 2, at places and in directions that are nowhere
+    near an end, and Theorem 3 from them."""
+    region = _solved(_fit(name)).region
+    rng = np.random.default_rng(7)
+    ways = rng.normal(size=(2, 300))
+    ways /= np.linalg.norm(ways, axis=0)
+    members = ways * rng.uniform(0, 3 * np.sqrt(2 * depth), 300)
+    members = members[:, region.look(members)[0] >= -depth]
+    assert members.shape[1] > 30
+    about = region.within(depth)
+    assert np.all(about.slopes.T @ members <= about.ends[:, None] + 1e-9)
+    ages = region.b + region.in_b @ members
+    least = region._least_b(depth)
+    assert 0 < least <= np.min(ages)
+    for _ in range(40):
+        w = rng.normal(size=(2, 1)) * 10 ** rng.uniform(-3, 1)
+        most = region._most(about, w)
+        assert np.max(w.T @ members) <= most + 1e-9
+        x = rng.normal(size=(2, 1)) * np.sqrt(depth) * 0.7
+        value, slope, _ = region.look(x)
+        if not np.isfinite(value[0]):
+            continue
+        v, by = rng.normal(size=(2, 1)), 10 ** rng.uniform(-1, 1)
+        rest = slope + by * v
+        gap = value + depth + region._most(about, rest) - np.sum(rest * x)
+        beyond = np.max(v.T @ members)
+        assert beyond <= np.sum(v * x) + gap[0] / by + 1e-9
+        inside = x * min(1.0, depth / max(-value[0], 1e-300))
+        assert region.look(inside)[0][0] >= -depth - 1e-9
+        # The time (q - m . x) / b, from the member inside
+        q = rng.normal()
+        time = (q - v[:, 0] @ inside[:, 0]) / (
+            region.b + region.in_b @ inside[:, 0]
+        )
+        along = -(time * region.in_b + v[:, 0])
+        G = np.max(along @ (members - inside))
+        times = (q - v[:, 0] @ members) / ages
+        assert np.max(times) <= time + max(G, 0.0) / least + 1e-9
+
+
+def test_nothing_is_open_where_one_unit_is_known_to_have_failed():
+    """Theorem 1, for one failure and a level of 99.99%."""
+    model = surv.Weibull.fit([3, 1, 2, 8, 5], c=[0, 1, 1, -1, 1])
+    solved = _solved(model)
+    crit = critical_value(1e-4, "two-sided")
+    none = np.zeros((1, 0))
+    ff = solved.band(np.array([3.0]), none, "ff", crit, BOTH)
+    assert 0 < ff[0][0] < ff[1][0] < 1
+    low, high = solved.quantiles(np.array([0.1]), none, crit, BOTH)
+    assert 0 < low[0] < 1e-200 and 1e7 < high[0] < 1e10
+
+
+# -- what is not solved ---------------------------------------------------------
+
+
+class _Mine(type(surv.Weibull)):
+    __module__ = "mine"
+
+
+X = [3.0, 4.0, 5.0, 6.0, 8.0, 9.0, 11.0]
+
+
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda: surv.Weibull.fit(X, offset=True),
+        lambda: surv.Weibull.fit(
+            X + [30.0] * 3, c=[0] * 7 + [1] * 3, lfp=True
+        ),
+        lambda: surv.Weibull.fit([0.0, *X], zi=True),
+        lambda: surv.Weibull.fit(X, fixed={"beta": 2.0}),
+        lambda: surv.Weibull.fit(X, tl=1.0),
+        lambda: surv.Weibull.fit([3, 5, 4, 6, 9], c=[-1, 1, 1, -1, -1]),
+        lambda: surv.Weibull.fit(X, how="MPS"),
+        lambda: surv.Gamma.fit(X),
+        lambda: _Mine("Weibull").fit(X),
+    ],
+    ids=[
+        "offset",
+        "limited share",
+        "zeros",
+        "held",
+        "late entry",
+        "nobody known to have failed at a time",
+        "another method",
+        "another law",
+        "a law of the user's own",
+    ],
+)
+def test_other_fits_are_left_to_the_searches(fit):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fit()
+    assert _solved(model) is None
+
+
+def test_another_likelihood_is_left_to_the_searches():
+    """A fit that is not at the top, and one whose own likelihood is not the
+    page's."""
+    model = surv.Weibull.fit(X)
+
+    def neg_ll(p):
+        return model._lr_searches()._lr_full_neg_ll(p)
+
+    assert direct.for_model(model, neg_ll) is not None
+    assert (
+        direct.for_model(model, lambda p: neg_ll(p) + 0.01 * p[1] ** 2) is None
+    )
+    model.params = model.params * 1.01
+    assert direct.for_model(model, neg_ll) is None
+
+
+def test_other_regressions_are_left_to_the_searches():
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(30, 1))
+    x = 10 * rng.weibull(2, 30)
+    for fitter, more in (
+        (surv.WeibullPH, {"tl": 0.5 * np.min(x)}),
+        (surv.WeibullPH, {"fixed": {"beta": 2.0}}),
+        (surv.ExponentialPH, {}),
+        (surv.LogNormalPH, {}),
+    ):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = fitter.fit(x, Z=Z, **more)
+            assert lr_search(model, True).solved() is None
+
+
+def test_times_of_every_kind_together():
+    """The start, no time and a missing one beside others, as the searches
+    have them, with their warning of the one missing."""
+    model = surv.Weibull.fit(X)
+    with pytest.warns(RuntimeWarning, match="could not be found at t = .nan"):
+        found = model.cb([0.0, 5.0, np.nan, np.inf], method="lr")
+    assert found[0].tolist() == [1, 1] and found[3].tolist() == [0, 0]
+    assert np.all(np.isnan(found[2]))
+    alone = model.cb(5.0, method="lr")
+    np.testing.assert_allclose(found[1], alone, rtol=1e-12)
+
+
+def test_a_saved_model_keeps_none_of_it():
+    model = surv.Weibull.fit(X)
+    model.param_cb("beta", method="lr")
+    assert "_lr_direct" in model.__dict__
+    assert "_lr_direct" not in model.__getstate__()

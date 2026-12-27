@@ -1585,6 +1585,13 @@ def _short_of_its_edge(
     return lower if bound == "lower" else upper
 
 
+def kind_is_solved(kind: str) -> bool:
+    """Whether bounds of ``kind`` can be solved directly
+    (``LikelihoodRatioMixin._lr_solved``): on a parameter, a quantile, and
+    what rises or falls with the standard value alone."""
+    return kind in ("param", "qf", "sf", "R", "ff", "F", "Hf")
+
+
 class LikelihoodRatioMixin:
     """The likelihood-ratio bounds of a :class:`Parametric` model, which
     inherits this: each asks the model's searches (``_lr_searches``, or
@@ -1693,10 +1700,55 @@ class LikelihoodRatioMixin:
             return np.column_stack([lower, upper])
         return lower if bound == "lower" else upper
 
+    def _lr_solved(
+        self, kind: str, at: Any, alpha_ci: float, bound: str
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The likelihood-ratio bounds that are solved directly
+        (``surpyval.univariate._direct_lr``), asked for as
+        ``_lr_closed_form``'s are, and which of them are left to the
+        searches (all of them where the fit is not one of those)."""
+        from surpyval.univariate._direct_lr import filled, for_model
+
+        at = np.atleast_1d(np.asarray(at, dtype=object)).reshape(-1)
+        n = len(at)
+        if bound not in BOUNDS or not kind_is_solved(kind):
+            return np.zeros(0), np.ones(n, dtype=bool)
+        self._ensure_surv_data()
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data))
+        kept = self.__dict__.get("_lr_direct")
+        if kept is None or kept[0] != key:
+            kept = (
+                key,
+                for_model(
+                    self, lambda p: self._lr_searches()._lr_full_neg_ll(p)
+                ),
+            )
+            self.__dict__["_lr_direct"] = kept
+        alpha_ci, side = signed_side(alpha_ci, bound)
+        want = (side in ("two-sided", "lower"), side in ("two-sided", "upper"))
+        crit = critical_value(alpha_ci, side)
+
+        def solved(direct: Any) -> Any:
+            if kind == "param":
+                found = direct.parameter(at[0], crit, want)
+                return found and tuple(np.array([end]) for end in found)
+            asked, none = at.astype(float), np.zeros((n, 0))
+            if kind == "qf":
+                return direct.quantiles(asked, none, crit, want)
+            on = {"R": "sf", "F": "ff"}.get(kind, kind)
+            return direct.band(asked, none, on, crit, want)
+
+        lower, upper, left = filled(kept[1], crit, want, n, solved)
+        if side == "two-sided":
+            return np.column_stack([lower, upper]), left
+        return (lower if want[0] else upper), left
+
     def _param_cb_lr(
         self, name: str, alpha_ci: float, bound: str
     ) -> npt.NDArray:
-        """The family's own bound (``_lr_closed_form``), or
+        """The family's own bound (``_lr_closed_form``), or the one solved
+        directly (``_lr_solved``), or
         ``LikelihoodRatioSearches._param_cb_lr``, whose warnings say to
         check the bound with ``bound_check``."""
         from ._bound_check import advice
@@ -1704,6 +1756,9 @@ class LikelihoodRatioMixin:
         own = self._lr_closed_form("param", [name], alpha_ci, bound)
         if own is not None:
             return np.ravel(own)
+        out, left = self._lr_solved("param", [name], alpha_ci, bound)
+        if not left.any():
+            return np.ravel(out)
         rest = self._lr_rest_with_a_gap(name, alpha_ci, bound)
         if rest is not None:
             return rest._param_cb_lr(name, alpha_ci, bound)
@@ -1716,7 +1771,8 @@ class LikelihoodRatioMixin:
         return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
-        """The family's own bounds (``_lr_closed_form``), or
+        """The family's own bounds (``_lr_closed_form``), or those solved
+        directly (``_lr_solved``), or
         ``LikelihoodRatioSearches._cb_lr``, whose warnings say to check
         the bound with ``bound_check``."""
         from ._bound_check import function_advice
@@ -1725,6 +1781,12 @@ class LikelihoodRatioMixin:
             own = self._lr_closed_form(on, t, alpha_ci, bound)
             if own is not None:
                 return own
+            out, left = self._lr_solved(on, t, alpha_ci, bound)
+            if not left.all():
+                if left.any():
+                    rest = np.ravel(np.asarray(t, dtype=float))[left]
+                    out[left] = self._cb_lr(rest, on, alpha_ci, bound)
+                return out
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             searches = self._lr_searches()._lr_of_functions()

@@ -6111,6 +6111,13 @@ class Parametric(
         own = self._lr_closed_form(kind, args, alpha_ci, bound)
         if own is not None:
             return own
+        found, left = self._lr_solved(kind, args, alpha_ci, bound)
+        if not left.all():
+            if left.any():
+                found[left] = self._lr_summary(
+                    kind, np.asarray(args)[left], alpha_ci, bound, scale
+                )
+            return found
         fns: list[Callable[..., Any]]
         if extended is None:
             ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)
