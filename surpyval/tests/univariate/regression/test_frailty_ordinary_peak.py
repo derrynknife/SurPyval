@@ -8,6 +8,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.regression.frailty import _ordinary_peak as op
+from surpyval.univariate.regression.frailty import frailty_fitter as ff
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     FrailtyFitter,
 )
@@ -241,3 +242,48 @@ def test_a_usual_variance_or_one_that_was_given_is_not():
     )
     for fit in fits:
         assert not any("very large" in m for m in told(fit)[1])
+
+
+def test_a_second_search_does_not_take_the_long_way(monkeypatch):
+    """Half of the failures at one age, where an ExpoWeibull without a
+    frailty runs off: the second search went after it without a gradient for
+    ten times as long as the fit took, and its end was turned down."""
+    rng = np.random.default_rng([9710, 1, 5])
+    x = 10 * rng.weibull(1.8, 24) + 0.6
+    Z = rng.normal(size=(24, 1))
+    x[:12] = x[0]
+    looked = []
+    without = ff._Search.without
+
+    def look(self, res):
+        looked.append(1)
+        return without(self, res)
+
+    monkeypatch.setattr(ff._Search, "without", look)
+    monkeypatch.setattr(ff, "minimize", None)
+    fitter = FrailtyFitter.create(sp.ExpoWeibull, "gamma")
+    model, said = told(lambda: fitter.fit(x, Z=Z, groups=np.arange(24) % 6))
+    np.testing.assert_allclose(model._neg_ll, 68.281534, atol=1e-5)
+    assert model.maximum == "not proven" and looked
+    # nor is it told of
+    assert not any("did not reach" in m for m in said)
+
+
+def test_a_second_search_that_does_not_settle_has_no_answer(monkeypatch):
+    model, _ = told(lambda: sp.WeibullFrailty.fit(**PEAK))
+    data = model._fit_data
+    fitter = FrailtyFitter.create(sp.Weibull, "gamma")
+    maps = ff._make_transforms(sp.Weibull, 2)
+    search = ff._Search(fitter, data, data["Z"], [], *maps)
+    at = np.r_[model.dist_params, model.theta]
+    assert search.again_from(at) is not None
+
+    def short(fun, u, **kw):
+        return ff.SimpleNamespace(x=u, fun=float(fun(u)), stopped_short=True)
+
+    monkeypatch.setattr(ff, "optimise_ph", short)
+    monkeypatch.setattr(ff, "minimize", None)
+    assert search.again_from(at) is None
+    assert (
+        search.without(ff.SimpleNamespace(x=maps[0](at, 0), fun=1e9)) is None
+    )

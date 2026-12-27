@@ -8,6 +8,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.regression.frailty import _late_groups as lg
+from surpyval.univariate.regression.frailty import frailty_fitter as ff
 from surpyval.univariate.regression.frailty._late_existence import (
     has_maximum as late_existence,
 )
@@ -378,3 +379,23 @@ def test_an_end_of_the_law_is_no_ordinary_peak():
     away = climbed("away", 4.0, True)
     usual = climbed("usual", 5.0)._replace(at_end=lambda: True)
     assert settle(away, None, [usual])[:2] == ("away", "no finite maximum")
+
+
+def test_the_searches_from_no_frailty_do_not_take_the_long_way(monkeypatch):
+    """An ExpoWeibull on intervals, which says "unverified": two more
+    searches without a gradient took fifteen times as long as the fit."""
+    rng = np.random.default_rng([9710, 1, 5])
+    life = 10 * rng.weibull(1.8, 24) + 0.6
+    Z = rng.normal(size=(24, 1))
+    low, high = np.maximum(np.floor(life) - 1, 0.5), np.floor(life) + 2.0
+    monkeypatch.setattr(ff, "minimize", None)
+    model, _ = told(
+        lambda: FrailtyFitter.create(sp.ExpoWeibull, "gamma").fit(
+            np.column_stack([low, high]),
+            Z=Z,
+            c=np.full(24, 2),
+            groups=np.arange(24) % 6,
+            tl=0.1 * low,
+        )
+    )
+    np.testing.assert_allclose(model._neg_ll, 48.7124, atol=1e-3)
