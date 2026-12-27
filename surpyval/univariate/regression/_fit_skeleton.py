@@ -2215,7 +2215,122 @@ def judge_search(
     what is left to gain, with the derivatives that overflow there taken by
     differences. An answer verified here is taken the rest of the way to the
     maximum, to 1e-9 nats (1e-11 an observation), by Newton's method
-    (:func:`newton_finish`, #746)."""
+    (:func:`newton_finish`, #746).
+
+    Where the baseline runs off, a coefficient is named with it only if the
+    likelihood needs it to (:func:`_only_needed`)."""
+    verdict = _judged(
+        fun,
+        res,
+        coefs,
+        start,
+        n_obs,
+        verified,
+        held,
+        floor,
+        one_sided,
+        baseline,
+        walk,
+    )
+    return _only_needed(fun, verdict, coefs, start, n_obs, floor)
+
+
+#: How far apart, in nats, the likelihood may end with a coefficient held and
+#: without, and still be said to come to the same. (A search stops up to 1e-3
+#: short of a limit that it nears as one over the square of a scale.)
+_AS_HIGH = 1e-2
+
+
+def _only_needed(
+    fun: Callable,
+    verdict: SearchVerdict,
+    coefs: "list[tuple[int, int]]",
+    start: "npt.ArrayLike | None",
+    n_obs: float,
+    floor: "float | npt.ArrayLike",
+) -> SearchVerdict:
+    """``verdict`` without the coefficients that need not run off. As a
+    baseline runs off the likelihood can go to its limit whatever a coefficient
+    is (units that all entered late, under a scale that goes to 0): its profile
+    is then level, and whether it seems to run off as well is of rounding. So
+    each, held at no effect (0: a search can begin far out on the run-off), has
+    the others searched again, and is named unless the likelihood comes to the
+    same. (Where it goes higher than the search did, it has no limit that the
+    search had reached, and where that stopped says nothing of the
+    coefficient.)"""
+    if not (verdict.no_maximum and verdict.runaway and verdict.baseline):
+        return verdict
+    at = np.asarray(verdict.res.x, dtype=float)
+    begun = np.zeros(at.size) if start is None else np.asarray(start, float)
+    unit = np.broadcast_to(np.asarray(floor, dtype=float), at.shape)
+    ended = float(verdict.res.fun)
+    still: "list[int]" = []
+    needed = []
+    for pos, number in coefs:
+        if number not in verdict.runaway:
+            continue
+        held = _best_with(fun, [*still, pos], begun, at, n_obs, unit)
+        if abs(held - ended) <= _AS_HIGH:
+            still.append(pos)
+        else:
+            needed.append(number)
+    return verdict._replace(runaway=needed)
+
+
+def _best_with(
+    fun: Callable,
+    still: "list[int]",
+    begun: npt.NDArray,
+    at: npt.NDArray,
+    n_obs: float,
+    unit: npt.NDArray,
+) -> float:
+    """The least of ``fun`` that a search finds with the positions ``still``
+    held at 0: from ``begun``, and from ``at``."""
+    free = np.setdiff1d(np.arange(at.size), still)
+
+    def of_the_rest(v: Any) -> Any:
+        whole: list = [0.0] * at.size
+        for k, j in enumerate(free):
+            whole[j] = v[k]
+        return fun(np.array(whole))
+
+    least = np.inf
+    for place in (begun, at):
+        with (
+            np.errstate(all="ignore"),
+            ignoring_warnings(message="Output seems independent"),
+        ):
+            try:
+                found = preconditioned_bfgs(
+                    of_the_rest,
+                    place[free],
+                    (),
+                    Gradient(of_the_rest),
+                    floor=unit[free],
+                    obj_scale=n_obs,
+                )
+            except (TypeError, ValueError, ArithmeticError):
+                continue
+        if np.isfinite(found.fun):
+            least = min(least, float(found.fun))
+    return least
+
+
+def _judged(
+    fun: Callable,
+    res: Any,
+    coefs: "list[tuple[int, int]]",
+    start: "npt.ArrayLike | None" = None,
+    n_obs: float = 1.0,
+    verified: "bool | None" = None,
+    held: "tuple[int, ...]" = (),
+    floor: "float | npt.ArrayLike" = 1.0,
+    one_sided: "tuple[int, ...]" = (),
+    baseline: "list[tuple[int, str]] | tuple" = (),
+    walk: bool = True,
+) -> SearchVerdict:
+    """:func:`judge_search`, with all that seems to run off."""
     if not (np.isfinite(res.fun) and np.all(np.isfinite(res.x))):
         # No answer to judge (``require_finite_fit`` refuses it)
         return SearchVerdict(res, "unverified", None, [])
@@ -2311,7 +2426,18 @@ def judge_search(
                         one_sided,
                     )
                     if not verified:
+                        on_the_way.clear()
                         off = running_off(res, derivatives)
+                        if off is None and on_the_way:
+                            # (and what seems to only where it ended: which
+                            # of a shape and the coefficient on one ridge with
+                            # it shows at a point is of rounding)
+                            js, numbers, names = (
+                                type(one)(dict.fromkeys([*one, *other]))
+                                for one, other in zip(
+                                    (js, numbers, names), on_the_way[1:]
+                                )
+                            )
                     out = out_by(js, np.asarray(res.x), begun)
                     if (
                         off is None
