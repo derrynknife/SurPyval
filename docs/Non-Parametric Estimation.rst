@@ -306,7 +306,31 @@ SurPyval warns when the verdict is ``"does not exist"`` (the estimate is not ide
 - A Kaplan-Meier estimate is the maximum by its formula, with or without late entry: at each failure time the share :math:`d / r` is the best chance of failing there, and it puts nothing in between. The exception is an estimate that reaches 0 before a later unit enters. Then there is no most likely distribution (``"no finite maximum"``), and the fit warns; the curve is the usual one, and can be used before it reaches 0.
 - The Nelson-Aalen and Fleming-Harrington curves are not chosen to maximise the likelihood, so for them it is ``"not applicable"``. The same goes for a Turnbull estimate with either option, and the default is Fleming-Harrington.
 - A Turnbull estimate with ``turnbull_estimator='Kaplan-Meier'`` is proven at the fit without truncation, with truncation on one side and any censoring, and with exact observations and any truncation. In each the likelihood is concave in the right coordinates (the masses, the steps of the cumulative hazard, or the logs of the masses), so there is one height and no second peak. An EM that stops short is taken on to the maximum.
-- Censored observations truncated on *both* sides can have two peaks. There the estimate is ``"not proven"``: it is a peak, and a higher one may exist. Some such data can be simplified to one of the proven kinds, and are.
+- Censored observations truncated on *both* sides can have two peaks. There the estimate is ``"not proven"``: it is a peak, and a higher one may exist. Some such data can be simplified to one of the proven kinds, and are. With a few different windows (a study of two or three cohorts, say) ``model.maximum_check()``, described below, can tell.
+
+**Two peaks: how to get the better curve.** The search for a Turnbull estimate climbs from equal probabilities to the peak it meets, and with censored units truncated on both sides that can be the lower of two. The fit does not go on to the higher one. ``model.maximum_check()`` looks for it. In seconds, mostly, it proves the estimate, or finds a better curve: its ``status`` is then ``"beaten"``, ``by`` is how much higher the log-likelihood is, and ``params`` is the better survival at the times ``model.x``. The model itself is not changed. Here 6 units failed in :math:`(3, 4]` and 7 in :math:`(2, 4]`, all seen only if they failed in :math:`(1, 4]`; 4 failed in :math:`(1, 3]`; and 2 in :math:`(0, 2]`, seen only if they failed in :math:`(0, 3]`:
+
+.. code-block:: python
+
+    import numpy as np
+    import surpyval as surv
+
+    inf = np.inf
+    model = surv.Turnbull.fit(
+        xl=[3, 2, 1, 0], xr=[4, 4, 3, 2], c=[2, 2, 2, 2], n=[6, 7, 4, 2],
+        tl=[1, 1, -inf, -inf], tr=[4, 4, inf, 3],
+        turnbull_estimator="Kaplan-Meier",
+    )
+    check = model.maximum_check()
+    print(model.x, model.R.round(3))
+    print(check.status, round(check.by, 3), check.params.round(3))
+
+.. code-block:: text
+
+    [0. 1. 2. 3. 4.] [1.   0.75 0.75 0.5  0.  ]
+    beaten 0.098 [1.    1.    0.778 0.75  0.   ]
+
+The better curve has no failures before 1 and hardly any between 2 and 3. With more than six different windows, as where each unit has its own, the check cannot tell and says ``"not known"``.
 
 The theorems, with their proofs, are in :doc:`proofs/nonparametric`.
 

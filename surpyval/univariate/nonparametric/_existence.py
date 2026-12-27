@@ -7,11 +7,14 @@ of a model fitted by its likelihood alone: a Nelson-Aalen or Fleming-Harrington
 curve maximises none. The theorems hold for any counts or weights above 0, and
 the verdicts are from the data, not from where a search stopped."""
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
-from surpyval.utils.maximum_check import Existence
+from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.weights import as_weighted
 
 from ._turnbull_npmle import DOES_NOT_EXIST, EXISTS, NOT_UNIQUE
 
@@ -96,6 +99,62 @@ def curve_exists(model: Any) -> Existence:
         None,
         "units truncated on both sides, some of them censored: no condition "
         "that decides it for all such data is known",
+    )
+
+
+def curve_check(model: Any) -> MaximumCheck:
+    """The slower proof for a ``Turnbull`` curve: of censored units with
+    windows closed on both sides, for a few different windows."""
+    if model.model != "Turnbull" or model.maximum == "no finite maximum":
+        return MaximumCheck.not_known("the fit's own proof is all there is")
+    from . import _window_ceiling
+    from ._npmle_proof import search
+    from .turnbull import fitted_masses
+
+    if not any(_truncated(model)):
+        return MaximumCheck.not_known("the search stopped short")
+    found = search(*fitted_masses(model.data, model.x, model.R))
+    # (searched with weights of mean 1, and said of those given)
+    unit = as_weighted(1.0, model.data["n"], model.data.get("w"))
+    by = _named(12, 14, 15, 29, 30, 31)
+    if found.better is not None:
+        curve = 1.0 - np.cumsum(found.better)[: len(model.x)]
+        answer = MaximumCheck.beaten(
+            np.clip(curve, 0.0, 1.0),
+            found.by * unit,
+            (
+                "the fit stopped short of its peak (try a smaller tol and a "
+                "larger max_iter)"
+                if found.short
+                else "the likelihood has another peak, higher than the fit's"
+            )
+            + ": params is the survival at model.x of the better curve",
+            exists=True if found.exists else None,
+        )
+        # (that it is better is seen by working out the two likelihoods)
+        return replace(answer, exists_theorem=by if found.exists else None)
+    if found.gap is not None and found.gap <= PROVEN_WITHIN:
+        answer = MaximumCheck.proven(
+            found.gap * unit,
+            f"{found.boxes} boxes of the windows' probabilities have a "
+            "ceiling no higher",
+            exists=True if found.exists else None,
+        )
+        return replace(answer, theorem=by)
+    return MaximumCheck.not_known(
+        {
+            "windows": f"the units have {found.windows} different observation "
+            f"windows, and more than {_window_ceiling.MOST_WINDOWS} are not "
+            "tried: with fewer "
+            "(entry and end times on a coarser grid) it can be told",
+            "size": "the sample has too many different intervals for the "
+            "search: ages on a coarser grid make them fewer",
+            "limit": "the search reached its limit of work before the "
+            "ceilings came down to the fit: ages on a coarser grid, or fewer "
+            "different windows, make it quicker",
+            "empty": "the search could not rule out curves that give one of "
+            "the observation windows next to no probability",
+        }.get(found.stopped, "the fit is not at the maximum, by its proof")
     )
 
 

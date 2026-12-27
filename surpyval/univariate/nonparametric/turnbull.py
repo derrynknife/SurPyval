@@ -413,6 +413,34 @@ def windowed_pieces(
     return bounds, lo, hi, w_lo, w_hi
 
 
+def fitted_masses(
+    data: "dict[str, Any]", x: npt.NDArray, R: npt.NDArray
+) -> "tuple[npt.NDArray, ...]":
+    """The rows of a truncated ``Turnbull`` fit to ``data`` as pieces, their
+    counts, and the masses of its curve ``R`` at the ladder ``x``: ``(lo, hi,
+    w_lo, w_hi, n, p)``, as :func:`turnbull` has them."""
+    x_, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
+    n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
+    if data.get("w") is not None:
+        w = np.broadcast_to(np.asarray(data["w"], dtype=float), n.shape)
+        n = n * (w * (n.sum() / np.sum(n * w)))
+    bounds = _bounds(x_, c, t)
+    exact_times = np.unique(x_[c == 0])
+    if x_.ndim == 1:
+        x_ = np.column_stack([x_, x_])
+    xl = np.where(c == -1, -np.inf, x_[:, 0])
+    xr = np.where(c == 1, np.inf, x_[:, 1])
+    lo, hi, _, _, _ = _censoring_supports(bounds, xl, xr, exact_times)
+    w_lo, w_hi = _truncation_windows(bounds, t[:, 0], t[:, 1], exact_times)
+    lo, hi = _intersect_windows(lo, hi, w_lo, w_hi)
+    p = np.zeros(bounds.size)
+    after = np.concatenate([[1.0], R])
+    p[: len(R)] = np.maximum(-np.diff(after), 0.0)
+    # (what is left lies after the last time of the ladder)
+    p[len(x)] = max(float(after[-1]), 0.0)
+    return lo, hi, w_lo, w_hi, n, p
+
+
 def piece_coverage(lo: npt.NDArray, hi: npt.NDArray, M: int) -> npt.NDArray:
     """How many of the index ranges ``[lo, hi]`` contain each of ``M``
     pieces.
