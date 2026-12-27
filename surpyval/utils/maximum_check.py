@@ -135,7 +135,52 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 )
 
 # -- regression, parametric and semi-parametric
-_REGRESSION: tuple[ProofEntry, ...] = ()
+_REGRESSION: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression._covered:baseline_exists",
+        check="surpyval.univariate.regression._covered:check_maximum",
+        theorem="surpyval.univariate.regression._covered:theorem_of_fit",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "EquivalenceModel",
+        exists="surpyval.univariate._equivalence_proof:model_exists",
+        check="surpyval.univariate._equivalence_proof:model_check",
+        theorem="surpyval.univariate._equivalence_proof:theorem_of_fit",
+        allows=("distribution",),
+    ),
+    ProofEntry(
+        "ServiceAgeingModel",
+        exists="surpyval.univariate._service_proof:model_exists",
+        check="surpyval.univariate._service_proof:model_check",
+        theorem="surpyval.univariate._service_proof:theorem_of_fit",
+        allows=("fixed", "distribution"),
+    ),
+    ProofEntry(
+        "IntervalCoxPHModel",
+        exists="surpyval.univariate.regression._baseline_exists:"
+        "interval_cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxNPMLEModel",
+        exists="surpyval.univariate.regression._baseline_exists:cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+    ProofEntry(
+        "ProportionalOddsModel",
+        exists="surpyval.univariate.regression._baseline_exists:odds_exists",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+)
 
 # -- frailty, of lives and of recurrent events
 _FRAILTY: tuple[ProofEntry, ...] = ()
@@ -147,7 +192,33 @@ _NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
 _RECURRENT: tuple[ProofEntry, ...] = (
     ProofEntry(
         "ParametricRecurrenceModel",
-        exists="surpyval.recurrent.parametric.software_growth:growth_exists",
+        exists="surpyval.recurrent._maximum_checks:intensity_exists",
+        check="surpyval.recurrent._maximum_checks:intensity_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_fit",
+    ),
+    ProofEntry(
+        "ParametricRecurrenceModel",
+        exists="surpyval.recurrent._maximum_checks:closest_exists",
+        check="surpyval.recurrent._maximum_checks:closest_check",
+        measures=("MSE",),
+    ),
+    ProofEntry(
+        "LittlewoodVerrallModel",
+        exists="surpyval.recurrent._maximum_checks:gaps_exist",
+        check="surpyval.recurrent._maximum_checks:gaps_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_gaps",
+    ),
+    ProofEntry(
+        "DiscreteGrowthModel",
+        exists="surpyval.recurrent._maximum_checks:stages_exist",
+        check="surpyval.recurrent._maximum_checks:stages_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_stages",
+    ),
+    ProofEntry(
+        "RenewalModel",
+        exists="surpyval.recurrent.renewal._maximum:exists",
+        check="surpyval.recurrent.renewal._maximum:check",
+        theorem="surpyval.recurrent.renewal._maximum:theorem_of_fit",
     ),
 )
 
@@ -155,10 +226,48 @@ _RECURRENT: tuple[ProofEntry, ...] = (
 _MULTI_STATE: tuple[ProofEntry, ...] = ()
 
 # -- copulas and other multivariate models
-_COPULAS: tuple[ProofEntry, ...] = ()
+_COPULAS: tuple[ProofEntry, ...] = tuple(
+    ProofEntry(
+        name,
+        exists="surpyval.multivariate.parametric.copula._existence:exists",
+        check=(
+            "surpyval.multivariate.parametric.copula._on_request:maximum_check"
+        ),
+        theorem="surpyval.multivariate.parametric.copula._on_request:theorems",
+    )
+    for name in ("CopulaModel", "CopulaRegressionModel")
+)
 
 # -- degradation and joint models
-_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()
+_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "WienerProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
+    ),
+    ProofEntry(
+        "GammaProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
+    ),
+    ProofEntry(
+        "DestructiveDegradationModel",
+        exists="surpyval.degradation._maximum_answers:destructive_exists",
+        theorem="surpyval.degradation._maximum_answers:destructive_theorem",
+    ),
+    ProofEntry(
+        "DegradationModel",
+        exists="surpyval.degradation._maximum_answers:population_exists",
+        # (the likelihood is that of the paths, and not of the life's law)
+        allows=("distribution",),
+    ),
+    ProofEntry(
+        "JointModel",
+        exists="surpyval.univariate.joint._exists:exists",
+    ),
+)
 
 # -- other measures: MPS, MSE, MPP, MOM, estimating equations
 _OTHER_MEASURES: tuple[ProofEntry, ...] = ()
@@ -904,9 +1013,12 @@ def maximum_check(model: Any) -> MaximumCheck:
         and gap is not None
         and only_own_laws(model)
     ):
-        answer = MaximumCheck.proven(
-            gap, "worked out when the model was fitted", exists=None
-        )
+        why = "worked out when the model was fitted"
+        other = getattr(getattr(model, "dist", None), "_as_good", None)
+        other = None if other is None else other(model)
+        if other is not None:
+            why += f", and the parameters {np.asarray(other)} are as good"
+        answer = MaximumCheck.proven(gap, why, exists=None)
         answer = replace(answer, theorem=_theorem(model, measure))
     elif proof is not None and proof.status in SETTLED:
         answer = proof

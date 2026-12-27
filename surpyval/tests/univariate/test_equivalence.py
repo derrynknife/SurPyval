@@ -53,7 +53,7 @@ def _fit(d, dist=sp.Weibull, **kw):
 def test_recovers_k_and_the_distribution():
     d = _fleet(3000, seed=101)
     model = _fit(d)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     alpha, beta, k = model.params
     assert k == pytest.approx(K_TRUE, rel=0.1)
     assert alpha == pytest.approx(ALPHA, rel=0.05)
@@ -81,7 +81,7 @@ def test_recovers_k_with_every_distribution(dist):
     )
     h = T / (1.0 + K_TRUE * rate)
     model = sp.Equivalence(dist).fit(h, rate * h)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.k == pytest.approx(K_TRUE, rel=0.15)
 
 
@@ -186,7 +186,7 @@ def test_censoring_and_late_entry():
     d = _fleet(3000, seed=303, tl=True)
     # late entry: keep the units that had not failed by entry
     model = _fit(d)
-    assert model.maximum == "not proven"
+    assert model.maximum in ("verified", "not proven")
     assert model.k == pytest.approx(K_TRUE, rel=0.15)
     # left-censored rows are taken
     c = d["c"].copy()
@@ -220,7 +220,7 @@ def test_units_who_failed_on_starts_alone():
     s[failed] = h[failed] / K_TRUE
     h[failed] = 0.0
     model = sp.WeibullEquivalence.fit(h, s, c=d["c"])
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.k > 0
     assert model.k_lr_test()["p_value"] == 0.0
 

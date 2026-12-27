@@ -20,6 +20,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     unboxed,
 )
+from surpyval.utils.aliases import canonical_name, is_own
 
 #: What a factor of the scaled age may be, up or down, before its logs are
 #: added in place of the factors: far inside the range of a double, so that
@@ -69,6 +70,40 @@ def _is_far(*factors: Any) -> bool:
     return False
 
 
+def name_of_ours(dist: Any) -> str:
+    """The name of ``dist`` where it is one of SurPyval's own distributions,
+    by which a formula or a theorem on a family is chosen; ``""`` for one of
+    the user's own, whatever it is called.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.regression._log_age import name_of_ours
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    >>> name_of_ours(surv.Weibull), name_of_ours(Mine("Weibull"))
+    ('Weibull', '')
+    """
+    return (canonical_name(dist) or "") if is_own(dist) else ""
+
+
+def shown_name(dist: Any) -> str:
+    """The name of ``dist`` for a message, told apart from SurPyval's where
+    the user made it.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.regression._log_age import shown_name
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    >>> shown_name(surv.Weibull), shown_name(Mine("Weibull"))
+    ('Weibull', 'Weibull (of your own)')
+    """
+    name = str(getattr(dist, "name", dist))
+    return name if is_own(dist) else f"{name} (of your own)"
+
+
 def takes_logs(dist: Any, dist_params: Any) -> bool:
     """Whether :func:`by_the_log_age` has a law for ``dist``, at a scale that
     is well inside the range of a double.
@@ -77,11 +112,12 @@ def takes_logs(dist: Any, dist_params: Any) -> bool:
     that nothing is known: a bound on the scale can end past the largest
     double, and a likelihood that is known up to that would say it has no
     end at all."""
-    if dist.name not in OF_THE_LOG:
+    name = name_of_ours(dist)
+    if name not in OF_THE_LOG:
         return False
-    if dist.name not in _SCALE:
+    if name not in _SCALE:
         return True
-    scale = _scale_of(dist.name, dist_params)
+    scale = _scale_of(name, dist_params)
     # (a scale for each row, where the parameters are given so)
     return bool(onp.all((1.0 / _LARGEST < scale) & (scale < _LARGEST)))
 
@@ -99,14 +135,15 @@ def by_the_log_age(
     if not takes_logs(dist, dist_params):
         return None
     inside = x[(x > 0) & onp.isfinite(x)]
-    scale = _SCALE[dist.name](dist_params) if dist.name in _SCALE else 1.0
+    own = name_of_ours(dist)
+    scale = _SCALE[own](dist_params) if own in _SCALE else 1.0
     if inside.size < x.size or inside.size == 0:
         return None
     if not _is_far(phi, inside, scale):
         return None
     import surpyval
 
-    name, of = OF_THE_LOG[dist.name]
+    name, of = OF_THE_LOG[own]
     location, spread = of(*dist_params)
     return getattr(surpyval, name), onp.log(x), (location - log_phi(), spread)
 
