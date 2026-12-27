@@ -27,6 +27,8 @@ KNOWN = [
     ),
     ([(W, 12.0, 6.0), (W, 1.5, 3.0)], 3.0, 10.0, -17.58659877077),
     ([(L, 1.0, 0.3), (W, 1.0, 9.0)], 2.0, 2.5, -520.67482920826),
+    # (a window with 1e-10 of the row's own cause, next to F = 1)
+    ([(W, 9.0, 12.0), (L, 2.5, 0.4)], 12.0, 14.0, -32.23775216704),
 ]
 
 
@@ -91,10 +93,10 @@ def test_no_jump_where_the_points_are_moved():
     # probability give way to ones set where the chance is: the likelihood
     # is as smooth there as its rounding, for a curvature by differences
     scale = np.geomspace(20.0, 3.0, 4001)
-    values = _chance([(W, 12.0, 6.0), (W, scale, 5.0)], 0, 10.0)
+    values = _chance([(W, 12.0, 6.0), (W, scale, 0.6)], 0, 10.0)
     assert _STEPS[0] < _STEPS[1]
     bends = np.diff(values, 3)
-    assert np.max(np.abs(bends)) < 1e-8
+    assert np.max(np.abs(bends)) < 1e-9
     assert np.all(np.diff(values) < 0)
 
 
