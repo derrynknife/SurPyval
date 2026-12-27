@@ -37,11 +37,15 @@ _LAST = 1e-8
 
 
 class Coefficients(NamedTuple):
-    """The solution of the equations of moments."""
+    """What the covariates do to the age: the first step of a fit."""
 
-    #: The log of the mean age at covariates of 0, and what each covariate adds
+    #: The log of the middle age at covariates of 0, and what each covariate
+    #: adds. By moments the middle is the mean.
     theta: _Array
-    #: The log of each age over its fitted mean
+    #: The covariates' means, and the log of the middle age there
+    middle: _Array
+    log_middle: float
+    #: The log of each age over its fitted middle
     log_ratio: _Array
     #: What that can be off by from rounding, at each row
     rounding: _Array
@@ -51,6 +55,11 @@ class Coefficients(NamedTuple):
     def explained(self) -> bool:
         """Whether the covariates explain every age, but for rounding."""
         return bool(np.all(np.abs(self.log_ratio) <= self.rounding))
+
+    def log_middle_at(self, at: npt.ArrayLike) -> float:
+        """The log of the middle age at the covariates ``at``."""
+        away = np.asarray(at, dtype=float) - self.middle
+        return self.log_middle + float(self.theta[1:] @ away)
 
 
 class _Seen(NamedTuple):
@@ -114,10 +123,16 @@ def moment_coefficients(
         return None
     theta, taken = steps
     slopes = theta[1:] / spread
-    out = np.r_[unit + theta[0] - float(slopes @ middle), slopes]
+    log_middle = unit + float(theta[0])
+    out = np.r_[log_middle - float(slopes @ middle), slopes]
     size = 1.0 + np.abs(logs) + abs(out[0]) + np.abs(given) @ np.abs(slopes)
     return Coefficients(
-        out, y - U @ theta, 16.0 * np.finfo(float).eps * size, taken
+        out,
+        middle,
+        log_middle,
+        y - U @ theta,
+        16.0 * np.finfo(float).eps * size,
+        taken,
     )
 
 
@@ -158,22 +173,19 @@ def _leverages(R: _Array, U: _Array) -> _Array:
     return np.sum(np.linalg.solve(R.T, U.T) ** 2, axis=0)
 
 
-class Fitted(NamedTuple):
-    """An answer in the terms of ``WeibullAFT``: ``(alpha, beta)`` at
-    covariates of 0, and the coefficients in SurPyval's sign, above 0 where the
-    life is shorter."""
+class Baseline(NamedTuple):
+    """A family's own parameters for the ages over their fitted means."""
 
-    alpha: float
-    beta: float
-    coefficients: _Array
-    steps: int
-    #: The fit of the baseline by spacings
+    params: _Array
+    #: The fit by spacings, where it is one
     spaced: "Spaced | None" = None
 
 
-def by_moments(found: Coefficients, n: npt.ArrayLike) -> "Fitted | None":
-    """The Weibull regression by moments, with the coefficients ``found``
-    (Theorem 4); ``None`` where the covariates explain every age.
+def weibull_by_moments(
+    found: Coefficients, n: npt.ArrayLike, dist: Any = None
+) -> "Baseline | None":
+    """The Weibull with the mean 1 and the variance of the ages over their
+    fitted means (Theorem 4), of which ``found`` has the logs.
 
     Examples
     --------
@@ -182,27 +194,22 @@ def by_moments(found: Coefficients, n: npt.ArrayLike) -> "Fitted | None":
     >>> found = direct.moment_coefficients(
     ...     [1.0, 3.0, 6.0, 10.0], [[0.0], [0.0], [1.0], [1.0]], np.ones(4)
     ... )
-    >>> fit = direct.by_moments(found, np.ones(4))
-    >>> round(fit.alpha, 4), round(fit.beta, 4), fit.coefficients.round(4)
-    (2.2481, 2.7316, array([-1.3863]))
+    >>> direct.weibull_by_moments(found, np.ones(4)).params.round(4)
+    array([1.124 , 2.7316])
     """
-    if found.explained:
-        return None
     counts = np.asarray(n, dtype=float)
     # (from the log, as a ratio next to 1 has lost its digits)
     ratio = float(counts @ np.expm1(found.log_ratio) ** 2 / counts.sum())
     if not (np.isfinite(ratio) and ratio > 0):
         return None
-    scale, beta = weibull_moments(1.0, ratio)[0]
-    alpha = float(np.exp(found.theta[0]) * scale)
-    return Fitted(alpha, float(beta), -found.theta[1:], found.steps)
+    return Baseline(weibull_moments(1.0, ratio)[0])
 
 
 def by_spacings(
     found: Coefficients, n: npt.ArrayLike, dist: Any
-) -> "Fitted | None":
-    """The same with the baseline ``dist``, a Weibull, by spacings of the ages
-    brought to covariates of 0 (Theorem 5).
+) -> "Baseline | None":
+    """The ``dist`` with the highest product of spacings of the same ages
+    (Theorem 5), for any of the families of ``solve_spacings``.
 
     Examples
     --------
@@ -212,24 +219,14 @@ def by_spacings(
     >>> found = direct.moment_coefficients(
     ...     [1.0, 3.0, 6.0, 10.0], [[0.0], [0.0], [1.0], [1.0]], np.ones(4)
     ... )
-    >>> fit = direct.by_spacings(found, np.ones(4), sp.Weibull)
-    >>> round(fit.alpha, 4), round(fit.beta, 4), fit.coefficients.round(4)
-    (2.3629, 1.7676, array([-1.3863]))
+    >>> direct.by_spacings(found, np.ones(4), sp.Weibull).params.round(4)
+    array([1.1815, 1.7676])
     """
-    if found.explained:
-        return None
     ratios, counts = tied_ratios(found, n)
-    spaced = solve_spacings(dist, ratios, np.zeros(len(ratios)), counts)
-    if spaced is None:
-        return None
-    alpha = float(np.exp(found.theta[0]) * spaced.params[0])
-    return Fitted(
-        alpha,
-        float(spaced.params[1]),
-        -found.theta[1:],
-        found.steps,
-        spaced,
-    )
+    rows = (dist, ratios, np.zeros(len(ratios)), counts)
+    # (the one peak all the same, where how close it is could not be shown)
+    spaced = solve_spacings(*rows) or solve_spacings(*rows, proven=False)
+    return None if spaced is None else Baseline(spaced.params, spaced)
 
 
 def tied_ratios(
