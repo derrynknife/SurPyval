@@ -336,19 +336,6 @@ def rounding_share(scale: str | None) -> float:
     return LAST_DIGITS if scale == "age" else ROUNDING
 
 
-def one_time_through_windows(dist: Any, surv_data: SurpyvalData) -> bool:
-    """Whether the rows are seen through windows and one time lies in the
-    range of every unit that failed. A fit with a limited share then says
-    nothing of how long those that fail live: nothing reads the law gathered
-    at that time through a window, and what the fit runs off to is no start
-    for one with covariates."""
-    if not np.any(np.isfinite(np.asarray(surv_data.t))):
-        return False
-    rows = failure_ranges(dist, surv_data)
-    failed = Ranges(*(v[rows.failed] for v in rows))
-    return bool(failed.start.size) and meeting_time(failed) is not None
-
-
 def meeting_time(
     rows: Ranges, rounding: float = ROUNDING
 ) -> tuple[float, float] | None:

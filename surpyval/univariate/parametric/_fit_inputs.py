@@ -597,20 +597,27 @@ class FitInputsMixin:
             return None
         return self._point_mass_region(surv_data, offset, lfp, chances=True)
 
+    def _unread_share(
+        self, surv_data: SurpyvalData, offset: bool = False, hr: float = 1.0
+    ) -> str | None:
+        """:meth:`_share_at_one_time` of a fit with a limited share, on data
+        that nothing else reads."""
+        options = (offset, True, False, None)
+        if covered(self, surv_data, *options, hr):
+            return None
+        if windows_decide(self, surv_data, *options):
+            return None
+        return self._share_at_one_time(surv_data, offset, True)
+
     def _refuse_below_a_step(
         self, surv_data: SurpyvalData, results: dict, told: dict
     ) -> None:
         """Refuse a fit with a limited share that is not shown to be above
         every step (:func:`best_step`), on data that one failure time explains
         (:meth:`_share_at_one_time`) and that nothing else reads."""
-        options = (told["offset"], told["lfp"], told["zi"], None)
         if not told["lfp"] or told["zi"]:
             return
-        if covered(self, surv_data, *options, told["hr"]) or windows_decide(
-            self, surv_data, *options
-        ):
-            return
-        region = self._share_at_one_time(surv_data, told["offset"], True)
+        region = self._unread_share(surv_data, told["offset"], told["hr"])
         if region is None:
             return
         if not -float(results["_neg_ll"]) > best_step(surv_data) + 1e-6:
