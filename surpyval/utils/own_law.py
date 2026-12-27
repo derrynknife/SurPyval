@@ -16,7 +16,7 @@ had those of the family, and was fitted as the family (#2360).
 
 import inspect
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from functools import lru_cache
 from typing import Any
 
@@ -138,7 +138,7 @@ _OF_ANY_CLASS = frozenset(
         # (a copy, or a pickle, of an object writes this one)
         "__slotnames__",
         # (and ``ALaw``, of any class)
-        *("_law_as_made", "_made_of_the_law"),
+        *("_law_as_made", "_made_of_the_law", "_written_alone"),
         *("__init__", "__repr__", "__str__"),
     }
 )
@@ -364,10 +364,13 @@ def written(cls: type, law: Iterable[str]) -> "frozenset[str]":
     """The functions ``law`` that the user wrote in ``cls`` itself, less what
     :func:`settle_law` made there; one put on the class since is theirs."""
     made = vars(cls).get("_made_of_the_law", {})
+    alone = vars(cls).get("_written_alone", {})
     return frozenset(
         name
         for name in law
-        if name in vars(cls) and made.get(name) is not vars(cls)[name]
+        if name in alone
+        or name in vars(cls)
+        and made.get(name) is not vars(cls)[name]
     )
 
 
@@ -380,8 +383,11 @@ def settle_law(cls: type, law: Iterable[str]) -> "dict[str, Any]":
 
     What is left (``Hf``, ``sf``, ...), or the expected number of events of a
     process, settles the law; its slope gives the
-    hazard where none is defined. A hazard or a density alone does not, and
-    each of the others then says so, and what to define, when it is asked."""
+    hazard where none is defined. A hazard or a density alone does not: each
+    of the others is then the family's as long as that hazard or density is
+    (:func:`_differs`), and else says what to define, when it is asked. A
+    change so narrow that it lies between the ages that are compared is
+    missed, so a law with one has to have its own ``Hf``."""
     law = frozenset(law)
     process = "cif" in law
     lefts, fails = _PROCESS if process else (LEFT, FAILING)
@@ -408,7 +414,7 @@ def settle_law(cls: type, law: Iterable[str]) -> "dict[str, Any]":
         # (that of an older law, before this one changed what is left)
         failing = []
     here = levels[0][1]
-    return {
+    found = {
         name: (_of_a_process if process else _of_the_others)(
             name, left, failing
         )
@@ -416,6 +422,14 @@ def settle_law(cls: type, law: Iterable[str]) -> "dict[str, Any]":
         if name in law and name != "log_hf" and name not in here
         if name not in (*left, *failing)
     }
+    if not left:
+        # (a fit to ages alone reads the density and asks for nothing else)
+        kind = levels[since][0]
+        for name in {"df", "log_df"}.intersection(failing):
+            alone = vars(kind).get("_written_alone", {})
+            function = alone.get(name, vars(kind)[name])
+            found[name] = _compared(name, function, failing)
+    return found
 
 
 def _of_the_others(name: str, left: "list[str]", failing: "list[str]") -> Any:
@@ -523,28 +537,67 @@ def _slope(law: Any, whole: str, rate: str, x: Any, params: Any) -> Any:
 #: be the same (relative; of a logarithm, absolute where that is below 1).
 _AGREES = 1e-6
 
+#: At how many ages up to the last one asked for the two are compared.
+_EVENLY = 200
+
+
+def _ages_to_compare(
+    law: Any, made: Any, x: Any, params: "list[Any]"
+) -> "Iterator[tuple[Any, list[Any]]]":
+    """The ages at which :func:`_differs` compares, with the parameters at
+    each: those asked for; 200 spread evenly up to the last of them; and
+    those by which 1%, 2%, ... 99% of the family have failed. Of parameters
+    for each row, one row's for each age in turn."""
+    yield x, params
+    grid = np.linspace(0.0, 1.0, _EVENLY + 1)[1:]
+    shares = np.arange(1, 100) / 100.0
+    rows = max([np.size(p) for p in params], default=1)
+
+    def in_turn(size: int) -> "list[Any]":
+        at = np.arange(size) % rows
+        return [p if np.size(p) == 1 else np.ravel(p)[at] for p in params]
+
+    # (as many as there are rows, so that each has its turn)
+    if rows > 1:
+        grid = np.resize(grid, max(grid.size, rows))
+        shares = np.resize(shares, max(shares.size, rows))
+    seen = x[np.isfinite(x)]
+    process = hasattr(made, "cif")
+    low = float(np.asarray(made.support, dtype=float)[0])
+    if process:
+        low = 0.0
+    elif not np.isfinite(low):
+        first = made.qf(np.full(rows, 0.001), *in_turn(rows))
+        low = float(np.min(first[np.isfinite(first)], initial=np.inf))
+    if seen.size and np.isfinite(low) and np.max(seen) > low:
+        ages = low + (np.max(seen) - low) * grid
+        if getattr(law, "discrete", False):
+            ages = np.round(ages)
+        yield ages, in_turn(ages.size)
+    if not process:
+        yield made.qf(shares, *in_turn(shares.size)), in_turn(shares.size)
+
 
 def _differs(
     law: Any, made: Any, name: str, x: Any, params: Any
 ) -> "str | None":
     """Where the function ``name`` of ``law``, which the user wrote, is not
     that of the family (``made``, an object of it), in words; ``None`` where
-    it is the same at the ages ``x`` that are
-    asked for and the parameters ``params``, and at the ages by which 10%,
-    50% and 90% have failed at those (of a process, at half of ``x``). Only
-    ages at which the family has a cumulative hazard of 1e-8 to 30 are
-    compared: beyond them a steadier formula is not the same to rounding."""
+    it is the same at every age of :func:`_ages_to_compare`, for the ages
+    ``x`` that are asked for and the parameters ``params``. Only ages at
+    which the family has a cumulative hazard of 1e-8 to 30 are compared:
+    beyond them a steadier formula is not the same to rounding.
+
+    A change between two of those ages is not seen: a law with a narrow one
+    has to have its own ``Hf``."""
     x = np.asarray(_numbers(x), dtype=float)
-    given = [_numbers(p) for p in params]
     process = hasattr(made, "cif")
     with np.errstate(all="ignore"), ignoring_warnings():
-        if process:
-            ages = [x, x / 2]
-        else:
-            ages = [x, *(made.qf(np.full(x.shape, q), *given) for q in _AT)]
-        for age in ages:
+        for age, given in _ages_to_compare(
+            law, made, x, [_numbers(p) for p in params]
+        ):
             whole = (made.cif if process else made.Hf)(age, *given)
-            theirs = getattr(law, name)(age, *given)
+            theirs = _as_written(law, name)(age, *given)
             if hasattr(made, name):
                 ours = getattr(made, name)(age, *given)
             else:
@@ -567,7 +620,39 @@ def _differs(
     return None
 
 
-_AT = (0.1, 0.5, 0.9)
+def _as_written(law: Any, name: str) -> Any:
+    """The function ``name`` of ``law`` as the user wrote it."""
+    for kind in type(law).__mro__:
+        alone = vars(kind).get("_written_alone", {})
+        if name in alone:
+            return alone[name].__get__(law)
+    return getattr(law, name)
+
+
+def _refuse_another_law(
+    law: Any, name: str, failing: "list[str]", needed: str, x: Any, params: Any
+) -> Any:
+    """An object of the family of ``law``, for its function ``name``; refused
+    where what the user wrote, ``failing``, is not the family's."""
+    made = _as_made(family_of(law))
+    try:
+        where = [
+            _differs(law, made, theirs, x, params)
+            for theirs in (() if made is None else failing)
+        ]
+    except TypeError:
+        where = ["it has other parameters"]
+    if made is not None and not any(where):
+        return made
+    found = "".join([f": {w}" for w in where if w][:1])
+    called = " and ".join(failing)
+    raise ValueError(
+        f"The law of {law.name} has its own {called}, and nothing that "
+        f"{_SAYS[needed]}, so its {name} is not known (that of the "
+        f"family does not go with it{found}). Define def "
+        f"{needed}(self, x, *params) too; where that is still the "
+        f"family's, let it return super().{needed}(x, *params)."
+    )
 
 
 def _not_settled(name: str, failing: "list[str]", needed: str) -> Any:
@@ -576,28 +661,24 @@ def _not_settled(name: str, failing: "list[str]", needed: str) -> Any:
     written in another way, and refused where they are not."""
 
     def of_the_family(self: Any, x: Any, *params: Any) -> Any:
-        made = _as_made(family_of(self))
-        try:
-            where = [
-                _differs(self, made, theirs, x, params)
-                for theirs in (() if made is None else failing)
-            ]
-        except TypeError:  # (it has other parameters)
-            where = ["it has other parameters"]
-        if made is not None and not any(where):
-            return getattr(made, name)(x, *params)
-        found = "".join([f": {w}" for w in where if w][:1])
-        called = " and ".join(failing)
-        raise ValueError(
-            f"The law of {self.name} has its own {called}, and nothing that "
-            f"{_SAYS[needed]}, so its {name} is not known (that of the "
-            f"family does not go with it{found}). Define def "
-            f"{needed}(self, x, *params) too; where that is still the "
-            f"family's, let it return super().{needed}(x, *params)."
-        )
+        made = _refuse_another_law(self, name, failing, needed, x, params)
+        return getattr(made, name)(x, *params)
 
     of_the_family.__name__ = name
     return of_the_family
+
+
+def _compared(name: str, function: Any, failing: "list[str]") -> Any:
+    """The density ``function`` that the user wrote with nothing that says
+    how many are left, where it is the family's by another formula."""
+
+    def density(self: Any, x: Any, *params: Any) -> Any:
+        _refuse_another_law(self, "Hf", failing, "Hf", x, params)
+        return function(self, x, *params)
+
+    density.__name__ = name
+    vars(density)["_was_written"] = function
+    return density
 
 
 def _of_a_process(name: str, left: "list[str]", failing: "list[str]") -> Any:
@@ -678,6 +759,11 @@ class ALaw:
         """What a new class is given of its own; for one of the user's again
         where a function of its law was put on the class since."""
         law = cls._functions_of_the_law
+        as_made = vars(cls).get("_law_as_made", {})
+        for name, function in vars(cls).get("_written_alone", {}).items():
+            if vars(cls).get(name) is as_made.get(name):
+                setattr(cls, name, function)
+        setattr(cls, "_written_alone", {})
         theirs = written(cls, law)
         for name in vars(cls).get("_made_of_the_law", {}):
             if name not in theirs and name in vars(cls):
@@ -688,9 +774,15 @@ class ALaw:
         cls._finish_the_law()
         if not _ours(cls):
             own = {name: vars(cls)[name] for name in law if name in vars(cls)}
-            vars_made = {name: own[name] for name in made}
+            alone = {
+                name: vars(function)["_was_written"]
+                for name, function in made.items()
+                if "_was_written" in vars(function)
+            }
+            vars_made = {n: own[n] for n in made if n not in alone}
             setattr(cls, "_law_as_made", own)
             setattr(cls, "_made_of_the_law", vars_made)
+            setattr(cls, "_written_alone", alone)
 
     @classmethod
     def _finish_the_law(cls) -> None:

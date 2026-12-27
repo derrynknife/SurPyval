@@ -166,8 +166,10 @@ def test_any_functions_that_settle_a_law_give_its_fit(name, written, way):
 def test_functions_that_do_not_settle_it_are_refused(name, written, way):
     functions = {k: _law(name)[k] for k in written}
     law = _made(getattr(sp, name), functions, way)
-    with pytest.raises(ValueError, match=r"too, def Hf|def Hf\(self, x"):
-        law.fit(_ages(name), c=C)
+    # (of ages alone a fit reads the density and nothing else)
+    for c in (C, None):
+        with pytest.raises(ValueError, match=r"def Hf\(self, x"):
+            law.fit(_ages(name), c=c)
 
 
 @functools.cache
@@ -370,6 +372,9 @@ def test_a_better_formula_of_the_same_law_is_fitted(name, way):
     assert model.neg_ll() == pytest.approx(ours.neg_ll(), abs=1e-7)
     assert model.params == pytest.approx(ours.params, rel=1e-4)
     assert model.qf(0.5) == pytest.approx(ours.qf(0.5), rel=1e-4)
+    assert law.fit(x).neg_ll() == pytest.approx(
+        sp.Weibull.fit(x).neg_ll(), abs=1e-7
+    )
     for regression in ("PH", "AFT", "Distributional"):
         assert _fitted(regression, law, "Weibull") == pytest.approx(
             _fitted(regression, sp.Weibull, "Weibull"), abs=1e-6
@@ -394,6 +399,53 @@ def test_a_law_that_is_nearly_the_same_is_refused():
     # each answer is asked anew, where it is wanted
     with pytest.raises(ValueError, match=r"hf at 2000 is 1.*def Hf\(self, x"):
         law.sf(2000.0, 1500, 1)
+
+
+@pytest.mark.parametrize("name", ["hf", "log_hf", "df", "log_df"])
+def test_a_change_between_the_ages_asked_for_is_seen(name):
+    # None of the ages, nor the 10%, 50% and 90% ages, is where it is
+    def hf(x, *p):
+        return sp.Weibull.hf(x, *p) + np.where((x > 6.1) & (x < 7.4), 0.4, 0)
+
+    law = {
+        "hf": hf,
+        "log_hf": lambda x, *p: np.log(hf(x, *p)),
+        "df": lambda x, *p: hf(x, *p) * sp.Weibull.sf(x, *p),
+        "log_df": lambda x, *p: np.log(hf(x, *p)) - sp.Weibull.Hf(x, *p),
+    }
+    x = 9 * onp.random.default_rng([9721, 1]).weibull(1.7, 200)
+    x = x[(x < 6) | (x > 7.5)][:40]
+    theirs = _made(sp.Weibull, {name: law[name]}, "class")
+    with pytest.raises(ValueError, match=rf"{name} at [67]\.\d+ is .*def Hf"):
+        theirs.fit(x)
+    for ages in (x, x[:1], x[:0]):
+        with pytest.raises(ValueError, match="def Hf"):
+            theirs.sf(ages, 9, 1.7)
+    with pytest.raises(ValueError, match="def Hf"):
+        sp.Distributional(theirs).fit(x, _covariate(x))
+
+
+def _covariate(x):
+    return onp.random.default_rng([9721, 2]).normal(size=(x.size, 1))
+
+
+def test_a_change_at_one_count_is_seen():
+    def hf(x, p):
+        return sp.Geometric.hf(x, p) + np.where(x == 7, 0.1, 0.0)
+
+    law = _made(sp.Geometric, {"hf": hf}, "class")
+    with pytest.raises(ValueError, match="hf at 7 is"):
+        law.fit([1, 2, 3, 5, 9, 12, 20])
+
+
+def test_a_change_of_the_rate_between_two_events_is_seen():
+    def iif(x, a, b):
+        rate = b / a * (x / a) ** (b - 1)
+        return rate + np.where((x > 11) & (x < 13), 0.3, 0.0)
+
+    law = _made(recurrent.CrowAMSAA, {"iif": iif}, "class")
+    with pytest.raises(ValueError, match=r"iif at 1[12].*def cif"):
+        law.fit([1, 4, 6, 9, 10, 14, 15, 17, 20])
 
 
 def test_a_process_whose_rate_is_the_same_is_fitted():
