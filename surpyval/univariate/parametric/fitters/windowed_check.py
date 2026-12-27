@@ -26,6 +26,7 @@ from ._truncated_maximum import (
     _only_touch,
     at_own_end,
     best_limit,
+    likelihood_at,
     limits_bound,
     settled,
     spread_out_fits,
@@ -150,23 +151,25 @@ def _of_the_plain_fit(model: Any, rows: Rows) -> Existence:
     limit = best_limit(dist, data)
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
-    value = -float(model.neg_ll()) / mean_weight(data.n, data.w)
-    return against_the_limit(dist, data, limit, value)
+    return against_the_limit(dist, data, limit, model.params)
 
 
 def against_the_limit(
-    dist: Any, data: Any, limit: Limit, value: float
+    dist: Any, data: Any, limit: Limit, params: Any
 ) -> Existence:
     """Whether a plain fit of a family of a place and a spread to truncated
-    ``data``, of log-likelihood ``value``, shows that there is a highest
-    one, by its best ``limit`` (``best_limit``, where ``limits_bound``)."""
+    ``data``, with ``params``, shows that there is a highest likelihood, by
+    its best ``limit`` (``best_limit``, where ``limits_bound``). Its own is
+    worked out by ``likelihood_at``, which keeps its digits: far out, at a
+    spread of 1e8, what the fit says of itself can be above a law that it is
+    below."""
     rows = truncated_rows(dist, data)
     ends = "Theorems 5 and 9" if _own_ends(dist, rows) else "Theorem 5"
     if limit.log_likelihood == -np.inf:
         return Existence(True, _ROWS_SAY, theorem(ends))
     if limit.passed:
         return Existence(True, _ROWS_SAY, theorem("Theorem 7"))
-    if limit.beaten_by(value):
+    if limit.beaten_by(likelihood_at(dist, data, params)):
         ends = "Theorems 2 and 9" if _own_ends(dist, rows) else "Theorem 2"
         return Existence(True, _BEATS, theorem(ends))
     return Existence(None)
