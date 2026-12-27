@@ -792,6 +792,8 @@ class RankAFTModel(ResidualAFTModel):
     array([0.147 , 0.0154, 0.0194])
     """
 
+    _optimises = "estimating equations"
+
     #: The name a refusal of a bound gives this model: the fitter that
     #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
     _bound_label = "RankAFT"

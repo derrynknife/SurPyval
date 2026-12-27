@@ -154,6 +154,8 @@ class SemiParametricRegressionModel(
     array([0.7963])
     """
 
+    _optimises = "partial likelihood"
+
     # Covariate metadata populated when the model is fit from a pandas
     # DataFrame via ``CoxPH.fit_from_df``.
     feature_names: list[str] | None = None
