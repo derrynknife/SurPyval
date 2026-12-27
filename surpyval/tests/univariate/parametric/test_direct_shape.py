@@ -11,8 +11,8 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
-from surpyval.univariate.parametric.fitters import mle as mle_module
 from surpyval.univariate.parametric.fitters import direct_shape
+from surpyval.univariate.parametric.fitters import mle as mle_module
 
 LAWS = ("Weibull", "Gumbel", "GumbelLEV")
 RUNNING = {"Weibull": 1, "Gumbel": 1, "GumbelLEV": -1}
@@ -183,6 +183,16 @@ def test_nearly_all_failures_at_one_age(y, n, best):
     model = sp.Weibull.fit(np.exp(y), n=n)
     np.testing.assert_allclose(model.params, best, rtol=1e-7)
     assert model.maximum == "verified" and model.res.nfev <= 8
+
+
+def test_where_the_usual_iteration_fails():
+    """Taking 1 over the mean of ``u`` for the next shape, again and again,
+    runs to a shape below 0 here."""
+    model = sp.Weibull.fit(
+        [1, 1.05, 1.1, 10, 1.1], c=[0] * 4 + [1], n=[1] * 4 + [52]
+    )
+    assert model.params[1] == pytest.approx(1.790799, rel=1e-6)
+    assert model.maximum == "verified" and model.res.nfev <= 4
 
 
 def test_any_data_take_few_looks():

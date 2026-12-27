@@ -15,7 +15,9 @@ late entry. Zeros of a zero-inflated fit split off.
 The mean rises with ``b``, so each look at the data moves one of two ends
 between which the best shape is, and says how far off the shape can be. The
 next shape is Halley's step from there; where that leaves the two ends, or
-gets no nearer, it is the middle between them. The search has a proven limit
+gets no nearer, it is the middle between them. (That one look gives a range
+for the best shape of complete data, and that halving it leads there, is known
+from Mao and Li, 2009, arXiv 0906.4823.) The search has a proven limit
 for all data, and is ended by the proven bound: ``docs/proofs/
 weibull_direct_late.rst``, Theorems 1, 2, 5, 6 and 7. Three to five looks do
 for ordinary data.
