@@ -126,6 +126,35 @@ def says_nothing(
     return (c != 0) & (low < high) & filled & (high >= closes)
 
 
+def rows_that_tell(
+    dist: Any,
+    rows: "tuple[Any, Any, Any, Any]",
+    offset: bool = False,
+    zi: bool = False,
+) -> "tuple[Any, Any, Any, Any]":
+    """The rows ``(x, c, n, t)`` without those that say nothing about the
+    parameters of ``dist`` (:func:`silent_rows`), for what ranks the units:
+    plotting positions, in which each unit counts. All of them where none
+    says anything.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as sp
+    >>> from surpyval.utils.silent_rows import rows_that_tell
+    >>> data = sp.SurpyvalData([0, 2, 5], c=[1, 0, 1], n=[30, 1, 1])
+    >>> x, c, n, t = rows_that_tell(sp.Weibull, data.to_xcnt())
+    >>> x, c, n
+    (array([2., 5.]), array([0, 1]), array([1, 1]))
+    """
+    x, c, n, t = rows
+    silent = says_nothing(x, c, t, dist, offset, zi)
+    if not np.any(silent) or np.all(silent):
+        return rows
+    x, c, n, t = (np.asarray(row)[~silent] for row in rows)
+    return x, c, n, t
+
+
 def telling(
     data: Any, dist: Any, offset: bool = False, zi: bool = False
 ) -> Any:

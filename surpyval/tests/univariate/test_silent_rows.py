@@ -550,3 +550,60 @@ def test_a_range_narrower_than_its_window_is_counted():
     assert says_nothing(*row, sp.Weibull).all()
     assert not says_nothing(*row, sp.Normal).any()
     assert not says_nothing(*row).any() and says_nothing(*row, start=0.0).all()
+
+
+RANKED = ("Blom", "Median", "Exact", "ECDF", "Filliben", "Hazen")
+
+
+@pytest.mark.parametrize("heuristic", [*RANKED, "Nelson-Aalen", "Mean"])
+def test_plotting_positions_do_not_count_them(heuristic):
+    """(i - A) / (N + B) counts every unit in N."""
+    x = [3, 5, 8, 9, 14, 11]
+    c = [0, 0, 0, 0, 0, 1]
+    options = dict(how="MPP", heuristic=heuristic)
+    without = sp.Weibull.fit(x, c=c, **options)
+    model = sp.Weibull.fit(
+        x + [0], c=c + [1], n=[1] * 6 + [30], **options, unit="hours"
+    )
+    np.testing.assert_array_equal(model.params, without.params)
+    drawn, known = (
+        m.get_plot_data(heuristic=heuristic) for m in (model, without)
+    )
+    for name in ("x_", "F", "failed"):
+        np.testing.assert_array_equal(drawn[name], known[name])
+    assert "36 units" in str(model)
+    # a unit running at 0 tells of a law of the whole line, and of an offset
+    for law, more in ((sp.Normal, {}), (sp.Weibull, {"offset": True})):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            moved, still = (
+                law.fit(x=each, c=code, n=n, **options, **more).params
+                for each, code, n in (
+                    (x + [0], c + [1], [1] * 6 + [30]),
+                    (x, c, None),
+                )
+            )
+        assert (heuristic in RANKED) == (
+            not np.allclose(moved, still, rtol=1e-6)
+        )
+
+
+def test_the_example_of_the_plotting_positions():
+    x = [3, 5, 8, 9, 14]
+    known = sp.Weibull.fit(x, how="MPP", heuristic="Blom").params
+    assert known[1] == pytest.approx(1.831, abs=5e-4)
+    for n in (5, 30):
+        c = [0] * 5 + [1] * n
+        model = sp.Weibull.fit(x + [0] * n, c=c, how="MPP", heuristic="Blom")
+        np.testing.assert_array_equal(model.params, known)
+
+
+def test_a_pivotal_bound_ranks_the_units_as_its_fit_does():
+    x, c = [3, 5, 8, 9, 14, 11], [0, 0, 0, 0, 0, 1]
+    options = dict(how="MPP", heuristic="Median")
+    without = sp.Weibull.fit(x, c=c, **options)
+    model = sp.Weibull.fit(x + [0], c=c + [1], n=[1] * 6 + [9], **options)
+    asked = dict(method="pivotal", n_sim=500, random_state=1)
+    np.testing.assert_array_equal(
+        model.param_cb("beta", **asked), without.param_cb("beta", **asked)
+    )

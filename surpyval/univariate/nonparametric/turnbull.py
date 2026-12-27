@@ -1074,12 +1074,13 @@ def _read(x: npt.NDArray, c: npt.NDArray, t: npt.NDArray) -> _Read:
 
 #: How many rounds leave rows out one after another, as others are
 #: (:func:`_telling`), and how many put a group of them at a time back before
-#: all that still have to go back do so at once. A few do for most data;
-#: what more rounds would leave out is kept, as it always was
-_ROUNDS = 50
+#: all that still have to go back do so at once: so many, or as many as look
+#: at so many rows and pieces in all. A few do for most data; what more rounds
+#: would leave out is kept
+_ROUNDS, _LOOKS = 50, 20_000_000
 
 
-def _telling(read: _Read, truncated: bool) -> npt.NDArray[np.bool_]:
+def _telling(read: _Read, anywhere: bool) -> npt.NDArray[np.bool_]:
     """Which rows say something about the curve (all, if none does, or none
     but units still running).
 
@@ -1087,8 +1088,9 @@ def _telling(read: _Read, truncated: bool) -> npt.NDArray[np.bool_]:
     range covers every piece in its window on which the curve that the
     others give can have mass. Its chance is then 1 whatever that curve is:
     a unit still running before the first failure, or a range as wide as its
-    window. The pieces are Turnbull's innermost intervals, and with
-    truncation, where these are not enough, all that some row's range holds.
+    window. The pieces are Turnbull's innermost intervals, or, where the curve
+    can have mass ``anywhere`` in some row's range (with truncation, say),
+    all of these.
 
     The pieces are those of the rows that are kept. Of two rows that would
     each say nothing beside the other, the one with the shorter range is
@@ -1108,7 +1110,7 @@ def _telling(read: _Read, truncated: bool) -> npt.NDArray[np.bool_]:
     def beside(kept: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         """The pieces of the rows ``kept``, and whether a row covers all of
         them that are in its window."""
-        if truncated:
+        if anywhere:
             pieces = _coverage(lo[kept], hi[kept], M) > 0
         else:
             pieces = _innermost(lo[kept], hi[kept], M)
@@ -1117,7 +1119,8 @@ def _telling(read: _Read, truncated: bool) -> npt.NDArray[np.bool_]:
 
     wide = (lo == read.w_lo) & (hi == read.w_hi) & ~read.exact
     kept = ~wide
-    for _ in range(_ROUNDS):
+    rounds = max(_ROUNDS, _LOOKS // (lo.size + M))
+    for _ in range(rounds):
         more = kept & ~read.exact & beside(kept)[1]
         if not more.any():
             break
@@ -1132,7 +1135,7 @@ def _telling(read: _Read, truncated: bool) -> npt.NDArray[np.bool_]:
         back = ~kept & ~silent
         if not back.any():
             break
-        if k < _ROUNDS:
+        if k < rounds:
             back &= size == np.min(size[back])
         kept |= back
     # (units still running alone say as little together as each does)
@@ -1255,13 +1258,39 @@ def turnbull(
             "truncation (tl or tr) use 'EM' or the default, 'auto'."
         )
     read = _read(x, c, t)
-    kept = _telling(read, any_truncated)
+    options = estimator, tol, max_iter, algorithm
+    out = _by_those_that_tell(
+        (x, c, n, t), w, options, read, _telling(read, any_truncated)
+    )
+    # The iterations of the estimators that are not the NPMLE can leave some
+    # of the curve off the innermost intervals, before the age that a unit
+    # that was left out was still running at, say: it then says something
+    if not any_truncated and estimator != "Kaplan-Meier":
+        fallen = np.append(1.0 - out["R"], 1.0)
+        before = np.where(read.lo > 0, fallen[read.lo - 1], 0.0)
+        if np.any(before[~_telling(read, False)] > _LEFT_BEFORE):
+            kept = _telling(read, True)
+            out = _by_those_that_tell((x, c, n, t), w, options, read, kept)
+    return out
+
+
+#: How much of a curve is taken for none, before a row's range
+_LEFT_BEFORE = 1e-6
+
+
+def _by_those_that_tell(
+    rows: tuple,
+    w: "npt.ArrayLike | None",
+    options: tuple,
+    read: _Read,
+    kept: npt.NDArray[np.bool_],
+) -> dict:
+    """The estimate of the ``rows`` ``kept``, with the times of them all."""
     if kept.all():
-        return _estimate(x, c, n, t, estimator, tol, max_iter, algorithm, w)
+        return _estimate(*rows, *options, w)
     if w is not None:
-        w = np.broadcast_to(np.asarray(w, dtype=float), n.shape)[kept]
-    rows = x[kept], c[kept], n[kept], t[kept]
-    out = _estimate(*rows, estimator, tol, max_iter, algorithm, w)
+        w = np.broadcast_to(np.asarray(w, dtype=float), kept.shape)[kept]
+    out = _estimate(*(row[kept] for row in rows), *options, w)
     return _at_every_time(out, read.bounds)
 
 

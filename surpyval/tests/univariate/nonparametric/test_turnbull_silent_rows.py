@@ -208,3 +208,58 @@ def test_a_kaplan_meier_does_not_move():
         known = sp.KaplanMeier.fit(x, c=c)
         np.testing.assert_allclose(found.sf(AT), known.sf(AT), atol=1e-9)
         np.testing.assert_allclose(found.cb(AT), known.cb(AT), atol=1e-7)
+
+
+@pytest.mark.parametrize("algorithm", ["auto", "EM"])
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+def test_a_unit_running_at_0_beside_one_found_failed(estimator, algorithm):
+    """The range of one found failed by 6 with no entry reaches below 0, but
+    no estimate has any of the curve there: others failed in that range."""
+    x, c, kw = [3, 5, 8, 6], [0, 0, 0, -1], {"turnbull_algorithm": algorithm}
+    more = _fit(estimator, x=x + [0], c=c + [1], n=[1] * 4 + [40], **kw)
+    without = _fit(estimator, x=x, c=c, **kw)
+    assert without.R[0] == pytest.approx(1.0, abs=1e-9)
+    _same(more, without)
+
+
+def test_a_unit_that_runs_past_some_of_the_curve_is_kept():
+    """The iteration of the Nelson-Aalen estimator is not the likelihood's,
+    and can leave some of the curve between the ages that two units were
+    still running at. The later one then says that it is not there."""
+    x, c = [[7.6, 7.6], [1.5, 7.7], [0.8, 0.8], [1.5, 1.5]], [-1, 2, 1, 1]
+    read = _read(np.array(x), np.array(c), np.array([[-INF, INF]] * 4))
+    assert _telling(read, False).tolist() == [True, True, False, False]
+    kept = _telling(read, True)
+    assert kept[3]
+    kw = {"turnbull_algorithm": "EM", "max_iter": 20000}
+    left = _fit("Nelson-Aalen", x=x[:2], c=c[:2], n=[4, 1], **kw)
+    asked = _fit("Nelson-Aalen", x=x, c=c, n=[4, 1, 9, 9], **kw)
+    alone = _fit(
+        "Nelson-Aalen",
+        x=np.array(x)[kept],
+        c=np.array(c)[kept],
+        n=np.array([4, 1, 9, 9])[kept],
+        **kw,
+    )
+    assert left.sf(1.5) < 0.8 < 0.97 < asked.sf(1.5)
+    np.testing.assert_array_equal(asked.sf(AT), alone.sf(AT))
+    # by the likelihood there is nothing there, and they say nothing
+    for estimator in ("Kaplan-Meier", "Nelson-Aalen"):
+        np.testing.assert_array_equal(
+            _fit(estimator, x=x, c=c, n=[4, 1, 9, 9]).sf(AT),
+            _fit(estimator, x=x[:2], c=c[:2], n=[4, 1]).sf(AT),
+        )
+
+
+@pytest.mark.parametrize("truncated", [False, True])
+def test_many_units_running_before_the_first_failure(truncated):
+    """Each at an age of its own, left out one after another."""
+    early = np.linspace(0.01, 0.9, 400)
+    x, c = np.array([3.0, 5, 8, 9]), np.array([0, 0, 0, 1])
+    kw = {"turnbull_algorithm": "EM"}
+    rows = {"x": np.r_[early, x], "c": np.r_[np.ones(400, int), c]}
+    other = {"x": x, "c": c}
+    if truncated:
+        rows["tl"], other["tl"] = np.zeros(404), np.zeros(4)
+    more, without = _fit(**rows, **kw), _fit(**other, **kw)
+    np.testing.assert_array_equal(more.sf(AT), without.sf(AT))
