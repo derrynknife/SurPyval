@@ -23,6 +23,12 @@ import numpy as onp
 import numpy.typing as npt
 
 from surpyval.univariate.parametric._rate_across import where_it_changes
+from surpyval.univariate.parametric._since_entry import (
+    is_huge,
+    is_steep,
+    ll_since_entry,
+    without,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     ParametricFitter,
@@ -456,17 +462,6 @@ def support_start(model: Any) -> float:
     return -onp.inf if onp.isnan(start) else start
 
 
-def truncation_correction(
-    model: Any, data: SurpyvalData, *params: Boxable
-) -> Boxable:
-    """Log of the probability mass within each observation's truncation
-    interval, summed over the truncated rows (see
-    :func:`truncation_log_mass`)."""
-    if data.x_tl.size == 0:
-        return 0.0
-    return (data.n_t * truncation_log_mass(model, data, *params)).sum()
-
-
 def truncation_log_mass(
     model: Any, data: SurpyvalData, *params: Boxable
 ) -> Boxable:
@@ -597,13 +592,31 @@ def regression_neg_ll(
     model : object
         Must provide ``log_df``, ``log_sf``, ``log_ff`` and ``ff``, each
         taking ``(x, Z, *params)``; and may provide ``_log_window(low,
-        high, Z, *params)`` (:func:`model_log_window`).
+        high, Z, *params)`` (:func:`model_log_window`), and ``hf``, for
+        ranges so narrow that a difference has few digits left.
     data : SurpyvalData
         Data split into observation types with covariates attached via
         ``add_covariates``.
     *params : float
         The distribution parameters followed by the regression parameters.
     """
+    # (the windows first, as rows far out are taken another way)
+    windows: Any = 0.0
+    if data.x_tl.size:
+        inside = truncation_log_mass(model, data, *params)
+        windows = (data.n_t * inside).sum()
+    if is_huge(windows):
+        late = _steep_entries(model, data, params)
+        if late is not None:
+            return _neg_ll_from_entry(model, data, late, params, inside)
+    return -(_ll_of_rows(model, data, params) - windows)
+
+
+def _ll_of_rows(
+    model: Any, data: SurpyvalData, params: tuple[Boxable, ...]
+) -> Boxable:
+    """What the rows add to :func:`regression_neg_ll`, their windows left
+    out."""
     ll: Boxable = 0.0
 
     if data.x_o.size > 0:
@@ -623,9 +636,55 @@ def regression_neg_ll(
         )
         ll = ll + (data.n_i * inside).sum()
 
-    ll = ll - truncation_correction(model, data, *params)
+    return ll
 
-    return -ll
+
+def _steep_entries(
+    model: Any, data: Any, params: tuple[Boxable, ...]
+) -> npt.NDArray | None:
+    """The windows (of ``data.x_tl``) of units that entered late at so steep
+    a hazard that they are read from there on (``parametric._since_entry``),
+    or ``None``."""
+    late = onp.isfinite(data.x_tl) & (data.x_tl > support_start(model))
+    # (a cure model's distribution does not say whether it is discrete, and a
+    # model of a check, ``diagnostics``, may have none)
+    discrete = getattr(getattr(model, "dist", None), "discrete", False)
+    if discrete or not late.any():
+        return None
+    own = [unboxed(v) for v in params]
+    at = model.log_sf(data.x_tl[late], data.Z_t[late], *own)
+    late[late] = is_steep(at)
+    return late if late.any() else None
+
+
+def _neg_ll_from_entry(
+    model: Any,
+    data: SurpyvalData,
+    late: npt.NDArray,
+    params: tuple[Boxable, ...],
+    inside: Any,
+) -> Boxable:
+    """:func:`regression_neg_ll` with the rows of the windows ``late`` read
+    from their entry on. ``inside`` are the log
+    chances of all windows."""
+    of = _at_rows(model, data.Z_t, params)
+
+    def hf(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
+        # (asked for only where it is needed: not every model has one)
+        return of("hf")(x, rows)
+
+    ll = ll_since_entry(data, late, of("log_df"), of("log_sf"), hf)
+    rest: Any = without(data, late)
+    if not len(rest.truncated_mask):
+        return -ll
+    if rest.x_tl.size:
+        # (one that is not a number would spoil the slopes of all)
+        if onp.isfinite(unboxed(inside)).all():
+            kept = inside[~late]
+        else:
+            kept = truncation_log_mass(model, rest, *params)
+        ll = ll - (rest.n_t * kept).sum()
+    return -(ll + _ll_of_rows(model, rest, params))
 
 
 def regression_row_ll(model: Any, data: SurpyvalData, *params: Boxable) -> Any:
