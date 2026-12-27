@@ -380,6 +380,10 @@ the exact number depends on the data. With more, the fit says ``"not proven"``:
 call ``model.maximum_check()``, which works it out in a second or so for 1,000
 different rows.
 
+For a Normal and a LogNormal it is the different ranges and windows that count,
+up to about 100. Failures at known ages that share a window count once, so the
+ceiling takes no longer for thousands of them than for ten.
+
 .. include:: solution_tables/options.inc
 
 .. include:: solution_tables/methods.inc
