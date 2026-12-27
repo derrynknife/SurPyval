@@ -1,0 +1,402 @@
+"""A copula's likelihood where a truncation window, or an interval, holds
+next to none of a margin: against 50 digits, and the fits it misled."""
+
+import warnings
+
+import mpmath as mp
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.multivariate import (
+    AMH,
+    Clayton,
+    CopulaRegression,
+    Frank,
+    Gaussian,
+    Gumbel,
+    Independence,
+    Joe,
+    StudentT,
+)
+from surpyval.multivariate.parametric.copula._proof import rows_of
+from surpyval.multivariate.parametric.copula._regression_engine import (
+    Series,
+)
+from surpyval.multivariate.parametric.copula._small_windows import SMALL
+
+WEIBULLS = [(1.0, 1.3), (1.1, 0.9)]
+MARGINS = [sp.Weibull.from_params(list(p)) for p in WEIBULLS]
+
+#: Windows that hold next to nothing: in the middle of the margin, far in
+#: either tail, and past a late age alone; and none at all
+WINDOWS = {
+    "middle": (1.0, 1.0 + 3e-9),
+    "late": (40.0, 41.0),
+    "late and narrow": (40.0, 40.0 + 1e-6),
+    "early": (1e-30, 3e-30),
+    "past": (30.0, np.inf),
+    "none": (0.0, np.inf),
+}
+
+# mpmath's logarithm keeps a table of its own below 2,500 bits, which loses
+# digits after many calls (1.4.1); and the four terms of the CDF agree to
+# hundreds of digits here.
+DIGITS = 800
+
+
+def _cdf(name, theta):
+    t = None if theta is None else mp.mpf(theta)
+    return {
+        "Clayton": lambda u, v: (u**-t + v**-t - 1) ** (-1 / t),
+        "Gumbel": lambda u, v: mp.exp(
+            -(((-mp.log(u)) ** t + (-mp.log(v)) ** t) ** (1 / t))
+        ),
+        "Frank": lambda u, v: -mp.log(
+            1 + mp.expm1(-t * u) * mp.expm1(-t * v) / mp.expm1(-t)
+        )
+        / t,
+        "Joe": lambda u, v: 1
+        - ((1 - u) ** t + (1 - v) ** t - ((1 - u) * (1 - v)) ** t) ** (1 / t),
+        "AMH": lambda u, v: u * v / (1 - t * (1 - u) * (1 - v)),
+        "Independence": lambda u, v: u * v,
+    }[name]
+
+
+def _margin(d, x):
+    """``F`` and ``f`` of the margin ``d``."""
+    alpha, beta = (mp.mpf(p) for p in WEIBULLS[d])
+    if x <= 0:
+        return mp.mpf(0), None
+    if x == np.inf:
+        return mp.mpf(1), None
+    s = mp.mpf(float(x)) / alpha
+    return -mp.expm1(-(s**beta)), beta / alpha * s ** (beta - 1) * mp.exp(
+        -(s**beta)
+    )
+
+
+def _exact(name, theta, codes, points, windows):
+    """The row's log-likelihood from the copula's CDF alone."""
+    with mp.workdps(DIGITS):
+        copula = _cdf(name, theta)
+
+        def C(u, v):
+            return mp.mpf(0) if u == 0 or v == 0 else copula(u, v)
+
+        def box(first, second):
+            (a, b), (c, d) = first, second
+            return C(b, d) - C(a, d) - C(b, c) + C(a, c)
+
+        ends, scale = [], mp.mpf(1)
+        for d, (code, (x, low, high)) in enumerate(zip(codes, points)):
+            F, f = _margin(d, x)
+            if code == 0:
+                # (the density as a small box over its size)
+                h = min(F, 1 - F) * mp.mpf(10) ** -60
+                ends.append((F - h, F + h))
+                scale *= f / (2 * h)
+            else:
+                ends.append(
+                    {
+                        1: (F, mp.mpf(1)),
+                        -1: (mp.mpf(0), F),
+                        2: (_margin(d, low)[0], _margin(d, high)[0]),
+                    }[code]
+                )
+        whole = [
+            tuple(_margin(d, t)[0] for t in w) for d, w in enumerate(windows)
+        ]
+        return float(mp.log(scale * box(*ends) / box(*whole)))
+
+
+def _points(window):
+    """A value and an interval inside a window."""
+    low, high = (0.4, 1.6) if window == (0.0, np.inf) else window
+    high = high if np.isfinite(high) else 1.02 * low
+    return tuple(low + k * (high - low) for k in (0.4, 0.2, 0.7))
+
+
+def _prepared(copula, codes, points, windows):
+    one = np.ones(1)
+    return [
+        copula._prepare_dim(
+            MARGINS[d],
+            one * points[d][0],
+            np.array([codes[d]]),
+            one * points[d][1],
+            one * points[d][2],
+            one * (windows[d][0] if windows[d][0] > 0 else -np.inf),
+            one * windows[d][1],
+        )
+        for d in range(2)
+    ]
+
+
+def _taken(copula, params, codes, points, windows):
+    known = np.ones(1, dtype=bool)
+    dims = _prepared(copula, codes, points, windows)
+    with np.errstate(all="ignore"):
+        out = copula._pair_loglik(params, *dims, known)
+    assert known[0]
+    return out[0]
+
+
+FAMILIES = [
+    (Clayton, "Clayton", 2.0),
+    (Gumbel, "Gumbel", 3.0),
+    (Frank, "Frank", 8.0),
+    (Frank, "Frank", -20.0),
+    (Joe, "Joe", 3.0),
+    (AMH, "AMH", 0.5),
+    (Independence, "Independence", None),
+]
+CODES = [(0, 0), (0, 2), (1, 0), (-1, 1), (2, 2), (2, -1)]
+
+
+@pytest.mark.parametrize("second", WINDOWS)
+@pytest.mark.parametrize("first", [w for w in WINDOWS if w != "none"])
+@pytest.mark.parametrize(
+    "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
+)
+def test_a_truncated_row_against_the_cdf_in_800_digits(
+    copula, name, theta, first, second
+):
+    windows = WINDOWS[first], WINDOWS[second]
+    points = [_points(w) for w in windows]
+    params = [] if theta is None else [theta]
+    for codes in CODES:
+        assert _taken(copula, params, codes, points, windows) == (
+            pytest.approx(
+                _exact(name, theta, codes, points, windows),
+                rel=1e-10,
+                abs=1e-9,
+            )
+        ), codes
+
+
+@pytest.mark.parametrize("window", ["middle", "late", "early"])
+@pytest.mark.parametrize(
+    "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
+)
+def test_an_interval_against_the_cdf_in_800_digits(
+    copula, name, theta, window
+):
+    # The interval is the narrow window itself, and nothing is truncated
+    low, high = WINDOWS[window]
+    points = [(low, low, high), (0.8, 0.7, 0.9)]
+    windows = [WINDOWS["none"]] * 2
+    params = [] if theta is None else [theta]
+    for codes in [(2, 0), (2, 1), (2, -1), (2, 2)]:
+        assert _taken(copula, params, codes, points, windows) == (
+            pytest.approx(
+                _exact(name, theta, codes, points, windows),
+                rel=1e-10,
+                abs=1e-9,
+            )
+        ), codes
+
+
+#: Rows of the elliptical copulas in the same windows (nu = 4 for the
+#: Student-t), each the integral over the first series of its density times
+#: the conditional distribution of the second, by quadrature in 40 digits
+ELLIPTICAL = [
+    (Gaussian, 0.5, "middle", "middle", (0, 0), 39.24930707962565),
+    (Gaussian, 0.5, "middle", "late", (0, 2), 18.951445933140427),
+    (Gaussian, 0.5, "late", "late", (1, 0), -1.6328920350086948),
+    (Gaussian, 0.5, "late", "past", (1, 1), -1.554179797482144),
+    (Gaussian, 0.5, "past", "past", (0, 1), 0.40378095836966477),
+    (Gaussian, 0.5, "early", "none", (2, 1), -33.47242384924732),
+    (Gaussian, 0.5, "early", "early", (2, 2), -1.3868119877705023),
+    (Gaussian, 0.5, "past", "none", (1, -1), -29.697174257923308),
+    (Gaussian, -0.8, "middle", "middle", (0, 0), 39.2493070804358),
+    (Gaussian, -0.8, "middle", "late", (0, 2), 18.932123055043782),
+    (Gaussian, -0.8, "late", "late", (1, 0), -6.157333175819153),
+    (Gaussian, -0.8, "late", "past", (1, 1), -6.874768579270773),
+    (Gaussian, -0.8, "past", "past", (0, 1), -1.7105716434106994),
+    (Gaussian, -0.8, "early", "none", (2, 1), -0.7016459214734364),
+    (Gaussian, -0.8, "early", "early", (2, 2), -2.5323900464712032),
+    (Gaussian, -0.8, "past", "none", (1, -1), -0.8665843526649161),
+    (StudentT, 0.5, "middle", "middle", (0, 0), 39.24930707963895),
+    (StudentT, 0.5, "middle", "late", (0, 2), 18.95131396681891),
+    (StudentT, 0.5, "late", "late", (1, 0), -1.976295551002235),
+    (StudentT, 0.5, "late", "past", (1, 1), -1.555447036783453),
+    (StudentT, 0.5, "past", "past", (0, 1), 0.4185295751993876),
+    (StudentT, 0.5, "early", "none", (2, 1), -2.768487200616393),
+    (StudentT, 0.5, "early", "early", (2, 2), -1.4446036876660964),
+    (StudentT, 0.5, "past", "none", (1, -1), -2.9334256314938916),
+]
+
+
+@pytest.mark.parametrize(
+    "copula, rho, first, second, codes, exact", ELLIPTICAL
+)
+def test_an_elliptical_row_against_quadrature_in_40_digits(
+    copula, rho, first, second, codes, exact
+):
+    windows = WINDOWS[first], WINDOWS[second]
+    points = [_points(w) for w in windows]
+    params = [rho] if copula is Gaussian else [rho, 4.0]
+    assert _taken(copula, params, codes, points, windows) == pytest.approx(
+        exact, rel=1e-10, abs=1e-9
+    )
+
+
+@pytest.mark.parametrize("copula, params", [(Clayton, [2.0]), (Joe, [3.0])])
+def test_a_rotated_copula_is_the_same_seen_from_the_other_end(copula, params):
+    # The pair (u, v) of the family turned by 180 degrees is (1 - u, 1 - v)
+    # of the family: a window late in the one is early in the other
+    class Turned:
+        """The Weibull margin run backwards from 0."""
+
+        def __init__(self, margin):
+            self.margin = margin
+
+        def ff(self, x):
+            return self.margin.sf(-np.asarray(x))
+
+        def sf(self, x):
+            return self.margin.ff(-np.asarray(x))
+
+        def df(self, x):
+            return self.margin.df(-np.asarray(x))
+
+        def hf(self, x):
+            return self.df(x) / self.sf(x)
+
+    one = np.ones(1)
+    low, high = 40.0, 41.0
+    ahead = [
+        copula._prepare_dim(
+            m, one * 40.4, np.zeros(1), one, one, one * low, one * high
+        )
+        for m in MARGINS
+    ]
+    behind = [
+        copula._prepare_dim(
+            Turned(m),
+            one * -40.4,
+            np.zeros(1),
+            -one,
+            -one,
+            one * -high,
+            one * -low,
+        )
+        for m in MARGINS
+    ]
+    turned = copula.rotated(180)
+    assert turned._pair_loglik(params, *behind)[0] == pytest.approx(
+        copula._pair_loglik(params, *ahead)[0], abs=1e-9
+    )
+
+
+@pytest.mark.parametrize("copula, name, theta", FAMILIES[:3])
+def test_nothing_jumps_where_a_window_becomes_small(copula, name, theta):
+    # On either side of ``SMALL`` the likelihood is taken in another way
+    density = float(MARGINS[0].df(1.0))
+    for times in (0.999, 1.001):
+        width = times * SMALL / density
+        window = (1.0, 1.0 + width)
+        points = [_points(window), (0.8, 0.7, 0.9)]
+        windows = [window, WINDOWS["none"]]
+        dims = _prepared(copula, (0, 0), points, windows)
+        assert ("windows" in dims[0]) == (times < 1)
+        for codes in ((0, 0), (2, 1)):
+            assert _taken(copula, [theta], codes, points, windows) == (
+                pytest.approx(
+                    _exact(name, theta, codes, points, windows), abs=1e-7
+                )
+            )
+
+
+def _seen_only_together():
+    """75 pairs of lives, and a covariate of each: 60 running or failed since
+    0, and 15 seen only because both ended between 60 and 65, under a hazard
+    that falls."""
+    rng = np.random.default_rng([289, 0])
+    Z = rng.integers(0, 2, 75).astype(float)
+    left = 1 + 0.3 * np.log(rng.random(60)) / (0.2 * np.exp(0.4 * Z[:60]))
+    life = np.where(left > 0, np.log(np.maximum(left, 1e-300)) / -0.3, np.inf)
+    end = rng.uniform(5, 15, 60)
+    late = 60 + np.log(1 - rng.random(15) * (1 - np.exp(-1.5))) / -0.3
+    x = np.round(np.r_[np.minimum(life, end), late], 3)
+    c = np.r_[life > end, np.zeros(15)].astype(int)
+    tl = np.repeat([0.0, 60.0], [60, 15])
+    tr = np.repeat([np.inf, 65.0], [60, 15])
+    o = np.r_[np.arange(59, -1, -1), np.arange(74, 59, -1)]
+    return {
+        "x": np.c_[x, x[o]],
+        "c": np.c_[c, c[o]],
+        "t": np.stack([np.c_[tl, tl], np.c_[tr, tr]], axis=2),
+    }, [Z[:, None], Z[o][:, None]]
+
+
+@pytest.mark.parametrize(
+    "how, at_least", [("IFM", -263.409), ("MLE", -263.405)]
+)
+def test_a_regression_fit_with_a_window_that_holds_nothing(how, at_least):
+    # The joint fit had a log-likelihood of +9503, with margins all but flat
+    # from 60 to 65: each of the 15 pairs was divided by a floor of 1e-300
+    data, Z = _seen_only_together()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = CopulaRegression.fit(
+            data["x"],
+            Z=Z,
+            c=data["c"],
+            t=data["t"],
+            copula=Clayton,
+            margins=[sp.PH(sp.Gompertz)] * 2,
+            how=how,
+        )
+    assert model.maximum in ("verified", "not proven")
+    assert at_least < -model.neg_ll() < -263.4
+
+
+@pytest.mark.parametrize("copula", [Clayton, Gumbel])
+def test_a_plain_copula_fit_with_a_window_that_holds_nothing(copula):
+    # (+9443 and +9503)
+    data, _ = _seen_only_together()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = copula.fit(**data, margins=[sp.Gompertz] * 2, how="MLE")
+    assert model.maximum in ("verified", "not proven")
+    assert -265.0 < -model.neg_ll() < -264.98
+
+
+def test_the_rows_of_many_parameters_together_have_the_same_windows():
+    # The gradient of a regression takes the data once per parameter vector
+    from surpyval.multivariate.parametric.copula._regression_engine import (
+        _SeriesAtEach,
+    )
+
+    fitter = sp.PH(sp.Gompertz)
+    Z = np.array([[0.0], [1.0], [1.0]])
+    series = Series(fitter, Z)
+    each = np.array([[-0.25, 0.28, 0.37], [-0.3, 0.33, 0.3]])
+    x, tl, tr = (
+        np.array([61.0, 62.0, 3.0]),
+        [60, 60, -np.inf],
+        [65, 65, np.inf],
+    )
+    dimension = (x, np.zeros(3), x, x, np.array(tl), np.array(tr))
+    together = _SeriesAtEach(series, each, 3).prepare(
+        *(np.concatenate([v, v]) for v in dimension)
+    )
+    for k, params in enumerate(each):
+        alone = series.at(params).prepare(*dimension)
+        rows = slice(3 * k, 3 * k + 3)
+        assert alone["small"].tolist() == [True, True, False]
+        np.testing.assert_array_equal(together["small"][rows], alone["small"])
+        for name, value in alone["windows"].items():
+            np.testing.assert_allclose(
+                together["windows"][name][rows], value, rtol=1e-13
+            )
+
+
+def test_a_small_window_is_left_out_of_the_proof():
+    windows = [WINDOWS["none"]] * 2
+    for high, covered in ((1.0 + 3e-9, False), (1.3, True)):
+        points = [(1.0, 1.0, high), (0.8, 0.7, 0.9)]
+        dims = _prepared(Clayton, (2, 0), points, windows)
+        assert (rows_of(dims, np.ones(1), False, False) is None) != covered

@@ -346,7 +346,10 @@ def _given(
             out[thin] = chance[of] + _mean_over(
                 lambda k, y: density(at[k], y), low[of], high[of]
             )
+        # (and where that does not settle, as the density changes by many
+        # powers of ten in the window, from the window's two ends)
         rest = ~thin
+        rest[thin] = onp.isnan(out[thin])
         if rest.any():
             of, at = rows[rest], z[rest]
             out[rest] = _log_diff_ndtr(below(at, low[of]), below(at, high[of]))
@@ -423,22 +426,23 @@ def _integrated(
 
     low, high, _ = first
     given = _given(family, theta, 0, *second)
-    # (the breaks: across the body of the normal, near the window's ends,
-    # on the scale of the density there, and where the other series' ends
-    # are likely)
+    # (the breaks: across the body of the normal, near the window's ends on
+    # the scale of the density there, where the other series' ends are
+    # likely, and as far out as those are, on either side: a Student-t has
+    # a share of its mass in all four corners)
     size = low.size
-    steps = onp.array([0.25, 1.0, 4.0, 16.0])
+    near = onp.array([0.0, 0.25, 1.0, 4.0, 16.0])
+    near = onp.concatenate([-near[:0:-1], near])
     breaks = [onp.broadcast_to(_BASE, (size, _BASE.size))]
     grid = onp.broadcast_to(_GRID, (size, _GRID.size))
-    for end, inward in ((low, 1.0), (high, -1.0)):
+    for end in (low, high, *second[:2]):
         end = onp.where(onp.isfinite(end), end, 0.0)[:, None]
-        breaks.append(end + inward * steps / (1.0 + onp.abs(end)))
+        for at in (end, -end):
+            breaks.append(at + near / (1.0 + onp.abs(at)))
     for end in second[:2]:
         end = onp.where(onp.isfinite(end), end, 0.0)[:, None]
-        breaks.append(
-            _quantiles(ndtr(first_given_second(family, grid, end, theta)))
-        )
-        breaks.append(onp.clip(end, low[:, None], high[:, None]))
+        reached = first_given_second(family, grid, end, theta)
+        breaks.append(_quantiles(ndtr(reached)))
     return _quad_log(
         lambda rows, z: given(rows, z) - 0.5 * z**2 - _LOG_ROOT_2PI,
         low,
