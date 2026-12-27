@@ -1519,7 +1519,7 @@ class ParametricRegressionModel(
             out += "\nCoefficients        : {}\n".format(
                 (said + wald).removeprefix("; ")
             ) + coefficient_repr(table.loc["coefficients"])
-        if self._by_moments:
+        if self._by_moments and getattr(self, "data", None) is not None:
             out += (
                 "\nBounds              : by the bootstrap alone, as "
                 "param_cb(..., method='bootstrap')"

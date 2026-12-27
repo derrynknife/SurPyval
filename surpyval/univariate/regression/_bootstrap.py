@@ -141,7 +141,8 @@ class Refits:
         )
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
-            "treat the bounds as rough" + compare + note
+            "treat the bounds as rough" + compare + note,
+            likelihood=not getattr(self.model, "_by_moments", False),
         )
 
 

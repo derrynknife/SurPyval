@@ -22,10 +22,12 @@ from .._fit_skeleton import (
     draws_by_row,
     split_log_linear,
 )
+from .._how_argument import how_from_df
 from .._log_age import by_the_log_age, in_range, takes_logs
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import ACCELERATED_FAILURE_TIME
 from ..parametric_regression_model import ParametricRegressionModel
+from ..regression_data import DataFrameRegressionMixin
 from .aft_tvc_fit import AFTTVCFitMixin, _aft_tvc_neg_ll
 
 
@@ -284,6 +286,8 @@ class AFTFitter(
         array([9.629, 1.751, 0.473])
         """
         return self._fit(x, Z, c, n, t, init, fixed, center, tl, tr, w, how)
+
+    fit_from_df = how_from_df(DataFrameRegressionMixin.fit_from_df)
 
 
 class AFTTVCFitter(AFTFitter):

@@ -17,6 +17,7 @@ from surpyval.univariate.regression.accelerated_life import (
     AcceleratedLife,
     Power,
 )
+from surpyval.utils.no_maximum import BootstrapRefitWarning
 
 HOWS = ["MOM", "MPS"]
 FITTERS = {"AFT": sp.WeibullAFT, "PH": sp.WeibullPH}
@@ -386,7 +387,9 @@ def test_saved_and_restored(how):
     saved = fit.to_dict()
     assert saved["how"] == how and "covariance" not in saved
     back = type(fit).from_dict(saved)
-    assert back.how == how and repr(back) == repr(fit)
+    # (all but the line that names the bootstrap, which needs the data)
+    said = [line for line in repr(fit).split("\n") if "Bounds" not in line]
+    assert back.how == how and repr(back) == "\n".join(said)
     assert np.array_equal(back.sf(x, Z), fit.sf(x, Z))
     for method in (None, "bootstrap", "lr"):
         with pytest.raises(ValueError, match="does not keep its data"):
@@ -446,3 +449,13 @@ def test_the_shape_of_ages_that_agree_to_many_digits():
     assert fit.params[1] == pytest.approx(shape, rel=1e-3)
     near = sp.WeibullAFT.fit(x, Z, how="MPS", center=True).params[1]
     assert 0.5 < near / shape < 1.5
+
+
+def test_the_warning_of_the_refits_speaks_of_no_likelihood():
+    x, Z = _sample(n=4, p=1)
+    fit = sp.WeibullAFT.fit(x, Z, how="MOM")
+    with pytest.warns(BootstrapRefitWarning, match="left out") as said:
+        fit.param_cb("coef_0", method="bootstrap", n_boot=200, random_state=1)
+    text = " ".join(str(w.message) for w in said)
+    assert "likelihood" not in text.replace("maximum likelihood has no", "")
+    assert "verified maximum" not in text

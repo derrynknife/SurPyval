@@ -28,9 +28,11 @@ from .._fit_skeleton import (
     optimise_ph,
     uniform_draws,
 )
+from .._how_argument import how_from_df
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import PROPORTIONAL_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
+from ..regression_data import DataFrameRegressionMixin
 from ..tvc_fit import TVCFitMixin
 
 # The name the PH covariate link had before it became the shared
@@ -725,6 +727,8 @@ class ProportionalHazardsFitter(
         array([  0.2377,  15.    ,  -8.6283,  -7.6175, -25.9524,  17.2701])
         """
         return self._fit(x, Z, c, n, t, init, fixed, center, tl, tr, w, how)
+
+    fit_from_df = how_from_df(DataFrameRegressionMixin.fit_from_df)
 
     def _fit_options(self) -> dict[str, Any]:
         return {

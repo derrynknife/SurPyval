@@ -49,6 +49,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._aliasing import covariate_columns
+from ._how_argument import how_asked
 from ._penalty_argument import penalty_from_df
 
 if TYPE_CHECKING:
@@ -1786,8 +1787,6 @@ class DataFrameRegressionMixin:
         fixed: dict[str, float] | None = None,
         center: bool = False,
         w_col: str | None = None,
-        *,
-        how: str = "MLE",
     ) -> ParametricRegressionModel:
         """
         Fit the regression model using a pandas DataFrame as the input.
@@ -1837,11 +1836,6 @@ class DataFrameRegressionMixin:
         w_col : str, optional
             The column name of the sampling, propensity or censoring
             weights, passed to ``fit`` as ``w``.
-        how : {'MLE', 'MOM', 'MPS'}, optional
-            How the model is fitted, as for ``fit``: ``'MOM'`` and
-            ``'MPS'`` are for ``WeibullAFT``, ``WeibullPH``,
-            ``LogNormalAFT`` and ``AFT(LogLogistic)``. ``'MLE'`` (the
-            default) is what every regression does.
 
         Returns
         -------
@@ -1920,9 +1914,7 @@ class DataFrameRegressionMixin:
         if w_col is not None:
             check_columns(df, w_col=w_col)
             extra["w"] = df[w_col].values
-        if how != "MLE":
-            # (a fit that has it not says so)
-            extra["how"] = how
+        extra.update(how_asked())
         with covariate_columns(feature_names, Z, model_spec):
             model = self.fit(
                 x, Z, c=c, n=n, t=t, init=init, fixed=fixed, **extra
