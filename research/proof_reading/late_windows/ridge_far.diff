@@ -1,0 +1,3 @@
+836a837,838
+>         at = split(np.asarray(natural(u), dtype=float), data.sizes)
+>         flat = flat or bool(far_rows(data.lives(at), data.table).any())

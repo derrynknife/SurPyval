@@ -1,0 +1,6 @@
+import json,sys,numpy as np
+A=sum((json.load(open(f"{sys.argv[1]}_{k}.json")) for k in range(int(sys.argv[3]))),[]); B={r[0]:r for r in json.load(open(sys.argv[2]))} if sys.argv[2]!="-" else {}
+rel=lambda g,e:float(np.max(np.abs(np.array(g)-e)/np.maximum(np.array(e),1e-300)))
+W=sorted([(rel(r[3],r[5]),abs(sum(r[3])/r[4]-1) if r[4] else 0,abs(sum(r[5])/r[4]-1) if r[4] else 0,r[6],r) for r in A],key=lambda q:-q[0]); print(len(A),"over 1e-12",sum(q[0]>1e-12 for q in W),"over 1e-9",sum(q[0]>1e-9 for q in W),"warned",sum(q[3]>0 for q in W),"silent and over 1e-9",sum(q[0]>1e-9 and not q[3] for q in W),"seconds",round(sum(r[7] for r in A),1))
+for q in W[:9]: print("%.1e sum %.1e my sum %.1e warned %d"%q[:4],q[4][1],"t",q[4][2],q[4][3],q[4][5],"| before","%.1e"%rel(B[q[4][0]][3],q[4][5]) if q[4][0] in B else "")
+if B: print("before: over 1e-9",sum(rel(B[r[0]][3],r[5])>1e-9 for r in A),"silent",sum(rel(B[r[0]][3],r[5])>1e-9 and not B[r[0]][6] for r in A),"WORSE NOW",[(r[0],"%.1e"%rel(r[3],r[5]),"%.1e"%rel(B[r[0]][3],r[5])) for r in A if rel(r[3],r[5])>1e-12 and rel(r[3],r[5])>3*rel(B[r[0]][3],r[5])],"the same to the bit",sum(r[3]==B[r[0]][3] for r in A),"seconds",round(sum(B[r[0]][7] for r in A),1))
