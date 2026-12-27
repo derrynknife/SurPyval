@@ -26,6 +26,7 @@ from ._maximum_exists import (
 from ._start_stop import joined_rows
 from .fitters._truncated_maximum import (
     best_limit,
+    likelihood_at,
     limits_bound,
     truncated_rows,
     windows_decide,
@@ -134,7 +135,10 @@ def one_sample_exists(model: Any) -> Existence:
         return Existence(None)
     if limit.passed or limit.log_likelihood == -np.inf:
         return Existence(True, _ROWS_SAY)
-    if limit.beaten_by(_log_likelihood(model)):
+    # (by the likelihood that keeps its digits: the fit's own, at a spread
+    # of 1e9, can come out above a law that it is below)
+    value = likelihood_at(dist, data, model.params)
+    if limit.beaten_by(_log_likelihood(model) if np.isnan(value) else value):
         return Existence(True, _BEATS)
     return Existence(None)
 
