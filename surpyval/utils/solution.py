@@ -371,9 +371,9 @@ class Solution:
                 "of this fit."
             )
         raise NotAvailable(
-            f"solution.compare() compares the optima of a likelihood, and "
-            f"{why}. For what the parameters say ask the model itself: qf(0.1), "
-            "mean(), sf(100)."
+            "solution.compare() compares the optima of a likelihood, and "
+            f"{why}. For what the parameters say ask the model itself: "
+            "qf(0.1), mean(), sf(100)."
         )
 
     def __repr__(self) -> str:
