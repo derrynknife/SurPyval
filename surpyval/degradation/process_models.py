@@ -494,8 +494,8 @@ def _log_below(log_k: npt.NDArray, log_b: Any) -> npt.NDArray:
 
 #: The largest shape of a step of average length that a search starts from.
 MOST_SHAPE = 1e6
-#: And that a gauge's search starts from: its likelihood is flat, or noise,
-#: beyond, where every reading is the mean's own.
+#: And that a gauge's search starts from where the fit before it went past
+#: that: with a coarse gauge its likelihood is flat, or noise, so far out.
 MOST_GAUGE_SHAPE = 1e3
 
 
@@ -4864,7 +4864,9 @@ class GammaProcess(ToldApart):
         alpha0, beta0, g0, _ = cls._censored_fit(
             dt, delta, zero, gauge, s, verify=False
         )
-        alpha0, beta0 = capped_start(alpha0, beta0, dt, MOST_GAUGE_SHAPE)
+        if alpha0 * float(np.mean(dt)) > MOST_SHAPE:
+            # (it ran off; a large shape with a fine gauge is where to start)
+            alpha0, beta0 = capped_start(alpha0, beta0, dt, MOST_GAUGE_SHAPE)
         v0 = np.concatenate([[np.log(alpha0), np.log(beta0)], g0])
         # The recursion sums many second differences, so the log-likelihood
         # carries round-off noise (around 1e-13 for a few hundred

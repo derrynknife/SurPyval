@@ -328,3 +328,42 @@ def test_a_gauge_fit_with_a_shape_above_where_its_search_starts():
     model = GammaProcess.fit(x, y.ravel(), i, 100.0, y0=0.0, gauge=1e-4)
     assert exact.alpha > 2e3
     assert model.alpha == pytest.approx(exact.alpha, rel=1e-3)
+
+
+def test_a_fine_gauge_starts_from_its_large_shape():
+    # (started from a shape of 1,000 a step its answer was "unverified")
+    r = np.random.default_rng([701, 6])
+    dy = r.gamma(1500, 1 / 1500, (3, 8))
+    y = 1e-3 * np.round(np.column_stack([np.zeros(3), dy.cumsum(1)]) / 1e-3)
+    x, i = np.tile(np.arange(9.0), 3), np.repeat(np.arange(3), 9)
+    model = GammaProcess.fit(x, y.ravel(), i, 100.0, y0=0.0, gauge=1e-3)
+    assert model.maximum == "not proven"
+    assert model.alpha == pytest.approx(1523.0366, rel=1e-3)
+
+
+@pytest.mark.parametrize(
+    "still, neg_ll",
+    [
+        ([[0, 2, 0, 2, 2, 0], [2, 0, 0, 2, 2, 0]], 7.91459),
+        ([[2, 2, 2, 2, 0, 2], [0, 0, 0, 0, 0, 2]], 17.928475),
+    ],
+)
+def test_a_coarse_gauge_with_a_stress_finds_its_maximum(still, neg_ll):
+    # two units at each of two stresses, the last two moving 2 at each step:
+    # taken as exact there is no maximum, and from where that fit ran to the
+    # gauge's ended at a negative log-likelihood of 2,836 and 3,545
+    dy = np.array([*still, [2] * 6, [2] * 6], dtype=float)
+    y = np.column_stack([np.zeros(4), dy.cumsum(1)]).ravel()
+    x, i = np.tile(np.arange(7.0), 4), np.repeat(np.arange(4), 7)
+    model = GammaProcess.fit(
+        x,
+        y,
+        i,
+        100.0,
+        Z=np.repeat([0.0, 0.0, 1.0, 1.0], 7),
+        y0=0.0,
+        gauge=2.0,
+        rounding="floor",
+    )
+    assert model.maximum == "not proven"
+    assert model.neg_ll() == pytest.approx(neg_ll, abs=1e-4)
