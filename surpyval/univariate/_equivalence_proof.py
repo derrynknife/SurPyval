@@ -694,6 +694,9 @@ class _Group(NamedTuple):
     #: Rows whose age is at or above theirs, and at or below
     above: _Array
     below: _Array
+    #: What the clocks ran from entry to where a row was found failed. Those
+    #: rows are not in ``above``: whatever is before the entry does as well
+    widths: _Array
 
 
 def _rank(X: _Array) -> int:
@@ -713,6 +716,9 @@ def _groups(d: Any) -> list[_Group] | None:
     else:
         which = np.zeros(d.h.size, dtype=int)
     end, start = np.column_stack([d.h, d.s]), np.column_stack([d.h_lo, d.s_lo])
+    entry = np.column_stack([d.hl, d.sl])
+    # (Proposition 2 of docs/proofs/equivalence_ageing.rst)
+    found = (d.c == 2) & np.all(start == entry, axis=1)
     out = []
     for g in range(int(which.max()) + 1):
         here = which == g
@@ -720,11 +726,12 @@ def _groups(d: Any) -> list[_Group] | None:
             _Group(
                 np.unique(end[here & (d.c == 0)], axis=0),
                 np.concatenate(
-                    [end[here & (d.c == 1)], start[here & (d.c == 2)]]
+                    [end[here & (d.c == 1)], start[here & (d.c == 2) & ~found]]
                 ),
                 np.concatenate(
                     [end[here & (d.c == -1)], end[here & (d.c == 2)]]
                 ),
+                (end - start)[here & found],
             )
         )
     return out
@@ -747,6 +754,11 @@ def _agrees(group: _Group, k: Fraction | None, strictly: bool) -> bool:
     """Whether at ``k`` one age above 0 suits every row of the group,
     ``strictly`` inside each row's range or at an end of it. In fractions, for
     the rows that doubles do not settle."""
+    if any(
+        not _exactly(row, k) > 0 for row in np.unique(group.widths, axis=0)
+    ):
+        # (found failed after no time at all on the clocks at this k)
+        return False
     if len(group.exact):
         at = {_exactly(row, k) for row in group.exact}
         if len(at) > 1:
@@ -884,7 +896,9 @@ def refuse_one_age(name: str, dist: Any, d: Any) -> None:
     *With an exact failure* (of a life that can be concentrated: not an
     Exponential) the density of each grows without limit as the life is
     concentrated there. A row whose range ends at that very age keeps a
-    probability above a constant, and a late entry divides by at most 1. As
+    probability above a constant, and a late entry divides by at most 1. A row
+    found failed after a late entry allows any age up to its end: one before
+    its entry leaves it no chance to be running at its end (Proposition 2). As
     ``k`` goes to infinity the ages, in units of ``k``, are the readings of
     the second clock and differ from them by one over ``k``, so there too, if
     the life is concentrated in proportion to ``k``.

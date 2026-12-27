@@ -163,6 +163,21 @@ at no end of it.*
 shows to have no limit. In the second case every row's chance goes to 1 along that path,
 and no parameters give them all. :math:`\blacksquare`
 
+**Proposition 2.** (Found failed after a late entry.) *A unit that entered at* :math:`l` *and was found failed by*
+:math:`q` *failed in* :math:`(l, q]`, *and its row is* :math:`1 - S(q) / S(l)`. *In Proposition 1, and with one effective age
+in place of a combined one, its range can be taken as* :math:`(0, q]`: *an age* :math:`T^* \le l` *serves too, where* :math:`q > l`
+*at that* :math:`k`.
+
+*Proof.* Along the path of the proof of Theorem 1, :math:`W_q - W_l = (\beta + u) \log(q / l) \to \infty` for :math:`l > 0`. If :math:`T^* \le l`,
+:math:`W_l` does not go to :math:`-\infty`. Then :math:`S(q) / S(l) \to 0`, and the row tends to 1: for a Weibull the log of the ratio is
+:math:`-e^{W_l} (e^{W_q - W_l} - 1)`; for a LogLogistic the ratio is at most :math:`(1 + e^{-W_l}) \, e^{-(W_q - W_l)}`; for a LogNormal
+the hazard at :math:`W` rises without limit in :math:`W` and is above a constant from :math:`W_l` on, so that its integral from
+:math:`W_l` to :math:`W_q` goes to infinity. For a Gamma of the shape :math:`\beta \to \infty` and the mean :math:`T^*` the hazard at an age rises
+with the age, and at :math:`T^*` it goes to infinity, as :math:`\sqrt \beta` does. If :math:`l < T^* \le q` the row is an interval that holds
+:math:`T^*`, over :math:`S(l) \le 1`. At the second clock's end, :math:`t = 1`, with :math:`\beta = k`: the same, but that
+:math:`W_l` and :math:`W_q` can both have limits, which then differ as :math:`q > l`, and the row keeps a chance above a
+constant. :math:`\blacksquare`
+
 *Not proven:* that conditions like these are enough with covariates, with late entry, or
 with no exact failure; and any "if and only if" for a Gamma with units running or found
 failed. There a best answer is known to exist only where Theorem 11 proves it of the fit.
