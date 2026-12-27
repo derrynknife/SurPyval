@@ -2348,7 +2348,18 @@ def _judged(
                         one_sided,
                     )
                     if not verified:
+                        on_the_way.clear()
                         off = running_off(res, derivatives)
+                        if off is None and on_the_way:
+                            # (and what seems to only where it ended: which
+                            # of a shape and the coefficient on one ridge with
+                            # it shows at a point is of rounding)
+                            js, numbers, names = (
+                                type(one)(dict.fromkeys([*one, *other]))
+                                for one, other in zip(
+                                    (js, numbers, names), on_the_way[1:]
+                                )
+                            )
                     out = out_by(js, np.asarray(res.x), begun)
                     if (
                         off is None
