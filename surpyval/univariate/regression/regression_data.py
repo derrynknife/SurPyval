@@ -1787,7 +1787,7 @@ class DataFrameRegressionMixin:
         center: bool = False,
         w_col: str | None = None,
         *,
-        how: str | None = None,
+        how: str = "MLE",
     ) -> ParametricRegressionModel:
         """
         Fit the regression model using a pandas DataFrame as the input.
@@ -1839,8 +1839,8 @@ class DataFrameRegressionMixin:
             weights, passed to ``fit`` as ``w``.
         how : {'MLE', 'MOM', 'MPS'}, optional
             How the model is fitted, as for ``fit``: ``'MOM'`` and
-            ``'MPS'`` are for ``WeibullAFT`` and ``WeibullPH``. Default
-            maximum likelihood.
+            ``'MPS'`` are for ``WeibullAFT`` and ``WeibullPH``.
+            ``'MLE'`` (the default) is what every regression does.
 
         Returns
         -------
@@ -1919,7 +1919,7 @@ class DataFrameRegressionMixin:
         if w_col is not None:
             check_columns(df, w_col=w_col)
             extra["w"] = df[w_col].values
-        if how is not None:
+        if how != "MLE":
             # (a fit that has it not says so)
             extra["how"] = how
         with covariate_columns(feature_names, Z, model_spec):
