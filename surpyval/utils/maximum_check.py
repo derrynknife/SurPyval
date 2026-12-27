@@ -226,7 +226,23 @@ _RECURRENT: tuple[ProofEntry, ...] = (
 )
 
 # -- competing risks and multi-state
-_MULTI_STATE: tuple[ProofEntry, ...] = ()
+_ANSWERS = "surpyval.multistate._answers"
+_MULTI_STATE: tuple[ProofEntry, ...] = tuple(
+    ProofEntry(
+        name,
+        exists=f"{_ANSWERS}:{exists}",
+        check=f"{_ANSWERS}:{check}",
+        theorem=f"{_ANSWERS}:theorem_of_fit",
+    )
+    for name, exists, check in (
+        ("ParametricCompetingRisks", "causes_exist", "check_causes"),
+        ("ParametricCompetingRisksRegression", "causes_exist", "check_causes"),
+        ("PanelMultiState", "panel_exists", "check_states"),
+        ("PanelMultiStateRegression", "panel_exists", "check_states"),
+        ("ParametricMultiState", "spells_exist", "check_states"),
+        ("ParametricMultiStateRegression", "spells_exist", "check_states"),
+    )
+)
 
 # -- copulas and other multivariate models
 _COPULAS: tuple[ProofEntry, ...] = tuple(
@@ -1139,9 +1155,11 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
         )
     answer = MaximumCheck.not_known("")
     for path in checks:
-        answer = _function(path)(model)
-        if answer.status != "not known":
-            break
+        found = _function(path)(model)
+        if found.status != "not known":
+            return found
+        # (the first that has something to say of what is in the way)
+        answer = answer if answer.why else found
     return answer
 
 
