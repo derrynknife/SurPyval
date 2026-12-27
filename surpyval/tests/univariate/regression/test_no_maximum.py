@@ -1432,3 +1432,20 @@ def test_what_runs_off_in_the_law_is_named(maximum):
 def test_data_proven_to_have_none_are_said_to():
     with pytest.warns(UserWarning, match="No finite maximum: these data are"):
         skeleton.say_verdict(_verdict("no finite maximum", 50.0))
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_a_run_off_of_the_users_own_model_is_a_plain_error(ours):
+    """What a search saw is no theorem about a law of the user's own."""
+    far = skeleton.Centring(np.array([1e3]), 2, lambda p, s: [np.inf, p[1]])
+    with pytest.raises(ValueError, match="No finite maximum: the search") as e:
+        far.finish(
+            np.array([1.0, 1e15, 2.0]),
+            0.0,
+            lambda *_: 0.0,
+            ((0, None), (0, None)),
+            baseline=("beta",),
+            ours=ours,
+        )
+    assert (type(e.value) is NoFiniteMaximumError) is ours
+    assert (type(e.value) is ValueError) is not ours
