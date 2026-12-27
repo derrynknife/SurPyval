@@ -96,17 +96,19 @@ def warn_of_a_near_one(
     names: "Any | None" = None,
     params: "Any | None" = None,
     at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
+    peaks: "tuple[OtherPeak, ...] | None" = None,
 ) -> None:
-    """Warn of the highest of the other peaks where the data cannot tell it
-    from the fit's: within the likelihood-ratio region of all the parameters
-    at 95 %. A regression gives its ``names``, its ``params`` and those ``at``
-    a peak, in their order."""
-    if not model.other_peaks or maximum_warnings_quiet():
+    """Warn of the highest of the other peaks (or of ``peaks``, some of them)
+    where the data cannot tell it from the fit's: within the likelihood-ratio
+    region of all the parameters at 95 %. A regression gives its ``names``,
+    its ``params`` and those ``at`` a peak, in their order."""
+    peaks = model._other_peaks if peaks is None else peaks
+    if not peaks or maximum_warnings_quiet():
         return
     names = model.dist.parameter_names if names is None else names
     params = model.params if params is None else params
     region = float(chdtri(len(names), 1.0 - LEVEL))
-    near = [p for p in model.other_peaks if 2.0 * p.below < region]
+    near = [p for p in peaks if 2.0 * p.below < region]
     if not near:
         return
     first = near[0]
