@@ -203,8 +203,12 @@ def _log_windows(
     lo_x = pt.switch(lo_ok, np.where(lo_in[rows], lo[rows], 0.0), centre)
     hi_x = pt.switch(hi_ok, np.where(hi_in[rows], hi[rows], 0.0), centre)
     # a bound counts where the probability beyond it is not 0
-    lo_on = pt.and_(lo_ok, ~pt.isinf(still(family.log_ff(pt, lo_x, *p))))
-    hi_on = pt.and_(hi_ok, ~pt.isinf(still(family.log_sf(pt, hi_x, *p))))
+    # (both bounds as one vector, and below all four ages: the graph of some
+    # families is large, and pytensor takes long over many copies of it)
+    own = [v if v.ndim == 0 else v[None, :] for v in p]
+    ages = pt.stack([lo_x, hi_x])
+    lo_on = pt.and_(lo_ok, ~pt.isinf(still(family.log_ff(pt, ages, *own))[0]))
+    hi_on = pt.and_(hi_ok, ~pt.isinf(still(family.log_sf(pt, ages, *own))[1]))
     both = pt.and_(lo_on, hi_on)
     only_hi = pt.and_(~lo_on, hi_on)
     only_lo = pt.and_(lo_on, ~hi_on)
@@ -212,10 +216,18 @@ def _log_windows(
     # function in the upper, where F rounds to 1.
     a = pt.switch(both, lo_x, centre)
     b = pt.switch(both, hi_x, centre)
-    log_fa = family.log_ff(pt, a, *p)
-    log_fb = family.log_ff(pt, b, *p)
-    log_sa = family.log_sf(pt, a, *p)
-    log_sb = family.log_sf(pt, b, *p)
+    ages = pt.stack(
+        [
+            a,
+            b,
+            pt.switch(only_hi, hi_x, centre),
+            pt.switch(only_lo, lo_x, centre),
+        ]
+    )
+    log_f = family.log_ff(pt, ages, *own)
+    log_s = family.log_sf(pt, ages, *own)
+    log_fa, log_fb, up_to_hi = log_f[0], log_f[1], log_f[2]
+    log_sa, log_sb, from_lo = log_s[0], log_s[1], log_s[3]
     upper = log_fa > -np.log(2.0)
     lower_d = pt.switch(pt.and_(both, ~upper), log_fa - log_fb, -1.0)
     upper_d = pt.switch(pt.and_(both, upper), log_sb - log_sa, -1.0)
@@ -224,8 +236,6 @@ def _log_windows(
         log_sa + log1mexp(pt, upper_d),
         log_fb + log1mexp(pt, lower_d),
     )
-    up_to_hi = family.log_ff(pt, pt.switch(only_hi, hi_x, centre), *p)
-    from_lo = family.log_sf(pt, pt.switch(only_lo, lo_x, centre), *p)
     values = pt.switch(
         both,
         two,

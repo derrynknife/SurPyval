@@ -1,0 +1,219 @@
+"""The Gamma's and GeneralizedGamma's pytensor likelihoods far in a tail,
+where the incomplete gamma functions round to 0: the log of one was -inf, or
+NaN beside another such, and every slope with it."""
+
+import numpy as np
+import pytest
+from scipy.special import gammaln
+
+import surpyval as sp
+
+pt = pytest.importorskip("pytensor.tensor")
+pytensor = pytest.importorskip("pytensor")
+
+from surpyval.pymc import (  # noqa: E402
+    log_likelihood,
+    mixture_log_likelihood,
+)
+from surpyval.pymc._logp import FAMILIES  # noqa: E402
+
+INF = np.inf
+
+# (family, parameters, row, log-likelihood and its slopes): each row ``(xl,
+# xr, c, tl, tr)``, worked out with 80 digits (mpmath)
+ROWS = [
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (1000.0, INF, 1, -INF, INF),
+        [-781.7341719483392, 5.4297471822610754, -996.2546933373751],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (1010.0, INF, 1, 1000.0, INF),
+        [-7.9701861821619655, 0.009937893098994972, -9.999953474303348],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (1010.0, 1010.0, 0, 1000.0, INF),
+        [-8.197044896639877, 0.008697207828219861, -8.745306662624882],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (1000.0, 1000.5, -1, 1000.0, INF),
+        [-1.112685156356996, -0.0010197209981863842, 1.0212537383142197],
+    ),
+    (
+        "Gamma",
+        (400.0, 80.0),
+        (24.25, INF, 1, 24.0, INF),
+        [-15.867944293503697, 0.010354273894060543, -0.24995759599352932],
+    ),
+    (
+        "Gamma",
+        (0.5, 1.0),
+        (900.0, INF, 1, -INF, INF),
+        [-903.9741171106439, 8.76701405440932, -900.4994459813435],
+    ),
+    (
+        "Gamma",
+        (400.0, 80.0),
+        (-INF, 0.5, -1, -INF, INF),
+        [-564.8438633735894, -2.3041106449867317, 4.501384194956559],
+    ),
+    (
+        "Gamma",
+        (400.0, 80.0),
+        (-INF, 0.02, -1, -INF, 0.03),
+        [-161.3880482062108, -0.4054600833866246, 0.009974812956668126],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (-INF, 1e-80, -1, -INF, INF),
+        [-740.8978577936994, -185.93606865926967, 5.0],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (3.0, 7.0, 2, 1.0, INF),
+        [-0.5217360934936944, 0.04160358684327161, 0.2607573901008191],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (5.0, 5.0, 0, -INF, INF),
+        [-1.856019937182593, 0.1301766926880902, 0.0],
+    ),
+    (
+        "GeneralizedGamma",
+        (1.6, 0.1, 0.5),
+        (60.0, INF, 1, -INF, INF),
+        [
+            -1043383.175533049,
+            5217099.789154233,
+            130132444.8964693,
+            -21853010.77837787,
+        ],
+    ),
+    (
+        "GeneralizedGamma",
+        (1.6, 0.1, 0.5),
+        (24.5, INF, 1, 24.0, INF),
+        [
+            -1160.0258184103923,
+            5801.675263506645,
+            103762.22467407376,
+            -16112.754120240732,
+        ],
+    ),
+    (
+        "GeneralizedGamma",
+        (1.6, 0.1, -0.5),
+        (-INF, 0.5, -1, -INF, INF),
+        [
+            -381525.8580021562,
+            -1907798.1117460178,
+            43748618.61027968,
+            7223670.767302583,
+        ],
+    ),
+    (
+        "GeneralizedGamma",
+        (1.6, 0.3, 0.5),
+        (5.0, 5.0, 0, 2.0, INF),
+        [
+            -1.3330052745728902,
+            0.035124093242529464,
+            -3.116684069231127,
+            -0.039054836484716894,
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize("name", ["Gamma", "GeneralizedGamma"])
+def test_rows_far_in_a_tail(name):
+    # all in one graph, each row with parameters of its own
+    rows = [r[1:] for r in ROWS if r[0] == name]
+    if name == "GeneralizedGamma":
+        # (without windows, which take pytensor minutes to compile)
+        rows = [r for r in rows if r[1][3:] == (-INF, INF)]
+    params = np.array([r[0] for r in rows])
+    x, c, tl, tr = [], [], [], []
+    for _, (low, high, code, opens, closes), _ in rows:
+        x.append([low, high] if code == 2 else high if code == -1 else low)
+        c.append(code)
+        tl.append(opens)
+        tr.append(closes)
+    dist = getattr(sp, name)
+    given = [pt.dvector() for _ in dist.parameter_names]
+    windows = {}
+    if np.any(np.isfinite([*tl, *tr])):
+        windows = dict(tl=tl, tr=tr)
+    term = log_likelihood(
+        dist, x=x, c=c, **windows, **dict(zip(dist.parameter_names, given))
+    )
+    out = pytensor.function(given, [term, *pytensor.grad(term, given)])
+    value, *slopes = out(*params.T)
+    right = np.array([r[2] for r in rows])
+    assert float(value) == pytest.approx(right[:, 0].sum(), rel=1e-11)
+    np.testing.assert_allclose(
+        np.column_stack(slopes), right[:, 1:], rtol=1e-8, atol=1e-13
+    )
+
+
+def _tails(name):
+    """``(log S, its slopes, log F, its slopes)`` at vectors."""
+    family = FAMILIES[name]
+    given = [pt.dvector() for _ in range(3 if name == "Gamma" else 4)]
+    out = []
+    for log in (family.log_sf, family.log_ff):
+        value = log(pt, *given)
+        out += [value, *pytensor.grad(pt.sum(value), given[1:])]
+    return pytensor.function(given, out)
+
+
+def test_the_two_ways_meet():
+    # an ordinary age, each side of where the log is worked out as one, and
+    # beyond where the probability is a double at all
+    shapes = np.repeat([0.5, 4.0, 400.0, 1e4], 60)
+    start = np.array([600.0, 620.0, 1540.0, 14_000.0])
+    y = (start[:, None] * np.linspace(0.93, 1.07, 60)).ravel()
+    log_s, by_shape, by_rate, log_f, *rest = _tails("Gamma")(
+        y, shapes, np.ones(y.size)
+    )
+    assert np.all(np.isfinite([log_s, by_shape, by_rate, log_f, *rest]))
+    for values in (log_s, by_rate):
+        for one in values.reshape(4, 60):
+            # smooth: no step where the way changes
+            bend = np.diff(one, 3)
+            assert np.max(np.abs(bend)) < 1e-4 * np.ptp(one)
+    density = -y + (shapes - 1) * np.log(y) - gammaln(shapes)
+    np.testing.assert_allclose(by_rate, -y * np.exp(density - log_s), 1e-9)
+
+
+def test_a_mixture_with_a_row_in_the_tail_of_both():
+    x, c = [2.0, 5.0, 7.0, 1010.0], [0, 0, 1, 1]
+    alpha, beta = pt.dvector("alpha"), pt.dvector("beta")
+    term = mixture_log_likelihood(
+        sp.Gamma,
+        x=x,
+        c=c,
+        weights=np.array([0.5, 0.5]),
+        alpha=alpha,
+        beta=beta,
+        m=2,
+    )
+    got = pytensor.function(
+        [alpha, beta], [term, *pytensor.grad(term, [alpha, beta])]
+    )(np.array([4.0, 4.0]), np.array([0.8, 0.8]))
+    # two components that are one
+    one = [pt.dscalar(), pt.dscalar()]
+    term = log_likelihood(sp.Gamma, x=x, c=c, alpha=one[0], beta=one[1])
+    own = pytensor.function(one, [term, *pytensor.grad(term, one)])(4.0, 0.8)
+    for found, right in zip(got, own):
+        assert np.sum(found) == pytest.approx(float(right), rel=1e-11)
