@@ -2048,7 +2048,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             For a family whose parameters two numbers do not fix, or for which
             no formula is known; and where no member has these two, or none
             that a double can hold (a LogLogistic with a standard deviation
-            a hundred thousand times its mean).
+            ten million times its mean).
 
         See Also
         --------
