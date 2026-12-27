@@ -6,6 +6,7 @@ A number is known in two ways, which are kept apart: a theorem says that there
 is one peak at most; or a search found that many, which says nothing of
 others, and is never called the number there are."""
 
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -18,8 +19,10 @@ from surpyval.utils.maximum_check import (
     existence,
     only_own_laws,
 )
+from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.solution import HasOptima, OptimaCount
 from surpyval.utils.theorems import is_read
+from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
 from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
@@ -198,6 +201,9 @@ def _counted(model: Any, found: int) -> OptimaCount:
     if counted.number > found:
         _add_those_missed(model, missing(curve, counted, near))
         found = model._n_optima
+        if found != counted.number:
+            why = f"a count gives {counted.number}, and not all were reached"
+            return OptimaCount(found, "at least", why)
     if not is_read(_COUNT):
         return known._replace(
             why=f"a count gives {counted.number}, by an argument that nobody "
@@ -239,7 +245,30 @@ def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
     new.sort(key=lambda one: one.below)
     found = sorted([*model._other_peaks, *new], key=lambda one: one.below)
     model._other_peaks, model._n_optima = tuple(found), 1 + len(found)
+    if new and new[0].below < -_BETTER * max(1.0, abs(top)):
+        # (a fit that was proven the best has none)
+        model.maximum, model.maximum_gap = "local maximum", None
+        _say_better(model, new[0])
+        return
     warn_of_a_near_one(model, tuple(new))
+
+
+#: The least by which another log-likelihood is higher, as a share of its size
+_BETTER = 1e-9
+
+
+def _say_better(model: Any, peak: OtherPeak) -> None:
+    """Warn that the count found a better optimum than the fit's."""
+    if maximum_warnings_quiet():
+        return
+    init = ", ".join(f"{float(v):.6g}" for v in peak.params)
+    warnings.warn(
+        "The fit is not at the best optimum: the count found one whose "
+        f"log-likelihood is {-peak.below:.3g} higher. Fit again with "
+        f"init=[{init}] to reach it.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _together(one: str, other: str) -> str:

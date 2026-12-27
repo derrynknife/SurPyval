@@ -370,3 +370,32 @@ def test_the_print_sends_to_a_count_only_where_there_is_one(monkeypatch):
     monkeypatch.setattr(table, "_WORK", 10)
     assert can.count_optima().how == "at least"
     assert "count_optima" not in str(can)
+
+
+def test_a_counted_peak_above_the_fit_is_told_of():
+    # (made here: the fit is put at the second of the three peaks)
+    model = _quietly(sp.Weibull.fit, **THREE)
+    second = model._other_peaks[0]
+    top = model.neg_ll()
+    # (as a fit that proved nothing)
+    model.maximum, model.maximum_gap = "not proven", None
+    model._proven_params = None
+    model.params = np.array(second.params)
+    model._neg_ll, model._optima_of = top + second.below, model.params
+    model._other_peaks, model._n_optima = (), 1
+    with pytest.warns(UserWarning, match="not at the best optimum") as said:
+        model.solution.count_optima()
+    text = str(said[0].message)
+    assert len(said) == 1 and "0.69 higher" in text and "init=[36.2" in text
+    assert model.solution.status == "local maximum"
+    best = model.solution.optima[1]
+    assert best.below_best == pytest.approx(-0.69035, abs=1e-4)
+
+
+def test_a_count_that_lists_fewer_than_it_found_is_not_exact(monkeypatch):
+    model = _quietly(sp.Weibull.fit, **SHOULDER)
+    if model.solution.n_optima == 1:
+        monkeypatch.setattr(table, "missing", lambda *args: [])
+        count = model.solution.count_optima()
+        assert (count.number, count.how) == (1, "at least")
+        assert "a count gives 2" in count.why
