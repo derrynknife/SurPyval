@@ -139,6 +139,7 @@ COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
         ("Weibull", {"tr": 20}, "exactly", COUNTED),
         ("GumbelLEV", LATE, "exactly", COUNTED),
         ("LogNormal", {"c": [-1, 0, 1, 0, 1], **LATE}, "at least", ""),
+        ("LogLogistic", LATE, "at least", ""),
     ],
 )
 def test_one_peak_and_how_that_is_known(name, data, how, theorem):
@@ -154,7 +155,6 @@ def test_one_peak_and_how_that_is_known(name, data, how, theorem):
 @pytest.mark.parametrize(
     "name, data",
     [
-        ("LogLogistic", LATE),
         ("Logistic", {"tr": 20}),
         ("Gamma", {"tr": 20}),
         ("Gamma", {"c": [0, 1, 1, 0, 1]}),

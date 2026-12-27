@@ -227,7 +227,15 @@ One sample, by maximum likelihood
      - Open
      - At the fit; on request: the same with more different ranges and windows, *proven*: :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>` (any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/_normal_ceiling.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
-   * - LogLogistic, Logistic, DiscreteWeibull
+   * - LogLogistic, Logistic
+     - With truncation, any censoring
+     - Likelihood
+     - Enough, *argued*
+     - Open
+     - Open
+     - At the fit; on request: the same with more different ages, *proven*: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>` (any rows in any windows, up to about 1,000 different ages, where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_logistic_ceiling.py``, ``univariate/parametric/fitters/_logistic_peaks.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, :doc:`Parametric Estimation`
+   * - DiscreteWeibull
      - With truncation, any censoring
      - Likelihood
      - Enough, *argued*
@@ -364,12 +372,19 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
   - *Just short:* ``sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Normal.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
 
-- **LogLogistic, Logistic, DiscreteWeibull** (With truncation, any censoring)
+- **LogLogistic, Logistic** (With truncation, any censoring)
 
   - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
   - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running.
   - *Just enough:* ``sp.LogLogistic.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
   - *Just short:* ``sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
+
+- **DiscreteWeibull** (With truncation, any censoring)
+
+  - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running.
+  - *Just enough:* ``sp.DiscreteWeibull.fit([2, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
+  - *Just short:* ``sp.DiscreteWeibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
 
 - **Gompertz** (With truncation)
 

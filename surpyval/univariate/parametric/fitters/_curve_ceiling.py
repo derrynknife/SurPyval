@@ -33,7 +33,10 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.parametric.fitters import _normal_ceiling
+from surpyval.univariate.parametric.fitters import (
+    _logistic_ceiling,
+    _normal_ceiling,
+)
 from surpyval.univariate.parametric.fitters._one_curve import (
     _NORMAL,
     Curve,
@@ -920,6 +923,11 @@ def _expected(curve: Curve) -> int:
     return 60 * len(curve.n) + 2 * _A_STEP
 
 
+#: The boxes times ages of a Logistic or LogLogistic (``_logistic_ceiling``)
+#: that take as long as a strip times a row here, about
+_CELLS = 200
+
+
 def ceiling_above(
     dist: Any, data: Any, params: npt.ArrayLike, neg_ll: float, most: int
 ) -> Proof:
@@ -928,6 +936,10 @@ def ceiling_above(
     (:func:`prove`)."""
     curve = curve_of(dist, data)
     if curve is None:
+        fit = dist, data, params, neg_ll
+        found = _logistic_ceiling.ceiling_above(*fit, _CELLS * most)
+        if found is not None:
+            return Proof(found.gap, found.why, found.work // _CELLS)
         return Proof(None, "no ceiling is known for this family", 0)
     b, log_k = member_at(curve, params)
     # (far out the two are apart by the rounding of either)

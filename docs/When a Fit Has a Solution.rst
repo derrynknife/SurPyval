@@ -384,6 +384,9 @@ For a Normal and a LogNormal it is the different ranges and windows that count,
 up to about 100. Failures at known ages that share a window count once, so the
 ceiling takes no longer for thousands of them than for ten.
 
+For a Logistic and a LogLogistic it is the different ages, those of entry
+among them, up to about 1,000 for certain and often some thousands.
+
 .. include:: solution_tables/options.inc
 
 .. include:: solution_tables/methods.inc
