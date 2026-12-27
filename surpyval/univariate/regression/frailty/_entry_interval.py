@@ -46,6 +46,17 @@ import numpy.typing as npt
 
 from ._interval_integral import DENSITY_FAMILIES, interval_log_integral
 
+
+def log_multiplier(eta: Any, line: Any, xp: Any) -> Any:
+    """``log(eta)`` of ``eta = exp(line)``: ``line`` itself below the
+    smallest normal float, where ``eta`` has few digits left or is 0. ``xp``
+    is numpy or autograd's."""
+    lost = np.asarray(eta < np.finfo(float).tiny)
+    if not lost.any():
+        return xp.log(eta)
+    return xp.where(lost, line, xp.log(xp.where(lost, 1.0, eta)))
+
+
 #: What survival to entry selected (``fit``'s ``entry_selects``), and how a
 #: model says so.
 ENTRY_SELECTS = {
@@ -203,14 +214,19 @@ class EntryIntervalRows:
         family: str,
         term: Any,
         ops: Any,
+        line: Any = None,
     ) -> Any:
         """The marginal negative log-likelihood. ``term(D, H)`` is the
-        family's log-integral of a group without intervals."""
+        family's log-integral of a group without intervals, and ``line`` the
+        linear predictor whose exponential ``eta`` is."""
         ev = self.event
         ll = 0.0
         if ev.size:
             h0 = dist.hf(self.x[ev, 0], *params)
-            ll = anp.sum(self.w[ev] * (anp.log(h0) + anp.log(eta[ev])))
+            log_eta = anp.log(eta[ev])
+            if line is not None:
+                log_eta = log_multiplier(eta[ev], line[ev], anp)
+            ll = anp.sum(self.w[ev] * (anp.log(h0) + log_eta))
         H, A, d = self.cumulative(dist, params, eta, ops)
         for part in self.log_integral(self.D, H, d, theta, term, family):
             ll = ll + anp.sum(part)
