@@ -102,6 +102,8 @@ where = ["."]
 "surpyval.tests.bayes" = ["arviz_loo.json"]
 # The declared bounds with no coverage study (test_coverage_map.py)
 "surpyval.tests.calibration" = ["coverage_exemptions.json"]
+# What is proven of each model's best answer (test_proof_record.py)
+"surpyval.tests.conformance" = ["proof_record.toml"]
 
 # pytest
 [tool.pytest.ini_options]

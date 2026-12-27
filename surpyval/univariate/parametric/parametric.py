@@ -1901,6 +1901,8 @@ class Parametric(
         elif getattr(out, "_neg_ll", None) is not None:
             del out._neg_ll
             out._no_likelihood_reason = rescale.NO_LIKELIHOOD
+        # (the same fit in another unit: what is proven of it holds)
+        out._keep_proven(anew=True)
         return out
 
     def _rescale_data_into(self, out: Parametric, d: float) -> None:
@@ -2802,7 +2804,9 @@ class Parametric(
           Carlo pivotal bound, from the fits of ``n_sim`` standard
           samples of the same size and rank pattern by the same
           regression. Exact for complete and type II censored samples,
-          up to Monte Carlo error; approximate with other censoring.
+          up to Monte Carlo error (after a fit with ``on_d_is_0=True``,
+          if the suspensions carry the age of the last failure);
+          approximate with other censoring.
         - ``"exact"`` -- a closed-form interval that holds its level at
           every sample size, where the data give a pivot with a known law
           (#1639). For an ``Exponential``, a ``Rayleigh`` and a
@@ -3188,6 +3192,7 @@ class Parametric(
             c=self.data["c"],
             n=self.data["n"],
             t=self.data["t"],
+            w=self.data.get("w"),
         )
 
     def _no_maximum(self) -> tuple[str, str] | None:

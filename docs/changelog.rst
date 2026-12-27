@@ -4,18 +4,79 @@ Changelog
 v0.37 (unreleased)
 ------------------
 
-- **Data next to the edge of having no best fit are fitted (#2353).** Whether data leave a
-  best fit is often the sign of one number: how much later the units found failed were
-  looked at than those still running, or how far the counts vary beyond a Poisson's. Within
-  rounding of 0 it was taken for a no, and data that have a best fit were refused with a
+**Added.**
+
+- **Whether there is a best answer at all.** ``model.maximum_exists`` is ``True`` where some
+  parameter values are shown to be the best, ``False`` where none are, and ``None`` where
+  neither is known. ``model.maximum`` says what the fit reached: a fit that is ``"not
+  proven"`` can have a best answer all the same. The answer is kept with a saved model.
+- **The reason, on request.** ``model.maximum_check()`` says why, names the written theorem
+  where there is one, and runs a proof that is too slow for every fit where the model has
+  one.
+- **Three new pages.** :doc:`Proof Record` lists what is proven, argued and open for every
+  model; :doc:`When a Fit Has a Solution` says what the data need; and :doc:`Proofs That a
+  Fit Has a Solution` has written proofs.
+
+**Changed.**
+
+- ``"verified"`` means that the most any other values can be better by was worked out for
+  that fit. The argument behind that is a written theorem for some models, and for others
+  still to be written out: the record says which. The notes of 0.36 say that "verified" now
+  means proven.
+- "No finite maximum" says where a search ended, and does not deny that there is a best
+  answer. Where one is shown to exist, ``maximum_check()`` says that the fit stopped short
+  of it.
+- **A distribution or fitter class of your own gets none of SurPyval's proofs.** One derived
+  from the ``Exponential``, the ``Normal``, the ``HPP``, ``CoxPH`` or some others could be
+  called ``"verified"`` by a proof about our formula; it says ``"not proven"`` at most now.
+  One derived from ours that also bears the name of ours could be refused by such a proof;
+  it is fitted, with a warning. Checks that hold for any distribution (too few distinct
+  values, only right-censored data) still refuse. The cure regressions, and in part the
+  distributional ones, still refuse by the name.
+- ``maximum_gap`` leaves room for the rounding of the slopes, and is a little larger.
+
+**Fixed.**
+
+- **A regression on truncated data no longer calls its best fit a lower peak.** With a
+  window that opens at 0 and a shape under 1, 0.36 could warn that the log-likelihood is
+  1e+10 higher elsewhere, and ``model.maximum`` said ``"local maximum"``. The estimates
+  were right and do not change; ``maximum`` is ``"not proven"``, as for other such data.
+  The search for a second peak also no longer lets numpy's ``RuntimeWarning`` out (#2391).
+- A proportional hazards fit with a link and limits of your own could run for ever where
+  one group has no failures; it now ends, with a warning (#2397).
+- **Regressions with a Gompertz baseline could be wrong in 0.36 on data truncated on both
+  sides.** Where the hazard falls steeply and units were seen only because they failed in a
+  late window, the estimates and the log-likelihood of a proportional hazards, accelerated
+  failure time, proportional odds, additive hazards or distributional fit could be off,
+  mostly without a warning, and the log-likelihood could be impossibly high. Data with
+  units still running, or only found failed, are most at risk. The fault is new in 0.36:
+  **fit again** if you fitted such data with it (#2401).
+- **Pivotal bounds after a probability plot that shows the running units.** After a fit
+  with ``how="MPP"`` and ``on_d_is_0=True`` the bounds of ``method="pivotal"`` were too
+  narrow or in the wrong place: units taken off at the age of a failure were simulated at
+  the ages at which they would have failed. A 90% interval of a Weibull shape held 46% of
+  the time on samples that end at the fifth of ten failures. Fits with the default
+  ``on_d_is_0=False`` give the same bounds as before (#2406).
+- **A regression whose scale runs off warns again.** Where units are in the data only
+  because they failed by some age, a small sample can fit better and better as the scale
+  grows without limit. In 0.36 most such proportional hazards, accelerated failure time and
+  proportional odds fits returned a scale of any size without a warning; 0.35 warned. Fits
+  with a Weibull, LogLogistic, Gumbel, Logistic or LogNormal baseline warn again when they
+  are no better than that limit, except where the scale runs off in one group alone (#2400).
+- A ``Beta`` with a limited share (``lfp=True``) refused data in which a unit failed in a
+  range that ends at 1, where the other failures share one age. They are fitted.
+- **Data next to the edge of having no best fit are fitted.** Whether data leave a best fit
+  is often the sign of one number: how much later the units found failed were looked at than
+  those still running, or how far the counts vary beyond a Poisson's. Within rounding of 0
+  it was taken for a no, and data that have a best fit were refused with a
   ``NoFiniteMaximumError``. Now they are refused only where it is surely a no. Whole counts
   are compared exactly, and ages to their last place, so that a tie is one in every unit.
   Where neither settles it the fit is made, and says ``"no finite maximum"`` if it is no
   better than the simpler law that it runs to. No data that could be fitted are refused.
   This is for the one-sample families, and for a limited share (``lfp=True``) of units that
-  were each looked at once.
+  were each looked at once (#2353).
 
-v0.36 (26 December 2026)
+v0.36 (27 December 2026)
 ------------------------
 
 **Upgrading from 0.35.** SurPyval can now prove, for most common models, that a fit is the
@@ -626,6 +687,9 @@ described below.
     coefficient ``"verified"``. Groups inspected only at different ages are refused as
     having no single best fit. ``ProportionalOdds.fit`` no longer stops with an
     ``OverflowError`` when its search goes far out.
+  - **Penalised fits** whose search ends where the likelihood is flat, as with a
+    ``penalizer`` of 0, are ``"unverified"`` and warn. Whether they did depended on the
+    sign of a rounding error, and so on the processor.
   - ``RankAFT`` refuses data with no single best coefficient and names the covariates,
     where it stopped with "Singular matrix". Where the data give a coefficient and no
     standard error, it returns the coefficient with ``nan`` and a warning.
@@ -1801,7 +1865,10 @@ described below.
   generalised gamma (``P = 0``) and the asymmetric Laplace (``P`` to infinity) where those
   join the region. On small samples they were too wide, too short, or 1e304 for a
   quantile. Where the data allow every ``Q`` its bound is infinite at both ends; one end
-  could be a number, such as -1.6, with nothing said. At a ``P`` below about 1e-16 the
+  could be a number, such as -1.6, with nothing said. Where they allow a law cut off at
+  one end (a power law or a Pareto, as ``Q`` runs off), ``Q`` has no end on that side: on
+  some processors it had one, such as 4577, and the upper end of ``sigma`` there was
+  0.0042 for 0.89. At a ``P`` below about 1e-16 the
   functions are those of the generalised gamma; they were wrong or ``nan``. A fit with no
   finite maximum names the most likely limit. Fits with a finite maximum do not change.
 - A likelihood-ratio bound where the likelihood is level a long way out, as on units found

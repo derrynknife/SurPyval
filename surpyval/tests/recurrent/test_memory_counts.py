@@ -234,6 +234,58 @@ def test_many_times_are_read_off_a_curve(model, monkeypatch):
     np.testing.assert_allclose(curve[some], each, rtol=CLOSE, atol=CLOSE)
 
 
+def test_a_curve_gets_to_its_end(monkeypatch):
+    # A cell to the last of the times that was a little too wide was tried
+    # again, as wide, until the curve was given up: 300 cells for the 50 of
+    # the others, and then one for each time. Whether that came up depended
+    # on the processor, so the count here is t + sin(t).
+    solver = rc.memory_solver(MODELS["ARA, LogNormal"], 40.0)
+    unit = solver._state(0.0, None)
+    cells = []
+
+    def cell(held, a, b, least, nodes):
+        cells.append((a, b))
+        return [(unit[0], unit[2], np.array([b + np.sin(b) - a - np.sin(a)]))]
+
+    monkeypatch.setattr(solver, "_cell", cell)
+    monkeypatch.setattr(solver, "_first_cell", lambda *_: 0.3)
+    monkeypatch.setattr(solver, "_living", lambda source, t: unit)
+    monkeypatch.setattr(
+        solver, "_slopes", lambda source, t: (1.0 + np.cos(t), -np.sin(t))
+    )
+    for last in np.linspace(5.0, 40.0, 701):
+        cells.clear()
+        times = np.linspace(0.0, last, 401)
+        found = solver._curve(times, 3)
+        np.testing.assert_allclose(found, times + np.sin(times), atol=1e-4)
+        assert len(cells) < 200
+
+
+@pytest.mark.parametrize("name", ["ARA, LogNormal", "ARI, CrowAMSAA"])
+def test_the_start_can_be_one_of_the_times(name, monkeypatch):
+    # The step after it was as long as the time gone by, 0, and never ended
+    x = np.array([0.0, 5.0, 20.0])
+    solver = rc.memory_solver(MODELS[name], 20.0)
+    later = solver.march(x[1:], 2)
+    whole, cells = solver._cell, []
+
+    def cell(*args):
+        cells.append(args)
+        assert len(cells) < 1000
+        return whole(*args)
+
+    monkeypatch.setattr(solver, "_cell", cell)
+    np.testing.assert_array_equal(solver.march(x, 2), np.r_[0.0, later])
+    np.testing.assert_array_equal(solver.march(x[:1], 2), [0.0])
+
+
+def test_a_cell_that_no_width_is_short_enough_for_is_given_up(monkeypatch):
+    solver = rc.memory_solver(MODELS["ARA, LogNormal"], 20.0)
+    monkeypatch.setattr(solver, "_cell", lambda *_: None)
+    with pytest.raises(rc.NotResolved):
+        solver.march(np.array([5.0, 20.0]), 2)
+
+
 def test_a_count_with_corners_is_not_read_off_a_curve():
     """Uniform lives: none fail before 2, and none are left at 12."""
     model = ARA_.from_params([2.0, 12.0], 0.5, m=2, dist=sp.Uniform)

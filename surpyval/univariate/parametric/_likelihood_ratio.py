@@ -509,6 +509,8 @@ class ParametricProblem(LikelihoodProblem):
 #: The most that the negative log-likelihood may rise from the fit to where
 #: the searches of functions start (``ParametricSearches._lr_of_functions``)
 _LR_THE_SAME = 1e-7
+#: ... and where they start further in (``dist._LR_INSIDE_THE_EDGE``)
+_LR_AS_LIKELY = 1e-3
 
 
 class ParametricSearches(EstimateAtOneHalf):
@@ -806,7 +808,8 @@ class ParametricSearches(EstimateAtOneHalf):
                 self.__dict__["_lr_sides"][
                     self._lr_key(idx, crit, direction)
                 ] = value
-        if idx in (0, 1) and self.__dict__.get("_lr_reported"):
+        # (a bound on Q is one that a function's searches start from too)
+        if idx == 2 or (idx < 2 and self.__dict__.get("_lr_reported")):
             theirs = self._lr_ranges_on_limits(idx, crit)
             value = _joined(value, 1 if direction > 0 else 0, theirs)
         if np.isfinite(value) and idx in self._lr_endless(crit):
@@ -1172,17 +1175,25 @@ class ParametricSearches(EstimateAtOneHalf):
         GeneralizedF's P of 1e-11 rounded to 0: the likelihood at the start
         itself was ``nan``, no search took a step, and the bound was
         ``nan``. (A parameter's own bound is walked to, and is as good or
-        better from the fit.)"""
+        better from the fit.)
+
+        They start further in still (``dist._LR_INSIDE_THE_EDGE``) where the
+        fit is about as likely there: how near the edge it stopped is up to
+        the rounding, and from beside it a search can end short."""
+        inside = getattr(self.dist, "_LR_INSIDE_THE_EDGE", {})
         inwards = getattr(self.dist, "_LR_FROM_THE_EDGE", {})
         params = np.asarray(self.params, dtype=float)
-        if not any(params[idx] < value for idx, value in inwards.items()):
+        nearest = (*inside.items(), *inwards.items())
+        if not any(params[idx] < value for idx, value in nearest):
             return self
         if self._lr_extended() is not None:
             return self
         key = (params.tobytes(), id(self.surv_data))
         kept = self.__dict__.get("_lr_of_functions_kept")
         if kept is None or kept[0] != key:
-            at = self._lr_told_from_edge(params, inwards)
+            at = self._lr_further_in(params, inside)
+            if at is None:
+                at = self._lr_told_from_edge(params, inwards)
             found = self
             if at is not None:
                 start = copy.copy(self.model)
@@ -1190,6 +1201,20 @@ class ParametricSearches(EstimateAtOneHalf):
                 found = ParametricSearches(start)
             kept = self.__dict__["_lr_of_functions_kept"] = (key, found)
         return kept[1]
+
+    def _lr_further_in(
+        self, params: npt.NDArray, inside: dict[int, float]
+    ) -> npt.NDArray | None:
+        """``params`` with those below their values ``inside`` moved there,
+        or ``None`` where that is less likely by ``_LR_AS_LIKELY``."""
+        at = np.array(params, dtype=float)
+        for idx, value in inside.items():
+            if idx not in self._user_fixed_idx() and params[idx] < value:
+                at[idx] = value
+        if np.array_equal(at, params):
+            return None
+        rise = self._lr_neg_ll(at) - self._lr_neg_ll(params)
+        return at if rise <= _LR_AS_LIKELY else None
 
     def _lr_told_from_edge(
         self, params: npt.NDArray, inwards: dict[int, float]
@@ -1213,8 +1238,8 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_on_limits(self, crit: float) -> list:
         """The parts of the region at ``crit`` that are on limits of the
         family (``dist._lr_limit_regions``), each of which gives the ranges
-        of a function over it (``ranges``) and of the first parameter
-        (``ranges_of_mu``). Kept for each level. No other family than the
+        of a function over it (``ranges``) and of a parameter
+        (``ranges_of``). Kept for each level. No other family than the
         GeneralizedF has them."""
         find = getattr(self.dist, "_lr_limit_regions", None)
         if find is None or not crit > 0 or len(self._user_fixed_idx()):
@@ -1235,22 +1260,16 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_ranges_on_limits(
         self, idx: int, crit: float
     ) -> list[tuple[float, float]]:
-        """The ranges of the first (``idx`` 0) or second parameter over the
-        parts of the region on limits of the family (``_lr_on_limits``).
+        """The ranges of one of the first three parameters (``idx``) over
+        the parts of the region on limits of the family (``_lr_on_limits``).
         Kept, as each side of a bound asks for them."""
         pieces = self._lr_on_limits(crit)
-        if idx == 0:
-            return [r for p in pieces for r in p.ranges_of_mu]
         params = np.asarray(self.params, dtype=float)
-        key = (params.tobytes(), id(self.surv_data), float(crit))
+        key = (params.tobytes(), id(self.surv_data), float(crit), idx)
         kept = self.__dict__.setdefault("_lr_ranges_on_limits_kept", {})
         if key not in kept:
             with np.errstate(all="ignore"):
-                kept[key] = [
-                    r
-                    for p in pieces
-                    for r in p.ranges(lambda theta: float(theta[1]))
-                ]
+                kept[key] = [r for p in pieces for r in p.ranges_of(idx)]
         return kept[key]
 
     def _lr_endless(self, crit: float) -> tuple[int, ...]:
@@ -1543,7 +1562,9 @@ def _joined(end: float, side: int, ranges: list[tuple[float, float]]) -> float:
         theirs, other = pair[side], pair[1 - side]
         if not (np.isfinite(end) and sign * (end - other) >= 0):
             continue
-        if sign * (theirs - end) > 1e-4 * abs(theirs - other):
+        if np.isinf(theirs) or sign * (theirs - end) > 1e-4 * abs(
+            theirs - other
+        ):
             end = float(theirs)
     return end
 

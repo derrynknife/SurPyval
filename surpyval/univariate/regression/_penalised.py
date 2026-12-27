@@ -61,6 +61,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval.serialisation import Hooks
+from surpyval.utils.linalg import curves_up
 
 
 class Penalty(NamedTuple):
@@ -487,13 +488,7 @@ def _solve_once(
         g[split] += l1_split * np.sign(theta[split])
         active = _active(theta, split, k)
         H = smooth_hess(theta)[np.ix_(active, active)]
-        # A Hessian that is not finite cannot show a maximum (and
-        # eigvalsh raises on it)
-        pd = (
-            bool(np.all(np.isfinite(H)) and np.all(np.linalg.eigvalsh(H) > 0))
-            if active.size
-            else True
-        )
+        pd = not active.size or curves_up(H)
     scale = max(1.0, abs(total(theta)))
     stationary = (
         bool(np.max(np.abs(g[active])) <= 1e3 * tol * scale)
